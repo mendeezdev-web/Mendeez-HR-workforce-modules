@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { canSignIn } from "@/lib/access";
 import { SESSION_COOKIE, SESSION_COOKIE_OPTIONS, signSession } from "@/lib/services/auth";
 import { passwordSignIn, sendSignInCode, verifyEmailCode } from "@/lib/services/email-code";
-import { clearFailures, isLocked, recordFailure } from "@/lib/services/rate-limit";
+import { clearFailures, isLocked, tryAttempt } from "@/lib/services/rate-limit";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CODE = /^\d{6}$/;
@@ -33,14 +33,13 @@ function stamp(value: FormDataEntryValue | null) {
 export async function requestCode(formData: FormData) {
   const email = String(formData.get("email") || "").trim().toLowerCase();
   if (!EMAIL.test(email)) redirect("/login?e=email");
-  const resend = formData.get("resend") === "1";
   const now = String(Date.now());
 
   if (await canSignIn(email)) {
     const result = await sendSignInCode(email);
-    // "recent" is not a failure: the code Supabase sent this email in the last minute still works, so show the code
-    // screen. A failed resend also stays on the code screen, where the earlier code can still be typed.
-    if (result !== "ok" && result !== "recent") redirect(resend ? codeStep(email, now, result) : `/login?e=${result}`);
+    // "recent" means the code Supabase sent in the last minute still works. Any other failure goes to the same code
+    // screen as an unknown email, so the page does not reveal who has access. The reason is logged for the operator.
+    if (result !== "ok" && result !== "recent") console.warn(`[login] no sign-in code sent (${result})`);
   }
   redirect(codeStep(email, now));
 }
@@ -52,10 +51,10 @@ export async function verifyCode(formData: FormData) {
   if (!EMAIL.test(email)) redirect("/login?e=email");
   const sent = stamp(formData.get("sent"));
   if (!CODE.test(code)) redirect(codeStep(email, sent, "code"));
-  if (isLocked(email)) redirect(codeStep(email, sent, "locked"));
+  // Counted before Supabase is asked, so parallel requests cannot all pass the check before any of them is counted.
+  if (!tryAttempt(email)) redirect(codeStep(email, sent, "locked"));
 
   if (!(await verifyEmailCode(email, code))) {
-    recordFailure(email);
     redirect(codeStep(email, sent, isLocked(email) ? "locked" : "code"));
   }
   if (!(await canSignIn(email))) redirect("/login?e=access");
@@ -76,10 +75,10 @@ export async function signInWithPassword(formData: FormData) {
   const email = String(formData.get("email") || "").trim().toLowerCase();
   const password = String(formData.get("password") || "");
   if (!EMAIL.test(email)) redirect("/login?e=email");
-  if (isLocked(email)) redirect("/login?e=locked");
   if (!password || !(await canSignIn(email))) redirect("/login?e=password");
+  // Counted before the password is checked; see verifyCode.
+  if (!tryAttempt(email)) redirect("/login?e=locked");
   if (!(await passwordSignIn(email, password))) {
-    recordFailure(email);
     redirect(isLocked(email) ? "/login?e=locked" : "/login?e=password");
   }
 

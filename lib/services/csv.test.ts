@@ -16,6 +16,17 @@ describe("csvCell: spreadsheet formula injection", () => {
     expect(csvCell(-500)).toBe("-500");
     expect(csvCell(1234.5)).toBe("1234.5");
   });
+
+  it("leaves numeric text alone, so a decimal returned as a string stays a number", () => {
+    expect(csvCell("-500.00")).toBe("-500.00");
+    expect(csvCell("+12")).toBe("+12");
+    expect(csvCell("-1.5e3")).toBe("-1.5e3");
+  });
+
+  it("still neutralises text that only looks numeric at the start", () => {
+    expect(csvCell("-1+1")).toBe("'-1+1");
+    expect(csvCell("-500 pieces")).toBe("'-500 pieces");
+  });
 });
 
 describe("csvCell: quoting", () => {

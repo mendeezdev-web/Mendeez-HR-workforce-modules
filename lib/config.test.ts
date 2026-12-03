@@ -60,5 +60,25 @@ describe("readConfig", () => {
   it("can require certificate checks with DB_TRUST_SERVER_CERT=false", () => {
     const base = { DB_HOST: "h", DB_USER: "u", DB_PASSWORD: "p" };
     expect(readConfig({ ...base, DB_TRUST_SERVER_CERT: "false" }).db?.trustServerCertificate).toBe(false);
+    expect(readConfig({ ...base, DB_TRUST_SERVER_CERT: " FALSE " }).db?.trustServerCertificate).toBe(false);
+  });
+
+  it("keeps trusting the certificate for any value other than false", () => {
+    const base = { DB_HOST: "h", DB_USER: "u", DB_PASSWORD: "p" };
+    for (const value of ["1", "0", "yes", "true", ""]) {
+      expect(readConfig({ ...base, DB_TRUST_SERVER_CERT: value }).db?.trustServerCertificate).toBe(true);
+    }
+  });
+
+  it("reads a valid DB_PORT", () => {
+    const base = { DB_HOST: "h", DB_USER: "u", DB_PASSWORD: "p" };
+    expect(readConfig({ ...base, DB_PORT: "2433" }).db?.port).toBe(2433);
+  });
+
+  it("treats an invalid DB_PORT as not configured instead of passing NaN on", () => {
+    const base = { DB_HOST: "h", DB_USER: "u", DB_PASSWORD: "p" };
+    for (const port of ["1433x", "abc", "0", "65536", "-1", "14.5"]) {
+      expect(readConfig({ ...base, DB_PORT: port }).db).toBeNull();
+    }
   });
 });

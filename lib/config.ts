@@ -35,18 +35,34 @@ function flag(value: string | undefined, fallback: boolean): boolean {
   return value.trim().toLowerCase() === "true";
 }
 
+/** A TCP port from DB_PORT. Empty means the default 1433. Anything that is not a whole number from 1 to 65535 is null. */
+function readPort(value: string | undefined): number | null {
+  const raw = (value ?? "").trim();
+  if (raw === "") return 1433;
+  if (!/^\d+$/.test(raw)) return null;
+  const port = Number(raw);
+  return port >= 1 && port <= 65535 ? port : null;
+}
+
+/**
+ * Null when the settings are incomplete or DB_PORT is invalid. An invalid port makes the database "not configured"
+ * rather than passing NaN to the driver, so the cause shows up as the setting that is wrong.
+ */
 function readDb(env: Env): DbConfig | null {
   const host = env.DB_HOST?.trim();
   const user = env.DB_USER?.trim();
   const password = env.DB_PASSWORD;
   if (!host || !user || !password) return null;
+  const port = readPort(env.DB_PORT);
+  if (port === null) return null;
   return {
     host,
-    port: Number(env.DB_PORT || 1433),
+    port,
     user,
     password,
     encrypt: flag(env.DB_ENCRYPT, false),
-    trustServerCertificate: flag(env.DB_TRUST_SERVER_CERT, true),
+    // Trust unless the value is exactly "false", as before. Any other value, including "0" or "no", keeps trust on.
+    trustServerCertificate: (env.DB_TRUST_SERVER_CERT ?? "").trim().toLowerCase() !== "false",
   };
 }
 

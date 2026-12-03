@@ -5,12 +5,15 @@
 // they are, so a negative amount stays a number.
 
 const FORMULA_START = /^[=+\-@\t\r]/;
+// Text that is only a number (for example "-500.00", as a driver may return a decimal). It cannot run as a formula, so it
+// is written unchanged and Excel reads it as a number.
+const NUMBER_TEXT = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
 
 export function csvCell(value: unknown): string {
   if (value == null) return "";
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
   let text = String(value);
-  if (FORMULA_START.test(text)) text = "'" + text;
+  if (FORMULA_START.test(text) && !NUMBER_TEXT.test(text)) text = "'" + text;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
