@@ -5,7 +5,7 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { OPS_CHECKS, OPS_LABEL, OPS_MAX_DAYS, getRetailOps, quickOps, readOpsRange, type OpsCheck, type OpsShop } from "@/lib/live/retail-ops";
-import { pktToday } from "@/lib/dates";
+import { pktToday } from "@/lib/services/dates";
 import { shopByCode } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
 

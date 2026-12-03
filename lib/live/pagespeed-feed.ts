@@ -1,4 +1,4 @@
-import { cached } from "@/lib/cache";
+import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 
 // Site speed: Google PageSpeed Insights v5, live. One Lighthouse lab run plus CrUX field data per strategy (mobile, desktop).

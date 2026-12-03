@@ -6,7 +6,7 @@ import { requireModule } from "@/lib/access";
 import { addPost, deleteInfluencer, saveInfluencer } from "@/lib/live/marketing-influencers";
 import { marketingPolicies, proposePolicyChange } from "@/lib/live/marketing-policies";
 import { deleteSpendItem, saveSpendItem } from "@/lib/live/marketing-spend";
-import { invalidatePrefix } from "@/lib/cache";
+import { invalidatePrefix } from "@/lib/services/cache";
 
 // Every write on the Marketing tabs is saved to the Supabase app tables and nothing is sent to Meta,
 // Shopify or GitHub. So no confirm box is needed for saves. Deletes still need a ticked box.

@@ -1,5 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/cache";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 /**
  * Stock explorer - the port of finance-dashboard/tools/refresh_stock_explorer.ps1, which wrote

@@ -1,11 +1,11 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/cache";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { EXPLORER_COLS, getStockExplorer } from "@/lib/live/stock-explorer-feed";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
 import { SHOPS } from "@/lib/shops";
-import { addDays } from "@/lib/dates";
+import { addDays } from "@/lib/services/dates";
 
 const CLEARANCE_KEY = "addon-reports-clearance";
 

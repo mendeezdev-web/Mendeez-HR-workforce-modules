@@ -1,4 +1,4 @@
-import { cached, SERVE_STALE, TTL } from "@/lib/cache";
+import { cached, SERVE_STALE, TTL } from "@/lib/services/cache";
 import { getMoveFeed } from "@/lib/live/planning-move-feed";
 
 const KINDS = ["all", "replenish", "destock"] as const;

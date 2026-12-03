@@ -3,9 +3,9 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { canSignIn } from "@/lib/access";
-import { SESSION_COOKIE, SESSION_COOKIE_OPTIONS, signSession } from "@/lib/auth";
-import { passwordSignIn, sendSignInCode, verifyEmailCode } from "@/lib/email-code";
-import { clearFailures, isLocked, recordFailure } from "@/lib/rate-limit";
+import { SESSION_COOKIE, SESSION_COOKIE_OPTIONS, signSession } from "@/lib/services/auth";
+import { passwordSignIn, sendSignInCode, verifyEmailCode } from "@/lib/services/email-code";
+import { clearFailures, isLocked, recordFailure } from "@/lib/services/rate-limit";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CODE = /^\d{6}$/;

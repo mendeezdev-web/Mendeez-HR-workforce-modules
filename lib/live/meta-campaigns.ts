@@ -4,7 +4,7 @@
 // Shape: MetaCampaignsFile in ./ecom-campaigns.
 // Each account is read on its own. A failing primary account fails the pull; a failing other account is left out and
 // named in ad_accounts[].error.
-import { cached, TTL } from "@/lib/cache";
+import { cached, TTL } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { graphRows, metaAccounts, metaGate, purchases, scrubMeta } from "@/lib/api/meta";
 import type { MetaCampaignSnap, MetaCampaignsFile } from "./ecom-campaigns";

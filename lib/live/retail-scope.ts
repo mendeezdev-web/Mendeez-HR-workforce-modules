@@ -1,4 +1,4 @@
-import { cached, TTL } from "@/lib/cache";
+import { cached, TTL } from "@/lib/services/cache";
 
 type Queryable = {
   request: () => {

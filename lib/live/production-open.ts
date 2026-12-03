@@ -1,5 +1,5 @@
 import { getProductionOrders } from "@/lib/live/production-orders";
-import { pktToday } from "@/lib/dates";
+import { pktToday } from "@/lib/services/dates";
 
 const FRESH_MS = 60_000;
 const STATUSES = ["", "open", "partly received", "overdue"] as const;

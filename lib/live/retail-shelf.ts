@@ -2,7 +2,7 @@ import { getPool } from "@/lib/api/gtech";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { shopByCode } from "@/lib/shops";
-import { addDays, pktToday } from "@/lib/dates";
+import { addDays, pktToday } from "@/lib/services/dates";
 
 const FALLBACK_KEY = "retail-shelf";
 const FRESH_MS = 60_000;

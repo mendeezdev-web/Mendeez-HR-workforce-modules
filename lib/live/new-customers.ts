@@ -12,7 +12,7 @@
 //   - no META_ACCESS_TOKEN -> the Shopify counts stay live, the Meta cost fields are blank and the feed says why.
 // Month to YESTERDAY only (Pakistan time). Aggregates only: no order names, phones or addresses leave this file.
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
-import { cached, TTL } from "@/lib/cache";
+import { cached, TTL } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 
 const KEY = "marketing:new-customers";

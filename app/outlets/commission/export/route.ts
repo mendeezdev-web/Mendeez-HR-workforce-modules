@@ -1,5 +1,5 @@
 import { requireModule, shopLock } from "@/lib/access";
-import { csvResponse } from "@/lib/csv";
+import { csvResponse } from "@/lib/services/csv";
 import { getCommissionV2 } from "@/lib/live/commission-feed";
 import { shopByCode } from "@/lib/shops";
 

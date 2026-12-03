@@ -1,5 +1,5 @@
 import { DbError, dbDelete, dbInsert, dbSelect, dbUpsert, eq } from "@/lib/api/db";
-import { invalidatePrefix } from "@/lib/cache";
+import { invalidatePrefix } from "@/lib/services/cache";
 import { getCreativePlan, type CreativeCandidate, type CreativePlan } from "@/lib/live/creative-plan";
 
 // Creative engine weekly plans. Port of api/creative/jobs.js from the legacy app. The plan is stored in the app tables

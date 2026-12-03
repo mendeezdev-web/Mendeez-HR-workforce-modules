@@ -2,7 +2,7 @@ import { getPool } from "@/lib/api/gtech";
 import { shopTarget, type StaffTarget } from "@/lib/records/outlet-targets";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { shopByCode } from "@/lib/shops";
-import { cached, invalidate, SERVE_STALE, TTL } from "@/lib/cache";
+import { cached, invalidate, SERVE_STALE, TTL } from "@/lib/services/cache";
 const GIFT =
   " AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
 const SELL = `

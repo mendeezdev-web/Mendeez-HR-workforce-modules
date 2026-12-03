@@ -1,12 +1,12 @@
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/cache";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { shopTarget } from "@/lib/records/outlet-targets";
 import { SHOPS, shopByCode } from "@/lib/shops";
-import { addDays, pktToday } from "@/lib/dates";
+import { addDays, pktToday } from "@/lib/services/dates";
 
 const CLEARANCE_KEY = "retail-stock-clearance";
 const FRESH_MS = 60_000;

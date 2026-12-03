@@ -1,5 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/cache";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 /**
  * Category sales - the port of finance-dashboard/tools/refresh_cat_sales.ps1, which wrote

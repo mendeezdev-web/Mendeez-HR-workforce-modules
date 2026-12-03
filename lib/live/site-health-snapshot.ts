@@ -1,5 +1,5 @@
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
-import { cached, TTL } from "@/lib/cache";
+import { cached, TTL } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getEcomSnapshot } from "@/lib/live/ecom-report-snapshot";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";

@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
-import { invalidatePrefix } from "@/lib/cache";
+import { invalidatePrefix } from "@/lib/services/cache";
 import { addFreestyle, addFromEngine, addRequest, editJob, markDesignShot, markJob, saveSettings } from "@/lib/live/creative-jobs";
 import { isApprover } from "@/lib/live/shopify-publish";
 

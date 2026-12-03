@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/cache";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getRetailPeople } from "@/lib/live/retail-people-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
-import { sqlText } from "@/lib/sql";
+import { sqlText } from "@/lib/services/sql";
 
 /**
  * Commission v2 - the port of finance-dashboard/tools/refresh_commission_v2.ps1, which wrote

@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { addIssue, closeIssue, saveOutcome, type Outcome } from "@/lib/records/ecom-desk";
 import { clearEcomOps } from "@/lib/live/ecom-ops";
-import { invalidatePrefix } from "@/lib/cache";
+import { invalidatePrefix } from "@/lib/services/cache";
 import { requireModule } from "@/lib/access";
 
 function back(view = "") {

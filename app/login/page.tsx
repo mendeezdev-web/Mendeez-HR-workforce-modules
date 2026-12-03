@@ -5,7 +5,7 @@ import { ArrowLeft, CircleExclamationPoint } from "lucide-react";
 import { cn } from "cn";
 import { LoginButton, ResendButton } from "@/components/login-button";
 import { canSignIn, homeFor } from "@/lib/access";
-import { readSession, SESSION_COOKIE } from "@/lib/auth";
+import { readSession, SESSION_COOKIE } from "@/lib/services/auth";
 import { requestCode, signInWithPassword, verifyCode } from "@/lib/actions/login";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

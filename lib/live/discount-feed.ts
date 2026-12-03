@@ -1,5 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/cache";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 /**
  * Live discount plan - the port of finance-dashboard/tools/refresh_discount.ps1, which wrote

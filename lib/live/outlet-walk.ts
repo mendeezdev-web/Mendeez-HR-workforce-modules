@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { shopByCode } from "@/lib/shops";
-import { addDays, pktToday } from "@/lib/dates";
+import { addDays, pktToday } from "@/lib/services/dates";
 
 /** authored walk state (photo walks, defects, pins) that lives in this repo */
 const ROOT = resolve(process.cwd(), "data");

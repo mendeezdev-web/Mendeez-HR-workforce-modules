@@ -4,7 +4,7 @@
 //   Read live; a save writes the whole ledger back with the same schema the legacy billing routes used.
 // - Card: what was actually paid, read-only summary from the card ledger. Upload stays on the Finance card page.
 import { canOpen } from "@/lib/access";
-import { invalidate } from "@/lib/cache";
+import { invalidate } from "@/lib/services/cache";
 import type { SpendLedger } from "./marketing-extras";
 import { currentSummary, type Summary } from "./card-ledger";
 import { readAppConfig, writeAppConfig } from "./app-config";

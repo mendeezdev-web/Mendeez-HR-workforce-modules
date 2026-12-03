@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SHOPS } from "@/lib/shops";
-import { addDays, pktToday } from "@/lib/dates";
+import { addDays, pktToday } from "@/lib/services/dates";
 
 /** the request book and its SLA config are authored state written by this app, not a generated feed */
 const OFFICES = [

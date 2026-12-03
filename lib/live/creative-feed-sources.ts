@@ -1,6 +1,6 @@
 import { gtechRows } from "@/lib/api/gtech";
 import { shopifyGraph } from "@/lib/api/shopify";
-import { cached, TTL } from "@/lib/cache";
+import { cached, TTL } from "@/lib/services/cache";
 import { getDiscountLive } from "@/lib/live/discount-feed";
 import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
 

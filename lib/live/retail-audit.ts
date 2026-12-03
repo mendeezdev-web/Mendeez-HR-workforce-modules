@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
 import { SHOPS } from "@/lib/shops";
-import { addDays, pktToday } from "@/lib/dates";
+import { addDays, pktToday } from "@/lib/services/dates";
 
 /** authored state (config + saved counts + variances) that lives in this repo, not a generated feed */
 const ROOT = resolve(process.cwd(), "data");

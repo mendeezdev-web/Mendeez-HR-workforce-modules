@@ -1,5 +1,5 @@
 import { requireModule } from "@/lib/access";
-import { csvResponse } from "@/lib/csv";
+import { csvResponse } from "@/lib/services/csv";
 import { getWarehouseMerges } from "@/lib/live/warehouse-merges";
 
 export const dynamic = "force-dynamic";

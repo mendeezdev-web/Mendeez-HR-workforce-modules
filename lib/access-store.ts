@@ -8,7 +8,8 @@
 // (LOGIN_EMAIL) gets in: the failure closes access rather than opening it.
 //
 // Server-only: uses the service key through lib/live/app-config.ts.
-import { cached, invalidate } from "@/lib/cache";
+import { getConfig } from "@/lib/config";
+import { cached, invalidate } from "@/lib/services/cache";
 import { isRole, ROLE_IDS } from "@/lib/access-roles";
 import { supabaseConfigured } from "@/lib/api/supabase";
 import { supabaseBase, supabaseRequest, supabaseServiceAuth } from "@/lib/live/app-config";
@@ -43,7 +44,7 @@ export function usersSnapshot(): UserRow[] {
 export function isSignInAllowed(email: string): boolean {
   const addr = email.trim().toLowerCase();
   if (!addr) return false;
-  if (addr === (process.env.LOGIN_EMAIL || "").trim().toLowerCase()) return true;
+  if (addr === getConfig().ownerEmail) return true;
   return usersSnapshot().some((u) => u.email.toLowerCase() === addr && u.active);
 }
 

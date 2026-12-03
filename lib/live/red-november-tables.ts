@@ -2,7 +2,7 @@ import { dbConfigured, getPool } from "@/lib/api/gtech";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
-import { sqlText } from "@/lib/sql";
+import { sqlText } from "@/lib/services/sql";
 
 const FALLBACK_KEY = "red-november-tables";
 

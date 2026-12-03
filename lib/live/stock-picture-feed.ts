@@ -1,5 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/cache";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getCatSales } from "@/lib/live/cat-sales-feed";
 import { getDiscountAssignments, getDiscountLive } from "@/lib/live/discount-feed";

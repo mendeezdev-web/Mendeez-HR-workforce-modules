@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { getRetailPeople } from "@/lib/live/retail-people-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { SHOPS, shopByCode } from "@/lib/shops";
-import { pktToday } from "@/lib/dates";
+import { pktToday } from "@/lib/services/dates";
 
 /** authored state that lives in this repo, not a generated feed */
 const ROOT = resolve(process.cwd(), "data");

@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
-import { invalidatePrefix } from "@/lib/cache";
+import { invalidatePrefix } from "@/lib/services/cache";
 import { publishCatalogProduct } from "@/lib/live/catalog-publish";
 import { canPublish } from "@/lib/live/shopify-publish";
 

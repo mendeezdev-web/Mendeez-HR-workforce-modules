@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { saveUser, setUserActive } from "@/lib/access-store";
+import { getConfig } from "@/lib/config";
 
 // Every action here checks the access screen itself, not only the page that shows the form.
 
@@ -30,7 +31,7 @@ export async function setActiveAction(formData: FormData) {
   const by = await requireModule("access");
   const email = String(formData.get("email") || "");
   const active = String(formData.get("active") || "") === "on";
-  if ((process.env.LOGIN_EMAIL || "").trim().toLowerCase() === email.trim().toLowerCase()) {
+  if (getConfig().ownerEmail === email.trim().toLowerCase()) {
     redirect("/access?e=owner");
   }
   try {

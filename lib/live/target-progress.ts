@@ -1,7 +1,7 @@
 import { gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/cache";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
-import { sqlText } from "@/lib/sql";
+import { sqlText } from "@/lib/services/sql";
 
 /**
  * Live target progress - the port of finance-dashboard/tools/refresh_targets.ps1.

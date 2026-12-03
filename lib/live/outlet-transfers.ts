@@ -1,7 +1,7 @@
 import { shopByCode } from "@/lib/shops";
 import { getStiClosed } from "@/lib/live/sti-closed-feed";
 import { getAirRows } from "@/lib/live/warehouse-air";
-import { pktToday } from "@/lib/dates";
+import { pktToday } from "@/lib/services/dates";
 
 /** both sides of the STI story now come from GTech: the in-air feed and the closed-receipt feed */
 const FRESH_MS = 60_000;

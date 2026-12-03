@@ -8,7 +8,7 @@
 //   - publish gap / oversell: null when their live sources both fail.
 //   - weak landings: needs META_ACCESS_TOKEN. Without it the section is null.
 // Aggregates only: units, links and spend. No cost or margin.
-import { cached, TTL } from "@/lib/cache";
+import { cached, TTL } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getCatalogTriage } from "@/lib/live/catalog-triage";
 import { getOmniSync } from "@/lib/live/site-health-snapshot";

@@ -6,7 +6,7 @@
 // Caveat carried over from the legacy: e-com contribution leaves out courier cost on returns, COD fees and
 // overhead, so it is an upper bound. Only the e-com report may import this file; retail staff must not see margin.
 import { gtechRows } from "@/lib/api/gtech";
-import { cached } from "@/lib/cache";
+import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "./fallback-state";
 
 const KEY = "contribution-margin";

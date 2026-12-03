@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { assertAuthSecret, getConfig } from "@/lib/config";
 
 export const SESSION_COOKIE = "mendeez_session";
 const SESSION_MS = 12 * 60 * 60 * 1000;
@@ -16,9 +17,7 @@ export const SESSION_COOKIE_OPTIONS = {
 };
 
 function secret() {
-  const s = process.env.AUTH_SECRET || "";
-  if (s.length < 16) throw new Error("AUTH_SECRET is missing");
-  return s;
+  return assertAuthSecret(getConfig().authSecret);
 }
 
 export function signSession(email: string) {

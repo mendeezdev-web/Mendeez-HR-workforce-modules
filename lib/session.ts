@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { readSession, SESSION_COOKIE } from "@/lib/auth";
+import { readSession, SESSION_COOKIE } from "@/lib/services/auth";
 import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
 
 // Every protected page and action comes through here. It refreshes the access snapshot, then rejects a session whose

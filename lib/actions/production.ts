@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { invalidatePrefix } from "@/lib/cache";
+import { invalidatePrefix } from "@/lib/services/cache";
 import { addComplaint, judgeComplaint } from "@/lib/records/complaints";
 import { clearMaterialPos } from "@/lib/live/production-extra";
 import { saveDecision } from "@/lib/records/po-decisions";

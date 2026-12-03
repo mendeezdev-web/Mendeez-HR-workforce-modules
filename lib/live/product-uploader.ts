@@ -1,6 +1,6 @@
 import { DbError, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { shopifyGraph } from "@/lib/api/shopify";
-import { invalidatePrefix } from "@/lib/cache";
+import { invalidatePrefix } from "@/lib/services/cache";
 import { askClaudeJson, MENDEEZ_BRAND_GUARDRAILS } from "@/lib/live/claude-check";
 import { getStockLookup, type LookupVariant } from "@/lib/live/stock-lookup-feed";
 import { centralUnitsByBarcode, fillMissingAlt, logPublish, setActiveAndPublishOnline, uErr, type ImageMedia } from "@/lib/live/shopify-publish";

@@ -1,5 +1,5 @@
 import { createSign } from "node:crypto";
-import { cached, TTL } from "@/lib/cache";
+import { cached, TTL } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 
 // SEO: Google Search Console (searchanalytics.query), live. Read-only: the webmasters.readonly scope.

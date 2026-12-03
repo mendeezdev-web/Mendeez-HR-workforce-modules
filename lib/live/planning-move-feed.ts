@@ -1,5 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/cache";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getPlanningPlan } from "@/lib/live/planning-plan-feed";
 import { SHOPS, shopByCode } from "@/lib/shops";

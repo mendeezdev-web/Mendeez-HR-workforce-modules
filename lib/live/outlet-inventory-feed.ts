@@ -1,5 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { sqlText } from "@/lib/sql";
+import { sqlText } from "@/lib/services/sql";
 
 /**
  * Live per-outlet inventory - the port of finance-dashboard/tools/refresh_outlets.ps1, which used to

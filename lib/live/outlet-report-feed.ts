@@ -1,8 +1,8 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 import { DATA_FROM, PACK } from "@/lib/live/retail-reports";
-import { sqlText } from "@/lib/sql";
-import { pktToday } from "@/lib/dates";
+import { sqlText } from "@/lib/services/sql";
+import { pktToday } from "@/lib/services/dates";
 
 /**
  * Per-shop feed for the outlet reports page - the live replacement for the parts of

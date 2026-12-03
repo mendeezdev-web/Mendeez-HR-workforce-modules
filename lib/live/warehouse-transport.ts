@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getTransportFeed } from "@/lib/live/transport-moves-feed";
-import { pktToday } from "@/lib/dates";
+import { pktToday } from "@/lib/services/dates";
 
 /** the logged trips, rates and vendor bills are authored in this repo; the gate passes are live */
 const ROOT = resolve(process.cwd(), "data");

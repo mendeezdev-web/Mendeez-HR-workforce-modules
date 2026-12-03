@@ -1,6 +1,6 @@
 import sql from "mssql";
 import { getPool } from "@/lib/api/gtech";
-import { cached, TTL } from "@/lib/cache";
+import { cached, TTL } from "@/lib/services/cache";
 
 // G-Tech Data & Demand (port of the G-TECH DATA & DEMAND panel in finance-dashboard/ecom/index.html).
 // WHO: the e-com module (the /ecom layout gates it). WHAT IT READS: GTech FinishGoodsStockBalance and MasterData, read

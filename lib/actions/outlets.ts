@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { shopLock, requireModule } from "@/lib/access";
-import { invalidatePrefix } from "@/lib/cache";
+import { invalidatePrefix } from "@/lib/services/cache";
 import { clearOutlet } from "@/lib/live/outlet";
 import { saveShopTarget } from "@/lib/records/outlet-targets";
 import { shopByCode } from "@/lib/shops";

@@ -1,7 +1,7 @@
 import { getTargetProgress } from "@/lib/live/target-progress";
 import { getRetailDaily } from "@/lib/live/retail-daily";
 import { shopByCode } from "@/lib/shops";
-import { pktToday } from "@/lib/dates";
+import { pktToday } from "@/lib/services/dates";
 
 const FRESH_MS = 60_000;
 const RANGES = ["mtd", "last", "d7", "d30"] as const;

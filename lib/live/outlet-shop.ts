@@ -2,7 +2,7 @@ import { getRetailDaily } from "@/lib/live/retail-daily";
 import { getTargetProgress } from "@/lib/live/target-progress";
 import type { TargetProgress } from "@/lib/live/target-progress";
 import { shopByCode } from "@/lib/shops";
-import { addDays, pktToday } from "@/lib/dates";
+import { addDays, pktToday } from "@/lib/services/dates";
 
 const FRESH_MS = 60_000;
 

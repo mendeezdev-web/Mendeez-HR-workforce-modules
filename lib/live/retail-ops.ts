@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getShopCash, type ShopCashFeed } from "@/lib/live/shop-cash-feed";
 import { SHOPS } from "@/lib/shops";
-import { addDays } from "@/lib/dates";
+import { addDays } from "@/lib/services/dates";
 
 /** authored state (config, walks, checklists) that lives in this repo, not a generated feed */
 const ROOT = resolve(process.cwd(), "data");

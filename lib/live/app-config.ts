@@ -4,7 +4,7 @@
 //
 // Server-only: uses the service key through lib/api/supabase.ts.
 import { supabaseConfigured } from "@/lib/api/supabase";
-import { cached, invalidate } from "@/lib/cache";
+import { cached, invalidate } from "@/lib/services/cache";
 
 const TABLE = "app_config";
 const TTL_S = 60; // a save shows within a minute; the value is small

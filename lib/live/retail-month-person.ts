@@ -1,6 +1,6 @@
 import { getCommissionV2 } from "@/lib/live/commission-feed";
 import { shopByCode } from "@/lib/shops";
-import { addDays } from "@/lib/dates";
+import { addDays } from "@/lib/services/dates";
 
 const FRESH_MS = 60_000;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];

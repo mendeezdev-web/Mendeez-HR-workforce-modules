@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { invalidatePrefix } from "@/lib/cache";
+import { invalidatePrefix } from "@/lib/services/cache";
 import { addDemand, moveDemand, type DemandStatus } from "@/lib/records/demands";
 import { requireModule } from "@/lib/access";
 import { shopByCode } from "@/lib/shops";

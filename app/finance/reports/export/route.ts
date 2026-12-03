@@ -1,7 +1,7 @@
 import { getBillSales } from "@/lib/api/bill-sales";
 import { getGlMonth, glConfigured } from "@/lib/api/gl";
 import { requireModule } from "@/lib/access";
-import { csvResponse } from "@/lib/csv";
+import { csvResponse } from "@/lib/services/csv";
 import { inputsFor } from "@/lib/records/finance-inputs";
 
 export const dynamic = "force-dynamic";

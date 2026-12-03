@@ -24,7 +24,7 @@
 // a banner) until a live read works. BlueEx and M&P have no live feed, so they are not on the courier card.
 import { gtechBatch } from "@/lib/api/gtech";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
-import { cached, TTL } from "@/lib/cache";
+import { cached, TTL } from "@/lib/services/cache";
 import { readAppConfig } from "./app-config";
 import { clearFallback, markFallback } from "./fallback-state";
 import { PX_FROM, readPostex, type PostexParcel, type PostexRead } from "./postex-rto";

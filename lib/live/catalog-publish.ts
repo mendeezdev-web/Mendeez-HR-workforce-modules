@@ -1,5 +1,5 @@
 import { shopifyGraph } from "@/lib/api/shopify";
-import { cached, TTL } from "@/lib/cache";
+import { cached, TTL } from "@/lib/services/cache";
 import { centralUnitsByBarcode, fillMissingAlt, logPublish, onlineStorePublicationId, setActiveAndPublishOnline, type ImageMedia } from "@/lib/live/shopify-publish";
 
 // Catalog sorter: publish an ACTIVE product that is on Shopify but not on the Online Store yet.

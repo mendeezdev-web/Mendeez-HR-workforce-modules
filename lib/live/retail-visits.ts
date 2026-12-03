@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readAppConfig } from "@/lib/live/app-config";
 import { SHOPS } from "@/lib/shops";
-import { addDays, pktToday } from "@/lib/dates";
+import { addDays, pktToday } from "@/lib/services/dates";
 
 const RULE_DAYS = 7;
 const RED_AFTER = 3;

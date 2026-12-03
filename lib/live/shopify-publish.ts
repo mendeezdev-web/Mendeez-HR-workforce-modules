@@ -1,6 +1,6 @@
 import { dbInsert } from "@/lib/api/db";
 import { shopifyGraph } from "@/lib/api/shopify";
-import { cached, invalidatePrefix, TTL } from "@/lib/cache";
+import { cached, invalidatePrefix, TTL } from "@/lib/services/cache";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
 
 // Shared by the catalog sorter and the product uploader. Publishing is a Shopify write, so it is Ata-only and every

@@ -4,7 +4,7 @@ import { CMP_LABEL, PERIOD_LABEL, readReportQuery, type ReportCmp, type ReportPe
 import { getOutletReportFeed } from "@/lib/live/outlet-report-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { SHOPS, shopByCode } from "@/lib/shops";
-import { addDays } from "@/lib/dates";
+import { addDays } from "@/lib/services/dates";
 
 /** authored roster overrides live in this repo; the numbers come from the live outlet feed */
 const ROOT = resolve(process.cwd(), "data");

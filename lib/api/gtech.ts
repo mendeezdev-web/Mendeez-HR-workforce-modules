@@ -1,28 +1,29 @@
 import sql, { type ConnectionPool } from "mssql";
+import { getConfig } from "@/lib/config";
 
 let poolPromise: Promise<ConnectionPool> | null = null;
 
 export function dbConfigured() {
-  return Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.DB_PASSWORD);
+  return getConfig().db !== null;
 }
 
 export function getPool() {
-  if (!dbConfigured()) throw new Error("missing-db-env");
+  const db = getConfig().db;
+  if (!db) throw new Error("missing-db-env");
   if (!poolPromise) {
     poolPromise = sql
       .connect({
-        server: process.env.DB_HOST,
-        port: Number(process.env.DB_PORT || 1433),
-        user: process.env.DB_USER,
-        password: process.env.DB_PASSWORD,
+        server: db.host,
+        port: db.port,
+        user: db.user,
+        password: db.password,
         database: "Mandees2021",
         connectionTimeout: 20000,
         requestTimeout: 45000,
-        // Encryption is off unless DB_ENCRYPT=true, because the SQL Server may not offer TLS. Set DB_ENCRYPT=true
-        // once the server's certificate is in place, and DB_TRUST_SERVER_CERT=false to check the certificate.
+        // Encryption is off unless DB_ENCRYPT=true (see lib/config.ts): the SQL Server may not offer TLS.
         options: {
-          encrypt: process.env.DB_ENCRYPT === "true",
-          trustServerCertificate: process.env.DB_TRUST_SERVER_CERT !== "false",
+          encrypt: db.encrypt,
+          trustServerCertificate: db.trustServerCertificate,
         },
         pool: { max: 2, min: 0, idleTimeoutMillis: 10000 },
       })

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getShopCash } from "@/lib/live/shop-cash-feed";
 import { shopByCode } from "@/lib/shops";
-import { pktToday } from "@/lib/dates";
+import { pktToday } from "@/lib/services/dates";
 
 /** the authored cash records; the POS/DSR side comes live from GTech */
 const ROOT = resolve(process.cwd(), "data");

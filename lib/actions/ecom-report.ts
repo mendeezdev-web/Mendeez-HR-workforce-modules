@@ -3,7 +3,7 @@
 // Writes for the e-com report views (Plan notes and Spend & budgets lines). Each one needs the confirm box to be ticked,
 // and checks the same access as the legacy handler (see lib/live/ecom-plan.ts and lib/live/ecom-spend.ts).
 import { redirect } from "next/navigation";
-import { invalidatePrefix } from "@/lib/cache";
+import { invalidatePrefix } from "@/lib/services/cache";
 import { requireModule } from "@/lib/access";
 import { addPlanNote, closePlanNote } from "@/lib/live/ecom-plan";
 import { addBillingLine, updateBillingLine } from "@/lib/live/ecom-spend";

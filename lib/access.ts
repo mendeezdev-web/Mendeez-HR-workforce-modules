@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { modulesOf } from "@/lib/access-roles";
 import { isSignInAllowed, refreshAccess, usersSnapshot } from "@/lib/access-store";
+import { getConfig } from "@/lib/config";
 import { SHOPS } from "@/lib/shops";
 
 export const MODULES = [
@@ -41,7 +42,7 @@ const SENSITIVE = new Set(["today", "retail", "finance", "ceo", "hr", "audit", "
 export type Person = { email: string; name: string; role: string; modules: string[]; shop: string; active: boolean };
 
 function owner(): Person | null {
-  const email = (process.env.LOGIN_EMAIL || "").trim().toLowerCase();
+  const email = getConfig().ownerEmail;
   if (!email) return null;
   return {
     email,

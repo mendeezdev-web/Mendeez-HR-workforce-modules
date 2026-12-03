@@ -1,6 +1,6 @@
 import { getPool } from "@/lib/api/gtech";
 import { SHOPS, shopByCode } from "@/lib/shops";
-import { addDays, isDay, monthStart, pktToday } from "@/lib/dates";
+import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 
 const FRESH_MS = 60_000;
 const SHOP_IN = SHOPS.map((shop) => `'${shop.code}'`).join(",");
