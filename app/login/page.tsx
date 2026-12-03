@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { ArrowLeft, CircleExclamationPoint } from "lucide-react";
+import { cn } from "cn";
 import { LoginButton } from "@/components/login-button";
 import { canSignIn, homeFor } from "@/lib/access";
 import { readSession, SESSION_COOKIE } from "@/lib/auth";
 import { requestCode, verifyCode } from "@/lib/actions/login";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -35,62 +36,133 @@ export default async function LoginPage({
   const askCode = q.step === "code" && email.length > 0;
 
   return (
-    <main className="flex min-h-svh items-center justify-center bg-muted/40 p-6">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <img src="/brand/logo.png" alt="Mendeez" className="h-5 w-auto" />
-          <CardTitle className="font-heading text-2xl tracking-tight">Sign in</CardTitle>
-          <CardDescription>
-            {askCode ? `Enter the 6-digit code we sent to ${email}.` : "We email you a 6-digit code. No password."}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          {error ? <p className="text-sm text-destructive">{error}</p> : null}
+    <main className="grid min-h-svh bg-background lg:grid-cols-2">
+      {/* Brand panel: desktop only. The logo and mark are inverted to white on black. */}
+      <aside className="relative hidden overflow-hidden bg-black text-white lg:flex lg:flex-col lg:justify-between lg:p-12">
+        <img src="/brand/logo.png" alt="Mendeez" className="w-56 max-w-none invert" />
 
-          {askCode ? (
-            <>
-              <form action={verifyCode} className="grid gap-4">
-                <input type="hidden" name="email" value={email} />
+        <div className="max-w-md">
+          <img src="/brand/mark.png" alt="" aria-hidden className="mb-10 h-14 w-auto invert" />
+          <h2 className="font-heading text-3xl leading-tight font-semibold tracking-tight">
+            Live retail, in one place.
+          </h2>
+          <p className="mt-4 text-base leading-relaxed text-white/60">
+            Outlets, e-commerce, finance, production and planning, all working from the same live numbers.
+          </p>
+        </div>
+
+        <p className="text-xs text-white/40">Access is by invitation only.</p>
+      </aside>
+
+      {/* Form panel */}
+      <section className="flex min-h-svh flex-col justify-center px-6 py-12 sm:px-10">
+        <div className="mx-auto w-full max-w-sm">
+          <img src="/brand/logo.png" alt="Mendeez" className="mb-10 w-44 max-w-none lg:hidden" />
+
+          {/* Step indicator: two segments, filled up to the current step. */}
+          <div className="mb-8 flex gap-1.5" aria-hidden>
+            <span className="h-1 flex-1 rounded-full bg-foreground" />
+            <span className={cn("h-1 flex-1 rounded-full", askCode ? "bg-foreground" : "bg-border")} />
+          </div>
+
+          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            {askCode ? "Step 2 of 2" : "Step 1 of 2"}
+          </p>
+          <h1 className="font-heading mt-2 text-2xl font-semibold tracking-tight text-foreground">
+            {askCode ? "Check your email" : "Sign in to Mendeez"}
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            {askCode ? (
+              <>
+                We sent a 6-digit code to <span className="font-medium break-all text-foreground">{email}</span>.
+              </>
+            ) : (
+              "Enter your email and we will send you a one-time code. There is no password to remember."
+            )}
+          </p>
+
+          {error ? (
+            <div
+              role="alert"
+              className="mt-6 flex items-start gap-2.5 rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive"
+            >
+              <CircleExclamationPoint className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <p>{error}</p>
+            </div>
+          ) : null}
+
+          <div className="mt-8">
+            {askCode ? (
+              <div className="grid gap-6">
+                <form action={verifyCode} className="grid gap-5">
+                  <input type="hidden" name="email" value={email} />
+                  <div className="grid gap-2">
+                    <Label htmlFor="code">6-digit code</Label>
+                    <Input
+                      id="code"
+                      name="code"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      autoFocus
+                      required
+                      placeholder="000000"
+                      spellCheck={false}
+                      className="h-12 text-center text-xl font-medium tracking-[0.5em] tabular-nums"
+                    />
+                  </div>
+                  <LoginButton label="Sign in" className="h-11" />
+                </form>
+
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <form action={requestCode}>
+                    <input type="hidden" name="email" value={email} />
+                    <button
+                      type="submit"
+                      className="font-medium text-foreground underline underline-offset-4 hover:text-foreground/80"
+                    >
+                      Resend code
+                    </button>
+                  </form>
+                  <Link
+                    href="/login"
+                    className="inline-flex items-center gap-1 text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    <ArrowLeft className="size-3.5" aria-hidden />
+                    Different email
+                  </Link>
+                </div>
+
+                <p className="rounded-lg bg-muted/60 p-3 text-xs leading-relaxed text-muted-foreground">
+                  Did not get it? Check your spam or promotions folder. The code expires after a short time, so use the
+                  newest one.
+                </p>
+              </div>
+            ) : (
+              <form action={requestCode} className="grid gap-5">
                 <div className="grid gap-2">
-                  <Label htmlFor="code">Code</Label>
+                  <Label htmlFor="email">Email</Label>
                   <Input
-                    id="code"
-                    name="code"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
+                    id="email"
+                    name="email"
+                    type="email"
                     required
-                    placeholder="123456"
-                    className="text-center text-lg tracking-[0.4em]"
+                    autoFocus
+                    autoComplete="email"
+                    spellCheck={false}
+                    placeholder="you@company.com"
+                    className="h-11 text-base md:text-sm"
                   />
                 </div>
-                <LoginButton label="Sign in" />
+                <LoginButton label="Send sign-in code" className="h-11" />
               </form>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-                <form action={requestCode}>
-                  <input type="hidden" name="email" value={email} />
-                  <button type="submit" className="underline">
-                    Send a new code
-                  </button>
-                </form>
-                <Link href="/login" className="underline">
-                  Use a different email
-                </Link>
-              </div>
-              <p className="text-xs text-muted-foreground">Did not get it? Check spam. The code expires shortly.</p>
-            </>
-          ) : (
-            <form action={requestCode} className="grid gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="email">Email</Label>
-                <Input id="email" name="email" type="email" required autoComplete="username" />
-              </div>
-              <LoginButton label="Send sign-in code" />
-            </form>
-          )}
-        </CardContent>
-      </Card>
+            )}
+          </div>
+
+          <p className="mt-10 text-xs leading-relaxed text-muted-foreground">
+            Only people who have been added can sign in. If you need access, ask the owner to add your email.
+          </p>
+        </div>
+      </section>
     </main>
   );
 }
