@@ -2,6 +2,7 @@ import { getRetailDaily } from "@/lib/live/retail-daily";
 import { getTargetProgress } from "@/lib/live/target-progress";
 import type { TargetProgress } from "@/lib/live/target-progress";
 import { shopByCode } from "@/lib/shops";
+import { cached, TTL } from "@/lib/cache";
 
 const FRESH_MS = 60_000;
 
@@ -140,7 +141,12 @@ function dayLabel(iso: string) {
   return new Date(iso.slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
+/** One shop's board. Cached for `TTL.stock` (5 min) under `outlet:shop:<code>`; cleared by invalidatePrefix("outlet:"). */
 export async function getOutletShop(code: string): Promise<OutletShop> {
+  return cached(`outlet:shop:${code}`, TTL.stock, () => loadOutletShop(code));
+}
+
+async function loadOutletShop(code: string): Promise<OutletShop> {
   const shop = shopByCode(code);
   const blank = (error: string): OutletShop => ({
     code,

@@ -2,8 +2,7 @@ import { getPool } from "@/lib/api/gtech";
 import { shopTarget, type StaffTarget } from "@/lib/records/outlet-targets";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { shopByCode } from "@/lib/shops";
-
-const FRESH_MS = 60_000;
+import { cached, invalidate, TTL } from "@/lib/cache";
 const GIFT =
   " AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
 const SELL = `
@@ -58,8 +57,6 @@ export type OutletView = {
   stock: OutletStock[];
 };
 
-const cache = new Map<string, { at: number; data: OutletView }>();
-
 function n(v: unknown) {
   const x = Number(v);
   return Number.isFinite(x) ? x : 0;
@@ -97,11 +94,16 @@ async function photos(barcodes: string[]) {
   return out;
 }
 
+/** One shop's outlet view. Cached for `TTL.stock` (5 min) under `outlet:<code>`, so saves clear it via invalidatePrefix("outlet:"). */
 export async function getOutlet(code: string): Promise<OutletView> {
   const shop = shopByCode(code);
   if (!shop) throw new Error("unknown-shop");
-  const hit = cache.get(code);
-  if (hit && Date.now() - hit.at < FRESH_MS) return hit.data;
+  return cached(`outlet:${shop.code}`, TTL.stock, () => loadOutlet(shop.code));
+}
+
+async function loadOutlet(code: string): Promise<OutletView> {
+  const shop = shopByCode(code);
+  if (!shop) throw new Error("unknown-shop");
 
   const db = await getPool();
   const loc = shop.code;
@@ -220,10 +222,9 @@ export async function getOutlet(code: string): Promise<OutletView> {
     stockDesigns: stockRows.length,
     stock: stockRows.slice(0, 60),
   };
-  cache.set(code, { at: Date.now(), data });
   return data;
 }
 
 export function clearOutlet(code: string) {
-  cache.delete(code);
+  invalidate(`outlet:${code}`);
 }

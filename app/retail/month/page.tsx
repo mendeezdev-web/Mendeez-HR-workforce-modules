@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PeopleCombobox } from "@/components/people-combobox";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
@@ -63,20 +64,18 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
       {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
 
       <form action="/retail/month" className="mt-4 flex flex-wrap items-center gap-3">
-        <select name="who" defaultValue={person?.code || ""} aria-label="Salesperson" className="h-9 min-w-72 rounded-md bg-card px-3 text-sm ring-1 ring-foreground/10">
-          <optgroup label="On a roster">
-            {roster.map((item) => (
-              <option key={item.code} value={item.code}>{item.name} · {item.shop}</option>
-            ))}
-          </optgroup>
-          {extra.length ? (
-            <optgroup label="Not on a shop roster">
-              {extra.map((item) => (
-                <option key={item.code} value={item.code}>{item.name}</option>
-              ))}
-            </optgroup>
-          ) : null}
-        </select>
+        <PeopleCombobox
+          name="who"
+          ariaLabel="Salesperson"
+          defaultValue={person?.code || ""}
+          placeholder="Pick a salesperson"
+          searchPlaceholder="Search by name or shop…"
+          emptyText="No salesperson matches."
+          options={[
+            ...roster.map((item) => ({ value: item.code, label: `${item.name} · ${item.shop}`, group: "On a roster" })),
+            ...extra.map((item) => ({ value: item.code, label: item.name, group: "Not on a shop roster" })),
+          ]}
+        />
         <Button type="submit">Show</Button>
       </form>
 

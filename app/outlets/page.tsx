@@ -38,24 +38,28 @@ export default async function OutletsPage({
   const shops = locked ? SHOPS.filter((s) => s.code === locked) : [...SHOPS];
   const shop = shopByCode(String(q.shop || "")) || (locked ? shopByCode(locked) : null);
 
-  let error = "";
-  let data = null as Awaited<ReturnType<typeof getOutlet>> | null;
-  if (!shop) {
-    error = "";
-  } else if (!dbConfigured()) {
-    error = "The database login is not set.";
-  } else {
-    try {
-      data = await getOutlet(shop.code);
-    } catch (e) {
-      const missing = e instanceof Error && e.message === "missing-db-env";
-      error = missing
-        ? "The database login is not set."
-        : "GTech did not answer. The login is saved, but the SQL port may be blocked from this PC.";
-    }
-  }
+  // Run the shop board and the outlet view side by side, not one after the other.
+  const dbMissing = Boolean(shop) && !dbConfigured();
+  const [board, view] = await Promise.all([
+    shop ? getOutletShop(shop.code) : Promise.resolve(null),
+    shop && !dbMissing
+      ? getOutlet(shop.code).then(
+          (d) => ({ data: d, error: "" }),
+          (e: unknown) => {
+            const missing = e instanceof Error && e.message === "missing-db-env";
+            return {
+              data: null,
+              error: missing
+                ? "The database login is not set."
+                : "GTech did not answer. The login is saved, but the SQL port may be blocked from this PC.",
+            };
+          },
+        )
+      : Promise.resolve(null),
+  ]);
+  const data = view?.data ?? null;
+  const error = view ? view.error : dbMissing ? "The database login is not set." : "";
 
-  const board = shop ? await getOutletShop(shop.code) : null;
   const team = slicePage(data?.team || [], readPage(q.page));
   const stock = slicePage(data?.stock || [], readPage(q.stock));
   const elapsed = data ? Number(data.through.slice(8, 10)) : 0;
