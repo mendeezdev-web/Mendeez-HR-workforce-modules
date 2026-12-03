@@ -2,10 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { saveCourierFile } from "@/lib/records/courier-file";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export async function uploadCourier(formData: FormData) {
-  await requireUser();
+  await requireModule("finance");
   let n = 0;
   try {
     n = await saveCourierFile(String(formData.get("csv") || ""));

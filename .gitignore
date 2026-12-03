@@ -42,3 +42,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local run logs and type-check output: never committed.
+*.log
+tsc-*.txt
+!.env.example

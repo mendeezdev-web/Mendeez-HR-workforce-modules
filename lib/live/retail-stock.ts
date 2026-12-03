@@ -6,6 +6,7 @@ import { getStockPicture } from "@/lib/live/stock-picture-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { shopTarget } from "@/lib/records/outlet-targets";
 import { SHOPS, shopByCode } from "@/lib/shops";
+import { addDays, pktToday } from "@/lib/dates";
 
 const CLEARANCE_KEY = "retail-stock-clearance";
 const FRESH_MS = 60_000;
@@ -106,16 +107,6 @@ type SizeCell = { loc: string; cat: string; article: string; size: string; on: n
 type ColourCell = { loc: string; design: string; colour: string; cat: string; group: string; on: number; u28: number; u90: number; um: number; uf: number };
 
 type Feed = { cells: Cell[]; sizes: SizeCell[]; colours: ColourCell[]; today: string; winFrom: Record<StockWin, string>; clearanceName: string; clearanceCount: number };
-
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
-function addDays(iso: string, days: number) {
-  const d = new Date(iso + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 
 function dim(year: number, month: number) {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();

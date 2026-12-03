@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { sqlText } from "@/lib/sql";
 
 /**
  * Live per-outlet inventory - the port of finance-dashboard/tools/refresh_outlets.ps1, which used to
@@ -107,7 +108,7 @@ async function build(): Promise<OutletInventoryFeed> {
     const code = text(row.code, 40);
     if (code) names[code] = text(row.name, 80);
   }
-  const exclude = [...shopList(names)].map((code) => `'${code.replace(/'/g, "''")}'`).join(",");
+  const exclude = [...shopList(names)].map((code) => sqlText(code)).join(",");
 
   const stockSql = `
 SELECT f.Location loc, m.DesignNo design, MAX(LTRIM(RTRIM(m.DesignDesc))) nm, MAX(LTRIM(RTRIM(m.CategoryName))) cat,

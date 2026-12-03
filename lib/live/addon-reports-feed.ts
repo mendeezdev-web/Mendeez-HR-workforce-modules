@@ -5,6 +5,7 @@ import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { EXPLORER_COLS, getStockExplorer } from "@/lib/live/stock-explorer-feed";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
 import { SHOPS } from "@/lib/shops";
+import { addDays } from "@/lib/dates";
 
 const CLEARANCE_KEY = "addon-reports-clearance";
 
@@ -92,12 +93,6 @@ function raw(value: unknown) {
 
 function pad(n: number) {
   return String(n).padStart(2, "0");
-}
-
-function addDays(iso: string, days: number) {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
 }
 
 function fyStart(iso: string) {

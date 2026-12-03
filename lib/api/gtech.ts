@@ -18,7 +18,12 @@ export function getPool() {
         database: "Mandees2021",
         connectionTimeout: 20000,
         requestTimeout: 45000,
-        options: { encrypt: false, trustServerCertificate: true },
+        // Encryption is off unless DB_ENCRYPT=true, because the SQL Server may not offer TLS. Set DB_ENCRYPT=true
+        // once the server's certificate is in place, and DB_TRUST_SERVER_CERT=false to check the certificate.
+        options: {
+          encrypt: process.env.DB_ENCRYPT === "true",
+          trustServerCertificate: process.env.DB_TRUST_SERVER_CERT !== "false",
+        },
         pool: { max: 2, min: 0, idleTimeoutMillis: 10000 },
       })
       .catch((e: unknown) => {

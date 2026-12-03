@@ -5,6 +5,7 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { OPS_CHECKS, OPS_LABEL, OPS_MAX_DAYS, getRetailOps, quickOps, readOpsRange, type OpsCheck, type OpsShop } from "@/lib/live/retail-ops";
+import { pktToday } from "@/lib/dates";
 import { shopByCode } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
 
@@ -62,7 +63,7 @@ export default async function RetailOpsPage({
   const q = await searchParams;
   const range = readOpsRange(q);
   const data = range.error ? null : await getRetailOps(range.from, range.to, range.custom);
-  const today = data?.today || new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
+  const today = data?.today || pktToday();
   const shop = shopByCode(q.shop || "")?.code || "";
   const picked = data?.shops.find((row) => row.code === shop) || null;
   const day = picked?.days.find((row) => row.date === q.day) || null;

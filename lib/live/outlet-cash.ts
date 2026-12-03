@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getShopCash } from "@/lib/live/shop-cash-feed";
 import { shopByCode } from "@/lib/shops";
+import { pktToday } from "@/lib/dates";
 
 /** the authored cash records; the POS/DSR side comes live from GTech */
 const ROOT = resolve(process.cwd(), "data");
@@ -46,10 +47,6 @@ function readJson(name: string) {
   } catch {
     return null;
   }
-}
-
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
 async function load(): Promise<Pack | null> {

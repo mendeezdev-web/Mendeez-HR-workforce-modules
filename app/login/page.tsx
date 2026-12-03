@@ -15,6 +15,7 @@ const MESSAGES: Record<string, string> = {
   access: "This email does not have access. Ask the owner to add it on Access.",
   code: "That code is wrong, expired, or from an older email. Use the code in the newest email, or send a new one.",
   rate: "Too many codes were requested. Wait a few minutes, then try again.",
+  locked: "Too many wrong attempts for this email. Wait 15 minutes, then try again.",
   config: "Email sign-in is not set up yet. The owner needs to add the Supabase keys.",
   send: "The code could not be sent. Try again in a minute.",
   password: "That email and password do not match, or this email does not have access.",

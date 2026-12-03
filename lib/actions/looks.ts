@@ -2,10 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { addLook, setLook } from "@/lib/records/looks";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export async function createLook(formData: FormData) {
-  await requireUser();
+  await requireModule("creative");
   try {
     await addLook(String(formData.get("title") || ""), String(formData.get("pieces") || ""), String(formData.get("note") || ""));
   } catch {
@@ -15,7 +15,7 @@ export async function createLook(formData: FormData) {
 }
 
 export async function updateLook(formData: FormData) {
-  await requireUser();
+  await requireModule("creative");
   const status = String(formData.get("status") || "");
   if (status !== "planned" && status !== "shot" && status !== "posted") redirect("/creative/looks?e=1");
   try {

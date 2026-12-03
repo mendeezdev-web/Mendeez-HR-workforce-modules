@@ -1,6 +1,7 @@
 import { getPool } from "@/lib/api/gtech";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 import { shopByCode } from "@/lib/shops";
+import { addDays, monthStart, pktToday } from "@/lib/dates";
 
 const FRESH_MS = 60_000;
 
@@ -87,22 +88,6 @@ let compareCache: { at: number; data: RetailCompare } | null = null;
 function n(v: unknown) {
   const x = Number(v);
   return Number.isFinite(x) ? x : 0;
-}
-
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
-function addDays(iso: string, days: number) {
-  const d = new Date(iso + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-function monthStart(iso: string, shift: number) {
-  const d = new Date(iso + "T00:00:00Z");
-  d.setUTCMonth(d.getUTCMonth() + shift, 1);
-  return d.toISOString().slice(0, 10);
 }
 
 export function readPeriod(value?: string): Period {

@@ -1,6 +1,7 @@
 import { shopByCode } from "@/lib/shops";
 import { getStiClosed } from "@/lib/live/sti-closed-feed";
 import { getAirRows } from "@/lib/live/warehouse-air";
+import { pktToday } from "@/lib/dates";
 
 /** both sides of the STI story now come from GTech: the in-air feed and the closed-receipt feed */
 const FRESH_MS = 60_000;
@@ -27,10 +28,6 @@ function text(value: unknown, max = 80) {
 function num(value: unknown) {
   const n = Number(value);
   return Number.isFinite(n) ? Math.round(n) : 0;
-}
-
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
 function ageDays(date: string, today: string) {

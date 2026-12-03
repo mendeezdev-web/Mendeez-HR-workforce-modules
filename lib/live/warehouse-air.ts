@@ -1,6 +1,7 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { loadShopNames } from "@/lib/live/retail-scope";
 import { shopByCode } from "@/lib/shops";
+import { pktToday } from "@/lib/dates";
 
 /**
  * Stock-transfer invoices in the air - the port of finance-dashboard/tools/refresh_intransit.ps1.
@@ -46,10 +47,6 @@ function text(value: unknown, max = 80) {
 function num(value: unknown) {
   const n = Number(value);
   return Number.isFinite(n) ? Math.round(n) : 0;
-}
-
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
 function ageDays(date: string, today: string) {

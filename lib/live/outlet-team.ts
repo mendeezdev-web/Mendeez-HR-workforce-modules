@@ -1,6 +1,7 @@
 import { getTargetProgress } from "@/lib/live/target-progress";
 import { getRetailDaily } from "@/lib/live/retail-daily";
 import { shopByCode } from "@/lib/shops";
+import { pktToday } from "@/lib/dates";
 
 const FRESH_MS = 60_000;
 const RANGES = ["mtd", "last", "d7", "d30"] as const;
@@ -38,10 +39,6 @@ function text(value: unknown) {
 function num(value: unknown) {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
-}
-
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
 function shift(day: string, delta: number) {

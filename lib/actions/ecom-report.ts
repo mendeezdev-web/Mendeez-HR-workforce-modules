@@ -4,7 +4,7 @@
 // and checks the same access as the legacy handler (see lib/live/ecom-plan.ts and lib/live/ecom-spend.ts).
 import { redirect } from "next/navigation";
 import { invalidatePrefix } from "@/lib/cache";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 import { addPlanNote, closePlanNote } from "@/lib/live/ecom-plan";
 import { addBillingLine, updateBillingLine } from "@/lib/live/ecom-spend";
 
@@ -27,7 +27,7 @@ function confirmed(fd: FormData) {
 }
 
 export async function addPlanNoteAction(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireModule("ecom");
   const month = text(formData, "month");
   const note = text(formData, "text");
   let error = "";
@@ -44,7 +44,7 @@ export async function addPlanNoteAction(formData: FormData) {
 }
 
 export async function closePlanNoteAction(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireModule("ecom");
   const month = text(formData, "month");
   const id = Number(text(formData, "id"));
   let error = "";
@@ -61,7 +61,7 @@ export async function closePlanNoteAction(formData: FormData) {
 }
 
 export async function saveBillingLineAction(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireModule("ecom");
   const month = text(formData, "month");
   let error = "";
   if (!confirmed(formData)) error = "Tick the confirm box to save the change.";
@@ -83,7 +83,7 @@ export async function saveBillingLineAction(formData: FormData) {
 }
 
 export async function addBillingLineAction(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireModule("ecom");
   const month = text(formData, "month");
   let error = "";
   if (!confirmed(formData)) error = "Tick the confirm box to add the line.";

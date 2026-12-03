@@ -1,15 +1,14 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { shopLock } from "@/lib/access";
+import { shopLock, requireModule } from "@/lib/access";
 import { invalidatePrefix } from "@/lib/cache";
 import { clearOutlet } from "@/lib/live/outlet";
 import { saveShopTarget } from "@/lib/records/outlet-targets";
-import { requireUser } from "@/lib/session";
 import { shopByCode } from "@/lib/shops";
 
 export async function saveOutletTarget(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireModule("outlets");
   const locked = shopLock(email);
   const shop = String(formData.get("shop") || "");
   if (locked) redirect(`/outlets?shop=${encodeURIComponent(locked)}`);

@@ -2,6 +2,7 @@ import { getPool } from "@/lib/api/gtech";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { SHOPS } from "@/lib/shops";
+import { addDays, pktToday } from "@/lib/dates";
 
 const FALLBACK_KEY = "retail-sale";
 const FRESH_MS = 60_000;
@@ -87,16 +88,6 @@ let cache: { at: number; data: RetailSale } | null = null;
 function n(value: unknown) {
   const x = Number(value);
   return Number.isFinite(x) ? x : 0;
-}
-
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
-function addDays(iso: string, days: number) {
-  const date = new Date(iso + "T00:00:00Z");
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
 }
 
 function monthDays(month: string) {

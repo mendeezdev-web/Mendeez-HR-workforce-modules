@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { invalidatePrefix } from "@/lib/cache";
 import { addDemand, moveDemand, type DemandStatus } from "@/lib/records/demands";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 import { shopByCode } from "@/lib/shops";
 
 function back(error = "") {
@@ -11,7 +11,7 @@ function back(error = "") {
 }
 
 export async function createDemand(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireModule("warehouse");
   const shop = String(formData.get("shop") || "");
   const what = String(formData.get("what") || "");
   const qty = Number(String(formData.get("qty") || "").replace(/,/g, ""));
@@ -26,7 +26,7 @@ export async function createDemand(formData: FormData) {
 }
 
 export async function decideDemand(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireModule("warehouse");
   const id = Number(formData.get("id"));
   const status = String(formData.get("status") || "") as DemandStatus;
   const reason = String(formData.get("reason") || "");

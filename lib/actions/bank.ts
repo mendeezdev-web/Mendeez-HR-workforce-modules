@@ -2,10 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { addAccount, importStatement } from "@/lib/records/bank";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export async function createBank(formData: FormData) {
-  await requireUser();
+  await requireModule("finance");
   let id = "";
   try {
     id = await addAccount(String(formData.get("bank") || ""), String(formData.get("last4") || ""));
@@ -16,7 +16,7 @@ export async function createBank(formData: FormData) {
 }
 
 export async function uploadStatement(formData: FormData) {
-  await requireUser();
+  await requireModule("finance");
   const id = String(formData.get("account") || "");
   let added = 0;
   try {

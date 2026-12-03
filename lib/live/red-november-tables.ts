@@ -2,6 +2,7 @@ import { dbConfigured, getPool } from "@/lib/api/gtech";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
+import { sqlText } from "@/lib/sql";
 
 const FALLBACK_KEY = "red-november-tables";
 
@@ -169,7 +170,7 @@ async function livePhotos(targets: Map<string, string[]>): Promise<Map<string, s
 
 async function buildLive(): Promise<LiveData> {
   const { launch, offerNames, designs, shops } = await offerLists();
-  const list = designs.map((d) => `'${d.design}'`).join(",") || "''";
+  const list = designs.map((d) => sqlText(d.design)).join(",") || "''";
   const shopIn = shops.map((code) => `'${code}'`).join(",") || "''";
 
   const pool = await getPool();

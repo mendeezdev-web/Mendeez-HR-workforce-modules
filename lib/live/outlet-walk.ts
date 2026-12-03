@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { shopByCode } from "@/lib/shops";
+import { addDays, pktToday } from "@/lib/dates";
 
 /** authored walk state (photo walks, defects, pins) that lives in this repo */
 const ROOT = resolve(process.cwd(), "data");
@@ -81,16 +82,6 @@ function read(file: string) {
   } catch {
     return null;
   }
-}
-
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
-function addDays(iso: string, days: number) {
-  const date = new Date(iso + "T00:00:00Z");
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
 }
 
 function label(key: string) {

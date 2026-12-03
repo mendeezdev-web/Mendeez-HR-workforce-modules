@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getTransportFeed } from "@/lib/live/transport-moves-feed";
+import { pktToday } from "@/lib/dates";
 
 /** the logged trips, rates and vendor bills are authored in this repo; the gate passes are live */
 const ROOT = resolve(process.cwd(), "data");
@@ -49,10 +50,6 @@ function text(value: unknown, max = 120) {
 function num(value: unknown) {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
-}
-
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
 function age(from: string, to: string) {

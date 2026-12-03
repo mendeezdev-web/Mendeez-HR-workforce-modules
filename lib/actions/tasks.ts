@@ -2,10 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { addTask, setTask, type Task } from "@/lib/records/tasks";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export async function createTask(formData: FormData) {
-  await requireUser();
+  await requireModule("tasks");
   try {
     await addTask({
       title: String(formData.get("title") || ""),
@@ -21,7 +21,7 @@ export async function createTask(formData: FormData) {
 }
 
 export async function moveTask(formData: FormData) {
-  await requireUser();
+  await requireModule("tasks");
   const status = String(formData.get("status") || "") as Task["status"];
   try {
     await setTask(String(formData.get("id") || ""), status);

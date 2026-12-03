@@ -5,7 +5,7 @@ import { invalidatePrefix } from "@/lib/cache";
 import { addComplaint, judgeComplaint } from "@/lib/records/complaints";
 import { clearMaterialPos } from "@/lib/live/production-extra";
 import { saveDecision } from "@/lib/records/po-decisions";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 function back(view = "", error = ""): never {
   const q = new URLSearchParams();
@@ -16,7 +16,7 @@ function back(view = "", error = ""): never {
 }
 
 export async function createComplaint(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireModule("production");
   try {
     await addComplaint(String(formData.get("shop") || ""), String(formData.get("item") || ""), String(formData.get("note") || ""), email);
     invalidatePrefix("production:");
@@ -27,7 +27,7 @@ export async function createComplaint(formData: FormData) {
 }
 
 export async function closeComplaint(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireModule("production");
   const verdict = String(formData.get("verdict") || "");
   if (verdict !== "justified" && verdict !== "not_justified") back("complaints", "verdict");
   try {
@@ -40,7 +40,7 @@ export async function closeComplaint(formData: FormData) {
 }
 
 export async function decidePo(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireModule("production");
   const kind = String(formData.get("kind") || "");
   const status = String(formData.get("status") || "");
   if ((kind !== "fabric" && kind !== "trims") || (status !== "approved" && status !== "rejected" && status !== "on_hold")) {

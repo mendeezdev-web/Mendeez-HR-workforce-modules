@@ -1340,17 +1340,19 @@ function Sizes({ data, page, view }: { data: PlanningView; page: number; view: s
 }
 
 async function Sourcing({ page }: { page: number }) {
+  // Only the read is inside try. Returning JSX from inside try would skip the error boundary's catch on render.
+  let prod: Awaited<ReturnType<typeof getProduction>>;
   try {
-    const prod = await getProduction();
-    return (
-      <>
-        <p className="mt-4 text-sm text-muted-foreground">Open purchase orders still to receive. The same rows as Production. No prices.</p>
-        <SheetTable head={["PO", "Vendor", "To come", "ETA"]} rows={prod.orders.map((p) => [p.po, p.supplier, num.format(p.remaining), p.eta || "—"])} page={page} view="sourcing" />
-      </>
-    );
+    prod = await getProduction();
   } catch (e) {
     return <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{dbError(e)}</p>;
   }
+  return (
+    <>
+      <p className="mt-4 text-sm text-muted-foreground">Open purchase orders still to receive. The same rows as Production. No prices.</p>
+      <SheetTable head={["PO", "Vendor", "To come", "ETA"]} rows={prod.orders.map((p) => [p.po, p.supplier, num.format(p.remaining), p.eta || "—"])} page={page} view="sourcing" />
+    </>
+  );
 }
 
 function SheetTable({ head, rows, page, view }: { head: string[]; rows: string[][]; page: number; view: string }) {

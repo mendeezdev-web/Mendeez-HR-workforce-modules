@@ -1,5 +1,6 @@
 import { getPool } from "@/lib/api/gtech";
 import { SHOPS, shopByCode } from "@/lib/shops";
+import { addDays, isDay, monthStart, pktToday } from "@/lib/dates";
 
 const FRESH_MS = 60_000;
 const SHOP_IN = SHOPS.map((shop) => `'${shop.code}'`).join(",");
@@ -110,26 +111,6 @@ const KNOWN: Record<string, { label: string; chip: string; status: TypeStatus; w
 function n(value: unknown) {
   const x = Number(value);
   return Number.isFinite(x) ? x : 0;
-}
-
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
-function addDays(iso: string, days: number) {
-  const date = new Date(iso + "T00:00:00Z");
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
-function monthStart(iso: string, shift: number) {
-  const date = new Date(iso + "T00:00:00Z");
-  date.setUTCMonth(date.getUTCMonth() + shift, 1);
-  return date.toISOString().slice(0, 10);
-}
-
-function isDay(value?: string) {
-  return !!value && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
 export function readDiscountPeriod(value?: string): DiscountPeriod {

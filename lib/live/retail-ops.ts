@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getShopCash, type ShopCashFeed } from "@/lib/live/shop-cash-feed";
 import { SHOPS } from "@/lib/shops";
+import { addDays } from "@/lib/dates";
 
 /** authored state (config, walks, checklists) that lives in this repo, not a generated feed */
 const ROOT = resolve(process.cwd(), "data");
@@ -46,12 +47,6 @@ export type RetailOps = {
 function pktNow() {
   const iso = new Date(Date.now() + 5 * 3600 * 1000).toISOString();
   return { today: iso.slice(0, 10), hm: iso.slice(11, 16) };
-}
-
-function addDays(iso: string, days: number) {
-  const date = new Date(iso + "T00:00:00Z");
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
 }
 
 function isDate(value: string) {

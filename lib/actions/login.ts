@@ -3,8 +3,9 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { canSignIn } from "@/lib/access";
-import { SESSION_COOKIE, signSession } from "@/lib/auth";
+import { SESSION_COOKIE, SESSION_COOKIE_OPTIONS, signSession } from "@/lib/auth";
 import { passwordSignIn, sendSignInCode, verifyEmailCode } from "@/lib/email-code";
+import { clearFailures, isLocked, recordFailure } from "@/lib/rate-limit";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CODE = /^\d{6}$/;
@@ -51,17 +52,22 @@ export async function verifyCode(formData: FormData) {
   if (!EMAIL.test(email)) redirect("/login?e=email");
   const sent = stamp(formData.get("sent"));
   if (!CODE.test(code)) redirect(codeStep(email, sent, "code"));
+  if (isLocked(email)) redirect(codeStep(email, sent, "locked"));
 
-  if (!(await verifyEmailCode(email, code))) redirect(codeStep(email, sent, "code"));
+  if (!(await verifyEmailCode(email, code))) {
+    recordFailure(email);
+    redirect(codeStep(email, sent, isLocked(email) ? "locked" : "code"));
+  }
   if (!(await canSignIn(email))) redirect("/login?e=access");
 
+  clearFailures(email);
+  await startSession(email);
+}
+
+/** Sets the session cookie for an email that has passed sign-in. Both sign-in paths end here. */
+async function startSession(email: string): Promise<never> {
   const jar = await cookies();
-  jar.set(SESSION_COOKIE, signSession(email), {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 12 * 60 * 60,
-  });
+  jar.set(SESSION_COOKIE, signSession(email), SESSION_COOKIE_OPTIONS);
   redirect("/");
 }
 
@@ -70,17 +76,15 @@ export async function signInWithPassword(formData: FormData) {
   const email = String(formData.get("email") || "").trim().toLowerCase();
   const password = String(formData.get("password") || "");
   if (!EMAIL.test(email)) redirect("/login?e=email");
+  if (isLocked(email)) redirect("/login?e=locked");
   if (!password || !(await canSignIn(email))) redirect("/login?e=password");
-  if (!(await passwordSignIn(email, password))) redirect("/login?e=password");
+  if (!(await passwordSignIn(email, password))) {
+    recordFailure(email);
+    redirect(isLocked(email) ? "/login?e=locked" : "/login?e=password");
+  }
 
-  const jar = await cookies();
-  jar.set(SESSION_COOKIE, signSession(email), {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 12 * 60 * 60,
-  });
-  redirect("/");
+  clearFailures(email);
+  await startSession(email);
 }
 
 export async function logout() {

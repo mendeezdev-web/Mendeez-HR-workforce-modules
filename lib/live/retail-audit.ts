@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
 import { SHOPS } from "@/lib/shops";
+import { addDays, pktToday } from "@/lib/dates";
 
 /** authored state (config + saved counts + variances) that lives in this repo, not a generated feed */
 const ROOT = resolve(process.cwd(), "data");
@@ -108,10 +109,6 @@ export type RetailAudit = {
   shops: AuditShop[];
 };
 
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
 function read(file: string) {
   try {
     return JSON.parse(readFileSync(resolve(ROOT, file.replace(/^data[\\/]/, "")), "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
@@ -123,12 +120,6 @@ function read(file: string) {
 function weekday(date: string) {
   const day = new Date(date + "T00:00:00Z").getUTCDay();
   return day === 0 ? 7 : day;
-}
-
-function addDays(iso: string, days: number) {
-  const date = new Date(iso + "T00:00:00Z");
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
 }
 
 function dayDiff(from: string, to: string) {

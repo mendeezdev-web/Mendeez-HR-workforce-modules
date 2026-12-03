@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { getRetailPeople } from "@/lib/live/retail-people-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { SHOPS, shopByCode } from "@/lib/shops";
+import { pktToday } from "@/lib/dates";
 
 /** authored state that lives in this repo, not a generated feed */
 const ROOT = resolve(process.cwd(), "data");
@@ -71,10 +72,6 @@ function text(value: unknown) {
 function n(value: unknown) {
   const x = Number(value);
   return Number.isFinite(x) ? x : 0;
-}
-
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
 function readJson(file: string) {

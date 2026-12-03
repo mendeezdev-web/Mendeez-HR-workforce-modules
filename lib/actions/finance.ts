@@ -2,10 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { saveInputs } from "@/lib/records/finance-inputs";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export async function saveFinanceInputs(formData: FormData) {
-  await requireUser();
+  await requireModule("finance");
   const month = String(formData.get("month") || "");
   const gstRaw = String(formData.get("inputGst") || "").replace(/,/g, "").trim();
   const adjRaw = String(formData.get("adjustment") || "").replace(/,/g, "").trim();

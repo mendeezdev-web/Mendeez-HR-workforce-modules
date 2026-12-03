@@ -7,12 +7,12 @@ import {
   sanitizeDemandList,
   type DemandResult,
 } from "@/lib/live/gtech-demand";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 // Read-only: looks one barcode up in GTech and adds it to the demand list the browser holds. Nothing is written
 // to GTech or to disk. The list comes back in the result and is kept in the page's state.
 export async function addDemandLine(list: unknown, barcode: unknown, pieces: unknown): Promise<DemandResult> {
-  await requireUser();
+  await requireModule("ecom");
   const current = sanitizeDemandList(list);
   const bc = String(barcode ?? "").trim();
   const pcs = Number(pieces);

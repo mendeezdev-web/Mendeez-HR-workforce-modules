@@ -1,5 +1,6 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { loadShopNames } from "@/lib/live/retail-scope";
+import { pktToday } from "@/lib/dates";
 
 /**
  * Transport feed - the port of finance-dashboard/tools/refresh_transport.ps1, which wrote
@@ -77,10 +78,6 @@ function day(value: unknown) {
   if (value == null || value === "") return "";
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   return String(value).slice(0, 10);
-}
-
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
 async function build(): Promise<TransportFeed> {

@@ -1,6 +1,7 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached, SERVE_STALE } from "@/lib/cache";
 import { readAppConfig } from "@/lib/live/app-config";
+import { sqlText } from "@/lib/sql";
 
 /**
  * Planning production plan - the [phase3] slice of finance-dashboard/tools/refresh_planning.ps1,
@@ -613,7 +614,7 @@ GROUP BY ISNULL(s.Name,'?'), ISNULL(md.cat,'?');`,
     ? (await gtechBatch(
       `SELECT m.DesignNo dn, ISNULL(NULLIF(LTRIM(RTRIM(m.ColorName)),''),'(none)') color, ISNULL(NULLIF(LTRIM(RTRIM(m.Sizes)),''),'(none)') sz, CAST(SUM(s.Qty) AS float) u
 FROM ${SALES} s JOIN MasterData m ON m.Barcode = s.Barcode
-WHERE s.BillDate >= DATEADD(MONTH,-${ANALYSIS_MONTHS},CAST(GETDATE() AS DATE)) AND m.DesignNo IN (${uniqueDesigns.map((dn) => `'${dn.replace(/'/g, "''")}'`).join(",")})
+WHERE s.BillDate >= DATEADD(MONTH,-${ANALYSIS_MONTHS},CAST(GETDATE() AS DATE)) AND m.DesignNo IN (${uniqueDesigns.map((dn) => sqlText(dn)).join(",")})
 GROUP BY m.DesignNo, m.ColorName, m.Sizes;`,
       180_000,
     ))[0] || []

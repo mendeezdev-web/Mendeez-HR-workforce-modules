@@ -1,6 +1,7 @@
 import { gtechBatch } from "@/lib/api/gtech";
 import { cached, SERVE_STALE } from "@/lib/cache";
 import { readAppConfig } from "@/lib/live/app-config";
+import { sqlText } from "@/lib/sql";
 
 /**
  * Live target progress - the port of finance-dashboard/tools/refresh_targets.ps1.
@@ -105,9 +106,6 @@ function one(value: unknown) {
   return Math.round(num(value) * 10) / 10;
 }
 
-function sqlText(value: string) {
-  return `'${value.replace(/'/g, "''")}'`;
-}
 
 /** Karachi clock, anchored to UTC so the stamp is right on any machine (a future stamp reads as fresh forever). */
 function pktNow() {

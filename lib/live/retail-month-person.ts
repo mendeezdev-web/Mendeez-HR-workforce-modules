@@ -1,5 +1,6 @@
 import { getCommissionV2 } from "@/lib/live/commission-feed";
 import { shopByCode } from "@/lib/shops";
+import { addDays } from "@/lib/dates";
 
 const FRESH_MS = 60_000;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -56,12 +57,6 @@ function optional(value: unknown) {
   if (value == null || value === "") return null;
   const x = Number(value);
   return Number.isFinite(x) ? x : null;
-}
-
-function addDays(iso: string, days: number) {
-  const date = new Date(iso + "T00:00:00Z");
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
 }
 
 function monthLabel(month: string) {

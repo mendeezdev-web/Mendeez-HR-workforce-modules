@@ -7,6 +7,7 @@ import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { shopTarget } from "@/lib/records/outlet-targets";
 import { SHOPS, shopByCode } from "@/lib/shops";
+import { addDays, isDay, pktToday } from "@/lib/dates";
 
 const FRESH_MS = 60_000;
 export const DATA_FROM = "2025-05-15";
@@ -152,26 +153,12 @@ type Feed = {
   names: Record<string, string>;
 };
 
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
-function addDays(iso: string, days: number) {
-  const d = new Date(iso + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 function dim(year: number, month: number) {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
 function dow(iso: string) {
   return new Date(iso + "T00:00:00Z").getUTCDay();
-}
-
-function isDay(value?: string) {
-  return !!value && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
 function shiftYear(iso: string) {

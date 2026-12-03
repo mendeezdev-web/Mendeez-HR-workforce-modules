@@ -59,10 +59,6 @@ function text(value: unknown) {
   return String(value ?? "").trim();
 }
 
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
 function ageDays(date: string, today: string) {
   const issued = Date.parse(date.slice(0, 10) + "T00:00:00Z");
   const now = Date.parse(today + "T00:00:00Z");

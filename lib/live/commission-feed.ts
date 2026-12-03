@@ -6,6 +6,7 @@ import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getRetailPeople } from "@/lib/live/retail-people-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
+import { sqlText } from "@/lib/sql";
 
 /**
  * Commission v2 - the port of finance-dashboard/tools/refresh_commission_v2.ps1, which wrote
@@ -548,7 +549,7 @@ async function build(): Promise<Pack> {
   const monthEnd = isoDay(nextMonth);
   const elapsed = today >= monthEnd ? daysInMonth : today <= monthStart ? 0 : Number(today.slice(8, 10)) - 1;
   const dataEnd = today < monthEnd ? today : monthEnd;
-  const inList = `(${storeCodes.map((code) => `'${code.replace(/'/g, "''")}'`).join(",")})`;
+  const inList = `(${storeCodes.map((code) => sqlText(code)).join(",")})`;
   const exGift = " AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
   const fmtR = today.slice(0, 8) + "01";
   const lastMonthStart = (() => {

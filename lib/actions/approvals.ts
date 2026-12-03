@@ -2,10 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { decideApproval, raiseApproval } from "@/lib/records/approvals";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export async function raise(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireModule("approvals");
   try {
     await raiseApproval({
       type: String(formData.get("type") || ""),
@@ -21,7 +21,7 @@ export async function raise(formData: FormData) {
 }
 
 export async function decide(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireModule("approvals");
   const status = String(formData.get("status") || "");
   if (status !== "approved" && status !== "rejected" && status !== "cancelled") redirect("/approvals?e=1");
   try {

@@ -2,6 +2,7 @@ import { getRetailDaily } from "@/lib/live/retail-daily";
 import { getTargetProgress } from "@/lib/live/target-progress";
 import type { TargetProgress } from "@/lib/live/target-progress";
 import { shopByCode } from "@/lib/shops";
+import { addDays, pktToday } from "@/lib/dates";
 
 const FRESH_MS = 60_000;
 
@@ -72,16 +73,6 @@ function text(value: unknown) {
 function n(value: unknown) {
   const x = Number(value);
   return Number.isFinite(x) ? x : 0;
-}
-
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
-function addDays(iso: string, days: number) {
-  const date = new Date(iso + "T00:00:00Z");
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
 }
 
 function monthEnd(year: number, monthIndex: number, day: number) {

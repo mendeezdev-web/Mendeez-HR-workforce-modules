@@ -1,17 +1,14 @@
 import { getBillSales } from "@/lib/api/bill-sales";
-import { inputsFor } from "@/lib/records/finance-inputs";
 import { getGlMonth, glConfigured } from "@/lib/api/gl";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
+import { csvResponse } from "@/lib/csv";
+import { inputsFor } from "@/lib/records/finance-inputs";
 
 export const dynamic = "force-dynamic";
 
-function cell(v: string | number) {
-  const s = String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
+// The ledger is finance data: only the finance module may download it (sign-in alone is not enough).
 export async function GET() {
-  await requireUser();
+  await requireModule("finance");
   if (!glConfigured()) return new Response("Ledger key is not set", { status: 503 });
   const data = await getGlMonth();
   const month = data.from.slice(6, 10) + "-" + data.from.slice(0, 2);
@@ -22,7 +19,7 @@ export async function GET() {
   } catch {
     salesTotal = "";
   }
-  const lines = [
+  const rows = [
     ["section", "label", "amount"],
     ...data.pl.map((l) => ["P&L", l.label, Math.round(l.amount)]),
     ["P&L", "Net", Math.round(data.net)],
@@ -34,12 +31,5 @@ export async function GET() {
     ["Balance sheet", "Trial-balance gap", Math.round(data.imbalance)],
     ["Sales", "Bill sales", salesTotal],
   ];
-  const body = lines.map((row) => row.map(cell).join(",")).join("\n");
-  return new Response(body, {
-    headers: {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="mendeez-ledger-${month}.csv"`,
-      "Cache-Control": "no-store",
-    },
-  });
+  return csvResponse(rows, `mendeez-ledger-${month}.csv`);
 }

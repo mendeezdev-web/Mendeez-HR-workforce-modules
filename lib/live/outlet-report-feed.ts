@@ -1,6 +1,8 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 import { DATA_FROM, PACK } from "@/lib/live/retail-reports";
+import { sqlText } from "@/lib/sql";
+import { pktToday } from "@/lib/dates";
 
 /**
  * Per-shop feed for the outlet reports page - the live replacement for the parts of
@@ -63,10 +65,6 @@ function day(value: unknown) {
   return text(value, 10).slice(0, 10);
 }
 
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
 function pktStamp() {
   const iso = new Date(Date.now() + 5 * 3600 * 1000).toISOString();
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
@@ -84,7 +82,7 @@ async function build(shop: string): Promise<OutletReportFeed> {
   const names = await loadShopNames(await getPool());
   const ex = retailExclusion(names);
   const end = new Date(Date.parse(pktToday() + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
-  const mine = `s.Location='${shop.replace(/'/g, "''")}'`;
+  const mine = `s.Location=${sqlText(shop)}`;
   const hist = `${mine} AND s.BillDate>='${HIST_START}' AND s.BillDate<'${end}'`;
 
   const daysSql = `

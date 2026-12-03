@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readAppConfig } from "@/lib/live/app-config";
 import { SHOPS } from "@/lib/shops";
+import { addDays, pktToday } from "@/lib/dates";
 
 const RULE_DAYS = 7;
 const RED_AFTER = 3;
@@ -81,16 +82,6 @@ export type RetailVisits = {
   shops: VisitShop[];
   defects: VisitDefect[];
 };
-
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
-function addDays(iso: string, days: number) {
-  const date = new Date(iso + "T00:00:00Z");
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
 
 function dueBy(day: string) {
   return new Date(day + "T00:00:00Z").getUTCDay() === 5 ? "17:00" : "13:00";

@@ -1,4 +1,5 @@
 import { getProductionOrders } from "@/lib/live/production-orders";
+import { pktToday } from "@/lib/dates";
 
 const FRESH_MS = 60_000;
 const STATUSES = ["", "open", "partly received", "overdue"] as const;
@@ -39,10 +40,6 @@ function text(value: unknown, max = 120) {
 function num(value: unknown) {
   const n = Number(value);
   return Number.isFinite(n) ? Math.round(n) : 0;
-}
-
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
 async function load(): Promise<Pack | null> {

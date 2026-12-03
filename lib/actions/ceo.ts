@@ -2,10 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { askCeo } from "@/lib/live/ceo";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export async function ask(formData: FormData) {
-  await requireUser();
+  await requireModule("ceo");
   try {
     await askCeo(String(formData.get("q") || ""));
   } catch (e) {

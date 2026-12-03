@@ -2,10 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { addDesk, closeDesk } from "@/lib/records/admin-desk";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export async function createItem(formData: FormData) {
-  await requireUser();
+  await requireModule("admin-desk");
   try {
     await addDesk({
       place: String(formData.get("place") || ""),
@@ -22,7 +22,7 @@ export async function createItem(formData: FormData) {
 }
 
 export async function finishItem(formData: FormData) {
-  await requireUser();
+  await requireModule("admin-desk");
   const status = String(formData.get("status") || "");
   if (status !== "done" && status !== "declined") redirect("/admin-desk?e=1");
   try {

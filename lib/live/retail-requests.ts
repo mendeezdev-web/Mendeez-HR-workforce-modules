@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SHOPS } from "@/lib/shops";
+import { addDays, pktToday } from "@/lib/dates";
 
 /** the request book and its SLA config are authored state written by this app, not a generated feed */
 const OFFICES = [
@@ -76,16 +77,6 @@ export type RetailRequests = {
   places: RequestPlace[];
   rows: RequestRow[];
 };
-
-function pktToday() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
-function addDays(iso: string, days: number) {
-  const date = new Date(iso + "T00:00:00Z");
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
 
 // Reads are pinned to <cwd>/data so Turbopack does not trace the whole project for a dynamic path.
 const DATA_DIR = join(process.cwd(), "data");
