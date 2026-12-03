@@ -1,0 +1,175 @@
+import Link from "next/link";
+import { NavMenu } from "@/components/nav-menu";
+import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { ReadMore } from "@/components/read-more";
+import { Shell } from "@/components/shell";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { requireModule, shopLock } from "@/lib/access";
+import { getOutletWalk } from "@/lib/live/outlet-walk";
+import { SHOPS, shopByCode } from "@/lib/shops";
+
+export const dynamic = "force-dynamic";
+
+function dayLabel(stamp: string) {
+  const day = stamp.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return stamp || "—";
+  return new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+function mark(ok: boolean | null) {
+  if (ok == null) return "—";
+  return ok ? "Yes" : "No";
+}
+
+export default async function OutletWalkPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ shop?: string; date?: string; page?: string; station?: string }>;
+}) {
+  const email = await requireModule("outlets");
+  const raw = await searchParams;
+  const locked = shopLock(email);
+  const shops = locked ? SHOPS.filter((shop) => shop.code === locked) : [...SHOPS];
+  const shop = shopByCode(locked || String(raw.shop || "")) || shops[0];
+  const data = getOutletWalk(shop.code, raw.date);
+  const stations = slicePage(data.day?.stations || [], readPage(raw.station));
+  const defects = slicePage(data.defects, readPage(raw.page));
+  const query = { shop: shop.code, date: data.date === data.today ? undefined : data.date };
+
+  return (
+    <Shell title="Daily walk" email={email}>
+      <div className="flex flex-wrap items-center gap-3">
+        {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/walk?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
+      </div>
+      <ReadMore
+        text={`${shop.name}. The daily walk is pictures of the shop, taken in the shop, before ${data.due === "17:00" ? "5:00 pm on Friday" : "1:00 pm"}. Condition is what the pictures showed. Compliance is on time, inside the shop, and without a flag. A defect stays open until a later picture shows it gone. Pictures are taken on the current dashboard. This page does not show the photos.`}
+        lines={3}
+        className="mt-4 text-sm text-muted-foreground"
+      />
+      {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
+
+      <form action="/outlets/walk" className="mt-3 flex flex-wrap items-end gap-2">
+        <input type="hidden" name="shop" value={shop.code} />
+        <label className="text-sm">Day <input type="date" name="date" defaultValue={data.date} max={data.today} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
+        <Button type="submit" variant="outline">Show</Button>
+        {data.date !== data.today ? <Link href={`/outlets/walk?shop=${shop.code}`} className="text-sm underline">Today</Link> : null}
+      </form>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {data.week.map((day) => (
+          <Link key={day.date} href={day.date === data.today ? `/outlets/walk?shop=${shop.code}` : `/outlets/walk?shop=${shop.code}&date=${day.date}`} className={`rounded-lg px-3 py-2 text-center text-sm ring-1 ring-foreground/10 ${day.date === data.date ? "bg-primary text-primary-foreground" : "bg-card"}`}>
+            <span className="block">{dayLabel(day.date)}</span>
+            <span className="block">{day.status === "done" ? (day.condition == null ? "Done" : day.condition + "%") : day.status === "open" ? `${day.done}/${day.of || "—"}` : "—"}</span>
+          </Link>
+        ))}
+      </div>
+
+      {data.day ? (
+        <>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Tile label={data.date === data.today ? "Today" : dayLabel(data.date)} value={data.day.status === "done" ? `Done ${data.day.finished}` : data.day.status === "open" ? "In progress" : "Not started"} detail={data.day.status === "open" ? `${data.day.stations.filter((row) => row.status === "done" || row.status === "skipped").length} of ${data.day.stations.length} pictures` : `Due by ${data.due}`} />
+            <Tile label="Condition" value={data.day.condition == null ? "—" : data.day.condition + "%"} />
+            <Tile label="Compliance" value={data.day.compliance == null ? "—" : data.day.compliance + "%"} />
+            <Tile label="Open defects" value={String(data.openDefects)} detail={data.pin === "confirmed" ? "Shop location confirmed" : data.pin === "provisional" ? "Shop location not confirmed" : "Shop location not pinned"} />
+          </div>
+          {data.day.flags.length ? <ReadMore text={data.day.flags.join(" · ")} lines={2} className="mt-3 text-sm text-amber-700" /> : null}
+          {data.day.critical ? <p className="mt-2 text-sm text-red-700">{data.day.critical} critical {data.day.critical === 1 ? "issue" : "issues"} on this walk.</p> : null}
+          {data.day.reported ? <ReadMore text={`Reported: ${data.day.reported}${data.day.note ? ` — ${data.day.note}` : ""}`} lines={2} className="mt-2 text-sm" /> : null}
+          {data.day.remarks.length ? (
+            <div className="mt-4 overflow-x-auto">
+              <Table>
+                <TableHeader><TableRow><TableHead>Check</TableHead><TableHead>Answer</TableHead><TableHead>Note</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {data.day.remarks.map((row) => (
+                    <TableRow key={row.label}>
+                      <TableCell>{row.label}</TableCell>
+                      <TableCell className={row.ok === false ? "font-medium text-red-700" : ""}>{row.label === "Staff present" ? row.detail || "—" : mark(row.ok)}</TableCell>
+                      <TableCell>{row.label === "Staff present" ? "" : row.detail}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ) : null}
+          {data.day.issues.length ? (
+            <ul className="mt-4 space-y-1 text-sm">
+              {data.day.issues.map((issue, index) => (
+                <li key={index}><ReadMore text={`${issue.station ? `${issue.station}: ` : ""}${issue.text}`} lines={2} className={issue.severity === "critical" || issue.severity === "high" ? "text-red-700" : ""} /></li>
+              ))}
+            </ul>
+          ) : null}
+          {stations.total ? (
+            <>
+              <h2 className="mt-6 text-sm font-medium">Pictures</h2>
+              <div className="mt-3 overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Place</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Retakes</TableHead>
+                      <TableHead>Note</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {stations.rows.map((row) => (
+                      <TableRow key={row.key}>
+                        <TableCell>{row.label}</TableCell>
+                        <TableCell>{row.status === "done" ? "Accepted" : row.status === "skipped" ? "Skipped" : "Waiting"}</TableCell>
+                        <TableCell className="text-right">{row.retakes || "—"}</TableCell>
+                        <TableCell>{row.skip || (row.forced ? "Flagged for review" : "")}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <Pager {...stations} href={(n) => pageHref("/outlets/walk", query, n, "station")} />
+            </>
+          ) : null}
+        </>
+      ) : null}
+
+      <h2 className="mt-6 text-sm font-medium">Defects</h2>
+      <ReadMore text={`${data.openDefects} open. A red row has been seen again on three or more walks. Marking one fixed still happens on the current dashboard; the next picture decides.`} lines={2} className="mt-1 text-sm text-muted-foreground" />
+      <div className="mt-3 overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Opened</TableHead>
+              <TableHead>Place</TableHead>
+              <TableHead>Severity</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>What was seen</TableHead>
+              <TableHead className="text-right">Days</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {defects.rows.map((row) => (
+              <TableRow key={row.id || row.opened + row.text}>
+                <TableCell>{dayLabel(row.opened)}</TableCell>
+                <TableCell>{row.station}</TableCell>
+                <TableCell className={row.severity === "critical" || row.severity === "high" || row.red ? "font-medium text-red-700" : ""}>{row.severity || "—"}{row.red ? " · seen again" : ""}</TableCell>
+                <TableCell>{row.status === "fixed_claimed" ? "Shop says fixed" : row.status === "evidence" ? "Picture shows it fixed" : row.status === "closed" ? "Closed" : "Open"}</TableCell>
+                <TableCell>{row.text}</TableCell>
+                <TableCell className="text-right">{row.age}</TableCell>
+              </TableRow>
+            ))}
+            {!defects.total ? <TableRow><TableCell colSpan={6} className="text-muted-foreground">No open defects.</TableCell></TableRow> : null}
+          </TableBody>
+        </Table>
+      </div>
+      <Pager {...defects} href={(n) => pageHref("/outlets/walk", { ...query, station: stations.page > 1 ? String(stations.page) : undefined }, n)} />
+    </Shell>
+  );
+}
+
+function Tile({ label, value, detail }: { label: string; value: string; detail?: string }) {
+  return (
+    <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+      {detail ? <p className="mt-1 text-sm text-muted-foreground">{detail}</p> : null}
+    </div>
+  );
+}

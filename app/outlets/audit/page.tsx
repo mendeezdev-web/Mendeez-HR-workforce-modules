@@ -1,0 +1,134 @@
+import Link from "next/link";
+import { NavMenu } from "@/components/nav-menu";
+import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { ReadMore } from "@/components/read-more";
+import { Shell } from "@/components/shell";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { requireModule, shopLock } from "@/lib/access";
+import { getOutletAudit } from "@/lib/live/outlet-audit";
+import { SHOPS, shopByCode } from "@/lib/shops";
+
+export const dynamic = "force-dynamic";
+
+const STATUS: Record<string, string> = {
+  on_time: "On time",
+  late: "Late",
+  missed: "Missed",
+  explain: "Needs a reason",
+  recount: "Recount",
+  incomplete: "Not closed",
+  submitted: "Submitted",
+  counting: "Counting",
+  pending: "Not started",
+  rest: "No count",
+  match: "Matched",
+  tolerance: "Within tolerance",
+  size_mix: "Size mix",
+  off: "Off",
+  waiting: "Still blind",
+  counted: "Counted",
+};
+
+const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+
+function money(value: number | null) {
+  if (value == null) return "—";
+  const body = "Rs " + pkr.format(Math.abs(value));
+  if (value < 0) return "−" + body;
+  if (value > 0) return "+" + body;
+  return body;
+}
+
+function dayLabel(iso: string) {
+  return new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+function label(status: string) {
+  return STATUS[status] || status;
+}
+
+export default async function OutletAuditPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ shop?: string; date?: string; page?: string }>;
+}) {
+  const email = await requireModule("outlets");
+  const raw = await searchParams;
+  const locked = shopLock(email);
+  const shops = locked ? SHOPS.filter((shop) => shop.code === locked) : [...SHOPS];
+  const shop = shopByCode(locked || String(raw.shop || "")) || shops[0];
+  const data = await getOutletAudit(shop.code, raw.date);
+  const cards = slicePage(data.cards, readPage(raw.page));
+  const due = data.deadline === "20:00" ? "8:00 pm" : "4:00 pm";
+
+  return (
+    <Shell title="Stock count" email={email}>
+      <div className="flex flex-wrap items-center gap-3">
+        {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/audit?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
+      </div>
+      <ReadMore
+        text={`${shop.name}. Every working day the shop counts about ${data.cardsPerDay} colour cards before ${due}, one number for all sizes, floor and stock room together. The book quantity stays hidden until that card is finished. A card that is off is counted again by size, then needs a reason. Pieces only, plus the tag price of a finished difference. Cost is not on this page. The count itself is still entered on the current dashboard.${data.workingToday ? "" : " Today is not a count day."}`}
+        lines={3}
+        className="mt-4 text-sm text-muted-foreground"
+      />
+      {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Tile label={data.date === data.today ? "Today" : dayLabel(data.date)} value={label(data.status)} detail={data.hidden ? `${data.hidden} cards still hide the book quantity` : data.cards.length ? "Every card on this day is finished" : ""} />
+        <Tile label="On time this month" value={data.compliance == null ? "—" : data.compliance + "%"} detail={`${data.onTime} on time · ${data.late} late · ${data.missed} missed`} />
+        <Tile label="First count matched" value={data.accuracy == null ? "—" : data.accuracy + "%"} detail="Closed days only" />
+        <Tile label="Round" value={data.round ? data.round.pct + "%" : "—"} detail={data.round ? `Round ${data.round.no} · ${data.round.counted} of ${data.round.of} cards` : "Not started"} />
+      </div>
+      {data.explain ? <p className="mt-3 text-sm text-amber-700">{data.explain} {data.explain === 1 ? "day still needs" : "days still need"} a recount or a reason.</p> : null}
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {data.monthDays.map((day) => (
+          <Link key={day.date} href={`/outlets/audit?shop=${shop.code}&date=${day.date}`} className={`rounded-lg px-3 py-2 text-center text-sm ring-1 ring-foreground/10 ${day.date === data.date ? "bg-primary text-primary-foreground" : "bg-card"}`}>
+            <span className="block">{dayLabel(day.date)}</span>
+            <span className="block">{label(day.status)}</span>
+          </Link>
+        ))}
+      </div>
+
+      <h2 className="mt-6 text-sm font-medium">{dayLabel(data.date)}</h2>
+      <div className="mt-3 overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Design</TableHead>
+              <TableHead>Colour</TableHead>
+              <TableHead className="text-right">Counted</TableHead>
+              <TableHead className="text-right">Book</TableHead>
+              <TableHead className="text-right">Difference</TableHead>
+              <TableHead>Result</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {cards.rows.map((row) => (
+              <TableRow key={row.id}>
+                <TableCell>{row.design}{row.desc ? <span className="block text-muted-foreground">{row.desc}</span> : null}</TableCell>
+                <TableCell>{row.colour}</TableCell>
+                <TableCell className="text-right">{row.counted == null ? "—" : row.counted}</TableCell>
+                <TableCell className="text-right">{row.expected == null ? "Hidden" : row.expected}</TableCell>
+                <TableCell className={`text-right ${row.diff ? "font-medium text-amber-700" : ""}`}>{row.diff == null ? "—" : row.diff > 0 ? "+" + row.diff : row.diff}{row.tag != null ? <span className="block text-muted-foreground">{money(row.tag)}</span> : null}</TableCell>
+                <TableCell>{label(row.status)}{row.sizes ? <span className="block text-muted-foreground">{row.sizes}</span> : null}</TableCell>
+              </TableRow>
+            ))}
+            {!cards.total ? <TableRow><TableCell colSpan={6} className="text-muted-foreground">No cards for this day.</TableCell></TableRow> : null}
+          </TableBody>
+        </Table>
+      </div>
+      <Pager {...cards} href={(n) => pageHref("/outlets/audit", { shop: shop.code, date: data.date }, n)} />
+    </Shell>
+  );
+}
+
+function Tile({ label: name, value, detail }: { label: string; value: string; detail?: string }) {
+  return (
+    <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">{name}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+      {detail ? <p className="mt-1 text-sm text-muted-foreground">{detail}</p> : null}
+    </div>
+  );
+}

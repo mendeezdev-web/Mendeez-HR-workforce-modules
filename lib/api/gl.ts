@@ -1,0 +1,154 @@
+import { readAppConfig } from "@/lib/live/app-config";
+
+const FRESH_MS = 60_000;
+
+const SECTIONS: Record<number, { label: string; stmt: "BS" | "PL"; kind: "asset" | "equity" | "liab" | "income" | "expense" }> = {
+  1000: { label: "Non-Current Assets", stmt: "BS", kind: "asset" },
+  1100: { label: "Current Assets", stmt: "BS", kind: "asset" },
+  1200: { label: "Equity", stmt: "BS", kind: "equity" },
+  1300: { label: "Non-Current Liabilities", stmt: "BS", kind: "liab" },
+  1400: { label: "Current Liabilities", stmt: "BS", kind: "liab" },
+  1500: { label: "Revenue", stmt: "PL", kind: "income" },
+  1600: { label: "Other Income", stmt: "PL", kind: "income" },
+  1700: { label: "Cost of Sales", stmt: "PL", kind: "expense" },
+  1800: { label: "Administrative Expenses", stmt: "PL", kind: "expense" },
+  1900: { label: "Selling Expenses", stmt: "PL", kind: "expense" },
+  2000: { label: "Marketing Expenses", stmt: "PL", kind: "expense" },
+  2100: { label: "Financial Cost", stmt: "PL", kind: "expense" },
+  2200: { label: "Taxation", stmt: "PL", kind: "expense" },
+};
+
+export type GlLine = { label: string; amount: number };
+
+export type GlMonth = {
+  from: string;
+  to: string;
+  generated: string;
+  pl: GlLine[];
+  income: number;
+  expense: number;
+  net: number;
+  assets: number;
+  liabilities: number;
+  equity: number;
+  resultOnPl: number;
+  imbalance: number;
+  unclassified: number;
+  rows: number;
+};
+
+type Account = { sort?: number };
+type TrialRow = { AccountCode?: string | number; ActBal?: number; ClosingBal?: number };
+
+let cache: { at: number; data: GlMonth } | null = null;
+
+function pad(code: unknown) {
+  const c = String(code ?? "").trim();
+  return /^\d+$/.test(c) && c.length < 14 ? c.padStart(14, "0") : c;
+}
+
+function pktParts() {
+  const pkt = new Date(Date.now() + 5 * 3600 * 1000);
+  const y = pkt.getUTCFullYear();
+  const m = pkt.getUTCMonth() + 1;
+  const d = pkt.getUTCDate();
+  const stamp = pkt.toISOString().slice(0, 16).replace("T", " ");
+  const mm = String(m).padStart(2, "0");
+  const dd = String(d).padStart(2, "0");
+  return { from: `${mm}/01/${y}`, to: `${mm}/${dd}/${y}`, stamp, month: `${y}-${mm}` };
+}
+
+async function accounts(): Promise<Record<string, Account>> {
+  const parsed = await readAppConfig<{ accounts?: Record<string, Account> }>("gl_classification");
+  if (!parsed) throw new Error("The GL classification is not available: it is not saved in the app yet, or the app could not read it.");
+  return parsed.accounts || {};
+}
+
+async function trialBalance(from: string, to: string) {
+  const key = process.env.GTECH_API_KEY?.trim();
+  const base = (process.env.GTECH_API_BASE || "https://mandeez.gtech-api.com/api/post").replace(/\/$/, "");
+  if (!key) throw new Error("missing-gl-key");
+  const url = new URL(`${base}/TrialBalance`);
+  url.searchParams.set("api", key);
+  url.searchParams.set("DateFrom", from);
+  url.searchParams.set("DateTo", to);
+  let last = "GL request failed";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(45000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = JSON.parse(await res.text()) as unknown;
+      if (!Array.isArray(data)) throw new Error("GL response was not a list");
+      return data as TrialRow[];
+    } catch (e) {
+      last = e instanceof Error ? e.message : last;
+      if (attempt < 3) await new Promise((r) => setTimeout(r, 800 * attempt));
+    }
+  }
+  throw new Error(last);
+}
+
+export function glConfigured() {
+  return Boolean(process.env.GTECH_API_KEY?.trim());
+}
+
+export async function getGlMonth(): Promise<GlMonth> {
+  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
+  const { from, to, stamp } = pktParts();
+  const map = await accounts();
+  const rows = await trialBalance(from, to);
+  const pl = new Map<number, number>();
+  let assets = 0;
+  let liabilities = 0;
+  let equity = 0;
+  let resultOnPl = 0;
+  let unclassified = 0;
+  const seen = new Set<string>();
+
+  for (const row of rows) {
+    const code = pad(row.AccountCode);
+    const act = Number(row.ActBal) || 0;
+    const close = Number(row.ClosingBal) || 0;
+    const cls = map[code];
+    const section = cls?.sort != null ? SECTIONS[cls.sort] : undefined;
+    if (!section) {
+      if (!seen.has(code) && (Math.abs(act) > 0.5 || Math.abs(close) > 0.5)) {
+        seen.add(code);
+        unclassified += 1;
+      }
+      continue;
+    }
+    if (section.kind === "asset") assets += close;
+    else if (section.kind === "liab") liabilities += close;
+    else if (section.kind === "equity") equity += close;
+    else {
+      resultOnPl += close;
+      const signed = section.kind === "income" ? -act : act;
+      pl.set(cls!.sort!, (pl.get(cls!.sort!) || 0) + signed);
+    }
+  }
+
+  const lines = [...pl.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([sort, amount]) => ({ label: SECTIONS[sort].label, amount }));
+  const income = lines.filter((l) => l.label === "Revenue" || l.label === "Other Income").reduce((s, l) => s + l.amount, 0);
+  const expense = lines.filter((l) => l.label !== "Revenue" && l.label !== "Other Income").reduce((s, l) => s + l.amount, 0);
+  const data: GlMonth = {
+    from,
+    to,
+    generated: stamp,
+    pl: lines,
+    income,
+    expense,
+    net: income - expense,
+    assets,
+    liabilities,
+    equity,
+    resultOnPl,
+    imbalance: assets + liabilities + equity + resultOnPl,
+    unclassified,
+    rows: rows.length,
+  };
+  cache = { at: Date.now(), data };
+  return data;
+}

@@ -1,0 +1,156 @@
+import Link from "next/link";
+import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { Shell } from "@/components/shell";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { getRetailRoster, monthLabel, type RosterPerson } from "@/lib/live/retail-roster";
+import { requireUser } from "@/lib/session";
+import { ReadMore } from "@/components/read-more";
+
+export const dynamic = "force-dynamic";
+
+const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+
+function money(value: number | null) {
+  return value == null ? "—" : "Rs " + pkr.format(value);
+}
+
+function savedLabel(stamp: string) {
+  const day = stamp.slice(0, 10);
+  if (!day) return stamp;
+  const label = new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const time = stamp.slice(11, 16);
+  return time ? `${label} ${time}` : label;
+}
+
+function personMeta(person: RosterPerson, windowDays: number) {
+  const bits = [];
+  if (person.designation) bits.push(person.designation);
+  if (person.home) bits.push("Home " + person.home);
+  if (person.noSales) bits.push(`No sales in the last ${windowDays} days`);
+  else if (person.bills) bits.push(`${pkr.format(person.bills)} bills`);
+  if (person.active === false) bits.push("Not active");
+  return bits.join(" · ");
+}
+
+export default async function RetailRosterPage({ searchParams }: { searchParams: Promise<{ month?: string; page?: string }> }) {
+  const email = await requireUser();
+  const query = await searchParams;
+  const data = await getRetailRoster(query.month);
+  const unassigned = slicePage(data.unassigned, readPage(query.page));
+  const sellers = data.shops.reduce((sum, shop) => sum + shop.sellers.length, 0);
+  const managers = data.shops.filter((shop) => shop.manager).length;
+  const suggested = data.shops.filter((shop) => shop.warning === "suggested").length;
+
+  return (
+    <Shell title="Roster" email={email}>
+      <ReadMore text="Who is at which shop, and who the manager is. The manager is left out of the personal target. The shop target is split evenly across the sellers. Moving someone, or starring the manager, still happens on the current dashboard. The latest month opens first." lines={3} className="mt-3 text-sm text-muted-foreground" />
+      {data.note ? <ReadMore text={data.note} lines={2} className="mt-2 text-sm text-muted-foreground" /> : null}
+      {data.savedAt ? <p className="mt-2 text-sm text-muted-foreground">These placements were saved {savedLabel(data.savedAt)}.</p> : null}
+      {data.pending ? <ReadMore text="No placements are saved for this month, so this is the starting roster. A suggested manager is not saved, and the seller count leaves that person out." lines={2} className="mt-2 text-sm text-muted-foreground" /> : null}
+      {data.peopleSaved ? <ReadMore text={`The staff list was saved ${savedLabel(data.peopleSaved)}. Someone added after that is not listed yet.`} lines={2} className="mt-2 text-sm text-muted-foreground" /> : <ReadMore text="The full staff list is not on this server, so only people already on a shop roster are shown." lines={2} className="mt-2 text-sm text-muted-foreground" />}
+      {data.duplicate ? <p className="mt-2 text-sm text-muted-foreground">A person is listed at more than one shop. The last shop is the one shown.</p> : null}
+      {data.error ? <ReadMore text={data.error} lines={3} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {data.months.map((month) => (
+          <Link key={month} href={month === data.months[data.months.length - 1] ? "/retail/roster" : `/retail/roster?month=${month}`} className={month === data.month ? "rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-md bg-card px-3 py-1.5 text-sm ring-1 ring-foreground/10"}>
+            {monthLabel(month)}
+          </Link>
+        ))}
+      </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">{data.label}</p>
+          <p className="mt-1 text-2xl font-semibold">{data.shops.length} shops</p>
+        </div>
+        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Sellers</p>
+          <p className="mt-1 text-2xl font-semibold">{pkr.format(sellers)}</p>
+        </div>
+        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Managers</p>
+          <p className="mt-1 text-2xl font-semibold">{pkr.format(managers)}</p>
+          {suggested ? <p className="mt-1 text-xs text-muted-foreground">{pkr.format(suggested)} suggested, not saved</p> : null}
+        </div>
+        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Not assigned</p>
+          <p className="mt-1 text-2xl font-semibold">{pkr.format(data.unassigned.length)}</p>
+        </div>
+      </div>
+
+      {data.shops.map((shop) => (
+        <section key={shop.code} className="mt-8">
+          <h2 className="text-sm font-medium">{shop.name}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Shop target {money(shop.target)} · {pkr.format(shop.sellers.length)} seller{shop.sellers.length === 1 ? "" : "s"}
+            {shop.split != null ? ` · ${money(shop.split)} each` : ""}
+            {shop.manager ? ` · Manager ${shop.manager.name}` : " · no manager"}
+          </p>
+          {shop.warning === "suggested" ? <p className="mt-1 text-sm text-amber-700">Suggested from the job title, and not saved. The share above leaves this person out.</p> : null}
+          {shop.warning === "two" ? <ReadMore text={`Two manager titles and no star: ${shop.titled.join(", ")}. The shop target stays split over everyone listed.`} lines={2} className="mt-1 text-sm text-amber-700" /> : null}
+          {shop.warning === "none" ? <p className="mt-1 text-sm text-muted-foreground">No manager marked. The shop target is split over everyone listed.</p> : null}
+          <div className="mt-3 overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Person</TableHead>
+                  <TableHead>Role</TableHead>
+                  <TableHead>Detail</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shop.manager ? (
+                  <TableRow>
+                    <TableCell>{shop.manager.name}</TableCell>
+                    <TableCell>{shop.manager.suggested ? "Suggested manager" : "Manager"}</TableCell>
+                    <TableCell className="text-muted-foreground">{personMeta(shop.manager, data.windowDays)}</TableCell>
+                  </TableRow>
+                ) : null}
+                {shop.sellers.map((person) => (
+                  <TableRow key={person.code}>
+                    <TableCell>{person.name}</TableCell>
+                    <TableCell>Seller</TableCell>
+                    <TableCell className="text-muted-foreground">{personMeta(person, data.windowDays)}</TableCell>
+                  </TableRow>
+                ))}
+                {!shop.manager && !shop.sellers.length ? (
+                  <TableRow>
+                    <TableCell colSpan={3} className="text-muted-foreground">Nobody is assigned to this shop.</TableCell>
+                  </TableRow>
+                ) : null}
+              </TableBody>
+            </Table>
+          </div>
+        </section>
+      ))}
+
+      <h2 className="mt-8 text-sm font-medium">Not assigned</h2>
+      <ReadMore text="People at the nine shops who are not on a roster this month. Manager titles come first, then the busiest. Assigning one still happens on the current dashboard." lines={2} className="mt-2 text-sm text-muted-foreground" />
+      <div className="mt-3 overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Person</TableHead>
+              <TableHead>Detail</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {unassigned.rows.map((person) => (
+              <TableRow key={person.code}>
+                <TableCell>{person.name}</TableCell>
+                <TableCell className="text-muted-foreground">{personMeta(person, data.windowDays)}</TableCell>
+              </TableRow>
+            ))}
+            {!unassigned.total ? (
+              <TableRow>
+                <TableCell colSpan={2} className="text-muted-foreground">Everyone on the staff list is on a shop.</TableCell>
+              </TableRow>
+            ) : null}
+          </TableBody>
+        </Table>
+      </div>
+      <Pager {...unassigned} href={(n) => pageHref("/retail/roster", { month: query.month && query.month !== data.months[data.months.length - 1] ? query.month : undefined }, n)} />
+    </Shell>
+  );
+}

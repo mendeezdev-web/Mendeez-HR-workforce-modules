@@ -1,0 +1,52 @@
+// The documents stored in the Supabase table app_config. Each key is one JSON document that Atta edits on /config.
+// The list is the single source of truth: the editor, the seed script (scripts/seed-app-config.mjs) and every reader use
+// these names. Add a key here before reading it anywhere.
+export const CONFIG_KEYS = [
+  // Targets and capacity
+  { key: "targets", label: "Sales targets: stores, staff, active month" },
+  { key: "shop_capacity", label: "Shop capacity ceilings (units)" },
+  { key: "category_targets", label: "Category targets" },
+  { key: "perf_targets", label: "Performance targets" },
+  { key: "ecom_targets", label: "E-com targets and per-item cost basis" },
+  { key: "calendar", label: "Marketing calendar" },
+  { key: "bounty_plan", label: "Bounty plan (old-stock bounty)" },
+  { key: "bounty_stock", label: "Bounty stock list" },
+
+  // Planning and buying
+  { key: "moq_reference", label: "MOQ and lead time per category" },
+  { key: "planning_reference", label: "Planning reference: discontinue and core lists" },
+  { key: "buy_policy", label: "Buy policy" },
+  { key: "po_confirmations", label: "PO confirmations" },
+  { key: "segment_targets", label: "Outlet segment targets" },
+  { key: "discount_plan", label: "Discount plan" },
+  { key: "discount_plan_rules", label: "Discount plan rules" },
+
+  // E-commerce and marketing
+  { key: "campaign_plan", label: "Campaign plan" },
+  { key: "campaign_plan_notes", label: "Campaign plan notes" },
+  { key: "billing_ecom", label: "E-com billing lines" },
+  { key: "gl_classification", label: "GL classification (P&L mapping)" },
+
+  // Retail and outlets
+  { key: "complaints", label: "Complaints book" },
+  { key: "red_november", label: "Red November settings" },
+  { key: "red_november_offers", label: "Red November offers" },
+  { key: "outlet_demands", label: "Outlet demand book" },
+
+  // Policies, one document per area
+  { key: "policy_ecom", label: "Policy: e-commerce" },
+  { key: "policy_factory", label: "Policy: factory" },
+  { key: "policy_finance", label: "Policy: finance" },
+  { key: "policy_hr", label: "Policy: HR" },
+  { key: "policy_marketing", label: "Policy: marketing" },
+  { key: "policy_outlets", label: "Policy: outlets" },
+  { key: "policy_planning", label: "Policy: planning" },
+  { key: "policy_retail", label: "Policy: retail" },
+  { key: "policy_warehouse", label: "Policy: warehouse" },
+] as const;
+
+export type ConfigKey = (typeof CONFIG_KEYS)[number]["key"];
+
+export function isConfigKey(k: string): k is ConfigKey {
+  return CONFIG_KEYS.some((c) => c.key === k);
+}

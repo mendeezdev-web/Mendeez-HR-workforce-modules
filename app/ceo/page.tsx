@@ -1,0 +1,95 @@
+import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { ask } from "@/lib/actions/ceo";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableRow, TableCell } from "@/components/ui/table";
+import { ReadMore } from "@/components/read-more";
+import { Shell } from "@/components/shell";
+import { ceoConfigured, ceoNotes, ceoSnapshot } from "@/lib/live/ceo";
+import { glConfigured } from "@/lib/api/gl";
+import { requireUser } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+
+const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+function money(n: number) {
+  return "Rs " + pkr.format(Math.round(n));
+}
+
+export default async function CeoPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; note?: string }> }) {
+  const email = await requireUser();
+  const q = await searchParams;
+  let error = "";
+  let snap = null as Awaited<ReturnType<typeof ceoSnapshot>> | null;
+  if (!glConfigured()) error = "Add GTECH_API_KEY to mendeez-live/.env.local, then restart.";
+  else {
+    try {
+      snap = await ceoSnapshot();
+    } catch (e) {
+      error = e instanceof Error && e.message === "missing-gl-key" ? "The ledger key is not set." : "The ledger API did not answer.";
+    }
+  }
+  const notes = slicePage(await ceoNotes(), readPage(q.note));
+  const banks = slicePage(snap?.banks || [], readPage(q.page));
+
+  return (
+    <Shell title="CEO" email={email}>
+      <ReadMore
+        text="Private. The goal is Rs 1 crore net this month. The ledger is pre-close. Shop sales include GST and leave GiftKarte out. A pasted bank line is a movement in the uploaded file, not the balance at the bank."
+        lines={3}
+        className="text-sm text-muted-foreground"
+      />
+      {q.e === "key" ? <ReadMore text="Add ANTHROPIC_API_KEY to mendeez-live/.env.local, then restart. The numbers above stay. The strategist does not answer without that key." lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" /> : null}
+      {q.e === "1" ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">The strategist did not answer. The ledger above is unchanged.</p> : null}
+      {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      {snap?.gl ? (
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"><p className="text-xs uppercase tracking-wide text-muted-foreground">Net after typed adjustment</p><p className="mt-1 text-2xl font-semibold tabular-nums">{snap.net == null ? "—" : money(snap.net)}</p></div>
+          <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"><p className="text-xs uppercase tracking-wide text-muted-foreground">Gap to Rs 1 crore</p><p className="mt-1 text-2xl font-semibold tabular-nums">{snap.gap == null ? "—" : money(snap.gap)}</p></div>
+          <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"><p className="text-xs uppercase tracking-wide text-muted-foreground">Shop sales this month</p><p className="mt-1 text-2xl font-semibold tabular-nums">{snap.shopNet == null ? "SQL login not set" : money(snap.shopNet)}</p></div>
+        </div>
+      ) : null}
+      {snap?.gl ? (
+        <div className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-hidden">
+          <Table>
+            <TableBody>
+              <TableRow><TableCell>Income</TableCell><TableCell className="text-right">{money(snap.gl.income)}</TableCell></TableRow>
+              <TableRow><TableCell>Expense</TableCell><TableCell className="text-right">{money(snap.gl.expense)}</TableCell></TableRow>
+              <TableRow><TableCell>Ledger net</TableCell><TableCell className="text-right">{money(snap.gl.net)}</TableCell></TableRow>
+              <TableRow><TableCell>Typed adjustment{snap.typed?.note ? ` · ${snap.typed.note}` : ""}</TableCell><TableCell className="text-right">{snap.typed?.adjustment == null ? "—" : money(snap.typed.adjustment)}</TableCell></TableRow>
+              <TableRow><TableCell>Assets</TableCell><TableCell className="text-right">{money(snap.gl.assets)}</TableCell></TableRow>
+              <TableRow><TableCell>Liabilities</TableCell><TableCell className="text-right">{money(snap.gl.liabilities)}</TableCell></TableRow>
+              <TableRow><TableCell>Equity</TableCell><TableCell className="text-right">{money(snap.gl.equity)}</TableCell></TableRow>
+            </TableBody>
+          </Table>
+        </div>
+      ) : null}
+      {snap ? (
+        <>
+          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Pasted bank movement</h2>
+          <ul className="mt-2 grid gap-2">
+            {banks.total === 0 ? <li className="text-sm text-muted-foreground">No statement has been pasted. This is not a live bank balance.</li> : banks.rows.map((b) => (
+              <li key={b.label} className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 px-4 py-3 text-sm">{b.label} · {b.lines} lines · movement {money(b.movement)}</li>
+            ))}
+          </ul>
+          <Pager {...banks} href={(n) => pageHref("/ceo", { e: q.e, note: q.note }, n)} />
+        </>
+      ) : null}
+      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Strategist</h2>
+      {!ceoConfigured() ? <p className="mt-2 text-sm text-muted-foreground">Add ANTHROPIC_API_KEY to mendeez-live/.env.local. Nothing is sent until that key is set.</p> : null}
+      <form action={ask} className="mt-3 flex gap-2">
+        <Input name="q" required placeholder="Ask from the numbers on this page" className="flex-1" />
+        <Button type="submit">Ask</Button>
+      </form>
+      <ul className="mt-4 grid gap-3">
+        {notes.rows.map((n) => (
+          <li key={n.at} className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
+            <p className="text-muted-foreground">{n.question}</p>
+            <ReadMore text={n.answer ?? ""} lines={3} className="mt-2" />
+          </li>
+        ))}
+      </ul>
+      <Pager {...notes} href={(n) => pageHref("/ceo", { e: q.e, page: q.page }, n, "note")} />
+    </Shell>
+  );
+}

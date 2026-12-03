@@ -1,0 +1,85 @@
+import { NavMenu } from "@/components/nav-menu";
+import { ReadMore } from "@/components/read-more";
+import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { Shell } from "@/components/shell";
+import { Button } from "@/components/ui/button";
+import { requireUser } from "@/lib/session";
+import { INBOX_KIND_LABEL, INBOX_KINDS, INBOX_STATUS, INBOX_VIEW_LABEL, INBOX_VIEWS, getWarehouseInbox, inboxHref, inboxShops } from "@/lib/live/warehouse-inbox";
+
+export const dynamic = "force-dynamic";
+
+const num = new Intl.NumberFormat("en-PK");
+
+function when(day: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "—";
+  return new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+function tone(status: string) {
+  if (status === "declined") return "text-red-700";
+  if (status === "approved" || status === "on_way" || status === "received") return "text-emerald-700";
+  if (status === "requested") return "text-amber-700";
+  return "text-muted-foreground";
+}
+
+export default async function WarehouseInboxPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string; kind?: string; shop?: string; q?: string; page?: string }>;
+}) {
+  const email = await requireUser();
+  const raw = await searchParams;
+  const data = await getWarehouseInbox(raw);
+  const rows = slicePage(data.rows, readPage(raw.page));
+  const query = { view: data.view === "open" ? undefined : data.view, kind: data.kind === "all" ? undefined : data.kind, shop: data.shop || undefined, q: data.q || undefined };
+
+  return (
+    <Shell title="Demand inbox" email={email}>
+      <ReadMore
+        className="mt-4 text-sm text-muted-foreground"
+        lines={2}
+        text={`What the shops have asked the warehouse to send. Pending verification still needs the barcode, colour, size, and quantity checked. Verified means print the picking list and mark it on the way when it leaves. On the way waits for the shop to confirm it arrived. The advice is pieces and how fast that shop sells the design. Cost is not on this page. Verifying, declining, and marking one on the way still happen on the current dashboard.${data.stockAt ? ` Stock as of ${when(data.stockAt.slice(0, 10))}.` : ""}`}
+      />
+      {data.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p> : null}
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Pending verification</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.pending)}</p></div>
+        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Verified</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.verified)}</p></div>
+        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">On the way</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.moving)}</p></div>
+        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Completed, 30 days</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.done)}</p></div>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <NavMenu label="Show" items={INBOX_VIEWS.map((view) => ({ href: inboxHref({ view, kind: data.kind, shop: data.shop }), label: INBOX_VIEW_LABEL[view], current: data.view === view }))} />
+        <NavMenu label="Kind" items={INBOX_KINDS.map((kind) => ({ href: inboxHref({ view: data.view, kind, shop: data.shop }), label: INBOX_KIND_LABEL[kind], current: data.kind === kind }))} />
+        <NavMenu label="Shop" items={[{ href: inboxHref({ view: data.view, kind: data.kind, shop: "" }), label: "All shops", current: !data.shop }, ...inboxShops().map((shop) => ({ href: inboxHref({ view: data.view, kind: data.kind, shop: shop.code }), label: shop.name, current: data.shop === shop.code }))]} />
+      </div>
+      <form action="/warehouse/inbox" className="mt-3 flex flex-wrap items-end gap-2">
+        <input type="hidden" name="view" value={data.view} />
+        {data.kind !== "all" ? <input type="hidden" name="kind" value={data.kind} /> : null}
+        {data.shop ? <input type="hidden" name="shop" value={data.shop} /> : null}
+        <label className="text-sm">Search <input name="q" defaultValue={data.q} placeholder="Shop, design, colour" className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
+        <Button type="submit" variant="outline">Search</Button>
+      </form>
+      <p className="mt-3 text-sm text-muted-foreground">{rows.total} in this view.</p>
+      <div className="mt-3 flex flex-col gap-3">
+        {rows.rows.map((row) => (
+          <div key={row.id} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="font-medium">{row.title}{row.urgent ? <span className="ml-2 text-sm text-red-700">Urgent</span> : null}</p>
+                <p className="text-sm text-muted-foreground">{row.shop} · {row.kind === "stock" ? "Stock" : "Supplies"} · #{row.id} · {when(row.created)} · {num.format(row.asked)} asked</p>
+                {row.detail ? <ReadMore className="text-sm text-muted-foreground" lines={2} text={row.detail} /> : null}
+                {row.lines.length ? <p className="mt-1 text-sm">{row.lines.map((line) => `${line.size || "pcs"} × ${line.qty} · here ${line.here} · can send ${line.central + line.shops}`).join(" · ")}</p> : null}
+                {row.note ? <ReadMore className="mt-1 text-sm" lines={2} text={`Note: ${row.note}`} /> : null}
+                {row.repeats ? <p className="mt-1 text-sm text-muted-foreground">Asked {row.repeats} other time{row.repeats === 1 ? "" : "s"} in 60 days.</p> : null}
+                {row.verdict ? <p className="mt-2 text-sm"><span className="font-medium">{row.verdict}.</span> {row.reason}</p> : null}
+              </div>
+              <p className={`text-sm font-medium ${tone(row.status)}`}>{INBOX_STATUS[row.status] || row.status}</p>
+            </div>
+          </div>
+        ))}
+        {!rows.total ? <p className="rounded-xl bg-card p-4 text-sm text-muted-foreground ring-1 ring-foreground/10">Nothing in this view.</p> : null}
+      </div>
+      <Pager {...rows} href={(n) => pageHref("/warehouse/inbox", query, n)} />
+    </Shell>
+  );
+}

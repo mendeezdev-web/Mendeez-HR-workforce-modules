@@ -1,0 +1,172 @@
+import { Shell } from "@/components/shell";
+import { CardUpload } from "@/components/card-upload";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { answerMerchantAction, markSeenAction, uploadCardSheetAction } from "@/lib/actions/card";
+import { currentSummary } from "@/lib/live/card-ledger";
+import { requireUser } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+
+const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
+const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const pkr = (n: number) => `Rs ${Math.round(n).toLocaleString("en-PK")}`;
+
+export default async function CardPage({ searchParams }: { searchParams: Promise<{ error?: string; done?: string }> }) {
+  const email = await requireUser();
+  const q = await searchParams;
+  const s = await currentSummary();
+  const latest = s.months[0];
+
+  return (
+    <Shell title="Dollar card" email={email}>
+      <p className="mt-4 text-sm text-muted-foreground">
+        The dollar card that pays ad platforms and subscriptions. Finance only. Rupee costs use what the last top-up really cost per dollar.
+      </p>
+      {q.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-red-700 ring-1 ring-foreground/10">{q.error}</p> : null}
+      {q.done ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-emerald-700 ring-1 ring-foreground/10">Card ledger saved.</p> : null}
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div className={CARD}>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Card balance</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{s.balance_usd == null ? "—" : usd(s.balance_usd)}</p>
+          <p className="mt-1 text-xs text-muted-foreground">From the last sheet upload</p>
+        </div>
+        <div className={CARD}>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Latest month charges</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{latest ? usd(latest.usd) : "—"}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{latest ? `${latest.month} · about ${pkr(latest.pkr)}` : "No charges yet"}</p>
+        </div>
+        <div className={CARD}>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Last upload</p>
+          <p className="mt-1 text-sm">{s.last_upload ? `${s.last_upload.rows} rows, to ${s.last_upload.last_date}` : "Nothing uploaded yet"}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{s.last_upload ? `by ${s.last_upload.by} at ${s.last_upload.at.slice(0, 16).replace("T", " ")}` : ""}</p>
+        </div>
+      </div>
+
+      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Upload the sheet</h2>
+      <div className="mt-2">
+        <CardUpload action={uploadCardSheetAction} />
+      </div>
+
+      {s.unknown.length ? (
+        <>
+          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Unknown merchants: is this business?</h2>
+          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Merchant text on the card</TableHead>
+                  <TableHead className="text-right">Charges</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead>Last</TableHead>
+                  <TableHead>Answer</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {s.unknown.map((u) => (
+                  <TableRow key={u.raw}>
+                    <TableCell className="font-mono text-xs">{u.raw || "(no text)"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{u.n}</TableCell>
+                    <TableCell className="text-right tabular-nums">{usd(u.usd)}</TableCell>
+                    <TableCell>{u.last}</TableCell>
+                    <TableCell>
+                      <div className="flex gap-2">
+                        <form action={answerMerchantAction}>
+                          <input type="hidden" name="raw" value={u.raw} />
+                          <input type="hidden" name="verdict" value="business" />
+                          <button type="submit" className="rounded-md border px-2 py-1 text-xs">Business</button>
+                        </form>
+                        <form action={answerMerchantAction}>
+                          <input type="hidden" name="raw" value={u.raw} />
+                          <input type="hidden" name="verdict" value="not_business" />
+                          <button type="submit" className="rounded-md border px-2 py-1 text-xs">Not business (drop)</button>
+                        </form>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </>
+      ) : null}
+
+      {s.doubles.length ? (
+        <>
+          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Possible double charges</h2>
+          <ul className="mt-2 grid gap-2 text-sm">
+            {s.doubles.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center gap-3">
+                <span>{d.label}: {usd(d.usd)} on {d.first} and again on {d.second}</span>
+                <form action={markSeenAction}>
+                  <input type="hidden" name="id" value={d.id} />
+                  <button type="submit" className="rounded-md border px-2 py-1 text-xs">Mark as seen</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+
+      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Months</h2>
+      {s.months.length ? (
+        <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Month</TableHead>
+                <TableHead className="text-right">Charged</TableHead>
+                <TableHead className="text-right">About (PKR)</TableHead>
+                <TableHead className="text-right">Top-ups</TableHead>
+                <TableHead className="text-right">Rs per $ (last top-up)</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {s.months.map((m) => (
+                <TableRow key={m.month}>
+                  <TableCell>{m.month}</TableCell>
+                  <TableCell className="text-right tabular-nums">{usd(m.usd)}{m.uncosted_usd ? <div className="text-xs text-muted-foreground">{usd(m.uncosted_usd)} not costed yet</div> : null}</TableCell>
+                  <TableCell className="text-right tabular-nums">{pkr(m.pkr)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{m.topups.n ? `${usd(m.topups.usd)} (${pkr(m.topups.pkr)})` : "—"}</TableCell>
+                  <TableCell className="text-right tabular-nums">{m.topups.cost_per_usd ?? "—"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      ) : (
+        <p className="mt-2 text-sm text-muted-foreground">No card rows yet. Upload the sheet above.</p>
+      )}
+
+      {latest ? (
+        <>
+          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Where the money went · {latest.month}</h2>
+          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Line</TableHead>
+                  <TableHead>Group</TableHead>
+                  <TableHead className="text-right">Charges</TableHead>
+                  <TableHead className="text-right">Charged</TableHead>
+                  <TableHead className="text-right">About (PKR)</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {latest.lines.map((l) => (
+                  <TableRow key={l.key}>
+                    <TableCell>{l.label}</TableCell>
+                    <TableCell>{l.group === "ads" ? "Ads" : l.group === "tools" ? "Tools" : "Other"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{l.n}</TableCell>
+                    <TableCell className="text-right tabular-nums">{usd(l.usd)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{l.pkr ? pkr(l.pkr) : "not costed yet"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </>
+      ) : null}
+    </Shell>
+  );
+}

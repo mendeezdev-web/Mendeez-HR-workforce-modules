@@ -1,0 +1,56 @@
+import type { Metadata } from "next";
+import { Arimo } from "next/font/google";
+import { cookies } from "next/headers";
+import { AppSidebar } from "@/components/app-sidebar";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { navFor } from "@/lib/access";
+import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
+import { readSession, SESSION_COOKIE } from "@/lib/auth";
+import "./globals.css";
+
+const arimo = Arimo({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-arimo",
+});
+
+export const metadata: Metadata = {
+  title: "Mendeez",
+  description: "Live retail",
+};
+
+// The sidebar lives here, not in each page, so it stays mounted while pages change.
+// Signed-out visitors (the login page) get no sidebar.
+export default async function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  const jar = await cookies();
+  const session = readSession(jar.get(SESSION_COOKIE)?.value);
+  // The sidebar is shown only to a person who is still active. The pages themselves re-check through requireUser.
+  let email: string | null = null;
+  if (session) {
+    await refreshAccess();
+    if (isSignInAllowed(session)) email = session;
+  }
+  return (
+    <html lang="en" className={arimo.variable}>
+      <body className="min-h-svh bg-background font-sans text-foreground antialiased">
+        <TooltipProvider>
+          <SidebarProvider>
+            {email ? (
+              <>
+                <AppSidebar email={email} items={navFor(email)} />
+                <SidebarInset>{children}</SidebarInset>
+              </>
+            ) : (
+              children
+            )}
+          </SidebarProvider>
+        </TooltipProvider>
+      </body>
+    </html>
+  );
+}

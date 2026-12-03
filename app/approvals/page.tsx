@@ -1,0 +1,67 @@
+import { FieldSelect } from "@/components/field-select";
+import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { SubmitMenu } from "@/components/submit-menu";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { decide, raise } from "@/lib/actions/approvals";
+import { Shell } from "@/components/shell";
+import { ReadMore } from "@/components/read-more";
+import { APPROVAL_TYPES, listApprovals } from "@/lib/records/approvals";
+import { requireUser } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+
+const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+const label = Object.fromEntries(APPROVAL_TYPES.map((t) => [t.id, t.label]));
+
+export default async function ApprovalsPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; closed?: string }> }) {
+  const email = await requireUser();
+  const q = await searchParams;
+  const items = await listApprovals();
+  const open = slicePage(items.filter((a) => a.status === "pending"), readPage(q.page));
+  const closed = slicePage(items.filter((a) => a.status !== "pending"), readPage(q.closed));
+
+  return (
+    <Shell title="Approvals" email={email}>
+      <ReadMore
+        className="text-sm text-muted-foreground"
+        lines={2}
+        text="FOC, purchase orders, petty cash, and refunds are saved on this server. Approving a purchase order here does not change GTech. A refund needs a reason. Do not put a phone number in the note."
+      />
+      {q.e ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">That request was not saved. A refund needs a reason, and a closed request cannot be decided again.</p> : null}
+      <form action={raise} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 grid gap-3 sm:grid-cols-2">
+        <FieldSelect name="type" defaultValue="foc" options={APPROVAL_TYPES.map((t) => ({ value: t.id, label: t.label }))} />
+        <Input name="amount" inputMode="numeric" placeholder="Amount in Rs, optional" />
+        <Input name="title" required placeholder="What needs a decision" className="sm:col-span-2" />
+        <Input name="note" placeholder="Reason. Required for a refund." className="sm:col-span-2" />
+        <Button className="w-fit sm:col-span-2" type="submit">Raise</Button>
+      </form>
+      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Waiting · {open.total}</h2>
+      <ul className="mt-2 grid gap-3">
+        {open.total === 0 ? <li className="text-sm text-muted-foreground">Nothing waiting.</li> : open.rows.map((a) => (
+          <li key={a.id} className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
+            <p className="font-medium">{a.title}</p>
+            <p className="text-muted-foreground mt-1">{label[a.type]}{a.amount != null ? ` · Rs ${pkr.format(a.amount)}` : ""} · {a.raisedAt.slice(0, 10)}</p>
+            {a.note ? <ReadMore className="mt-2" lines={2} text={a.note} /> : null}
+            <form id={`approval-${a.id}`} action={decide} className="mt-3 flex flex-wrap items-center gap-2">
+              <input type="hidden" name="id" value={a.id} />
+              <Input name="note" placeholder="Decision note" className="w-56" />
+              <SubmitMenu form={`approval-${a.id}`} label="Decide" name="status" items={[{ value: "approved", label: "Approve" }, { value: "rejected", label: "Reject", destructive: true }, { value: "cancelled", label: "Cancel" }]} />
+            </form>
+          </li>
+        ))}
+      </ul>
+      <Pager {...open} href={(n) => pageHref("/approvals", { e: q.e, closed: q.closed }, n)} />
+      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Closed</h2>
+      <ul className="mt-2 grid gap-2">
+        {closed.rows.map((a) => (
+          <li key={a.id} className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 px-4 py-3 text-sm">
+            <span className="font-medium">{a.title}</span>
+            <span className="text-muted-foreground"> · {a.status}{a.amount != null ? ` · Rs ${pkr.format(a.amount)}` : ""}{a.decisionNote ? ` · ${a.decisionNote}` : ""}</span>
+          </li>
+        ))}
+      </ul>
+      <Pager {...closed} href={(n) => pageHref("/approvals", { e: q.e, page: q.page }, n, "closed")} />
+    </Shell>
+  );
+}

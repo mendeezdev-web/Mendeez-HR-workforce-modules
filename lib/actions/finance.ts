@@ -1,0 +1,17 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { saveInputs } from "@/lib/records/finance-inputs";
+import { requireUser } from "@/lib/session";
+
+export async function saveFinanceInputs(formData: FormData) {
+  await requireUser();
+  const month = String(formData.get("month") || "");
+  const gstRaw = String(formData.get("inputGst") || "").replace(/,/g, "").trim();
+  const adjRaw = String(formData.get("adjustment") || "").replace(/,/g, "").trim();
+  const inputGst = gstRaw === "" ? null : Math.round(Number(gstRaw));
+  const adjustment = adjRaw === "" ? null : Math.round(Number(adjRaw));
+  if ((inputGst != null && !Number.isFinite(inputGst)) || (adjustment != null && !Number.isFinite(adjustment))) redirect("/finance?e=1");
+  await saveInputs(month, inputGst, adjustment, String(formData.get("note") || ""));
+  redirect("/finance");
+}

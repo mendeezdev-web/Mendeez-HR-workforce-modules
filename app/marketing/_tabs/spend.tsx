@@ -1,0 +1,223 @@
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { deleteSpendItemAction, saveSpendItemAction } from "@/lib/actions/marketing";
+import {
+  loadSpend,
+  monthlyPkr,
+  SPEND_CATEGORIES,
+  SPEND_CURRENCIES,
+  SPEND_CYCLES,
+  SPEND_STATUSES,
+  spendSummary,
+  USD_TO_PKR,
+  type SpendItem,
+} from "@/lib/live/marketing-spend";
+import { CARD, Field, money, Notice, pkr, SECTION, SELECT, TABLE_WRAP } from "./ui";
+
+const CATEGORY_LABEL: Record<string, string> = {
+  ad_spend: "Ad spend",
+  subscription: "Subscription",
+  usage: "Usage / metered",
+  fees: "Fees",
+  one_time: "One-time",
+};
+const CYCLE_LABEL: Record<string, string> = { monthly: "Monthly", annual: "Annual", usage: "Usage", one_time: "One-time" };
+const STATUS_LABEL: Record<string, string> = { active: "Active", upcoming: "Upcoming", forecast: "Forecast", cancelled: "Cancelled" };
+
+function amountText(it: SpendItem) {
+  if (it.amount === null || it.amount === undefined) return "no amount";
+  const suffix = it.billing_cycle === "annual" ? "/yr" : it.billing_cycle === "monthly" ? "/mo" : it.billing_cycle === "usage" ? " usage" : " once";
+  const sym = it.currency.toUpperCase() === "PKR" ? "PKR " : "$";
+  return `${sym}${pkr.format(Number(it.amount))}${suffix}`;
+}
+
+export async function SpendTab({ edit, ok, error }: { edit?: string; ok?: string; error?: string }) {
+  const doc = await loadSpend();
+  const s = spendSummary(doc.items);
+  const adding = edit === "new";
+  const selected = edit && !adding ? doc.items.find((i) => String(i.id) === edit) ?? null : null;
+
+  return (
+    <>
+      <p className="mt-4 text-sm text-muted-foreground">
+        Every platform, subscription and ad-spend line for marketing, with the card that pays it and upcoming charges. FX assumption: 1 USD = {USD_TO_PKR} PKR. Saves are kept in the app database; the legacy dashboard keeps its own copy.
+      </p>
+      <Notice ok={ok} error={error} />
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className={CARD}>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Monthly run-rate</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{money(s.monthly)}</p>
+          <p className="mt-1 text-sm text-muted-foreground">about ${pkr.format(Math.round(s.monthly / USD_TO_PKR))} a month</p>
+        </div>
+        <div className={CARD}>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Active lines</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{s.active}</p>
+          <p className="mt-1 text-sm text-muted-foreground">of {s.total} tracked</p>
+        </div>
+        <div className={CARD}>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Cash due, 30 days</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{money(s.cashDue)}</p>
+          <p className="mt-1 text-sm text-muted-foreground">upcoming charges</p>
+        </div>
+        <div className={CARD}>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Unpriced lines</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{s.unpriced}</p>
+          <p className="mt-1 text-sm text-muted-foreground">enter an amount to complete the run-rate</p>
+        </div>
+      </div>
+
+      <div className="mt-4 flex justify-end">
+        <Link href="/marketing?view=spend&edit=new" className={buttonVariants({ size: "sm" })}>
+          + Add spend line
+        </Link>
+      </div>
+
+      {adding || selected ? <SpendEditor item={selected} /> : null}
+
+      <div className={TABLE_WRAP}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Platform</TableHead>
+              <TableHead>Category</TableHead>
+              <TableHead className="text-right">Amount</TableHead>
+              <TableHead>Card</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="text-right">Next charge</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {doc.items.length ? (
+              doc.items.map((it) => (
+                <TableRow key={it.id}>
+                  <TableCell>
+                    <Link href={`/marketing?view=spend&edit=${it.id}`} className="font-medium hover:underline">
+                      {it.platform}
+                    </Link>
+                    {it.notes ? <p className="text-xs text-muted-foreground">{it.notes}</p> : null}
+                  </TableCell>
+                  <TableCell className="text-xs">{CATEGORY_LABEL[it.category] ?? it.category}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {it.amount === null || it.amount === undefined ? <span className="text-amber-700">no amount</span> : amountText(it)}
+                  </TableCell>
+                  <TableCell>{it.card_label || <span className="text-amber-700">tag card</span>}</TableCell>
+                  <TableCell>{STATUS_LABEL[it.status] ?? it.status}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{it.next_charge_date || "—"}</TableCell>
+                </TableRow>
+              ))
+            ) : (
+              <TableRow>
+                <TableCell colSpan={6} className="text-muted-foreground">
+                  No spend lines yet. The base list is not set yet; lines you add are saved in the app. Use “Add spend line” to log a platform, subscription or ad-spend line.
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Monthly run-rate counts every line, as the legacy ledger did. Annual lines are spread over 12 months; one-time lines are not counted monthly.
+      </p>
+
+      <AdSpendLedger />
+    </>
+  );
+}
+
+function SpendEditor({ item }: { item: SpendItem | null }) {
+  return (
+    <section className={`mt-4 ${CARD}`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="font-medium">{item ? `Edit ${item.platform}` : "Add spend line"}</h2>
+        <Link href="/marketing?view=spend" className="text-xs text-muted-foreground hover:text-foreground">
+          Close
+        </Link>
+      </div>
+      <form action={saveSpendItemAction} className="mt-3 grid gap-3 sm:grid-cols-3">
+        {item ? <input type="hidden" name="id" value={item.id} /> : null}
+        <Field label="Platform *" className="sm:col-span-2">
+          <Input name="platform" required defaultValue={item?.platform ?? ""} placeholder="e.g., Meta Ads, Canva Teams, fal.ai" />
+        </Field>
+        <Field label="Category">
+          <select name="category" defaultValue={item?.category ?? "subscription"} className={SELECT}>
+            {SPEND_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {CATEGORY_LABEL[c]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Status">
+          <select name="status" defaultValue={item?.status ?? "active"} className={SELECT}>
+            {SPEND_STATUSES.map((st) => (
+              <option key={st} value={st}>
+                {STATUS_LABEL[st]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Amount">
+          <Input name="amount" type="number" step="0.01" min="0" defaultValue={item?.amount ?? ""} />
+        </Field>
+        <Field label="Currency">
+          <select name="currency" defaultValue={item?.currency ?? "USD"} className={SELECT}>
+            {SPEND_CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Billing cycle">
+          <select name="billing_cycle" defaultValue={item?.billing_cycle ?? "monthly"} className={SELECT}>
+            {SPEND_CYCLES.map((c) => (
+              <option key={c} value={c}>
+                {CYCLE_LABEL[c]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Card / payment method">
+          <Input name="card_label" defaultValue={item?.card_label ?? ""} placeholder="e.g., Mendeez Visa" />
+        </Field>
+        <Field label="Next charge date">
+          <Input name="next_charge_date" type="date" defaultValue={item?.next_charge_date ?? ""} />
+        </Field>
+        <Field label="Notes" className="sm:col-span-3">
+          <Textarea name="notes" rows={2} defaultValue={item?.notes ?? ""} />
+        </Field>
+        <div className="sm:col-span-3">
+          <Button type="submit">{item ? "Save changes" : "Add spend line"}</Button>
+        </div>
+      </form>
+
+      {item ? (
+        <form action={deleteSpendItemAction} className="mt-4 flex flex-wrap items-center gap-3 border-t pt-4">
+          <input type="hidden" name="id" value={item.id} />
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="confirm" value="yes" />
+            Delete this spend line (permanent)
+          </label>
+          <Button type="submit" variant="destructive" size="sm">
+            Delete
+          </Button>
+        </form>
+      ) : null}
+      {item ? <p className="mt-3 text-xs text-muted-foreground">Monthly cost in PKR: {money(monthlyPkr(item))}</p> : null}
+    </section>
+  );
+}
+
+// Ad and SMS spend has no live feed yet. Nothing is read from data/marketing/, so no figures are shown.
+function AdSpendLedger() {
+  return (
+    <>
+      <h2 className={SECTION}>Ad and SMS spend this month</h2>
+      <p className="mt-2 text-sm text-muted-foreground">Not connected yet. No live feed is wired in this app for ad and SMS spend, so no figures are shown.</p>
+    </>
+  );
+}

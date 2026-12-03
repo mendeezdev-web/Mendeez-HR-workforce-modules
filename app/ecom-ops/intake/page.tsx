@@ -1,0 +1,91 @@
+import { Shell } from "@/components/shell";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { supabaseConfigured } from "@/lib/api/supabase";
+import { getIntake } from "@/lib/live/ecom-intake";
+import { requireUser } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+
+const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+
+function money(n: number) {
+  return "Rs " + pkr.format(Math.round(n));
+}
+
+function pct(n: number | null) {
+  return n == null ? "—" : `${Math.round(n * 100)}%`;
+}
+
+function dayLabel(iso: string) {
+  return new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+export default async function EcomIntakePage() {
+  const email = await requireUser();
+  let error = "";
+  let data: Awaited<ReturnType<typeof getIntake>> | null = null;
+  if (!supabaseConfigured()) {
+    error = "Add SUPABASE_URL and SUPABASE_SERVICE_KEY to mendeez-live/.env.local, then restart.";
+  } else {
+    try {
+      data = await getIntake(14);
+    } catch {
+      error = "Supabase did not answer.";
+    }
+  }
+  const days = data ? [...data.days].reverse() : [];
+
+  return (
+    <Shell title="Order intake" email={email}>
+      <p className="mt-3 text-sm text-muted-foreground">
+        Orders as they arrive in Supabase, last 14 days, Pakistan time. Today is partial. Status changes (confirmed, dispatched, delivered) are not recorded there yet, so this shows intake only.
+      </p>
+      {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{error}</p> : null}
+
+      {data ? (
+        <>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Orders</p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums">{data.orders.toLocaleString("en-US")}</p>
+            </div>
+            <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Order value</p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums">{money(data.value)}</p>
+            </div>
+            <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Cash on delivery</p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums">{pct(data.codShare)}</p>
+            </div>
+          </div>
+
+          <div className="mt-6 overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Day</TableHead>
+                  <TableHead className="text-right">Orders</TableHead>
+                  <TableHead className="text-right">Order value</TableHead>
+                  <TableHead className="text-right">COD orders</TableHead>
+                  <TableHead className="text-right">COD share</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {days.map((d) => (
+                  <TableRow key={d.day}>
+                    <TableCell>{dayLabel(d.day)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{d.orders}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(d.value)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{d.cod}</TableCell>
+                    <TableCell className="text-right tabular-nums">{pct(d.orders ? d.cod / d.orders : null)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">Read from Supabase at {data.generated} (Pakistan time).</p>
+        </>
+      ) : null}
+    </Shell>
+  );
+}

@@ -1,0 +1,173 @@
+import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { Shell } from "@/components/shell";
+import { ReadMore } from "@/components/read-more";
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { getEcomReport } from "@/lib/live/ecom-report";
+import { shopifyConfigured } from "@/lib/api/shopify";
+import { requireUser } from "@/lib/session";
+import { CardsTab } from "./_tabs/cards";
+import { GtechTab } from "./_tabs/gtech";
+import { GtechInventoryTab } from "./_tabs/gtech-inventory";
+import { EcomTabs, ecomTab } from "./_tabs/tabs";
+
+export const dynamic = "force-dynamic";
+
+const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+
+function money(n: number) {
+  return "Rs " + pkr.format(Math.round(n));
+}
+
+type EcomQuery = { tab?: string; cat?: string; ch?: string; day?: string; city?: string; prod?: string; q?: string; page?: string; from?: string; to?: string };
+
+export default async function EcomPage({ searchParams }: { searchParams: Promise<EcomQuery> }) {
+  const email = await requireUser();
+  const q = await searchParams;
+  const tab = ecomTab(q.tab);
+
+  // Only the Overview needs the Shopify report; the other tabs read GTech or the card ledger themselves.
+  let error = "";
+  let data = null as Awaited<ReturnType<typeof getEcomReport>> | null;
+  if (tab === "overview") {
+    if (!shopifyConfigured()) {
+      error = "Add SHOPIFY_API_KEY to mendeez-live/.env.local, then restart.";
+    } else {
+      try {
+        data = await getEcomReport();
+      } catch (e) {
+        const missing = e instanceof Error && e.message === "missing-shopify-key";
+        error = missing ? "The Shopify key is not set." : "Shopify did not answer. The key stays on the server.";
+      }
+    }
+  }
+
+  return (
+    <Shell title="E-commerce" email={email}>
+      <EcomTabs active={tab} />
+      {tab === "gtech" ? <GtechTab /> : null}
+      {tab === "gtechinv" ? <GtechInventoryTab q={q.q} page={q.page} /> : null}
+      {tab === "cards" ? <CardsTab email={email} from={q.from} to={q.to} /> : null}
+      {tab === "overview" ? (
+        <>
+      {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      {data ? (
+        <>
+          <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <Stat label="Today" value={money(data.today.revenue)} sub={`${data.today.orders} orders · AOV ${money(data.today.aov)}`} />
+            <Stat label="Yesterday" value={money(data.yesterday.revenue)} sub={`${data.yesterday.orders} orders`} />
+            <Stat label="Last 7 days" value={money(data.last7.revenue)} sub={`${data.last7.orders} orders · AOV ${money(data.last7.aov)}`} />
+            <Stat label="Last 30 days" value={money(data.last30.revenue)} sub={`${data.last30.orders} orders · AOV ${money(data.last30.aov)}`} />
+          </section>
+          <p className="mt-4 text-sm rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
+            Month to date {money(data.mtd.revenue)} from {data.mtd.orders} orders. COD is {data.codShare}% of the last 30 days ({data.codOrders} COD, {data.prepaidOrders} prepaid).
+          </p>
+          {data.customersNote ? <ReadMore text={data.customersNote} lines={2} className="mt-3 text-sm text-muted-foreground" /> : null}
+          {data.newCustomers != null ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Last 30 days: {data.newCustomers} first orders, {data.returningCustomers} from people who have ordered before. Names and phones stay on the server.
+            </p>
+          ) : null}
+          {data.catalog ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Catalog: {data.catalog.published} published of {data.catalog.active} active. {data.catalog.unpublished} active products are not on the site.
+            </p>
+          ) : null}
+          {data.quality ? (
+            <section className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
+              <Stat label="Gross · 30 days" value={money(data.quality.gross)} sub="Before discounts and returns" />
+              <Stat label="Discounts" value={money(data.quality.discounts)} sub="Taken off the price" />
+              <Stat label="Returns" value={money(Math.abs(data.quality.returns))} sub={`${data.quality.returnsPct}% of gross`} />
+              <Stat label="Net" value={money(data.quality.net)} sub="Gross minus discounts and returns" />
+            </section>
+          ) : null}
+          {data.funnel ? (
+            <p className="mt-4 text-sm rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
+              Last 30 days: {data.funnel.sessions.toLocaleString("en-PK")} sessions, {data.funnel.cartPct}% added to cart, {data.funnel.checkoutPct}% reached checkout, {data.funnel.completedPct}% completed. Percents are of sessions.
+            </p>
+          ) : null}
+          {data.analyticsNote ? <ReadMore text={data.analyticsNote} lines={2} className="mt-3 text-sm text-muted-foreground" /> : null}
+          <div className="mt-4 grid md:grid-cols-2 gap-3">
+            <SheetTable title="Categories · 30 days" rows={data.categories.map((c) => [c.category, String(c.units), money(c.revenue)])} heads={["Category", "Units", "Sales"]} page={readPage(q.cat)} param="cat" keep={q} />
+            <SheetTable title="Channels · 30 days" rows={data.channels.map((c) => [c.channel, String(c.orders), money(c.net)])} heads={["Channel", "Orders", "Net"]} page={readPage(q.ch)} param="ch" keep={q} />
+          </div>
+          <section className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
+            <Stat label="COD sales · 30 days" value={money(data.codRevenue)} sub={`${data.codOrders} orders · AOV ${money(data.codOrders ? data.codRevenue / data.codOrders : 0)}`} />
+            <Stat label="Prepaid sales · 30 days" value={money(data.prepaidRevenue)} sub={`${data.prepaidOrders} orders · AOV ${money(data.prepaidOrders ? data.prepaidRevenue / data.prepaidOrders : 0)}`} />
+            <Stat label="Units · 30 days" value={String(data.units)} sub="Across products, after cancelled orders" />
+            <Stat label="Cancelled" value={String(data.cancelled)} sub="In this pull, before dispatch counts" />
+          </section>
+          <p className="mt-4 text-sm rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
+            Lookbook (The Edit): {data.editOrders} orders, {money(data.editRevenue)}. A look is a line tagged in Shopify, not a guess.
+          </p>
+          <div className="mt-4 grid md:grid-cols-2 gap-3">
+            <SheetTable title="Recent days" rows={data.recent.map((d) => [d.day, String(d.orders), money(d.revenue), money(d.aov)])} heads={["Day", "Orders", "Sales", "AOV"]} page={readPage(q.day)} param="day" keep={q} />
+            <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-hidden">
+              <p className="px-4 py-3 text-sm font-medium">Site</p>
+              <Table>
+                <TableBody>
+                  {data.site.map((s) => (
+                    <TableRow key={s.label}>
+                      <TableCell>{s.label}</TableCell>
+                      <TableCell className="text-right">{s.ok ? s.status : "down"}</TableCell>
+                      <TableCell className="text-right">{s.ms} ms</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <p className="px-4 py-3 text-xs text-muted-foreground">Live check of the storefront. Page-speed scores need a PageSpeed key, which is not on this PC. Search clicks need Search Console, which is not connected.</p>
+            </div>
+          </div>
+          <p className="mt-4 text-sm rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
+            Campaigns, the spend plan, and courier returns are the next screens. They need META_ACCESS_TOKEN and POSTEX_API_TOKEN. Google, TikTok, and Snapchat have no live feed, so those columns are not filled from an old file.
+          </p>
+          <div className="mt-4 grid md:grid-cols-2 gap-3">
+            <SheetTable title="Cities · 30 days" rows={data.cities.map((c) => [c.city, String(c.orders), money(c.revenue)])} heads={["City", "Orders", "Sales"]} page={readPage(q.city)} param="city" keep={q} />
+            <SheetTable title="Products · 30 days" rows={data.products.map((p) => [p.title, String(p.units), money(p.revenue)])} heads={["Product", "Units", "Sales"]} page={readPage(q.prod)} param="prod" keep={q} />
+          </div>
+        </>
+      ) : null}
+        </>
+      ) : null}
+    </Shell>
+  );
+}
+
+function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-xl font-semibold mt-1 tabular-nums">{value}</p>
+      <p className="text-xs text-muted-foreground mt-1">{sub}</p>
+    </div>
+  );
+}
+
+function SheetTable({ title, heads, rows, page, param, keep }: { title: string; heads: string[]; rows: string[][]; page: number; param: string; keep: Record<string, string | undefined> }) {
+  const list = slicePage(rows, page);
+  return (
+    <div>
+      <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-hidden">
+        <p className="px-4 py-3 text-sm font-medium">{title}</p>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              {heads.map((h, i) => (
+                <TableHead key={h} className={`${i ? "text-right" : ""}`}>{h}</TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {list.rows.map((row, ri) => (
+              <TableRow key={`${ri}-${row[0]}`}>
+                {row.map((cell, i) => (
+                  <TableCell key={i} className={`${i ? "text-right " : ""}`}>{cell}</TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <Pager {...list} href={(n) => pageHref("/ecom", keep, n, param)} />
+    </div>
+  );
+}

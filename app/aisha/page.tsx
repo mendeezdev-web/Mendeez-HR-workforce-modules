@@ -1,0 +1,55 @@
+import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { SubmitMenu } from "@/components/submit-menu";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { flagMessage, replyMessage } from "@/lib/actions/aisha";
+import { Shell } from "@/components/shell";
+import { requireModule } from "@/lib/access";
+import { whatsappConfigured } from "@/lib/api/whatsapp";
+import { listMessages } from "@/lib/records/aisha";
+
+export const dynamic = "force-dynamic";
+
+export default async function AishaPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string }> }) {
+  const email = await requireModule("aisha");
+  const q = await searchParams;
+  const messages = slicePage(await listMessages(), readPage(q.page));
+  const ready = whatsappConfigured();
+
+  return (
+    <Shell title="Aisha" email={email}>
+      <p className="text-sm text-muted-foreground">
+        WhatsApp read, send, and flags on this server. A message is sent only when you press Send. Numbers stay on the server. This screen is the two CEO logins only.
+      </p>
+      {ready ? (
+        <p className="mt-4 text-sm text-muted-foreground">Point the Meta webhook at <span className="font-medium">/api/whatsapp/webhook</span> on the always-on server. Nothing arrives while this app is only on a laptop.</p>
+      ) : (
+        <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">Add the WhatsApp token, phone number id, app secret, and verify token. Until then this page does not call WhatsApp.</p>
+      )}
+      {q.e ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">That message was not sent. Reply to a message already on this page.</p> : null}
+      <ul className="mt-6 grid gap-3">
+        {messages.total === 0 ? <li className="text-sm text-muted-foreground">No messages yet.</li> : messages.rows.map((m) => (
+          <li key={m.id} className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
+            <p className="font-medium">{m.name} ····{m.last4} · {m.direction === "out" ? "sent" : "received"}{m.flag ? ` · ${m.flag}` : ""}</p>
+            <p className="mt-1">{m.text}</p>
+            <p className="text-muted-foreground mt-1">{m.at}</p>
+            {m.direction === "in" ? (
+              <div className="mt-3 grid gap-3">
+                <form id={`flag-${m.id}`} action={flagMessage}>
+                  <input type="hidden" name="id" value={m.id} />
+                  <SubmitMenu form={`flag-${m.id}`} label="Flag" name="flag" items={[{ value: "follow", label: "Follow up" }, { value: "done", label: "Done" }, { value: "", label: "Clear" }]} />
+                </form>
+                <form action={replyMessage} className="grid gap-2">
+                  <input type="hidden" name="id" value={m.id} />
+                  <Input name="text" required placeholder="Reply" />
+                  <Button className="w-fit" type="submit">Send</Button>
+                </form>
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <Pager {...messages} href={(n) => pageHref("/aisha", { e: q.e }, n)} />
+    </Shell>
+  );
+}

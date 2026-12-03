@@ -1,0 +1,164 @@
+import { FieldSelect } from "@/components/field-select";
+import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { NavMenu } from "@/components/nav-menu";
+import { SubmitMenu } from "@/components/submit-menu";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { finishIssue, recordIssue, recordOutcome } from "@/lib/actions/ecom-ops";
+import { Shell } from "@/components/shell";
+import { getEcomOps, type OpsOrder } from "@/lib/live/ecom-ops";
+import { requireUser } from "@/lib/session";
+import { shopifyConfigured } from "@/lib/api/shopify";
+
+export const dynamic = "force-dynamic";
+
+const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+const VIEWS = [
+  ["confirm", "To confirm"],
+  ["dispatch", "Dispatch"],
+  ["returns", "Returns"],
+  ["cod", "Cash on delivery"],
+  ["issues", "Issues"],
+] as const;
+type View = (typeof VIEWS)[number][0];
+
+const OUTCOMES = [
+  ["confirmed", "Confirmed"],
+  ["no_answer", "No answer"],
+  ["call_back", "Call back"],
+  ["cancel", "Cancel asked"],
+  ["fake", "Do not ship"],
+] as const;
+
+export default async function EcomOpsPage({ searchParams }: { searchParams: Promise<{ view?: string; page?: string }> }) {
+  const email = await requireUser();
+  const q = await searchParams;
+  const page = readPage(q.page);
+  const view = (VIEWS.some((v) => v[0] === q.view) ? q.view : "confirm") as View;
+  let error = "";
+  let data = null as Awaited<ReturnType<typeof getEcomOps>> | null;
+  if (!shopifyConfigured()) error = "Add SHOPIFY_API_KEY to mendeez-live/.env.local, then restart.";
+  else {
+    try {
+      data = await getEcomOps();
+    } catch {
+      error = "Shopify did not answer. The key is saved. Try again in a minute.";
+    }
+  }
+
+  return (
+    <Shell title="E-com Ops" email={email}>
+      <p className="text-sm text-muted-foreground">
+        Orders from checkout to cash. Fulfilling, booking a courier, and cancelling still happen in XStak and Shopify. This desk does not change them. Names and phones are not shown.
+      </p>
+      <div className="mt-3">
+        <NavMenu
+          label="Desk"
+          items={VIEWS.map(([id, label]) => ({
+            href: id === "confirm" ? "/ecom-ops" : `/ecom-ops?view=${id}`,
+            label,
+            current: view === id,
+          }))}
+        />
+      </div>
+      {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      {data && !data.postex ? (
+        <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
+          Tracking, failed deliveries, and courier settlement stay blank until POSTEX_API_TOKEN is in mendeez-live/.env.local. They are not filled from an old file.
+        </p>
+      ) : null}
+      {data && view === "confirm" ? <Orders rows={data.confirm} view="confirm" page={page} note={`${data.confirm.length} cash-on-delivery orders from the last 7 days that are still open and not confirmed.`} /> : null}
+      {data && view === "dispatch" ? (
+        <>
+          <Orders rows={data.dispatch} view="dispatch" page={page} note={`${data.dispatch.length} still unfulfilled after 24 hours.`} />
+          {data.stop.length ? <Orders rows={data.stop} view="dispatch" page={page} note="Marked cancel or do-not-ship here, and still open in Shopify. Stop them in XStak." /> : null}
+        </>
+      ) : null}
+      {data && view === "returns" ? <Orders rows={data.refunds} view="returns" page={page} note="Shopify refunds from the last 21 days. A courier return that Shopify has not refunded yet needs PostEx." /> : null}
+      {data && view === "cod" ? <Orders rows={data.cod} view="cod" page={page} note="Fulfilled cash-on-delivery orders still unpaid in Shopify after 5 days. Whether PostEx has settled them waits on the courier token." /> : null}
+      {data && view === "issues" ? <Issues rows={data.issues} page={page} view={view} /> : null}
+    </Shell>
+  );
+}
+
+function Orders({ rows, view, note, page }: { rows: OpsOrder[]; view: string; note: string; page: number }) {
+  const list = slicePage(rows, page);
+  return (
+    <>
+      <p className="mt-4 text-sm text-muted-foreground">{note}</p>
+      <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Order</TableHead>
+              <TableHead>City</TableHead>
+              <TableHead>Items</TableHead>
+              <TableHead className="text-right">Total</TableHead>
+              <TableHead>Desk</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.length === 0 ? (
+              <TableRow><TableCell className="text-muted-foreground" colSpan={5}>Nothing in this list.</TableCell></TableRow>
+            ) : list.rows.map((o) => (
+              <TableRow key={o.name}>
+                <TableCell>{o.name}<span className="block text-neutral-400">{o.at} · {o.ageHours}h · {o.cod ? "COD" : "Prepaid"}</span></TableCell>
+                <TableCell>{o.city || "—"}{o.flags.length ? <span className="block text-neutral-400">{o.flags.join(" · ")}</span> : null}</TableCell>
+                <TableCell>{o.items}</TableCell>
+                <TableCell className="text-right">Rs {pkr.format(Math.round(o.total))}</TableCell>
+                <TableCell>
+                  {o.outcome ? <span className="block mb-1">{o.outcome.replace("_", " ")}</span> : null}
+                  {view === "returns" || view === "cod" ? o.fulfillment : (
+                    <form id={`order-${o.name.replace(/[^a-zA-Z0-9]/g, "")}`} action={recordOutcome}>
+                      <input type="hidden" name="order" value={o.name} />
+                      <input type="hidden" name="view" value={view} />
+                      <SubmitMenu form={`order-${o.name.replace(/[^a-zA-Z0-9]/g, "")}`} label="Outcome" name="outcome" items={OUTCOMES.map(([id, label]) => ({ value: id, label }))} />
+                    </form>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <Pager {...list} href={(n) => pageHref("/ecom-ops", { view: view === "confirm" ? undefined : view }, n)} />
+    </>
+  );
+}
+
+function Issues({ rows, page, view }: { rows: { id: number; order: string; type: string; note: string; at: string }[]; page: number; view: string }) {
+  const list = slicePage(rows, page);
+  return (
+    <>
+      <p className="mt-4 text-sm text-muted-foreground">A note for the team. It does not open a courier ticket.</p>
+      <form action={recordIssue} className="mt-3 flex flex-wrap items-end gap-3">
+        <label className="text-sm"><span className="block text-muted-foreground mb-1">Order</span><Input name="order" className="w-32" /></label>
+        <label className="text-sm"><span className="block text-muted-foreground mb-1">Type</span>
+          <FieldSelect name="type" defaultValue="late" options={[{ value: "late", label: "Late delivery" }, { value: "wrong", label: "Wrong or missing" }, { value: "quality", label: "Quality" }, { value: "size", label: "Size or exchange" }, { value: "refund", label: "Refund" }, { value: "rider", label: "Rider" }, { value: "other", label: "Other" }]} />
+        </label>
+        <label className="text-sm"><span className="block text-muted-foreground mb-1">Note</span><Input name="note" className="w-64" /></label>
+        <Button type="submit">Add</Button>
+      </form>
+      <div className="mt-3 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+        <Table>
+          <TableHeader><TableRow><TableHead>When</TableHead><TableHead>Order</TableHead><TableHead>Type</TableHead><TableHead>Note</TableHead><TableHead></TableHead></TableRow></TableHeader>
+          <TableBody>
+            {rows.length === 0 ? <TableRow><TableCell className="text-muted-foreground" colSpan={5}>No open issues.</TableCell></TableRow> : list.rows.map((i) => (
+              <TableRow key={i.id}>
+                <TableCell>{i.at}</TableCell>
+                <TableCell>{i.order}</TableCell>
+                <TableCell>{i.type}</TableCell>
+                <TableCell>{i.note}</TableCell>
+                <TableCell>
+                  <form action={finishIssue}><input type="hidden" name="id" value={i.id} /><Button variant="outline" size="sm" type="submit">Close</Button></form>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <Pager {...list} href={(n) => pageHref("/ecom-ops", { view }, n)} />
+    </>
+  );
+}

@@ -1,0 +1,353 @@
+import Link from "next/link";
+import { NavMenu } from "@/components/nav-menu";
+import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { saveOutletTarget } from "@/lib/actions/outlets";
+import { ReadMore } from "@/components/read-more";
+import { Shell } from "@/components/shell";
+import { dbConfigured } from "@/lib/api/gtech";
+import { getOutlet } from "@/lib/live/outlet";
+import { getOutletShop } from "@/lib/live/outlet-shop";
+import { requireModule, shopLock } from "@/lib/access";
+import { SHOPS, shopByCode } from "@/lib/shops";
+
+export const dynamic = "force-dynamic";
+
+const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+const num = new Intl.NumberFormat("en-PK");
+
+function money(n: number) {
+  return "Rs " + pkr.format(Math.round(n));
+}
+
+function pct(part: number, whole: number) {
+  if (!whole) return "—";
+  return Math.round((part / whole) * 100) + "%";
+}
+
+export default async function OutletsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ shop?: string; e?: string; page?: string; stock?: string }>;
+}) {
+  const email = await requireModule("outlets");
+  const q = await searchParams;
+  const locked = shopLock(email);
+  const shops = locked ? SHOPS.filter((s) => s.code === locked) : [...SHOPS];
+  const shop = shopByCode(String(q.shop || "")) || (locked ? shopByCode(locked) : null);
+
+  let error = "";
+  let data = null as Awaited<ReturnType<typeof getOutlet>> | null;
+  if (!shop) {
+    error = "";
+  } else if (!dbConfigured()) {
+    error = "The database login is not set.";
+  } else {
+    try {
+      data = await getOutlet(shop.code);
+    } catch (e) {
+      const missing = e instanceof Error && e.message === "missing-db-env";
+      error = missing
+        ? "The database login is not set."
+        : "GTech did not answer. The login is saved, but the SQL port may be blocked from this PC.";
+    }
+  }
+
+  const board = shop ? await getOutletShop(shop.code) : null;
+  const team = slicePage(data?.team || [], readPage(q.page));
+  const stock = slicePage(data?.stock || [], readPage(q.stock));
+  const elapsed = data ? Number(data.through.slice(8, 10)) : 0;
+  const dim = data ? new Date(Number(data.month.slice(0, 4)), Number(data.month.slice(5, 7)), 0).getDate() : 0;
+  const pace = data?.target && dim ? Math.round((data.target * elapsed) / dim) : null;
+
+  return (
+    <Shell title="My Outlet" email={email}>
+      <p className="text-sm text-muted-foreground">One shop at a time. Stock, sales, and the team are for the shop you open. Cost and pay are not on this page.</p>
+      <div className="mt-3">
+        <NavMenu label="Shop" items={shops.map((s) => ({ href: `/outlets?shop=${s.code}`, label: s.name, current: shop?.code === s.code }))} />
+      </div>
+
+      {!shop ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">Pick a shop.</p> : null}
+      {q.e === "1" ? (
+        <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">Enter the shop target as a whole number of rupees.</p>
+      ) : null}
+      {error ? <ReadMore text={board && !board.error ? `Live stock and today's till are waiting. ${error}` : error} lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" /> : null}
+      {board && !board.error ? <ShopBoard board={board} canSetTarget={!locked} /> : null}
+
+      {data ? (
+        <>
+          {!board || board.error ? (
+          <>
+          <p className="mt-4 text-sm text-muted-foreground">
+            {data.name} · {data.month} through {data.through}. Sales include GST. GiftKarte is out.
+          </p>
+          <section className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
+            <Stat label="Today" value={money(data.todayNet)} />
+            <Stat label="Month net" value={money(data.monthNet)} />
+            <Stat label="Month target" value={data.target ? money(data.target) : "—"} />
+            <Stat label="Pace" value={pace != null ? money(pace) : "—"} />
+          </section>
+          <ReadMore
+            text={`${data.target ? `${pct(data.monthNet, data.target)} of the month target. Pace is the target times ${elapsed} of ${dim} days. Target source: ${data.targetSource}.` : `${data.targetSource}.`} ${num.format(data.monthBills)} bills · ${num.format(data.monthUnits)} units · returns ${money(data.monthReturns)}.`}
+            lines={2}
+            className="mt-4 text-sm rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"
+          />
+          <form action={saveOutletTarget} className="mt-3 flex flex-wrap items-end gap-3">
+            <input type="hidden" name="shop" value={data.code} />
+            <input type="hidden" name="month" value={data.month} />
+            <label className="text-sm">
+              <span className="block text-muted-foreground mb-1">Shop target for {data.month}</span>
+              <Input name="target" inputMode="numeric" defaultValue={data.target || ""} className="w-48" />
+            </label>
+            <Button type="submit">Save target</Button>
+          </form>
+
+          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Team</h2>
+          <ReadMore text="Ranked by net sales at this shop. A personal target appears only when that person is on the roster. A missing roster row is left blank." lines={2} className="mt-1 text-sm text-muted-foreground" />
+          <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Rank</TableHead>
+                  <TableHead>Person</TableHead>
+                  <TableHead className="text-right">Bills</TableHead>
+                  <TableHead className="text-right">Returns</TableHead>
+                  <TableHead className="text-right">Net sales</TableHead>
+                  <TableHead className="text-right">Target</TableHead>
+                  <TableHead className="text-right">Of target</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {team.rows.map((p, i) => (
+                  <TableRow key={p.code}>
+                    <TableCell>{team.from + i}</TableCell>
+                    <TableCell>
+                      {p.name}
+                      {p.name !== p.code ? <span className="text-neutral-400"> · {p.code}</span> : null}
+                    </TableCell>
+                    <TableCell className="text-right">{num.format(p.bills)}</TableCell>
+                    <TableCell className="text-right">{money(p.returns)}</TableCell>
+                    <TableCell className="text-right">{money(p.net)}</TableCell>
+                    <TableCell className="text-right">{p.target ? money(p.target) : "—"}</TableCell>
+                    <TableCell className="text-right">{p.target ? pct(p.net, p.target) : "—"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <Pager {...team} href={(n) => pageHref("/outlets", { shop: data.code, e: q.e, stock: q.stock }, n)} />
+          </>
+          ) : null}
+
+          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Stock</h2>
+          <ReadMore
+            text={`${num.format(data.stockDesigns)} designs, ${num.format(data.stockUnits)} units in this shop. Packaging, non-Mendeez brands, and B-grade are out. Photos are from Shopify for the fullest designs. The price is the selling price.${data.stockDesigns > data.stock.length ? ` Showing ${data.stock.length}.` : ""}`}
+            lines={2}
+            className="mt-1 text-sm text-muted-foreground"
+          />
+          <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Photo</TableHead>
+                  <TableHead>Design</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead className="text-right">On hand</TableHead>
+                  <TableHead className="text-right">Price</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {stock.rows.map((s) => (
+                  <TableRow key={s.design}>
+                    <TableCell>
+                      {s.image ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={s.image} alt="" className="h-12 w-12 object-cover rounded-md bg-neutral-100" />
+                      ) : (
+                        <span className="text-neutral-300">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {s.name || s.design}
+                      <span className="block text-neutral-400">{s.design}</span>
+                    </TableCell>
+                    <TableCell>{s.category}</TableCell>
+                    <TableCell className="text-right">{num.format(s.units)}</TableCell>
+                    <TableCell className="text-right">{s.price ? money(s.price) : "—"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <Pager {...stock} href={(n) => pageHref("/outlets", { shop: data.code, e: q.e, page: q.page }, n, "stock")} />
+        </>
+      ) : null}
+    </Shell>
+  );
+}
+
+function growth(now: number, then: number) {
+  if (!then) return "—";
+  const change = ((now - then) / Math.abs(then)) * 100;
+  const up = change >= 0;
+  return <span className={up ? "font-medium text-emerald-700" : "font-medium text-red-700"}>{up ? "+" : ""}{change.toFixed(0)}%</span>;
+}
+
+function savedLabel(stamp: string) {
+  const day = stamp.slice(0, 10);
+  if (!day) return stamp;
+  const label = new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const time = stamp.slice(11, 16);
+  return time ? `${label} ${time}` : label;
+}
+
+function ShopBoard({ board, canSetTarget }: { board: NonNullable<Awaited<ReturnType<typeof getOutletShop>>>; canSetTarget: boolean }) {
+  const done = board.gap <= 0 && board.target > 0;
+  const onTrack = board.projectedPct >= 100;
+  const headline = !board.target
+    ? "No shop target is saved for this month."
+    : done
+      ? `Target reached, ${board.achieved}% of the month.`
+      : board.left <= 0
+        ? `The month is over, finished at ${board.achieved}% of the target.`
+        : onTrack
+          ? `On track. At this pace the month finishes at ${board.projectedPct}%.`
+          : `Behind. At this pace the month finishes at ${board.projectedPct}% of the target.`;
+  const avgBill = board.bills > 0 ? board.sold / board.bills : 0;
+  const billsNeeded = avgBill > 0 && board.left > 0 ? board.perDayNeeded / avgBill : 0;
+  const billsSoFar = board.elapsed > 0 ? board.bills / board.elapsed : 0;
+  const lift = board.perDaySoFar > 0 && board.perDayNeeded > board.perDaySoFar ? Math.round((board.perDayNeeded / board.perDaySoFar - 1) * 100) : 0;
+
+  return (
+    <section className="mt-6">
+      <h2 className="text-lg font-semibold">{board.name}</h2>
+      <ReadMore text={`${board.label}. The target, the sales, and the pace use full days through ${savedLabel(board.through)}. Today is not in that pace. Sales include GST. Gift-card bills are out. A return stays with the person who rang it. Saved ${savedLabel(board.saved)}.`} lines={3} className="mt-2 text-sm text-muted-foreground" />
+      <p className="mt-3 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{headline}</p>
+      {board.target > 0 && !done ? (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Stat label="Still to sell" value={money(board.gap)} />
+          <Stat label="Days left" value={`${num.format(board.left)} of ${num.format(board.days)}`} />
+          <Stat label="Needed per day" value={board.left > 0 ? money(board.perDayNeeded) : "—"} />
+          <Stat label="Pace so far" value={money(board.perDaySoFar)} />
+        </div>
+      ) : null}
+      {board.target > 0 && !done && board.left > 0 ? (
+        <ReadMore
+          text={board.perDaySoFar > 0
+            ? lift > 0
+              ? `That is ${lift}% more per day than the average so far.${avgBill > 0 ? ` At an average bill of ${money(avgBill)}, that is about ${billsNeeded.toFixed(1)} bills a day, against ${billsSoFar.toFixed(1)} so far.` : ""}`
+              : "The current pace already covers what is left."
+            : `No sales are counted yet. Every remaining day needs ${money(board.perDayNeeded)}.`}
+          lines={2}
+          className="mt-3 text-sm text-muted-foreground"
+        />
+      ) : null}
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label="Target" value={board.target ? money(board.target) : "—"} />
+        <Stat label="Sold so far" value={money(board.sold)} />
+        <Stat label="Achieved" value={board.target ? `${board.achieved}%` : "—"} />
+        <Stat label="At this pace" value={board.target ? `${money(board.projected)} · ${board.projectedPct}%` : "—"} />
+      </div>
+      <ReadMore
+        text={`${num.format(board.bills)} bills · ${num.format(board.units)} pieces · ${board.bills ? `${(board.units / board.bills).toFixed(1)} pieces per bill` : "no bills"} · phone on ${board.capture == null ? "—" : `${board.capture}%`} of bills.${board.latestDay ? ` Latest day in the sales history is ${savedLabel(board.latestDay)}${board.latestNet != null ? `, ${money(board.latestNet)}` : ""}.` : ""}${board.historyThrough && board.historyThrough < pktDay() ? ` The comparison below runs through ${savedLabel(board.historyThrough)}.` : ""}`}
+        lines={2}
+        className="mt-3 text-sm text-muted-foreground"
+      />
+      {!board.target && canSetTarget ? (
+        <form action={saveOutletTarget} className="mt-3 flex flex-wrap items-end gap-3">
+          <input type="hidden" name="shop" value={board.code} />
+          <input type="hidden" name="month" value={board.month} />
+          <label className="text-sm">
+            <span className="mb-1 block text-muted-foreground">Shop target for {board.month}</span>
+            <Input name="target" inputMode="numeric" className="w-48" />
+          </label>
+          <Button type="submit">Save target</Button>
+        </form>
+      ) : null}
+
+      <h2 className="mt-8 text-sm font-medium">This shop against itself</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Month to date uses the same number of days. The week is the last 7 days against the 7 before. Net of returns.</p>
+      <div className="mt-3 overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Period</TableHead>
+              <TableHead className="text-right">This</TableHead>
+              <TableHead className="text-right">Then</TableHead>
+              <TableHead className="text-right">Change</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {board.compare.map((row) => (
+              <TableRow key={row.label}>
+                <TableCell>
+                  {row.label}
+                  <span className="block text-muted-foreground">{row.when}{row.then.days ? "" : " · no sales in that period"}</span>
+                </TableCell>
+                <TableCell className="text-right">{money(row.now.net)}<span className="block text-muted-foreground">{num.format(row.now.bills)} bills</span></TableCell>
+                <TableCell className="text-right">{money(row.then.net)}<span className="block text-muted-foreground">{num.format(row.then.bills)} bills</span></TableCell>
+                <TableCell className="text-right">{growth(row.now.net, row.then.net)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      <h2 className="mt-8 text-sm font-medium">Team</h2>
+      <ReadMore text={`Sold is at this shop, through ${savedLabel(board.through)}. The pace mark is ${board.pacePct}% of the month. A person at or above that is on time. A manager has no personal target. Someone not on the roster is marked.`} lines={2} className="mt-1 text-sm text-muted-foreground" />
+      <div className="mt-3 overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Person</TableHead>
+              <TableHead className="text-right">Target</TableHead>
+              <TableHead className="text-right">Sold</TableHead>
+              <TableHead className="text-right">Achieved</TableHead>
+              <TableHead className="text-right">Month-end pace</TableHead>
+              <TableHead className="text-right">Bills</TableHead>
+              <TableHead className="text-right">Pieces per bill</TableHead>
+              <TableHead className="text-right">Phone on bill</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {board.team.map((person) => (
+              <TableRow key={person.code}>
+                <TableCell>
+                  {person.name}
+                  {person.extra ? <span className="text-muted-foreground"> · not on the roster</span> : null}
+                </TableCell>
+                <TableCell className="text-right">{person.target ? money(person.target) : "—"}</TableCell>
+                <TableCell className="text-right">{money(person.sold)}</TableCell>
+                <TableCell className="text-right">{person.achievement == null ? "—" : `${person.achievement}%`}</TableCell>
+                <TableCell className="text-right">{person.projected == null ? "—" : money(person.projected)}</TableCell>
+                <TableCell className="text-right">{num.format(person.bills)}</TableCell>
+                <TableCell className="text-right">{person.bills ? (person.units / person.bills).toFixed(1) : "—"}</TableCell>
+                <TableCell className="text-right">{person.capture == null ? "—" : `${person.capture}%`}</TableCell>
+              </TableRow>
+            ))}
+            {!board.team.length ? (
+              <TableRow>
+                <TableCell colSpan={8} className="text-muted-foreground">Nobody is listed at this shop.</TableCell>
+              </TableRow>
+            ) : null}
+          </TableBody>
+        </Table>
+      </div>
+    </section>
+  );
+}
+
+function pktDay() {
+  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-xl font-semibold mt-1 tabular-nums">{value}</p>
+    </div>
+  );
+}
