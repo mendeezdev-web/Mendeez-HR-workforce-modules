@@ -107,3 +107,23 @@ export async function verifyEmailCode(email: string, code: string): Promise<bool
   }
   return false;
 }
+
+/** True when Supabase accepts this email and password. Used for the password sign-in on /login. */
+export async function passwordSignIn(email: string, password: string): Promise<boolean> {
+  const key = apiKey();
+  if (!key || !process.env.SUPABASE_URL || !email || !password) return false;
+  try {
+    const res = await supabaseRequest(`${supabaseBase()}/auth/v1/token?grant_type=password`, () => ({
+      method: "POST",
+      headers: { apikey: key, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    }));
+    if (res.ok) {
+      const body = (await res.json()) as { user?: { email?: string } };
+      return (body.user?.email || "").trim().toLowerCase() === email;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}

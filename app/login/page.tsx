@@ -6,7 +6,7 @@ import { cn } from "cn";
 import { LoginButton, ResendButton } from "@/components/login-button";
 import { canSignIn, homeFor } from "@/lib/access";
 import { readSession, SESSION_COOKIE } from "@/lib/auth";
-import { requestCode, verifyCode } from "@/lib/actions/login";
+import { requestCode, signInWithPassword, verifyCode } from "@/lib/actions/login";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -17,6 +17,7 @@ const MESSAGES: Record<string, string> = {
   rate: "Too many codes were requested. Wait a few minutes, then try again.",
   config: "Email sign-in is not set up yet. The owner needs to add the Supabase keys.",
   send: "The code could not be sent. Try again in a minute.",
+  password: "That email and password do not match, or this email does not have access.",
 };
 
 export default async function LoginPage({
@@ -156,6 +157,20 @@ export default async function LoginPage({
                 <LoginButton label="Send sign-in code" className="h-11" />
               </form>
             )}
+            {!askCode ? (
+              <form action={signInWithPassword} className="mt-8 grid gap-5 border-t pt-8">
+                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Or sign in with a password</p>
+                <div className="grid gap-2">
+                  <Label htmlFor="pw-email">Email</Label>
+                  <Input id="pw-email" name="email" type="email" required autoComplete="username" spellCheck={false} className="h-11 text-base md:text-sm" />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="pw-password">Password</Label>
+                  <Input id="pw-password" name="password" type="password" required autoComplete="current-password" className="h-11 text-base md:text-sm" />
+                </div>
+                <LoginButton label="Sign in with password" className="h-11" />
+              </form>
+            ) : null}
           </div>
 
           <p className="mt-10 text-xs leading-relaxed text-muted-foreground">

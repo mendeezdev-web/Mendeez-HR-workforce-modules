@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { canSignIn } from "@/lib/access";
 import { SESSION_COOKIE, signSession } from "@/lib/auth";
-import { sendSignInCode, verifyEmailCode } from "@/lib/email-code";
+import { passwordSignIn, sendSignInCode, verifyEmailCode } from "@/lib/email-code";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CODE = /^\d{6}$/;
@@ -54,6 +54,24 @@ export async function verifyCode(formData: FormData) {
 
   if (!(await verifyEmailCode(email, code))) redirect(codeStep(email, sent, "code"));
   if (!(await canSignIn(email))) redirect("/login?e=access");
+
+  const jar = await cookies();
+  jar.set(SESSION_COOKIE, signSession(email), {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 12 * 60 * 60,
+  });
+  redirect("/");
+}
+
+/** Password sign-in (temporary, alongside the email code). Access is checked the same way as for codes. */
+export async function signInWithPassword(formData: FormData) {
+  const email = String(formData.get("email") || "").trim().toLowerCase();
+  const password = String(formData.get("password") || "");
+  if (!EMAIL.test(email)) redirect("/login?e=email");
+  if (!password || !(await canSignIn(email))) redirect("/login?e=password");
+  if (!(await passwordSignIn(email, password))) redirect("/login?e=password");
 
   const jar = await cookies();
   jar.set(SESSION_COOKIE, signSession(email), {
