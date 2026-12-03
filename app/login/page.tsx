@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ArrowLeft, CircleExclamationPoint } from "lucide-react";
 import { cn } from "cn";
-import { LoginButton } from "@/components/login-button";
+import { LoginButton, ResendButton } from "@/components/login-button";
 import { canSignIn, homeFor } from "@/lib/access";
 import { readSession, SESSION_COOKIE } from "@/lib/auth";
 import { requestCode, verifyCode } from "@/lib/actions/login";
@@ -22,7 +22,7 @@ const MESSAGES: Record<string, string> = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ e?: string; step?: string; email?: string }>;
+  searchParams: Promise<{ e?: string; step?: string; email?: string; sent?: string }>;
 }) {
   const q = await searchParams;
 
@@ -34,6 +34,9 @@ export default async function LoginPage({
   const error = q.e ? MESSAGES[q.e] || MESSAGES.send : "";
   const email = (q.email || "").slice(0, 254);
   const askCode = q.step === "code" && email.length > 0;
+  // Changes with every code that is sent, and stays the same after a wrong code. It tells "Resend code" when to
+  // start its wait again.
+  const sent = q.sent && /^\d{1,15}$/.test(q.sent) ? q.sent : "";
 
   return (
     <main className="grid min-h-svh bg-background lg:grid-cols-2">
@@ -96,6 +99,7 @@ export default async function LoginPage({
               <div className="grid gap-6">
                 <form action={verifyCode} className="grid gap-5">
                   <input type="hidden" name="email" value={email} />
+                  <input type="hidden" name="sent" value={sent} />
                   <div className="grid gap-2">
                     <Label htmlFor="code">6-digit code</Label>
                     <Input
@@ -116,12 +120,8 @@ export default async function LoginPage({
                 <div className="flex items-center justify-between gap-3 text-sm">
                   <form action={requestCode}>
                     <input type="hidden" name="email" value={email} />
-                    <button
-                      type="submit"
-                      className="font-medium text-foreground underline underline-offset-4 hover:text-foreground/80"
-                    >
-                      Resend code
-                    </button>
+                    <input type="hidden" name="resend" value="1" />
+                    <ResendButton sent={sent} />
                   </form>
                   <Link
                     href="/login"

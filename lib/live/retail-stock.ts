@@ -1,5 +1,5 @@
 import { getPool } from "@/lib/api/gtech";
-import { cached } from "@/lib/cache";
+import { cached, SERVE_STALE } from "@/lib/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
@@ -215,7 +215,7 @@ function blank(loc: string, design: string): Cell {
 
 // One query per minute per process; concurrent requests share the running query (single flight in lib/cache.ts).
 async function loadFeed(): Promise<Feed> {
-  return cached("retail-stock:feed", FRESH_MS / 1000, buildFeed);
+  return cached("retail-stock:feed", FRESH_MS / 1000, buildFeed, SERVE_STALE);
 }
 
 async function buildFeed(): Promise<Feed> {

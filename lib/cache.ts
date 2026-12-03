@@ -10,13 +10,20 @@
  * starting a second one (single flight). That is what stops a prefetch plus a click, or
  * two tabs opened together, from stacking the same 30s batch twice.
  *
+ * A feed that passes `SERVE_STALE` does not make that first arrival wait: the value that
+ * just expired is returned at once and one rebuild runs behind the page. See `CacheOptions`.
+ *
  * Scope is one process. On Vercel every lambda keeps its own copy, so the worst case is
- * one TTL of staleness and never more. Nothing is persisted: restarting the server, or
- * deploying, clears everything and the next request recomputes.
+ * one TTL of staleness (plus the stale window where a feed opts in) and never more. Nothing
+ * is persisted: restarting the server, or deploying, clears everything and the next request
+ * recomputes.
  *
  * Wrap feeds, never pages. Shop locking and access checks run after the feed returns and
  * have to run per user, so the page itself must stay dynamic.
  */
+
+import { AsyncLocalStorage } from "node:async_hooks";
+import { after } from "next/server";
 
 type Cell = { at: number; value: unknown };
 
@@ -32,6 +39,9 @@ const store: Store = ((globalThis as Record<string, unknown>)[SLOT] ??= {
   cells: new Map(),
   running: new Map(),
 }) as Store;
+
+/** set while a feed is being built, so the feeds it reads know they are inputs to a build */
+const building = new AsyncLocalStorage<true>();
 
 /** a safety rail, not a tuning knob - there are only a few dozen distinct feed keys */
 const MAX_CELLS = 512;
@@ -62,32 +72,74 @@ export const TTL = {
   images: 43_200,
 } as const;
 
+export type CacheOptions = {
+  /**
+   * Seconds past the TTL during which the old value is still returned at once, while one
+   * rebuild runs behind the page. Unset means the caller waits for the rebuild, which is
+   * what anything that must not be late needs (the users table, an access token).
+   *
+   * Only a page's own read takes the old value. A feed read from inside another feed's
+   * build always waits for a current one, so a rebuild is never made from late inputs and
+   * a feed's "saved at" stamp stays true.
+   */
+  staleSeconds?: number;
+};
+
+/** For the heavy GTech feeds: show numbers up to an hour past their TTL instead of making the page wait. */
+export const SERVE_STALE: CacheOptions = { staleSeconds: 3_600 };
+
+function start<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const promise: Promise<T> = building.run(true, async () => {
+    try {
+      const value = await fn();
+      // an invalidate() during the run means this value may predate a save, so it is not kept
+      if (store.running.get(key) === promise) {
+        store.cells.set(key, { at: Date.now(), value });
+        trim();
+      }
+      return value;
+    } finally {
+      if (store.running.get(key) === promise) store.running.delete(key);
+    }
+  });
+  store.running.set(key, promise);
+  return promise;
+}
+
+/** Lets a rebuild finish after the page has been sent. A failure keeps the old value and is tried again on the next read. */
+function runBehind(key: string, run: Promise<unknown>) {
+  const done = run.then(
+    () => undefined,
+    (e: unknown) => console.warn(`[cache] ${key}: rebuild failed, the last value stays:`, e instanceof Error ? e.message : e),
+  );
+  try {
+    // on Vercel the function is frozen once the response ends unless the work is handed to after()
+    after(() => done);
+  } catch {
+    // not inside a request (a script, a test): the promise simply runs to the end
+  }
+}
+
 /**
  * Return `fn()`'s result, running it at most once per `ttlSeconds` per `key`.
  *
  * A rejected `fn` is never cached - the error goes to the caller and the next call
  * tries again, so one bad query cannot pin a page to an error for a whole TTL.
  */
-export async function cached<T>(key: string, ttlSeconds: number, fn: () => Promise<T>): Promise<T> {
+export async function cached<T>(key: string, ttlSeconds: number, fn: () => Promise<T>, options?: CacheOptions): Promise<T> {
   const cell = store.cells.get(key);
-  if (cell && Date.now() - cell.at < ttlSeconds * 1000) return cell.value as T;
+  const age = cell ? Date.now() - cell.at : Infinity;
+  if (cell && age < ttlSeconds * 1000) return cell.value as T;
 
   const running = store.running.get(key) as Promise<T> | undefined;
-  if (running) return running;
 
-  const promise = (async () => {
-    try {
-      const value = await fn();
-      store.cells.set(key, { at: Date.now(), value });
-      trim();
-      return value;
-    } finally {
-      store.running.delete(key);
-    }
-  })();
+  const staleMs = (options?.staleSeconds ?? 0) * 1000;
+  if (cell && staleMs > 0 && age < ttlSeconds * 1000 + staleMs && !building.getStore()) {
+    if (!running) runBehind(key, start(key, fn));
+    return cell.value as T;
+  }
 
-  store.running.set(key, promise);
-  return promise;
+  return running ?? start(key, fn);
 }
 
 /** drop one key - call from a server action right after it writes its book */

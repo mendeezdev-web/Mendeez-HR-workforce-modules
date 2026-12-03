@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/cache";
 import { getCommissionLedger } from "@/lib/live/commission-feed";
 import { SHOPS } from "@/lib/shops";
 
@@ -97,8 +98,6 @@ export type ShopCashFeed = {
   terminals: { code: string; name: string }[];
   shops: ShopCashShop[];
 };
-
-let cache: { at: number; feed: ShopCashFeed } | null = null;
 
 function text(value: unknown, max = 400) {
   if (value == null) return "";
@@ -388,8 +387,7 @@ JOIN (SELECT Location, MAX(SaleDate) md FROM tblDailyCashActivity WHERE Location
 }
 
 export async function getShopCash(): Promise<ShopCashFeed> {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = { at: Date.now(), feed: await build() };
-  return cache.feed;
+  return cached("feed:shop-cash", FRESH_MS / 1000, build, SERVE_STALE);
 }
 
 export function shopCashShop(feed: ShopCashFeed, code: string) {

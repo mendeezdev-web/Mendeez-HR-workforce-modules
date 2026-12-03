@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { EXPLORER_COLS, getStockExplorer } from "@/lib/live/stock-explorer-feed";
@@ -69,8 +70,6 @@ type Master = {
 };
 
 type Sale = { uL: number; vL: number; u28: number; v28: number; u90: number; v90: number; um: number; vm: number; uf: number; vf: number; last: string };
-
-let cache: { at: number; feed: AddonFeed } | null = null;
 
 const lc = (value: unknown) => String(value ?? "").trim().toLowerCase();
 
@@ -485,6 +484,5 @@ GROUP BY s.Location, LTRIM(RTRIM(ISNULL(NULLIF(m.CategoryName,''),'')));`,
 }
 
 export async function getAddonReports(): Promise<AddonFeed> {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = { at: Date.now(), feed: await build() };
-  return cache.feed;
+  return cached("feed:addon-reports", FRESH_MS / 1000, build, SERVE_STALE);
 }

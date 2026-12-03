@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 
 /**
@@ -73,8 +74,6 @@ export type RetailDaily = {
 };
 
 type Raw = Record<string, unknown>;
-type Pack = { at: number; data: RetailDaily };
-let cache: Pack | null = null;
 let namesCache: { at: number; data: Record<string, string> } | null = null;
 
 function text(value: unknown, max = 200) {
@@ -262,8 +261,5 @@ SELECT d, sp, loc, SUM(CASE WHEN ${JUNK_SQL} THEN 1 ELSE 0 END) cap FROM bl GROU
 }
 
 export async function getRetailDaily(): Promise<RetailDaily> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
-  const data = await build();
-  cache = { at: Date.now(), data };
-  return data;
+  return cached("feed:retail-daily", FRESH_MS / 1000, build, SERVE_STALE);
 }

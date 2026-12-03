@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/cache";
 import { SHOPS } from "@/lib/shops";
 
 /**
@@ -35,8 +36,6 @@ export type RetailPeopleFeed = {
   window_days: number;
   people: RetailPerson[];
 };
-
-let cache: { at: number; data: RetailPeopleFeed } | null = null;
 
 function pktStamp() {
   return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ");
@@ -116,8 +115,5 @@ FROM tblSalesman;
 }
 
 export async function getRetailPeople(): Promise<RetailPeopleFeed> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
-  const data = await load();
-  cache = { at: Date.now(), data };
-  return data;
+  return cached("feed:retail-people", FRESH_MS / 1000, load, SERVE_STALE);
 }

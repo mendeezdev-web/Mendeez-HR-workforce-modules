@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/cache";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { SHOPS } from "@/lib/shops";
 
@@ -53,7 +54,6 @@ export type AuditIndexRow = { loc: string; name: string; cards: number; units: n
 type Raw = Record<string, unknown>;
 type Pack = { at: number; generated: string; as_of: string; shops: Map<string, AuditShopCards> };
 
-let cache: Pack | null = null;
 const IMAGE_FRESH_MS = 15 * 60_000;
 const IMAGE_RETRY_MS = 2 * 60_000; // a failed photo walk is retried after 2 minutes
 let images: { at: number; map: Map<string, string>; ok: boolean } | null = null;
@@ -282,8 +282,7 @@ GROUP BY s.Location, s.Barcode;
 }
 
 async function held() {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = await load();
-  return cache;
+  return cached("feed:self-audit", FRESH_MS / 1000, load, SERVE_STALE);
 }
 
 export async function getSelfAuditCards(code: string): Promise<AuditShopCards | null> {

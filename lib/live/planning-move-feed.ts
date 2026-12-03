@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getPlanningPlan } from "@/lib/live/planning-plan-feed";
 import { SHOPS, shopByCode } from "@/lib/shops";
@@ -158,9 +159,6 @@ export type MoveFeed = {
   self_audit: { passed: boolean; issues: string[]; notes: string[] };
   dead_stock: Raw[];
 };
-
-type Pack = { at: number; feed: MoveFeed };
-let cache: Pack | null = null;
 
 function num(value: unknown) {
   const n = Number(value);
@@ -892,6 +890,5 @@ GROUP BY LTRIM(RTRIM(SKU));`,
 }
 
 export async function getMoveFeed(): Promise<MoveFeed> {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = { at: Date.now(), feed: await build() };
-  return cache.feed;
+  return cached("feed:planning-move", FRESH_MS / 1000, build, SERVE_STALE);
 }

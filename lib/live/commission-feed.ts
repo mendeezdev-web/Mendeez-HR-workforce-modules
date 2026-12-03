@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getRetailPeople } from "@/lib/live/retail-people-feed";
@@ -140,9 +141,6 @@ export type CommissionFeed = {
 };
 
 type Pack = { at: number; feed: CommissionFeed; ledger: { generated: string; month: string; as_of: string; till_total: number; bounty_total: number; till: TillLedgerRow[]; bounty: BountyLedgerRow[] } };
-
-let cache: Pack | null = null;
-
 /* ---------------------------------------------------------------- helpers */
 
 function text(value: unknown) {
@@ -1110,8 +1108,7 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
 }
 
 async function held() {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = await build();
-  return cache;
+  return cached("feed:commission", FRESH_MS / 1000, build, SERVE_STALE);
 }
 
 export async function getCommissionV2(): Promise<CommissionFeed> {

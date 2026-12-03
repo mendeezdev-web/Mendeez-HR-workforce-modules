@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 
 /**
@@ -103,9 +104,6 @@ export type PlanPack = {
   core_lines: { family: string; design_desc: string; category: string; cobrand: string; designs: number; on_hand: number; sold_90d: number; per_mo: number; cover_months: number }[];
   supplier_categories: { supplier: string; category: string; qty: number; last_receipt: string }[];
 };
-
-type Pack = { at: number; data: PlanPack };
-let cache: Pack | null = null;
 
 function text(value: unknown, max = 120) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -749,6 +747,5 @@ GROUP BY m.DesignNo, m.ColorName, m.Sizes;`,
 }
 
 export async function getPlanningPlan(): Promise<PlanPack> {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = { at: Date.now(), data: await build() };
-  return cache.data;
+  return cached("feed:planning-plan", FRESH_MS / 1000, build, SERVE_STALE);
 }

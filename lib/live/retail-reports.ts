@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getPool } from "@/lib/api/gtech";
-import { cached } from "@/lib/cache";
+import { cached, SERVE_STALE } from "@/lib/cache";
 import { getCommissionV2 } from "@/lib/live/commission-feed";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 import { readTargetsConfig } from "@/lib/live/targets-config";
@@ -325,7 +325,7 @@ const LOC_IN = SHOPS.map((shop) => `'${shop.code}'`).join(",");
 
 // One query per minute per process; concurrent requests share the running query (single flight in lib/cache.ts).
 async function loadFeed(): Promise<Feed> {
-  return cached("retail-reports:feed", FRESH_MS / 1000, buildFeed);
+  return cached("retail-reports:feed", FRESH_MS / 1000, buildFeed, SERVE_STALE);
 }
 
 async function buildFeed(): Promise<Feed> {

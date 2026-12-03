@@ -1,4 +1,5 @@
 import { gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 
 /**
@@ -87,9 +88,6 @@ export type TargetProgress = {
 
 type Raw = Record<string, unknown>;
 
-type Pack = { at: number; data: TargetProgress };
-let cache: Pack | null = null;
-
 function text(value: unknown, max = 200) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 }
@@ -125,10 +123,7 @@ async function config(): Promise<Config> {
 }
 
 export async function getTargetProgress(): Promise<TargetProgress> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
-  const data = await build();
-  cache = { at: Date.now(), data };
-  return data;
+  return cached("feed:target-progress", FRESH_MS / 1000, build, SERVE_STALE);
 }
 
 export async function build(): Promise<TargetProgress> {

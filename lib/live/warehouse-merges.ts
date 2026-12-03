@@ -1,4 +1,4 @@
-import { cached, TTL } from "@/lib/cache";
+import { cached, SERVE_STALE, TTL } from "@/lib/cache";
 import { getMoveFeed } from "@/lib/live/planning-move-feed";
 
 const KINDS = ["all", "replenish", "destock"] as const;
@@ -97,7 +97,7 @@ export async function getWarehouseMerges(raw: { kind?: string; from?: string; to
     const fresh = await load();
     if (!fresh) throw new Error("merge-feed-unavailable");
     return fresh;
-  }).catch(() => null);
+  }, SERVE_STALE).catch(() => null);
   if (!pack) return { ...empty, error: "The recommended moves are not on this server." };
   const from = pack.rows.some((row) => row.fromCode === raw.from) ? String(raw.from) : "";
   const to = pack.rows.some((row) => row.toCode === raw.to) ? String(raw.to) : "";

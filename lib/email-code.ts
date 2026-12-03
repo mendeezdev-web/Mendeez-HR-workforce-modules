@@ -9,7 +9,8 @@ function apiKey() {
   return (process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_SERVICE_KEY || "").trim();
 }
 
-export type SendResult = "ok" | "rate" | "config" | "send";
+/** "recent" means Supabase already emailed this address a code in the last minute, so it did not send another. */
+export type SendResult = "ok" | "recent" | "rate" | "config" | "send";
 
 /** Asks Supabase to email a sign-in code. Supabase creates the account on first use (create_user). */
 export async function sendSignInCode(email: string): Promise<SendResult> {
@@ -22,7 +23,13 @@ export async function sendSignInCode(email: string): Promise<SendResult> {
       body: JSON.stringify({ email, create_user: true }),
     }));
     if (res.ok) return "ok";
-    if (res.status === 429) return "rate";
+    if (res.status === 429) {
+      // Supabase answers 429 for two different limits. "...you can only request this after N seconds" is the
+      // one-code-per-minute rule for this email: a second request (a double click, or Resend pressed early) arrived
+      // while the first code is still fresh. Any other 429 is the project-wide limit on emails.
+      const err = (await res.json().catch(() => ({}))) as { msg?: string; error_description?: string; message?: string };
+      return /after \d+ seconds/i.test(err.msg || err.error_description || err.message || "") ? "recent" : "rate";
+    }
     console.warn(`[email-code] send failed with HTTP ${res.status}`);
     return "send";
   } catch (e) {

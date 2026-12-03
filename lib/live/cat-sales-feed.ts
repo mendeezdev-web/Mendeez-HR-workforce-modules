@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/cache";
 
 /**
  * Category sales - the port of finance-dashboard/tools/refresh_cat_sales.ps1, which wrote
@@ -29,8 +30,6 @@ export type CatSales = {
 };
 
 type Raw = Record<string, unknown>;
-
-let cache: { at: number; feed: CatSales } | null = null;
 
 function text(value: unknown) {
   return String(value ?? "").trim() || "?";
@@ -131,6 +130,5 @@ GROUP BY LTRIM(RTRIM(ISNULL(m.CategoryName,'?'))), CONVERT(char(7), o.BookingDat
 }
 
 export async function getCatSales(): Promise<CatSales> {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = { at: Date.now(), feed: await build() };
-  return cache.feed;
+  return cached("feed:cat-sales", FRESH_MS / 1000, build, SERVE_STALE);
 }

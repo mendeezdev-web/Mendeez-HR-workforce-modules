@@ -2,7 +2,7 @@ import { getPool } from "@/lib/api/gtech";
 import { shopTarget, type StaffTarget } from "@/lib/records/outlet-targets";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { shopByCode } from "@/lib/shops";
-import { cached, invalidate, TTL } from "@/lib/cache";
+import { cached, invalidate, SERVE_STALE, TTL } from "@/lib/cache";
 const GIFT =
   " AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
 const SELL = `
@@ -98,7 +98,7 @@ async function photos(barcodes: string[]) {
 export async function getOutlet(code: string): Promise<OutletView> {
   const shop = shopByCode(code);
   if (!shop) throw new Error("unknown-shop");
-  return cached(`outlet:${shop.code}`, TTL.stock, () => loadOutlet(shop.code));
+  return cached(`outlet:${shop.code}`, TTL.stock, () => loadOutlet(shop.code), SERVE_STALE);
 }
 
 async function loadOutlet(code: string): Promise<OutletView> {

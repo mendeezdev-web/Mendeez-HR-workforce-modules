@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/cache";
 
 /**
  * Live discount plan - the port of finance-dashboard/tools/refresh_discount.ps1, which wrote
@@ -111,7 +112,6 @@ export type DiscountReco = {
 export type DiscountAssignments = { generated: string; note: string; b2g1: string[]; clear: string[] };
 
 type Pack = { at: number; rows: Scored[]; live: DiscountLive; reco: DiscountReco; assignments: DiscountAssignments };
-let cache: Pack | null = null;
 
 function text(value: unknown, max = 120) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -603,8 +603,7 @@ WHERE CAST(GETDATE() AS DATE) BETWEEN CAST(m.StartDate AS DATE) AND CAST(m.EndDa
 }
 
 async function load(): Promise<Pack> {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = await build();
-  return cache;
+  return cached("feed:discount", FRESH_MS / 1000, build, SERVE_STALE);
 }
 
 export async function getDiscountLive(): Promise<DiscountLive> {

@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/cache";
 
 /**
  * Stock explorer - the port of finance-dashboard/tools/refresh_stock_explorer.ps1, which wrote
@@ -52,8 +53,6 @@ export type StockExplorer = {
 };
 
 type Raw = Record<string, unknown>;
-
-let cache: { at: number; feed: StockExplorer } | null = null;
 
 function text(value: unknown, max = 200) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -322,6 +321,5 @@ GROUP BY m.LocationTo, d.Barcode`,
 }
 
 export async function getStockExplorer(): Promise<StockExplorer> {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = { at: Date.now(), feed: await build() };
-  return cache.feed;
+  return cached("feed:stock-explorer", FRESH_MS / 1000, build, SERVE_STALE);
 }

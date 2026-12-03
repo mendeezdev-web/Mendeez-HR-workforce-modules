@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getCatSales } from "@/lib/live/cat-sales-feed";
 import { getDiscountAssignments, getDiscountLive } from "@/lib/live/discount-feed";
@@ -47,9 +48,6 @@ export type StockPicture = {
   supplier_map: Raw;
   data_gaps: Raw[];
 };
-
-type Pack = { at: number; picture: StockPicture };
-let cache: Pack | null = null;
 
 function num(value: unknown) {
   const n = Number(value);
@@ -812,6 +810,5 @@ GROUP BY CONVERT(char(7), BookingDate, 126);`,
 }
 
 export async function getStockPicture(): Promise<StockPicture> {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = { at: Date.now(), picture: await build() };
-  return cache.picture;
+  return cached("feed:stock-picture", FRESH_MS / 1000, build, SERVE_STALE);
 }
