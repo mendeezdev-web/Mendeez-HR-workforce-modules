@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Suspense } from "react";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Button } from "@/components/ui/button";
@@ -8,12 +8,15 @@ import { saveOutletTarget } from "@/lib/actions/outlets";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { dbConfigured } from "@/lib/api/gtech";
-import { getOutlet } from "@/lib/live/outlet";
+import { getOutlet, type OutletView } from "@/lib/live/outlet";
 import { getOutletShop } from "@/lib/live/outlet-shop";
 import { requireModule, shopLock } from "@/lib/access";
 import { SHOPS, shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
+
+type Query = { shop?: string; e?: string; page?: string; stock?: string };
+type View = { data: OutletView | null; error: string };
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const num = new Intl.NumberFormat("en-PK");
@@ -27,45 +30,31 @@ function pct(part: number, whole: number) {
   return Math.round((part / whole) * 100) + "%";
 }
 
-export default async function OutletsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ shop?: string; e?: string; page?: string; stock?: string }>;
-}) {
+/** The outlet view never throws: a failure comes back as a message the page can show. */
+function loadView(code: string): Promise<View> {
+  if (!dbConfigured()) return Promise.resolve({ data: null, error: "The database login is not set." });
+  return getOutlet(code).then(
+    (data) => ({ data, error: "" }),
+    (e: unknown) => {
+      const missing = e instanceof Error && e.message === "missing-db-env";
+      return {
+        data: null,
+        error: missing
+          ? "The database login is not set."
+          : "GTech did not answer. The login is saved, but the SQL port may be blocked from this PC.",
+      };
+    },
+  );
+}
+
+export default async function OutletsPage({ searchParams }: { searchParams: Promise<Query> }) {
   const email = await requireModule("outlets");
   const q = await searchParams;
   const locked = shopLock(email);
   const shops = locked ? SHOPS.filter((s) => s.code === locked) : [...SHOPS];
   const shop = shopByCode(String(q.shop || "")) || (locked ? shopByCode(locked) : null);
 
-  // Run the shop board and the outlet view side by side, not one after the other.
-  const dbMissing = Boolean(shop) && !dbConfigured();
-  const [board, view] = await Promise.all([
-    shop ? getOutletShop(shop.code) : Promise.resolve(null),
-    shop && !dbMissing
-      ? getOutlet(shop.code).then(
-          (d) => ({ data: d, error: "" }),
-          (e: unknown) => {
-            const missing = e instanceof Error && e.message === "missing-db-env";
-            return {
-              data: null,
-              error: missing
-                ? "The database login is not set."
-                : "GTech did not answer. The login is saved, but the SQL port may be blocked from this PC.",
-            };
-          },
-        )
-      : Promise.resolve(null),
-  ]);
-  const data = view?.data ?? null;
-  const error = view ? view.error : dbMissing ? "The database login is not set." : "";
-
-  const team = slicePage(data?.team || [], readPage(q.page));
-  const stock = slicePage(data?.stock || [], readPage(q.stock));
-  const elapsed = data ? Number(data.through.slice(8, 10)) : 0;
-  const dim = data ? new Date(Number(data.month.slice(0, 4)), Number(data.month.slice(5, 7)), 0).getDate() : 0;
-  const pace = data?.target && dim ? Math.round((data.target * elapsed) / dim) : null;
-
+  // The shell (header, shop picker) renders at once. The shop's content streams in behind it.
   return (
     <Shell title="My Outlet" email={email}>
       <p className="text-sm text-muted-foreground">One shop at a time. Stock, sales, and the team are for the shop you open. Cost and pay are not on this page.</p>
@@ -77,126 +66,201 @@ export default async function OutletsPage({
       {q.e === "1" ? (
         <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">Enter the shop target as a whole number of rupees.</p>
       ) : null}
-      {error ? <ReadMore text={board && !board.error ? `Live stock and today's till are waiting. ${error}` : error} lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" /> : null}
-      {board && !board.error ? <ShopBoard board={board} canSetTarget={!locked} /> : null}
-
-      {data ? (
-        <>
-          {!board || board.error ? (
-          <>
-          <p className="mt-4 text-sm text-muted-foreground">
-            {data.name} · {data.month} through {data.through}. Sales include GST. GiftKarte is out.
-          </p>
-          <section className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
-            <Stat label="Today" value={money(data.todayNet)} />
-            <Stat label="Month net" value={money(data.monthNet)} />
-            <Stat label="Month target" value={data.target ? money(data.target) : "—"} />
-            <Stat label="Pace" value={pace != null ? money(pace) : "—"} />
-          </section>
-          <ReadMore
-            text={`${data.target ? `${pct(data.monthNet, data.target)} of the month target. Pace is the target times ${elapsed} of ${dim} days. Target source: ${data.targetSource}.` : `${data.targetSource}.`} ${num.format(data.monthBills)} bills · ${num.format(data.monthUnits)} units · returns ${money(data.monthReturns)}.`}
-            lines={2}
-            className="mt-4 text-sm rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"
-          />
-          <form action={saveOutletTarget} className="mt-3 flex flex-wrap items-end gap-3">
-            <input type="hidden" name="shop" value={data.code} />
-            <input type="hidden" name="month" value={data.month} />
-            <label className="text-sm">
-              <span className="block text-muted-foreground mb-1">Shop target for {data.month}</span>
-              <Input name="target" inputMode="numeric" defaultValue={data.target || ""} className="w-48" />
-            </label>
-            <Button type="submit">Save target</Button>
-          </form>
-
-          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Team</h2>
-          <ReadMore text="Ranked by net sales at this shop. A personal target appears only when that person is on the roster. A missing roster row is left blank." lines={2} className="mt-1 text-sm text-muted-foreground" />
-          <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Rank</TableHead>
-                  <TableHead>Person</TableHead>
-                  <TableHead className="text-right">Bills</TableHead>
-                  <TableHead className="text-right">Returns</TableHead>
-                  <TableHead className="text-right">Net sales</TableHead>
-                  <TableHead className="text-right">Target</TableHead>
-                  <TableHead className="text-right">Of target</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {team.rows.map((p, i) => (
-                  <TableRow key={p.code}>
-                    <TableCell>{team.from + i}</TableCell>
-                    <TableCell>
-                      {p.name}
-                      {p.name !== p.code ? <span className="text-neutral-400"> · {p.code}</span> : null}
-                    </TableCell>
-                    <TableCell className="text-right">{num.format(p.bills)}</TableCell>
-                    <TableCell className="text-right">{money(p.returns)}</TableCell>
-                    <TableCell className="text-right">{money(p.net)}</TableCell>
-                    <TableCell className="text-right">{p.target ? money(p.target) : "—"}</TableCell>
-                    <TableCell className="text-right">{p.target ? pct(p.net, p.target) : "—"}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-          <Pager {...team} href={(n) => pageHref("/outlets", { shop: data.code, e: q.e, stock: q.stock }, n)} />
-          </>
-          ) : null}
-
-          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Stock</h2>
-          <ReadMore
-            text={`${num.format(data.stockDesigns)} designs, ${num.format(data.stockUnits)} units in this shop. Packaging, non-Mendeez brands, and B-grade are out. Photos are from Shopify for the fullest designs. The price is the selling price.${data.stockDesigns > data.stock.length ? ` Showing ${data.stock.length}.` : ""}`}
-            lines={2}
-            className="mt-1 text-sm text-muted-foreground"
-          />
-          <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Photo</TableHead>
-                  <TableHead>Design</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead className="text-right">On hand</TableHead>
-                  <TableHead className="text-right">Price</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {stock.rows.map((s) => (
-                  <TableRow key={s.design}>
-                    <TableCell>
-                      {s.image ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={s.image} alt="" className="h-12 w-12 object-cover rounded-md bg-neutral-100" />
-                      ) : (
-                        <span className="text-neutral-300">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {s.name || s.design}
-                      <span className="block text-neutral-400">{s.design}</span>
-                    </TableCell>
-                    <TableCell>{s.category}</TableCell>
-                    <TableCell className="text-right">{num.format(s.units)}</TableCell>
-                    <TableCell className="text-right">{s.price ? money(s.price) : "—"}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-          <Pager {...stock} href={(n) => pageHref("/outlets", { shop: data.code, e: q.e, page: q.page }, n, "stock")} />
-        </>
+      {shop ? (
+        <Suspense key={shop.code} fallback={<OutletSkeleton />}>
+          <OutletBody code={shop.code} canSetTarget={!locked} q={q} />
+        </Suspense>
       ) : null}
     </Shell>
   );
 }
 
-function growth(now: number, then: number) {
-  if (!then) return "—";
-  const change = ((now - then) / Math.abs(then)) * 100;
-  const up = change >= 0;
-  return <span className={up ? "font-medium text-emerald-700" : "font-medium text-red-700"}>{up ? "+" : ""}{change.toFixed(0)}%</span>;
+async function OutletBody({ code, canSetTarget, q }: { code: string; canSetTarget: boolean; q: Query }) {
+  // Start the outlet view now so it runs alongside the shop board, not after it.
+  const view = loadView(code);
+  const board = await getOutletShop(code);
+
+  if (!board.error) {
+    return (
+      <>
+        <ShopBoard board={board} canSetTarget={canSetTarget} />
+        <Suspense fallback={<StockSkeleton />}>
+          <StockSection view={view} q={q} />
+        </Suspense>
+      </>
+    );
+  }
+
+  // The shop board is not available: fall back to the outlet view for the whole page.
+  const { data, error } = await view;
+  return (
+    <>
+      {error ? <ReadMore text={error} lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" /> : null}
+      {data ? (
+        <>
+          <FallbackView data={data} q={q} />
+          <StockBlock data={data} q={q} />
+        </>
+      ) : null}
+    </>
+  );
+}
+
+async function StockSection({ view, q }: { view: Promise<View>; q: Query }) {
+  const { data, error } = await view;
+  if (!data) {
+    return <ReadMore text={`Live stock and today's till are waiting. ${error}`} lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" />;
+  }
+  return <StockBlock data={data} q={q} />;
+}
+
+function FallbackView({ data, q }: { data: OutletView; q: Query }) {
+  const team = slicePage(data.team || [], readPage(q.page));
+  const elapsed = Number(data.through.slice(8, 10));
+  const dim = new Date(Number(data.month.slice(0, 4)), Number(data.month.slice(5, 7)), 0).getDate();
+  const pace = data.target && dim ? Math.round((data.target * elapsed) / dim) : null;
+
+  return (
+    <>
+      <p className="mt-4 text-sm text-muted-foreground">
+        {data.name} · {data.month} through {data.through}. Sales include GST. GiftKarte is out.
+      </p>
+      <section className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
+        <Stat label="Today" value={money(data.todayNet)} />
+        <Stat label="Month net" value={money(data.monthNet)} />
+        <Stat label="Month target" value={data.target ? money(data.target) : "—"} />
+        <Stat label="Pace" value={pace != null ? money(pace) : "—"} />
+      </section>
+      <ReadMore
+        text={`${data.target ? `${pct(data.monthNet, data.target)} of the month target. Pace is the target times ${elapsed} of ${dim} days. Target source: ${data.targetSource}.` : `${data.targetSource}.`} ${num.format(data.monthBills)} bills · ${num.format(data.monthUnits)} units · returns ${money(data.monthReturns)}.`}
+        lines={2}
+        className="mt-4 text-sm rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"
+      />
+      <form action={saveOutletTarget} className="mt-3 flex flex-wrap items-end gap-3">
+        <input type="hidden" name="shop" value={data.code} />
+        <input type="hidden" name="month" value={data.month} />
+        <label className="text-sm">
+          <span className="block text-muted-foreground mb-1">Shop target for {data.month}</span>
+          <Input name="target" inputMode="numeric" defaultValue={data.target || ""} className="w-48" />
+        </label>
+        <Button type="submit">Save target</Button>
+      </form>
+
+      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Team</h2>
+      <ReadMore text="Ranked by net sales at this shop. A personal target appears only when that person is on the roster. A missing roster row is left blank." lines={2} className="mt-1 text-sm text-muted-foreground" />
+      <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Rank</TableHead>
+              <TableHead>Person</TableHead>
+              <TableHead className="text-right">Bills</TableHead>
+              <TableHead className="text-right">Returns</TableHead>
+              <TableHead className="text-right">Net sales</TableHead>
+              <TableHead className="text-right">Target</TableHead>
+              <TableHead className="text-right">Of target</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {team.rows.map((p, i) => (
+              <TableRow key={p.code}>
+                <TableCell>{team.from + i}</TableCell>
+                <TableCell>
+                  {p.name}
+                  {p.name !== p.code ? <span className="text-neutral-400"> · {p.code}</span> : null}
+                </TableCell>
+                <TableCell className="text-right">{num.format(p.bills)}</TableCell>
+                <TableCell className="text-right">{money(p.returns)}</TableCell>
+                <TableCell className="text-right">{money(p.net)}</TableCell>
+                <TableCell className="text-right">{p.target ? money(p.target) : "—"}</TableCell>
+                <TableCell className="text-right">{p.target ? pct(p.net, p.target) : "—"}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <Pager {...team} href={(n) => pageHref("/outlets", { shop: data.code, e: q.e, stock: q.stock }, n)} />
+    </>
+  );
+}
+
+function StockBlock({ data, q }: { data: OutletView; q: Query }) {
+  const stock = slicePage(data.stock || [], readPage(q.stock));
+  return (
+    <>
+      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Stock</h2>
+      <ReadMore
+        text={`${num.format(data.stockDesigns)} designs, ${num.format(data.stockUnits)} units in this shop. Packaging, non-Mendeez brands, and B-grade are out. Photos are from Shopify for the fullest designs. The price is the selling price.${data.stockDesigns > data.stock.length ? ` Showing ${data.stock.length}.` : ""}`}
+        lines={2}
+        className="mt-1 text-sm text-muted-foreground"
+      />
+      <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Photo</TableHead>
+              <TableHead>Design</TableHead>
+              <TableHead>Category</TableHead>
+              <TableHead className="text-right">On hand</TableHead>
+              <TableHead className="text-right">Price</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {stock.rows.map((s) => (
+              <TableRow key={s.design}>
+                <TableCell>
+                  {s.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={s.image} alt="" className="h-12 w-12 object-cover rounded-md bg-neutral-100" />
+                  ) : (
+                    <span className="text-neutral-300">—</span>
+                  )}
+                </TableCell>
+                <TableCell>
+                  {s.name || s.design}
+                  <span className="block text-neutral-400">{s.design}</span>
+                </TableCell>
+                <TableCell>{s.category}</TableCell>
+                <TableCell className="text-right">{num.format(s.units)}</TableCell>
+                <TableCell className="text-right">{s.price ? money(s.price) : "—"}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <Pager {...stock} href={(n) => pageHref("/outlets", { shop: data.code, e: q.e, page: q.page }, n, "stock")} />
+    </>
+  );
+}
+
+function OutletSkeleton() {
+  return (
+    <div className="mt-6 flex flex-col gap-4" role="status" aria-live="polite">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+        Loading this shop…
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="h-24 animate-pulse rounded-xl bg-card ring-1 ring-foreground/10" />
+        ))}
+      </div>
+      <div className="h-64 animate-pulse rounded-xl bg-card ring-1 ring-foreground/10" />
+    </div>
+  );
+}
+
+function StockSkeleton() {
+  return (
+    <div className="mt-8 flex flex-col gap-3" role="status" aria-live="polite">
+      <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Stock</h2>
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+        Loading stock…
+      </div>
+      <div className="h-64 animate-pulse rounded-xl bg-card ring-1 ring-foreground/10" />
+    </div>
+  );
 }
 
 function savedLabel(stamp: string) {
@@ -205,6 +269,13 @@ function savedLabel(stamp: string) {
   const label = new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const time = stamp.slice(11, 16);
   return time ? `${label} ${time}` : label;
+}
+
+function growth(now: number, then: number) {
+  if (!then) return "—";
+  const change = ((now - then) / Math.abs(then)) * 100;
+  const up = change >= 0;
+  return <span className={up ? "font-medium text-emerald-700" : "font-medium text-red-700"}>{up ? "+" : ""}{change.toFixed(0)}%</span>;
 }
 
 function ShopBoard({ board, canSetTarget }: { board: NonNullable<Awaited<ReturnType<typeof getOutletShop>>>; canSetTarget: boolean }) {
