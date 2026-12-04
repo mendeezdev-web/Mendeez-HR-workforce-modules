@@ -11,6 +11,7 @@ export const CONFIG_KEYS = [
   { key: "calendar", label: "Marketing calendar" },
   { key: "bounty_plan", label: "Bounty plan (old-stock bounty)" },
   { key: "bounty_stock", label: "Bounty stock list" },
+  { key: "push_plan", label: "Push-to-shops plans (locked, not cost)" },
 
   // Planning and buying
   { key: "moq_reference", label: "MOQ and lead time per category" },
