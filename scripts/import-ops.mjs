@@ -139,14 +139,23 @@ for (const t of targets) {
   console.log(`${t.table.padEnd(24)} file ${String(rows.length).padStart(6)}  ${status}`);
   if (existing || dryRun) continue;
 
-  for (let i = 0; i < rows.length; i += 500) {
-    const batch = rows.slice(i, i + 500).map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined)));
-    const res = await fetch(`${base}/rest/v1/${t.table}`, {
-      method: "POST",
-      headers: { ...auth, "Content-Type": "application/json", Prefer: "return=minimal" },
-      body: JSON.stringify(batch),
-    });
-    if (!res.ok) throw new Error(`${t.table} insert failed at row ${i} (${res.status}): ${(await res.text()).slice(0, 240)}`);
+  // PostgREST needs every object in one request to have the same keys, so rows are grouped by their key set first.
+  const groups = new Map();
+  for (const r of rows) {
+    const clean = Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined));
+    const sig = Object.keys(clean).sort().join(",");
+    if (!groups.has(sig)) groups.set(sig, []);
+    groups.get(sig).push(clean);
+  }
+  for (const group of groups.values()) {
+    for (let i = 0; i < group.length; i += 500) {
+      const res = await fetch(`${base}/rest/v1/${t.table}`, {
+        method: "POST",
+        headers: { ...auth, "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify(group.slice(i, i + 500)),
+      });
+      if (!res.ok) throw new Error(`${t.table} insert failed at row ${i} (${res.status}): ${(await res.text()).slice(0, 240)}`);
+    }
   }
   const after = await countRows(t.table);
   const ok = after === rows.length;
