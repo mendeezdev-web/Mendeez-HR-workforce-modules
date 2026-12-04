@@ -53,6 +53,11 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {error ? <p className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {data ? (
         <>
+          {canOpen(email, "finance") ? (
+            <p className="mb-2 text-sm">
+              <Link href="/finance/pl" className="underline">Profit and loss, line by line</Link>
+            </p>
+          ) : null}
           <ReadMore
             className="text-sm text-muted-foreground"
             lines={2}
