@@ -9,9 +9,15 @@ export const ROLES = {
     label: "Outlet staff (locked to one shop)",
     modules: ["outlets", "tasks", "admin-desk"],
   },
+  // Area sales manager (ASM): sees every outlet. The regional sales managers below have the same screens but only
+  // their own territory's shops (see lib/access-scope.ts).
   area_manager: {
-    label: "Area manager",
+    label: "Area manager (all outlets)",
     modules: ["approvals", "admin-desk", "tasks", "outlets"],
+  },
+  regional_manager: {
+    label: "Regional sales manager (own territory)",
+    modules: ["approvals", "admin-desk", "tasks", "outlets", "retail"],
   },
   retail: {
     label: "Retail manager",
@@ -19,7 +25,7 @@ export const ROLES = {
   },
   warehouse: {
     label: "Warehouse",
-    modules: ["outlets", "approvals", "admin-desk", "tasks"],
+    modules: ["outlets", "approvals", "admin-desk", "tasks", "warehouse"],
   },
   production: {
     label: "Production",
@@ -51,7 +57,7 @@ export const ROLES = {
   },
   ecom_finance: {
     label: "E-com finance",
-    modules: ["ecom-ops", "finance", "admin-desk", "outlets"],
+    modules: ["ecom-ops", "finance", "admin-desk", "outlets", "ecom"],
   },
   auditor: {
     label: "External auditor",
@@ -60,6 +66,15 @@ export const ROLES = {
   manager: {
     label: "Senior manager",
     modules: ["outlets", "planning", "finance", "consultant", "marketing", "creative", "hr", "admin-desk", "tasks"],
+  },
+  // Head-office read across departments (old system: "like Asher"). Every screen except the approvals, the CEO room,
+  // Aisha and access: these people look at everything but do not decide or administer.
+  head_read: {
+    label: "Head office (read across departments)",
+    modules: [
+      "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "consultant", "marketing",
+      "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "finance",
+    ],
   },
   aisha: {
     label: "CEO room (Aisha)",

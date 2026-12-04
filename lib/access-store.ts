@@ -20,6 +20,9 @@ export type UserRow = {
   full_name: string;
   role: string;
   shop_code: string;
+  // Added by supabase/migrations/0006_app_users_scope.sql. Not read yet (see COLUMNS): add it to COLUMNS only
+  // after the migration has run, or every access read fails and only the owner can sign in.
+  territory?: string | null;
   active: boolean;
   updated_by: string | null;
   updated_at: string;
@@ -28,7 +31,7 @@ export type UserRow = {
 const KEY = "access:users";
 const TTL_S = 60;
 const TABLE = "app_users";
-const COLUMNS = "email,full_name,role,shop_code,active,updated_by,updated_at";
+const COLUMNS = "email,full_name,role,shop_code,territory,active,updated_by,updated_at";
 
 const SLOT = "__mendeez_access__";
 const store: { rows: UserRow[] | null } = ((globalThis as Record<string, unknown>)[SLOT] ??= { rows: null }) as {

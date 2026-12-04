@@ -1,0 +1,64 @@
+// Server-side helpers that apply the outlet scope (lib/access-scope.ts) to a signed-in person. They load the regional
+// territories from the targets document. If that config cannot be read, the scope is empty (fails closed).
+import { redirect } from "next/navigation";
+import { shopScopeOf } from "@/lib/access";
+import { SHOPS } from "@/lib/shops";
+
+import { inScope, type Scope } from "@/lib/access-scope";
+import { readTerritories } from "@/lib/live/targets-config";
+
+type Shop = (typeof SHOPS)[number];
+
+export async function scopeFor(email: string): Promise<Scope> {
+  let territories = null;
+  try {
+    territories = await readTerritories();
+  } catch (e) {
+    console.warn("[access] territory config read failed:", e instanceof Error ? e.message : "unknown error");
+  }
+  return shopScopeOf(email, territories);
+}
+
+/** True when this person may see and change the rows of this shop. */
+export async function canSeeShop(email: string, code: string): Promise<boolean> {
+  return inScope(await scopeFor(email), code);
+}
+
+/** The shops this person may see, in shop order. If there are none, the person is sent to their phone page. */
+export async function scopedShopsOrLeave(email: string): Promise<Shop[]> {
+  const scope = await scopeFor(email);
+  const shops = SHOPS.filter((s) => inScope(scope, s.code));
+  if (shops.length === 0) redirect("/app");
+  return shops;
+}
+
+/** The requested shop if it is in the list the person may see, otherwise the first of that list. */
+export function pickShop(shops: Shop[], requested: string | undefined): Shop {
+  return shops.find((s) => s.code === String(requested || "")) || shops[0];
+}
+
+/**
+ * For retail pages that take a shop filter. Head office: the requested shop, or "" for all shops. Anyone with a
+ * narrower scope: the requested shop if it is in their scope, else the first shop in it. They never get "all".
+ */
+export async function retailShop(
+  email: string,
+  requested: string | undefined,
+): Promise<{ code: string; shops: Shop[]; seesAll: boolean }> {
+  const scope = await scopeFor(email);
+  const shops = SHOPS.filter((s) => inScope(scope, s.code));
+  if (scope.all) {
+    const valid = SHOPS.some((s) => s.code === String(requested || ""));
+    return { code: valid ? String(requested) : "", shops, seesAll: true };
+  }
+  if (shops.length === 0) redirect("/app");
+  const hit = shops.find((s) => s.code === String(requested || ""));
+  return { code: (hit || shops[0]).code, shops, seesAll: false };
+}
+
+/** The shop codes this person may see, or undefined when they see every shop (head office). */
+export async function scopedCodes(email: string): Promise<string[] | undefined> {
+  const scope = await scopeFor(email);
+  if (scope.all) return undefined;
+  return SHOPS.map((s) => s.code).filter((code) => inScope(scope, code));
+}

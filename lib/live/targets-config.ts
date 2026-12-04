@@ -10,3 +10,10 @@ import { readAppConfig } from "@/lib/live/app-config";
 export async function readTargetsConfig(): Promise<Record<string, unknown> | null> {
   return readAppConfig<Record<string, unknown>>("targets");
 }
+
+/** The regional sales territories (South, Central, ...) with their shop codes, from the targets document. */
+export async function readTerritories(): Promise<Record<string, { label?: string; shops?: string[] }> | null> {
+  const targets = await readTargetsConfig();
+  const regional = (targets?.commission_v2 as { regional?: { territories?: Record<string, { label?: string; shops?: string[] }> } } | undefined)?.regional;
+  return regional?.territories ?? null;
+}

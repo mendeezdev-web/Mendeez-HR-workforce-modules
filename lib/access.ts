@@ -7,6 +7,7 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { modulesOf } from "@/lib/access-roles";
+import { shopScope, type Scope, type Territories } from "@/lib/access-scope";
 import { isSignInAllowed, refreshAccess, usersSnapshot } from "@/lib/access-store";
 import { getConfig } from "@/lib/config";
 import { SHOPS } from "@/lib/shops";
@@ -39,7 +40,15 @@ export const MODULES = [
 /** Screens a shop-locked login may never open, whatever its role says. */
 const SENSITIVE = new Set(["today", "retail", "finance", "ceo", "hr", "audit", "consultant", "marketing", "customers", "aisha"]);
 
-export type Person = { email: string; name: string; role: string; modules: string[]; shop: string; active: boolean };
+export type Person = {
+  email: string;
+  name: string;
+  role: string;
+  modules: string[];
+  shop: string;
+  territory: string | null;
+  active: boolean;
+};
 
 function owner(): Person | null {
   const email = getConfig().ownerEmail;
@@ -50,6 +59,7 @@ function owner(): Person | null {
     role: "owner",
     modules: MODULES.map((m) => m.id).filter((id) => id !== "aisha"),
     shop: "",
+    territory: null,
     active: true,
   };
 }
@@ -69,6 +79,7 @@ export function directory(): Person[] {
       role: row.role,
       modules,
       shop,
+      territory: row.territory || null,
       active: row.active,
     });
   }
@@ -96,6 +107,21 @@ export async function canSignIn(email: string): Promise<boolean> {
 
 export function shopLock(email: string) {
   return person(email)?.shop || "";
+}
+
+/**
+ * Which outlets this person's rows may show. `territories` is the regional config from the targets document
+ * (commission_v2.regional.territories), passed in by the caller so this stays synchronous.
+ * Inactive or unknown people see nothing.
+ */
+export function shopScopeOf(email: string, territories: Territories | null): Scope {
+  const me = person(email);
+  if (!me || !me.active) return { all: false, shops: [] };
+  return shopScope(
+    { role: me.role, shop: me.shop, territory: me.territory },
+    SHOPS.map((s) => s.code),
+    territories,
+  );
 }
 
 export function navFor(email: string) {
