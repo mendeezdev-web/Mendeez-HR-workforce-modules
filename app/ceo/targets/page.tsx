@@ -41,7 +41,8 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
   const q = await searchParams;
   const projection = await readAppConfigRow<StoredProjection>("projection");
   const targets = await readAppConfigRow<{ months?: Record<string, { status?: string; approved?: boolean; approved_by?: string; retail?: { total?: number } }> }>("targets");
-  const decisions = await readAppConfigRow<{ decisions?: (CeoDecision & { superseded_at?: string })[] }>("ceo_decisions");
+  // The log also holds the older target approvals (kind 'target', no tier), so the type is wider than CeoDecision.
+  const decisions = await readAppConfigRow<{ decisions?: (Partial<CeoDecision> & { id: string; kind: string; period: string; subject?: string; by: string; at: string; superseded_at?: string; withdrawn_at?: string })[] }>("ceo_decisions");
 
   const proposal = projection?.value.proposal ?? null;
   const shops = projection?.value.stores ?? [];
@@ -155,8 +156,14 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
       <ul className="mt-2 grid gap-2">
         {recent.map((d) => (
           <li key={`${d.id}-${d.at}`} className="rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-            <span className="font-medium">{monthLabel(d.period)}</span> · {d.tier} tier · chose {fmtM(d.decided)}
+            {d.kind === "plan" ? (
+              <span className="font-medium">{monthLabel(d.period)} plan{d.tier ? ` · ${d.tier} tier` : ""}</span>
+            ) : (
+              <span className="font-medium">{d.subject} · {monthLabel(d.period)} target</span>
+            )}
+            {d.decided != null ? ` · chose ${fmtM(d.decided)}` : ""}
             {d.recommended != null ? ` against ${fmtM(d.recommended)} suggested` : ""}
+            {d.withdrawn_at ? <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">withdrawn</span> : null}
             <span className="text-muted-foreground"> · {d.by} · {d.at}</span>
             {d.note ? <p className="mt-1 text-muted-foreground">{d.note}</p> : null}
           </li>
