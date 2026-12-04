@@ -8,6 +8,7 @@ import { dbConfigured } from "@/lib/api/gtech";
 import { PERIODS, PERIOD_LABEL, getRetailCompare, getRetailPeriod, readPeriod, type CompareShop, type PeriodStaff } from "@/lib/live/retail-period";
 import { SHOPS, shopByCode } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
+import { retailShop } from "@/lib/access-shops";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,7 @@ export default async function RetailStaffPage({
   const q = await searchParams;
   const view = readView(q.view);
   const period = readPeriod(q.period);
-  const shop = shopByCode(q.shop || "") ? String(q.shop) : "";
+  const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
   let error = "";
   let periodData: Awaited<ReturnType<typeof getRetailPeriod>> | null = null;
   let compare: Awaited<ReturnType<typeof getRetailCompare>> | null = null;
@@ -76,8 +77,8 @@ export default async function RetailStaffPage({
             <NavMenu
               label="Shop"
               items={[
-                { href: href({ shop: "" }), label: "All shops", current: !shop },
-                ...SHOPS.map((row) => ({ href: href({ shop: row.code }), label: row.name, current: shop === row.code })),
+                ...(seesAll ? [{ href: href({ shop: "" }), label: "All shops", current: !shop }] : []),
+                ...visibleShops.map((row) => ({ href: href({ shop: row.code }), label: row.name, current: shop === row.code })),
               ]}
             />
           </>

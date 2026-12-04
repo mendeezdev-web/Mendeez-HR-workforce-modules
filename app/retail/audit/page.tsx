@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { auditMonths, getRetailAudit, getRetailAuditShop, monthLabel, type AuditVariance } from "@/lib/live/retail-audit";
 import { shopByCode } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
+import { retailShop } from "@/lib/access-shops";
 
 export const dynamic = "force-dynamic";
 
@@ -53,7 +54,7 @@ export default async function RetailAuditPage({
   const email = await requireUser();
   const q = await searchParams;
   const data = await getRetailAudit(q.month || "");
-  const shop = shopByCode(q.shop || "")?.code || "";
+  const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
   const detail = shop ? await getRetailAuditShop(data.month, shop) : null;
   const months = auditMonths(data.today);
   const href = (next: { month?: string; shop?: string }) => {

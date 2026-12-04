@@ -16,6 +16,7 @@ import {
 } from "@/lib/live/retail-period";
 import { shopByCode } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
+import { retailShop } from "@/lib/access-shops";
 import { ReadMore } from "@/components/read-more";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +57,7 @@ export default async function RetailPage({
   const email = await requireUser();
   const q = await searchParams;
   const period = readPeriod(q.period);
-  const shop = shopByCode(q.shop || "") ? q.shop : "";
+  const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
   let error = "";
   let data = null as Awaited<ReturnType<typeof getRetailPeriod>> | null;
   let compare = null as Awaited<ReturnType<typeof getRetailCompare>> | null;

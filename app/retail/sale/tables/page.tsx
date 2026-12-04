@@ -7,6 +7,7 @@ import { dbConfigured } from "@/lib/api/gtech";
 import { getRetailShelf, type RetailShelf, type ShelfProblem, type ShelfShop } from "@/lib/live/retail-shelf";
 import { SHOPS, shopByCode } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
+import { retailShop } from "@/lib/access-shops";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ export default async function SaleTablesPage({
   const q = await searchParams;
   let error = "";
   let data: RetailShelf | null = null;
-  const shop = shopByCode(q.shop || "") ? String(q.shop) : "";
+  const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
   if (!dbConfigured()) error = "The database login is not set.";
   else {
     try {
@@ -66,8 +67,8 @@ export default async function SaleTablesPage({
             <NavMenu
               label="Shop"
               items={[
-                { href: href({ shop: "" }), label: "All shops", current: !shop },
-                ...SHOPS.map((row) => ({ href: href({ shop: row.code }), label: row.name, current: shop === row.code })),
+                ...(seesAll ? [{ href: href({ shop: "" }), label: "All shops", current: !shop }] : []),
+                ...visibleShops.map((row) => ({ href: href({ shop: row.code }), label: row.name, current: shop === row.code })),
               ]}
             />
           </>

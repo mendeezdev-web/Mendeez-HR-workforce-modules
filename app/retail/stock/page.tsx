@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -24,6 +25,7 @@ import {
 } from "@/lib/live/retail-stock";
 import { SHOPS } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
+import { scopedCodes } from "@/lib/access-shops";
 
 export const dynamic = "force-dynamic";
 
@@ -102,7 +104,11 @@ export default async function RetailStockPage({
 }) {
   const email = await requireUser();
   const raw = await searchParams;
+  // A scoped person sees only their own shops in this report: the scope is forced to one of them.
+  const visible = await scopedCodes(email);
+  if (visible && visible.length === 0) redirect("/app");
   const q = readStockQuery(raw);
+  if (visible && !visible.includes(q.scope)) q.scope = visible[0];
   let error = "";
   let data: Awaited<ReturnType<typeof getRetailStock>> | null = null;
   if (!dbConfigured()) error = "The database login is not set.";
@@ -119,7 +125,7 @@ export default async function RetailStockPage({
       <div className="flex flex-wrap items-center gap-3">
         <NavMenu label="Report" items={STOCK_VIEWS.map((id) => ({ href: href(q, { view: id, status: "" }), label: STOCK_LABEL[id], current: id === q.view }))} />
         <NavMenu label="Sales period" items={STOCK_WINS.map((id) => ({ href: href(q, { win: id }), label: WIN_LABEL[id], current: id === q.win }))} />
-        <NavMenu label="Location" items={SCOPES.map(([id, label]) => ({ href: href(q, { scope: id }), label, current: q.scope === id }))} />
+        <NavMenu label="Location" items={(visible ? SCOPES.filter(([id]) => visible.includes(id)) : SCOPES).map(([id, label]) => ({ href: href(q, { scope: id }), label, current: q.scope === id }))} />
       </div>
       <ReadMore
         text={`${(q.scope === "shops" ? "All 9 shops" : SCOPES.find(([id]) => id === q.scope)?.[1]) ?? ""}. ${WIN_LABEL[q.win]} from ${data?.winFrom || "—"}. Stock is the balance on the shelf now. Packaging and B-grade are out. Units sold are net of returns and include free pieces. Values are at selling price. Sales include GST. GiftKarte is out.`}

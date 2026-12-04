@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { MAINT_CATEGORIES, getRetailVisits, visitDays, type VisitDefect } from "@/lib/live/retail-visits";
 import { SHOPS, shopByCode } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
+import { retailShop } from "@/lib/access-shops";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,7 @@ export default async function RetailVisitsPage({
 }) {
   const email = await requireUser();
   const q = await searchParams;
-  const shop = shopByCode(q.shop || "") ? String(q.shop) : "";
+  const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
   const data = await getRetailVisits();
   const days = visitDays(data.today);
   const mine = shop ? data.defects.filter((row) => row.code === shop) : data.defects;
@@ -153,7 +154,7 @@ export default async function RetailVisitsPage({
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <NavMenu
           label="Shop"
-          items={[{ href: href({ shop: "" }), label: "All shops", current: !shop }, ...SHOPS.map((item) => ({ href: href({ shop: item.code }), label: item.name, current: item.code === shop }))]}
+          items={[...(seesAll ? [{ href: href({ shop: "" }), label: "All shops", current: !shop }] : []), ...visibleShops.map((item) => ({ href: href({ shop: item.code }), label: item.name, current: item.code === shop }))]}
         />
         {TABS.map((item) => (
           <Link key={item.id} href={href({ tab: item.id })} className={item.id === tab ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "text-sm underline"}>

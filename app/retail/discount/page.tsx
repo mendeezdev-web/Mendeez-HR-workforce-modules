@@ -20,6 +20,7 @@ import {
 } from "@/lib/live/retail-discount";
 import { SHOPS, shopByCode } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
+import { retailShop } from "@/lib/access-shops";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +50,7 @@ export default async function RetailDiscountPage({
   const email = await requireUser();
   const q = await searchParams;
   const period = readDiscountPeriod(q.period);
-  const shop = shopByCode(q.shop || "") ? String(q.shop) : "";
+  const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
   const window = discountWindow(period, q.from, q.to);
   let error = "error" in window ? window.error : "";
   let data: RetailDiscount | null = null;
@@ -83,8 +84,8 @@ export default async function RetailDiscountPage({
         <NavMenu
           label="Shop"
           items={[
-            { href: href({ shop: "" }), label: "All shops", current: !shop },
-            ...SHOPS.map((row) => ({ href: href({ shop: row.code }), label: row.name, current: shop === row.code })),
+            ...(seesAll ? [{ href: href({ shop: "" }), label: "All shops", current: !shop }] : []),
+            ...visibleShops.map((row) => ({ href: href({ shop: row.code }), label: row.name, current: shop === row.code })),
           ]}
         />
       </div>

@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { dbConfigured } from "@/lib/api/gtech";
 import { getRetailSale, type RetailSale, type SaleShop } from "@/lib/live/retail-sale";
 import { requireUser } from "@/lib/session";
+import { scopedCodes } from "@/lib/access-shops";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,7 @@ export default async function RetailSalePage({
   if (!dbConfigured()) error = "The database login is not set.";
   else {
     try {
-      data = await getRetailSale();
+      data = await getRetailSale(await scopedCodes(email));
       if (!data) error = "The sale setup is missing.";
     } catch (e) {
       error = e instanceof Error && e.message === "missing-db-env" ? "The database login is not set." : "GTech did not answer.";
@@ -85,9 +86,9 @@ function Board({ data, area, dayPage }: { data: RetailSale; area: string; dayPag
         <Stat label="All shops · today" value={money(network.todayNet)} detail={network.todayTarget == null ? "No target yet" : `of ${money(network.todayTarget)} · ${rate(network.todayPct)}`} tone={tone(network.todayPct)} />
         <Stat label="Bills today" value={num.format(network.bills)} detail={`Average bill ${money(network.atv)} · ${network.upt == null ? "—" : network.upt} items a bill`} />
         <Stat label={data.preview ? "Shops · last 14 days" : "Shops · month so far"} value={money(network.monthNet)} detail={network.monthTarget == null ? `${num.format(data.shops.reduce((sum, shop) => sum + shop.month.bills, 0))} bills` : `of ${money(network.monthTarget)} · pace ${rate(network.pace)}`} tone={tone(network.pace)} />
-        <Stat label={data.preview ? "Online · last 14 days" : "Online · month so far"} value={money(network.onlineNet)} detail={network.onlineTarget == null ? `${num.format(network.onlineOrders)} orders` : `of ${money(network.onlineTarget)} · pace ${rate(network.onlinePace)}`} tone={tone(network.onlinePace)} />
+        {data.scoped ? null : <Stat label={data.preview ? "Online · last 14 days" : "Online · month so far"} value={money(network.onlineNet)} detail={network.onlineTarget == null ? `${num.format(network.onlineOrders)} orders` : `of ${money(network.onlineTarget)} · pace ${rate(network.onlinePace)}`} tone={tone(network.onlinePace)} />}
         {network.need != null ? <Stat label="Shops need a day" value={money(network.need)} detail="For the rest of this month" /> : null}
-        {network.totalTarget != null ? <Stat label="Shops and online" value={money(network.totalNet)} detail={`of ${money(network.totalTarget)}`} /> : null}
+        {!data.scoped && network.totalTarget != null ? <Stat label="Shops and online" value={money(network.totalNet)} detail={`of ${money(network.totalTarget)}`} /> : null}
       </section>
       {data.territories.length ? (
         <section className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -144,7 +145,7 @@ function Board({ data, area, dayPage }: { data: RetailSale; area: string; dayPag
       <section className="mt-8 grid gap-6 lg:grid-cols-2">
         <div>
           <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Red tables · best sellers</h2>
-          <ReadMore text={`Units sold since launch. Red stock at the central warehouse ${num.format(data.redCentral)}, online ${num.format(data.redEcom)}.`} lines={2} className="mt-1 text-sm text-muted-foreground" />
+          <ReadMore text={`Units sold since launch. ${data.scoped ? "" : `Red stock at the central warehouse ${num.format(data.redCentral)}, online ${num.format(data.redEcom)}.`}`} lines={2} className="mt-1 text-sm text-muted-foreground" />
           <Designs rows={data.top} />
         </div>
         <div>

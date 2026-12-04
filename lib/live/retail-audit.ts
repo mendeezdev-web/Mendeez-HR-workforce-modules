@@ -1,11 +1,9 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
+import { keysFor, monthKey, roundKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
 import { SHOPS } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
 /** authored state (config + saved counts + variances) that lives in this repo, not a generated feed */
-const ROOT = resolve(process.cwd(), "data");
 
 type Cfg = {
   start: string;
@@ -109,13 +107,6 @@ export type RetailAudit = {
   shops: AuditShop[];
 };
 
-function read(file: string) {
-  try {
-    return JSON.parse(readFileSync(resolve(ROOT, file.replace(/^data[\\/]/, "")), "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
 
 function weekday(date: string) {
   const day = new Date(date + "T00:00:00Z").getUTCDay();
@@ -131,7 +122,7 @@ function monthEnd(month: string) {
 }
 
 function config(): Cfg {
-  const file = read("data/app/self_audit_config.json") || {};
+  const file = selfAuditConfig();
   const tolerance = (file.tolerance || {}) as { min_system?: number; pieces?: number };
   const working = Array.isArray(file.working_days) ? file.working_days.map(Number).filter((day) => day >= 1 && day <= 7) : [];
   return {
@@ -368,6 +359,7 @@ type Bundle = RetailAudit & { details: Map<string, AuditDetail> };
 
 async function load(month: string): Promise<Bundle> {
   const today = pktToday();
+  await warmSelfAudit(keysFor(SHOPS.map((shop) => shop.code), [month, today.slice(0, 7)]));
   const cfg = config();
   const details = new Map<string, AuditDetail>();
   // one live GTech batch builds every shop's card book; the per-shop call is a map lookup
@@ -375,9 +367,9 @@ async function load(month: string): Promise<Bundle> {
   for (const shop of SHOPS) books.set(shop.code, await cardsOf(shop.code));
   const shops: AuditShop[] = SHOPS.map((shop) => {
     const book = books.get(shop.code) || null;
-    const roundFile = read(`data/app/self_audit/${shop.code}.json`);
-    const monthFile = read(`data/app/self_audit/${shop.code}_${month}.json`);
-    const todayFile = month === today.slice(0, 7) ? monthFile : read(`data/app/self_audit/${shop.code}_${today.slice(0, 7)}.json`);
+    const roundFile = selfAuditDoc(roundKey(shop.code));
+    const monthFile = selfAuditDoc(monthKey(shop.code, month));
+    const todayFile = month === today.slice(0, 7) ? monthFile : selfAuditDoc(monthKey(shop.code, today.slice(0, 7)));
     const raw = Array.isArray(roundFile?.variances) ? roundFile.variances as Record<string, unknown>[] : [];
     const rows = settle(raw, book, today).filter((row) => String(row.date || "").slice(0, 7) === month || row.status === "open");
     const score = compliance(monthFile, month, cfg, today);
@@ -469,6 +461,8 @@ let held: { key: string; at: number; data: Bundle } | null = null;
 
 async function bundle(month: string) {
   const today = pktToday();
+  // Loads the config before the month check below, which needs it.
+  await warmSelfAudit(keysFor([], []));
   const cfg = config();
   const current = today.slice(0, 7);
   const asked = /^\d{4}-\d{2}$/.test(month) && month <= current && month >= cfg.start.slice(0, 7) ? month : current;

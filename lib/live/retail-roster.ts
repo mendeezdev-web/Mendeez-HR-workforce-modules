@@ -1,12 +1,9 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { getRetailPeople } from "@/lib/live/retail-people-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
+import { listRosterMonths } from "@/lib/records/roster";
 import { SHOPS, shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
 
-/** authored state that lives in this repo, not a generated feed */
-const ROOT = resolve(process.cwd(), "data");
 const FRESH_MS = 60_000;
 const LOCK_DAY = 5;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -74,8 +71,9 @@ function n(value: unknown) {
   return Number.isFinite(x) ? x : 0;
 }
 
-function readJson(file: string) {
-  return JSON.parse(readFileSync(resolve(ROOT, file), "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
+/** Drops the cached roster so the next read shows a month saved just now. */
+export function forgetRoster() {
+  cache = null;
 }
 
 export function monthLabel(month: string) {
@@ -243,13 +241,9 @@ async function load(): Promise<Record<string, RetailRoster>> {
   const targets = (await readTargetsConfig()) || {};
   const source = targets.months && typeof targets.months === "object" ? (targets.months as Record<string, unknown>) : {};
   const months = Object.keys(source).filter((month) => /^\d{4}-\d{2}$/.test(month)).sort();
-  let savedDoc: Record<string, unknown> = {};
-  try {
-    const raw = readJson("app/roster_overrides.json");
-    savedDoc = raw.months && typeof raw.months === "object" ? (raw.months as Record<string, unknown>) : {};
-  } catch {
-    savedDoc = {};
-  }
+  // The saved placements come from Supabase. A failed read throws, so the page says the roster is unavailable
+  // instead of showing an empty month.
+  const savedDoc: Record<string, unknown> = await listRosterMonths();
   let people: { code: string; name: string; bills: number; net: number; designation: string; home: string; active: boolean | null }[] = [];
   let peopleSaved = "";
   let windowDays = 180;
@@ -322,9 +316,14 @@ export async function getRetailRoster(requested?: string): Promise<RetailRoster>
   try {
     if (!cache || Date.now() - cache.at >= FRESH_MS) cache = { at: Date.now(), built: await load() };
   } catch {
-    return empty(pktToday().slice(0, 7), "The roster is not on this server.");
+    return empty(pktToday().slice(0, 7), "The roster could not be read just now. Refresh in a minute.");
   }
   const months = Object.keys(cache.built).sort();
   const month = requested && cache.built[requested] ? requested : months[months.length - 1] || "";
   return cache.built[month] || empty(month, "That month has no roster.");
+}
+
+/** The roster narrowed to some shops. People not placed at a shop are not shown to a scoped person. */
+export function scopedRoster(data: RetailRoster, codes: string[]): RetailRoster {
+  return { ...data, shops: data.shops.filter((shop) => codes.includes(shop.code)), unassigned: [] };
 }

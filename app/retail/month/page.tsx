@@ -3,8 +3,10 @@ import { PeopleCombobox } from "@/components/people-combobox";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
-import { getSalesMonth, type MonthPerson } from "@/lib/live/retail-month-person";
+import { getSalesMonth, scopedSalesMonth, type MonthPerson } from "@/lib/live/retail-month-person";
 import { requireUser } from "@/lib/session";
+import { scopedCodes } from "@/lib/access-shops";
+
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +42,9 @@ function nextGoal(person: MonthPerson, rungs: number[]) {
 export default async function RetailMonthPersonPage({ searchParams }: { searchParams: Promise<{ who?: string }> }) {
   const email = await requireUser();
   const query = await searchParams;
-  const data = await getSalesMonth();
+  const within = await scopedCodes(email);
+  const full = await getSalesMonth();
+  const data = within ? scopedSalesMonth(full, within) : full;
   const roster = data.people.filter((person) => person.target > 0);
   const extra = data.people.filter((person) => person.target <= 0);
   const person = data.people.find((item) => item.code === query.who) || roster[0] || data.people[0] || null;

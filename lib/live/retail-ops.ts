@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getShopCash, type ShopCashFeed } from "@/lib/live/shop-cash-feed";
+import { listCashStores } from "@/lib/records/shop-cash";
+import { keysFor, monthKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
 import { SHOPS } from "@/lib/shops";
 import { addDays } from "@/lib/services/dates";
 
@@ -76,7 +78,7 @@ function money(value: unknown) {
 type Cfg = { start: string; deadline: string; friday: string; working: number[]; holidays: string[] };
 
 function config(): Cfg {
-  const file = read("data/app/self_audit_config.json") || {};
+  const file = selfAuditConfig();
   const working = Array.isArray(file.working_days) ? file.working_days.map(Number).filter((day) => day >= 1 && day <= 7) : [];
   return {
     start: typeof file.start_date === "string" ? file.start_date : "2026-10-05",
@@ -243,8 +245,9 @@ function monthsBetween(from: string, to: string) {
 
 async function load(from: string, to: string, custom: boolean): Promise<RetailOps> {
   const { today, hm } = pktNow();
+  await warmSelfAudit(keysFor(SHOPS.map((shop) => shop.code), monthsBetween(from, to)));
   const cfg = config();
-  const records = read("data/app/shop_cash_records.json");
+  const records = await listCashStores().catch(() => null);
   const feedFile = await getShopCash();
   const walks: Record<string, { status?: string; finished_at?: string }> = {};
   for (const month of monthsBetween(from, to)) {
@@ -258,7 +261,7 @@ async function load(from: string, to: string, custom: boolean): Promise<RetailOp
   const shops: OpsShop[] = SHOPS.map((shop) => {
     const audit: Record<string, Record<string, unknown>> = {};
     for (const month of monthsBetween(from, to)) {
-      const file = read(`data/app/self_audit/${shop.code}_${month}.json`);
+      const file = selfAuditDoc(monthKey(shop.code, month));
       Object.assign(audit, (file?.days || {}) as Record<string, Record<string, unknown>>);
     }
     const cash = cashDays(records, feedFile, shop.code, from, to);

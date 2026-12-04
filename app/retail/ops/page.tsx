@@ -8,6 +8,7 @@ import { OPS_CHECKS, OPS_LABEL, OPS_MAX_DAYS, getRetailOps, quickOps, readOpsRan
 import { pktToday } from "@/lib/services/dates";
 import { shopByCode } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
+import { retailShop } from "@/lib/access-shops";
 
 export const dynamic = "force-dynamic";
 
@@ -64,7 +65,7 @@ export default async function RetailOpsPage({
   const range = readOpsRange(q);
   const data = range.error ? null : await getRetailOps(range.from, range.to, range.custom);
   const today = data?.today || pktToday();
-  const shop = shopByCode(q.shop || "")?.code || "";
+  const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
   const picked = data?.shops.find((row) => row.code === shop) || null;
   const day = picked?.days.find((row) => row.date === q.day) || null;
   const metric = data?.custom ? "range" : "week";

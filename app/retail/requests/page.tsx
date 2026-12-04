@@ -4,9 +4,13 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { readAppConfig } from "@/lib/live/app-config";
 import { REQUEST_CATEGORIES, REQUEST_FILTERS, getRetailRequests, requestMatch, requestPlaces, type RequestRow } from "@/lib/live/retail-requests";
 import { requireUser } from "@/lib/session";
+import { scopedCodes } from "@/lib/access-shops";
+
 import { ReadMore } from "@/components/read-more";
+import { OwnerRequestForm, RequestMessage } from "@/components/request-forms";
 
 export const dynamic = "force-dynamic";
 
@@ -31,13 +35,16 @@ function tone(row: RequestRow) {
 export default async function RetailRequestsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; shop?: string; cat?: string; src?: string; q?: string; page?: string; id?: string }>;
+  searchParams: Promise<{ status?: string; shop?: string; cat?: string; src?: string; q?: string; page?: string; id?: string; saved?: string; e?: string }>;
 }) {
   const email = await requireUser();
   const query = await searchParams;
-  const data = getRetailRequests(false);
+  const within = await scopedCodes(email);
+  const data = await getRetailRequests(false, within ?? null);
+  const owners = ((await readAppConfig<{ owners?: string[] }>("requests_config"))?.owners || []).map((o) => String(o).toLowerCase());
+  const isDeskOwner = owners.includes(email.toLowerCase());
   const status = REQUEST_FILTERS.some((item) => item.id === query.status) ? String(query.status || "") : "";
-  const shop = requestPlaces().some((place) => place.code === query.shop) ? String(query.shop) : "";
+  const shop = requestPlaces().some((place) => place.code === query.shop && (!within || within.includes(place.code))) ? String(query.shop) : "";
   const cat = REQUEST_CATEGORIES[String(query.cat || "")] ? String(query.cat) : "";
   const src = query.src === "shop" || query.src === "walk" ? query.src : "";
   const q = String(query.q || "").slice(0, 80);
@@ -76,7 +83,15 @@ export default async function RetailRequestsPage({
       <div className="flex flex-wrap items-center gap-3">
         <Link href={csv} className="text-sm underline">Download CSV</Link>
       </div>
-      <ReadMore text="Repairs, IT faults, and shop supplies, plus maintenance findings from the daily walk. Assigning a person and marking one done still happen on the current dashboard. Finished rows here are the last 60 days." lines={3} className="mt-3 text-sm text-muted-foreground" />
+      <ReadMore text="Repairs, IT faults, and shop supplies, plus maintenance findings from the daily walk. Shops send requests from their own Requests page. The desk owners assign, finish or decline them below. Finished rows here are the last 60 days." lines={3} className="mt-3 text-sm text-muted-foreground" />
+      <RequestMessage flag={query.saved ? "saved" : query.e} />
+      {isDeskOwner ? (
+        <OwnerRequestForm
+          options={data.rows
+            .filter((row) => (row.status === "new" || row.status === "assigned") && !row.id.startsWith("W-"))
+            .map((row) => ({ id: row.id, label: `${row.id} · ${row.shop} · ${row.item}` }))}
+        />
+      ) : null}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {[

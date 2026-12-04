@@ -3,9 +3,11 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getRetailMoves, type MoveFlag } from "@/lib/live/retail-moves";
+import { getRetailMoves, scopedMoves, type MoveFlag } from "@/lib/live/retail-moves";
 import { shopByCode } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
+import { scopedCodes } from "@/lib/access-shops";
+
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +48,9 @@ export default async function RetailMovesPage({
 }) {
   const email = await requireUser();
   const query = await searchParams;
-  const data = await getRetailMoves();
+  const within = await scopedCodes(email);
+  const full = await getRetailMoves();
+  const data = within ? scopedMoves(full, within) : full;
   const flag = FLAGS.some((item) => item.id === query.flag) ? (query.flag as MoveFlag) : "";
   const shop = shopByCode(String(query.shop || ""))?.code || data.shops.find((item) => item.transfers)?.code || data.shops[0]?.code || "";
   const air = flag ? data.air.filter((row) => row.flag === flag) : data.air;

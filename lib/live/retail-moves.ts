@@ -213,3 +213,12 @@ export async function getRetailMoves(): Promise<RetailMoves> {
   cache = { at: Date.now(), data };
   return data;
 }
+
+/** The moves board narrowed to some shops. An air transfer counts when either end is one of them. */
+export function scopedMoves(data: RetailMoves, codes: string[]): RetailMoves {
+  const inside = (code: string) => codes.includes(code);
+  const air = data.air.filter((row) => inside(row.fromCode) || inside(row.toCode));
+  const ledger: Record<string, ShopMove[]> = {};
+  for (const code of codes) if (data.ledger[code]) ledger[code] = data.ledger[code];
+  return { ...data, air, counts: countsOf(air), shops: data.shops.filter((shop) => inside(shop.code)), ledger };
+}

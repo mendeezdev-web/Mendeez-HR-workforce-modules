@@ -2,8 +2,12 @@ import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getRetailRoster, monthLabel, type RosterPerson } from "@/lib/live/retail-roster";
+import { RosterForm, RosterNotice } from "@/components/roster-form";
+import { getRetailRoster, monthLabel, scopedRoster, type RosterPerson } from "@/lib/live/retail-roster";
+import { SHOPS } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
+import { scopedCodes } from "@/lib/access-shops";
+
 import { ReadMore } from "@/components/read-more";
 
 export const dynamic = "force-dynamic";
@@ -32,18 +36,30 @@ function personMeta(person: RosterPerson, windowDays: number) {
   return bits.join(" · ");
 }
 
-export default async function RetailRosterPage({ searchParams }: { searchParams: Promise<{ month?: string; page?: string }> }) {
+export default async function RetailRosterPage({ searchParams }: { searchParams: Promise<{ month?: string; page?: string; saved?: string; e?: string }> }) {
   const email = await requireUser();
   const query = await searchParams;
-  const data = await getRetailRoster(query.month);
+  const within = await scopedCodes(email);
+  const full = await getRetailRoster(query.month);
+  const data = within ? scopedRoster(full, within) : full;
   const unassigned = slicePage(data.unassigned, readPage(query.page));
   const sellers = data.shops.reduce((sum, shop) => sum + shop.sellers.length, 0);
   const managers = data.shops.filter((shop) => shop.manager).length;
   const suggested = data.shops.filter((shop) => shop.warning === "suggested").length;
+  // Everyone on the roster, with where they are now, for the placements form. A suggested manager is shown as a
+  // seller, so saving the form does not make the suggestion permanent.
+  const placed = new Map<string, { code: string; name: string; shop: string; manager: boolean }>();
+  for (const shop of data.shops) {
+    if (shop.manager && shop.warning !== "suggested") placed.set(shop.manager.code, { code: shop.manager.code, name: shop.manager.name, shop: shop.code, manager: true });
+    else if (shop.manager) placed.set(shop.manager.code, { code: shop.manager.code, name: shop.manager.name, shop: shop.code, manager: false });
+    for (const seller of shop.sellers) placed.set(seller.code, { code: seller.code, name: seller.name, shop: shop.code, manager: false });
+  }
+  for (const person of data.unassigned) if (!placed.has(person.code)) placed.set(person.code, { code: person.code, name: person.name, shop: "", manager: false });
+  const people = [...placed.values()].sort((a, b) => a.name.localeCompare(b.name));
 
   return (
     <Shell title="Roster" email={email}>
-      <ReadMore text="Who is at which shop, and who the manager is. The manager is left out of the personal target. The shop target is split evenly across the sellers. Moving someone, or starring the manager, still happens on the current dashboard. The latest month opens first." lines={3} className="mt-3 text-sm text-muted-foreground" />
+      <ReadMore text="Who is at which shop, and who the manager is. The manager is left out of the personal target. The shop target is split evenly across the sellers. Moving someone, or naming the manager, is done in the placements form at the bottom of the page. The latest month opens first." lines={3} className="mt-3 text-sm text-muted-foreground" />
       {data.note ? <ReadMore text={data.note} lines={2} className="mt-2 text-sm text-muted-foreground" /> : null}
       {data.savedAt ? <p className="mt-2 text-sm text-muted-foreground">These placements were saved {savedLabel(data.savedAt)}.</p> : null}
       {data.pending ? <ReadMore text="No placements are saved for this month, so this is the starting roster. A suggested manager is not saved, and the seller count leaves that person out." lines={2} className="mt-2 text-sm text-muted-foreground" /> : null}
@@ -125,8 +141,11 @@ export default async function RetailRosterPage({ searchParams }: { searchParams:
         </section>
       ))}
 
+      <RosterNotice flag={query.saved ? "saved" : query.e} />
+      {data.month && !data.error && !within ? <RosterForm month={data.month} shops={SHOPS.map((s) => ({ code: s.code, name: s.name }))} people={people} /> : null}
+
       <h2 className="mt-8 text-sm font-medium">Not assigned</h2>
-      <ReadMore text="People at the nine shops who are not on a roster this month. Manager titles come first, then the busiest. Assigning one still happens on the current dashboard." lines={2} className="mt-2 text-sm text-muted-foreground" />
+      <ReadMore text="People at the nine shops who are not on a roster this month. Manager titles come first, then the busiest. Place them in the form above." lines={2} className="mt-2 text-sm text-muted-foreground" />
       <div className="mt-3 overflow-x-auto">
         <Table>
           <TableHeader>

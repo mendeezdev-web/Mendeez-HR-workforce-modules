@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readAppConfig } from "@/lib/live/app-config";
+import { listShopRequestDocs } from "@/lib/records/shop-requests";
 import { SHOPS } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
@@ -189,13 +191,14 @@ function fromDefect(row: Record<string, unknown>) {
   };
 }
 
-function loadRows(today: string, all: boolean) {
-  const cfg = read("data/app/requests_config.json") || {};
+async function loadRows(today: string, all: boolean, codes: string[] | null) {
+  // SLA and backlog settings live in the app_config row "requests_config" (edited on /config).
+  const cfg = (await readAppConfig<Record<string, unknown>>("requests_config")) || {};
   const slaRaw = (cfg.sla_days || {}) as Record<string, number>;
   const sla = { urgent: Number(slaRaw.urgent) || 1, normal: Number(slaRaw.normal) || 3, low: Number(slaRaw.low) || 7 };
   const before = /^\d{4}-\d{2}-\d{2}$/.test(String(cfg.backlog_before || "")) ? String(cfg.backlog_before) : "";
-  const doc = read("data/app/shop_requests.json");
-  const stored = (Array.isArray(doc?.requests) ? doc.requests : []) as Record<string, unknown>[];
+  // The request book is in Supabase (app_shop_requests). It throws when unreadable, so the page shows an error.
+  const stored = (await listShopRequestDocs()) as Record<string, unknown>[];
   const defectFile = read("data/app/photo_walk_defects.json");
   const defects = (Array.isArray(defectFile?.defects) ? defectFile.defects : []) as Record<string, unknown>[];
   const taken = new Set(stored.map((row) => String(row.defect_id || "")).filter(Boolean));
@@ -207,7 +210,7 @@ function loadRows(today: string, all: boolean) {
     return { ...row, walk: { ...walk, status: defect.status, last_seen: defect.last_seen || null, seen_count: defect.seen_count || 0 } };
   });
   const extra = defects.filter((row) => WALK_CAT[String(row.category || "")] && WALK_OPEN.includes(String(row.status || "")) && !taken.has(String(row.id || "")) && PLACES.some((place) => place.code === String(row.store || ""))).map(fromDefect);
-  const rows = [...merged, ...extra].map((row) => present(row, sla, before, today));
+  const rows = [...merged, ...extra].map((row) => present(row, sla, before, today)).filter((row) => !codes || codes.includes(row.code));
   const month = today.slice(0, 7);
   const open = rows.filter((row) => OPEN.includes(row.status));
   const counts = {
@@ -222,7 +225,7 @@ function loadRows(today: string, all: boolean) {
     done: rows.filter((row) => row.status === "done" && row.closed.slice(0, 7) === month).length,
     spend: rows.filter((row) => row.status === "done" && row.closed.slice(0, 7) === month).reduce((sum, row) => sum + (row.cost || 0), 0),
   };
-  const places = PLACES.map((place) => {
+  const places = PLACES.filter((place) => !codes || codes.includes(place.code)).map((place) => {
     const mine = rows.filter((row) => row.code === place.code);
     return {
       code: place.code,
@@ -243,13 +246,21 @@ function loadRows(today: string, all: boolean) {
   return { counts, places, rows: [...live, ...closed] };
 }
 
-let held: { at: number; all: boolean; data: ReturnType<typeof loadRows> & { today: string } } | null = null;
+const held = new Map<string, { at: number; data: Awaited<ReturnType<typeof loadRows>> & { today: string } }>();
 
-export function getRetailRequests(all = false): RetailRequests {
+/** Drops the 60-second memo so the next read shows a save made just now. Call it after any write to the book. */
+export function forgetRequests() {
+  held.clear();
+}
+
+/** The request book. With `codes`, only requests and places at those shops (a regional manager's scope). */
+export async function getRetailRequests(all = false, codes: string[] | null = null): Promise<RetailRequests> {
   const today = pktToday();
-  if (held && held.all === all && Date.now() - held.at < 60_000) return { ...held.data, today };
-  const data = loadRows(today, all);
-  held = { at: Date.now(), all, data: { today, ...data } };
+  const key = `${all}|${codes ? [...codes].sort().join(",") : "*"}`;
+  const hit = held.get(key);
+  if (hit && Date.now() - hit.at < 60_000) return { ...hit.data, today };
+  const data = await loadRows(today, all, codes);
+  held.set(key, { at: Date.now(), data: { today, ...data } });
   return { today, ...data };
 }
 

@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   await requireModule("retail");
   const url = new URL(request.url);
-  const data = getRetailRequests(url.searchParams.get("all") === "1");
+  const data = await getRetailRequests(url.searchParams.get("all") === "1");
   const shop = requestPlaces().some((place) => place.code === url.searchParams.get("shop")) ? String(url.searchParams.get("shop")) : "";
   const cat = REQUEST_CATEGORIES[String(url.searchParams.get("cat") || "")] ? String(url.searchParams.get("cat")) : "";
   const src = url.searchParams.get("src") === "shop" || url.searchParams.get("src") === "walk" ? String(url.searchParams.get("src")) : "";

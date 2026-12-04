@@ -30,6 +30,8 @@ import {
 } from "@/lib/live/retail-reports";
 import { SHOPS } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
+import { scopedCodes } from "@/lib/access-shops";
+
 
 export const dynamic = "force-dynamic";
 
@@ -118,7 +120,8 @@ export default async function RetailReportsPage({
 }) {
   const email = await requireUser();
   const raw = await searchParams;
-  const q = readReportQuery(raw);
+  const within = await scopedCodes(email);
+  const q = readReportQuery(raw, within ?? null);
   let error = "";
   let data: Awaited<ReturnType<typeof getRetailReport>> | null = null;
   if (!dbConfigured()) error = "The database login is not set.";
@@ -141,7 +144,7 @@ export default async function RetailReportsPage({
           label="Shop"
           items={[
             { href: link(q, { shop: "" }), label: "All shops", current: !q.shop },
-            ...SHOPS.map((shop) => ({ href: link(q, { shop: shop.code }), label: shop.name, current: q.shop === shop.code })),
+            ...SHOPS.filter((shop) => !q.within || q.within.includes(shop.code)).map((shop) => ({ href: link(q, { shop: shop.code }), label: shop.name, current: q.shop === shop.code })),
           ]}
         />
       </div>

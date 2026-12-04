@@ -81,9 +81,12 @@ export type RetailSale = {
   redCentral: number;
   redEcom: number;
   visits: SaleVisit[];
+  /** True when the board covers only the shops this person may see (see getRetailSale). */
+  scoped: boolean;
 };
 
-let cache: { at: number; data: RetailSale } | null = null;
+// One cached board per shop scope ("all" for head office, or the sorted shop codes for a scoped board).
+const cache = new Map<string, { at: number; data: RetailSale }>();
 
 function n(value: unknown) {
   const x = Number(value);
@@ -171,14 +174,21 @@ function shopDayTarget(cfg: Config, store: Store, day: string) {
   return total ? (target * weight(cfg, day)) / total : null;
 }
 
-export async function getRetailSale(): Promise<RetailSale | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
-  const cfg = await loadConfig();
-  if (!cfg || !cfg.stores.length) {
+/**
+ * The Red November sale board. With `codes`, every figure covers only those shops (a regional manager's territory).
+ * The central warehouse, e-com stock and online orders are not per shop, so a scoped board leaves them out.
+ */
+export async function getRetailSale(codes?: string[]): Promise<RetailSale | null> {
+  const key = codes ? [...codes].sort().join(",") : "all";
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < FRESH_MS) return hit.data;
+  const all = await loadConfig();
+  if (!all || !all.stores.length) {
     markFallback(FALLBACK_KEY, "The Red November sale setup is not available from the app store (or has no shops), so the sale numbers are not shown.");
     return null;
   }
   clearFallback(FALLBACK_KEY);
+  const cfg = codes ? scopedConfig(all, codes) : all;
   const today = pktToday();
   const preview = today < cfg.from;
   const closed = today > cfg.to;
@@ -190,6 +200,8 @@ export async function getRetailSale(): Promise<RetailSale | null> {
   for (let day = start; day <= asOf; day = addDays(day, 1)) days.push(day);
   const left = preview || closed ? null : monthDays(month).filter((day) => day > today && day <= cfg.to).length;
   const shopIn = cfg.stores.map((store) => `'${store.code}'`).join(",");
+  // Stock on hand: a scoped board counts only its shops, not the central warehouse or e-com.
+  const stockIn = codes ? shopIn : `${shopIn},'${CENTRAL}','${ECOM}'`;
   const redIn = [...cfg.zones.entries()].filter(([, zone]) => zone === "R").map(([design]) => `'${design}'`).join(",") || "''";
   const db = await getPool();
   const request = db.request();
@@ -214,18 +226,18 @@ export async function getRetailSale(): Promise<RetailSale | null> {
       CAST(SUM(b.OpQty+b.PurQty+b.StockIn+b.Adjustment-b.NetSales-b.StockOut-b.Hold) AS float) units
     FROM FinishGoodsStockBalance b
     JOIN (SELECT Barcode, MAX(NULLIF(LTRIM(RTRIM(DesignNo)),'')) design FROM MasterData GROUP BY Barcode) m ON m.Barcode=b.Barcode
-    WHERE b.Location IN (${shopIn},'${CENTRAL}','${ECOM}') AND LTRIM(RTRIM(m.design)) IN (${redIn})
+    WHERE b.Location IN (${stockIn}) AND LTRIM(RTRIM(m.design)) IN (${redIn})
     GROUP BY b.Location, LTRIM(RTRIM(m.design))
     HAVING SUM(b.OpQty+b.PurQty+b.StockIn+b.Adjustment-b.NetSales-b.StockOut-b.Hold)>0;
 
     SELECT CONVERT(char(10), BookingDate, 126) d, COUNT(DISTINCT order_id) orders, CAST(SUM(ISNULL(ItemNetSale,0)) AS bigint) net
     FROM tbl_oe_orders
-    WHERE BookingDate>='${start}' AND BookingDate<'${end}'
+    WHERE BookingDate>='${start}' AND BookingDate<'${end}' ${codes ? "AND 1=0" : ""}
     GROUP BY CONVERT(char(10), BookingDate, 126);
   `);
   const sets = (batch.recordsets || []) as Record<string, unknown>[][];
-  const data = assemble(cfg, today, asOf, preview, closed, month, days, left, sets);
-  cache = { at: Date.now(), data };
+  const data: RetailSale = { ...assemble(cfg, today, asOf, preview, closed, month, days, left, sets), scoped: Boolean(codes) };
+  cache.set(key, { at: Date.now(), data });
   return data;
 }
 
@@ -239,7 +251,7 @@ function assemble(
   days: string[],
   left: number | null,
   sets: Record<string, unknown>[][],
-): RetailSale {
+): Omit<RetailSale, "scoped"> {
   const shopDay = new Map<string, { net: number; bills: number; units: number }>();
   for (const row of sets[0] || []) shopDay.set(`${String(row.d).slice(0, 10)}|${row.loc}`, { net: n(row.net), bills: n(row.bills), units: n(row.units) });
   const zones = new Map<string, Record<Zone | "G", number>>();
@@ -449,4 +461,18 @@ function visitDays(area: Territory, shops: SaleShop[], preview: boolean) {
     guard += 1;
   }
   return plan.map((shop) => shop?.name || "—");
+}
+
+/**
+ * The configuration narrowed to some shops. The month targets are rebuilt from those shops only, and the online
+ * target is dropped, because online orders are not recorded per shop.
+ */
+function scopedConfig(all: Config, codes: string[]): Config {
+  const stores = all.stores.filter((store) => codes.includes(store.code));
+  const months: Config["months"] = {};
+  for (const month of Object.keys(all.months)) {
+    months[month] = { shops: stores.reduce((total, store) => total + (store.targets[month] || 0), 0), online: 0 };
+  }
+  const territories = all.territories.filter((area) => area.shops.some((code) => codes.includes(code)));
+  return { ...all, stores, months, territories };
 }

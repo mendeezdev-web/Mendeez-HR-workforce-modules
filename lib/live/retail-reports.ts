@@ -136,6 +136,8 @@ export type ReportQuery = {
   period: ReportPeriod;
   cmp: ReportCmp;
   shop: string;
+  /** The shops this report covers when no single shop is picked. Null means every shop. */
+  within: string[] | null;
   today: string;
   label: string;
   from: string;
@@ -234,11 +236,11 @@ function loadSpace() {
   return out;
 }
 
-export function readReportQuery(q: { view?: string; period?: string; cmp?: string; shop?: string; from?: string; to?: string }): ReportQuery {
+export function readReportQuery(q: { view?: string; period?: string; cmp?: string; shop?: string; from?: string; to?: string }, within: string[] | null = null): ReportQuery {
   const view = (REPORT_VIEWS as readonly string[]).includes(q.view || "") ? (q.view as ReportView) : "score";
   const period = (REPORT_PERIODS as readonly string[]).includes(q.period || "") ? (q.period as ReportPeriod) : "mtd";
   const cmp = (REPORT_CMPS as readonly string[]).includes(q.cmp || "") ? (q.cmp as ReportCmp) : "wday";
-  const shop = shopByCode(q.shop || "") ? String(q.shop) : "";
+  const shop = shopByCode(q.shop || "") && (!within || within.includes(String(q.shop))) ? String(q.shop) : "";
   const today = pktToday();
   const window = periodWindow(period, today, q.from, q.to);
   const compared = compareWindow(cmp, window.from, window.to, window.len);
@@ -247,6 +249,7 @@ export function readReportQuery(q: { view?: string; period?: string; cmp?: strin
     period,
     cmp,
     shop,
+    within,
     today,
     label: window.label,
     from: window.from,
@@ -382,8 +385,13 @@ async function buildFeed(): Promise<Feed> {
   return feed;
 }
 
-function codesOf(shop: string) {
-  return shop ? [shop] : SHOPS.map((row) => row.code);
+function codesOf(shop: string, within: string[] | null) {
+  return shop ? [shop] : within ?? SHOPS.map((row) => row.code);
+}
+
+/** The SQL list of shop locations a report reads. */
+function locIn(q: ReportQuery) {
+  return q.within ? q.within.map((code) => `'${code}'`).join(",") : LOC_IN;
 }
 
 function shopName(code: string, names: Record<string, string>) {
@@ -498,7 +506,7 @@ function kpiFrom(label: string, detail: string, row: ReturnType<typeof sum>, sta
 }
 
 function scoreRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<string, ShopMonth>>, managers: Record<string, string>) {
-  const codes = codesOf(q.shop);
+  const codes = codesOf(q.shop, q.within);
   const weights = new Map(codes.map((code) => [code, weekdayWeights(feed.index, code, q.today)]));
   const rows = codes.map((code) => {
     const now = sum(feed.index, [code], q.from, q.to);
@@ -580,7 +588,7 @@ async function hourlyRows(q: ReportQuery, feed: Feed, targets: Record<string, Re
       CAST(SUM(s.NetSale) AS bigint) sales
     FROM SalesBI s JOIN tblPosMst p ON p.BillNo = s.BillNo
     WHERE CAST(s.BillDate AS date) IN (${list}) AND p.EntryDatetime IS NOT NULL
-      AND s.Location IN (${LOC_IN}) ${retailExclusion(names)}
+      AND s.Location IN (${locIn(q)}) ${retailExclusion(names)}
     GROUP BY CONVERT(varchar(10), CAST(s.BillDate AS date), 23), s.Location, DATEPART(hour, p.EntryDatetime)
   `);
   const byKey = new Map<string, [number, number][]>();
@@ -593,7 +601,7 @@ async function hourlyRows(q: ReportQuery, feed: Feed, targets: Record<string, Re
   const cum = (rows: [number, number][] | undefined, slot: number) => (rows || []).reduce((total, [hour, sales]) => (hour < slot ? total + sales : total), 0);
   const pkt = new Date(Date.now() + 5 * 3600 * 1000);
   const asOf = date < q.today ? 99 : date > q.today ? 0 : pkt.getUTCHours() + pkt.getUTCMinutes() / 60;
-  const codes = codesOf(q.shop);
+  const codes = codesOf(q.shop, q.within);
   const rows = codes.map((code) => {
     const shares = SLOTS.map(() => 0);
     let curveDays = 0;
@@ -668,7 +676,7 @@ async function categoryRows(q: ReportQuery) {
       CAST(SUM(CASE WHEN s.BillDate>='${q.cfrom}' AND s.BillDate<'${cto}' THEN s.NetSale ELSE 0 END) AS bigint) ts
     FROM SalesBI s LEFT JOIN MasterData m ON m.Barcode = s.Barcode
     WHERE ((s.BillDate>='${q.from}' AND s.BillDate<'${to}') OR (s.BillDate>='${q.cfrom}' AND s.BillDate<'${cto}'))
-      AND s.Location IN (${LOC_IN}) ${shop} ${retailExclusion(names)}
+      AND s.Location IN (${locIn(q)}) ${shop} ${retailExclusion(names)}
     GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(m.CategoryName)),''),'(no category)')
   `);
   const rows: CatRow[] = [];
@@ -686,7 +694,7 @@ async function categoryRows(q: ReportQuery) {
 }
 
 function weekRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<string, ShopMonth>>) {
-  const codes = codesOf(q.shop);
+  const codes = codesOf(q.shop, q.within);
   const month = q.to.slice(0, 7);
   const year = +month.slice(0, 4);
   const m = +month.slice(5, 7);
@@ -717,7 +725,7 @@ function weekRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<str
 }
 
 function monthRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<string, ShopMonth>>) {
-  const codes = codesOf(q.shop);
+  const codes = codesOf(q.shop, q.within);
   const year = +q.to.slice(0, 4);
   const rows: KpiRow[] = [];
   let flagged = false;
@@ -744,7 +752,7 @@ function monthRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<st
 }
 
 function targetRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<string, ShopMonth>>) {
-  const codes = codesOf(q.shop);
+  const codes = codesOf(q.shop, q.within);
   const year = +q.to.slice(0, 4);
   const done = addDays(q.today, -1);
   const weights = new Map(codes.map((code) => [code, weekdayWeights(feed.index, code, q.today)]));
@@ -798,7 +806,7 @@ function targetRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<s
 }
 
 function spaceRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<string, ShopMonth>>, space: Record<string, Space>) {
-  const codes = codesOf(q.shop);
+  const codes = codesOf(q.shop, q.within);
   const weights = new Map(codes.map((code) => [code, weekdayWeights(feed.index, code, q.today)]));
   const month = q.to.slice(0, 7);
   let frac = 0;
@@ -864,7 +872,7 @@ export async function getRetailReport(q: ReportQuery) {
   const feed = await loadFeed();
   if (q.view === "hourly") return { ...q, hourly: await hourlyRows(q, feed, targets), managerMonth: managers.month };
   if (q.view === "day") {
-    const codes = codesOf(q.shop);
+    const codes = codesOf(q.shop, q.within);
     const rows: DayShop[] = codes.map((code) => ({
       name: shopName(code, feed.names),
       now: metrics(sum(feed.index, [code], q.from, q.to)),

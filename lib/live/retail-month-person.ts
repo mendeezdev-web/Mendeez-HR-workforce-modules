@@ -170,3 +170,8 @@ export async function getSalesMonth(): Promise<SalesMonth> {
     };
   }
 }
+
+/** The month's salesperson figures narrowed to people at some shops. People not at a shop are dropped. */
+export function scopedSalesMonth(data: SalesMonth, codes: string[]): SalesMonth {
+  return { ...data, people: data.people.filter((person) => codes.includes(person.shopCode)) };
+}
