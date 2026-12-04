@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dbSelect } from "@/lib/api/db";
 import { getPool } from "@/lib/api/gtech";
 import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { getCommissionV2 } from "@/lib/live/commission-feed";
@@ -184,15 +183,6 @@ function ratio(part: number, whole: number) {
   return whole ? part / whole : null;
 }
 
-/** authored config that lives in this repo, not a generated feed */
-function localJson(file: string) {
-  try {
-    return JSON.parse(readFileSync(resolve(process.cwd(), "data", file), "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
-
 async function loadTargets() {
   const raw = (await readTargetsConfig()) as { months?: Record<string, { retail?: { stores?: { code?: string; target?: number; staff_count?: number }[] } }> } | null;
   const out: Record<string, Record<string, ShopMonth>> = {};
@@ -220,11 +210,16 @@ async function loadManagers() {
   return { month: String(feed.month || ""), names };
 }
 
-function loadSpace() {
-  const raw = localJson("app/store_space.json") as { stores?: Record<string, { sqft?: number; frontage_ft?: number | null; rent?: number; cam?: number }> } | null;
+// Store space and rent, one row per shop in app_store_space (doc = the shop's figures). Throws when the table cannot be read.
+async function loadSpace(): Promise<Record<string, Space>> {
+  const rows = await dbSelect<{ shop_code: string; doc: { sqft?: number; frontage_ft?: number | null; rent?: number; cam?: number } }>(
+    "app_store_space",
+    "select=shop_code,doc",
+  );
+  const docs = new Map(rows.map((r) => [r.shop_code, r.doc]));
   const out: Record<string, Space> = {};
   for (const shop of SHOPS) {
-    const row = raw?.stores?.[shop.code];
+    const row = docs.get(shop.code);
     if (!row) continue;
     out[shop.code] = {
       sqft: Number(row.sqft) || 0,
@@ -885,6 +880,6 @@ export async function getRetailReport(q: ReportQuery) {
   if (q.view === "week") return { ...q, week: weekRows(q, feed, targets), managerMonth: managers.month };
   if (q.view === "month") return { ...q, months: monthRows(q, feed, targets), managerMonth: managers.month };
   if (q.view === "target") return { ...q, targets: targetRows(q, feed, targets), managerMonth: managers.month };
-  if (q.view === "space") return { ...q, space: spaceRows(q, feed, targets, loadSpace()), managerMonth: managers.month };
+  if (q.view === "space") return { ...q, space: spaceRows(q, feed, targets, await loadSpace()), managerMonth: managers.month };
   return { ...q, score: scoreRows(q, feed, targets, managers.names), managerMonth: managers.month };
 }
