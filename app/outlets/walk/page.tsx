@@ -51,6 +51,7 @@ export default async function OutletWalkPage({
     <Shell title="Daily walk" email={email}>
       <div className="flex flex-wrap items-center gap-3">
         {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/walk?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
+        {headOffice ? <Link href="/outlets/digest" className="text-sm underline">Head-office digest</Link> : null}
       </div>
       <ReadMore
         text={`${shop.name}. The daily walk is pictures of the shop, taken in the shop, before ${data.due === "17:00" ? "5:00 pm on Friday" : "1:00 pm"}. Condition is what the pictures showed. Compliance is on time, inside the shop, and without a flag. A defect stays open until a later picture shows it gone.`}
