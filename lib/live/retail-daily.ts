@@ -106,10 +106,10 @@ async function shopNames(): Promise<Record<string, string>> {
   return names;
 }
 
-async function build(): Promise<RetailDaily> {
+async function build(days: number = RD_DAYS): Promise<RetailDaily> {
   const names = await shopNames();
   const ex = retailExclusion(names);
-  const day = `s.BillDate>=DATEADD(DAY,-${RD_DAYS},CAST(GETDATE() AS DATE)) AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))`;
+  const day = `s.BillDate>=DATEADD(DAY,-${days},CAST(GETDATE() AS DATE)) AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))`;
 
   const shopSales = `
 SELECT CONVERT(char(10),s.BillDate,126) d, s.Location loc,
@@ -136,7 +136,7 @@ WITH norm AS (
 ),
 firstseen AS ( SELECT ph, MIN(d) fd FROM norm WHERE ph IS NOT NULL GROUP BY ph ),
 bills AS ( SELECT n.BillNo, MAX(n.loc) loc, MAX(n.d) d, MAX(n.ph) ph FROM norm n
-  WHERE n.d >= DATEADD(DAY,-${RD_DAYS},CAST(GETDATE() AS DATE)) AND n.d < DATEADD(DAY,1,CAST(GETDATE() AS DATE))
+  WHERE n.d >= DATEADD(DAY,-${days},CAST(GETDATE() AS DATE)) AND n.d < DATEADD(DAY,1,CAST(GETDATE() AS DATE))
   GROUP BY n.BillNo )
 SELECT CONVERT(char(10),b.d,126) d, b.loc loc,
   SUM(CASE WHEN b.ph IS NOT NULL AND b.d=fs.fd THEN 1 ELSE 0 END) nc,
@@ -261,5 +261,13 @@ SELECT d, sp, loc, SUM(CASE WHEN ${JUNK_SQL} THEN 1 ELSE 0 END) cap FROM bl GROU
 }
 
 export async function getRetailDaily(): Promise<RetailDaily> {
-  return cached("feed:retail-daily", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("feed:retail-daily", FRESH_MS / 1000, () => build(RD_DAYS), SERVE_STALE);
+}
+
+/**
+ * The same feed over a longer window, for the projection engine. It needs back to April 2025 so that the Eid windows
+ * of 2025 are measured (the 540-day window above does not reach them). Cached for an hour: it is read once a night.
+ */
+export async function getRetailDailyWindow(days: number): Promise<RetailDaily> {
+  return cached(`feed:retail-daily:${days}`, 3600, () => build(days), SERVE_STALE);
 }

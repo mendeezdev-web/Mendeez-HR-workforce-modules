@@ -15,6 +15,9 @@ export const CONFIG_KEYS = [
   { key: "bounty_plan", label: "Bounty plan (old-stock bounty)" },
   { key: "bounty_stock", label: "Bounty stock list" },
   { key: "push_plan", label: "Push-to-shops plans (locked, not cost)" },
+  { key: "projection", label: "Projection: the nightly recommendation (computed, not edited)" },
+  { key: "projection_log", label: "Projection: frozen recommendations on the 15th (never edited)" },
+  { key: "projection_scenarios", label: "Projection: what-if scenarios (close or open a shop)" },
 
   // Planning and buying
   { key: "moq_reference", label: "MOQ and lead time per category" },
