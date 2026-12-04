@@ -9,7 +9,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
-import { markDemandReceived, raiseDemand } from "@/lib/actions/outlet-demand";
+import { cancelDemand, markDemandReceived, raiseDemand } from "@/lib/actions/outlet-demand";
 import { DEMAND_ERROR_TEXT, RAISE_KIND } from "@/lib/demand-rules";
 import { DEMAND_KIND_LABEL, DEMAND_KINDS, DEMAND_STATUS, DEMAND_VIEW_LABEL, DEMAND_VIEWS, demandHref, getOutletDemand } from "@/lib/live/outlet-demand";
 import { SHOPS, shopByCode } from "@/lib/shops";
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK");
 
-const RAISED: Record<string, string> = { raised: "Request sent to the warehouse.", moved: "Marked received." };
+const RAISED: Record<string, string> = { raised: "Request sent to the warehouse.", moved: "Request updated." };
 
 function when(day: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day || "—";
@@ -53,7 +53,7 @@ export default async function OutletDemandPage({
       <div className="flex flex-wrap items-center gap-3">
         {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/demand?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
       </div>
-      <ReadMore text={`${shop.name}. Stock the shop has asked the warehouse for, and shop supplies. A demand stays open until the shop marks it received. Open means requested, approved, or on the way. Shop supplies can be asked for below. Stock requests, and cancelling one, still happen on the current dashboard.`} lines={3} className="mt-4 text-sm text-muted-foreground" />
+      <ReadMore text={`${shop.name}. Stock the shop has asked the warehouse for, and shop supplies. A demand stays open until the shop marks it received. Open means requested, approved, or on the way. Shop supplies can be asked for below, and a request not yet approved can be cancelled. Stock requests still happen on the current dashboard.`} lines={3} className="mt-4 text-sm text-muted-foreground" />
       {flag ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${flagOk ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{flag}</p> : null}
       {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
 
@@ -133,6 +133,14 @@ export default async function OutletDemandPage({
                     <input type="hidden" name="seen" value={row.version} />
                     <input type="hidden" name="shop" value={shop.code} />
                     <Button type="submit" variant="outline" size="sm">Mark received</Button>
+                  </form>
+                ) : null}
+                {row.status === "requested" ? (
+                  <form action={cancelDemand}>
+                    <input type="hidden" name="id" value={row.id} />
+                    <input type="hidden" name="seen" value={row.version} />
+                    <input type="hidden" name="shop" value={shop.code} />
+                    <Button type="submit" variant="outline" size="sm">Cancel request</Button>
                   </form>
                 ) : null}
               </div>

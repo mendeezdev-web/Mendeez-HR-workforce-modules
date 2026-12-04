@@ -55,7 +55,7 @@ export async function raiseDemand(formData: FormData) {
 
 // The shop marks a request received once the stock has arrived. Only for requests from its own shop, and only when the
 // request is on the way (the status rules check that).
-export async function markDemandReceived(formData: FormData) {
+async function shopMove(formData: FormData, to: "received" | "cancelled") {
   const email = await requireModule("outlets");
   const id = Number(formData.get("id"));
   const seen = Number(formData.get("seen"));
@@ -74,7 +74,7 @@ export async function markDemandReceived(formData: FormData) {
 
   let result: Awaited<ReturnType<typeof moveDemandRow>>;
   try {
-    result = await moveDemandRow(id, seen, { to: "received", by: email, at: pktStamp() });
+    result = await moveDemandRow(id, seen, { to, by: email, at: pktStamp() });
   } catch {
     back(shop, "save");
   }
@@ -82,4 +82,14 @@ export async function markDemandReceived(formData: FormData) {
   invalidatePrefix("outlet:");
   if (result !== "ok") back(shop, result);
   back(shop, "moved");
+}
+
+// The shop marks its own request received, once the stock has arrived.
+export async function markDemandReceived(formData: FormData) {
+  return shopMove(formData, "received");
+}
+
+// The shop cancels its own request, while it is still only requested (the status rules check that).
+export async function cancelDemand(formData: FormData) {
+  return shopMove(formData, "cancelled");
 }
