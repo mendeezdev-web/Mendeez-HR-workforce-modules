@@ -21,6 +21,8 @@ import { getRecentTransfers } from "@/lib/live/planning-transfers";
 import { getPlanning, type PlanningView } from "@/lib/live/planning";
 import { getProduction } from "@/lib/live/production";
 import { requireUser } from "@/lib/session";
+import { canOpen } from "@/lib/access";
+import { AskPanel } from "@/components/ask-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -90,6 +92,9 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
       {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{error}</p> : null}
       {!error && view === "sourcing" ? <Sourcing page={readPage(q.page)} /> : null}
       {!error && view !== "command" && view !== "moves" && view !== "transfers" && view !== "buy" && view !== "cutting" && view !== "po" && view !== "accuracy" && view !== "restock" && view !== "slow" && view !== "through" && view !== "daily" && view !== "prices" && view !== "exhausted" && view !== "sourcing" ? <Board view={view} page={readPage(q.page)} /> : null}
+      {canOpen(email, "planning") ? (
+        <AskPanel dept="planning" examples={["Which categories need buying first?", "What is over policy?", "How much cover do we have?"]} />
+      ) : null}
     </Shell>
   );
 }

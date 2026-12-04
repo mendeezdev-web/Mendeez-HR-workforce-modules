@@ -10,6 +10,8 @@ import { getBillSales } from "@/lib/api/bill-sales";
 import { inputsFor } from "@/lib/records/finance-inputs";
 import { getGlMonth, glConfigured } from "@/lib/api/gl";
 import { requireUser } from "@/lib/session";
+import { canOpen } from "@/lib/access";
+import { AskPanel } from "@/components/ask-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -135,6 +137,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
             </form>
           ) : null}
         </>
+      ) : null}
+      {canOpen(email, "finance") ? (
+        <AskPanel dept="finance" examples={["What drives the net?", "Which bill lines are largest?", "Is the balance sheet balanced?"]} />
       ) : null}
     </Shell>
   );
