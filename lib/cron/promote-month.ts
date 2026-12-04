@@ -1,0 +1,65 @@
+// Month promotion, as a pure rule. Port of finance-dashboard/api/cron/promote-month.js.
+//
+// If this calendar month was approved in advance (approved: true in the `targets` document), make it the ACTIVE month and
+// close the previous active month. The commission feed reads the ACTIVE month, so a future month must never be activated
+// the moment it is approved. Idempotent: a month that is already active is left alone.
+
+export type MonthRow = {
+  status?: string;
+  approved?: boolean;
+  activated_at?: string;
+  retail?: { total?: number };
+  ecom?: { target?: number };
+  [key: string]: unknown;
+};
+
+export type Targets = {
+  months?: Record<string, MonthRow>;
+  updated?: string;
+  [key: string]: unknown;
+};
+
+export type PromotionPlan =
+  | { action: "none"; reason: string }
+  | { action: "activate"; month: string; closed: string[]; next: Targets; retail: number; ecom: number };
+
+const MONTH_KEY = /^\d{4}-\d{2}$/;
+
+// `month` is the Pakistan calendar month (YYYY-MM) and `stamp` the Pakistan wall-clock time (YYYY-MM-DD HH:mm).
+export function planPromotion(targets: Targets, month: string, stamp: string): PromotionPlan {
+  const months = targets.months;
+  if (!months) return { action: "none", reason: "targets has no months" };
+  const row = months[month];
+  if (!row) return { action: "none", reason: `no targets for ${month}` };
+  if (row.status === "active") return { action: "none", reason: `${month} is already active` };
+  if (!row.approved) return { action: "none", reason: `${month} is ${row.status ?? "unset"}, not approved` };
+
+  const next = structuredClone(targets);
+  const nextMonths = next.months as Record<string, MonthRow>;
+  const closed: string[] = [];
+  for (const [key, m] of Object.entries(nextMonths)) {
+    if (MONTH_KEY.test(key) && key !== month && m && m.status === "active") {
+      m.status = "closed";
+      closed.push(key);
+    }
+  }
+  const target = nextMonths[month];
+  target.status = "active";
+  target.activated_at = stamp;
+  next.updated = stamp;
+
+  return {
+    action: "activate",
+    month,
+    closed,
+    next,
+    retail: Number(row.retail?.total) || 0,
+    ecom: Number(row.ecom?.target) || 0,
+  };
+}
+
+// Pakistan time is UTC+5 with no daylight saving.
+export function pakistanNow(now: Date): { month: string; stamp: string } {
+  const pk = new Date(now.getTime() + 5 * 3600_000).toISOString();
+  return { month: pk.slice(0, 7), stamp: pk.replace("T", " ").slice(0, 16) };
+}
