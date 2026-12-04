@@ -18,6 +18,7 @@ export const CONFIG_KEYS = [
   { key: "projection", label: "Projection: the nightly recommendation (computed, not edited)" },
   { key: "projection_log", label: "Projection: frozen recommendations on the 15th (never edited)" },
   { key: "projection_scenarios", label: "Projection: what-if scenarios (close or open a shop)" },
+  { key: "ceo_decisions", label: "CEO decisions: approved plans and targets (the record of what was chosen)" },
   { key: "ecom_monthly_history", label: "E-com booked by month, before the GTech daily feed (history for the projection)" },
 
   // Planning and buying

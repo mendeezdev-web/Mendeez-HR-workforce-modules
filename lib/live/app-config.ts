@@ -101,3 +101,33 @@ export async function writeAppConfig<T>(key: string, value: T, by: string): Prom
   if (!res.ok) throw new Error(`app_config ${key} write failed (${res.status})`);
   invalidate(`app-config:${key}`);
 }
+
+/**
+ * Saves the document only if nobody has saved since it was read: `seenUpdatedAt` is the updated_at the caller read
+ * (null when the key did not exist). Returns false when the document changed in between, so nothing was written.
+ */
+export async function writeAppConfigIf<T>(key: string, value: T, by: string, seenUpdatedAt: string | null): Promise<boolean> {
+  if (!supabaseConfigured()) throw new Error("Supabase is not configured");
+  const now = new Date().toISOString();
+  const headers = { ...auth(), "Content-Type": "application/json", Prefer: "return=representation" };
+  let rows: unknown[];
+  if (seenUpdatedAt == null) {
+    const res = await request(`${base()}/rest/v1/${TABLE}?on_conflict=key`, () => ({
+      method: "POST",
+      headers: { ...headers, Prefer: "resolution=ignore-duplicates,return=representation" },
+      body: JSON.stringify([{ key, value, updated_by: by, updated_at: now }]),
+    }));
+    if (!res.ok) throw new Error(`app_config ${key} write failed (${res.status})`);
+    rows = (await res.json()) as unknown[];
+  } else {
+    const res = await request(`${base()}/rest/v1/${TABLE}?key=eq.${encodeURIComponent(key)}&updated_at=eq.${encodeURIComponent(seenUpdatedAt)}`, () => ({
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ value, updated_by: by, updated_at: now }),
+    }));
+    if (!res.ok) throw new Error(`app_config ${key} write failed (${res.status})`);
+    rows = (await res.json()) as unknown[];
+  }
+  invalidate(`app-config:${key}`);
+  return rows.length === 1;
+}

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ask } from "@/lib/actions/ceo";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,9 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
         lines={3}
         className="text-sm text-muted-foreground"
       />
+      <p className="mt-3 text-sm">
+        <Link href="/ceo/targets" className="underline">Sales targets: approve next month</Link>
+      </p>
       {q.e === "key" ? <ReadMore text="Add ANTHROPIC_API_KEY to mendeez-live/.env.local, then restart. The numbers above stay. The strategist does not answer without that key." lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" /> : null}
       {q.e === "1" ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">The strategist did not answer. The ledger above is unchanged.</p> : null}
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}

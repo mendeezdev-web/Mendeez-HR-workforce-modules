@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest";
+import { applyPlan, decisionRecord, supersede, validatePlan, planRetailTotal, type TargetsDoc } from "./plan";
+
+const MAP = { A: "Dolmen Mall", B: "Ocean Mall", E: "Ecom" };
+const RECS = { period: "2027-01", stores: { A: 3_000_000, B: 2_000_000 }, ecom: 4_000_000 };
+
+function doc(): TargetsDoc {
+  return {
+    store_map: MAP,
+    months: {
+      "2026-11": { status: "active", approved: true, retail: { total: 100, stores: [{ code: "A", target: 100, staff: [{ code: "x", name: "X", t100: 60 }, { code: "y", name: "Y", t100: 40 }] }] } },
+      "2026-12": { status: "proposed", approved: true, retail: { total: 0, stores: [] } },
+    },
+  };
+}
+
+describe("validatePlan", () => {
+  it("takes the recommendations from the projection, not the form", () => {
+    const r = validatePlan({ period: "2027-01", tier: "rec", stores: { A: "2,900,000", B: "2000000" }, ecom: "3,500,000" }, RECS, MAP);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.stores.A).toEqual({ recommended: 3_000_000, decided: 2_900_000 });
+    expect(r.value.ecom).toEqual({ recommended: 4_000_000, decided: 3_500_000 });
+    expect(planRetailTotal(r.value)).toBe(4_900_000);
+  });
+  it("refuses a month other than the projection's proposal", () => {
+    expect(validatePlan({ period: "2027-02", tier: "rec", stores: { A: "1" }, ecom: null }, RECS, MAP)).toEqual({ ok: false, error: "period" });
+  });
+  it("refuses an unknown tier, an unknown shop, and an empty or zero target", () => {
+    expect(validatePlan({ period: "2027-01", tier: "max", stores: { A: "1" }, ecom: null }, RECS, MAP)).toEqual({ ok: false, error: "tier" });
+    expect(validatePlan({ period: "2027-01", tier: "rec", stores: { Z: "1" }, ecom: null }, RECS, MAP)).toEqual({ ok: false, error: "store:Z" });
+    expect(validatePlan({ period: "2027-01", tier: "rec", stores: { A: "0" }, ecom: null }, RECS, MAP)).toEqual({ ok: false, error: "amount:A" });
+    expect(validatePlan({ period: "2027-01", tier: "rec", stores: {}, ecom: null }, RECS, MAP)).toEqual({ ok: false, error: "empty" });
+  });
+  it("leaves e-com alone when the field is blank", () => {
+    const r = validatePlan({ period: "2027-01", tier: "low", stores: { A: "1" }, ecom: "  " }, RECS, MAP);
+    expect(r.ok && r.value.ecom).toBeNull();
+  });
+});
+
+describe("applyPlan", () => {
+  const plan = () => {
+    const r = validatePlan({ period: "2027-01", tier: "rec", stores: { A: "3100000", B: "1900000" }, ecom: "4000000" }, RECS, MAP);
+    if (!r.ok) throw new Error("fixture");
+    return r.value;
+  };
+
+  it("stores a future month as proposed and does not close the current one", () => {
+    const next = applyPlan(doc(), plan(), { caller: "ceo", now: "2026-12-16 10:00", nowMonth: "2026-12" });
+    const jan = (next.months as any)["2027-01"];
+    expect(jan.status).toBe("proposed");
+    expect(jan.approved).toBe(true);
+    expect(jan.retail.total).toBe(5_000_000);
+    expect(jan.ecom.target).toBe(4_000_000);
+    expect((next.months as any)["2026-11"].status).toBe("active");
+  });
+
+  it("activates the current month and closes the previous active one", () => {
+    const next = applyPlan(doc(), { ...plan(), period: "2026-12" }, { caller: "ceo", now: "x", nowMonth: "2026-12" });
+    expect((next.months as any)["2026-12"].status).toBe("active");
+    expect((next.months as any)["2026-11"].status).toBe("closed");
+  });
+
+  it("records a change to a shop's target and keeps the earlier number", () => {
+    const next = applyPlan(
+      { ...doc(), months: { ...doc().months, "2027-01": { status: "proposed", approved: true, retail: { total: 0, stores: [{ code: "A", target: 2_500_000 }] } } } },
+      plan(),
+      { caller: "ceo", now: "x", nowMonth: "2026-12" },
+    );
+    const row = ((next.months as any)["2027-01"].retail.stores as any[]).find((s) => s.code === "A");
+    expect(row.target).toBe(3_100_000);
+    expect(row.changes).toEqual([{ prev: 2_500_000, at: "x", by: "ceo" }]);
+  });
+
+  it("carries the staff split forward from the last month that has one, scaled, and marks it pending", () => {
+    const next = applyPlan(doc(), plan(), { caller: "ceo", now: "x", nowMonth: "2026-12" });
+    const row = ((next.months as any)["2027-01"].retail.stores as any[]).find((s) => s.code === "A");
+    expect(row.split_pending).toBe(true);
+    expect(row.split_by).toBe("carried forward from 2026-11");
+    expect(row.staff.map((s: any) => s.t100)).toEqual([1_860_000, 1_240_000]);
+  });
+
+  it("refuses a shop code that is not in the store list, and writes nothing", () => {
+    const bad = { ...plan(), stores: { ...plan().stores, Q: { recommended: null, decided: 1 } } };
+    expect(() => applyPlan(doc(), bad, { caller: "ceo", now: "x", nowMonth: "2026-12" })).toThrow(/not a store code/);
+  });
+
+  it("does not change the document it was given", () => {
+    const original = doc();
+    applyPlan(original, plan(), { caller: "ceo", now: "x", nowMonth: "2026-12" });
+    expect((original.months as any)["2027-01"]).toBeUndefined();
+  });
+});
+
+describe("decisionRecord and supersede", () => {
+  it("records the chosen number beside the suggested one", () => {
+    const r = validatePlan({ period: "2027-01", tier: "rec", stores: { A: "2700000" }, ecom: null }, RECS, MAP);
+    if (!r.ok) throw new Error("fixture");
+    const rec = decisionRecord(r.value, 5_000_000, { by: "ceo", at: "t", note: " hold back " });
+    expect(rec.id).toBe("plan:2027-01");
+    expect(rec.recommended).toBe(5_000_000);
+    expect(rec.decided).toBe(2_700_000);
+    expect(rec.delta_pct).toBe(-46);
+    expect(rec.note).toBe("hold back");
+  });
+  it("marks an earlier decision for the same month as superseded, and keeps it", () => {
+    const list = [{ id: "plan:2027-01", superseded_at: undefined as string | undefined }, { id: "plan:2026-12" }];
+    const after = supersede(list, "plan:2027-01", "now");
+    expect(after[0].superseded_at).toBe("now");
+    expect(after[1].superseded_at).toBeUndefined();
+    expect(after).toHaveLength(2);
+  });
+});
