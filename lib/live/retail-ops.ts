@@ -1,13 +1,10 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { getShopCash, type ShopCashFeed } from "@/lib/live/shop-cash-feed";
 import { listCashStores } from "@/lib/records/shop-cash";
+import { walksBetween } from "@/lib/records/photo-walks";
 import { keysFor, monthKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
 import { SHOPS } from "@/lib/shops";
 import { addDays } from "@/lib/services/dates";
 
-/** authored state (config, walks, checklists) that lives in this repo, not a generated feed */
-const ROOT = resolve(process.cwd(), "data");
 const MAX_DAYS = 31;
 const EXP_TOLERANCE = 100;
 
@@ -61,14 +58,6 @@ function isDate(value: string) {
 function isoDow(date: string) {
   const day = new Date(date + "T00:00:00Z").getUTCDay();
   return day === 0 ? 7 : day;
-}
-
-function read(file: string) {
-  try {
-    return JSON.parse(readFileSync(resolve(ROOT, file.replace(/^data[\\/]/, "")), "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
 }
 
 function money(value: unknown) {
@@ -250,9 +239,8 @@ async function load(from: string, to: string, custom: boolean): Promise<RetailOp
   const records = await listCashStores().catch(() => null);
   const feedFile = await getShopCash();
   const walks: Record<string, { status?: string; finished_at?: string }> = {};
-  for (const month of monthsBetween(from, to)) {
-    const file = read(`data/app/photo_walks/${month}.json`);
-    Object.assign(walks, (file?.walks || {}) as Record<string, { status?: string; finished_at?: string }>);
+  for (const walk of await walksBetween(from, to)) {
+    walks[`${walk.store}|${walk.date}`] = walk as { status?: string; finished_at?: string };
   }
   const dates: string[] = [];
   for (let day = from; day <= to; day = addDays(day, 1)) dates.push(day);

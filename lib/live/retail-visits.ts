@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { readAppConfig } from "@/lib/live/app-config";
+import { defectDocs, pinsByStore, walksBetween, type WalkDoc } from "@/lib/records/photo-walks";
 import { SHOPS } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
@@ -87,19 +86,6 @@ function dueBy(day: string) {
   return new Date(day + "T00:00:00Z").getUTCDay() === 5 ? "17:00" : "13:00";
 }
 
-/** walks, pins, defects and the complaint book are authored state written by this app, not a generated feed */
-// Reads are pinned to <cwd>/data so Turbopack does not trace the whole project for a dynamic path.
-const DATA_DIR = join(process.cwd(), "data");
-
-function read(file: string) {
-  try {
-    const rel = file.replace(/^data[\\/]/, "");
-    return JSON.parse(readFileSync(join(DATA_DIR, rel), "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
-
 function ageOf(opened: string, today: string) {
   const day = String(opened || "").slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return 0;
@@ -125,22 +111,15 @@ async function loadRetailVisits(): Promise<RetailVisits> {
   const today = pktToday();
   const from = addDays(today, -6);
   const lookback = addDays(today, -30);
-  const months = [...new Set([today.slice(0, 7), lookback.slice(0, 7)])];
-  const walks: Walk[] = [];
-  for (const month of months) {
-    const file = read(`data/app/photo_walks/${month}.json`);
-    for (const walk of Object.values((file?.walks || {}) as Record<string, Walk>)) {
-      if (walk?.date && walk.date >= lookback && walk.date <= today && walk.store) walks.push(walk);
-    }
-  }
-  const pins = (read("data/app/photo_walk_pins.json")?.pins || {}) as Record<string, { provisional?: boolean }>;
+  const walks: Walk[] = (await walksBetween(lookback, today)).filter((walk: WalkDoc) => walk.store) as Walk[];
+  const pins = await pinsByStore();
   const complaints = new Map<string, number>();
   const book = await readAppConfig<{ complaints?: { store_code?: string; closed?: boolean }[] }>("complaints");
   for (const row of Array.isArray(book?.complaints) ? book.complaints : []) {
     if (row.closed || !row.store_code) continue;
     complaints.set(row.store_code, (complaints.get(row.store_code) || 0) + 1);
   }
-  const rawDefects = ((read("data/app/photo_walk_defects.json")?.defects || []) as DefectRaw[]);
+  const rawDefects = (await defectDocs()) as DefectRaw[];
   const defects: VisitDefect[] = [];
   for (const row of rawDefects) {
     const code = String(row.store || "");

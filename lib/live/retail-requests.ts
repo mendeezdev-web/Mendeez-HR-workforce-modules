@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { readAppConfig } from "@/lib/live/app-config";
+import { defectDocs } from "@/lib/records/photo-walks";
 import { listShopRequestDocs } from "@/lib/records/shop-requests";
 import { SHOPS } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
@@ -79,18 +78,6 @@ export type RetailRequests = {
   places: RequestPlace[];
   rows: RequestRow[];
 };
-
-// Reads are pinned to <cwd>/data so Turbopack does not trace the whole project for a dynamic path.
-const DATA_DIR = join(process.cwd(), "data");
-
-function read(file: string) {
-  try {
-    const rel = file.replace(/^data[\\/]/, "");
-    return JSON.parse(readFileSync(join(DATA_DIR, rel), "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
 
 function placeName(code: string, fallback = "") {
   return PLACES.find((place) => place.code === code)?.name || fallback || code;
@@ -199,8 +186,7 @@ async function loadRows(today: string, all: boolean, codes: string[] | null) {
   const before = /^\d{4}-\d{2}-\d{2}$/.test(String(cfg.backlog_before || "")) ? String(cfg.backlog_before) : "";
   // The request book is in Supabase (app_shop_requests). It throws when unreadable, so the page shows an error.
   const stored = (await listShopRequestDocs()) as Record<string, unknown>[];
-  const defectFile = read("data/app/photo_walk_defects.json");
-  const defects = (Array.isArray(defectFile?.defects) ? defectFile.defects : []) as Record<string, unknown>[];
+  const defects = await defectDocs();
   const taken = new Set(stored.map((row) => String(row.defect_id || "")).filter(Boolean));
   const byDefect = new Map(defects.map((row) => [String(row.id || ""), row]));
   const merged = stored.map((row) => {

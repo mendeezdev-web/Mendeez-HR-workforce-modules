@@ -33,7 +33,7 @@ export default async function OutletWalkPage({
   const locked = shopLock(email);
   const shops = await scopedShopsOrLeave(email);
   const shop = pickShop(shops, raw.shop);
-  const data = getOutletWalk(shop.code, raw.date);
+  const data = await getOutletWalk(shop.code, raw.date);
   const stations = slicePage(data.day?.stations || [], readPage(raw.station));
   const defects = slicePage(data.defects, readPage(raw.page));
   const query = { shop: shop.code, date: data.date === data.today ? undefined : data.date };

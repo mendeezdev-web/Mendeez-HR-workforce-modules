@@ -1,10 +1,7 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { defectDocs, pinsByStore, walksBetween } from "@/lib/records/photo-walks";
 import { shopByCode } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
-/** authored walk state (photo walks, defects, pins) that lives in this repo */
-const ROOT = resolve(process.cwd(), "data");
 const FRESH_MS = 60_000;
 const RED_AFTER = 3;
 
@@ -76,31 +73,16 @@ export type WalkDefect = { id: string; station: string; severity: string; catego
 
 let cache: { at: number; walks: Walk[]; defects: Defect[]; pins: Record<string, { provisional?: boolean; set_at?: string; confirmed_at?: string }> } | null = null;
 
-function read(file: string) {
-  try {
-    return JSON.parse(readFileSync(resolve(ROOT, file), "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
-
 function label(key: string) {
   return STATION[key] || key.replace(/_/g, " ");
 }
 
-function load() {
+async function load() {
   if (cache && Date.now() - cache.at < FRESH_MS) return cache;
   const today = pktToday();
-  const months = [...new Set([addDays(today, -40).slice(0, 7), today.slice(0, 7)])];
-  const walks: Walk[] = [];
-  for (const month of months) {
-    const file = read(`app/photo_walks/${month}.json`);
-    for (const walk of Object.values((file?.walks || {}) as Record<string, Walk>)) {
-      if (walk?.store && walk.date) walks.push(walk);
-    }
-  }
-  const defects = ((read("app/photo_walk_defects.json")?.defects || []) as Defect[]);
-  const pins = (read("app/photo_walk_pins.json")?.pins || {}) as Record<string, { provisional?: boolean; set_at?: string; confirmed_at?: string }>;
+  const walks = (await walksBetween(addDays(today, -40), today)).filter((walk) => walk.store) as Walk[];
+  const defects = (await defectDocs()) as Defect[];
+  const pins = await pinsByStore();
   cache = { at: Date.now(), walks, defects, pins };
   return cache;
 }
@@ -120,7 +102,7 @@ function dayOf(walks: Walk[], code: string, date: string): WalkDay {
   };
 }
 
-export function getOutletWalk(code: string, rawDate?: string) {
+export async function getOutletWalk(code: string, rawDate?: string) {
   const shop = shopByCode(code);
   const today = pktToday();
   const picked = /^\d{4}-\d{2}-\d{2}$/.test(String(rawDate || "")) ? String(rawDate) : today;
@@ -151,8 +133,8 @@ export function getOutletWalk(code: string, rawDate?: string) {
     defects: [] as WalkDefect[],
     openDefects: 0,
   };
-  const pack = load();
-  if (!pack.walks.length && !pack.defects.length) return { ...base, error: "The saved walks are not on this server." };
+  const pack = await load();
+  if (!pack.walks.length && !pack.defects.length) return { ...base, error: "No photo walks are saved in the database yet." };
   const pin = pack.pins[code];
   const walk = pack.walks.find((row) => row.store === code && row.date === date && row.role !== "asm") || null;
   const dueDate = new Date(date + "T00:00:00Z");
