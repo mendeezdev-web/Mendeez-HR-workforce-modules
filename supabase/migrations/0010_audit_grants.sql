@@ -1,5 +1,5 @@
 -- Let the server (service_role) write the audit trail that 0007 and 0008 attach to every new table.
--- NOT YET APPLIED. Run once in the Supabase SQL editor, after 0007 and 0008. Safe to re-run.
+-- APPLIED to the live database. Checked 2026-12-04: the service role can insert into audit.changes and use the audit schema.
 --
 -- Found when importing the ops tables (scripts/import-ops.mjs): every insert into a 0008 table fired
 -- audit.log_change, and the insert failed with "permission denied for schema audit". The trigger runs as the
