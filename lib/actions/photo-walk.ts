@@ -6,7 +6,8 @@ import { revalidatePath } from "next/cache";
 import { person, requireModule, shopLock } from "@/lib/access";
 import { inScope } from "@/lib/access-scope";
 import { scopeFor } from "@/lib/access-shops";
-import { confirmPin, PhotoWalkError, skipStation, startWalk } from "@/lib/records/photo-walk";
+import { defectAction, type Defect } from "@/lib/records/photo-defects";
+import { confirmPin, finishWalk, PhotoWalkError, skipStation, startWalk } from "@/lib/records/photo-walk";
 import { pktToday } from "@/lib/services/dates";
 
 export type WalkResult = { ok: true } | { ok: false; error: string };
@@ -63,5 +64,40 @@ export async function confirmPinAction(store: string, lat: number | null, lng: n
     return { ok: true };
   } catch (e) {
     return failure(e);
+  }
+}
+
+/** Finishes today's walk: the form (category, note) and the manager's remarks. Every station must be done or skipped first. */
+export async function finishWalkAction(store: string, category: string, note: string, remarks: unknown): Promise<WalkResult> {
+  const email = await requireModule("outlets");
+  try {
+    await who(email, store);
+    await finishWalk({ walkId: `PW-${store}-${pktToday()}`, by: email, category, note, remarks });
+    revalidatePath("/outlets/walk");
+    return { ok: true };
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+/**
+ * A shop says a defect is fixed; head office closes it, reopens it or sets its category. Only head office may do the latter three.
+ */
+export async function defectChangeAction(
+  store: string,
+  id: string,
+  action: "fixed" | "close" | "reopen" | "category",
+  note: string,
+  category: string,
+): Promise<{ ok: true; defect: Defect } | { ok: false; error: string }> {
+  const email = await requireModule("outlets");
+  try {
+    const { headOffice } = await who(email, store);
+    const defect = await defectAction({ id, action, by: email, canCloseDefects: headOffice, store, note, category });
+    revalidatePath("/outlets/walk");
+    return { ok: true, defect };
+  } catch (e) {
+    if (e instanceof PhotoWalkError) return { ok: false, error: e.message };
+    return { ok: false, error: "That did not save. Try again." };
   }
 }

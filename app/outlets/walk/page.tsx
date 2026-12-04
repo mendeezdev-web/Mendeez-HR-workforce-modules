@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave, scopeFor } from "@/lib/access-shops";
-import { confirmPinAction, skipStationAction, startWalkAction } from "@/lib/actions/photo-walk";
+import { confirmPinAction, defectChangeAction, finishWalkAction, skipStationAction, startWalkAction } from "@/lib/actions/photo-walk";
+import { DefectActions } from "@/components/photo-walk/defect-actions";
+import { FinishForm } from "@/components/photo-walk/finish-form";
 import { GpsButton } from "@/components/photo-walk/gps-button";
 import { SkipForm } from "@/components/photo-walk/skip-form";
 import { StationPhoto } from "@/components/photo-walk/station-photo";
@@ -51,7 +53,7 @@ export default async function OutletWalkPage({
         {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/walk?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
       </div>
       <ReadMore
-        text={`${shop.name}. The daily walk is pictures of the shop, taken in the shop, before ${data.due === "17:00" ? "5:00 pm on Friday" : "1:00 pm"}. Condition is what the pictures showed. Compliance is on time, inside the shop, and without a flag. A defect stays open until a later picture shows it gone. Pictures are taken on the current dashboard. This page does not show the photos.`}
+        text={`${shop.name}. The daily walk is pictures of the shop, taken in the shop, before ${data.due === "17:00" ? "5:00 pm on Friday" : "1:00 pm"}. Condition is what the pictures showed. Compliance is on time, inside the shop, and without a flag. A defect stays open until a later picture shows it gone.`}
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
@@ -160,6 +162,9 @@ export default async function OutletWalkPage({
                 ))}
             </ul>
           )}
+          {data.day?.status === "open" && data.day.stations.every((s) => s.status === "done" || s.status === "skipped") ? (
+            <FinishForm label={shop.name} run={finishWalkAction.bind(null, shop.code)} />
+          ) : null}
           {headOffice && data.pin !== "confirmed" ? (
             <div className="mt-4">
               <GpsButton label="Confirm shop location" run={confirmPinAction.bind(null, shop.code)} />
@@ -169,7 +174,7 @@ export default async function OutletWalkPage({
       ) : null}
 
       <h2 className="mt-6 text-sm font-medium">Defects</h2>
-      <ReadMore text={`${data.openDefects} open. A red row has been seen again on three or more walks. Marking one fixed still happens on the current dashboard; the next picture decides.`} lines={2} className="mt-1 text-sm text-muted-foreground" />
+      <ReadMore text={`${data.openDefects} open. A red row has been seen again on three or more walks. The shop marks a defect fixed here; the next picture decides. Head office closes or reopens it.`} lines={2} className="mt-1 text-sm text-muted-foreground" />
       <div className="mt-3 overflow-x-auto">
         <Table>
           <TableHeader>
@@ -180,6 +185,7 @@ export default async function OutletWalkPage({
               <TableHead>Status</TableHead>
               <TableHead>What was seen</TableHead>
               <TableHead className="text-right">Days</TableHead>
+              <TableHead>Action</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -191,9 +197,12 @@ export default async function OutletWalkPage({
                 <TableCell>{row.status === "fixed_claimed" ? "Shop says fixed" : row.status === "evidence" ? "Picture shows it fixed" : row.status === "closed" ? "Closed" : "Open"}</TableCell>
                 <TableCell>{row.text}</TableCell>
                 <TableCell className="text-right">{row.age}</TableCell>
+                <TableCell>
+                  <DefectActions id={row.id} status={row.status} headOffice={headOffice} run={defectChangeAction.bind(null, shop.code)} />
+                </TableCell>
               </TableRow>
             ))}
-            {!defects.total ? <TableRow><TableCell colSpan={6} className="text-muted-foreground">No open defects.</TableCell></TableRow> : null}
+            {!defects.total ? <TableRow><TableCell colSpan={7} className="text-muted-foreground">No open defects.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
       </div>

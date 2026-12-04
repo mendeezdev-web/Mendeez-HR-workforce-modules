@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { assertCanAttach, assertToday, pktStamp, PhotoWalkError, type WalkDoc } from "./photo-walk";
+import { assertCanAttach, assertToday, outcomeFor, pktStamp, PhotoWalkError, type WalkDoc } from "./photo-walk";
+import { MAX_RETAKES } from "@/lib/photo-walk/defs";
 
 function walk(over: Partial<WalkDoc> = {}): WalkDoc {
   return {
@@ -57,6 +58,22 @@ describe("assertToday", () => {
 
   it("refuses an id that is not a walk id", () => {
     expect(() => assertToday("nope")).toThrow(/Unknown walk/);
+  });
+});
+
+describe("outcomeFor (the retake rule)", () => {
+  const REASON = "Too dark or blurred to judge. Hold still and shoot again.";
+
+  it("accepts a clean photo first time", () => {
+    expect(outcomeFor(1, null)).toEqual({ done: true, forced: false });
+  });
+
+  it("asks for retakes while the retake allowance lasts", () => {
+    for (let n = 1; n <= MAX_RETAKES; n++) expect(outcomeFor(n, REASON)).toEqual({ done: false, forced: false });
+  });
+
+  it("accepts and flags the photo once the allowance is used up", () => {
+    expect(outcomeFor(MAX_RETAKES + 1, REASON)).toEqual({ done: true, forced: true });
   });
 });
 

@@ -2,20 +2,43 @@
 // Server-only. Walks live in app_photo_walks (doc = the walk), pins in app_photo_walk_pins (doc = the pin).
 // Every change reads the row, applies the rule, and writes back only if nobody changed the row since the read.
 //
-// Not here yet (phase C): the AI check that accepts or asks for a retake, the defect ledger, and finishing the walk.
+// Phase C adds the photo check (verdict, retake rule, duplicate and reference pictures), finishing the walk, and the
+// findings that go to the defect book (lib/records/photo-defects.ts).
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-import { enabledFor, gpsFlag, haversine, seededKeys, skipProblem } from "@/lib/photo-walk/defs";
+import { enabledFor, gpsFlag, haversine, MAX_RETAKES, OPTIONAL_STATIONS, profileFor, seededKeys, skipProblem, stationDef } from "@/lib/photo-walk/defs";
+import { cleanRemarks, photoComplaint, remarkFindings, scoreWalk, stationScore, type Remarks, type Verdict } from "@/lib/photo-walk/verdict";
+import { PhotoWalkError } from "@/lib/records/photo-errors";
+import { applyFindings, type Finding } from "@/lib/records/photo-defects";
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
 
-export class PhotoWalkError extends Error {
-  constructor(readonly status: number, message: string) {
-    super(message);
-  }
-}
+export { PhotoWalkError } from "@/lib/records/photo-errors";
 
-export type Attempt = { at: string; by: string; photo_id: string; bytes: number; hash: string; status: "received" };
-export type WalkStation = { key: string; status: "open" | "received" | "skipped" | "done" | "retake"; attempts: Attempt[]; skip_reason?: string; skipped_at?: string };
+export type Attempt = {
+  at: string;
+  by: string;
+  photo_id: string;
+  bytes: number;
+  hash: string;
+  verdict: Verdict | null;
+  ai_error: string | null;
+  dup: { date: string; station: string; bits: number } | null;
+  retake_reason: string | null;
+  reference: { photo_id: string; date: string } | null;
+  rechecks: { id: string | null; present: boolean | null }[];
+};
+export type WalkStation = {
+  key: string;
+  status: "open" | "received" | "retake" | "skipped" | "done";
+  attempts: Attempt[];
+  final?: Attempt | null;
+  forced?: boolean;
+  retakes?: number;
+  done_at?: string;
+  skip_reason?: string;
+  skipped_at?: string;
+  optional?: boolean;
+};
 export type WalkDoc = {
   id: string;
   role: "manager";
@@ -30,6 +53,10 @@ export type WalkDoc = {
   stations: Record<string, WalkStation>;
   status: "open" | "done";
   updated_at?: string;
+  form?: { category: string; note: string; at: string };
+  remarks?: Remarks | null;
+  finished_at?: string;
+  scores?: ReturnType<typeof scoreWalk>;
 };
 export type PinDoc = { lat: number; lng: number; acc: number | null; set_by: string; set_at: string; provisional: boolean; confirmed_by?: string; confirmed_at?: string };
 
@@ -155,16 +182,186 @@ export function assertCanAttach(doc: WalkDoc, station: string): void {
   if (st?.status === "skipped") throw new PhotoWalkError(409, "This station was skipped. Undo the skip first.");
 }
 
-export async function attachPhoto(input: { walkId: string; station: string; photoId: string; bytes: number; hash: string; by: string }) {
+/**
+ * After `count` photos at a station (this one included): a refused photo asks for a retake, up to MAX_RETAKES retakes.
+ * Past that the photo is accepted and flagged, so a walk never gets stuck on one station.
+ */
+export function outcomeFor(count: number, retakeReason: string | null): { done: boolean; forced: boolean } {
+  const forced = !!retakeReason && count > MAX_RETAKES;
+  return { done: !retakeReason || forced, forced };
+}
+
+/**
+ * Records one photo's result on its station. A retake is asked for when the check says so; after MAX_RETAKES retakes the
+ * photo is accepted and flagged, so a walk never gets stuck.
+ */
+export async function recordAttempt(input: {
+  walkId: string;
+  station: string;
+  photoId: string;
+  bytes: number;
+  hash: string;
+  by: string;
+  verdict: Verdict | null;
+  aiError: string | null;
+  dup: Attempt["dup"];
+  retakeReason: string | null;
+  reference: Attempt["reference"];
+  rechecks: Attempt["rechecks"];
+}): Promise<{ status: "done" | "retake"; forced: boolean; retakesLeft: number }> {
   assertToday(input.walkId);
-  return changeRow<WalkDoc>(WALKS, input.walkId, input.by, (doc) => {
+  let result: { status: "done" | "retake"; forced: boolean; retakesLeft: number } = { status: "retake", forced: false, retakesLeft: MAX_RETAKES };
+  await changeRow<WalkDoc>(WALKS, input.walkId, input.by, (doc) => {
     assertCanAttach(doc, input.station);
     const st: WalkStation = doc.stations[input.station] ?? { key: input.station, status: "open", attempts: [] };
-    st.attempts.push({ at: pktStamp(), by: input.by, photo_id: input.photoId, bytes: input.bytes, hash: input.hash, status: "received" });
-    st.status = "received";
+    const at = pktStamp();
+    const attempt: Attempt = {
+      at,
+      by: input.by,
+      photo_id: input.photoId,
+      bytes: input.bytes,
+      hash: input.hash,
+      verdict: input.verdict,
+      ai_error: input.aiError,
+      dup: input.dup,
+      retake_reason: input.retakeReason,
+      reference: input.reference,
+      rechecks: input.rechecks,
+    };
+    st.attempts.push(attempt);
+    const { done, forced } = outcomeFor(st.attempts.length, input.retakeReason);
+    if (done) {
+      st.status = "done";
+      st.done_at = at;
+      st.final = attempt;
+      st.forced = forced;
+      st.retakes = st.attempts.length - 1;
+    } else {
+      st.status = "retake";
+    }
     doc.stations[input.station] = st;
-    doc.updated_at = pktStamp();
+    doc.updated_at = at;
+    result = { status: st.status === "done" ? "done" : "retake", forced, retakesLeft: Math.max(0, MAX_RETAKES - (st.attempts.length - 1)) };
   });
+  return result;
+}
+
+function daysBefore(date: string, n: number): string {
+  return new Date(Date.parse(date + "T00:00:00Z") - n * 864e5).toISOString().slice(0, 10);
+}
+
+/** This shop's reference picture of each station: the best accepted photo (score 70 or more) of the last 30 days. */
+export async function referencesFor(store: string, date: string): Promise<Record<string, { photo_id: string; date: string; score: number }>> {
+  const rows = await dbSelect<{ doc: WalkDoc }>(
+    "app_photo_walks",
+    `select=doc&shop_code=${eq(store)}&walk_date=gte.${daysBefore(date, 30)}&walk_date=lt.${date}&order=walk_date.desc&limit=200`,
+  );
+  const best: Record<string, { photo_id: string; date: string; score: number }> = {};
+  for (const { doc } of rows) {
+    for (const s of Object.values(doc.stations || {})) {
+      const f = s.final;
+      if (!f || s.forced || f.dup || !f.verdict) continue;
+      const score = stationScore(f.verdict);
+      if (score === null || score < 70) continue;
+      const cur = best[s.key];
+      if (!cur || score > cur.score || (score === cur.score && doc.date > cur.date)) best[s.key] = { photo_id: f.photo_id, date: doc.date, score };
+    }
+  }
+  return best;
+}
+
+/** Fingerprints of this shop's accepted and attempted photos in the 14 days before `date`, for the duplicate check. */
+export async function recentHashes(store: string, date: string): Promise<{ hash: string; date: string; station: string }[]> {
+  const rows = await dbSelect<{ doc: WalkDoc }>(
+    "app_photo_walks",
+    `select=doc&shop_code=${eq(store)}&walk_date=gte.${daysBefore(date, 14)}&walk_date=lt.${date}&limit=200`,
+  );
+  const out: { hash: string; date: string; station: string }[] = [];
+  for (const { doc } of rows) {
+    for (const s of Object.values(doc.stations || {})) {
+      for (const a of s.attempts || []) if (a.hash) out.push({ hash: a.hash, date: doc.date, station: s.key });
+    }
+  }
+  return out;
+}
+
+/** Finishes today's walk. Every station must be done or skipped; optional maintenance pictures are skipped automatically. */
+export async function finishWalk(input: {
+  walkId: string;
+  by: string;
+  category: string;
+  note: string;
+  remarks: unknown;
+}): Promise<{ scores: ReturnType<typeof scoreWalk>; defects: { opened: number; confirmed: number; evidenced: number } }> {
+  assertToday(input.walkId);
+  const categories = ["nothing", "maintenance", "it_pos", "stock", "staff", "other"];
+  const category = categories.includes(input.category) ? input.category : "nothing";
+  const note = String(input.note || "").trim().slice(0, 300);
+  let findings: Finding[] = [];
+  let store = "";
+  let date = "";
+
+  const finished = await changeRow<WalkDoc>(WALKS, input.walkId, input.by, (doc) => {
+    if (doc.status === "done") throw new PhotoWalkError(409, "This walk is already finished.");
+    store = doc.store;
+    date = doc.date;
+    const profile = profileFor(doc.store);
+    for (const k of doc.plan) {
+      const st = doc.stations[k];
+      if (OPTIONAL_STATIONS.includes(k) && (!st || (st.status !== "done" && st.status !== "skipped"))) {
+        doc.stations[k] = { key: k, status: "skipped", attempts: [], skip_reason: "nothing to report", skipped_at: pktStamp(), optional: true };
+      }
+    }
+    const open = doc.plan.filter((k) => {
+      const st = doc.stations[k];
+      return !st || (st.status !== "done" && st.status !== "skipped");
+    });
+    if (open.length) {
+      const labels = open.map((k) => stationDef(k, profile)?.label || k).join(", ");
+      throw new PhotoWalkError(409, `${open.length} station${open.length === 1 ? "" : "s"} still open: ${labels}`);
+    }
+    const remarks = cleanRemarks(input.remarks);
+    doc.form = { category, note, at: pktStamp() };
+    doc.remarks = remarks;
+    doc.finished_at = pktStamp();
+    doc.status = "done";
+    doc.scores = scoreWalk(doc);
+    doc.updated_at = pktStamp();
+
+    // Findings for the defect book: the photos' own issues (critical or high, and medium at the optional pictures), each
+    // photo's answers on earlier defects, the remarks that were "no", and what the manager typed as broken.
+    findings = [];
+    for (const [k, st] of Object.entries(doc.stations)) {
+      const f = st.final;
+      const v = f?.verdict;
+      if (!f || !v) continue;
+      findings.push({
+        station: k,
+        photo: f.photo_id,
+        rechecks: f.rechecks,
+        issues: v.issues.filter((i) => (i.severity === "critical" || i.severity === "high" || (OPTIONAL_STATIONS.includes(k) && i.severity === "medium")) && !photoComplaint(i.text)),
+      });
+    }
+    for (const f of remarkFindings(remarks)) findings.push({ station: null, photo: null, rechecks: [], manual: true, issues: [f] });
+    if (category !== "nothing") {
+      findings.push({
+        station: null,
+        photo: null,
+        rechecks: [],
+        manual: true,
+        issues: [
+          {
+            severity: "medium",
+            category: ["maintenance", "it_pos", "stock", "staff"].includes(category) ? category : "other",
+            text: (category + (note ? ": " + note : "")).slice(0, 160),
+          },
+        ],
+      });
+    }
+  });
+
+  const defects = await applyFindings({ store, date, walkId: input.walkId, role: "manager", by: input.by, findings });
+  return { scores: finished.scores ?? scoreWalk(finished), defects };
 }
 
 export async function skipStation(input: { walkId: string; station: string; reason: string; by: string }) {

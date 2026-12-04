@@ -5,6 +5,10 @@ import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
 import { scopeFor } from "@/lib/access-shops";
 import { inScope } from "@/lib/access-scope";
 import { readSession, SESSION_COOKIE } from "@/lib/services/auth";
+import { notify } from "@/lib/cron/notify";
+import { profileFor } from "@/lib/photo-walk/defs";
+import { DUP_BITS, hamming, needsRetake, parseVerdict, rubricFor, stationScore, SYSTEM_PROMPT } from "@/lib/photo-walk/verdict";
+import { runVision } from "@/lib/photo-walk/vision";
 import {
   checkPhoto,
   MAX_PHOTO_BYTES,
@@ -13,7 +17,17 @@ import {
   validStation,
   walkStore,
 } from "@/lib/records/photo-files";
-import { assertCanAttach, assertToday, attachPhoto, getWalk, PhotoWalkError } from "@/lib/records/photo-walk";
+import {
+  assertCanAttach,
+  assertToday,
+  type Attempt,
+  getWalk,
+  PhotoWalkError,
+  recentHashes,
+  recordAttempt,
+  referencesFor,
+} from "@/lib/records/photo-walk";
+import { openDefects } from "@/lib/records/photo-defects";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +41,10 @@ async function signedInEmail(): Promise<string | null> {
   return email;
 }
 
-// POST /api/walk/photo?walk=<walk id>&station=<key>   body: the JPEG bytes (Content-Type: image/jpeg)
+const FINGERPRINT = /^[0-9a-f]{16}$/;
+
+// POST /api/walk/photo?walk=<walk id>&station=<key>&hash=<16 hex picture fingerprint>   body: the JPEG bytes
+// The phone computes the fingerprint (average hash) from the picture it is sending; it is used only for the duplicate check.
 export async function POST(request: Request) {
   const email = await signedInEmail();
   if (!email) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
@@ -49,15 +66,88 @@ export async function POST(request: Request) {
   const refused = checkPhoto(contentType, bytes);
   if (refused) return NextResponse.json({ error: refused }, { status: refused.startsWith("Photo too large") ? 413 : 400 });
 
+  const fingerprint = FINGERPRINT.test(url.searchParams.get("hash") || "") ? (url.searchParams.get("hash") as string) : null;
+
   try {
-    // Refuse before the bytes are stored: the walk must be today's, started, and this station must still be open.
+    // Refuse before anything is stored: the walk must be today's, started, and this station must still be open.
     assertToday(walkId);
     const walk = await getWalk(walkId);
     if (!walk) return NextResponse.json({ error: "That walk is not started." }, { status: 404 });
     assertCanAttach(walk, station);
+
+    // Duplicate: the same picture at this station on an earlier day (within DUP_BITS of the fingerprint).
+    let dup: Attempt["dup"] = null;
+    if (fingerprint) {
+      for (const h of await recentHashes(shop, walk.date)) {
+        if (h.station !== station) continue;
+        const bits = hamming(h.hash, fingerprint);
+        if (bits !== null && bits <= DUP_BITS && (!dup || bits < dup.bits)) dup = { date: h.date, station, bits };
+      }
+    }
+
+    // The check: today's picture, the shop's reference picture when there is one, and the open earlier findings here.
+    const refs = await referencesFor(shop, walk.date);
+    const ref = refs[station] ?? null;
+    const refPhoto = ref ? await readPhoto(ref.photo_id) : null;
+    const refUsed = ref && refPhoto ? ref : null;
+    const open = await openDefects(shop, station);
+
+    let verdict: ReturnType<typeof parseVerdict> = null;
+    let aiError: string | null = null;
+    if (!dup) {
+      try {
+        const text = await runVision({
+          system: SYSTEM_PROMPT,
+          prompt: rubricFor(station, walk.date, profileFor(shop), refUsed ? refUsed.date : null, open.map((d) => d.text)),
+          images: [
+            { data: bytes.toString("base64"), mediaType: "image/jpeg" },
+            ...(refUsed && refPhoto ? [{ data: refPhoto.data.toString("base64"), mediaType: "image/jpeg" as const }] : []),
+          ],
+        });
+        verdict = parseVerdict(text);
+        if (!verdict) aiError = "The check did not return a readable answer.";
+      } catch {
+        aiError = "The check could not run.";
+      }
+    }
+
+    const retakeReason = needsRetake(verdict, !!dup);
+    const rechecks = open.map((d, i) => ({ id: d.id, present: verdict?.rechecks.find((r) => r.n === i + 1)?.present ?? null }));
+
     const saved = await saveStationPhoto({ walkId, station, bytes, contentType, by: email });
-    await attachPhoto({ walkId, station, photoId: saved.id, bytes: bytes.length, hash: saved.sha256, by: email });
-    return NextResponse.json({ ok: true, id: saved.id, sha256: saved.sha256 });
+    const result = await recordAttempt({
+      walkId,
+      station,
+      photoId: saved.id,
+      bytes: bytes.length,
+      hash: fingerprint ?? "",
+      by: email,
+      verdict,
+      aiError,
+      dup,
+      retakeReason,
+      reference: refUsed ? { photo_id: refUsed.photo_id, date: refUsed.date } : null,
+      rechecks,
+    });
+
+    const critical = verdict?.issues.filter((i) => i.severity === "critical") ?? [];
+    if (critical.length) {
+      void notify(`Photo walk ${shop} ${station}`, critical.map((i) => i.text).join("; "), { priority: "high", tags: "warning" }).catch(() => false);
+    }
+
+    return NextResponse.json({
+      ok: true,
+      id: saved.id,
+      sha256: saved.sha256,
+      status: result.status,
+      forced: result.forced,
+      retakesLeft: result.retakesLeft,
+      // Why the photo was refused (retake), or why it was accepted with a flag (forced).
+      reason: retakeReason,
+      score: stationScore(verdict),
+      issues: verdict?.issues.map((i) => i.text) ?? [],
+      aiError,
+    });
   } catch (e) {
     if (e instanceof PhotoWalkError) return NextResponse.json({ error: e.message }, { status: e.status });
     return NextResponse.json({ error: "The photo could not be saved. Try again." }, { status: 502 });
