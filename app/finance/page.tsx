@@ -50,6 +50,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
 
   return (
     <Shell title="Finance" email={email}>
+      <p className="mt-2 text-sm"><Link href="/finance/rm-pay" className="underline">Regional manager pay tiers</Link></p>
       {error ? <p className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {data ? (
         <>
