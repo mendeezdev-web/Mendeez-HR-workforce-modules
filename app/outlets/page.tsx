@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { Shell } from "@/components/shell";
 import { dbConfigured } from "@/lib/api/gtech";
 import { getOutlet, type OutletView } from "@/lib/live/outlet";
 import { getOutletShop } from "@/lib/live/outlet-shop";
-import { requireModule, shopLock } from "@/lib/access";
+import { canOpen, requireModule, shopLock } from "@/lib/access";
 import { scopeFor } from "@/lib/access-shops";
 import { inScope } from "@/lib/access-scope";
 import { SHOPS, shopByCode } from "@/lib/shops";
@@ -58,6 +59,9 @@ export default async function OutletsPage({ searchParams }: { searchParams: Prom
   const shops = SHOPS.filter((s) => inScope(scope, s.code));
   const requested = shopByCode(String(q.shop || ""));
   const shop = requested && inScope(scope, requested.code) ? requested : shops.length === 1 ? shops[0] : null;
+  // Links to the pages below are shown only to people those pages let in (same checks as each page).
+  const seesPetty = canOpen(email, "finance") || Boolean(locked);
+  const seesDigest = scope.all;
 
   // The shell (header, shop picker) renders at once. The shop's content streams in behind it.
   return (
@@ -66,6 +70,13 @@ export default async function OutletsPage({ searchParams }: { searchParams: Prom
       <div className="mt-3">
         <NavMenu label="Shop" items={shops.map((s) => ({ href: `/outlets?shop=${s.code}`, label: s.name, current: shop?.code === s.code }))} />
       </div>
+
+      {seesPetty || seesDigest ? (
+        <p className="mt-3 flex flex-wrap gap-4 text-sm">
+          {seesPetty ? <Link href={`/outlets/petty${shop ? `?shop=${shop.code}` : ""}`} className="underline">Petty cash</Link> : null}
+          {seesDigest ? <Link href="/outlets/digest" className="underline">Head-office digest</Link> : null}
+        </p>
+      ) : null}
 
       {!shop ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">Pick a shop.</p> : null}
       {q.e === "1" ? (

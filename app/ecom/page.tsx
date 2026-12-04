@@ -4,6 +4,8 @@ import { ReadMore } from "@/components/read-more";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { getEcomReport } from "@/lib/live/ecom-report";
 import { shopifyConfigured } from "@/lib/api/shopify";
+import Link from "next/link";
+import { canOpen } from "@/lib/access";
 import { requireUser } from "@/lib/session";
 import { CardsTab } from "./_tabs/cards";
 import { GtechTab } from "./_tabs/gtech";
@@ -44,6 +46,9 @@ export default async function EcomPage({ searchParams }: { searchParams: Promise
   return (
     <Shell title="E-commerce" email={email}>
       <EcomTabs active={tab} />
+      {canOpen(email, "access") ? (
+        <p className="mt-3 text-sm"><Link href="/config/ecom-targets" className="underline">Set the e-com targets</Link></p>
+      ) : null}
       {tab === "gtech" ? <GtechTab /> : null}
       {tab === "gtechinv" ? <GtechInventoryTab q={q.q} page={q.page} /> : null}
       {tab === "cards" ? <CardsTab email={email} from={q.from} to={q.to} /> : null}
