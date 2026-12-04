@@ -1,6 +1,6 @@
 -- Phase 1 (docs/BUILD_PLAN.md): territory and department on the users table, and row-level security on it.
--- NOT YET APPLIED. Run once in the Supabase SQL editor, then deploy the code that reads `territory`
--- (lib/access-store.ts COLUMNS). Do the SQL first: a deployed code read of a missing column fails every access check.
+-- APPLIED to the live database. Checked 2026-12-04 by reading the schema: the columns, the constraint and RLS are present.
+-- Rule kept for any re-run: this must be in the database before code reads `territory` (lib/access-store.ts COLUMNS).
 --
 -- territory:  'south' | 'central' for regional sales managers, matching the keys in the targets document
 --             (commission_v2.regional.territories). Null for everyone else.

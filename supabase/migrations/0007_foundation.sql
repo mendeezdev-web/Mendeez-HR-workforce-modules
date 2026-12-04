@@ -1,5 +1,6 @@
 -- Foundation for every new table (docs/BUILD_PLAN.md, "Rules every phase must follow").
--- NOT YET APPLIED. Run once in the Supabase SQL editor, before 0008 and 0009.
+-- APPLIED to the live database. Checked 2026-12-04 by reading the schema: audit and private schemas, audit.changes,
+-- audit.log_change, bump_version and to_pkt are present.
 --
 -- Provides:
 --   audit schema      : audit.changes, one row per insert/update/delete on a tracked table

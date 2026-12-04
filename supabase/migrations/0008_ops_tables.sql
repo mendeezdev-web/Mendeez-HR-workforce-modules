@@ -1,6 +1,6 @@
 -- Phase 2 to 4 tables for features that have no table yet (docs/BUILD_PLAN.md). No pay, cost or margin data here:
 -- those are in 0009 (schema private, needs approval).
--- NOT YET APPLIED. Run after 0006 and 0007.
+-- APPLIED to the live database. Checked 2026-12-04 by reading the schema: every table below exists, with RLS on and triggers.
 --
 -- Shape: one row per record. Typed `id` and `version`, the document in `doc` (same shape the old JSON file had),
 -- and the audit and version triggers from 0007. Row-level security is on with no policy, so only the service key

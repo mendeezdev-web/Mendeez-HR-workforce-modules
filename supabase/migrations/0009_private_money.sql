@@ -1,6 +1,7 @@
 -- Wave 2 (docs/BUILD_PLAN.md): pay, cost, margin, rent and treasury data. Schema `private`.
--- NOT YET APPLIED. NEEDS ATA'S APPROVAL before running (the plan requires it for pay data).
--- Run after 0007.
+-- APPLIED to the live database (found in place 2026-12-04; the header said it was not). The six tables hold 0 rows.
+-- Approval for pay data: NOT RECORDED. The plan requires Ata's approval before any pay data goes in. Get it, then record
+-- the date here. Do not import pay, cost or treasury data until it is recorded.
 --
 -- Schema `private` is not exposed through the REST API (only `public` is). The server reads and writes these tables
 -- with a direct Postgres connection or after adding `private` to the exposed schemas in Supabase settings. That
