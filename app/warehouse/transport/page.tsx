@@ -4,6 +4,7 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TRANSPORT_BILL_LABEL, TRANSPORT_KIND_LABEL, TRANSPORT_KINDS, TRANSPORT_LINE_LABEL, TRANSPORT_STATUS_LABEL, TRANSPORT_STATUSES, TRANSPORT_VIEW_LABEL, TRANSPORT_VIEWS, getWarehouseTransport, transportHref } from "@/lib/live/warehouse-transport";
+import { RemoveTripForm, TransportNotice, TripForm } from "@/components/transport-forms";
 import { requireUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ function tone(status: string) {
 export default async function WarehouseTransportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; view?: string; status?: string; kind?: string; q?: string; page?: string; gap?: string; trip?: string; log?: string }>;
+  searchParams: Promise<{ month?: string; view?: string; status?: string; kind?: string; q?: string; page?: string; gap?: string; trip?: string; log?: string; saved?: string; e?: string }>;
 }) {
   const email = await requireUser();
   const raw = await searchParams;
@@ -41,10 +42,13 @@ export default async function WarehouseTransportPage({
   return (
     <Shell title="Transport" email={email}>
       <p className="mt-4 text-sm text-muted-foreground">
-        Gate passes that are not courier parcels, the transfers they carried, and whether the shop has received them. A trip is one date and one destination. Freight charged for the trip is on this page. Product cost is not. Logging a trip, typing the bill, and the rate card still happen on the current dashboard.
+        Gate passes that are not courier parcels, the transfers they carried, and whether the shop has received them. A trip is one date and one destination. Freight charged for the trip is on this page. Product cost is not. Logging and removing trips is done below. Typing the bill and the rate card still happen on the current dashboard.
         {data.generated ? ` Saved ${when(data.generated.slice(0, 10))}. Open trips are counted to today.` : ""}
       </p>
       {data.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p> : null}
+      <TransportNotice flag={raw.saved ? "saved" : raw.e} />
+      <TripForm />
+      <RemoveTripForm />
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Gate passes, 30 days</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.passes30)}</p><p className="text-sm text-muted-foreground">{num.format(data.trips30)} trips · {num.format(data.shops30)} to shops · {num.format(data.units30)} CMT · {num.format(data.pieces30)} pieces</p></div>
         <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Not fully received</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.transit)}</p><p className="text-sm text-muted-foreground">{num.format(data.transitPieces)} pieces still on the way</p></div>

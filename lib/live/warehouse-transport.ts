@@ -1,14 +1,20 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getTransportFeed } from "@/lib/live/transport-moves-feed";
+import { listTransportTrips } from "@/lib/records/transport";
 import { pktToday } from "@/lib/services/dates";
 
-/** the logged trips, rates and vendor bills are authored in this repo; the gate passes are live */
+/** the logged trips (Supabase), rates and vendor bills (files in this repo); the gate passes are live */
 const ROOT = resolve(process.cwd(), "data");
 const FRESH_MS = 60_000;
 const VIEWS = ["track", "logged", "bill"] as const;
 const STATUSES = ["", "in transit", "partly received", "received", "dispatched"] as const;
 const KINDS = ["", "shop", "production", "manual"] as const;
+
+/** Drops the cached pack so the next read shows a trip saved or removed just now. */
+export function forgetTransport() {
+  cache = null;
+}
 
 export const TRANSPORT_VIEWS = VIEWS;
 export const TRANSPORT_STATUSES = STATUSES;
@@ -167,7 +173,7 @@ async function load(): Promise<Pack | null> {
     let rateAt = "";
     let bills: Raw[] = [];
     try {
-      const book = read("data/app/transport_entries.json");
+      const book: Record<string, unknown> = { entries: await listTransportTrips() };
       entries = (Array.isArray(book.entries) ? book.entries as Raw[] : []).filter((row) => !row.deleted).map((row) => ({
         id: Math.round(num(row.id)),
         date: text(row.date, 10),

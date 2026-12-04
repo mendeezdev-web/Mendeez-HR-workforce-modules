@@ -3,8 +3,7 @@ import { FallbackNote } from "@/components/fallback-note";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ReadMore } from "@/components/read-more";
-import { requireUser } from "@/lib/session";
-import { canOpen } from "@/lib/access";
+import { canOpen, requireModule } from "@/lib/access";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { getAppBill, getEcomExtras, getOmniSync, getSeoGsc, getSiteHealth, getSiteSpeed } from "@/lib/live/site-health-snapshot";
 import type { ReactNode } from "react";
@@ -305,7 +304,8 @@ const VIEWS = [
 type Query = { view?: string; period?: string; month?: string; cut?: string; e?: string; ok?: string };
 
 export default async function EcomReportPage({ searchParams }: { searchParams: Promise<Query> }) {
-  const email = await requireUser();
+  // The e-com report is a head-office screen: it needs the ecom module, not just a sign-in.
+  const email = await requireModule("ecom");
   const q = await searchParams;
   const view = VIEWS.some((v) => v.id === q.view) ? (q.view as string) : "plan";
 
