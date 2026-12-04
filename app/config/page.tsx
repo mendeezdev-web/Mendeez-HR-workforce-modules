@@ -67,6 +67,12 @@ export default async function ConfigPage({
           ) : loadError ? (
             <p className="text-sm">{label} could not be loaded: {loadError}</p>
           ) : (
+            <div className="grid gap-3">
+              {key === "ecom_targets" ? (
+                <p className="rounded-md bg-muted px-3 py-2 text-sm">
+                  Prefer the form for these targets: <Link href="/config/ecom-targets" className="underline">open the e-com targets form</Link>.
+                </p>
+              ) : null}
             <form action={saveConfig} className="grid gap-3">
               <input type="hidden" name="key" value={key} />
               <input type="hidden" name="seen" value={row?.updated_at ?? ""} />
@@ -87,6 +93,7 @@ export default async function ConfigPage({
               />
               <Button className="w-fit" type="submit">Save</Button>
             </form>
+            </div>
           )}
         </section>
       </div>
