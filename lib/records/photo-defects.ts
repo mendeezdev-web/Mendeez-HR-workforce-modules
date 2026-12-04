@@ -65,6 +65,11 @@ export async function storeDefects(store: string): Promise<Defect[]> {
   return (await allRows(`select=id,doc,version&shop_code=${eq(store)}&order=id.asc`)).map((r) => r.doc);
 }
 
+/** Every defect in every shop, for the head-office digest. */
+export async function allDefects(): Promise<Defect[]> {
+  return (await allRows("select=id,doc,version&order=id.asc")).map((r) => r.doc);
+}
+
 // Defect ids are D-<last 3 digits of the shop>-<number>, and the number counts across every shop.
 function highestNumber(ids: string[]): number {
   let max = 0;
