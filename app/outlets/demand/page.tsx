@@ -2,14 +2,23 @@ import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
+import { markDemandReceived, raiseDemand } from "@/lib/actions/outlet-demand";
+import { DEMAND_ERROR_TEXT, RAISE_KIND } from "@/lib/demand-rules";
 import { DEMAND_KIND_LABEL, DEMAND_KINDS, DEMAND_STATUS, DEMAND_VIEW_LABEL, DEMAND_VIEWS, demandHref, getOutletDemand } from "@/lib/live/outlet-demand";
 import { SHOPS, shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK");
+
+const RAISED: Record<string, string> = { raised: "Request sent to the warehouse.", moved: "Marked received." };
 
 function when(day: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day || "—";
@@ -26,7 +35,7 @@ function tone(status: string) {
 export default async function OutletDemandPage({
   searchParams,
 }: {
-  searchParams: Promise<{ shop?: string; view?: string; kind?: string; page?: string }>;
+  searchParams: Promise<{ shop?: string; view?: string; kind?: string; page?: string; e?: string }>;
 }) {
   const email = await requireModule("outlets");
   const raw = await searchParams;
@@ -36,14 +45,49 @@ export default async function OutletDemandPage({
   const data = await getOutletDemand(shop.code, raw);
   const rows = slicePage(data.rows, readPage(raw.page));
   const query = { shop: shop.code, view: data.view === "open" ? undefined : data.view, kind: data.kind === "all" ? undefined : data.kind };
+  const flag = raw.e ? (RAISED[raw.e] ?? DEMAND_ERROR_TEXT[raw.e] ?? "") : "";
+  const flagOk = raw.e === "raised" || raw.e === "moved";
 
   return (
     <Shell title="Demand" email={email}>
       <div className="flex flex-wrap items-center gap-3">
         {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/demand?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
       </div>
-      <ReadMore text={`${shop.name}. Stock the shop has asked the warehouse for, and shop supplies. A demand stays open until the shop marks it received. Open means requested, approved, or on the way. Sending a new demand, cancelling one, and marking it received still happen on the current dashboard.`} lines={3} className="mt-4 text-sm text-muted-foreground" />
+      <ReadMore text={`${shop.name}. Stock the shop has asked the warehouse for, and shop supplies. A demand stays open until the shop marks it received. Open means requested, approved, or on the way. Shop supplies can be asked for below. Stock requests, and cancelling one, still happen on the current dashboard.`} lines={3} className="mt-4 text-sm text-muted-foreground" />
+      {flag ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${flagOk ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{flag}</p> : null}
       {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
+
+      <form action={raiseDemand} className="mt-4 grid gap-3 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10 sm:grid-cols-2 xl:grid-cols-6">
+        <p className="text-sm font-medium sm:col-span-2 xl:col-span-6">Ask the warehouse for shop supplies</p>
+        <input type="hidden" name="shop" value={shop.code} />
+        <input type="hidden" name="kind" value={RAISE_KIND} />
+        <div className="grid gap-2 sm:col-span-2">
+          <Label htmlFor="item">What you need *</Label>
+          <Input id="item" name="item" required maxLength={180} placeholder="Tissue rolls, shopping bags, price tags" />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="qty">Quantity *</Label>
+          <Input id="qty" name="qty" inputMode="numeric" required defaultValue="1" />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="unit">Unit</Label>
+          <Input id="unit" name="unit" maxLength={20} placeholder="packs, pcs" />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="priority">Priority</Label>
+          <NativeSelect id="priority" name="priority" defaultValue="normal">
+            <NativeSelectOption value="normal">Normal</NativeSelectOption>
+            <NativeSelectOption value="urgent">Urgent</NativeSelectOption>
+          </NativeSelect>
+        </div>
+        <div className="grid gap-2 sm:col-span-2 xl:col-span-6">
+          <Label htmlFor="note">Note (optional)</Label>
+          <Textarea id="note" name="note" rows={2} maxLength={240} />
+        </div>
+        <div className="sm:col-span-2 xl:col-span-6">
+          <Button type="submit">Send request</Button>
+        </div>
+      </form>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
@@ -81,7 +125,17 @@ export default async function OutletDemandPage({
                 {row.warehouse ? <p className="mt-1 text-sm">Warehouse: {row.warehouse}</p> : null}
                 {row.transfer ? <p className="mt-1 text-sm text-muted-foreground">Transfer {row.transfer}</p> : null}
               </div>
-              <p className={`text-sm font-medium ${tone(row.status)}`}>{DEMAND_STATUS[row.status] || row.status}</p>
+              <div className="flex flex-col items-end gap-2">
+                <p className={`text-sm font-medium ${tone(row.status)}`}>{DEMAND_STATUS[row.status] || row.status}</p>
+                {row.status === "on_way" ? (
+                  <form action={markDemandReceived}>
+                    <input type="hidden" name="id" value={row.id} />
+                    <input type="hidden" name="seen" value={row.version} />
+                    <input type="hidden" name="shop" value={shop.code} />
+                    <Button type="submit" variant="outline" size="sm">Mark received</Button>
+                  </form>
+                ) : null}
+              </div>
             </div>
           </div>
         ))}

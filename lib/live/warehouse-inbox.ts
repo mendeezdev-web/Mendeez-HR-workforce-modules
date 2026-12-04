@@ -3,7 +3,7 @@ import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
 import { SHOPS, shopByCode } from "@/lib/shops";
 
-/** the demand book is live from the GitHub repo (see outlet-demand); stock and outlets are live feeds */
+/** the demand book is read from app_demands (see outlet-demand); stock and outlets are live feeds */
 const FRESH_MS = 60_000;
 const CENTRAL: Record<string, string> = { "00100020001": "Factory", "00100010019": "E-commerce", "00100010005": "TWH inventory" };
 const OPEN = ["requested", "approved", "on_way"];
@@ -34,6 +34,7 @@ type Raw = Record<string, unknown>;
 type Line = { size: string; qty: number; here: number; central: number; shops: number };
 type Row = {
   id: number;
+  version: number;
   shop: string;
   shopCode: string;
   kind: string;
@@ -179,6 +180,7 @@ function rowOf(row: Raw, pack: Pack, all: Raw[]): Row {
   const repeats = stock || !key ? 0 : all.filter((other) => other !== row && other.kind === "supply" && text(other.store_code, 20) === code && text(other.item, 80).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() === key && Date.parse(String(other.created_at || "")) >= since && other.status !== "cancelled").length;
   return {
     id: num(row.id),
+    version: num(row.version) || 1,
     shop,
     shopCode: code,
     kind: stock ? "stock" : "supply",

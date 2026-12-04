@@ -1,102 +1,65 @@
-import { DbError, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-import { shopByCode } from "@/lib/shops";
+// Outlet demands in Supabase: one row per request in app_demands. The whole request is in `doc`; the columns are copied
+// from it (demandColumns) so they can be searched and checked. Moves are compare-and-set on `version`: a move applies
+// only if nobody changed the request since the screen was opened. Server-only. Throws when Supabase cannot be read.
+import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
+import { applyMove, demandColumns, type DemandDoc, type MoveInput } from "@/lib/demand-rules";
 
-export type DemandStatus = "requested" | "approved" | "declined" | "on_way" | "received";
+const TABLE = "app_demands";
 
-export type Demand = {
-  id: number;
-  shop: string;
-  shopName: string;
-  what: string;
-  qty: number;
-  status: DemandStatus;
-  reason: string;
-  created_at: string;
-  updated_at: string;
-  updated_by: string;
-};
+export type StoredDemand = { id: number; version: number; doc: DemandDoc };
 
-type DemandRow = {
-  id: number;
-  shop: string;
-  shop_name: string;
-  what: string;
-  qty: number;
-  status: DemandStatus;
-  reason: string;
-  created_at: string;
-  updated_at: string;
-  updated_by: string;
-};
+/** Every request, newest first. The id is the row id: the doc does not carry it. */
+export async function listDemandRows(): Promise<StoredDemand[]> {
+  const rows = await dbSelect<{ id: number; version: number; doc: DemandDoc }>(TABLE, "select=id,version,doc&order=id.desc");
+  return rows.map((r) => ({ id: Number(r.id), version: Number(r.version) || 1, doc: r.doc ?? ({} as DemandDoc) }));
+}
 
-function fromRow(r: DemandRow): Demand {
-  return {
+/** The short shape the consultant reads: shop name, what was asked, status, and when. */
+export async function listDemands(): Promise<{ id: number; shopName: string; what: string; status: string; created_at: string }[]> {
+  return (await listDemandRows()).map((r) => ({
     id: r.id,
-    shop: r.shop,
-    shopName: r.shop_name,
-    what: r.what,
-    qty: r.qty,
-    status: r.status,
-    reason: r.reason,
-    created_at: r.created_at,
-    updated_at: r.updated_at,
-    updated_by: r.updated_by,
-  };
+    shopName: String(r.doc.store_name ?? ""),
+    what: demandColumns(r.doc).what,
+    status: String(r.doc.status ?? ""),
+    created_at: String(r.doc.created_at ?? ""),
+  }));
 }
 
-async function findDemand(id: number): Promise<Demand | null> {
-  const rows = await dbSelect<DemandRow>("app_demands", `select=*&id=${eq(id)}`);
-  return rows[0] ? fromRow(rows[0]) : null;
+export async function findDemandRow(id: number): Promise<StoredDemand | null> {
+  const rows = await dbSelect<{ id: number; version: number; doc: DemandDoc }>(TABLE, `select=id,version,doc&id=${eq(id)}&limit=1`);
+  const r = rows[0];
+  return r ? { id: Number(r.id), version: Number(r.version) || 1, doc: r.doc ?? ({} as DemandDoc) } : null;
 }
 
-function pkt() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ");
+/** Stores a new request. Returns the new row id. */
+export async function insertDemand(doc: DemandDoc, by: string): Promise<number> {
+  const { id: _unused, ...stored } = doc;
+  void _unused;
+  const [row] = await dbInsert<{ id: number }>(TABLE, [{ ...demandColumns(doc as DemandDoc), doc: stored, updated_by: by }]);
+  if (!row) throw new Error("app_demands insert returned no row");
+  return Number(row.id);
 }
 
-export async function listDemands(): Promise<Demand[]> {
-  const rows = await dbSelect<DemandRow>("app_demands");
-  return rows.map(fromRow).sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-}
-
-export async function addDemand(shop: string, what: string, qty: number, email: string): Promise<number> {
-  const known = shopByCode(shop);
-  if (!known) throw new Error("unknown-shop");
-  const text = what.trim().slice(0, 180);
-  if (!text || !Number.isFinite(qty) || qty <= 0) throw new Error("bad-demand");
-  const now = pkt();
-  const [row] = await dbInsert<DemandRow>("app_demands", [
-    {
-      shop,
-      shop_name: known.name,
-      what: text,
-      qty: Math.round(qty),
-      status: "requested",
-      reason: "",
-      created_at: now,
-      updated_at: now,
-      updated_by: email,
-    },
-  ]);
-  if (!row) throw new DbError("app_demands insert returned no row");
-  return row.id;
-}
-
-export async function moveDemand(id: number, status: DemandStatus, email: string, reason = "") {
-  const row = await findDemand(id);
-  if (!row) throw new Error("missing-demand");
-  const allowed: Record<DemandStatus, DemandStatus[]> = {
-    requested: ["approved", "declined"],
-    approved: ["on_way", "declined"],
-    declined: [],
-    on_way: ["received"],
-    received: [],
-  };
-  if (!allowed[row.status].includes(status)) throw new Error("bad-status");
-  if (status === "declined" && !reason.trim()) throw new Error("need-reason");
-  await dbUpdate<DemandRow>("app_demands", `id=${eq(id)}`, {
-    status,
-    reason: status === "declined" ? reason.trim().slice(0, 240) : row.reason,
-    updated_at: pkt(),
-    updated_by: email,
-  });
+/**
+ * Moves a request. Returns "ok", or the reason it was refused: missing, changed (someone moved it since the screen was
+ * opened), or the status-rule error from applyMove.
+ */
+export async function moveDemandRow(
+  id: number,
+  seen: number,
+  move: MoveInput,
+): Promise<"ok" | "missing" | "changed" | "bad-status" | "need-reason"> {
+  const row = await findDemandRow(id);
+  if (!row) return "missing";
+  if (row.version !== seen) return "changed";
+  const next = applyMove(row.doc, move);
+  if (!next.ok) return next.error as "bad-status" | "need-reason";
+  const { id: _unused, ...stored } = next.value;
+  void _unused;
+  const updated = await dbUpdate<{ id: number }>(
+    TABLE,
+    `id=${eq(id)}&version=eq.${Number(seen)}`,
+    { ...demandColumns(next.value), doc: stored, updated_by: move.by },
+  );
+  return updated.length === 1 ? "ok" : "changed";
 }

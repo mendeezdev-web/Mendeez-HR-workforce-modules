@@ -3,6 +3,10 @@ import { ReadMore } from "@/components/read-more";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { canOpen } from "@/lib/access";
+import { decideDemand } from "@/lib/actions/warehouse";
+import { DEMAND_ERROR_TEXT } from "@/lib/demand-rules";
 import { requireUser } from "@/lib/session";
 import { INBOX_KIND_LABEL, INBOX_KINDS, INBOX_STATUS, INBOX_VIEW_LABEL, INBOX_VIEWS, getWarehouseInbox, inboxHref, inboxShops } from "@/lib/live/warehouse-inbox";
 
@@ -25,11 +29,13 @@ function tone(status: string) {
 export default async function WarehouseInboxPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; kind?: string; shop?: string; q?: string; page?: string }>;
+  searchParams: Promise<{ view?: string; kind?: string; shop?: string; q?: string; page?: string; e?: string }>;
 }) {
   const email = await requireUser();
   const raw = await searchParams;
   const data = await getWarehouseInbox(raw);
+  const canDecide = canOpen(email, "warehouse");
+  const flag = raw.e === "moved" ? "Request updated." : raw.e ? DEMAND_ERROR_TEXT[raw.e] ?? "" : "";
   const rows = slicePage(data.rows, readPage(raw.page));
   const query = { view: data.view === "open" ? undefined : data.view, kind: data.kind === "all" ? undefined : data.kind, shop: data.shop || undefined, q: data.q || undefined };
 
@@ -38,9 +44,10 @@ export default async function WarehouseInboxPage({
       <ReadMore
         className="mt-4 text-sm text-muted-foreground"
         lines={2}
-        text={`What the shops have asked the warehouse to send. Pending verification still needs the barcode, colour, size, and quantity checked. Verified means print the picking list and mark it on the way when it leaves. On the way waits for the shop to confirm it arrived. The advice is pieces and how fast that shop sells the design. Cost is not on this page. Verifying, declining, and marking one on the way still happen on the current dashboard.${data.stockAt ? ` Stock as of ${when(data.stockAt.slice(0, 10))}.` : ""}`}
+        text={`What the shops have asked the warehouse to send. Pending verification still needs the barcode, colour, size, and quantity checked. Verified means print the picking list and mark it on the way when it leaves. On the way waits for the shop to confirm it arrived. The advice is pieces and how fast that shop sells the design. Cost is not on this page. Verify, not approve, on the way and received are set from the buttons on each request.${data.stockAt ? ` Stock as of ${when(data.stockAt.slice(0, 10))}.` : ""}`}
       />
       {data.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p> : null}
+      {flag ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${raw.e === "moved" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{flag}</p> : null}
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Pending verification</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.pending)}</p></div>
         <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Verified</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.verified)}</p></div>
@@ -75,6 +82,44 @@ export default async function WarehouseInboxPage({
               </div>
               <p className={`text-sm font-medium ${tone(row.status)}`}>{INBOX_STATUS[row.status] || row.status}</p>
             </div>
+            {canDecide && (row.status === "requested" || row.status === "approved" || row.status === "on_way") ? (
+              <div className="mt-3 grid gap-3 border-t pt-3 sm:grid-cols-2">
+                {row.status === "requested" ? (
+                  <>
+                    <form action={decideDemand} className="flex items-center gap-2">
+                      <input type="hidden" name="id" value={row.id} />
+                      <input type="hidden" name="seen" value={row.version} />
+                      <input type="hidden" name="to" value="approved" />
+                      <Button type="submit" size="sm">Verify</Button>
+                    </form>
+                    <form action={decideDemand} className="flex flex-wrap items-center gap-2">
+                      <input type="hidden" name="id" value={row.id} />
+                      <input type="hidden" name="seen" value={row.version} />
+                      <input type="hidden" name="to" value="declined" />
+                      <Input name="note" required maxLength={240} placeholder="Reason for not approving" aria-label={`Reason for not approving #${row.id}`} className="w-64" />
+                      <Button type="submit" variant="outline" size="sm">Not approve</Button>
+                    </form>
+                  </>
+                ) : null}
+                {row.status === "approved" ? (
+                  <form action={decideDemand} className="flex flex-wrap items-center gap-2">
+                    <input type="hidden" name="id" value={row.id} />
+                    <input type="hidden" name="seen" value={row.version} />
+                    <input type="hidden" name="to" value="on_way" />
+                    <Input name="ref" maxLength={60} placeholder="Dispatch reference" aria-label={`Dispatch reference for #${row.id}`} className="w-56" />
+                    <Button type="submit" size="sm">Mark on the way</Button>
+                  </form>
+                ) : null}
+                {row.status === "on_way" ? (
+                  <form action={decideDemand} className="flex items-center gap-2">
+                    <input type="hidden" name="id" value={row.id} />
+                    <input type="hidden" name="seen" value={row.version} />
+                    <input type="hidden" name="to" value="received" />
+                    <Button type="submit" size="sm">Mark received</Button>
+                  </form>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         ))}
         {!rows.total ? <p className="rounded-xl bg-card p-4 text-sm text-muted-foreground ring-1 ring-foreground/10">Nothing in this view.</p> : null}

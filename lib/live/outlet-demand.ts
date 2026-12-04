@@ -1,11 +1,11 @@
-import { readAppConfig } from "@/lib/live/app-config";
+import { listDemandRows } from "@/lib/records/demands";
 import { clearFallback, fallbackFor, markFallback } from "@/lib/live/fallback-state";
 
 /**
- * The demand list is authored state. It is stored in Supabase (app_config key outlet_demands, seeded from the
- * legacy data/demands.json) and read from there. There is no GitHub read and no bundled copy: when the store cannot
- * be read, the list is empty and the page says so.
- * The cache is 60 seconds, not 15 minutes: a shop's request has to reach the warehouse straight away.
+ * The demand list is stored in Supabase, one row per request in app_demands (see lib/records/demands.ts). There is no
+ * GitHub read and no bundled copy: when the store cannot be read, the list is empty and the page says so.
+ * The cache is 60 seconds, not 15 minutes: a shop's request has to reach the warehouse straight away. Every change
+ * clears it with clearDemandCache().
  */
 const FALLBACK_KEY = "outlet-demand";
 const FRESH_MS = 60_000;
@@ -30,6 +30,7 @@ type Line = { size?: string; qty?: number };
 type Item = { design?: string; colour?: string; name?: string; lines?: Line[]; image?: string; qty?: number };
 type Raw = {
   id?: number;
+  version?: number;
   kind?: string;
   store_code?: string;
   status?: string;
@@ -52,6 +53,7 @@ type Raw = {
 
 export type DemandRow = {
   id: number;
+  version: number;
   kind: string;
   status: string;
   urgent: boolean;
@@ -68,17 +70,23 @@ export type DemandRow = {
 export type DemandBook = { at: number; rows: Raw[]; source: "live" };
 let cache: DemandBook | null = null;
 
-/** the demand rows from app_config. When the store cannot be read: no rows, and the reason is marked for the page. */
+/** Forget the cached list. Call after any change to a request, so the next read is from the table. */
+export function clearDemandCache() {
+  cache = null;
+}
+
+/** The demand rows from app_demands. When the store cannot be read: no rows, and the reason is marked for the page. */
 export async function loadDemandBook(): Promise<DemandBook> {
   if (cache && Date.now() - cache.at < FRESH_MS) return cache;
-  const file = await readAppConfig<{ demands?: Raw[] }>("outlet_demands");
-  if (!file) {
-    markFallback(FALLBACK_KEY, "The outlet demand list is not available from the app store, so no shop requests are shown.");
+  try {
+    const stored = await listDemandRows();
+    clearFallback(FALLBACK_KEY);
+    cache = { at: Date.now(), rows: stored.map((r) => ({ ...r.doc, id: r.id, version: r.version })), source: "live" };
+    return cache;
+  } catch {
+    markFallback(FALLBACK_KEY, "The outlet demand list could not be read from the app store, so no shop requests are shown.");
     return { at: Date.now(), rows: [], source: "live" };
   }
-  clearFallback(FALLBACK_KEY);
-  cache = { at: Date.now(), rows: Array.isArray(file.demands) ? file.demands : [], source: "live" };
-  return cache;
 }
 
 function text(value: unknown, max = 200) {
@@ -110,6 +118,7 @@ function slim(row: Raw): DemandRow {
   const status = text(row.status, 20);
   return {
     id: Number(row.id) || 0,
+    version: Number(row.version) || 1,
     kind: stock ? "stock" : "supply",
     status,
     urgent: row.priority === "urgent",

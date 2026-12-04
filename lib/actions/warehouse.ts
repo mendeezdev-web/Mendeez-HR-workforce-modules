@@ -1,42 +1,38 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { invalidatePrefix } from "@/lib/services/cache";
-import { addDemand, moveDemand, type DemandStatus } from "@/lib/records/demands";
 import { requireModule } from "@/lib/access";
-import { shopByCode } from "@/lib/shops";
+import { clearDemandCache } from "@/lib/live/outlet-demand";
+import { DEMAND_STATUSES, pktStamp, type DemandStatus } from "@/lib/demand-rules";
+import { moveDemandRow } from "@/lib/records/demands";
+import { invalidatePrefix } from "@/lib/services/cache";
 
-function back(error = "") {
-  redirect(error ? `/warehouse?e=${error}` : "/warehouse");
+const PAGE = "/warehouse/inbox";
+
+function back(flag: string): never {
+  redirect(`${PAGE}?e=${encodeURIComponent(flag)}`);
 }
 
-export async function createDemand(formData: FormData) {
-  const email = await requireModule("warehouse");
-  const shop = String(formData.get("shop") || "");
-  const what = String(formData.get("what") || "");
-  const qty = Number(String(formData.get("qty") || "").replace(/,/g, ""));
-  if (!shopByCode(shop)) back("shop");
-  try {
-    await addDemand(shop, what, qty, email);
-    invalidatePrefix("outlet:");
-  } catch {
-    back("demand");
-  }
-  back();
-}
-
+// The warehouse's decision on a shop's request: approve, decline (with a reason), mark on the way (with the dispatch
+// reference), or mark received. Warehouse module only. Refused when the request changed since the screen was opened.
 export async function decideDemand(formData: FormData) {
   const email = await requireModule("warehouse");
   const id = Number(formData.get("id"));
-  const status = String(formData.get("status") || "") as DemandStatus;
-  const reason = String(formData.get("reason") || "");
-  if (!Number.isFinite(id)) back("demand");
+  const seen = Number(formData.get("seen"));
+  const to = String(formData.get("to") ?? "") as DemandStatus;
+  const note = String(formData.get("note") ?? "");
+  const ref = String(formData.get("ref") ?? "");
+  if (!Number.isInteger(id) || !Number.isInteger(seen)) back("missing");
+  if (!(DEMAND_STATUSES as readonly string[]).includes(to)) back("bad-status");
+
+  let result: Awaited<ReturnType<typeof moveDemandRow>>;
   try {
-    await moveDemand(id, status, email, reason);
-    invalidatePrefix("outlet:");
-  } catch (e) {
-    const msg = e instanceof Error && e.message === "need-reason" ? "reason" : "status";
-    back(msg);
+    result = await moveDemandRow(id, seen, { to, by: email, at: pktStamp(), note, ref });
+  } catch {
+    back("save");
   }
-  back();
+  clearDemandCache();
+  invalidatePrefix("outlet:");
+  if (result !== "ok") back(result);
+  back("moved");
 }
