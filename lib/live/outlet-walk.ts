@@ -49,7 +49,7 @@ type Walk = {
   form?: { category?: string; note?: string };
   remarks?: Record<string, Record<string, unknown>>;
   scores?: { condition?: number | null; compliance?: number | null; flags?: string[]; issues?: { station?: string; severity?: string; text?: string }[]; critical?: number };
-  stations?: Record<string, { status?: string; retakes?: number; attempts?: unknown[]; forced?: boolean; skip_reason?: string }>;
+  stations?: Record<string, { status?: string; retakes?: number; attempts?: { photo_id?: string }[]; final?: { photo_id?: string } | null; forced?: boolean; skip_reason?: string }>;
 };
 
 type Defect = {
@@ -67,7 +67,7 @@ type Defect = {
 };
 
 export type WalkDay = { date: string; status: "done" | "open" | "none"; condition: number | null; compliance: number | null; done: number; of: number; finished: string };
-export type WalkStation = { key: string; label: string; status: string; retakes: number; forced: boolean; skip: string };
+export type WalkStation = { key: string; label: string; status: string; retakes: number; forced: boolean; skip: string; photo: string };
 export type WalkIssue = { station: string; severity: string; text: string };
 export type WalkDefect = { id: string; station: string; severity: string; category: string; text: string; status: string; opened: string; age: number; seen: number; red: boolean };
 
@@ -149,7 +149,9 @@ export async function getOutletWalk(code: string, rawDate?: string) {
   const stations = (walk?.plan || []).map((key) => {
     const station = walk?.stations?.[key];
     const retakes = station?.retakes ?? Math.max(0, (station?.attempts?.length || 0) - 1);
-    return { key, label: label(key), status: station?.status || "pending", retakes, forced: !!station?.forced, skip: String(station?.skip_reason || "").slice(0, 80) };
+    // The accepted picture, or the latest one while a retake is still open. Only database photos (PF-…) have a picture.
+    const photo = String(station?.final?.photo_id || station?.attempts?.at(-1)?.photo_id || "");
+    return { key, label: label(key), status: station?.status || "pending", retakes, forced: !!station?.forced, skip: String(station?.skip_reason || "").slice(0, 80), photo: photo.startsWith("PF-") ? photo : "" };
   });
   const issues = (walk?.scores?.issues || [])
     .map((issue) => ({ station: label(String(issue.station || "")), severity: String(issue.severity || ""), text: String(issue.text || "").slice(0, 160) }))

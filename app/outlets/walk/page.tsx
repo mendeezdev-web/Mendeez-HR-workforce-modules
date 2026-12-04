@@ -117,6 +117,7 @@ export default async function OutletWalkPage({
                   <TableHeader>
                     <TableRow>
                       <TableHead>Place</TableHead>
+                      <TableHead>Picture</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Retakes</TableHead>
                       <TableHead>Note</TableHead>
@@ -126,6 +127,14 @@ export default async function OutletWalkPage({
                     {stations.rows.map((row) => (
                       <TableRow key={row.key}>
                         <TableCell>{row.label}</TableCell>
+                        <TableCell>
+                          {row.photo ? (
+                            <a href={`/api/walk/photo?id=${encodeURIComponent(row.photo)}`} target="_blank" rel="noreferrer">
+                              {/* eslint-disable-next-line @next/next/no-img-element -- served by our own route, already sized */}
+                              <img src={`/api/walk/photo?id=${encodeURIComponent(row.photo)}`} alt={`${row.label} picture`} loading="lazy" className="h-12 w-16 rounded object-cover ring-1 ring-foreground/10" />
+                            </a>
+                          ) : "—"}
+                        </TableCell>
                         <TableCell>{row.status === "done" ? "Accepted" : row.status === "skipped" ? "Skipped" : "Waiting"}</TableCell>
                         <TableCell className="text-right">{row.retakes || "—"}</TableCell>
                         <TableCell>{row.skip || (row.forced ? "Flagged for review" : "")}</TableCell>
@@ -198,7 +207,7 @@ export default async function OutletWalkPage({
                 <TableCell>{row.text}</TableCell>
                 <TableCell className="text-right">{row.age}</TableCell>
                 <TableCell>
-                  <DefectActions id={row.id} status={row.status} headOffice={headOffice} run={defectChangeAction.bind(null, shop.code)} />
+                  <DefectActions id={row.id} status={row.status} category={row.category} headOffice={headOffice} run={defectChangeAction.bind(null, shop.code)} />
                 </TableCell>
               </TableRow>
             ))}
