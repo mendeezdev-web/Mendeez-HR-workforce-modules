@@ -27,6 +27,9 @@ export const CONFIG_KEYS = [
   { key: "discount_plan", label: "Discount plan" },
   { key: "discount_plan_rules", label: "Discount plan rules" },
 
+  // Pay and money settings (restricted to the access screen; never shown to shop logins)
+  { key: "rm_pay", label: "Regional manager pay: tiers and gate" },
+
   // E-commerce and marketing
   { key: "campaign_plan", label: "Campaign plan" },
   { key: "campaign_plan_notes", label: "Campaign plan notes" },
