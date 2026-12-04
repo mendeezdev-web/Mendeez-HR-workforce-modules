@@ -76,6 +76,9 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
           }))}
         />
       </div>
+      <p className="mt-3 text-sm">
+        <Link href="/planning/bounty" className="underline">Old-stock bounty list</Link>
+      </p>
       {view === "command" ? <Command page={readPage(q.page)} q={q.q} /> : null}
       {view === "moves" ? <Movement page={readPage(q.page)} gapPage={readPage(q.gap)} stage={q.stage} shop={q.shop} q={q.q} /> : null}
       {view === "transfers" ? <Transfers page={readPage(q.page)} q={q.q} /> : null}
