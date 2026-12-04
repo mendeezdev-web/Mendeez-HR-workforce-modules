@@ -8,6 +8,57 @@ import { newDemandDoc, pktStamp, readRaiseInput } from "@/lib/demand-rules";
 import { findDemandRow, insertDemand, moveDemandRow } from "@/lib/records/demands";
 import { invalidatePrefix } from "@/lib/services/cache";
 import { shopByCode } from "@/lib/shops";
+import { getStockLookup } from "@/lib/live/stock-lookup-feed";
+import { readStockSelections, stockDemandDoc } from "@/lib/stock-request-rules";
+
+function stockBack(shop: string, flag: string): never {
+  redirect(`/outlets/demand/stock?shop=${encodeURIComponent(shop)}&e=${encodeURIComponent(flag)}`);
+}
+
+// A shop asks the warehouse for designs, colours and sizes. Outlets module. Every design is looked up again in the stock
+// list at save time; names, barcodes and sizes come from there, never from the form.
+export async function raiseStockDemand(formData: FormData) {
+  const email = await requireModule("outlets");
+  const requested = String(formData.get("shop") ?? "");
+  const shop = await actingShop(email, requested);
+  if (!shop) redirect("/outlets/demand?e=shop");
+
+  const picked = readStockSelections([...formData.entries()].map(([k, v]) => [k, String(v)] as [string, string]));
+  if (!picked.ok) stockBack(shop, picked.error);
+
+  let feed: Awaited<ReturnType<typeof getStockLookup>>;
+  try {
+    feed = await getStockLookup();
+  } catch {
+    stockBack(shop, "stock-feed");
+  }
+  const variants = feed.variants;
+  const picks = picked.value.map((sel) => {
+    const variant = variants.find((v) => v.key === sel.key);
+    if (!variant) stockBack(shop, "stock-design");
+    return { variant, lines: sel.lines };
+  });
+
+  const who = person(email);
+  const note = String(formData.get("note") ?? "").replace(/[<>]/g, "").trim().slice(0, 240);
+  const priority = String(formData.get("priority") ?? "") === "urgent" ? "urgent" : "normal";
+  const built = stockDemandDoc(picks, {
+    shop: { code: shop, name: shopByCode(shop)?.name ?? shop },
+    by: { email, name: who?.name ?? email },
+    at: pktStamp(),
+    note,
+    priority,
+  });
+  if (!built.ok) stockBack(shop, built.error);
+  try {
+    await insertDemand(built.value, email);
+  } catch {
+    stockBack(shop, "save");
+  }
+  clearDemandCache();
+  invalidatePrefix("outlet:");
+  back(shop, "raised");
+}
 
 function back(shop: string, flag: string): never {
   redirect(`/outlets/demand?shop=${encodeURIComponent(shop)}&e=${encodeURIComponent(flag)}`);

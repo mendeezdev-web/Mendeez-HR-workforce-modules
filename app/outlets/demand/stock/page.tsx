@@ -1,0 +1,134 @@
+import Link from "next/link";
+import { NavMenu } from "@/components/nav-menu";
+import { ReadMore } from "@/components/read-more";
+import { Shell } from "@/components/shell";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
+import { requireModule, shopLock } from "@/lib/access";
+import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
+import { raiseStockDemand } from "@/lib/actions/outlet-demand";
+import { DEMAND_ERROR_TEXT } from "@/lib/demand-rules";
+import { getStockLookup } from "@/lib/live/stock-lookup-feed";
+import { MAX_STOCK_DESIGNS, MAX_STOCK_QTY, STOCK_ERROR_TEXT, searchVariants, type StockVariant } from "@/lib/stock-request-rules";
+
+export const dynamic = "force-dynamic";
+
+const SIZE_ORDER = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "3XL", "4XL"];
+
+function sizeRank(size: string) {
+  const i = SIZE_ORDER.indexOf(size);
+  return i === -1 ? SIZE_ORDER.length : i;
+}
+
+function sizesOf(v: StockVariant): string[] {
+  return Object.keys(v.sizes).sort((a, b) => sizeRank(a) - sizeRank(b) || a.localeCompare(b));
+}
+
+// Stock request for a shop: search the stock list, enter quantities by size, send to the warehouse. Outlets module.
+export default async function OutletStockRequestPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ shop?: string; q?: string; e?: string }>;
+}) {
+  const email = await requireModule("outlets");
+  const raw = await searchParams;
+  const locked = shopLock(email);
+  const shops = await scopedShopsOrLeave(email);
+  const shop = pickShop(shops, raw.shop);
+  const q = (raw.q ?? "").trim().slice(0, 60);
+
+  let loadError = "";
+  let found: { rows: StockVariant[]; total: number } = { rows: [], total: 0 };
+  if (q) {
+    try {
+      const feed = await getStockLookup();
+      found = searchVariants(feed.variants as StockVariant[], q);
+    } catch {
+      loadError = "The stock list could not be read just now. Try again in a few minutes.";
+    }
+  }
+  const flag = raw.e ? (STOCK_ERROR_TEXT[raw.e] ?? DEMAND_ERROR_TEXT[raw.e] ?? "") : "";
+
+  return (
+    <Shell title="Ask for stock" email={email}>
+      <div className="flex flex-wrap items-center gap-3">
+        {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/demand/stock?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
+        <Link href={`/outlets/demand?shop=${shop.code}`} className="text-sm underline">Back to demand</Link>
+      </div>
+      <ReadMore
+        text={`${shop.name}. Search by design code, name, colour, category, or the start of a barcode. Enter how many of each size you need, then send one request for everything. Up to ${MAX_STOCK_DESIGNS} designs and ${MAX_STOCK_QTY} pieces a size. The numbers beside each size are what this shop holds now. The stock list is live but moves during the day, so the warehouse checks it again before sending.`}
+        lines={3}
+        className="mt-4 text-sm text-muted-foreground"
+      />
+      {flag ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${raw.e === "raised" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{flag}</p> : null}
+      {loadError ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{loadError}</p> : null}
+
+      <form action="/outlets/demand/stock" className="mt-4 flex flex-wrap items-end gap-2">
+        <input type="hidden" name="shop" value={shop.code} />
+        <div className="grid gap-2">
+          <Label htmlFor="q">Find a design</Label>
+          <Input id="q" name="q" defaultValue={q} maxLength={60} placeholder="LW-1, lawn, blue, 0011" className="w-72" />
+        </div>
+        <Button type="submit" variant="outline">Search</Button>
+      </form>
+
+      {q && !loadError ? (
+        found.rows.length === 0 ? (
+          <p className="mt-4 text-sm text-muted-foreground">Nothing in the stock list matches {q}.</p>
+        ) : (
+          <form action={raiseStockDemand} className="mt-4 grid gap-3">
+            <input type="hidden" name="shop" value={shop.code} />
+            <p className="text-sm text-muted-foreground">
+              {found.total} matching colour{found.total === 1 ? "" : "s"}{found.total > found.rows.length ? `, the first ${found.rows.length} shown. Search more narrowly to see the rest` : ""}. Enter quantities for the ones you need.
+            </p>
+            {found.rows.map((v, i) => {
+              const here = v.loc[shop.code];
+              return (
+                <fieldset key={v.key} className="grid gap-2 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
+                  <legend className="px-1 text-sm font-medium">
+                    {v.d} · {v.col} · {v.nm}
+                    <span className="ml-2 font-normal text-muted-foreground">{v.cat}{v.bcs[0] ? ` · ${v.bcs[0]}` : ""}</span>
+                  </legend>
+                  <input type="hidden" name={`key:${i}`} value={v.key} />
+                  <div className="flex flex-wrap gap-4">
+                    {sizesOf(v).map((size) => {
+                      const heldHere = here?.sz?.[size] ?? 0;
+                      const id = `q-${i}-${size}`;
+                      return (
+                        <div key={size} className="grid gap-1">
+                          <Label htmlFor={id}>
+                            {size} <span className="font-normal text-muted-foreground">(here {heldHere})</span>
+                          </Label>
+                          <Input id={id} name={`q:${i}:${size}`} inputMode="numeric" defaultValue="" placeholder="0" className="w-24" />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              );
+            })}
+            <div className="grid gap-3 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10 sm:grid-cols-2">
+              <div className="grid gap-2">
+                <Label htmlFor="priority">Priority</Label>
+                <NativeSelect id="priority" name="priority" defaultValue="normal">
+                  <NativeSelectOption value="normal">Normal</NativeSelectOption>
+                  <NativeSelectOption value="urgent">Urgent</NativeSelectOption>
+                </NativeSelect>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="note">Note (optional)</Label>
+                <Textarea id="note" name="note" rows={2} maxLength={240} />
+              </div>
+              <div className="sm:col-span-2">
+                <Button type="submit">Send stock request</Button>
+              </div>
+            </div>
+          </form>
+        )
+      ) : null}
+    </Shell>
+  );
+}
