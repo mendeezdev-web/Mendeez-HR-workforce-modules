@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
@@ -54,6 +55,10 @@ export default async function OutletCashPage({
       <div className="flex flex-wrap items-center gap-3">
         {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/cash?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
       </div>
+      <p className="mt-3 text-sm">
+        The petty-cash box has its own page, with the float, the balance and the expense form:{" "}
+        <Link href={`/outlets/petty?shop=${shop.code}`} className="underline">open petty cash</Link>.
+      </p>
       <ReadMore
         text={`${shop.name}. Cash to deposit is till cash, minus cash refunds, minus cash moved into the petty box, minus deposits already recorded. Card sales never go into the drawer. The drawer and the petty box start at the shop’s first saved count; days before that count are not treated as cash still in hand. Expenses leave the petty box, not the drawer. Card settled is the batch slip recorded for that day, or the terminal rows on the Daily Sales Report when no slip is recorded here.${data.feedTo ? ` Full days run through ${dayLabel(data.feedTo)}.` : ""}${data.saved ? ` Saved ${dayLabel(data.saved)}.` : ""} Staff till-cash rewards are paid from the box and are not listed on this page. Deposits, petty top-ups, expenses, card batches and counts are entered below. Punch the deposit and the Daily Sales Report in GTech as before.`}
         lines={3}
