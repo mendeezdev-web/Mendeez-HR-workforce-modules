@@ -51,6 +51,7 @@ export async function gatherProjectionInput(generated: string): Promise<Projecti
   }
 
   const scenarios = (await readAppConfig<{ active?: Scenario[] }>("projection_scenarios"))?.active ?? [];
+  const ecomHistory = await readAppConfig<{ months?: { month: string; booked: number; partial?: string }[] }>("ecom_monthly_history");
   const log = (await readAppConfig<ProjectionLog>("projection_log")) ?? EMPTY_LOG;
 
   return {
@@ -61,9 +62,11 @@ export async function gatherProjectionInput(generated: string): Promise<Projecti
     shopDay: retail.shop_day.map((r) => ({ d: r.d, loc: r.loc, s: r.s, ret: r.ret, u: r.u, rtu: r.rtu })),
     stock,
     ecomDaily,
-    // The Shopify monthly history is not in the live app yet (data/ecom_monthly_history.json). Until it is imported, the
-    // e-com leg has only the GTech daily feed and stays empty when that is too short.
-    ecomMonthly: null,
+    // The monthly booked history from before the GTech daily feed (app_config ecom_monthly_history, imported from the old
+    // data file). A partial month is passed through and the engine skips it.
+    ecomMonthly: ecomHistory?.months
+      ? ecomHistory.months.map((m) => ({ month: m.month, booked: m.booked, partial: !!m.partial }))
+      : null,
     progress,
     scenarios,
     log,
