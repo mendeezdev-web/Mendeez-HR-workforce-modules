@@ -12,6 +12,7 @@ export const RULE_DAYS = 7;
 export const RED_SEEN = 3;
 
 const shortName = (n: string) => n.replace("The Warehouse (Badar)", "Badar").replace(/ Mall.*$/, "").replace(" Cricket Stadium", "").replace(" Cantt", "");
+const daysBack = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") - n * 864e5).toISOString().slice(0, 10);
 
 export type DigestShop = {
   code: string;
@@ -30,6 +31,11 @@ export type DigestShop = {
   red_defects: number;
   defects_over_7d: number;
   evidence_waiting: number;
+  // Head office's visit (ASM walk)
+  asm_walk: "none" | "open" | "done";
+  asm_visited_today: boolean;
+  last_visit: string | null;
+  visit_due: boolean;
 };
 
 export type Digest = {
@@ -49,6 +55,8 @@ export type Digest = {
     red_defects: number;
     defects_over_7d: number;
     evidence_waiting: number;
+    asm_visited: string[];
+    visit_due: string[];
   };
   line: string;
 };
@@ -56,11 +64,16 @@ export type Digest = {
 /** `walks` is every walk from the week before `date` through `date`; `defects` is the whole defect book. */
 export function buildDigest(date: string, walks: WalkDoc[], defects: Defect[], at: string): Digest {
   const byKey = new Map<string, WalkDoc>();
-  for (const w of walks) byKey.set(`${w.store}|${w.date}`, w);
+  for (const w of walks) byKey.set(`${w.store}|${w.date}${w.role === "asm" ? "|asm" : ""}`, w);
+  // Head office's visits, for the last visit and the seven-day rule.
+  const visitsDone = walks.filter((w) => w.role === "asm" && w.status === "done");
   const ageDays = (d: Defect) => Math.round((Date.parse(date + "T00:00:00Z") - Date.parse(String(d.date || d.opened_at || date).slice(0, 10) + "T00:00:00Z")) / 864e5);
 
   const shops: DigestShop[] = SHOPS.map(({ code, name }) => {
     const w = byKey.get(`${code}|${date}`) || null;
+    const a = byKey.get(`${code}|${date}|asm`) || null;
+    const lastVisit = visitsDone.filter((v) => v.store === code && v.date <= date).map((v) => v.date).sort().pop() || null;
+    const weekAgo = daysBack(date, RULE_DAYS - 1);
     const sc = w ? scoreWalk(w) : null;
     const open = defects.filter((d) => d.store === code && d.status !== "closed");
     const critical = w
@@ -91,6 +104,10 @@ export function buildDigest(date: string, walks: WalkDoc[], defects: Defect[], a
       red_defects: open.filter((d) => (d.seen_count || 0) >= RED_SEEN).length,
       defects_over_7d: open.filter((d) => ageDays(d) >= RULE_DAYS).length,
       evidence_waiting: open.filter((d) => d.status === "evidence").length,
+      asm_walk: a ? (a.status === "done" ? "done" : "open") : "none",
+      asm_visited_today: !!a && a.status === "done",
+      last_visit: lastVisit,
+      visit_due: !lastVisit || lastVisit < weekAgo,
     };
   });
 
@@ -126,6 +143,8 @@ export function buildDigest(date: string, walks: WalkDoc[], defects: Defect[], a
     red_defects: shops.reduce((n, s) => n + s.red_defects, 0),
     defects_over_7d: shops.reduce((n, s) => n + s.defects_over_7d, 0),
     evidence_waiting: shops.reduce((n, s) => n + s.evidence_waiting, 0),
+    asm_visited: shops.filter((s) => s.asm_visited_today).map((s) => shortName(s.name)),
+    visit_due: shops.filter((s) => s.visit_due).map((s) => shortName(s.name)),
   };
   const names = (list: DigestShop[]) => list.map((s) => shortName(s.name)).join(", ");
   const parts: string[] = [];
@@ -142,6 +161,10 @@ export function buildDigest(date: string, walks: WalkDoc[], defects: Defect[], a
   if (pos.length) parts.push(`POS/internet issue: ${names(pos)}`);
   if (summary.critical) parts.push(`CRITICAL: ${shops.filter((s) => s.critical.length).map((s) => `${s.name} (${s.critical.join("; ")})`).join(" | ")}`);
   if (walked.length) parts.push(`condition ${walked.map((s) => `${shortName(s.name)} ${s.condition == null ? "—" : s.condition + "%"}`).join(", ")}`);
+  parts.push(`ASM visit today: ${summary.asm_visited.length ? summary.asm_visited.join(", ") : "nobody"}`);
+  if (summary.visit_due.length) {
+    parts.push(`not visited in ${RULE_DAYS} days: ${summary.visit_due.length === shops.length ? "every shop" : summary.visit_due.join(", ")}`);
+  }
   if (summary.evidence_waiting) parts.push(`${summary.evidence_waiting} fixed on photo, waiting for head office to close`);
   if (summary.defects_over_7d) parts.push(`${summary.defects_over_7d} defects older than ${RULE_DAYS} days`);
   if (summary.red_defects) parts.push(`${summary.red_defects} seen still-there ${RED_SEEN}+ times`);

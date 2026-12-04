@@ -73,6 +73,10 @@ export async function POST(request: Request) {
     assertToday(walkId);
     const walk = await getWalk(walkId);
     if (!walk) return NextResponse.json({ error: "That walk is not started." }, { status: 404 });
+    // The ASM visit's pictures are head office's: a shop login cannot post them even for its own shop.
+    if (walk.role === "asm" && !(await scopeFor(email)).all) {
+      return NextResponse.json({ error: "Only head office takes the visit pictures." }, { status: 403 });
+    }
     assertCanAttach(walk, station);
 
     // Duplicate: the same picture at this station on an earlier day (within DUP_BITS of the fingerprint).

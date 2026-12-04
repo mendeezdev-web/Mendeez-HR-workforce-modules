@@ -86,3 +86,16 @@ describe("buildDigest", () => {
     expect(digest.line).toContain("late: DHA");
   });
 });
+
+describe("buildDigest: the ASM visit", () => {
+  it("says who was visited today, and flags shops not visited in seven days", () => {
+    const visitToday = walk(DHA, { role: "asm", id: `PWA-${DHA}-${DATE}`, status: "done", finished_at: "2026-12-04 11:00:00" });
+    const oldVisit = walk(BADAR, { role: "asm", id: `PWA-${BADAR}-2026-11-20`, date: "2026-11-20", status: "done" });
+    const digest = buildDigest(DATE, [visitToday, oldVisit], [], "2026-12-04 17:00:00");
+    expect(digest.line).toContain("ASM visit today: DHA");
+    expect(digest.shops.find((s) => s.code === DHA)?.asm_visited_today).toBe(true);
+    expect(digest.shops.find((s) => s.code === BADAR)?.last_visit).toBe("2026-11-20");
+    expect(digest.shops.find((s) => s.code === BADAR)?.visit_due).toBe(true);
+    expect(digest.line).toContain("not visited in 7 days");
+  });
+});

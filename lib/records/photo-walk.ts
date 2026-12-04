@@ -5,10 +5,12 @@
 // Phase C adds the photo check (verdict, retake rule, duplicate and reference pictures), finishing the walk, and the
 // findings that go to the defect book (lib/records/photo-defects.ts).
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-import { enabledFor, gpsFlag, haversine, MAX_RETAKES, OPTIONAL_STATIONS, profileFor, seededKeys, skipProblem, stationDef } from "@/lib/photo-walk/defs";
+import { enabledFor, GPS_OK_M, gpsFlag, haversine, MAX_RETAKES, OPTIONAL_STATIONS, profileFor, seededKeys, skipProblem, stationDef, visitPlan } from "@/lib/photo-walk/defs";
 import { cleanRemarks, photoComplaint, remarkFindings, scoreWalk, stationScore, type Remarks, type Verdict } from "@/lib/photo-walk/verdict";
+import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
 import { PhotoWalkError } from "@/lib/records/photo-errors";
 import { applyFindings, type Finding } from "@/lib/records/photo-defects";
+import { applyVisit, newVisit, shelfTargets, visitBlocker, type ComplaintCount, type ShelfTarget, type Visit } from "@/lib/records/photo-visit";
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
 
@@ -38,10 +40,14 @@ export type WalkStation = {
   skip_reason?: string;
   skipped_at?: string;
   optional?: boolean;
+  // The ASM's OK / not OK on an accepted picture (visit only).
+  review?: { by: string; ok: boolean; note: string; at: string } | null;
 };
 export type WalkDoc = {
   id: string;
-  role: "manager";
+  // "manager" is the shop's own daily walk (PW-…). "asm" is head office's visit to the shop (PWA-…).
+  role: "manager" | "asm";
+  visit?: Visit;
   store: string;
   store_name: string;
   date: string;
@@ -114,15 +120,24 @@ export async function startWalk(input: {
   lng: number | null;
   acc: number | null;
   headOffice: boolean;
+  /** "asm" starts head office's visit: the visit plan, GPS required, and the visit form. */
+  role?: "manager" | "asm";
+  /** The visit's shelf list and the complaints register as they stand now (visit only). */
+  visit?: { shelf: ShelfTarget[]; complaints: ComplaintCount };
 }): Promise<WalkDoc> {
   const shop = shopByCode(input.store);
   if (!shop) throw new PhotoWalkError(400, "Which shop?");
   if (!enabledFor(input.store)) throw new PhotoWalkError(403, "The photo walk is not switched on for this shop yet.");
+  const role = input.role ?? "manager";
   const date = pktToday();
-  const id = `PW-${input.store}-${date}`;
+  const id = `${role === "asm" ? "PWA" : "PW"}-${input.store}-${date}`;
 
   const existing = await getWalk(id);
   if (existing) return existing;
+
+  if (role === "asm" && !validCoords(input.lat, input.lng)) {
+    throw new PhotoWalkError(409, "Turn on location: the visit is started inside the shop with GPS on.");
+  }
 
   let gps: WalkDoc["gps"] = { lat: input.lat, lng: input.lng, acc: input.acc, dist_m: null, flag: "missing" };
   if (validCoords(input.lat, input.lng)) {
@@ -144,13 +159,17 @@ export async function startWalk(input: {
       if (flag === "far" && !input.headOffice) {
         throw new PhotoWalkError(409, `You are about ${distance} m from the shop's confirmed location. The walk has to be done inside the shop.`);
       }
+      // The ASM standing inside the shop confirms a provisional pin (old rule: eight of nine were unconfirmed in September).
+      if (role === "asm" && pin.provisional && distance <= GPS_OK_M) {
+        await confirmPin({ store: input.store, lat, lng, acc: input.acc, by: input.by });
+      }
       gps = { lat, lng, acc: input.acc, dist_m: distance, flag };
     }
   }
 
   const doc: WalkDoc = {
     id,
-    role: "manager",
+    role,
     store: input.store,
     store_name: shop.name,
     date,
@@ -158,9 +177,10 @@ export async function startWalk(input: {
     by_name: input.byName,
     started_at: pktStamp(),
     gps,
-    plan: seededKeys(input.store, date, []),
+    plan: role === "asm" ? visitPlan(input.store).map((p) => p.key) : seededKeys(input.store, date, []),
     stations: {},
     status: "open",
+    ...(role === "asm" && input.visit ? { visit: newVisit(input.visit.shelf, input.visit.complaints) } : {}),
   };
   try {
     await dbInsert(WALKS, [{ id, shop_code: input.store, walk_date: date, doc, updated_by: input.by }]);
@@ -258,6 +278,8 @@ export async function referencesFor(store: string, date: string): Promise<Record
   );
   const best: Record<string, { photo_id: string; date: string; score: number }> = {};
   for (const { doc } of rows) {
+    // The shop's own walks only: head office's visit pictures are not references or duplicates for the shop.
+    if (doc.role === "asm") continue;
     for (const s of Object.values(doc.stations || {})) {
       const f = s.final;
       if (!f || s.forced || f.dup || !f.verdict) continue;
@@ -278,6 +300,8 @@ export async function recentHashes(store: string, date: string): Promise<{ hash:
   );
   const out: { hash: string; date: string; station: string }[] = [];
   for (const { doc } of rows) {
+    // The shop's own walks only: head office's visit pictures are not references or duplicates for the shop.
+    if (doc.role === "asm") continue;
     for (const s of Object.values(doc.stations || {})) {
       for (const a of s.attempts || []) if (a.hash) out.push({ hash: a.hash, date: doc.date, station: s.key });
     }
@@ -292,6 +316,8 @@ export async function finishWalk(input: {
   category: string;
   note: string;
   remarks: unknown;
+  /** The complaints register for the shop now. A visit cannot finish with open complaints nobody has reviewed. */
+  complaints: ComplaintCount;
 }): Promise<{ scores: ReturnType<typeof scoreWalk>; defects: { opened: number; confirmed: number; evidenced: number } }> {
   assertToday(input.walkId);
   const categories = ["nothing", "maintenance", "it_pos", "stock", "staff", "other"];
@@ -319,6 +345,10 @@ export async function finishWalk(input: {
     if (open.length) {
       const labels = open.map((k) => stationDef(k, profile)?.label || k).join(", ");
       throw new PhotoWalkError(409, `${open.length} station${open.length === 1 ? "" : "s"} still open: ${labels}`);
+    }
+    if (doc.role === "asm") {
+      const why = visitBlocker(doc.visit, input.complaints);
+      if (why) throw new PhotoWalkError(409, why);
     }
     const remarks = cleanRemarks(input.remarks);
     doc.form = { category, note, at: pktStamp() };
@@ -360,7 +390,7 @@ export async function finishWalk(input: {
     }
   });
 
-  const defects = await applyFindings({ store, date, walkId: input.walkId, role: "manager", by: input.by, findings });
+  const defects = await applyFindings({ store, date, walkId: input.walkId, role: finished.role, by: input.by, findings });
   return { scores: finished.scores ?? scoreWalk(finished), defects };
 }
 
@@ -401,5 +431,44 @@ export async function confirmPin(input: { store: string; lat: number | null; lng
   }
   return changeRow<PinDoc>(PINS, input.store, input.by, (doc) => {
     Object.assign(doc, next, { set_by: doc.set_by, set_at: doc.set_at });
+  });
+}
+
+/** The shop's open complaints in the register, and how many still wait for a verdict. */
+export async function complaintCount(store: string): Promise<ComplaintCount> {
+  const rows = await dbSelect<{ verdict: string }>("app_complaints", `select=verdict&shop=${eq(store)}&status=eq.open`);
+  return { open: rows.length, awaiting_verdict: rows.filter((r) => !r.verdict).length };
+}
+
+/** The visit's shelf list. If the stock feed cannot be read the visit still starts, with no shelf lines. */
+export async function shelfLinesFor(store: string): Promise<ShelfTarget[]> {
+  try {
+    const feed = await getOutletInventoryFeed();
+    return shelfTargets(feed.items[store] ?? []);
+  } catch {
+    return [];
+  }
+}
+
+/** Head office's OK / not OK on an accepted picture of the visit. */
+export async function reviewStation(input: { walkId: string; station: string; by: string; ok: boolean; note: string }) {
+  assertToday(input.walkId);
+  return changeRow<WalkDoc>(WALKS, input.walkId, input.by, (doc) => {
+    if (doc.role !== "asm") throw new PhotoWalkError(400, "Reviews belong to the ASM visit.");
+    const st = doc.stations[input.station];
+    if (!st || st.status !== "done") throw new PhotoWalkError(400, "That station has no accepted photo to review.");
+    st.review = { by: input.by, ok: input.ok, note: input.note.trim().slice(0, 200), at: pktStamp() };
+    doc.updated_at = pktStamp();
+  });
+}
+
+/** Saves the visit form. The register's counts are read by the caller now, never taken from the form. */
+export async function saveVisit(input: { walkId: string; by: string; raw: unknown; complaints: ComplaintCount }) {
+  assertToday(input.walkId);
+  return changeRow<WalkDoc>(WALKS, input.walkId, input.by, (doc) => {
+    if (doc.role !== "asm" || !doc.visit) throw new PhotoWalkError(400, "The visit form belongs to the ASM visit.");
+    if (doc.status === "done") throw new PhotoWalkError(409, "This walk is already finished.");
+    doc.visit = applyVisit(doc.visit, input.raw, input.complaints, input.by, pktStamp());
+    doc.updated_at = pktStamp();
   });
 }

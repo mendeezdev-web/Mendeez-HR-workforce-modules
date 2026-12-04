@@ -7,8 +7,22 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave, scopeFor } from "@/lib/access-shops";
-import { confirmPinAction, defectChangeAction, finishWalkAction, skipStationAction, startWalkAction } from "@/lib/actions/photo-walk";
+import {
+  confirmPinAction,
+  defectChangeAction,
+  finishVisitAction,
+  finishWalkAction,
+  reviewVisitStationAction,
+  saveVisitAction,
+  skipStationAction,
+  skipVisitStationAction,
+  startVisitAction,
+  startWalkAction,
+} from "@/lib/actions/photo-walk";
+import { complaintCount } from "@/lib/records/photo-walk";
 import { DefectActions } from "@/components/photo-walk/defect-actions";
+import { FinishVisit, ReviewPicture } from "@/components/photo-walk/visit-actions";
+import { VisitForm } from "@/components/photo-walk/visit-form";
 import { FinishForm } from "@/components/photo-walk/finish-form";
 import { GpsButton } from "@/components/photo-walk/gps-button";
 import { SkipForm } from "@/components/photo-walk/skip-form";
@@ -180,6 +194,86 @@ export default async function OutletWalkPage({
               <GpsButton label="Confirm shop location" run={confirmPinAction.bind(null, shop.code)} />
             </div>
           ) : null}
+        </section>
+      ) : null}
+
+      {headOffice && data.date === data.today ? (
+        <section className="mt-6">
+          <h2 className="text-sm font-medium">ASM visit</h2>
+          <ReadMore
+            text="Head office's visit to this shop: the visit pictures, the cash count against the books, what was seen, the shelf check, attendance, and the complaints register. The visit cannot finish while an open complaint is unreviewed."
+            lines={2}
+            className="mt-1 text-sm text-muted-foreground"
+          />
+          {data.visit.status === "none" ? (
+            <div className="mt-3">
+              <GpsButton label="Start ASM visit" run={startVisitAction.bind(null, shop.code)} />
+            </div>
+          ) : data.visit.status === "done" ? (
+            <p className="mt-2 text-sm">This visit is finished.</p>
+          ) : (
+            <>
+              <ul className="mt-3 space-y-3 text-sm">
+                {data.visit.stations
+                  .filter((s) => s.status !== "done" && s.status !== "skipped")
+                  .map((s) => (
+                    <li key={s.key} className="flex flex-wrap items-center gap-3">
+                      <span className="w-56">{s.label}{s.status === "received" ? " · photo received" : ""}</span>
+                      <StationPhoto walkId={`PWA-${shop.code}-${data.today}`} station={s.key} label={s.label} />
+                      <SkipForm station={s.key} label={s.label} run={skipVisitStationAction.bind(null, shop.code)} />
+                    </li>
+                  ))}
+              </ul>
+              {data.visit.stations.some((s) => s.status === "done") ? (
+                <div className="mt-4 overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Place</TableHead>
+                        <TableHead>Picture</TableHead>
+                        <TableHead>Review</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {data.visit.stations
+                        .filter((s) => s.status === "done")
+                        .map((s) => (
+                          <TableRow key={s.key}>
+                            <TableCell>{s.label}</TableCell>
+                            <TableCell>
+                              {s.photo ? (
+                                <a href={`/api/walk/photo?id=${encodeURIComponent(s.photo)}`} target="_blank" rel="noreferrer">
+                                  {/* eslint-disable-next-line @next/next/no-img-element -- served by our own route, already sized */}
+                                  <img src={`/api/walk/photo?id=${encodeURIComponent(s.photo)}`} alt={`${s.label} picture`} loading="lazy" className="h-12 w-16 rounded object-cover ring-1 ring-foreground/10" />
+                                </a>
+                              ) : "—"}
+                            </TableCell>
+                            <TableCell>
+                              <ReviewPicture station={s.key} label={s.label} review={s.review} run={reviewVisitStationAction.bind(null, shop.code)} />
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              ) : null}
+              {data.visit.form ? (
+                <div className="mt-4">
+                  <VisitForm
+                    initial={data.visit.form}
+                    shelf={data.visit.form.shelf}
+                    complaints={await complaintCount(shop.code)}
+                    run={saveVisitAction.bind(null, shop.code)}
+                  />
+                </div>
+              ) : null}
+              {data.visit.stations.every((s) => s.status === "done" || s.status === "skipped") && data.visit.form?.submitted_at ? (
+                <div className="mt-4">
+                  <FinishVisit run={finishVisitAction.bind(null, shop.code)} />
+                </div>
+              ) : null}
+            </>
+          )}
         </section>
       ) : null}
 

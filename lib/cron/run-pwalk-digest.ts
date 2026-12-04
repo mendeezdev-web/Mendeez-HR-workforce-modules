@@ -11,9 +11,12 @@ const KEY = "photo_walk_digest";
 // Builds today's digest from the walks and the defect book, keeps the last 30 days for the board, and pushes the line.
 export async function runPwalkDigest(date: string = pktToday(), now: Date = new Date()): Promise<{ digest: Digest; pushed: boolean }> {
   const weekAgo = new Date(Date.parse(date + "T00:00:00Z") - 7 * 864e5).toISOString().slice(0, 10);
-  const rows = await dbSelect<{ doc: WalkDoc }>("app_photo_walks", `select=doc&walk_date=gte.${weekAgo}&walk_date=lte.${date}&limit=1000`);
+  // The shops' own walks for the last week (PW-…), and head office's visits for 90 days, so the last visit can be found.
+  const ninetyAgo = new Date(Date.parse(date + "T00:00:00Z") - 90 * 864e5).toISOString().slice(0, 10);
+  const walks = await dbSelect<{ doc: WalkDoc }>("app_photo_walks", `select=doc&id=like.PW-*&walk_date=gte.${weekAgo}&walk_date=lte.${date}&limit=1000`);
+  const visits = await dbSelect<{ doc: WalkDoc }>("app_photo_walks", `select=doc&id=like.PWA-*&walk_date=gte.${ninetyAgo}&walk_date=lte.${date}&limit=1000`);
   const defects = await allDefects();
-  const digest = buildDigest(date, rows.map((r) => r.doc), defects, pktStamp(now));
+  const digest = buildDigest(date, [...walks, ...visits].map((r) => r.doc), defects, pktStamp(now));
 
   const prev = (await readAppConfig<{ latest: Digest | null; history: Digest[] }>(KEY)) ?? { latest: null, history: [] };
   const history = [digest, ...prev.history.filter((h) => h.date !== date)].slice(0, 30);

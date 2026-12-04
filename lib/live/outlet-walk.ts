@@ -1,4 +1,5 @@
 import { defectDocs, pinsByStore, walksBetween } from "@/lib/records/photo-walks";
+import type { Visit } from "@/lib/records/photo-visit";
 import { shopByCode } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
@@ -39,6 +40,7 @@ const STATION: Record<string, string> = {
 };
 
 type Walk = {
+  visit?: Visit | null;
   role?: string;
   store?: string;
   date?: string;
@@ -49,7 +51,14 @@ type Walk = {
   form?: { category?: string; note?: string };
   remarks?: Record<string, Record<string, unknown>>;
   scores?: { condition?: number | null; compliance?: number | null; flags?: string[]; issues?: { station?: string; severity?: string; text?: string }[]; critical?: number };
-  stations?: Record<string, { status?: string; retakes?: number; attempts?: { photo_id?: string }[]; final?: { photo_id?: string } | null; forced?: boolean; skip_reason?: string }>;
+  stations?: Record<string, { status?: string; retakes?: number; attempts?: { photo_id?: string }[]; final?: { photo_id?: string } | null; forced?: boolean; skip_reason?: string; review?: { by?: string; ok?: boolean; note?: string } | null }>;
+};
+
+// The ASM visit for the day (head office only sees it). `stations` are the visit's pictures, with the ASM's review.
+export type VisitView = {
+  status: "none" | "open" | "done";
+  stations: (WalkStation & { review: { ok: boolean; note: string } | null })[];
+  form: Visit | null;
 };
 
 type Defect = {
@@ -132,6 +141,7 @@ export async function getOutletWalk(code: string, rawDate?: string) {
     week: [] as WalkDay[],
     defects: [] as WalkDefect[],
     openDefects: 0,
+    visit: { status: "none", stations: [], form: null } as VisitView,
   };
   const pack = await load();
   if (!pack.walks.length && !pack.defects.length) return { ...base, error: "No photo walks are saved in the database yet." };
@@ -180,8 +190,29 @@ export async function getOutletWalk(code: string, rawDate?: string) {
   }
   defects.sort((a, b) => (a.status === "closed" ? 1 : 0) - (b.status === "closed" ? 1 : 0) || b.opened.localeCompare(a.opened));
   const week = Array.from({ length: 7 }, (_, index) => dayOf(pack.walks, code, addDays(date, index - 6)));
+  const visitRow = pack.walks.find((row) => row.store === code && row.date === date && row.role === "asm") || null;
+  const visit: VisitView = {
+    status: !visitRow ? "none" : visitRow.status === "done" ? "done" : "open",
+    stations: (visitRow?.plan || []).map((key) => {
+      const st = visitRow?.stations?.[key];
+      const photo = String(st?.final?.photo_id || st?.attempts?.at(-1)?.photo_id || "");
+      const review = st?.review && typeof st.review.ok === "boolean" ? { ok: st.review.ok, note: String(st.review.note || "").slice(0, 200) } : null;
+      return {
+        key,
+        label: label(key),
+        status: st?.status || "pending",
+        retakes: st?.retakes ?? Math.max(0, (st?.attempts?.length || 0) - 1),
+        forced: !!st?.forced,
+        skip: String(st?.skip_reason || "").slice(0, 80),
+        photo: photo.startsWith("PF-") ? photo : "",
+        review,
+      };
+    }),
+    form: visitRow?.visit ?? null,
+  };
   return {
     ...base,
+    visit,
     due: dueDate.getUTCDay() === 5 ? "17:00" : "13:00",
     pin: !pin ? "none" : pin.provisional ? "provisional" : "confirmed",
     day: {

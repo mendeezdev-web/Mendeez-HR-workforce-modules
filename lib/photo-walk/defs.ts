@@ -150,3 +150,17 @@ export function skipProblem(station: string, reason: string, plan: string[]): st
   }
   return null;
 }
+
+// The ASM visit's pictures (old finance-dashboard api/_lib/pwalk_defs.js VISIT_PLAN). The visit is head office's walk.
+const VISIT_EXTRA = ["staff_grooming", "vm_mannequins", "signage_front", "branding_inside"];
+const VISIT_PLAN: Record<string, string[]> = {
+  street: ["washroom", "counter", "stockroom", ...VISIT_EXTRA],
+  mall: ["fitting", "counter", "stockroom", ...VISIT_EXTRA],
+  kiosk: ["facade", "counter", "stockroom", "staff_grooming", "signage_front", "branding_inside"],
+  store: ["washroom", "counter", "stockroom", ...VISIT_EXTRA],
+};
+/** Each shop gets a visit at least once every this many days (the digest flags a shop not visited in time). */
+export const VISIT_RULE_DAYS = 7;
+export function visitPlan(store: string) {
+  return planFromKeys(store, VISIT_PLAN[profileFor(store)] || VISIT_PLAN.store);
+}

@@ -7,7 +7,7 @@ import { person, requireModule, shopLock } from "@/lib/access";
 import { inScope } from "@/lib/access-scope";
 import { scopeFor } from "@/lib/access-shops";
 import { defectAction, type Defect } from "@/lib/records/photo-defects";
-import { confirmPin, finishWalk, PhotoWalkError, skipStation, startWalk } from "@/lib/records/photo-walk";
+import { complaintCount, confirmPin, finishWalk, PhotoWalkError, reviewStation, saveVisit, shelfLinesFor, skipStation, startWalk } from "@/lib/records/photo-walk";
 import { pktToday } from "@/lib/services/dates";
 
 export type WalkResult = { ok: true } | { ok: false; error: string };
@@ -72,7 +72,7 @@ export async function finishWalkAction(store: string, category: string, note: st
   const email = await requireModule("outlets");
   try {
     await who(email, store);
-    await finishWalk({ walkId: `PW-${store}-${pktToday()}`, by: email, category, note, remarks });
+    await finishWalk({ walkId: `PW-${store}-${pktToday()}`, by: email, category, note, remarks, complaints: await complaintCount(store) });
     revalidatePath("/outlets/walk");
     return { ok: true };
   } catch (e) {
@@ -99,5 +99,85 @@ export async function defectChangeAction(
   } catch (e) {
     if (e instanceof PhotoWalkError) return { ok: false, error: e.message };
     return { ok: false, error: "That did not save. Try again." };
+  }
+}
+
+// ---- head office's ASM visit: the same walk record, with the visit plan, the visit form and the reviews ----
+
+const visitId = (store: string) => `PWA-${store}-${pktToday()}`;
+
+// Only head office runs a visit. Checked again on the server for every visit action.
+async function visitBy(email: string, store: string): Promise<void> {
+  const { headOffice } = await who(email, store);
+  if (!headOffice) throw new PhotoWalkError(403, "Only head office runs an ASM visit.");
+}
+
+export async function startVisitAction(store: string, lat: number | null, lng: number | null, acc: number | null): Promise<WalkResult> {
+  const email = await requireModule("outlets");
+  try {
+    await visitBy(email, store);
+    await startWalk({
+      store,
+      by: email,
+      byName: person(email)?.name || email,
+      lat,
+      lng,
+      acc,
+      headOffice: true,
+      role: "asm",
+      visit: { shelf: await shelfLinesFor(store), complaints: await complaintCount(store) },
+    });
+    revalidatePath("/outlets/walk");
+    return { ok: true };
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+export async function saveVisitAction(store: string, raw: unknown): Promise<WalkResult> {
+  const email = await requireModule("outlets");
+  try {
+    await visitBy(email, store);
+    await saveVisit({ walkId: visitId(store), by: email, raw, complaints: await complaintCount(store) });
+    revalidatePath("/outlets/walk");
+    return { ok: true };
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+export async function reviewVisitStationAction(store: string, station: string, ok: boolean, note: string): Promise<WalkResult> {
+  const email = await requireModule("outlets");
+  try {
+    await visitBy(email, store);
+    await reviewStation({ walkId: visitId(store), station, by: email, ok: ok === true, note: String(note || "") });
+    revalidatePath("/outlets/walk");
+    return { ok: true };
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+export async function skipVisitStationAction(store: string, station: string, reason: string): Promise<WalkResult> {
+  const email = await requireModule("outlets");
+  try {
+    await visitBy(email, store);
+    await skipStation({ walkId: visitId(store), station, reason: String(reason || ""), by: email });
+    revalidatePath("/outlets/walk");
+    return { ok: true };
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+export async function finishVisitAction(store: string, category: string, note: string): Promise<WalkResult> {
+  const email = await requireModule("outlets");
+  try {
+    await visitBy(email, store);
+    await finishWalk({ walkId: visitId(store), by: email, category, note, remarks: null, complaints: await complaintCount(store) });
+    revalidatePath("/outlets/walk");
+    return { ok: true };
+  } catch (e) {
+    return failure(e);
   }
 }
