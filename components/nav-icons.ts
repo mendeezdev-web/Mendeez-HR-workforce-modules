@@ -91,6 +91,7 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
     { title: "Demand", href: "/outlets/demand" },
     { title: "Requests", href: "/outlets/requests" },
     { title: "Cash", href: "/outlets/cash" },
+    { title: "Petty cash", href: "/outlets/petty" },
     { title: "Complaints", href: "/outlets/complaints" },
     { title: "Team", href: "/outlets/team" },
     { title: "Commission", href: "/outlets/commission" },
