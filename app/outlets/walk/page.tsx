@@ -6,7 +6,11 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
-import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
+import { pickShop, scopedShopsOrLeave, scopeFor } from "@/lib/access-shops";
+import { confirmPinAction, skipStationAction, startWalkAction } from "@/lib/actions/photo-walk";
+import { GpsButton } from "@/components/photo-walk/gps-button";
+import { SkipForm } from "@/components/photo-walk/skip-form";
+import { StationPhoto } from "@/components/photo-walk/station-photo";
 import { getOutletWalk } from "@/lib/live/outlet-walk";
 import { SHOPS, shopByCode } from "@/lib/shops";
 
@@ -34,6 +38,9 @@ export default async function OutletWalkPage({
   const shops = await scopedShopsOrLeave(email);
   const shop = pickShop(shops, raw.shop);
   const data = await getOutletWalk(shop.code, raw.date);
+  // Head office (the scope covers every shop) confirms shop locations.
+  const headOffice = (await scopeFor(email)).all;
+  const walkId = `PW-${shop.code}-${data.today}`;
   const stations = slicePage(data.day?.stations || [], readPage(raw.station));
   const defects = slicePage(data.defects, readPage(raw.page));
   const query = { shop: shop.code, date: data.date === data.today ? undefined : data.date };
@@ -129,6 +136,36 @@ export default async function OutletWalkPage({
             </>
           ) : null}
         </>
+      ) : null}
+
+      {data.date === data.today ? (
+        <section className="mt-6">
+          <h2 className="text-sm font-medium">Today&apos;s pictures</h2>
+          {!data.day || data.day.status === "none" ? (
+            <div className="mt-3">
+              <GpsButton label="Start today's walk" run={startWalkAction.bind(null, shop.code)} />
+            </div>
+          ) : data.day.status === "done" ? (
+            <p className="mt-2 text-sm">This walk is finished.</p>
+          ) : (
+            <ul className="mt-3 space-y-3 text-sm">
+              {data.day.stations
+                .filter((s) => s.status !== "done" && s.status !== "skipped")
+                .map((s) => (
+                  <li key={s.key} className="flex flex-wrap items-center gap-3">
+                    <span className="w-56">{s.label}{s.status === "received" ? " · photo received" : ""}</span>
+                    <StationPhoto walkId={walkId} station={s.key} label={s.label} />
+                    <SkipForm station={s.key} label={s.label} run={skipStationAction.bind(null, shop.code)} />
+                  </li>
+                ))}
+            </ul>
+          )}
+          {headOffice && data.pin !== "confirmed" ? (
+            <div className="mt-4">
+              <GpsButton label="Confirm shop location" run={confirmPinAction.bind(null, shop.code)} />
+            </div>
+          ) : null}
+        </section>
       ) : null}
 
       <h2 className="mt-6 text-sm font-medium">Defects</h2>

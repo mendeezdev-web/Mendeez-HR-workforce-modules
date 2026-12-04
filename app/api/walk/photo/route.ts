@@ -11,9 +11,9 @@ import {
   readPhoto,
   saveStationPhoto,
   validStation,
-  walkExists,
   walkStore,
 } from "@/lib/records/photo-files";
+import { assertCanAttach, assertToday, attachPhoto, getWalk, PhotoWalkError } from "@/lib/records/photo-walk";
 
 export const dynamic = "force-dynamic";
 
@@ -50,10 +50,16 @@ export async function POST(request: Request) {
   if (refused) return NextResponse.json({ error: refused }, { status: refused.startsWith("Photo too large") ? 413 : 400 });
 
   try {
-    if (!(await walkExists(walkId))) return NextResponse.json({ error: "That walk is not started." }, { status: 404 });
+    // Refuse before the bytes are stored: the walk must be today's, started, and this station must still be open.
+    assertToday(walkId);
+    const walk = await getWalk(walkId);
+    if (!walk) return NextResponse.json({ error: "That walk is not started." }, { status: 404 });
+    assertCanAttach(walk, station);
     const saved = await saveStationPhoto({ walkId, station, bytes, contentType, by: email });
+    await attachPhoto({ walkId, station, photoId: saved.id, bytes: bytes.length, hash: saved.sha256, by: email });
     return NextResponse.json({ ok: true, id: saved.id, sha256: saved.sha256 });
-  } catch {
+  } catch (e) {
+    if (e instanceof PhotoWalkError) return NextResponse.json({ error: e.message }, { status: e.status });
     return NextResponse.json({ error: "The photo could not be saved. Try again." }, { status: 502 });
   }
 }
