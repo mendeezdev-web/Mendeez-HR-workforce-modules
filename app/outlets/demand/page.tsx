@@ -3,6 +3,7 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { requireModule, shopLock } from "@/lib/access";
+import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { DEMAND_KIND_LABEL, DEMAND_KINDS, DEMAND_STATUS, DEMAND_VIEW_LABEL, DEMAND_VIEWS, demandHref, getOutletDemand } from "@/lib/live/outlet-demand";
 import { SHOPS, shopByCode } from "@/lib/shops";
 
@@ -30,8 +31,8 @@ export default async function OutletDemandPage({
   const email = await requireModule("outlets");
   const raw = await searchParams;
   const locked = shopLock(email);
-  const shops = locked ? SHOPS.filter((shop) => shop.code === locked) : [...SHOPS];
-  const shop = shopByCode(locked || String(raw.shop || "")) || shops[0];
+  const shops = await scopedShopsOrLeave(email);
+  const shop = pickShop(shops, raw.shop);
   const data = await getOutletDemand(shop.code, raw);
   const rows = slicePage(data.rows, readPage(raw.page));
   const query = { shop: shop.code, view: data.view === "open" ? undefined : data.view, kind: data.kind === "all" ? undefined : data.kind };

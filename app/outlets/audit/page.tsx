@@ -4,7 +4,10 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { requireModule, shopLock } from "@/lib/access";
+import { CountForm, CountNotice } from "@/components/self-audit-forms";
+import { person, requireModule, shopLock } from "@/lib/access";
+import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
+import { countView } from "@/lib/live/self-audit-count";
 import { getOutletAudit } from "@/lib/live/outlet-audit";
 import { SHOPS, shopByCode } from "@/lib/shops";
 
@@ -50,16 +53,19 @@ function label(status: string) {
 export default async function OutletAuditPage({
   searchParams,
 }: {
-  searchParams: Promise<{ shop?: string; date?: string; page?: string }>;
+  searchParams: Promise<{ shop?: string; date?: string; page?: string; saved?: string; e?: string; left?: string }>;
 }) {
   const email = await requireModule("outlets");
   const raw = await searchParams;
   const locked = shopLock(email);
-  const shops = locked ? SHOPS.filter((shop) => shop.code === locked) : [...SHOPS];
-  const shop = shopByCode(locked || String(raw.shop || "")) || shops[0];
+  const shops = await scopedShopsOrLeave(email);
+  const shop = pickShop(shops, raw.shop);
   const data = await getOutletAudit(shop.code, raw.date);
   const cards = slicePage(data.cards, readPage(raw.page));
   const due = data.deadline === "20:00" ? "8:00 pm" : "4:00 pm";
+  // Only the shop itself types its count, and only for today.
+  const count = locked && locked === shop.code && data.date === data.today ? await countView(shop.code, { email, name: person(email)?.name || email }) : null;
+  const flag = raw.e || (raw.saved ? "saved" : undefined);
 
   return (
     <Shell title="Stock count" email={email}>
@@ -67,11 +73,13 @@ export default async function OutletAuditPage({
         {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/audit?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
       </div>
       <ReadMore
-        text={`${shop.name}. Every working day the shop counts about ${data.cardsPerDay} colour cards before ${due}, one number for all sizes, floor and stock room together. The book quantity stays hidden until that card is finished. A card that is off is counted again by size, then needs a reason. Pieces only, plus the tag price of a finished difference. Cost is not on this page. The count itself is still entered on the current dashboard.${data.workingToday ? "" : " Today is not a count day."}`}
+        text={`${shop.name}. Every working day the shop counts about ${data.cardsPerDay} colour cards before ${due}, one number for all sizes, floor and stock room together. The book quantity stays hidden until that card is finished. A card that is off is counted again by size, then needs a reason. Pieces only, plus the tag price of a finished difference. Cost is not on this page. ${count ? "" : " Today's count is typed in by the shop."}${data.workingToday ? "" : " Today is not a count day."}`}
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
       {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
+      {count ? <CountNotice flag={flag} left={raw.left} /> : null}
+      {count ? <CountForm view={count} /> : null}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Tile label={data.date === data.today ? "Today" : dayLabel(data.date)} value={label(data.status)} detail={data.hidden ? `${data.hidden} cards still hide the book quantity` : data.cards.length ? "Every card on this day is finished" : ""} />

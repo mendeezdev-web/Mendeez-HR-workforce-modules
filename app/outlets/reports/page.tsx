@@ -5,6 +5,7 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { shopLock, requireModule } from "@/lib/access";
+import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { CMP_LABEL, OUTLET_VIEWS, OUTLET_VIEW_LABEL, PERIOD_LABEL, getOutletReport, outletReportHref, type OutletView } from "@/lib/live/outlet-reports";
 import { REPORT_CMPS, REPORT_PERIODS, type ReportCmp, type ReportPeriod } from "@/lib/live/retail-reports";
 import { SHOPS, shopByCode } from "@/lib/shops";
@@ -58,8 +59,8 @@ export default async function OutletReportsPage({
   const email = await requireModule("outlets");
   const raw = await searchParams;
   const locked = shopLock(email);
-  const shops = locked ? SHOPS.filter((shop) => shop.code === locked) : [...SHOPS];
-  const shop = shopByCode(locked || String(raw.shop || "")) || shops[0];
+  const shops = await scopedShopsOrLeave(email);
+  const shop = pickShop(shops, raw.shop);
   const data = await getOutletReport(shop.code, raw);
   const q = data.query;
   const view = (OUTLET_VIEWS as readonly string[]).includes(q.view) ? (q.view as OutletView) : "score";

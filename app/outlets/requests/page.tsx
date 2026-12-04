@@ -4,10 +4,14 @@ import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
-import { REQUEST_STATUS, getRetailRequests, type RequestRow } from "@/lib/live/retail-requests";
+import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
+import { NewShopRequestForm, RequestMessage } from "@/components/request-forms";
+import { REQUEST_CATEGORIES, REQUEST_STATUS, getRetailRequests, type RequestRow } from "@/lib/live/retail-requests";
 import { SHOPS, shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
+
+const REQUEST_CATEGORIES_LIST = Object.entries(REQUEST_CATEGORIES).map(([id, [label]]) => [id, label] as [string, string]);
 
 const VIEWS = [
   ["open", "Open"],
@@ -53,15 +57,15 @@ function href(code: string, view: string) {
 export default async function OutletRequestsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ shop?: string; view?: string; page?: string }>;
+  searchParams: Promise<{ shop?: string; view?: string; page?: string; sent?: string; e?: string }>;
 }) {
   const email = await requireModule("outlets");
   const raw = await searchParams;
   const locked = shopLock(email);
-  const shops = locked ? SHOPS.filter((shop) => shop.code === locked) : [...SHOPS];
-  const shop = shopByCode(locked || String(raw.shop || "")) || shops[0];
+  const shops = await scopedShopsOrLeave(email);
+  const shop = pickShop(shops, raw.shop);
   const view = VIEWS.some((item) => item[0] === raw.view) ? String(raw.view) : "open";
-  const data = getRetailRequests(false);
+  const data = await getRetailRequests(false);
   const mine = data.rows.filter((row) => row.code === shop.code);
   const rows = slicePage(mine.filter((row) => match(row, view)).sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.opened.localeCompare(b.opened)), readPage(raw.page));
   const open = mine.filter(live);
@@ -72,7 +76,9 @@ export default async function OutletRequestsPage({
       <div className="flex flex-wrap items-center gap-3">
         {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/requests?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
       </div>
-      <ReadMore text={`${shop.name}. Something broken, an IT fault, or something the shop needs. Maintenance findings from the daily walk are included. Finished rows are the last 60 days. Sending a new request, cancelling one, and marking it done still happen on the current dashboard. Cost and phone numbers are not on this page.`} lines={3} className="mt-4 text-sm text-muted-foreground" />
+      <ReadMore text={`${shop.name}. Something broken, an IT fault, or something the shop needs. Maintenance findings from the daily walk are included. Finished rows are the last 60 days. The desk owners assign and close requests. Cost and phone numbers are not on this page.`} lines={3} className="mt-4 text-sm text-muted-foreground" />
+      <RequestMessage flag={raw.sent ? "sent" : raw.e} />
+      <NewShopRequestForm shops={shops} lockedCode={locked} defaultCode={shop.code} categories={REQUEST_CATEGORIES_LIST} />
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Open</p><p className="mt-1 text-2xl font-semibold tabular-nums">{open.length}</p></div>
         <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Overdue</p><p className="mt-1 text-2xl font-semibold tabular-nums">{open.filter((row) => row.overdue).length}</p></div>

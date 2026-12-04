@@ -1,11 +1,9 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { getShopCash } from "@/lib/live/shop-cash-feed";
+import { listCashStores } from "@/lib/records/shop-cash";
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
 
-/** the authored cash records; the POS/DSR side comes live from GTech */
-const ROOT = resolve(process.cwd(), "data");
+/** the authored cash records (Supabase); the POS/DSR side comes live from GTech */
 const FRESH_MS = 60_000;
 const GOLIVE_FROM = "2026-09-15";
 
@@ -41,17 +39,17 @@ function money(value: unknown) {
   return Math.round(Number(value) || 0);
 }
 
-function readJson(name: string) {
-  try {
-    return JSON.parse(readFileSync(resolve(ROOT, name), "utf8")) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
+/** Drops the cached book so the next read shows a save made just now. */
+export function forgetOutletCash() {
+  cache = null;
 }
 
 async function load(): Promise<Pack | null> {
   if (cache && Date.now() - cache.at < FRESH_MS) return cache;
-  const records = readJson("app/shop_cash_records.json");
+  const records = await listCashStores().catch((e) => {
+    console.warn("[outlet-cash] records:", e instanceof Error ? e.message : "read failed");
+    return null;
+  });
   const feed = await getShopCash().catch(() => null);
   if (!feed || !records) {
     cache = null;
@@ -137,7 +135,7 @@ export async function getOutletCash(code: string) {
     legacy: null as null | { lastFiled: string; net: number },
   };
   const pack = await load();
-  if (!pack) return { ...base, error: "The saved cash record is not on this server." };
+  if (!pack) return { ...base, error: "The cash book could not be read just now. Refresh in a minute." };
   const held = pack.shops[code];
   if (!held) return { ...base, saved: pack.saved, feedTo: pack.to, error: "No cash record for this shop yet." };
 

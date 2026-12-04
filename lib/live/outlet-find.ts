@@ -1,10 +1,8 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { monthKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
 
 /** authored state (config + saved counts) that lives in this repo, not a generated feed */
-const ROOT = resolve(process.cwd(), "data");
 const MIN_Q = 3;
 const MAX_HITS = 60;
 
@@ -12,13 +10,6 @@ type Slot = { q?: number; sz?: Record<string, number>; col?: Record<string, numb
 type Design = { d?: string; nm?: string; cat?: string; bcs?: string[]; loc?: Record<string, Slot> };
 type Feed = { refreshed_at?: string; note?: string; locations?: Record<string, string>; designs?: Design[] };
 
-function read(file: string) {
-  try {
-    return JSON.parse(readFileSync(resolve(ROOT, file.replace(/^data[\\/]/, "")), "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
 
 function pktNow() {
   const stamp = new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace("T", " ");
@@ -31,7 +22,8 @@ async function load(): Promise<Feed | null> {
 }
 
 async function hidden(code: string, today: string, hm: string) {
-  const cfg = read("data/app/self_audit_config.json") || {};
+  await warmSelfAudit([monthKey(code, today.slice(0, 7))]);
+  const cfg = selfAuditConfig();
   if (!cfg.lock_quantities) return false;
   const start = typeof cfg.start_date === "string" ? cfg.start_date : "2026-10-05";
   const working = Array.isArray(cfg.working_days) ? cfg.working_days.map(Number) : [1, 2, 3, 4, 5];
@@ -43,7 +35,7 @@ async function hidden(code: string, today: string, hm: string) {
   if (hm < from) return false;
   const cards = await getSelfAuditCards(code);
   if (!cards || !cards.cards.length) return false;
-  const month = read(`data/app/self_audit/${code}_${today.slice(0, 7)}.json`);
+  const month = selfAuditDoc(monthKey(code, today.slice(0, 7)));
   const audit = ((month?.days || {}) as Record<string, { status?: string }>)[today];
   return !audit || audit.status !== "closed";
 }

@@ -1,13 +1,11 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { CMP_LABEL, PERIOD_LABEL, readReportQuery, type ReportCmp, type ReportPeriod, type ReportQuery } from "@/lib/live/retail-reports";
 import { getOutletReportFeed } from "@/lib/live/outlet-report-feed";
+import { listRosterMonths } from "@/lib/records/roster";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { SHOPS, shopByCode } from "@/lib/shops";
 import { addDays } from "@/lib/services/dates";
 
-/** authored roster overrides live in this repo; the numbers come from the live outlet feed */
-const ROOT = resolve(process.cwd(), "data");
+/** the numbers come from the live outlet feed; the saved roster placements come from Supabase */
 const FRESH_MS = 60_000;
 const SLOTS = [14, 16, 18, 20, 24] as const;
 const EQUAL = [0, 1, 2, 3, 4, 5, 6].map(() => +(1 / 7).toFixed(4));
@@ -59,10 +57,6 @@ function dim(year: number, month: number) {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
-function read(file: string) {
-  return JSON.parse(readFileSync(resolve(ROOT, file), "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
-}
-
 async function load(code: string): Promise<Pack> {
   const feed = await getOutletReportFeed(code);
   const targetsFile = (await readTargetsConfig()) || {};
@@ -105,7 +99,7 @@ async function load(code: string): Promise<Pack> {
   }
   const managers: Pack["managers"] = {};
   try {
-    const overrides = read("app/roster_overrides.json");
+    const overrides: Record<string, unknown> = { months: await listRosterMonths() };
     const saved = overrides.months && typeof overrides.months === "object" ? (overrides.months as Record<string, unknown>) : {};
     const names = feed.staff_names;
     for (const [month, value] of Object.entries(saved)) {

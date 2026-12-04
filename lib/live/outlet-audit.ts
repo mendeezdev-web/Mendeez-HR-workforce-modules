@@ -1,11 +1,9 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
+import { monthKey, roundKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
 import { shopByCode } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
-/** authored state (config + saved counts) that lives in this repo, not a generated feed */
-const ROOT = resolve(process.cwd(), "data");
+/** the config and saved counts come from Supabase (see lib/records/self-audit.ts) */
 const FRESH_MS = 60_000;
 
 type Cfg = { start: string; cards: number; deadline: string; friday: string; unresolved: number; working: number[]; holidays: string[] };
@@ -29,14 +27,6 @@ export type CountDay = { date: string; status: string; planned: number; matched:
 
 let cache: { at: number; cfg: Cfg } | null = null;
 
-function read(file: string) {
-  try {
-    return JSON.parse(readFileSync(resolve(ROOT, file.replace(/^data[\\/]/, "")), "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
-
 function weekday(date: string) {
   const day = new Date(date + "T00:00:00Z").getUTCDay();
   return day === 0 ? 7 : day;
@@ -44,7 +34,7 @@ function weekday(date: string) {
 
 function config(): Cfg {
   if (cache && Date.now() - cache.at < FRESH_MS) return cache.cfg;
-  const file = read("data/app/self_audit_config.json") || {};
+  const file = selfAuditConfig();
   const working = Array.isArray(file.working_days) ? file.working_days.map(Number).filter((day) => day >= 1 && day <= 7) : [];
   const cfg = {
     start: typeof file.start_date === "string" ? file.start_date : "2026-10-05",
@@ -131,9 +121,10 @@ function cardsOf(day: DayFile, book: Map<string, Card>): CountCard[] {
 export async function getOutletAudit(code: string, rawDate?: string) {
   const shop = shopByCode(code);
   const today = pktToday();
-  const cfg = config();
   const month = today.slice(0, 7);
-  const file = read(`data/app/self_audit/${code}_${month}.json`);
+  await warmSelfAudit([roundKey(code), monthKey(code, month)]);
+  const cfg = config();
+  const file = selfAuditDoc(monthKey(code, month));
   const days = (file?.days || {}) as Record<string, DayFile>;
   const saved = Object.keys(days).sort();
   const asked = /^\d{4}-\d{2}-\d{2}$/.test(String(rawDate || "")) ? String(rawDate) : "";
@@ -161,7 +152,7 @@ export async function getOutletAudit(code: string, rawDate?: string) {
   const closed = monthDays.filter((row) => row.status === "on_time" || row.status === "late");
   const counted = closed.reduce((sum, row) => sum + row.planned, 0);
   const matched = closed.reduce((sum, row) => sum + row.matched, 0);
-  const roundFile = read(`data/app/self_audit/${code}.json`);
+  const roundFile = selfAuditDoc(roundKey(code));
   const rounds = Array.isArray(roundFile?.rounds) ? roundFile.rounds as Record<string, unknown>[] : Object.values((roundFile?.rounds || {}) as Record<string, Record<string, unknown>>);
   const round = [...rounds].reverse().find((row) => !row.completed) || rounds.at(-1) || null;
   const order = Array.isArray(round?.order) ? round.order.map(String) : [];

@@ -3,9 +3,13 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { CashEntryForm, CashNotice, VoidEntryForm } from "@/components/cash-forms";
+import { addCashEntry, voidCashEntry } from "@/lib/actions/shop-cash";
 import { requireModule, shopLock } from "@/lib/access";
+import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { getOutletCash } from "@/lib/live/outlet-cash";
 import { SHOPS, shopByCode } from "@/lib/shops";
+import { pktToday } from "@/lib/services/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -33,13 +37,13 @@ function monthLabel(month: string) {
 export default async function OutletCashPage({
   searchParams,
 }: {
-  searchParams: Promise<{ shop?: string; page?: string; open?: string }>;
+  searchParams: Promise<{ shop?: string; page?: string; open?: string; saved?: string; e?: string }>;
 }) {
   const email = await requireModule("outlets");
   const raw = await searchParams;
   const locked = shopLock(email);
-  const shops = locked ? SHOPS.filter((shop) => shop.code === locked) : [...SHOPS];
-  const shop = shopByCode(locked || String(raw.shop || "")) || shops[0];
+  const shops = await scopedShopsOrLeave(email);
+  const shop = pickShop(shops, raw.shop);
   const data = await getOutletCash(shop.code);
   const days = slicePage(data.days, readPage(raw.page));
   const earlier = slicePage(data.earlier, readPage(raw.open));
@@ -51,10 +55,19 @@ export default async function OutletCashPage({
         {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/cash?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
       </div>
       <ReadMore
-        text={`${shop.name}. Cash to deposit is till cash, minus cash refunds, minus cash moved into the petty box, minus deposits already recorded. Card sales never go into the drawer. The drawer and the petty box start at the shop’s first saved count; days before that count are not treated as cash still in hand. Expenses leave the petty box, not the drawer. Card settled is the batch slip recorded for that day, or the terminal rows on the Daily Sales Report when no slip is recorded here.${data.feedTo ? ` Full days run through ${dayLabel(data.feedTo)}.` : ""}${data.saved ? ` Saved ${dayLabel(data.saved)}.` : ""} Staff till-cash rewards are paid from the box and are not listed on this page. A deposit, a settlement, a petty movement, and the count are still recorded on the current dashboard. Punch the deposit and the Daily Sales Report as before.`}
+        text={`${shop.name}. Cash to deposit is till cash, minus cash refunds, minus cash moved into the petty box, minus deposits already recorded. Card sales never go into the drawer. The drawer and the petty box start at the shop’s first saved count; days before that count are not treated as cash still in hand. Expenses leave the petty box, not the drawer. Card settled is the batch slip recorded for that day, or the terminal rows on the Daily Sales Report when no slip is recorded here.${data.feedTo ? ` Full days run through ${dayLabel(data.feedTo)}.` : ""}${data.saved ? ` Saved ${dayLabel(data.saved)}.` : ""} Staff till-cash rewards are paid from the box and are not listed on this page. Deposits, petty top-ups, expenses, card batches and counts are entered below. Punch the deposit and the Daily Sales Report in GTech as before.`}
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
+      <CashNotice flag={raw.saved ? "saved" : raw.e} />
+      <CashEntryForm
+        action={addCashEntry}
+        shops={shops}
+        lockedCode={locked || null}
+        defaultCode={shop.code}
+        today={pktToday()}
+      />
+      <VoidEntryForm action={voidCashEntry} />
       {data.error ? <ReadMore text={`${data.error} This is not a zero balance.`} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
       {data.needsGolive ? (
         <ReadMore text={`Since ${dayLabel("2026-09-15")} deposits, petty top-ups, and expenses stay closed until this shop saves its first count of the drawer and the petty box.`} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" />

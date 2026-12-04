@@ -4,6 +4,7 @@ import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
+import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { COMPLAINT_LABEL, COMPLAINT_VIEWS, complaintHref, getOutletComplaints } from "@/lib/live/outlet-complaints";
 import { SHOPS, shopByCode } from "@/lib/shops";
 
@@ -30,8 +31,8 @@ export default async function OutletComplaintsPage({
   const email = await requireModule("outlets");
   const raw = await searchParams;
   const locked = shopLock(email);
-  const shops = locked ? SHOPS.filter((shop) => shop.code === locked) : [...SHOPS];
-  const shop = shopByCode(locked || String(raw.shop || "")) || shops[0];
+  const shops = await scopedShopsOrLeave(email);
+  const shop = pickShop(shops, raw.shop);
   const data = await getOutletComplaints(shop.code, raw);
   const rows = slicePage(data.rows, readPage(raw.page));
   const query = { shop: shop.code, view: data.view === "all" ? undefined : data.view };

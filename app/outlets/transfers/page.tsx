@@ -4,6 +4,7 @@ import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
+import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { DIR_LABEL, PERIOD_LABEL, TRANSFER_DIRS, TRANSFER_PERIODS, getOutletTransfers, transferHref } from "@/lib/live/outlet-transfers";
 import { SHOPS, shopByCode } from "@/lib/shops";
 
@@ -38,8 +39,8 @@ export default async function OutletTransfersPage({
   const email = await requireModule("outlets");
   const raw = await searchParams;
   const locked = shopLock(email);
-  const shops = locked ? SHOPS.filter((shop) => shop.code === locked) : [...SHOPS];
-  const shop = shopByCode(locked || String(raw.shop || "")) || shops[0];
+  const shops = await scopedShopsOrLeave(email);
+  const shop = pickShop(shops, raw.shop);
   const data = await getOutletTransfers(shop.code, raw);
   const closed = slicePage(data.closed, readPage(raw.page));
   const query = { shop: shop.code, dir: data.dir === "both" ? undefined : data.dir, period: data.period === "this" ? undefined : data.period };

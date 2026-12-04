@@ -6,6 +6,7 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
+import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { INVENTORY_OFFERS, INVENTORY_STAGES, OFFER_LABEL, STAGE_LABEL, getOutletInventory, inventoryHref, type InventoryStage } from "@/lib/live/outlet-inventory";
 import { SHOPS, shopByCode } from "@/lib/shops";
 
@@ -34,8 +35,8 @@ export default async function OutletInventoryPage({
   const email = await requireModule("outlets");
   const raw = await searchParams;
   const locked = shopLock(email);
-  const shops = locked ? SHOPS.filter((shop) => shop.code === locked) : [...SHOPS];
-  const shop = shopByCode(locked || String(raw.shop || "")) || shops[0];
+  const shops = await scopedShopsOrLeave(email);
+  const shop = pickShop(shops, raw.shop);
   const data = await getOutletInventory(shop.code, raw);
   const rows = slicePage(data.rows, readPage(raw.page));
   const filter = { offer: data.offer, stage: data.stage, cat: data.cat, q: data.q, sort: data.sort };

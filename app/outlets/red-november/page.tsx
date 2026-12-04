@@ -4,6 +4,7 @@ import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
+import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { dbConfigured } from "@/lib/api/gtech";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { getRetailSale, type RetailSale, type SaleShop } from "@/lib/live/retail-sale";
@@ -33,8 +34,8 @@ export default async function OutletRedNovemberPage({ searchParams }: { searchPa
   const email = await requireModule("outlets");
   const raw = await searchParams;
   const locked = shopLock(email);
-  const shops = locked ? SHOPS.filter((s) => s.code === locked) : [...SHOPS];
-  const chosen = locked ? shopByCode(locked) : shopByCode(String(raw.shop || "")) || shops[0];
+  const shops = await scopedShopsOrLeave(email);
+  const chosen = pickShop(shops, raw.shop);
 
   let data: RetailSale | null = null;
   let error = "";

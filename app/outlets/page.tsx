@@ -11,6 +11,8 @@ import { dbConfigured } from "@/lib/api/gtech";
 import { getOutlet, type OutletView } from "@/lib/live/outlet";
 import { getOutletShop } from "@/lib/live/outlet-shop";
 import { requireModule, shopLock } from "@/lib/access";
+import { scopeFor } from "@/lib/access-shops";
+import { inScope } from "@/lib/access-scope";
 import { SHOPS, shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
@@ -51,8 +53,11 @@ export default async function OutletsPage({ searchParams }: { searchParams: Prom
   const email = await requireModule("outlets");
   const q = await searchParams;
   const locked = shopLock(email);
-  const shops = locked ? SHOPS.filter((s) => s.code === locked) : [...SHOPS];
-  const shop = shopByCode(String(q.shop || "")) || (locked ? shopByCode(locked) : null);
+  // The shops this person may see: one for a shop login, their territory for a regional manager, all for head office.
+  const scope = await scopeFor(email);
+  const shops = SHOPS.filter((s) => inScope(scope, s.code));
+  const requested = shopByCode(String(q.shop || ""));
+  const shop = requested && inScope(scope, requested.code) ? requested : shops.length === 1 ? shops[0] : null;
 
   // The shell (header, shop picker) renders at once. The shop's content streams in behind it.
   return (

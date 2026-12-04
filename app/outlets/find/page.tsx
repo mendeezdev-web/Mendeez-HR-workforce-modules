@@ -5,6 +5,7 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
+import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { getOutletFind } from "@/lib/live/outlet-find";
 import { SHOPS, shopByCode } from "@/lib/shops";
 
@@ -28,8 +29,8 @@ export default async function OutletFindPage({
   const email = await requireModule("outlets");
   const raw = await searchParams;
   const locked = shopLock(email);
-  const shops = locked ? SHOPS.filter((shop) => shop.code === locked) : [...SHOPS];
-  const shop = shopByCode(locked || String(raw.shop || "")) || shops[0];
+  const shops = await scopedShopsOrLeave(email);
+  const shop = pickShop(shops, raw.shop);
   const data = await getOutletFind(shop.code, { q: raw.q, hideOwn: !!locked });
   const rows = slicePage(data.hits, readPage(raw.page));
   const query = { shop: shop.code, q: data.q || undefined };

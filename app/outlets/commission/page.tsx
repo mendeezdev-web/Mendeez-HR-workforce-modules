@@ -3,6 +3,7 @@ import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
+import { pickShop, scopedShopsOrLeave, scopeFor } from "@/lib/access-shops";
 import { getCommissionV2, type CommissionFeed } from "@/lib/live/commission-feed";
 import { SHOPS, shopByCode } from "@/lib/shops";
 
@@ -69,10 +70,10 @@ type Territory = {
 export default async function CommissionPage({ searchParams }: { searchParams: Promise<{ shop?: string }> }) {
   const email = await requireModule("outlets");
   const raw = await searchParams;
-  const locked = shopLock(email);
-  const shops = locked ? SHOPS.filter((shop) => shop.code === locked) : [...SHOPS];
-  // head office can pick "all"; a shop login is always locked to its own shop
-  const chosen = locked ? shopByCode(locked) : raw.shop === "all" ? undefined : shopByCode(String(raw.shop || "")) || shops[0];
+  const scope = await scopeFor(email);
+  const shops = await scopedShopsOrLeave(email);
+  // Only people whose scope covers every shop may pick "all". Everyone else sees the shops in their scope.
+  const chosen = raw.shop === "all" && scope.all ? undefined : pickShop(shops, raw.shop);
 
   let feed: CommissionFeed | null = null;
   let error = "";
@@ -87,7 +88,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
   const managers = (feed?.managers || []).filter((row) => inScope(row.store_code));
   const warnings = (feed?.roster_warnings || []).filter((row) => inScope(row.shop_code));
   const rewards = (feed?.rewards || {}) as unknown as Rewards;
-  const territories = !locked && feed?.regions ? Object.entries(feed.regions as unknown as Record<string, Territory>) : [];
+  const territories = scope.all && feed?.regions ? Object.entries(feed.regions as unknown as Record<string, Territory>) : [];
 
   const headOffice = sum(staff.map((row) => row.head_office));
   const bounty = sum(staff.map((row) => row.bounty));
@@ -101,7 +102,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
           <NavMenu
             label="Shop"
             items={[
-              { href: "/outlets/commission?shop=all", label: "All shops", current: !chosen },
+              ...(scope.all ? [{ href: "/outlets/commission?shop=all", label: "All shops", current: !chosen }] : []),
               ...shops.map((shop) => ({ href: `/outlets/commission?shop=${shop.code}`, label: shop.name, current: chosen?.code === shop.code })),
             ]}
           />

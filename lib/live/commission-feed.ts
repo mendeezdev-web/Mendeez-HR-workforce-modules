@@ -1,11 +1,10 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getRetailPeople } from "@/lib/live/retail-people-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
+import { listRosterMonths } from "@/lib/records/roster";
 import { sqlText } from "@/lib/services/sql";
 
 /**
@@ -190,13 +189,6 @@ function validPhone(value: string) {
   return /^03\d{9}$/.test(value);
 }
 
-function localJson(file: string) {
-  try {
-    return JSON.parse(readFileSync(resolve(process.cwd(), "data", file), "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
 
 /* ------------------------------------------------------------------ model */
 
@@ -763,7 +755,8 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
     shopStaffCodes.set(code, codes);
   }
 
-  const overrides = localJson("app/roster_overrides.json") || {};
+  // The saved roster placements (app_roster_months). A failed read throws, so pay is never worked out without them.
+  const overrides: Record<string, unknown> = { months: await listRosterMonths() };
   const overrideMonths = (overrides.months || {}) as Record<string, Raw>;
   const override = overrideMonths[activeKey] || null;
   const overrideShops = override && override.shops && typeof override.shops === "object" ? (override.shops as Record<string, Raw>) : null;

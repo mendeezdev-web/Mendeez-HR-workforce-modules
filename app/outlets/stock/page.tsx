@@ -5,6 +5,7 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
+import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import {
   OUTLET_STOCK_LABEL,
   OUTLET_STOCK_VIEWS,
@@ -69,8 +70,8 @@ export default async function OutletStockPage({
   const email = await requireModule("outlets");
   const raw = await searchParams;
   const locked = shopLock(email);
-  const shops = locked ? SHOPS.filter((shop) => shop.code === locked) : [...SHOPS];
-  const shop = shopByCode(locked || String(raw.shop || "")) || shops[0];
+  const shops = await scopedShopsOrLeave(email);
+  const shop = pickShop(shops, raw.shop);
   const data = await getOutletStock(shop.code, raw);
   const q = data.query;
   const href = (next: { view?: OutletStockView; win?: OutletStockWin; shop?: string }) => outletStockHref(q, next);
