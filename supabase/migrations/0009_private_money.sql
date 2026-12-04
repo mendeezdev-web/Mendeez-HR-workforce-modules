@@ -1,5 +1,6 @@
 -- Wave 2 (docs/BUILD_PLAN.md): pay, cost, margin, rent and treasury data. Schema `private`.
 -- APPLIED to the live database (found in place 2026-12-04; the header said it was not). The six tables hold 0 rows.
+-- SUPERSEDED by 0013_public_money.sql (2026-12-04): the tables moved to public as app_* and schema private was dropped.
 -- Approval for pay data: GIVEN 2026-12-04 by the team lead, who said so in the migration work ("im the lead now").
 -- Approval covers the schema and these tables only. The importers and the way the server reads `private` are not built yet.
 -- Still open before any import: how `private` is read (direct Postgres connection, or exposing the schema in Supabase settings).
