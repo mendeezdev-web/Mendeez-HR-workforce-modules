@@ -185,3 +185,21 @@ export function decisionRecord(plan: ValidPlan, recommendedTotal: number | null,
 export function supersede<T extends { id: string; superseded_at?: string }>(list: T[], id: string, at: string): T[] {
   return list.map((d) => (d.id === id && !d.superseded_at ? { ...d, superseded_at: at } : d));
 }
+
+/**
+ * Marks the current decision with this id as withdrawn. The record stays in the log, marked. It does not touch the
+ * targets: withdrawing is a record of intent, and the month's numbers stay as they were approved.
+ */
+export function withdrawDecision<T extends { id: string; superseded_at?: string; withdrawn_at?: string }>(
+  list: T[],
+  opts: { id: string; by: string; at: string; note: string },
+): { list: T[]; found: boolean } {
+  let found = false;
+  const note = opts.note.trim().slice(0, 1000) || null;
+  const out = list.map((d) => {
+    if (found || d.id !== opts.id || d.superseded_at || d.withdrawn_at) return d;
+    found = true;
+    return { ...d, status: "withdrawn", withdrawn_at: opts.at, withdrawn_by: opts.by, withdrawn_note: note } as T;
+  });
+  return { list: out, found };
+}

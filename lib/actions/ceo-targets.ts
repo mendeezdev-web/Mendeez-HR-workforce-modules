@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { pakistanNow } from "@/lib/cron/promote-month";
-import { applyPlan, decisionRecord, supersede, validatePlan, type TargetsDoc, type PlanRecs } from "@/lib/projection/plan";
+import { applyPlan, decisionRecord, supersede, validatePlan, withdrawDecision, type TargetsDoc, type PlanRecs } from "@/lib/projection/plan";
 import type { StoredProjection } from "@/lib/projection/stored";
 
 const PAGE = "/ceo/targets";
@@ -72,4 +72,31 @@ export async function approvePlan(formData: FormData) {
   }
   if (!wrote) back("apply", "&again=1");
   redirect(`${PAGE}?ok=${encodeURIComponent(plan.period)}`);
+}
+
+// Withdraws an approved plan from the decision log: marked withdrawn with who and why, and kept in the log. The targets
+// document is NOT changed, so the month keeps the numbers it was approved with. Module ceo only.
+export async function withdrawPlan(formData: FormData) {
+  const email = await requireModule("ceo");
+  const period = String(formData.get("period") ?? "");
+  if (!/^\d{4}-\d{2}$/.test(period)) back("period");
+  const note = String(formData.get("note") ?? "");
+
+  const now = pakistanNow(new Date());
+  const decisions = await readAppConfigRow<DecisionsDoc>("ceo_decisions");
+  if (!decisions) back("nothing");
+  const { list, found } = withdrawDecision(
+    decisions.value.decisions as { id: string; superseded_at?: string; withdrawn_at?: string }[],
+    { id: `plan:${period}`, by: email, at: now.stamp, note },
+  );
+  if (!found) back("nothing");
+
+  let saved: boolean;
+  try {
+    saved = await writeAppConfigIf<DecisionsDoc>("ceo_decisions", { ...decisions.value, decisions: list, updated: now.stamp }, email, decisions.updated_at ?? null);
+  } catch {
+    back("save");
+  }
+  if (!saved) back("changed");
+  redirect(`${PAGE}?w=${encodeURIComponent(period)}`);
 }

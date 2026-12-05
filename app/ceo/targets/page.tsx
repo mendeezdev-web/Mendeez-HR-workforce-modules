@@ -8,7 +8,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { requireModule } from "@/lib/access";
-import { approvePlan } from "@/lib/actions/ceo-targets";
+import { approvePlan, withdrawPlan } from "@/lib/actions/ceo-targets";
 import { readAppConfigRow } from "@/lib/live/app-config";
 import { fmtM, monthLabel } from "@/lib/projection/engine";
 import type { CeoDecision } from "@/lib/projection/plan";
@@ -27,6 +27,7 @@ const ERRORS: Record<string, string> = {
   tier: "Choose low, rec, high or custom.",
   empty: "Enter a target for at least one shop.",
   ecom: "The e-com target must be a whole number of rupees, or blank.",
+  nothing: "There is no current plan for that month to withdraw. Nothing was changed.",
 };
 
 function errorText(code: string | undefined): string {
@@ -36,7 +37,7 @@ function errorText(code: string | undefined): string {
   return ERRORS[code] ?? "";
 }
 
-export default async function CeoTargetsPage({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string }> }) {
+export default async function CeoTargetsPage({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string; w?: string }> }) {
   const email = await requireModule("ceo");
   const q = await searchParams;
   const projection = await readAppConfigRow<StoredProjection>("projection");
@@ -47,7 +48,11 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
   const proposal = projection?.value.proposal ?? null;
   const shops = projection?.value.stores ?? [];
   const recent = (decisions?.value.decisions ?? []).filter((d) => !d.superseded_at).slice(-8).reverse();
-  const flag = q.ok ? `Approved ${monthLabel(q.ok)}. The managers see it on their targets now.` : errorText(q.e);
+  const flag = q.ok
+    ? `Approved ${monthLabel(q.ok)}. The managers see it on their targets now.`
+    : q.w
+      ? `Withdrawn: ${monthLabel(q.w)} is marked withdrawn in the log. The month's targets were not changed.`
+      : errorText(q.e);
   const alreadyMonth = proposal ? targets?.value.months?.[proposal.month] : undefined;
 
   return (
@@ -60,7 +65,7 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
         lines={3}
         text="The projection's tiers for next month, for every shop and e-com. Pick a number for each shop, or keep the recommendation. Approving writes the month into the targets the managers see, and records your number beside the one suggested. A future month waits as proposed until the 1st."
       />
-      {flag ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${q.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{flag}</p> : null}
+      {flag ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${q.ok || q.w ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{flag}</p> : null}
       {!projection ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">The projection has not been stored yet.</p> : null}
       {projection && !proposal ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">The projection has no proposal for next month yet.</p> : null}
 
@@ -166,6 +171,14 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
             {d.withdrawn_at ? <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">withdrawn</span> : null}
             <span className="text-muted-foreground"> · {d.by} · {d.at}</span>
             {d.note ? <p className="mt-1 text-muted-foreground">{d.note}</p> : null}
+            {d.kind === "plan" && !d.withdrawn_at ? (
+              <form action={withdrawPlan} className="mt-3 flex flex-wrap items-center gap-2">
+                <input type="hidden" name="period" value={d.period} />
+                <Input name="note" maxLength={1000} placeholder="Why withdrawn (optional)" aria-label={`Why ${monthLabel(d.period)} is withdrawn`} className="w-72" />
+                <Button type="submit" variant="outline" size="sm">Withdraw {monthLabel(d.period)} plan</Button>
+                <span className="text-xs text-muted-foreground">Marks the decision only. The month&apos;s targets stay as approved.</span>
+              </form>
+            ) : null}
           </li>
         ))}
       </ul>

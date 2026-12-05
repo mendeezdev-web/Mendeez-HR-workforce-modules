@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPlan, decisionRecord, supersede, validatePlan, planRetailTotal, type TargetsDoc } from "./plan";
+import { applyPlan, decisionRecord, supersede, validatePlan, planRetailTotal, withdrawDecision, type TargetsDoc } from "./plan";
 
 const MAP = { A: "Dolmen Mall", B: "Ocean Mall", E: "Ecom" };
 const RECS = { period: "2027-01", stores: { A: 3_000_000, B: 2_000_000 }, ecom: 4_000_000 };
@@ -109,5 +109,33 @@ describe("decisionRecord and supersede", () => {
     expect(after[0].superseded_at).toBe("now");
     expect(after[1].superseded_at).toBeUndefined();
     expect(after).toHaveLength(2);
+  });
+});
+
+describe("withdrawDecision", () => {
+  type Rec = { id: string; superseded_at?: string; withdrawn_at?: string; note?: string };
+  const log: Rec[] = [
+    { id: "plan:2027-01", superseded_at: "old" },
+    { id: "plan:2027-01" },
+    { id: "plan:2026-12" },
+  ];
+
+  it("marks only the current decision for the month, and keeps it in the log", () => {
+    const r = withdrawDecision(log, { id: "plan:2027-01", by: "ceo@x", at: "t1", note: " not agreed " });
+    expect(r.found).toBe(true);
+    expect(r.list).toHaveLength(3);
+    const marked = r.list[1] as Record<string, unknown>;
+    expect(marked.withdrawn_at).toBe("t1");
+    expect(marked.withdrawn_by).toBe("ceo@x");
+    expect(marked.withdrawn_note).toBe("not agreed");
+    expect(marked.status).toBe("withdrawn");
+    expect(r.list[0].withdrawn_at).toBeUndefined();
+    expect(r.list[2].withdrawn_at).toBeUndefined();
+  });
+
+  it("reports not found when nothing current matches, and never withdraws twice", () => {
+    expect(withdrawDecision(log, { id: "plan:2025-01", by: "a", at: "t", note: "" }).found).toBe(false);
+    const once = withdrawDecision(log, { id: "plan:2027-01", by: "a", at: "t1", note: "" });
+    expect(withdrawDecision(once.list, { id: "plan:2027-01", by: "a", at: "t2", note: "" }).found).toBe(false);
   });
 });
