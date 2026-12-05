@@ -6,6 +6,7 @@ import { getMeta, metaConfigured } from "@/lib/api/meta";
 import { requireUser } from "@/lib/session";
 import { BriefingTab } from "./_tabs/briefing";
 import { PulseTab } from "./_tabs/pulse";
+import { MonthlyTab } from "./_tabs/monthly";
 import { InfluencersTab } from "./_tabs/influencers";
 import { PoliciesTab } from "./_tabs/policies";
 import { SpendTab } from "./_tabs/spend";
@@ -21,6 +22,7 @@ const VIEWS = [
   { id: "overview", label: "Overview" },
   { id: "pulse", label: "Pulse" },
   { id: "briefing", label: "Briefing" },
+  { id: "monthly", label: "Monthly report" },
   { id: "influencers", label: "Influencers" },
   { id: "spend", label: "Spend" },
   { id: "policies", label: "Policies" },
@@ -31,7 +33,7 @@ const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 
 export default async function MarketingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; view?: string; edit?: string; ok?: string; e?: string }>;
+  searchParams: Promise<{ page?: string; view?: string; edit?: string; ok?: string; e?: string; m?: string }>;
 }) {
   const email = await requireUser();
   const q = await searchParams;
@@ -83,6 +85,15 @@ export default async function MarketingPage({
       <Shell title="Marketing" email={email}>
         {tabs}
         <PulseTab email={email} />
+      </Shell>
+    );
+  }
+
+  if (view === "monthly") {
+    return (
+      <Shell title="Marketing" email={email}>
+        {tabs}
+        <MonthlyTab email={email} m={q.m} ok={q.ok} error={q.e} />
       </Shell>
     );
   }
