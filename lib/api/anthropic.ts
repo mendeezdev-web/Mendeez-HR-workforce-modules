@@ -13,7 +13,7 @@ export async function anthropicText(system: string, user: string) {
       "content-type": "application/json",
     },
     body: JSON.stringify({
-      model: process.env.ANTHROPIC_MODEL || "claude-sonnet-4-5",
+      model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
       max_tokens: 700,
       system,
       messages: [{ role: "user", content: user }],
