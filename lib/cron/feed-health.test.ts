@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { judgeFeeds } from "./feed-health";
+import { isMondayMorningPkt, judgeFeeds } from "./feed-health";
 
 const TODAY = "2026-12-04";
 
@@ -25,5 +25,22 @@ describe("judgeFeeds", () => {
   });
   it("uses the date only, so a day boundary is not a failure", () => {
     expect(judgeFeeds({ today: "2026-01-01", retailMax: "2025-12-31", ecomLatest: "2025-12-31" }).every((c) => c.ok)).toBe(true);
+  });
+});
+
+describe("isMondayMorningPkt", () => {
+  // Pakistan is UTC+5 with no DST: 07:00 PKT Monday 7 Dec 2026 is 02:00 UTC that day.
+  it("is true on a Monday morning in Pakistan time", () => {
+    expect(isMondayMorningPkt(new Date("2026-12-07T02:00:00Z"))).toBe(true);
+  });
+  it("is true early on Monday PKT even though it is still Sunday in UTC", () => {
+    expect(isMondayMorningPkt(new Date("2026-12-06T21:00:00Z"))).toBe(true); // 02:00 PKT Monday
+  });
+  it("is false on a Monday afternoon, so the heartbeat sends once", () => {
+    expect(isMondayMorningPkt(new Date("2026-12-07T08:00:00Z"))).toBe(false); // 13:00 PKT
+  });
+  it("is false on other days", () => {
+    expect(isMondayMorningPkt(new Date("2026-12-06T02:00:00Z"))).toBe(false); // Sunday morning
+    expect(isMondayMorningPkt(new Date("2026-12-08T02:00:00Z"))).toBe(false); // Tuesday morning
   });
 });
