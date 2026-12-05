@@ -47,6 +47,9 @@ export const CONFIG_KEYS = [
   { key: "red_november_offers", label: "Red November offers" },
   { key: "outlet_demands", label: "Outlet demand book" },
 
+  // Warehouse
+  { key: "transport_rates", label: "Transport rate card: agreed rate per destination" },
+
   // Policies, one document per area
   { key: "policy_ecom", label: "Policy: e-commerce" },
   { key: "policy_factory", label: "Policy: factory" },

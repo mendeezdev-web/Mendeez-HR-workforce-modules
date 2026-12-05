@@ -1,11 +1,11 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readAppConfigRow } from "@/lib/live/app-config";
 import { getTransportFeed } from "@/lib/live/transport-moves-feed";
 import { listTransportTrips } from "@/lib/records/transport";
+import { listTransportBills } from "@/lib/records/transport-bills";
 import { pktToday } from "@/lib/services/dates";
 
-/** the logged trips (Supabase), rates and vendor bills (files in this repo); the gate passes are live */
-const ROOT = resolve(process.cwd(), "data");
+/** The logged trips, the rate card and the vendor bills come from Supabase; the gate passes are live. A read that fails is
+ *  named on the page. It is never shown as an empty list. */
 const FRESH_MS = 60_000;
 const VIEWS = ["track", "logged", "bill"] as const;
 const STATUSES = ["", "in transit", "partly received", "received", "dispatched"] as const;
@@ -38,12 +38,9 @@ type Rate = { destination: string; rate: number };
 type Trip = { id: string; date: string; destination: string; keys: string[]; groupKeys: string[]; gps: string[]; entries: number[]; stis: string[]; origins: string[]; pcs: number; charges: number; kinds: string[]; billed: { bill: string; amount: number; status: string }[] };
 type Line = { n: number; date: string; destination: string; amount: number; ref: string; note: string; status: string; how: string; trip: string; gps: string[]; entries: number[]; expected: number | null; from: string; hint: string };
 type Bill = { id: number; month: string; vendor: string; no: string; date: string; total: number; note: string; status: string; lines: number; linesTotal: number; ties: boolean; matched: number; issues: number; pending: number; payable: number; logged: number; results: Line[]; waiting: { date: string; destination: string; refs: string }[] };
-type Pack = { at: number; generated: string; window: number; moves: Move[]; loose: Loose[]; entries: Entry[]; rates: Rate[]; rateAt: string; bills: Raw[] };
+type Pack = { at: number; generated: string; window: number; moves: Move[]; loose: Loose[]; entries: Entry[]; rates: Rate[]; rateAt: string; bills: Raw[]; storeErrors: string[] };
 let cache: Pack | null = null;
 
-function read(file: string) {
-  return JSON.parse(readFileSync(resolve(ROOT, file.replace(/^data[\\/]/, "")), "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
-}
 
 function text(value: unknown, max = 120) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -172,6 +169,7 @@ async function load(): Promise<Pack | null> {
     let rates: Rate[] = [];
     let rateAt = "";
     let bills: Raw[] = [];
+    const storeErrors: string[] = [];
     try {
       const book: Record<string, unknown> = { entries: await listTransportTrips() };
       entries = (Array.isArray(book.entries) ? book.entries as Raw[] : []).filter((row) => !row.deleted).map((row) => ({
@@ -187,17 +185,17 @@ async function load(): Promise<Pack | null> {
         remarks: text(row.remarks, 160),
         by: text(row.by_name, 40),
       }));
-    } catch { entries = []; }
+    } catch { entries = []; storeErrors.push("logged trips"); }
     try {
-      const book = read("data/app/transport_rates.json");
-      rates = (Array.isArray(book.rates) ? book.rates as Raw[] : []).map((row) => ({ destination: text(row.destination, 80), rate: Math.max(0, Math.round(num(row.rate))) })).filter((row) => row.destination);
+      const row = await readAppConfigRow<Raw>("transport_rates");
+      const book: Raw = row?.value ?? {};
+      rates = (Array.isArray(book.rates) ? book.rates as Raw[] : []).map((item) => ({ destination: text(item.destination, 80), rate: Math.max(0, Math.round(num(item.rate))) })).filter((item) => item.destination);
       rateAt = text(book.updated_at, 10);
-    } catch { rates = []; }
+    } catch { rates = []; storeErrors.push("rate card"); }
     try {
-      const book = read("data/app/transport_bills.json");
-      bills = Array.isArray(book.bills) ? book.bills as Raw[] : [];
-    } catch { bills = []; }
-    cache = { at: Date.now(), generated: text(feed.generated, 16), window: Math.round(num(feed.window_days)) || 120, moves, loose, entries, rates, rateAt, bills };
+      bills = await listTransportBills();
+    } catch { bills = []; storeErrors.push("vendor bills"); }
+    cache = { at: Date.now(), generated: text(feed.generated, 16), window: Math.round(num(feed.window_days)) || 120, moves, loose, entries, rates, rateAt, bills, storeErrors };
     return cache;
   } catch {
     return null;
@@ -411,6 +409,7 @@ export async function getWarehouseTransport(raw: { month?: string; view?: string
   });
   return {
     ...empty,
+    error: pack.storeErrors.length ? `Could not read the ${pack.storeErrors.join(", ")}. The page shows only what could be read.` : "",
     month,
     generated: pack.generated,
     window: pack.window,

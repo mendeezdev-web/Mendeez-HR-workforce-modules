@@ -4,7 +4,7 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TRANSPORT_BILL_LABEL, TRANSPORT_KIND_LABEL, TRANSPORT_KINDS, TRANSPORT_LINE_LABEL, TRANSPORT_STATUS_LABEL, TRANSPORT_STATUSES, TRANSPORT_VIEW_LABEL, TRANSPORT_VIEWS, getWarehouseTransport, transportHref } from "@/lib/live/warehouse-transport";
-import { RemoveTripForm, TransportNotice, TripForm } from "@/components/transport-forms";
+import { BillForm, RateCardForm, RemoveTripForm, TransportNotice, TripForm } from "@/components/transport-forms";
 import { requireUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +27,7 @@ function tone(status: string) {
 export default async function WarehouseTransportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; view?: string; status?: string; kind?: string; q?: string; page?: string; gap?: string; trip?: string; log?: string; saved?: string; e?: string }>;
+  searchParams: Promise<{ month?: string; view?: string; status?: string; kind?: string; q?: string; page?: string; gap?: string; trip?: string; log?: string; saved?: string; e?: string; m?: string }>;
 }) {
   const email = await requireUser();
   const raw = await searchParams;
@@ -42,11 +42,11 @@ export default async function WarehouseTransportPage({
   return (
     <Shell title="Transport" email={email}>
       <p className="mt-4 text-sm text-muted-foreground">
-        Gate passes that are not courier parcels, the transfers they carried, and whether the shop has received them. A trip is one date and one destination. Freight charged for the trip is on this page. Product cost is not. Logging and removing trips is done below. Typing the bill and the rate card still happen on the current dashboard.
+        Gate passes that are not courier parcels, the transfers they carried, and whether the shop has received them. A trip is one date and one destination. Freight charged for the trip is on this page. Product cost is not. Logging and removing trips is done below. Vendor bills and the rate card are entered on the bill check.
         {data.generated ? ` Saved ${when(data.generated.slice(0, 10))}. Open trips are counted to today.` : ""}
       </p>
       {data.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p> : null}
-      <TransportNotice flag={raw.saved ? "saved" : raw.e} />
+      <TransportNotice flag={raw.saved ? "saved" : raw.e} message={raw.m} />
       <TripForm />
       <RemoveTripForm />
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -182,7 +182,7 @@ export default async function WarehouseTransportPage({
       ) : null}
       {data.view === "bill" ? (
         <>
-          <p className="mt-3 text-sm text-muted-foreground">{num.format(trips.total)} trips in {data.month} · charges logged {rs.format(data.trips.reduce((sum, row) => sum + row.charges, 0))} · {num.format(data.trips.filter((row) => !row.billed.length).length)} not on a bill. Typing the bill and marking it paid still happen on the current dashboard.</p>
+          <p className="mt-3 text-sm text-muted-foreground">{num.format(trips.total)} trips in {data.month} · charges logged {rs.format(data.trips.reduce((sum, row) => sum + row.charges, 0))} · {num.format(data.trips.filter((row) => !row.billed.length).length)} not on a bill. Bills are saved as drafts; verifying and paying them is not on this page yet.</p>
           <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
             <Table>
               <TableHeader>
@@ -245,9 +245,12 @@ export default async function WarehouseTransportPage({
               </TableBody>
             </Table>
           </div>
+          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Record a bill</h2>
+          <BillForm />
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Rate card</h2>
           <p className="mt-1 text-sm text-muted-foreground">{data.rates.length ? `${data.rates.length} destinations${data.rateAt ? `, saved ${when(data.rateAt)}` : ""}.` : "No agreed rate yet. Until one is saved, the check uses the charge logged on the trip."}</p>
           {data.rates.length ? <p className="mt-2 text-sm">{data.rates.map((row) => `${row.destination} ${rs.format(row.rate)}`).join(" · ")}</p> : null}
+          <RateCardForm rates={data.rates} />
         </>
       ) : null}
     </Shell>

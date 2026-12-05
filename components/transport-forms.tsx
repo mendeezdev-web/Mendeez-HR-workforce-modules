@@ -1,19 +1,23 @@
-import { addTransportTrip, removeTransportTrip } from "@/lib/actions/transport";
-import { TRIP_KINDS } from "@/lib/transport-rules";
+import { addTransportBill, addTransportTrip, removeTransportTrip, setRateCard } from "@/lib/actions/transport";
+import { BILL_LINE_ROWS, RATE_ROWS, TRIP_KINDS } from "@/lib/transport-rules";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { pktToday } from "@/lib/services/dates";
 
 const SELECT = "rounded-md border bg-background px-2 py-1.5 text-sm";
 
-/** Messages after a trip save or removal, from the ?saved / ?e flags the actions redirect with. */
-export function TransportNotice({ flag }: { flag: string | undefined }) {
+/** Messages after a trip, bill or rate card save, from the ?saved / ?e flags the actions redirect with. The bill and rate
+ *  messages come from the check that refused the form, passed as `message`. */
+export function TransportNotice({ flag, message }: { flag: string | undefined; message?: string }) {
   if (!flag) return null;
   const messages: Record<string, [string, string]> = {
     saved: ["emerald", "Saved."],
     "1": ["red", "Check the form. Something was missing or not valid."],
     "2": ["red", "Could not save. Try again in a minute."],
     reason: ["red", "Say why the trip is being removed."],
+    changed: ["red", "Someone changed the rate card while you were editing. Nothing was saved. Reload and check the rates."],
+    bill: ["red", message || "Check the bill. Nothing was saved."],
+    rates: ["red", message || "Check the rate card. Nothing was saved."],
   };
   const hit = messages[flag];
   if (!hit) return null;
@@ -88,6 +92,77 @@ export function RemoveTripForm() {
       </label>
       <div className="sm:col-span-2">
         <Button type="submit" size="sm" variant="outline">Remove trip</Button>
+      </div>
+    </form>
+  );
+}
+
+/** The agreed rate per destination. Saving replaces the whole card; emptying a row removes that destination. */
+export function RateCardForm({ rates }: { rates: { destination: string; rate: number }[] }) {
+  return (
+    <form action={setRateCard} className="mt-4 grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+      <p className="text-sm font-medium">Rate card</p>
+      <p className="text-sm text-muted-foreground">One row per destination, in whole rupees. A blank row removes that destination.</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {Array.from({ length: RATE_ROWS }, (_, i) => (
+          <div key={i} className="grid grid-cols-[1fr_8rem] gap-2">
+            <Input name={`rate_dest.${i}`} maxLength={80} placeholder="Destination" aria-label={`Destination ${i + 1}`} defaultValue={rates[i]?.destination ?? ""} />
+            <Input name={`rate_amount.${i}`} inputMode="numeric" placeholder="Rs" aria-label={`Rate ${i + 1}`} defaultValue={rates[i] ? String(rates[i].rate) : ""} />
+          </div>
+        ))}
+      </div>
+      <div>
+        <Button type="submit" size="sm">Save rate card</Button>
+      </div>
+    </form>
+  );
+}
+
+/** One vendor bill. Each line is one trip: its date, the destination or the gate pass, and the amount the bill charges. */
+export function BillForm() {
+  return (
+    <form action={addTransportBill} className="mt-4 grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+      <p className="text-sm font-medium">Record a vendor bill</p>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <label className="flex flex-col gap-1 text-sm">
+          Month the bill covers (YYYY-MM)
+          <Input name="month" required maxLength={7} defaultValue={pktToday().slice(0, 7)} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Transporter
+          <Input name="vendor" required maxLength={80} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Bill number
+          <Input name="bill_no" required maxLength={60} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Bill date (optional)
+          <Input name="bill_date" type="date" />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Bill total in Rs
+          <Input name="total" required inputMode="numeric" />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Note (optional)
+          <Input name="note" maxLength={300} />
+        </label>
+      </div>
+      <div className="grid gap-2">
+        <p className="text-sm text-muted-foreground">Lines: fill the date, then the destination or the gate pass, and the amount. Blank rows are skipped.</p>
+        {Array.from({ length: BILL_LINE_ROWS }, (_, i) => (
+          <div key={i} className="grid gap-2 sm:grid-cols-[9rem_1fr_1fr_8rem_1fr]">
+            <Input type="date" name={`line_date.${i}`} aria-label={`Line ${i + 1} date`} />
+            <Input name={`line_ref.${i}`} maxLength={40} placeholder="Gate pass" aria-label={`Line ${i + 1} gate pass`} />
+            <Input name={`line_destination.${i}`} maxLength={80} placeholder="Destination" aria-label={`Line ${i + 1} destination`} />
+            <Input name={`line_amount.${i}`} inputMode="numeric" placeholder="Rs" aria-label={`Line ${i + 1} amount`} />
+            <Input name={`line_note.${i}`} maxLength={200} placeholder="Note" aria-label={`Line ${i + 1} note`} />
+          </div>
+        ))}
+      </div>
+      <div>
+        <Button type="submit" size="sm">Save bill</Button>
       </div>
     </form>
   );
