@@ -131,4 +131,5 @@ Phase 0, then Phase 1, then Phase 3 Wave 1, then the assistant, then Phase 4, th
 - Stock request search, feed-health and projection live paths have not been run against live GTech end to end.
 - Phase 4 AI jobs and the wider Ask-AI work are no longer blocked by a missing key; the key is present and working. Only the rotation remains, and it is deferred.
 - Phase 5 storage: the notes say photo storage is Vercel Blob, but this plan still lists R2 or Blob as open. Confirm before Phase 5 starts.
-- Phase 2 planning ports (bounty plan, push plan) and the Finance P&L screen are still to do; this pass did not change them.
+- Phase 2 planning ports: the bounty plan (`/planning/bounty`, `fa7d4ad`) and push to shops (`/planning/push`, `a34f703`) are built and in git. Their unit tests pass; neither page has been opened in a browser yet.
+- Phase 2 Finance P&L: `/finance/pl` shows the ledger P&L, a monthly inputs form (input GST, adjustment, note; `app_finance_inputs`), and the audited P&L by month from Shoaib's `finance_pl_bs.json`, stored whole in `app_config` as `finance_pl_audited` (imported 2026-12-05, 64 rows read back). Cost and margin are stored in `public` `app_*` tables with RLS on and no policy, as migration 0013 set. The plan's `private` schema is not used; the owner has not decided this, so it needs confirming.

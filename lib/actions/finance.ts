@@ -4,6 +4,12 @@ import { redirect } from "next/navigation";
 import { saveInputs } from "@/lib/records/finance-inputs";
 import { requireModule } from "@/lib/access";
 
+// Where to return after saving. The forms say which screen they came from; anything else goes back to Finance.
+const RETURN: Record<string, string> = {
+  pl: "/finance/pl",
+  inputs: "/finance/pl/inputs",
+};
+
 export async function saveFinanceInputs(formData: FormData) {
   await requireModule("finance");
   const month = String(formData.get("month") || "");
@@ -11,7 +17,8 @@ export async function saveFinanceInputs(formData: FormData) {
   const adjRaw = String(formData.get("adjustment") || "").replace(/,/g, "").trim();
   const inputGst = gstRaw === "" ? null : Math.round(Number(gstRaw));
   const adjustment = adjRaw === "" ? null : Math.round(Number(adjRaw));
-  if ((inputGst != null && !Number.isFinite(inputGst)) || (adjustment != null && !Number.isFinite(adjustment))) redirect("/finance?e=1");
+  const back = RETURN[String(formData.get("back") || "")] ?? "/finance";
+  if ((inputGst != null && !Number.isFinite(inputGst)) || (adjustment != null && !Number.isFinite(adjustment))) redirect(`${back}?e=1&m=${encodeURIComponent(month)}`);
   await saveInputs(month, inputGst, adjustment, String(formData.get("note") || ""));
-  redirect("/finance");
+  redirect(back === "/finance" ? "/finance" : `${back}?m=${encodeURIComponent(month)}&saved=${encodeURIComponent(month)}`);
 }
