@@ -2,7 +2,7 @@ export function anthropicConfigured() {
   return Boolean(process.env.ANTHROPIC_API_KEY);
 }
 
-export async function anthropicText(system: string, user: string) {
+export async function anthropicText(system: string, user: string, maxTokens = 700) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error("missing-key");
   const resp = await fetch("https://api.anthropic.com/v1/messages", {
@@ -14,7 +14,7 @@ export async function anthropicText(system: string, user: string) {
     },
     body: JSON.stringify({
       model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
-      max_tokens: 700,
+      max_tokens: maxTokens,
       system,
       messages: [{ role: "user", content: user }],
     }),

@@ -50,6 +50,9 @@ export const CONFIG_KEYS = [
   // Warehouse
   { key: "transport_rates", label: "Transport rate card: agreed rate per destination" },
 
+  // Marketing
+  { key: "marketing_briefings", label: "Marketing morning briefings: the last 14 days, written on demand (never edited)" },
+
   // Policies, one document per area
   { key: "policy_ecom", label: "Policy: e-commerce" },
   { key: "policy_factory", label: "Policy: factory" },

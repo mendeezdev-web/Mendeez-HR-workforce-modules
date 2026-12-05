@@ -4,6 +4,8 @@ import { Shell } from "@/components/shell";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { getMeta, metaConfigured } from "@/lib/api/meta";
 import { requireUser } from "@/lib/session";
+import { BriefingTab } from "./_tabs/briefing";
+import { PulseTab } from "./_tabs/pulse";
 import { InfluencersTab } from "./_tabs/influencers";
 import { PoliciesTab } from "./_tabs/policies";
 import { SpendTab } from "./_tabs/spend";
@@ -17,6 +19,8 @@ function money(n: number) {
 
 const VIEWS = [
   { id: "overview", label: "Overview" },
+  { id: "pulse", label: "Pulse" },
+  { id: "briefing", label: "Briefing" },
   { id: "influencers", label: "Influencers" },
   { id: "spend", label: "Spend" },
   { id: "policies", label: "Policies" },
@@ -70,6 +74,24 @@ export default async function MarketingPage({
       <Shell title="Marketing" email={email}>
         {tabs}
         <PoliciesTab ok={q.ok} error={q.e} />
+      </Shell>
+    );
+  }
+
+  if (view === "pulse") {
+    return (
+      <Shell title="Marketing" email={email}>
+        {tabs}
+        <PulseTab email={email} />
+      </Shell>
+    );
+  }
+
+  if (view === "briefing") {
+    return (
+      <Shell title="Marketing" email={email}>
+        {tabs}
+        <BriefingTab email={email} ok={q.ok} error={q.e} />
       </Shell>
     );
   }
