@@ -1,10 +1,11 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { canSignIn } from "@/lib/access";
-import { SESSION_COOKIE, SESSION_COOKIE_OPTIONS, signSession } from "@/lib/services/auth";
+import { readSessionId, SESSION_COOKIE, SESSION_COOKIE_OPTIONS, signSession } from "@/lib/services/auth";
 import { passwordSignIn, sendSignInCode, verifyEmailCode } from "@/lib/services/email-code";
+import { clientIp, endLogin, startLogin } from "@/lib/services/login-log";
 import { clearFailures, isLocked, tryAttempt } from "@/lib/services/rate-limit";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -60,13 +61,15 @@ export async function verifyCode(formData: FormData) {
   if (!(await canSignIn(email))) redirect("/login?e=access");
 
   clearFailures(email);
-  await startSession(email);
+  await startSession(email, "code");
 }
 
 /** Sets the session cookie for an email that has passed sign-in. Both sign-in paths end here. */
-async function startSession(email: string): Promise<never> {
+async function startSession(email: string, method: "code" | "password"): Promise<never> {
+  const h = await headers();
+  const sid = await startLogin(email, method, clientIp(h), h.get("user-agent") || "");
   const jar = await cookies();
-  jar.set(SESSION_COOKIE, signSession(email), SESSION_COOKIE_OPTIONS);
+  jar.set(SESSION_COOKIE, signSession(email, sid ?? undefined), SESSION_COOKIE_OPTIONS);
   redirect("/");
 }
 
@@ -83,11 +86,13 @@ export async function signInWithPassword(formData: FormData) {
   }
 
   clearFailures(email);
-  await startSession(email);
+  await startSession(email, "password");
 }
 
 export async function logout() {
   const jar = await cookies();
+  const sid = readSessionId(jar.get(SESSION_COOKIE)?.value);
+  if (sid) await endLogin(sid);
   jar.delete(SESSION_COOKIE);
   redirect("/login");
 }

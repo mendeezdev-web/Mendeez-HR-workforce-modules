@@ -20,13 +20,18 @@ function secret() {
   return assertAuthSecret(getConfig().authSecret);
 }
 
-export function signSession(email: string) {
-  const body = Buffer.from(JSON.stringify({ email, exp: Date.now() + SESSION_MS })).toString("base64url");
+/** `sid` is the login_sessions row for this sign-in (lib/services/login-log.ts). Absent when logging was unavailable. */
+export function signSession(email: string, sid?: string) {
+  const payload = { email, exp: Date.now() + SESSION_MS, ...(sid ? { sid } : {}) };
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const sig = createHmac("sha256", secret()).update(body).digest("base64url");
   return `${body}.${sig}`;
 }
 
-export function readSession(token: string | undefined | null): string | null {
+type Payload = { email?: string; exp?: number; sid?: string };
+
+/** The signed payload, or null when the token is missing, forged, or expired. */
+function openSession(token: string | undefined | null): Payload | null {
   if (!token || !token.includes(".")) return null;
   const dot = token.indexOf(".");
   const body = token.slice(0, dot);
@@ -36,10 +41,20 @@ export function readSession(token: string | undefined | null): string | null {
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   try {
-    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { email?: string; exp?: number };
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as Payload;
     if (!payload.email || !payload.exp || payload.exp < Date.now()) return null;
-    return payload.email;
+    return payload;
   } catch {
     return null;
   }
+}
+
+export function readSession(token: string | undefined | null): string | null {
+  return openSession(token)?.email ?? null;
+}
+
+/** The login_sessions id stored in the token, or null for a token without one. */
+export function readSessionId(token: string | undefined | null): string | null {
+  const sid = openSession(token)?.sid;
+  return typeof sid === "string" && /^[0-9a-f-]{36}$/i.test(sid) ? sid : null;
 }

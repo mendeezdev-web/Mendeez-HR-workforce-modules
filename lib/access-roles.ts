@@ -86,7 +86,7 @@ export const ROLES = {
     modules: [
       "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "approvals", "consultant", "ceo",
       "marketing", "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "finance", "access",
-      "aisha",
+      "users", "aisha",
     ],
   },
 } as const;

@@ -34,6 +34,7 @@ export const MODULES = [
   { id: "ecom-ops", title: "E-com Ops", href: "/ecom-ops" },
   { id: "finance", title: "Finance", href: "/finance" },
   { id: "access", title: "Access", href: "/access" },
+  { id: "users", title: "Users", href: "/users" },
   { id: "aisha", title: "Aisha", href: "/aisha" },
 ] as const;
 
