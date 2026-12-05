@@ -106,20 +106,29 @@ Phase 0, then Phase 1, then Phase 3 Wave 1, then the assistant, then Phase 4, th
 3. Storage for uploads: R2 or Blob?
 4. Who approves Wave 2 (pay and cost data)?
 
-## Status (2026-12-04)
+## Status (2026-12-05)
 
-**Phase 1, code:** done and tested. `lib/access-roles.ts` has the `regional_manager` role. `lib/access-scope.ts` holds the outlet-scope rules. `lib/access.ts` has `shopScopeOf`. `lib/access-store.ts` has the `territory` field, but the column is not read yet. Tests: `lib/access.test.ts` (21) and `lib/access-scope.test.ts` (9), 30 passing.
+**Done, tested, in git (tsc, 308 tests, build pass):**
+- Phase 1 access: roles, outlet and territory scope (`lib/access-roles.ts`, `lib/access-scope.ts`, `lib/access.ts`).
+- Phase 1 database: `0006_app_users_scope.sql` is applied to live. Checked 2026-12-05: `territory` and `department` read without error. `territory` is already in the column list in `lib/access-store.ts`.
+- Phase 3 Wave 1 keys: all five (`bestsellers_target`, `target_allocations`, `targets_committed`, `ads_policy`, `audit_desk_config`) are in `CONFIG_KEYS` and have rows in live `app_config`.
+- Stock request form and the demand book (`app_demands`, moves, cancel, received).
+- Projection engine: pure port of `build_projection.mjs`, parity 406 values, 0 mismatches. The nightly job and the 15th-of-month freeze are written; they are not scheduled until cutover.
+- CEO sales-target approval (`/ceo/targets`): compare-and-set writes, plan withdrawal (marks the decision only; targets unchanged), decision history import (12 records).
+- Feed-health cron: written, not scheduled.
+- Ask-AI for Finance and Planning: `lib/live/assistant.ts`, `/api/assistant`, `components/ask-panel.tsx`. Planning now gets the full list of categories to buy and over policy, not the first 8.
+- Anthropic default model: `claude-sonnet-4-5` was retired on 2026-11-30 and is replaced by `claude-sonnet-5-5` in the Ask-AI helper and the photo-walk vision code. Checked live.
 
-**Phase 1, database:** `supabase/migrations/0006_app_users_scope.sql` is written, not applied. After it runs, add `territory` to `COLUMNS` in `lib/access-store.ts`.
-
-**Migration files (not applied; run in this order):**
-1. `0006_app_users_scope.sql`: `territory` and `department` on `app_users`, RLS on.
-2. `0007_foundation.sql`: `audit` and `private` schemas, the audit and version triggers, the PKT helper.
-3. `0008_ops_tables.sql`: 13 tables for features with no table yet (dev requests, photo walks, follow-ups, questions, reminders, control reviews, morning briefs, stock-out memory, SMS sends, store space, recordings).
-4. `0009_private_money.sql`: 6 pay and cost tables in schema `private`. **Needs Ata's approval before running.** Decide first whether the server reads `private` through a direct connection or by exposing the schema.
-
-**Corrections to the earlier plan:**
-- Wave 1 needs no new tables. Those documents already live in `app_config`. Only five keys are missing (`bestsellers_target`, `target_allocations`, `targets_committed`, `ads_policy`, `audit_desk_config`), and they can be added to `CONFIG_KEYS`.
-- Ask-AI is partly built: `askCeo` in `lib/live/ceo.ts` powers the CEO page. The remaining work is to generalise it for Finance and Planning.
-
-**Not verified:** the SQL has not been run against Postgres. Syntax is by reading only.
+**Not done or not verified:**
+- Phase 0: rotate the secrets (Anthropic key, Supabase service key, access token, DB password). Deferred by the owner until the build is finished. The keys are exposed until then.
+- Phase 0: `PROJECT_CONTEXT.md` is untracked and must stay out of git.
+- CEO page Ask-AI is still its own feature (it saves a note history). It uses the shared Anthropic helper but not the shared `AskPanel`.
+- Migrations, checked live 2026-12-05 by reading the schema: `0007` to `0014` are applied. `0009` was superseded by `0013`, which moved its six money tables to `public` as `app_*` and dropped schema `private`. `0015` (`login_sessions`, the Users tab log) was applied on 2026-12-05.
+- Wave 3 and Wave 4 imports: done. `scripts/import-ops.mjs` has loaded all ten tables (`app_dev_requests`, `app_followups`, `app_questions`, `app_reminders`, `app_control_reviews`, `app_morning_briefs`, `app_stockout_memory`, `app_sms_sends`, `app_store_space`, `app_recordings`). A dry run skips each one because it already has rows.
+- Phase 4: `pwalk-reanalyse` retired itself on 2026-11-07, so it is not ported. `sync-metrics` and the marketing jobs (`morning-briefing`, `monthly-performance`, `ad-health-audit`, the `trigger-*` jobs) wait on a decision about porting the marketing screens. `morning-watch`, `projection`, `projection-15th`, `promote-month`, `pwalk-digest` and `feed-health` are ported.
+- Live approvals and the withdraw path have been checked through the data layer only, not through the signed-in page.
+- Projection is not stored in live until the nightly job is scheduled or triggered by hand.
+- Stock request search, feed-health and projection live paths have not been run against live GTech end to end.
+- Phase 4 AI jobs and the wider Ask-AI work are no longer blocked by a missing key; the key is present and working. Only the rotation remains, and it is deferred.
+- Phase 5 storage: the notes say photo storage is Vercel Blob, but this plan still lists R2 or Blob as open. Confirm before Phase 5 starts.
+- Phase 2 planning ports (bounty plan, push plan) and the Finance P&L screen are still to do; this pass did not change them.

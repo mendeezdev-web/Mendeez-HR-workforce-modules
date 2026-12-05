@@ -48,8 +48,10 @@ export type CommandPack = {
   policy: { fashion: number; basics: number; accessories: number; perfume: number };
   classes: { sellable: number; exhausted: number; waiting: number; waitingDesigns: number; packaging: number; bGrade: number; defect: number; samples: number; consignment: number };
   closed: { returned: number; still: number; dead: number };
-  buyNames: string[];
+  buyNames: string[]; // first 8 for the screen; the screen says "and N more"
   overNames: string[];
+  buyAll: string[]; // every category below its cover, for the assistant
+  overAll: string[]; // every category over policy, for the assistant
   gapNote: string;
   months: Month[];
   places: Place[];
@@ -182,6 +184,8 @@ export async function getStockCommand(raw: { q?: string }): Promise<CommandPack 
     closed: { returned: num(closed.returned), still: num(closed.still_here), dead: num(closed.dead_units) },
     buyNames: categories.filter((row) => row.status === "BUY").slice(0, 8).map((row) => row.category),
     overNames: categories.filter((row) => row.status === "OVER").slice(0, 8).map((row) => row.category),
+    buyAll: categories.filter((row) => row.status === "BUY").map((row) => row.category),
+    overAll: categories.filter((row) => row.status === "OVER").map((row) => row.category),
     gapNote: gapMonths.length ? gapMonths.join(", ") : "",
     months,
     places,
