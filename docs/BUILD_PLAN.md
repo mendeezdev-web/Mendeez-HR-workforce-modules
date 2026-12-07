@@ -147,7 +147,7 @@ Decisions needed (block the work named):
 - Phase 5 photo storage: Vercel Blob or R2. Blocks photo walks and uploads.
 - Money tables: built in `public` with RLS on and no policy. The plan says `private`. Owner to confirm.
 - Wave 2 money data (`petty_cash`, `rm_pay`, `treasury`, `giftkarte_settlements`, `cost_overrides`): needs Ata's approval first.
-- Transport page access: it checks only that someone is signed in, so any login can open it, including the rate card and bills. Decide who may see it.
+- Transport page access: the page itself checks only sign-in, but the warehouse layout requires the warehouse module, so only warehouse, head_read, techmaster and the owner open it. Finance reviews bills on Finance → Transport instead. Decide whether that is the intended split.
 - CEO Ask-AI: merge into the shared `AskPanel`, or keep the saved-notes version.
 - Overview (Meta) tab on Marketing: gate to the marketing module, or leave open.
 
@@ -159,9 +159,9 @@ Blocked on data or keys:
 Not built:
 - Channel mix on the Pulse screen.
 - Retiring the old `trigger-daily`, `trigger-intraday` and `trigger-ads-daily` jobs. Decision: are live reads enough?
+- Finance → Transport: bill totals by month and transporter (billed, payable after the trip check, waiting, owed, paid, logged trip charges), the month's bills with the line check, and the review forms. Mark paid now records the payment (date, amount, bank reference), and each paid bill is looked for in the pasted bank statements (same amount, 3 days before to 10 after). Bills paid before this have no recorded amount and are shown as such, not estimated. No bills were entered yet at build time.
 - Access matrix in Vitest (`lib/access-matrix.test.ts`): every role against every screen, head office and shop-locked, the redirect each refused login gets, and a scan that every page, route handler and server action reaches a guard. It checks the rules, not rendered pages. Still to do: a browser smoke test per role (needs Playwright and a decision on test logins: dedicated smoke accounts are preferred over signing sessions for real people), and parity scripts for migrated feeds (Phase 6).
 - A live end-to-end run of the stock request search against GTech. (Feed-health ran live: both feeds fresh.) (The projection ran live: Jan 2027 rec Rs 17.73M.)
-- Transport bill totals in a finance report (old app has them).
 
 Operations:
 - Hosting: the host is not confirmed. Env vars to set there: `SUPABASE_*`, `GTECH_*`, `SHOPIFY_API_KEY`, `ANTHROPIC_API_KEY`, `AUTH_SECRET`, `LOGIN_*`, `CRON_SECRET`, `NTFY_TOPIC`. `CRON_SECRET` and `NTFY_TOPIC` are missing from `.env.example`.

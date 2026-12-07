@@ -15,6 +15,7 @@ export const FINANCE_SCREENS = [
   { id: "bank", href: "/finance/bank", label: "Bank statements" },
   { id: "card", href: "/finance/card", label: "Card" },
   { id: "courier", href: "/finance/courier", label: "Courier" },
+  { id: "transport", href: "/finance/transport", label: "Transport" },
   { id: "reports", href: "/finance/reports", label: "Reports" },
   { id: "questions", href: "/finance/questions", label: "Questions" },
   { id: "defs", href: "/finance/definitions", label: "Definitions" },

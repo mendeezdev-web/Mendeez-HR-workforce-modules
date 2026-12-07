@@ -246,7 +246,7 @@ export default async function WarehouseTransportPage({
                     <TableCell className="text-right tabular-nums">{num.format(bill.pending)}</TableCell>
                     <TableCell className="text-right tabular-nums">{rs.format(bill.payable)}</TableCell>
                     <TableCell className={tone(bill.status)}>{TRANSPORT_BILL_LABEL[bill.status] || bill.status}</TableCell>
-                    <TableCell><BillActions bill={{ id: bill.id, status: bill.status }} canPay={canPay} canDispute={canDispute} /></TableCell>
+                    <TableCell><BillActions bill={{ id: bill.id, status: bill.status }} canPay={canPay} canDispute={canDispute} payable={bill.payable} /></TableCell>
                   </TableRow>
                 ))}
                 {!data.bills.length ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">No bill recorded for {data.month}.</TableCell></TableRow> : null}

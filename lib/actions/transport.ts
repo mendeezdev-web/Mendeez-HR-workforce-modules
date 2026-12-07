@@ -9,7 +9,7 @@ import { getTrip, insertTrip, nextTripId, replaceTrip, type TripDoc } from "@/li
 import { getTransportBill, insertTransportBill, replaceBillIf, type BillDoc, type BillHistory } from "@/lib/records/transport-bills";
 import { requireUser } from "@/lib/session";
 import { pktToday } from "@/lib/services/dates";
-import { BILL_LINE_ROWS, RATE_ROWS, TRIP_KINDS, billStatusError, canEditBill, cleanBill, cleanRates, type BillLineRow, type RateRow } from "@/lib/transport-rules";
+import { BILL_LINE_ROWS, RATE_ROWS, TRIP_KINDS, billStatusError, canEditBill, cleanBill, cleanPayment, cleanRates, type BillLineRow, type RateRow } from "@/lib/transport-rules";
 
 function text(value: FormDataEntryValue | null, max: number) {
   return String(value ?? "").replace(/[<>]/g, "").trim().slice(0, max);
@@ -207,13 +207,21 @@ export async function updateTransportBill(formData: FormData) {
 }
 
 /**
- * Verifies, disputes or marks paid a bill. Finance verifies and pays; the warehouse or finance can dispute with a note.
- * Every change is kept in the bill's history with who made it and when.
+ * Verifies, disputes or marks paid a bill. Finance verifies and pays (with the date, amount and reference of the payment);
+ * the warehouse or finance can dispute with a note. Every change is kept in the bill's history with who made it and when.
+ * A form with back=finance returns to /finance/transport for its month instead of the warehouse page.
  */
 export async function setBillStatus(formData: FormData) {
   const email = await requireUser();
+  const fromFinance = text(formData.get("back"), 10) === "finance";
+  const backMonth = text(formData.get("month"), 7);
+  const fail = (flag: string, message = ""): never => {
+    if (!fromFinance) redirect(billPage(flag, message));
+    const m = /^\d{4}-\d{2}$/.test(backMonth) ? `&month=${backMonth}` : "";
+    redirect(`/finance/transport?e=${flag}${m}${message ? `&m=${encodeURIComponent(message.slice(0, 200))}` : ""}`);
+  };
   const actor = { canPay: canOpen(email, "finance"), canDispute: canOpen(email, "finance") || canOpen(email, "warehouse") };
-  if (!actor.canDispute) redirect(billPage("status", "Your login cannot change bills."));
+  if (!actor.canDispute) fail("status", "Your login cannot change bills.");
   const id = text(formData.get("id"), 40);
   const target = text(formData.get("status"), 20);
   const note = text(formData.get("note"), 300);
@@ -222,23 +230,36 @@ export async function setBillStatus(formData: FormData) {
   try {
     current = await getTransportBill(id);
   } catch {
-    redirect(billPage("2"));
+    fail("2");
   }
-  if (!current) redirect(billPage("status", "That bill is not there any more."));
+  if (!current) return fail("status", "That bill is not there any more.");
   const error = billStatusError(current.status, target, note, actor);
-  if (error) redirect(billPage("status", error));
+  if (error) fail("status", error);
+
+  // Marking paid records the payment, so the bank statement can be matched to it.
+  let payment: { paid_on: string; paid_amount: number; paid_ref: string } | null = null;
+  if (target === "paid") {
+    const checked = cleanPayment(
+      { paid_on: text(formData.get("paid_on"), 10), amount: text(formData.get("amount"), 12), ref: text(formData.get("ref"), 60) },
+      String(current.month ?? ""),
+      pktToday(),
+    );
+    if (!checked.ok) return fail("status", checked.error);
+    payment = { paid_on: checked.payment.paid_on, paid_amount: checked.payment.amount, paid_ref: checked.payment.ref };
+  }
 
   const now = new Date().toISOString();
   const from = current.status;
   const history: BillHistory[] = [...(current.history ?? []), { from, to: target, by: email, at: now, note }];
-  const doc: BillDoc = { ...current, status: target, status_by: email, status_at: now, status_note: note, history };
+  const doc: BillDoc = { ...current, ...(payment ?? {}), status: target, status_by: email, status_at: now, status_note: note, history };
   let saved = false;
   try {
     saved = await replaceBillIf(id, from, doc);
   } catch {
-    redirect(billPage("2"));
+    fail("2");
   }
-  if (!saved) redirect(billPage("status", "Someone changed this bill at the same moment. Nothing was saved. Reload and try again."));
+  if (!saved) fail("status", "Someone changed this bill at the same moment. Nothing was saved. Reload and try again.");
   forgetTransport();
+  if (fromFinance) redirect(`/finance/transport?saved=1${/^\d{4}-\d{2}$/.test(backMonth) ? `&month=${backMonth}` : ""}`);
   redirect("/warehouse/transport?view=bill&saved=1");
 }

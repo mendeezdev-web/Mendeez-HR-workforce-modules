@@ -179,27 +179,59 @@ export function BillForm({ bill }: { bill?: BillDoc }) {
   );
 }
 
-/** Verify, dispute, mark paid and edit, shown per bill. The page passes what this login may do. */
-export function BillActions({ bill, canPay, canDispute }: { bill: { id: string; status: string }; canPay: boolean; canDispute: boolean }) {
+/**
+ * Verify, dispute, mark paid and edit, shown per bill. The page passes what this login may do. On the finance screen
+ * (back="finance") the forms return there for `month`, and the edit link is left out: editing is the warehouse's.
+ * Marking paid asks for the payment: date, amount (the payable figure is filled in) and the bank reference.
+ */
+export function BillActions({
+  bill,
+  canPay,
+  canDispute,
+  back,
+  month,
+  payable,
+}: {
+  bill: { id: string; status: string };
+  canPay: boolean;
+  canDispute: boolean;
+  back?: "finance";
+  month?: string;
+  payable?: number;
+}) {
   const btn = "rounded-md border px-2 py-1 text-xs hover:bg-muted";
+  const field = "rounded-md border bg-background px-2 py-1 text-xs";
   const canVerify = canPay && (bill.status === "draft" || bill.status === "disputed");
   const canPaid = canPay && bill.status === "verified";
   const canDisputeNow = canDispute && (bill.status === "draft" || bill.status === "verified");
-  const canEdit = bill.status !== "paid";
-  if (!canVerify && !canPaid && !canDisputeNow && !canEdit) return <span className="text-xs text-muted-foreground">Locked</span>;
+  const canEdit = !back && bill.status !== "paid";
+  if (!canVerify && !canPaid && !canDisputeNow && !canEdit) return <span className="text-xs text-muted-foreground">{bill.status === "paid" ? "Locked" : "—"}</span>;
+  const hidden = (status: string) => (
+    <>
+      <input type="hidden" name="id" value={bill.id} />
+      <input type="hidden" name="status" value={status} />
+      {back ? <input type="hidden" name="back" value={back} /> : null}
+      {back && month ? <input type="hidden" name="month" value={month} /> : null}
+    </>
+  );
   return (
-    <div className="flex flex-wrap items-start gap-2">
+    <div className="flex flex-col items-start gap-2">
       {canVerify ? (
-        <form action={setBillStatus}><input type="hidden" name="id" value={bill.id} /><input type="hidden" name="status" value="verified" /><button type="submit" className={btn}>Verify</button></form>
+        <form action={setBillStatus}>{hidden("verified")}<button type="submit" className={btn}>Verify</button></form>
       ) : null}
       {canPaid ? (
-        <form action={setBillStatus}><input type="hidden" name="id" value={bill.id} /><input type="hidden" name="status" value="paid" /><button type="submit" className={btn}>Mark paid</button></form>
+        <form action={setBillStatus} className="flex flex-wrap items-center gap-1">
+          {hidden("paid")}
+          <input type="date" name="paid_on" required defaultValue={pktToday()} max={pktToday()} aria-label="Paid on" className={field} />
+          <input name="amount" required inputMode="numeric" pattern="[0-9,]{1,9}" defaultValue={payable != null ? String(payable) : ""} placeholder="Amount paid" aria-label="Amount paid (Rs)" className={`w-28 ${field}`} />
+          <input name="ref" maxLength={60} placeholder="Bank reference" aria-label="Bank reference or cheque number" className={`w-32 ${field}`} />
+          <button type="submit" className={btn}>Mark paid</button>
+        </form>
       ) : null}
       {canDisputeNow ? (
         <form action={setBillStatus} className="flex flex-wrap gap-1">
-          <input type="hidden" name="id" value={bill.id} />
-          <input type="hidden" name="status" value="disputed" />
-          <input name="note" required maxLength={300} placeholder="What is disputed" aria-label="What is disputed" className="w-48 rounded-md border bg-background px-2 py-1 text-xs" />
+          {hidden("disputed")}
+          <input name="note" required maxLength={300} placeholder="What is disputed" aria-label="What is disputed" className={`w-48 ${field}`} />
           <button type="submit" className={btn}>Dispute</button>
         </form>
       ) : null}

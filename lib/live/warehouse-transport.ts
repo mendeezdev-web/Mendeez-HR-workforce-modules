@@ -37,7 +37,7 @@ type Entry = { id: number; date: string; pickup: string; destination: string; go
 type Rate = { destination: string; rate: number };
 type Trip = { id: string; date: string; destination: string; keys: string[]; groupKeys: string[]; gps: string[]; entries: number[]; stis: string[]; origins: string[]; pcs: number; charges: number; kinds: string[]; billed: { bill: string; amount: number; status: string }[] };
 type Line = { n: number; date: string; destination: string; amount: number; ref: string; note: string; status: string; how: string; trip: string; gps: string[]; entries: number[]; expected: number | null; from: string; hint: string };
-type Bill = { id: string; month: string; vendor: string; no: string; date: string; total: number; note: string; status: string; lines: number; linesTotal: number; ties: boolean; matched: number; issues: number; pending: number; payable: number; logged: number; results: Line[]; waiting: { date: string; destination: string; refs: string }[] };
+type Bill = { id: string; month: string; vendor: string; no: string; date: string; total: number; note: string; status: string; lines: number; linesTotal: number; ties: boolean; matched: number; issues: number; pending: number; payable: number; logged: number; results: Line[]; waiting: { date: string; destination: string; refs: string }[]; paidOn: string; paidAmount: number | null; paidRef: string; statusBy: string; statusAt: string; statusNote: string };
 type Pack = { at: number; generated: string; window: number; moves: Move[]; loose: Loose[]; entries: Entry[]; rates: Rate[]; rateAt: string; bills: Raw[]; storeErrors: string[] };
 let cache: Pack | null = null;
 
@@ -359,6 +359,12 @@ function checkBill(bill: Raw, trips: Trip[], rates: Rate[]): Bill {
     logged: trips.reduce((total, trip) => total + trip.charges, 0),
     results: lines,
     waiting: pending.map((trip) => ({ date: trip.date, destination: trip.destination, refs: [...trip.gps, ...trip.stis, ...trip.entries.map((id) => `E-${id}`)].join(", ") })),
+    paidOn: text(bill.paid_on, 10),
+    paidAmount: bill.paid_amount == null ? null : Math.round(num(bill.paid_amount)),
+    paidRef: text(bill.paid_ref, 60),
+    statusBy: text(bill.status_by, 120),
+    statusAt: text(bill.status_at, 30),
+    statusNote: text(bill.status_note, 300),
   };
 }
 
@@ -435,5 +441,28 @@ export async function getWarehouseTransport(raw: { month?: string; view?: string
     rates: pack.rates,
     rateAt: pack.rateAt,
     loggedCharges: pack.entries.filter((row) => row.date.slice(0, 7) === month).reduce((sum, row) => sum + row.charges, 0),
+  };
+}
+
+export type CheckedBill = Bill;
+
+/**
+ * Every vendor bill, each checked against the trips of its own month, plus the logged trip charges per month that has a
+ * bill or a logged trip. For finance: the warehouse page shows one month at a time. Null when the transport list cannot
+ * be read at all.
+ */
+export async function getTransportBillBook(): Promise<{ bills: Bill[]; logged: Record<string, number>; generated: string; error: string } | null> {
+  const pack = await load();
+  if (!pack) return null;
+  const bills = pack.bills.map((bill) => checkBill(bill, tripsFor(text(bill.month, 7), pack), pack.rates));
+  const months = new Set<string>(bills.map((b) => b.month).filter(Boolean));
+  for (const row of pack.entries) if (row.date) months.add(row.date.slice(0, 7));
+  const logged: Record<string, number> = {};
+  for (const month of months) logged[month] = tripsFor(month, pack).reduce((total, trip) => total + trip.charges, 0);
+  return {
+    bills,
+    logged,
+    generated: pack.generated,
+    error: pack.storeErrors.length ? `Could not read the ${pack.storeErrors.join(", ")}. Totals use only what could be read.` : "",
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { billStatusError, canEditBill } from "./transport-rules";
+import { billStatusError, canEditBill, cleanPayment } from "./transport-rules";
 
 const finance = { canPay: true, canDispute: true };
 const warehouse = { canPay: false, canDispute: true };
@@ -42,5 +42,26 @@ describe("canEditBill", () => {
     expect(canEditBill("verified")).toBe(true);
     expect(canEditBill("disputed")).toBe(true);
     expect(canEditBill("paid")).toBe(false);
+  });
+});
+
+describe("cleanPayment", () => {
+  const ok = { paid_on: "2026-12-05", amount: "84,500", ref: " TT-991 " };
+  it("accepts a date, whole rupees with commas and a reference", () => {
+    expect(cleanPayment(ok, "2026-11", "2026-12-07")).toEqual({ ok: true, payment: { paid_on: "2026-12-05", amount: 84500, ref: "TT-991" } });
+  });
+  it("needs a real date, not in the future and not before the bill's month", () => {
+    expect(cleanPayment({ ...ok, paid_on: "" }, "2026-11", "2026-12-07").ok).toBe(false);
+    expect(cleanPayment({ ...ok, paid_on: "2026-02-30" }, "2026-01", "2026-12-07").ok).toBe(false);
+    expect(cleanPayment({ ...ok, paid_on: "2026-12-08" }, "2026-11", "2026-12-07").ok).toBe(false);
+    expect(cleanPayment({ ...ok, paid_on: "2026-10-31" }, "2026-11", "2026-12-07").ok).toBe(false);
+    expect(cleanPayment({ ...ok, paid_on: "2026-11-01" }, "2026-11", "2026-12-07").ok).toBe(true);
+  });
+  it("needs an amount above zero", () => {
+    expect(cleanPayment({ ...ok, amount: "0" }, "2026-11", "2026-12-07").ok).toBe(false);
+    expect(cleanPayment({ ...ok, amount: "12.5" }, "2026-11", "2026-12-07").ok).toBe(false);
+  });
+  it("lets the reference be blank", () => {
+    expect(cleanPayment({ ...ok, ref: "" }, "2026-11", "2026-12-07")).toMatchObject({ ok: true, payment: { ref: "" } });
   });
 });

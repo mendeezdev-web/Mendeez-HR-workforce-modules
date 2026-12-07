@@ -127,3 +127,14 @@ export async function importStatement(id: string, csv: string) {
   for (let i = 0; i < fresh.length; i += 500) await dbInsert("app_bank_lines", fresh.slice(i, i + 500));
   return fresh.length;
 }
+
+/** Every debit line on or after `since` (YYYY-MM-DD), across all accounts, with the account named as "Bank 1234". */
+export async function bankDebitsSince(since: string): Promise<{ id: string; date: string; description: string; debit: number; account: string }[]> {
+  const accounts = await dbSelect<AccountRow>("app_bank_accounts", "select=id,bank,last4");
+  const name = new Map(accounts.map((a) => [a.id, `${a.bank} ${a.last4}`]));
+  const rows = await allRows<LineRow>(
+    "app_bank_lines",
+    `select=account_id,id,date,description,debit,credit,category&debit=gt.0&date=gte.${encodeURIComponent(since)}&order=date.asc,id.asc`,
+  );
+  return rows.map((r) => ({ id: `${r.account_id}:${r.id}`, date: String(r.date).slice(0, 10), description: r.description, debit: Number(r.debit), account: name.get(r.account_id) ?? "" }));
+}

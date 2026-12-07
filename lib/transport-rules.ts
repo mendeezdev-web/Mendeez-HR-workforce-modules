@@ -116,3 +116,23 @@ export function billStatusError(current: string, target: string, note: string, a
 export function canEditBill(status: string): boolean {
   return status !== "paid";
 }
+
+// ---- Payment: what finance types when it marks a bill paid ----
+
+export type PaymentInput = { paid_on: string; amount: string; ref: string };
+export type CleanPayment = { paid_on: string; amount: number; ref: string };
+
+/**
+ * The payment of a bill for `month` (YYYY-MM), checked against `today` (PKT). The date is needed so the bank statement
+ * can be matched; it cannot be in the future or before the bill's month. The amount is what left the bank, in whole
+ * rupees above zero (it may differ from the payable figure: the table shows the difference). The reference is optional.
+ */
+export function cleanPayment(input: PaymentInput, month: string, today: string): { ok: true; payment: CleanPayment } | { ok: false; error: string } {
+  const paid_on = input.paid_on.trim();
+  if (!isDay(paid_on)) return { ok: false, error: "Enter the date the bill was paid (YYYY-MM-DD)." };
+  if (paid_on > today) return { ok: false, error: "The payment date cannot be in the future." };
+  if (/^\d{4}-\d{2}$/.test(month) && paid_on < `${month}-01`) return { ok: false, error: `The payment date cannot be before the bill's month (${month}).` };
+  const amount = wholeRupees(input.amount);
+  if (amount === null || amount <= 0) return { ok: false, error: "The amount paid must be whole rupees above zero." };
+  return { ok: true, payment: { paid_on, amount, ref: cleanText(input.ref, 60) } };
+}
