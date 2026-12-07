@@ -166,8 +166,11 @@ export type MorningWatchResult = {
   signals: Signals;
 };
 
-/** Gathers, computes, writes the brief, pushes it to the phone, and saves it for the board. `dryRun` does neither. */
-export async function runMorningWatch({ dryRun = false, now = new Date() }: { dryRun?: boolean; now?: Date } = {}): Promise<MorningWatchResult> {
+/**
+ * Gathers, computes, writes the brief, pushes it to the phone (unless `push` is false), and saves it for the board.
+ * `dryRun` neither pushes nor saves. The CEO page calls it with push false and the caller as `by`.
+ */
+export async function runMorningWatch({ dryRun = false, now = new Date(), push = true, by = "cron:morning-watch" }: { dryRun?: boolean; now?: Date; push?: boolean; by?: string } = {}): Promise<MorningWatchResult> {
   const [retail, ecom] = await Promise.all([getRetailDaily(), getEcomSnapshot()]);
   const signals = computeSignals({
     shopDay: retail.shop_day,
@@ -189,14 +192,14 @@ export async function runMorningWatch({ dryRun = false, now = new Date() }: { dr
   if (dryRun) return { report_day: signals.report_day as string | null, degraded, brief, pushed: false, saved: false, dryRun, signals };
 
   const title = `Mendeez - morning brief (${signals.report_day_label ?? "no day"})${degraded ? " - numbers only" : ""}`;
-  const pushed = await notify(title, brief, { tags: "sunrise" });
+  const pushed = push ? await notify(title, brief, { tags: "sunrise" }) : false;
 
   // Saving is not critical: the brief is already on the phone if it was pushed.
   let saved = false;
   try {
     const prev = (await readAppConfig<{ latest: unknown; history: unknown[] }>(MORNING_KEY, { fresh: true })) ?? { latest: null, history: [] };
     const entry = { generated: now.toISOString(), report_day: signals.report_day, degraded, brief, signals };
-    await writeAppConfig(MORNING_KEY, { latest: entry, history: [entry, ...(prev.history ?? [])].slice(0, 30) }, "cron:morning-watch");
+    await writeAppConfig(MORNING_KEY, { latest: entry, history: [entry, ...(prev.history ?? [])].slice(0, 30) }, by);
     saved = true;
   } catch (e) {
     console.warn("[morning-watch] saved failed:", e instanceof Error ? e.message : "unknown error");

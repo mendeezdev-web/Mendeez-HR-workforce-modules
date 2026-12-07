@@ -117,6 +117,7 @@ Phase 0, then Phase 1, then Phase 3 Wave 1, then the assistant, then Phase 4, th
 - Phase 2 Finance P&L (`fb75add`): ledger P&L, monthly inputs form, audited P&L by month from Shoaib's file, file upload with a check before it replaces the stored copy, and a monthly inputs page.
 - Phase 3 Wave 1 configs in `app_config`. Wave 3 and 4 imports done (`scripts/import-ops.mjs`, 10 tables). Audited P&L imported as `finance_pl_audited` (64 rows).
 - Phase 3 warehouse transport (`6bea141`): trip log, rate card, and bill entry with the check against trips.
+- Background jobs replaced by live reads (no scheduler needed): the projection is computed on /ceo/targets (cached 30 min, served stale while it rebuilds; a cold build takes about 80 s), the 15th freeze is written once by the first computation on or after the 15th, the 15th push is a banner on /ceo, the active month is derived when read (this month if approved, else the last active one), the walk digest is built live for any day on /outlets/digest, and the morning brief has a button on /ceo. The cron routes stay, unscheduled. Feed-health is still a job.
 - Phase 4 automation: feed-health with a Monday heartbeat (`41805ff`), not scheduled. Projection jobs written, not scheduled. Marketing Pulse and morning briefing on demand (`9e6d1e6`). Monthly performance report on demand (`62df018`).
 - Migrations `0007` to `0015` applied. `0009` superseded by `0013`, which keeps the money tables in `public` with RLS on and no policy.
 
@@ -159,7 +160,7 @@ Not built:
 - Channel mix on the Pulse screen.
 - Retiring the old `trigger-daily`, `trigger-intraday` and `trigger-ads-daily` jobs. Decision: are live reads enough?
 - Playwright smoke test per role, and parity scripts for migrated feeds (Phase 6).
-- A live end-to-end run of the stock request search, feed-health and projection against GTech.
+- A live end-to-end run of the stock request search and feed-health against GTech. (The projection ran live: Jan 2027 rec Rs 17.73M.)
 - Transport bill totals in a finance report (old app has them).
 
 Operations:

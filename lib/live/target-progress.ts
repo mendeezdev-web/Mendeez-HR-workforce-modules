@@ -2,6 +2,7 @@ import { gtechBatch } from "@/lib/api/gtech";
 import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { sqlText } from "@/lib/services/sql";
+import { activeMonth, pakistanNow } from "@/lib/cron/promote-month";
 
 /**
  * Live target progress - the port of finance-dashboard/tools/refresh_targets.ps1.
@@ -127,8 +128,7 @@ export async function getTargetProgress(): Promise<TargetProgress> {
 export async function build(): Promise<TargetProgress> {
   const tgt = await config();
   const months = tgt.months || {};
-  let activeKey = "";
-  for (const key of Object.keys(months)) if (months[key]?.status === "active") activeKey = key;
+  const activeKey = activeMonth(months, pakistanNow(new Date()).month);
   if (!activeKey) throw new Error("No active month in the targets setting");
   const mo = months[activeKey];
   const stores = mo.retail?.stores || [];

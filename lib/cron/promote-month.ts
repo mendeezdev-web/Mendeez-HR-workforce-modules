@@ -63,3 +63,19 @@ export function pakistanNow(now: Date): { month: string; stamp: string } {
   const pk = new Date(now.getTime() + 5 * 3600_000).toISOString();
   return { month: pk.slice(0, 7), stamp: pk.replace("T", " ").slice(0, 16) };
 }
+
+/**
+ * The month the commission and progress feeds should treat as active, derived when read instead of promoted by a job.
+ * `month` is the Pakistan calendar month. This month wins when it is active or was approved in advance (what the 1st's
+ * promotion would have done). Otherwise the latest month already marked active, never one later than this month, so a
+ * future approval cannot take over early. Empty when there is none.
+ */
+export function activeMonth(months: Record<string, { status?: string; approved?: boolean } | null | undefined>, month: string): string {
+  const row = months[month];
+  if (row && (row.status === "active" || row.approved)) return month;
+  let best = "";
+  for (const [key, m] of Object.entries(months)) {
+    if (MONTH_KEY.test(key) && key <= month && m?.status === "active" && key > best) best = key;
+  }
+  return best;
+}

@@ -6,6 +6,7 @@ import { getRetailPeople } from "@/lib/live/retail-people-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { listRosterMonths } from "@/lib/records/roster";
 import { sqlText } from "@/lib/services/sql";
+import { activeMonth, pakistanNow } from "@/lib/cron/promote-month";
 
 /**
  * Commission v2 - the port of finance-dashboard/tools/refresh_commission_v2.ps1, which wrote
@@ -524,7 +525,7 @@ async function build(): Promise<Pack> {
   const targets = (await readTargetsConfig()) || {};
   const v2 = (targets.commission_v2 || {}) as V2;
   const months = (targets.months || {}) as Record<string, Raw>;
-  const activeKey = Object.keys(months).find((key) => months[key]?.status === "active") || "";
+  const activeKey = activeMonth(months as Record<string, { status?: string; approved?: boolean }>, pakistanNow(new Date()).month);
   if (!activeKey) throw new Error("No active month in the targets setting");
   const monthRow = months[activeKey] || {};
   const retail = (monthRow.retail || {}) as { stores?: Raw[] };
@@ -1134,7 +1135,7 @@ export async function getBillsRecent(): Promise<{
   const targets = (await readTargetsConfig()) || {};
   const v2 = (targets.commission_v2 || {}) as V2;
   const months = (targets.months || {}) as Record<string, Raw>;
-  const activeKey = Object.keys(months).find((key) => months[key]?.status === "active") || "";
+  const activeKey = activeMonth(months as Record<string, { status?: string; approved?: boolean }>, pakistanNow(new Date()).month);
   const monthRow = months[activeKey] || {};
   const stores = ((monthRow.retail || {}) as { stores?: Raw[] }).stores || [];
   const storeCodes = stores.map((store) => text(store.code)).filter(Boolean);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pakistanNow, planPromotion, type Targets } from "./promote-month";
+import { activeMonth, pakistanNow, planPromotion, type Targets } from "./promote-month";
 
 const STAMP = "2026-12-01 00:10";
 
@@ -59,5 +59,21 @@ describe("pakistanNow", () => {
   it("gives the Pakistan month and time for a UTC instant near midnight", () => {
     // 19:10 UTC on 30 Nov is 00:10 on 1 Dec in Pakistan.
     expect(pakistanNow(new Date("2026-11-30T19:10:00Z"))).toEqual({ month: "2026-12", stamp: "2026-12-01 00:10" });
+  });
+});
+
+describe("activeMonth", () => {
+  it("takes this month when it was approved in advance, before any job promotes it", () => {
+    expect(activeMonth(targets().months!, "2026-12")).toBe("2026-12");
+  });
+  it("keeps the last active month while this month is not approved", () => {
+    expect(activeMonth(targets().months!, "2027-01")).toBe("2026-11");
+  });
+  it("never lets a future approval take over early", () => {
+    expect(activeMonth(targets().months!, "2026-11")).toBe("2026-11");
+    expect(activeMonth({ "2026-12": { status: "active" } }, "2026-11")).toBe("");
+  });
+  it("is empty when nothing is active or approved", () => {
+    expect(activeMonth({ "2026-11": { status: "proposed" } }, "2026-11")).toBe("");
   });
 });

@@ -5,7 +5,7 @@ import { requireModule } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { pakistanNow } from "@/lib/cron/promote-month";
 import { applyPlan, decisionRecord, supersede, validatePlan, withdrawDecision, type TargetsDoc, type PlanRecs } from "@/lib/projection/plan";
-import type { StoredProjection } from "@/lib/projection/stored";
+import { getLiveProjection, type LiveProjection } from "@/lib/live/projection-live";
 
 const PAGE = "/ceo/targets";
 
@@ -18,10 +18,15 @@ type DecisionsDoc = { decisions: Record<string, unknown>[]; updated?: string };
 // Approves one month's sales plan for every shop and e-com, from the projection's tiers, with per-shop edits. Module
 // ceo only. The record of the decision is saved first, then the month is written into the targets document; both writes
 // refuse to go through when the document changed since the page was opened. The shops' recommended numbers come from the
-// stored projection, never from the form.
+// live projection (the same cached computation the page showed), never from the form.
 export async function approvePlan(formData: FormData) {
   const email = await requireModule("ceo");
-  const projection = await readAppConfigRow<StoredProjection>("projection");
+  let projection: LiveProjection | null = null;
+  try {
+    projection = await getLiveProjection();
+  } catch {
+    projection = null;
+  }
   if (!projection?.value?.proposal) back("noprojection");
   const proposal = projection.value.proposal;
 

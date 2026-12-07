@@ -12,14 +12,14 @@ import { approvePlan, withdrawPlan } from "@/lib/actions/ceo-targets";
 import { readAppConfigRow } from "@/lib/live/app-config";
 import { fmtM, monthLabel } from "@/lib/projection/engine";
 import type { CeoDecision } from "@/lib/projection/plan";
-import type { StoredProjection } from "@/lib/projection/stored";
+import { getLiveProjection, type LiveProjection } from "@/lib/live/projection-live";
 
 export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 
 const ERRORS: Record<string, string> = {
-  noprojection: "There is no projection to approve yet. The nightly run has not produced one.",
+  noprojection: "There is no projection to approve. The sales feed could not be read, so the projection could not be computed. Try again in a minute.",
   save: "The save failed. Nothing was changed. Check that Supabase is reachable and try again.",
   changed: "Someone saved the targets or the decisions after you opened this page. Nothing was saved. Reload and check the numbers.",
   apply: "The decision was recorded, but the month did not reach the targets. Reload and approve again: approving replaces the same month, so it is safe to repeat.",
@@ -40,7 +40,12 @@ function errorText(code: string | undefined): string {
 export default async function CeoTargetsPage({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string; w?: string }> }) {
   const email = await requireModule("ceo");
   const q = await searchParams;
-  const projection = await readAppConfigRow<StoredProjection>("projection");
+  let projection: LiveProjection | null = null;
+  try {
+    projection = await getLiveProjection();
+  } catch {
+    projection = null;
+  }
   const targets = await readAppConfigRow<{ months?: Record<string, { status?: string; approved?: boolean; approved_by?: string; retail?: { total?: number } }> }>("targets");
   // The log also holds the older target approvals (kind 'target', no tier), so the type is wider than CeoDecision.
   const decisions = await readAppConfigRow<{ decisions?: (Partial<CeoDecision> & { id: string; kind: string; period: string; subject?: string; by: string; at: string; superseded_at?: string; withdrawn_at?: string })[] }>("ceo_decisions");
@@ -66,7 +71,7 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
         text="The projection's tiers for next month, for every shop and e-com. Pick a number for each shop, or keep the recommendation. Approving writes the month into the targets the managers see, and records your number beside the one suggested. A future month waits as proposed until the 1st."
       />
       {flag ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${q.ok || q.w ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{flag}</p> : null}
-      {!projection ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">The projection has not been stored yet.</p> : null}
+      {!projection ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">The projection could not be computed: the sales feed did not answer. Reload in a minute.</p> : null}
       {projection && !proposal ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">The projection has no proposal for next month yet.</p> : null}
 
       {proposal ? (

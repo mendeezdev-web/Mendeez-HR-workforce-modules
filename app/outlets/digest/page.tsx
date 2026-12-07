@@ -5,17 +5,22 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { requireModule } from "@/lib/access";
 import { scopeFor } from "@/lib/access-shops";
 import type { Digest } from "@/lib/cron/pwalk-digest";
-import { readAppConfig } from "@/lib/live/app-config";
+import { getLiveDigest } from "@/lib/live/pwalk-digest-live";
+import { pktToday } from "@/lib/services/dates";
 
 export const dynamic = "force-dynamic";
 
-type Stored = { latest: Digest | null; history: Digest[] };
+const DAYS_LISTED = 14;
+
+function daysBefore(date: string, n: number): string {
+  return new Date(Date.parse(date + "T00:00:00Z") - n * 864e5).toISOString().slice(0, 10);
+}
 
 function dayLabel(day: string) {
   return new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 }
 
-// Head office's view of the 17:00 photo-walk digest. Only the head-office scope may open it.
+// Head office's photo-walk digest, built live for any day (no 17:00 job). Only the head-office scope may open it.
 export default async function WalkDigestPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const email = await requireModule("outlets");
   const headOffice = (await scopeFor(email)).all;
@@ -30,19 +35,26 @@ export default async function WalkDigestPage({ searchParams }: { searchParams: P
     );
   }
 
-  const stored = await readAppConfig<Stored>("photo_walk_digest", { fresh: true });
-  const history = stored?.history ?? [];
-  const digest = (raw.date && history.find((h) => h.date === raw.date)) || stored?.latest || null;
+  const today = pktToday();
+  const date = raw.date && /^d{4}-d{2}-d{2}$/.test(raw.date) && raw.date <= today ? raw.date : today;
+  let digest: Digest | null = null;
+  try {
+    digest = await getLiveDigest(date);
+  } catch {
+    digest = null;
+  }
+  const history = Array.from({ length: DAYS_LISTED }, (_, i) => ({ date: daysBefore(today, i) }));
 
   return (
     <Shell title="Walk digest" email={email}>
       <Link href="/outlets/walk" className="text-sm underline">Daily walk</Link>
 
       {!digest ? (
-        <ReadMore text="No digest has been written yet. It is written at 17:00 Pakistan time each day." lines={2} className="mt-4 text-sm text-muted-foreground" />
+        <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">The digest could not be built: the walks or the defect book could not be read. Reload in a minute.</p>
       ) : (
         <>
-          <p className="mt-4 text-sm font-medium">{dayLabel(digest.date)} · written {digest.at}</p>
+          <p className="mt-4 text-sm font-medium">{dayLabel(digest.date)} · as of {digest.at}{digest.date === today ? " (so far today)" : ""}</p>
+          {digest.date !== today ? <p className="mt-1 text-xs text-muted-foreground">Defect counts are today&apos;s defect book measured against this day: the book keeps no history.</p> : null}
           <ReadMore text={digest.line} lines={4} className={`mt-2 rounded-xl p-4 text-sm ring-1 ring-foreground/10 ${digest.summary.ai_unread ? "bg-red-50 text-red-800" : "bg-card"}`} />
 
           <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -91,22 +103,20 @@ export default async function WalkDigestPage({ searchParams }: { searchParams: P
         </>
       )}
 
-      {history.length ? (
-        <>
-          <h2 className="mt-8 text-sm font-medium">Earlier digests</h2>
+      <>
+          <h2 className="mt-8 text-sm font-medium">Other days</h2>
           <div className="mt-3 flex flex-wrap gap-2">
             {history.map((h) => (
               <Link
                 key={h.date}
                 href={`/outlets/digest?date=${h.date}`}
-                className={`rounded-lg px-3 py-2 text-sm ring-1 ring-foreground/10 ${digest && h.date === digest.date ? "bg-primary text-primary-foreground" : "bg-card"}`}
+                className={`rounded-lg px-3 py-2 text-sm ring-1 ring-foreground/10 ${h.date === date ? "bg-primary text-primary-foreground" : "bg-card"}`}
               >
                 {dayLabel(h.date)}
               </Link>
             ))}
           </div>
-        </>
-      ) : null}
+      </>
     </Shell>
   );
 }

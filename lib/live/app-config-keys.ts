@@ -55,6 +55,7 @@ export const CONFIG_KEYS = [
   { key: "finance_controls", label: "Finance control cards: red, amber and green thresholds per card" },
 
   // Marketing
+  { key: "morning_watch", label: "CEO morning brief: the last 30, written on demand (never edited)" },
   { key: "marketing_briefings", label: "Marketing morning briefings: the last 14 days, written on demand (never edited)" },
 
   // Policies, one document per area

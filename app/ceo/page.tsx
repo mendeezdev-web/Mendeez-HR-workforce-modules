@@ -1,6 +1,10 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ask } from "@/lib/actions/ceo";
+import { writeMorningBrief } from "@/lib/actions/ceo-brief";
+import { MORNING_KEY } from "@/lib/cron/morning-watch";
+import { readAppConfig } from "@/lib/live/app-config";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableRow, TableCell } from "@/components/ui/table";
@@ -9,6 +13,7 @@ import { Shell } from "@/components/shell";
 import { ceoConfigured, ceoNotes, ceoSnapshot } from "@/lib/live/ceo";
 import { glConfigured } from "@/lib/api/gl";
 import { requireUser } from "@/lib/session";
+import { TargetBanner } from "./_target-banner";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +22,19 @@ function money(n: number) {
   return "Rs " + pkr.format(Math.round(n));
 }
 
-export default async function CeoPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; note?: string }> }) {
+type BriefEntry = { generated: string; report_day: string | null; degraded: string | null; brief: string };
+
+const BRIEF_FLAGS: Record<string, string> = {
+  ok: "The brief was written from the live feeds.",
+  save: "The brief was written but could not be saved. Check that Supabase is reachable and try again.",
+  feeds: "The brief was not written: the sales feeds did not answer. Try again in a minute.",
+};
+
+function pktTime(iso: string) {
+  return new Date(Date.parse(iso) + 5 * 3600_000).toISOString().slice(0, 16).replace("T", " ") + " PKT";
+}
+
+export default async function CeoPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; note?: string; brief?: string }> }) {
   const email = await requireUser();
   const q = await searchParams;
   let error = "";
@@ -32,6 +49,12 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
   }
   const notes = slicePage(await ceoNotes(), readPage(q.note));
   const banks = slicePage(snap?.banks || [], readPage(q.page));
+  let brief: BriefEntry | null = null;
+  try {
+    brief = (await readAppConfig<{ latest: BriefEntry | null }>(MORNING_KEY, { fresh: true }))?.latest ?? null;
+  } catch {
+    brief = null;
+  }
 
   return (
     <Shell title="CEO" email={email}>
@@ -43,6 +66,9 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
       <p className="mt-3 text-sm">
         <Link href="/ceo/targets" className="underline">Sales targets: approve next month</Link>
       </p>
+      <Suspense fallback={null}>
+        <TargetBanner />
+      </Suspense>
       {q.e === "key" ? <ReadMore text="Add ANTHROPIC_API_KEY to mendeez-live/.env.local, then restart. The numbers above stay. The strategist does not answer without that key." lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" /> : null}
       {q.e === "1" ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">The strategist did not answer. The ledger above is unchanged.</p> : null}
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
@@ -79,6 +105,19 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
           <Pager {...banks} href={(n) => pageHref("/ceo", { e: q.e, note: q.note }, n)} />
         </>
       ) : null}
+      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Morning brief</h2>
+      {q.brief && BRIEF_FLAGS[q.brief] ? <p className={`mt-2 rounded-md px-3 py-2 text-sm ${q.brief === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{BRIEF_FLAGS[q.brief]}</p> : null}
+      {brief ? (
+        <div className="mt-2 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
+          <p className="text-xs text-muted-foreground">Written {pktTime(brief.generated)}{brief.degraded ? " · numbers only, the AI summary was unavailable" : ""}</p>
+          <ReadMore text={brief.brief} lines={6} className="mt-2 whitespace-pre-line" />
+        </div>
+      ) : (
+        <p className="mt-2 text-sm text-muted-foreground">No brief has been written yet.</p>
+      )}
+      <form action={writeMorningBrief} className="mt-3">
+        <Button type="submit" variant="outline" size="sm">Write today&apos;s brief</Button>
+      </form>
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Strategist</h2>
       {!ceoConfigured() ? <p className="mt-2 text-sm text-muted-foreground">Add ANTHROPIC_API_KEY to mendeez-live/.env.local. Nothing is sent until that key is set.</p> : null}
       <form action={ask} className="mt-3 flex gap-2">
