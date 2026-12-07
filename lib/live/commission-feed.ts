@@ -762,8 +762,10 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
   const override = overrideMonths[activeKey] || null;
   const overrideShops = override && override.shops && typeof override.shops === "object" ? (override.shops as Record<string, Raw>) : null;
   if (overrideShops) {
+    // Clear every overridden shop's default people first, then place the roster's people. Doing both per shop
+    // drops anyone the roster moves into a shop that comes earlier than their old default shop (seen Dec 2026: 0240).
+    for (const shopCode of Object.keys(overrideShops)) for (const old of shopStaffCodes.get(shopCode) || []) roster.delete(old);
     for (const [shopCode, row] of Object.entries(overrideShops)) {
-      for (const old of shopStaffCodes.get(shopCode) || []) roster.delete(old);
       const sellers = (Array.isArray(row.staff) ? row.staff : []).map((item) => text(item)).filter(Boolean);
       const target = shopTarget.get(shopCode) || 0;
       const per = sellers.length > 0 && target > 0 ? Math.round(target / sellers.length) : 0;

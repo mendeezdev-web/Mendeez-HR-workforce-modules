@@ -47,3 +47,6 @@ next-env.d.ts
 *.log
 tsc-*.txt
 !.env.example
+
+# feed parity reports (sales and staff pay figures)
+/.parity/

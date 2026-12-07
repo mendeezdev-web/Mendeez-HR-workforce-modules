@@ -167,13 +167,23 @@ WITH bl AS (SELECT s.BillNo, MAX(s.Location) loc, MAX(s.SalesPerson) sp,
   GROUP BY s.BillNo)
 SELECT d, sp, loc, SUM(CASE WHEN ${JUNK_SQL} THEN 1 ELSE 0 END) cap FROM bl GROUP BY d, sp, loc`;
 
+  // Bills with the customer's name captured, per shop and day: the same rule as staffCapture, but every bill counts,
+  // with or without a salesperson (as the old feed did).
+  const shopCapture = `
+WITH bl AS (SELECT s.BillNo, MAX(s.Location) loc,
+    CONVERT(char(10),MAX(CASE WHEN s.BillDate<=CAST(GETDATE() AS DATE) THEN s.BillDate END),126) d, LTRIM(RTRIM(MAX(s.Customer))) cust
+  FROM SalesBI s
+  WHERE s.NetSale>0 AND ${day}${ex}
+  GROUP BY s.BillNo)
+SELECT d, loc, SUM(CASE WHEN ${JUNK_SQL} THEN 1 ELSE 0 END) cap FROM bl GROUP BY d, loc`;
+
   const staffNamesSql = "SELECT Code, Name FROM tblSalesman WHERE ISNULL(Code,'')<>''";
 
   const sets = await gtechBatch(
-    `${shopSales};\n${shopReturns};\n${shopCustomers};\n${staffSales};\n${staffReturns};\n${staffCapture};\n${staffNamesSql}`,
+    `${shopSales};\n${shopReturns};\n${shopCustomers};\n${staffSales};\n${staffReturns};\n${staffCapture};\n${staffNamesSql};\n${shopCapture}`,
     240_000,
   );
-  const [salesRows, returnRows, customerRows, staffRows, staffReturnRows, captureRows, nameRows] = sets;
+  const [salesRows, returnRows, customerRows, staffRows, staffReturnRows, captureRows, nameRows, shopCaptureRows] = sets;
 
   const shop = new Map<string, DailyShopRow>();
   const blank = (d: string, loc: string): DailyShopRow => ({
@@ -204,6 +214,15 @@ SELECT d, sp, loc, SUM(CASE WHEN ${JUNK_SQL} THEN 1 ELSE 0 END) cap FROM bl GROU
     const row = shop.get(shopKey(d, loc)) || blank(d, loc);
     row.nc = int(raw.nc);
     row.rc = int(raw.rc);
+    shop.set(shopKey(d, loc), row);
+  }
+
+  for (const raw of (shopCaptureRows || []) as Raw[]) {
+    const d = dateStr(raw.d);
+    const loc = text(raw.loc, 40);
+    if (!d || !loc) continue;
+    const row = shop.get(shopKey(d, loc)) || blank(d, loc);
+    row.cap = int(raw.cap);
     shop.set(shopKey(d, loc), row);
   }
 

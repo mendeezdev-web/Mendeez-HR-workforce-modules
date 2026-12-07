@@ -19,40 +19,37 @@ const EMPTY_LOG: ProjectionLog = {
 type TargetsDoc = { store_map?: Record<string, string>; months?: ProjectionInput["targetMonths"] };
 
 export async function gatherProjectionInput(generated: string): Promise<ProjectionInput> {
-  const targets = (await readAppConfig<TargetsDoc>("targets")) ?? {};
-  const retail = await getRetailDailyWindow(RETAIL_DAYS);
+  // Every input is read at the same time: they are independent, and one after another they added up to over a minute
+  // when cold. Each keeps its own fallback; only the retail feed may fail the whole projection.
+  const stockP = getOutletInventoryFeed()
+    .then((feed): ProjectionInput["stock"] => {
+      const items: Record<string, { oh: number; price: number | null; stage: string }[]> = {};
+      for (const [code, rows] of Object.entries(feed.items)) {
+        items[code] = rows.map((r) => ({ oh: r.oh, price: r.price, stage: r.stage }));
+      }
+      return { generated: feed.generated, items };
+    })
+    .catch(() => null);
+  const ecomP = getEcomDaily()
+    .then((snap): ProjectionInput["ecomDaily"] => (snap ? snap.daily.map((r) => ({ d: r.d, revenue: r.revenue })) : []))
+    .catch(() => []);
+  const progressP = getTargetProgress()
+    .then((tp): ProjectionInput["progress"] => ({ month: tp.month, days_elapsed: tp.days_elapsed, ecom: { mtd: tp.ecom.mtd } }))
+    .catch(() => null);
 
-  let stock: ProjectionInput["stock"] = null;
-  try {
-    const feed = await getOutletInventoryFeed();
-    const items: Record<string, { oh: number; price: number | null; stage: string }[]> = {};
-    for (const [code, rows] of Object.entries(feed.items)) {
-      items[code] = rows.map((r) => ({ oh: r.oh, price: r.price, stage: r.stage }));
-    }
-    stock = { generated: feed.generated, items };
-  } catch {
-    stock = null;
-  }
-
-  let ecomDaily: ProjectionInput["ecomDaily"] = [];
-  try {
-    const snap = await getEcomDaily();
-    ecomDaily = snap ? snap.daily.map((r) => ({ d: r.d, revenue: r.revenue })) : [];
-  } catch {
-    ecomDaily = [];
-  }
-
-  let progress: ProjectionInput["progress"] = null;
-  try {
-    const tp = await getTargetProgress();
-    progress = { month: tp.month, days_elapsed: tp.days_elapsed, ecom: { mtd: tp.ecom.mtd } };
-  } catch {
-    progress = null;
-  }
-
-  const scenarios = (await readAppConfig<{ active?: Scenario[] }>("projection_scenarios"))?.active ?? [];
-  const ecomHistory = await readAppConfig<{ months?: { month: string; booked: number; partial?: string }[] }>("ecom_monthly_history");
-  const log = (await readAppConfig<ProjectionLog>("projection_log")) ?? EMPTY_LOG;
+  const [targetsDoc, retail, stock, ecomDaily, progress, scenarioDoc, ecomHistory, logDoc] = await Promise.all([
+    readAppConfig<TargetsDoc>("targets"),
+    getRetailDailyWindow(RETAIL_DAYS),
+    stockP,
+    ecomP,
+    progressP,
+    readAppConfig<{ active?: Scenario[] }>("projection_scenarios"),
+    readAppConfig<{ months?: { month: string; booked: number; partial?: string }[] }>("ecom_monthly_history"),
+    readAppConfig<ProjectionLog>("projection_log"),
+  ]);
+  const targets = targetsDoc ?? {};
+  const scenarios = scenarioDoc?.active ?? [];
+  const log = logDoc ?? EMPTY_LOG;
 
   return {
     asOf: retail.max_date,
