@@ -42,3 +42,60 @@ export function pulseFor(rows: DayRow[], today: string): Pulse {
   const deltaPct = weekAvgRevenue ? Math.round(((yesterdaySpan.revenue - weekAvgRevenue) / weekAvgRevenue) * 1000) / 10 : null;
   return { today, yesterday: yesterdaySpan, weekAvgRevenue, weekAvgOrders, deltaPct };
 }
+
+// ---- Channel mix: where the orders were placed (Shopify sourceName) ----
+
+export type SourceRow = { d: string; source: string; orders: number; revenue: number };
+export type ChannelShare = { source: string; label: string; orders: number; revenue: number; aov: number; sharePct: number; ordersPct: number };
+export type ChannelMix = { from: string; to: string; orders: number; revenue: number; channels: ChannelShare[] };
+
+// Shopify's documented source names. Anything else (a number is a sales-channel app's id) is shown as Shopify gives it.
+const SOURCE_LABEL: Record<string, string> = {
+  web: "Online store",
+  pos: "Point of sale",
+  shopify_draft_order: "Draft orders",
+  iphone: "Shopify iPhone app",
+  android: "Shopify Android app",
+  "(none)": "No source given",
+};
+
+export function sourceLabel(source: string): string {
+  if (SOURCE_LABEL[source]) return SOURCE_LABEL[source];
+  if (/^\d+$/.test(source)) return `Sales channel app ${source}`;
+  return source;
+}
+
+/** Orders and revenue by source between `from` and `to` (both included), largest revenue first, with shares. */
+export function channelMix(rows: SourceRow[], from: string, to: string): ChannelMix {
+  const by = new Map<string, { orders: number; revenue: number }>();
+  let orders = 0;
+  let revenue = 0;
+  for (const r of rows) {
+    if (r.d < from || r.d > to) continue;
+    const v = by.get(r.source) ?? { orders: 0, revenue: 0 };
+    v.orders += r.orders;
+    v.revenue += r.revenue;
+    by.set(r.source, v);
+    orders += r.orders;
+    revenue += r.revenue;
+  }
+  const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
+  const channels = [...by.entries()]
+    .map(([source, v]) => ({
+      source,
+      label: sourceLabel(source),
+      orders: v.orders,
+      revenue: Math.round(v.revenue),
+      aov: v.orders ? Math.round(v.revenue / v.orders) : 0,
+      sharePct: pct(v.revenue, revenue),
+      ordersPct: pct(v.orders, orders),
+    }))
+    .sort((a, b) => b.revenue - a.revenue || b.orders - a.orders || a.source.localeCompare(b.source));
+  return { from, to, orders, revenue: Math.round(revenue), channels };
+}
+
+/** The channel mix the Pulse shows: the 7 complete days ending yesterday. */
+export function pulseChannelMix(rows: SourceRow[], today: string): ChannelMix {
+  const yesterday = addDay(today, -1);
+  return channelMix(rows, addDay(yesterday, -6), yesterday);
+}

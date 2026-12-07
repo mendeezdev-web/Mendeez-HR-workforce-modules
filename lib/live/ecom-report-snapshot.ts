@@ -63,6 +63,8 @@ export type EcomSnapshot = {
   daily: EcomDailyRow[];
   payments_30d: { cod_orders: number; cod_revenue: number; prepaid_orders: number; prepaid_revenue: number; cod_share_pct: number };
   cities_30d: { city: string; orders: number; revenue: number }[];
+  /** Orders by Shopify sourceName (where the order was placed) per Pakistan day, last 30 days, cancelled orders left out. */
+  source_daily_30d?: { d: string; source: string; orders: number; revenue: number }[];
   customers_30d?: { active?: number; new?: number; returning?: number; new_pct?: number; repeat_pct?: number; note: string };
   pii_access?: boolean;
   orders_120d?: number;
@@ -86,6 +88,7 @@ type Money = { shopMoney: { amount: string } };
 type OrderA = {
   createdAt: string;
   cancelledAt: string | null;
+  sourceName: string | null;
   paymentGatewayNames: string[];
   totalPriceSet: Money;
   totalDiscountsSet: Money;
@@ -119,7 +122,7 @@ const shopDomain = () => (process.env.SHOPIFY_STORE_DOMAIN || "mendeez.myshopify
 // ---- Shopify: orders (paged) ----------------------------------------------------------------------------------
 
 const orderFieldsA = (pii: boolean) =>
-  `createdAt cancelledAt totalPriceSet{shopMoney{amount}} totalDiscountsSet{shopMoney{amount}} paymentGatewayNames${pii ? " customer{id numberOfOrders} shippingAddress{city}" : ""}`;
+  `createdAt cancelledAt sourceName totalPriceSet{shopMoney{amount}} totalDiscountsSet{shopMoney{amount}} paymentGatewayNames${pii ? " customer{id numberOfOrders} shippingAddress{city}" : ""}`;
 const QA = (pii: boolean) =>
   `query($cur:String,$q:String){ orders(first:250, after:$cur, sortKey:CREATED_AT, query:$q){ pageInfo{hasNextPage endCursor} nodes{ ${orderFieldsA(pii)} } } }`;
 const QB = `query($cur:String,$q:String){ orders(first:40, after:$cur, sortKey:CREATED_AT, query:$q){ pageInfo{hasNextPage endCursor} nodes{ createdAt cancelledAt lineItems(first:30){ nodes{ quantity title discountedTotalSet{shopMoney{amount}} product{productType} customAttributes{key value} } } } } }`;
@@ -155,6 +158,8 @@ async function passA(deadline: number, pii: boolean, today: string) {
   const customers = new Map<string, { orders30: number; lifetime: number }>();
   const c30 = pktShift(29);
   const pay = { codN: 0, codRev: 0, preN: 0, preRev: 0 };
+  // Orders by where they were placed (Shopify sourceName), per day, for the last 30 days: the Pulse channel mix.
+  const bySource = new Map<string, { d: string; source: string; orders: number; revenue: number }>();
   let cancelled = 0;
   let total = 0;
   const pages = await eachPage<OrderA>(QA(pii), `test:false created_at:>=${sinceIso(120)}`, deadline, (o) => {
@@ -172,6 +177,12 @@ async function passA(deadline: number, pii: boolean, today: string) {
     daily.set(day, row);
     total += 1;
     if (day < c30) return;
+    const source = (o.sourceName || "").trim() || "(none)";
+    const sk = `${day}|${source}`;
+    const sr = bySource.get(sk) ?? { d: day, source, orders: 0, revenue: 0 };
+    sr.orders += 1;
+    sr.revenue += rev;
+    bySource.set(sk, sr);
     if (isCod(o.paymentGatewayNames)) {
       pay.codN += 1;
       pay.codRev += rev;
@@ -268,6 +279,7 @@ async function passA(deadline: number, pii: boolean, today: string) {
     },
     cities: cityRows,
     customers: customers30,
+    sources: [...bySource.values()].map((r) => ({ ...r, revenue: round(r.revenue) })).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : b.revenue - a.revenue)),
     cancelled,
     total,
     pages,
@@ -599,6 +611,7 @@ async function buildLive(): Promise<EcomSnapshot> {
     daily: dailyLive,
     payments_30d: A.payments,
     cities_30d: A.cities,
+    source_daily_30d: A.sources,
     customers_30d: A.customers,
     pii_access: pii,
     orders_120d: A.total,

@@ -157,8 +157,8 @@ Blocked on data or keys:
 - Running the November 2026 report. It makes one model call, so it waits for your go-ahead.
 
 Not built:
-- Channel mix on the Pulse screen.
 - Retiring the old `trigger-daily`, `trigger-intraday` and `trigger-ads-daily` jobs. Decision: are live reads enough?
+- Pulse channel mix: orders and revenue by Shopify order source (online store, draft orders, POS, app channels) over the 7 complete days ending yesterday, from the same order pull as the e-com snapshot. Live check 30 Nov to 6 Dec: 531 orders, Rs 1,866,704, equal to the daily feed; online store 99.4% of revenue. Referring channel (social, search) stays on the e-com report.
 - Finance → Transport: bill totals by month and transporter (billed, payable after the trip check, waiting, owed, paid, logged trip charges), the month's bills with the line check, and the review forms. Mark paid now records the payment (date, amount, bank reference), and each paid bill is looked for in the pasted bank statements (same amount, 3 days before to 10 after). Bills paid before this have no recorded amount and are shown as such, not estimated. No bills were entered yet at build time.
 - Access matrix in Vitest (`lib/access-matrix.test.ts`): every role against every screen, head office and shop-locked, the redirect each refused login gets, and a scan that every page, route handler and server action reaches a guard. It checks the rules, not rendered pages. Still to do: a browser smoke test per role (needs Playwright and a decision on test logins: dedicated smoke accounts are preferred over signing sessions for real people), and parity scripts for migrated feeds (Phase 6).
 - A live end-to-end run of the stock request search against GTech. (Feed-health ran live: both feeds fresh.) (The projection ran live: Jan 2027 rec Rs 17.73M.)

@@ -1,14 +1,16 @@
 import { canOpen } from "@/lib/access";
-import { getMarketingPulse } from "@/lib/live/marketing-pulse";
+import Link from "next/link";
+import { getMarketingPulse, getPulseChannelMix } from "@/lib/live/marketing-pulse";
 import { pktToday } from "@/lib/services/dates";
-import { CARD, money, pkr } from "./ui";
+import { CARD, SECTION, TABLE_WRAP, money, pkr } from "./ui";
 
 /** Yesterday against the 7 days before it, from Shopify's placed orders. Read when the page opens. Marketing module only. */
 export async function PulseTab({ email }: { email: string }) {
   if (!canOpen(email, "marketing")) {
     return <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">The pulse is not open to this login.</p>;
   }
-  const pulse = await getMarketingPulse(pktToday());
+  const today = pktToday();
+  const [pulse, mix] = await Promise.all([getMarketingPulse(today), getPulseChannelMix(today)]);
   if (!pulse) {
     return (
       <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
@@ -46,7 +48,64 @@ export async function PulseTab({ email }: { email: string }) {
           <p className="text-sm text-muted-foreground mt-1">A day, over the 7 days before yesterday</p>
         </div>
       </div>
-      <p className="mt-4 text-sm text-muted-foreground">Channel mix is not on this screen yet.</p>
+      <h2 className={SECTION}>Channel mix{mix ? `, ${dayMonth(mix.from)} to ${dayMonth(mix.to)}` : ""}</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Where the orders were placed, by Shopify&apos;s order source, over the 7 complete days ending yesterday. Cancelled orders are left
+        out; draft orders are their own line. Where shoppers came from (social, search, direct) is on the{" "}
+        <Link href="/ecom-report" className="underline">e-com report</Link>.
+      </p>
+      {!mix ? (
+        <p className="mt-2 text-sm text-muted-foreground">The order sources did not come back with the Shopify pull, so the mix is not shown.</p>
+      ) : mix.channels.length === 0 ? (
+        <p className="mt-2 text-sm text-muted-foreground">No orders in those 7 days.</p>
+      ) : (
+        <div className={TABLE_WRAP}>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b text-left text-muted-foreground">
+                <th className="px-3 py-2 font-medium">Channel</th>
+                <th className="px-3 py-2 text-right font-medium">Orders</th>
+                <th className="px-3 py-2 text-right font-medium">Revenue</th>
+                <th className="px-3 py-2 text-right font-medium">Share of revenue</th>
+                <th className="px-3 py-2 text-right font-medium">Share of orders</th>
+                <th className="px-3 py-2 text-right font-medium">AOV</th>
+              </tr>
+            </thead>
+            <tbody>
+              {mix.channels.map((c) => (
+                <tr key={c.source} className="border-b last:border-0">
+                  <td className="px-3 py-2">{c.label}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{pkr.format(c.orders)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{money(c.revenue)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    <span className="inline-flex items-center justify-end gap-2">
+                      <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-muted sm:inline-block" aria-hidden>
+                        <span className="block h-full bg-foreground/60" style={{ width: `${Math.min(100, c.sharePct)}%` }} />
+                      </span>
+                      {c.sharePct.toFixed(1)}%
+                    </span>
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{c.ordersPct.toFixed(1)}%</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{money(c.aov)}</td>
+                </tr>
+              ))}
+              <tr className="font-medium">
+                <td className="px-3 py-2">All channels</td>
+                <td className="px-3 py-2 text-right tabular-nums">{pkr.format(mix.orders)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{money(mix.revenue)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">100%</td>
+                <td className="px-3 py-2 text-right tabular-nums">100%</td>
+                <td className="px-3 py-2 text-right tabular-nums">{money(mix.orders ? mix.revenue / mix.orders : 0)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
   );
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function dayMonth(day: string) {
+  return `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
 }

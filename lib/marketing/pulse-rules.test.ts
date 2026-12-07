@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDay, pulseFor, spanOf, type DayRow } from "./pulse-rules";
+import { channelMix, pulseChannelMix, sourceLabel } from "./pulse-rules";
 
 const TODAY = "2026-12-05";
 
@@ -49,5 +50,42 @@ describe("pulseFor", () => {
     // Six days at 7,000 is 42,000 over the 7-day window: the average is 6,000, not 7,000.
     const p = pulseFor(week.slice(1), TODAY);
     expect(p.weekAvgRevenue).toBe(6000);
+  });
+});
+
+describe("channel mix", () => {
+  const rows = [
+    { d: "2026-11-29", source: "web", orders: 99, revenue: 99_000 },
+    { d: "2026-11-30", source: "web", orders: 10, revenue: 50_000 },
+    { d: "2026-12-03", source: "web", orders: 20, revenue: 100_000 },
+    { d: "2026-12-03", source: "shopify_draft_order", orders: 2, revenue: 30_000 },
+    { d: "2026-12-06", source: "580111", orders: 8, revenue: 20_000 },
+    { d: "2026-12-07", source: "web", orders: 50, revenue: 1_000 },
+  ];
+
+  it("takes the 7 complete days ending yesterday", () => {
+    const mix = pulseChannelMix(rows, "2026-12-07");
+    expect([mix.from, mix.to]).toEqual(["2026-11-30", "2026-12-06"]);
+    expect(mix.orders).toBe(40);
+    expect(mix.revenue).toBe(200_000);
+  });
+
+  it("sorts by revenue, with shares of revenue and of orders, and AOV", () => {
+    const mix = pulseChannelMix(rows, "2026-12-07");
+    expect(mix.channels.map((c) => [c.label, c.orders, c.revenue, c.sharePct, c.ordersPct, c.aov])).toEqual([
+      ["Online store", 30, 150_000, 75, 75, 5000],
+      ["Draft orders", 2, 30_000, 15, 5, 15000],
+      ["Sales channel app 580111", 8, 20_000, 10, 20, 2500],
+    ]);
+  });
+
+  it("is empty, with no shares, when there are no orders in the window", () => {
+    expect(channelMix(rows, "2025-01-01", "2025-01-07")).toEqual({ from: "2025-01-01", to: "2025-01-07", orders: 0, revenue: 0, channels: [] });
+  });
+
+  it("names Shopify's own sources and leaves others as given", () => {
+    expect(sourceLabel("pos")).toBe("Point of sale");
+    expect(sourceLabel("iphone")).toBe("Shopify iPhone app");
+    expect(sourceLabel("tiktok")).toBe("tiktok");
   });
 });
