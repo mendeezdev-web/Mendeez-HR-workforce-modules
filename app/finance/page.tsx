@@ -3,6 +3,8 @@ import { AskPanel } from "@/components/ask-panel";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule } from "@/lib/access";
+import { Suspense } from "react";
+import { FeedStrip } from "@/components/feed-strip";
 import type { CardStatus } from "@/lib/finance/controls";
 import { pktToday } from "@/lib/finance/periods";
 import { isSunday, paceAgainstTarget, salesSummary, shopsYesterday, todayDates } from "@/lib/finance/today";
@@ -44,6 +46,9 @@ export default async function FinanceTodayPage() {
   return (
     <Shell title="Finance: today" email={email}>
       <FinanceNav active="today" />
+      <Suspense fallback={null}>
+        <FeedStrip />
+      </Suspense>
       <p className="mt-3 text-sm text-muted-foreground">
         Yesterday is <strong className="text-foreground">{dayLabel(d.yesterday)}</strong>.{" "}
         {feed ? `Sales read from GTech at ${feed.generated} PKT, one feed for every sales figure here.` : ""} Sales include GST, net of returns and

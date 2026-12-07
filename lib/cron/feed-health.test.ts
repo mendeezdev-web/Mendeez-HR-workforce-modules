@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isMondayMorningPkt, judgeFeeds } from "./feed-health";
+import { isMondayMorningPkt, judgeFeeds, pendingAlerts } from "./feed-health";
 
 const TODAY = "2026-12-04";
 
@@ -42,5 +42,21 @@ describe("isMondayMorningPkt", () => {
   it("is false on other days", () => {
     expect(isMondayMorningPkt(new Date("2026-12-06T02:00:00Z"))).toBe(false); // Sunday morning
     expect(isMondayMorningPkt(new Date("2026-12-08T02:00:00Z"))).toBe(false); // Tuesday morning
+  });
+});
+
+describe("pendingAlerts", () => {
+  it("pushes each failing feed once a day", () => {
+    const first = pendingAlerts(null, "2026-12-07", ["Retail"]);
+    expect(first.send).toEqual(["Retail"]);
+    const again = pendingAlerts(first.next, "2026-12-07", ["Retail", "E-com"]);
+    expect(again.send).toEqual(["E-com"]);
+    expect(again.next.sent).toEqual(["Retail", "E-com"]);
+  });
+  it("starts over on a new day", () => {
+    expect(pendingAlerts({ date: "2026-12-06", sent: ["Retail"] }, "2026-12-07", ["Retail"]).send).toEqual(["Retail"]);
+  });
+  it("sends nothing when all is well", () => {
+    expect(pendingAlerts(null, "2026-12-07", []).send).toEqual([]);
   });
 });

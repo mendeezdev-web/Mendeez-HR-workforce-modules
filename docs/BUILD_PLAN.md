@@ -117,7 +117,7 @@ Phase 0, then Phase 1, then Phase 3 Wave 1, then the assistant, then Phase 4, th
 - Phase 2 Finance P&L (`fb75add`): ledger P&L, monthly inputs form, audited P&L by month from Shoaib's file, file upload with a check before it replaces the stored copy, and a monthly inputs page.
 - Phase 3 Wave 1 configs in `app_config`. Wave 3 and 4 imports done (`scripts/import-ops.mjs`, 10 tables). Audited P&L imported as `finance_pl_audited` (64 rows).
 - Phase 3 warehouse transport (`6bea141`): trip log, rate card, and bill entry with the check against trips.
-- Background jobs replaced by live reads (no scheduler needed): the projection is computed on /ceo/targets (cached 30 min, served stale while it rebuilds; a cold build takes about 80 s), the 15th freeze is written once by the first computation on or after the 15th, the 15th push is a banner on /ceo, the active month is derived when read (this month if approved, else the last active one), the walk digest is built live for any day on /outlets/digest, and the morning brief has a button on /ceo. The cron routes stay, unscheduled. Feed-health is still a job.
+- Background jobs replaced by live reads (no scheduler needed): the projection is computed on /ceo/targets (cached 30 min, served stale while it rebuilds; a cold build takes about 80 s), the 15th freeze is written once by the first computation on or after the 15th, the 15th push is a banner on /ceo, the active month is derived when read (this month if approved, else the last active one), the walk digest is built live for any day on /outlets/digest, and the morning brief has a button on /ceo. Feed-health is checked live too: a strip on /ceo and Finance Today (checked at most every 5 minutes), and one phone push per failing feed per day, claimed in app_config `feed_health_alerts` before it is sent. No weekly heartbeat: there is no job left to stop. The cron routes stay, unscheduled.
 - Phase 4 automation: feed-health with a Monday heartbeat (`41805ff`), not scheduled. Projection jobs written, not scheduled. Marketing Pulse and morning briefing on demand (`9e6d1e6`). Monthly performance report on demand (`62df018`).
 - Migrations `0007` to `0015` applied. `0009` superseded by `0013`, which keeps the money tables in `public` with RLS on and no policy.
 
@@ -159,11 +159,10 @@ Blocked on data or keys:
 Not built:
 - Channel mix on the Pulse screen.
 - Retiring the old `trigger-daily`, `trigger-intraday` and `trigger-ads-daily` jobs. Decision: are live reads enough?
-- Playwright smoke test per role, and parity scripts for migrated feeds (Phase 6).
-- A live end-to-end run of the stock request search and feed-health against GTech. (The projection ran live: Jan 2027 rec Rs 17.73M.)
+- Access matrix in Vitest (`lib/access-matrix.test.ts`): every role against every screen, head office and shop-locked, the redirect each refused login gets, and a scan that every page, route handler and server action reaches a guard. It checks the rules, not rendered pages. Still to do: a browser smoke test per role (needs Playwright and a decision on test logins: dedicated smoke accounts are preferred over signing sessions for real people), and parity scripts for migrated feeds (Phase 6).
+- A live end-to-end run of the stock request search against GTech. (Feed-health ran live: both feeds fresh.) (The projection ran live: Jan 2027 rec Rs 17.73M.)
 - Transport bill totals in a finance report (old app has them).
 
 Operations:
 - Hosting: the host is not confirmed. Env vars to set there: `SUPABASE_*`, `GTECH_*`, `SHOPIFY_API_KEY`, `ANTHROPIC_API_KEY`, `AUTH_SECRET`, `LOGIN_*`, `CRON_SECRET`, `NTFY_TOPIC`. `CRON_SECRET` and `NTFY_TOPIC` are missing from `.env.example`.
-- Feed-health alarm and Monday heartbeat need an external daily caller until cutover.
 - Key rotation is deferred by the owner until the build is finished. The Anthropic key was printed in session output, so rotate it first.

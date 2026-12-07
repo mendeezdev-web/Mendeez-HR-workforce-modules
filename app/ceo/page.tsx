@@ -14,6 +14,7 @@ import { ceoConfigured, ceoNotes, ceoSnapshot } from "@/lib/live/ceo";
 import { glConfigured } from "@/lib/api/gl";
 import { requireUser } from "@/lib/session";
 import { TargetBanner } from "./_target-banner";
+import { FeedStrip } from "@/components/feed-strip";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +67,9 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
       <p className="mt-3 text-sm">
         <Link href="/ceo/targets" className="underline">Sales targets: approve next month</Link>
       </p>
+      <Suspense fallback={null}>
+        <FeedStrip quiet />
+      </Suspense>
       <Suspense fallback={null}>
         <TargetBanner />
       </Suspense>

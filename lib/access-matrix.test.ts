@@ -1,0 +1,212 @@
+import fs from "node:fs";
+import path from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// The access matrix: every role against every screen, for a head-office login and a shop-locked login, plus where a
+// refused login is sent, plus a scan of the code for entry points without a guard. No browser and no signed sessions:
+// this checks the rules and that every page, route and server action reaches them, not the rendered pages.
+
+type Row = { email: string; full_name: string; role: string; shop_code: string | null; active: boolean; territory?: string | null };
+
+const rows: Row[] = [];
+let signedIn = "";
+
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => {
+    throw new Error(`REDIRECT ${url}`);
+  },
+}));
+vi.mock("next/headers", () => ({ cookies: vi.fn(async () => ({ get: () => undefined })) }));
+vi.mock("@/lib/session", () => ({ requireUser: async () => signedIn }));
+vi.mock("@/lib/access-store", () => ({
+  usersSnapshot: () => rows,
+  refreshAccess: async () => {},
+  isSignInAllowed: () => true,
+}));
+
+const { MODULES, canOpen, homeFor, requireModule } = await import("@/lib/access");
+const { ROLES, ROLE_IDS, modulesOf } = await import("@/lib/access-roles");
+const { SHOPS } = await import("@/lib/shops");
+
+const SHOP = SHOPS[0].code;
+const MODULE_IDS = MODULES.map((m) => m.id as string);
+
+// Kept here on purpose, not imported: the screens that hold cost, margin, pay, rent and limits. A shop-locked login
+// must never open one, whatever its role. If the app's own list loses an entry, this test still fails.
+const SHOP_BLOCKED = ["today", "retail", "finance", "ceo", "hr", "audit", "consultant", "marketing", "customers", "aisha"];
+
+const office = (role: string) => `office-${role}@example.com`;
+const shop = (role: string) => `shop-${role}@example.com`;
+
+beforeEach(() => {
+  rows.length = 0;
+  for (const role of ROLE_IDS) {
+    rows.push({ email: office(role), full_name: role, role, shop_code: null, active: true });
+    rows.push({ email: shop(role), full_name: role, role, shop_code: SHOP, active: true });
+  }
+  rows.push({ email: "inactive@example.com", full_name: "Left", role: "techmaster", shop_code: null, active: false });
+  vi.stubEnv("LOGIN_EMAIL", "owner@example.com");
+});
+
+function expectedFor(role: string, locked: boolean): string[] {
+  if (role === "outlet" && !locked) return [];
+  const mods = modulesOf(role);
+  return locked ? mods.filter((m) => !SHOP_BLOCKED.includes(m)) : mods;
+}
+
+async function guard(email: string, moduleId: string): Promise<string> {
+  signedIn = email;
+  try {
+    await requireModule(moduleId);
+    return "OPEN";
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (!msg.startsWith("REDIRECT ")) throw e;
+    return msg;
+  }
+}
+
+describe("every role against every screen", () => {
+  for (const role of ROLE_IDS) {
+    for (const locked of [false, true]) {
+      it(`${role} (${locked ? "shop-locked" : "head office"}) opens exactly its screens`, async () => {
+        const email = locked ? shop(role) : office(role);
+        const want = expectedFor(role, locked);
+        const home = locked ? `/outlets?shop=${SHOP}` : homeFor(email);
+        for (const id of MODULE_IDS) {
+          expect(canOpen(email, id), `${role} ${id}`).toBe(want.includes(id));
+          const got = await guard(email, id);
+          expect(got, `${role} ${id}`).toBe(want.includes(id) ? "OPEN" : `REDIRECT ${home}`);
+        }
+      });
+    }
+  }
+
+  it("the owner opens every screen except the CEO room (aisha)", async () => {
+    for (const id of MODULE_IDS) {
+      expect(await guard("owner@example.com", id), id).toBe(id === "aisha" ? `REDIRECT ${homeFor("owner@example.com")}` : "OPEN");
+    }
+  });
+
+  it("an inactive login opens nothing and is sent to the phone page", async () => {
+    for (const id of MODULE_IDS) expect(await guard("inactive@example.com", id), id).toBe("REDIRECT /app");
+  });
+
+  it("every role lists only screens that exist", () => {
+    for (const role of ROLE_IDS) for (const id of ROLES[role].modules) expect(MODULE_IDS, `${role} ${id}`).toContain(id);
+  });
+
+  it("a refused head-office login is never sent to a screen it cannot open (no redirect loop)", () => {
+    for (const role of ROLE_IDS) {
+      const home = homeFor(office(role));
+      const mod = MODULES.find((m) => m.href === home);
+      if (mod) expect(canOpen(office(role), mod.id), role).toBe(true);
+      else expect(home, role).toBe("/app");
+    }
+  });
+});
+
+// ---------------------------------------------------------------- the code scan
+
+const ROOT = path.resolve(__dirname, "..");
+
+function walk(dir: string): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    if (e.name === "node_modules" || e.name.startsWith(".")) return [];
+    const p = path.join(dir, e.name);
+    return e.isDirectory() ? walk(p) : [p];
+  });
+}
+
+function stripComments(src: string): string {
+  return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+}
+
+const rel = (f: string) => path.relative(ROOT, f).split(path.sep).join("/");
+const read = (f: string) => (fs.existsSync(f) ? stripComments(fs.readFileSync(f, "utf8")) : "");
+const GUARD = /require(?:Module\("([a-z-]+)"\)|User\(\))/;
+const appFiles = walk(path.join(ROOT, "app"));
+
+// Pages anyone may open: the sign-in page.
+const PUBLIC_PAGES = new Set(["app/login/page.tsx"]);
+
+describe("every entry point reaches a guard", () => {
+  it("every page calls requireModule or requireUser itself or in a layout below the root", () => {
+    const missing: string[] = [];
+    for (const f of appFiles.filter((f) => f.endsWith(`${path.sep}page.tsx`))) {
+      if (PUBLIC_PAGES.has(rel(f))) continue;
+      let ok = GUARD.test(read(f));
+      let dir = path.dirname(f);
+      // The root layout does not count: it renders the sign-in page too.
+      while (!ok && dir !== path.join(ROOT, "app")) {
+        ok = GUARD.test(read(path.join(dir, "layout.tsx")));
+        dir = path.dirname(dir);
+      }
+      if (!ok) missing.push(rel(f));
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("every route handler checks for itself (layouts do not run for routes)", () => {
+    const missing: string[] = [];
+    for (const f of appFiles.filter((f) => f.endsWith(`${path.sep}route.ts`))) {
+      const src = read(f);
+      const ok =
+        GUARD.test(src) ||
+        (/readSession\(/.test(src) && /canOpen\(/.test(src)) ||
+        /cronAuthorized\(/.test(src) ||
+        /signatureOk\(/.test(src);
+      if (!ok) missing.push(rel(f));
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("every exported server action calls a guard, directly or through a helper in its file", () => {
+    const ALLOWED = new Set(["lib/actions/login.ts"]);
+    const missing: string[] = [];
+    for (const f of [...walk(path.join(ROOT, "lib")), ...appFiles].filter((f) => /\.tsx?$/.test(f) && !f.endsWith(".test.ts"))) {
+      const src = read(f);
+      if (!/^\s*["']use server["']/.test(src) || ALLOWED.has(rel(f))) continue;
+      const fns = [...src.matchAll(/(?:export\s+)?async\s+function\s+(\w+)|(?:^|\n)function\s+(\w+)/g)].map((m) => ({
+        name: m[1] ?? m[2],
+        at: m.index ?? 0,
+        exported: /^\s*export/.test(src.slice(m.index ?? 0, (m.index ?? 0) + 12)),
+      }));
+      const bodies = new Map<string, string>();
+      fns.forEach((fn, i) => bodies.set(fn.name, src.slice(fn.at, i + 1 < fns.length ? fns[i + 1].at : src.length)));
+      const guarded = (name: string) => {
+        const body = bodies.get(name) ?? "";
+        if (GUARD.test(body)) return true;
+        return [...bodies.keys()].some((h) => h !== name && new RegExp(`\\b${h}\\(`).test(body) && GUARD.test(bodies.get(h) ?? ""));
+      };
+      for (const fn of fns) if (fn.exported && !guarded(fn.name)) missing.push(`${rel(f)} ${fn.name}`);
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("every requireModule names a screen that exists", () => {
+    const unknown: string[] = [];
+    for (const f of [...appFiles, ...walk(path.join(ROOT, "lib"))].filter((f) => /\.tsx?$/.test(f) && !f.endsWith(".test.ts"))) {
+      for (const m of read(f).matchAll(/requireModule\("([a-z-]+)"\)/g)) if (!MODULE_IDS.includes(m[1])) unknown.push(`${rel(f)} ${m[1]}`);
+    }
+    expect(unknown).toEqual([]);
+  });
+
+  it("the screens that hold cost, margin and pay are guarded by their own module", () => {
+    // A page under one of these folders must check that folder's module (in the page or its layout), so a role
+    // that lacks the module cannot reach it through a guard for some other screen.
+    const FOLDERS: Record<string, string> = { finance: "finance", ceo: "ceo", hr: "hr", retail: "retail", audit: "audit", consultant: "consultant", aisha: "aisha", customers: "customers", marketing: "marketing" };
+    const wrong: string[] = [];
+    for (const f of appFiles.filter((f) => /(page\.tsx|route\.ts)$/.test(f))) {
+      const top = rel(f).split("/")[1];
+      const mod = FOLDERS[top];
+      if (!mod) continue;
+      const own = read(f);
+      const layout = read(path.join(ROOT, "app", top, "layout.tsx"));
+      const want = `requireModule("${mod}")`;
+      const ok = f.endsWith("route.ts") ? own.includes(want) : own.includes(want) || layout.includes(want);
+      if (!ok) wrong.push(rel(f));
+    }
+    expect(wrong).toEqual([]);
+  });
+});
