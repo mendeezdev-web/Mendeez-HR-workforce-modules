@@ -1,0 +1,163 @@
+import Link from "next/link";
+import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { Table, TableBody, TableRow, TableCell } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { saveFinanceInputs } from "@/lib/actions/finance";
+import { Shell } from "@/components/shell";
+import { ReadMore } from "@/components/read-more";
+import { getBillSales } from "@/lib/api/bill-sales";
+import { inputsFor } from "@/lib/records/finance-inputs";
+import { getGlMonth, glConfigured } from "@/lib/api/gl";
+import { requireUser } from "@/lib/session";
+import { canOpen } from "@/lib/access";
+import { AskPanel } from "@/components/ask-panel";
+import { FinanceNav } from "../_nav";
+
+export const dynamic = "force-dynamic";
+
+const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+
+function money(n: number) {
+  return "Rs " + pkr.format(Math.round(n));
+}
+
+export default async function FinanceLedgerPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; bill?: string }> }) {
+  const email = await requireUser();
+  const q = await searchParams;
+  let error = "";
+  let salesError = "";
+  let data = null as Awaited<ReturnType<typeof getGlMonth>> | null;
+  let sales = null as Awaited<ReturnType<typeof getBillSales>> | null;
+  if (!glConfigured()) {
+    error = "Add GTECH_API_KEY to mendeez-live/.env.local, then restart.";
+  } else {
+    try {
+      data = await getGlMonth();
+    } catch (e) {
+      const missing = e instanceof Error && e.message === "missing-gl-key";
+      error = missing ? "The ledger key is not set." : "The ledger API did not answer. Retail SQL is a separate login.";
+    }
+    try {
+      sales = await getBillSales();
+    } catch {
+      salesError = "Bill-wise sales did not answer. The ledger above is separate.";
+    }
+  }
+  const month = data ? data.from.slice(6, 10) + "-" + data.from.slice(0, 2) : "";
+  const typed = month ? await inputsFor(month) : { inputGst: null, adjustment: null, note: "" };
+  const pl = slicePage(data?.pl || [], readPage(q.page));
+  const bill = slicePage(sales?.slices || [], readPage(q.bill));
+
+  return (
+    <Shell title="Finance: ledger and bill sales" email={email}>
+      <FinanceNav active="ledger" />
+      {error ? <p className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      {data ? (
+        <>
+          {canOpen(email, "finance") ? (
+            <p className="mb-2 text-sm">
+              <Link href="/finance/pl" className="underline">Profit and loss, line by line</Link>
+            </p>
+          ) : null}
+          <ReadMore
+            className="text-sm text-muted-foreground"
+            lines={2}
+            text={`${data.from} to ${data.to}. Income and expenses use period activity. The balance sheet is the closing balance.`}
+          />
+          <section className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-4">
+            <Stat label="Income" value={money(data.income)} />
+            <Stat label="Expenses" value={money(data.expense)} />
+            <Stat label="Net" value={money(data.net)} />
+          </section>
+          <div className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-hidden">
+            <Table>
+              <TableBody>
+                {pl.rows.map((line) => (
+                  <TableRow key={line.label}>
+                    <TableCell>{line.label}</TableCell>
+                    <TableCell className="text-right">{money(line.amount)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <Pager {...pl} href={(n) => pageHref("/finance/ledger", { e: q.e, bill: q.bill }, n)} />
+          <section className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
+            <Stat label="Assets" value={money(data.assets)} />
+            <Stat label="Liabilities" value={money(data.liabilities)} />
+            <Stat label="Equity" value={money(data.equity)} />
+            <Stat label="Result still on P&L" value={money(data.resultOnPl)} />
+          </section>
+          <ReadMore
+            className="mt-4 text-sm rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"
+            lines={2}
+            text={`Balance-sheet check ${money(data.imbalance)}. That remainder is the ledger’s own trial-balance gap. ${data.unclassified} accounts with a balance are not in the classification file.`}
+          />
+          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Bill sales</h2>
+          {salesError ? <p className="mt-2 text-sm">{salesError}</p> : null}
+          {sales ? (
+            <>
+              <ReadMore
+                className="mt-2 text-sm text-muted-foreground"
+                lines={2}
+                text={`${sales.from} to ${sales.to}. GiftKarte is included here and kept as its own line. Phones and cost are not on this page. Ex-GST sales stay blank: output GST is not taken as 18% of this total.`}
+              />
+              <section className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-4">
+                <Stat label="Bill sales" value={money(sales.total)} />
+                <Stat label="Of which GiftKarte" value={money(sales.gift)} />
+                <Stat label="Input GST typed" value={typed.inputGst == null ? "—" : money(typed.inputGst)} />
+              </section>
+              <div className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-hidden">
+                <Table>
+                  <TableBody>
+                    {bill.rows.map((s) => (
+                      <TableRow key={s.name}>
+                        <TableCell>{s.name}{s.gift ? " · GiftKarte" : ""}</TableCell>
+                        <TableCell className="text-right">{money(s.amount)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <Pager {...bill} href={(n) => pageHref("/finance/ledger", { e: q.e, page: q.page }, n, "bill")} />
+            </>
+          ) : null}
+          {month ? (
+            <form action={saveFinanceInputs} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 flex flex-wrap gap-3 items-end">
+              <input type="hidden" name="month" value={month} />
+              <input type="hidden" name="back" value="ledger" />
+              <label className="text-sm">
+                <span className="block text-muted-foreground mb-1">Input GST for {month}</span>
+                <Input name="inputGst" defaultValue={typed.inputGst ?? ""} className="w-40" />
+              </label>
+              <label className="text-sm">
+                <span className="block text-muted-foreground mb-1">P&L adjustment</span>
+                <Input name="adjustment" defaultValue={typed.adjustment ?? ""} className="w-40" />
+              </label>
+              <label className="text-sm">
+                <span className="block text-muted-foreground mb-1">Note</span>
+                <Input name="note" defaultValue={typed.note} className="w-64" />
+              </label>
+              <Button type="submit">Save</Button>
+              {typed.adjustment != null ? <ReadMore className="w-full text-sm text-muted-foreground" lines={2} text={`Ledger net ${money(data!.net)} · after adjustment ${money(data!.net + typed.adjustment)}. ${typed.note}`} /> : null}
+              {q.e ? <p className="w-full text-sm">Enter the GST and the adjustment as whole rupees, or leave them blank.</p> : null}
+            </form>
+          ) : null}
+        </>
+      ) : null}
+      {canOpen(email, "finance") ? (
+        <AskPanel dept="finance" examples={["What drives the net?", "Which bill lines are largest?", "Is the balance sheet balanced?"]} />
+      ) : null}
+    </Shell>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-xl font-semibold mt-1 tabular-nums">{value}</p>
+    </div>
+  );
+}

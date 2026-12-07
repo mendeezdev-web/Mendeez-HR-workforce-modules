@@ -1,163 +1,235 @@
 import Link from "next/link";
-import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
-import { Table, TableBody, TableRow, TableCell } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { saveFinanceInputs } from "@/lib/actions/finance";
-import { Shell } from "@/components/shell";
-import { ReadMore } from "@/components/read-more";
-import { getBillSales } from "@/lib/api/bill-sales";
-import { inputsFor } from "@/lib/records/finance-inputs";
-import { getGlMonth, glConfigured } from "@/lib/api/gl";
-import { requireUser } from "@/lib/session";
-import { canOpen } from "@/lib/access";
 import { AskPanel } from "@/components/ask-panel";
+import { Shell } from "@/components/shell";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { requireModule } from "@/lib/access";
+import type { CardStatus } from "@/lib/finance/controls";
+import { pktToday } from "@/lib/finance/periods";
+import { isSunday, paceAgainstTarget, salesSummary, shopsYesterday, todayDates } from "@/lib/finance/today";
+import { loadFinanceControls } from "@/lib/live/finance-controls";
+import { COD_WINDOW_DAYS, getFinanceToday, type FinanceToday } from "@/lib/live/finance-today";
+import { FinanceNav } from "./_nav";
 
 export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+const money = (n: number) => (n < 0 ? "-Rs " : "Rs ") + pkr.format(Math.abs(Math.round(n)));
+const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
-function money(n: number) {
-  return "Rs " + pkr.format(Math.round(n));
-}
+type Tone = "good" | "warn" | "bad" | "";
+const TONE: Record<Tone, string> = { good: "text-emerald-700", warn: "text-amber-700", bad: "text-red-700", "": "" };
+const tone = (pct: number | null): Tone => (pct == null ? "" : pct >= 100 ? "good" : pct >= 90 ? "warn" : "bad");
+const CARD_TONE: Record<CardStatus, string> = { red: "text-red-700", amber: "text-amber-700", green: "text-emerald-700", grey: "text-muted-foreground" };
 
-export default async function FinancePage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; bill?: string }> }) {
-  const email = await requireUser();
-  const q = await searchParams;
-  let error = "";
-  let salesError = "";
-  let data = null as Awaited<ReturnType<typeof getGlMonth>> | null;
-  let sales = null as Awaited<ReturnType<typeof getBillSales>> | null;
-  if (!glConfigured()) {
-    error = "Add GTECH_API_KEY to mendeez-live/.env.local, then restart.";
-  } else {
-    try {
-      data = await getGlMonth();
-    } catch (e) {
-      const missing = e instanceof Error && e.message === "missing-gl-key";
-      error = missing ? "The ledger key is not set." : "The ledger API did not answer. Retail SQL is a separate login.";
-    }
-    try {
-      sales = await getBillSales();
-    } catch {
-      salesError = "Bill-wise sales did not answer. The ledger above is separate.";
-    }
-  }
-  const month = data ? data.from.slice(6, 10) + "-" + data.from.slice(0, 2) : "";
-  const typed = month ? await inputsFor(month) : { inputGst: null, adjustment: null, note: "" };
-  const pl = slicePage(data?.pl || [], readPage(q.page));
-  const bill = slicePage(sales?.slices || [], readPage(q.bill));
+// Finance Today: the opening screen. Yesterday's sales, month to date against last month and against target, cash in
+// the shops, cash on delivery with the couriers, and the red and amber control cards. Finance module only.
+export default async function FinanceTodayPage() {
+  const email = await requireModule("finance");
+  const d = todayDates(pktToday());
+
+  const [feed, state] = await Promise.all([getFinanceToday().then((v) => v as FinanceToday | null, () => null), loadFinanceControls()]);
+  const { cards, cash, shopCash, targets, controls } = state;
+  const sales = feed ? salesSummary(feed.daily, d) : null;
+  // Targets are on the retail feed's basis (no gift-card bills); the pace uses that feed's own month to date.
+  const retailPace = targets ? paceAgainstTarget(targets.retail_mtd, targets.retail_target, targets.days_elapsed, targets.days_in_month) : null;
+  const ecomPace = targets ? paceAgainstTarget(targets.ecom.mtd, targets.ecom.target, targets.days_elapsed, targets.days_in_month) : null;
+  const shops = shopCash ? shopsYesterday(shopCash.shops, d.yesterday) : null;
+  const flagged = cards.filter((c) => c.status === "red" || c.status === "amber");
+  const count = (s: CardStatus) => cards.filter((c) => c.status === s).length;
+  const t = cash?.totals;
+  // GTech books e-commerce by data-entry date, so a day nobody entered orders (often a Sunday) reads zero.
+  const ecomNotBooked = sales != null && sales.yesterday.ecom === 0 && sales.mtd.ecom > 0;
+  const sunday = isSunday(d.yesterday);
 
   return (
-    <Shell title="Finance" email={email}>
-      <p className="mt-2 text-sm"><Link href="/finance/rm-pay" className="underline">Regional manager pay tiers</Link></p>
-      <p className="mt-2 text-sm"><Link href="/finance/treasury" className="underline">Treasury register</Link></p>
-      <p className="mt-2 text-sm"><Link href="/finance/cost-overrides" className="underline">Barcode costs</Link></p>
-      {error ? <p className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
-      {data ? (
+    <Shell title="Finance: today" email={email}>
+      <FinanceNav active="today" />
+      <p className="mt-3 text-sm text-muted-foreground">
+        Yesterday is <strong className="text-foreground">{dayLabel(d.yesterday)}</strong>.{" "}
+        {feed ? `Sales read from GTech at ${feed.generated} PKT, one feed for every sales figure here.` : ""} Sales include GST, net of returns and
+        discounts, and include GiftKarte bills.
+      </p>
+
+      <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Sales</h2>
+      {!sales ? <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">GTech did not answer, so the sales are not shown.</p> : null}
+      <section className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-5">
+        <Kpi
+          label="Yesterday"
+          value={sales ? money(sales.yesterday.total) : "—"}
+          sub={sales ? `${pkr.format(sales.yesterday.bills)} bills · shops ${money(sales.yesterday.retail)} · e-com ${ecomNotBooked ? "not booked in GTech yet" : money(sales.yesterday.ecom)}` : ""}
+        />
+        <Kpi label="Month to date" value={sales ? money(sales.mtd.total) : "—"} sub={sales ? `${d.dayN} days · shops ${money(sales.mtd.retail)} · e-com ${money(sales.mtd.ecom)}` : ""} />
+        <Kpi
+          label="Against last month, same days"
+          value={sales?.vsLastMonthPct != null ? `${sales.vsLastMonthPct}%` : "—"}
+          sub={sales ? `${dayLabel(d.lmFrom)} to ${dayLabel(d.lmTo)}: ${money(sales.lastMonth.total)}` : ""}
+          tone={tone(sales?.vsLastMonthPct ?? null)}
+        />
+        <Kpi
+          label="Shops against target so far"
+          value={retailPace?.pct != null ? `${retailPace.pct}%` : "—"}
+          sub={
+            targets
+              ? `${money(targets.retail_mtd)} of a pro-rata ${money(retailPace?.proRata ?? 0)} (month target ${money(targets.retail_target)}). Targets exclude GiftKarte bills.`
+              : "The targets feed could not be read."
+          }
+          tone={tone(retailPace?.pct ?? null)}
+        />
+        <Kpi
+          label="E-commerce against target so far"
+          value={ecomPace?.pct != null ? `${ecomPace.pct}%` : "—"}
+          sub={targets ? `${money(targets.ecom.mtd)} of ${money(targets.ecom.target)} · ${pkr.format(targets.ecom.orders_mtd)} orders · heading for ${money(targets.ecom.proj)}` : ""}
+          tone={tone(ecomPace?.pct ?? null)}
+        />
+      </section>
+
+      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Cash in the shops</h2>
+      {!t ? <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">The daily sales reports could not be read.</p> : null}
+      {t ? (
+        <section className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-3">
+          <Kpi label="Cash sitting in shops" value={money(t.float_now)} sub={`latest closing float · ${t.stores_reporting} shops reporting`} />
+          <Kpi
+            label="Banked in 30 days"
+            value={`${t.deposit_pct.toFixed(1)}%`}
+            sub={`${money(t.banked)} of ${money(t.cash_collected)} collected · ${money(t.unbanked)} not banked · ${t.stores_investigate} shops to investigate`}
+            tone={t.deposit_pct < controls.unbanked.red_deposit_pct ? "bad" : t.deposit_pct < controls.unbanked.amber_deposit_pct ? "warn" : "good"}
+          />
+          <Kpi label="Details" value="Reconciliation" sub="per shop: collected, deposited, sent to head office, float" href="/finance/recon" />
+        </section>
+      ) : null}
+
+      <h3 className="mt-4 text-sm font-medium">Yesterday by shop</h3>
+      {!shops ? (
+        <p className="mt-2 text-sm text-red-700">The shop cash feed could not be read.</p>
+      ) : shops.length === 0 ? (
+        <p className="mt-2 text-sm text-muted-foreground">No shop has a till day for {dayLabel(d.yesterday)} yet.</p>
+      ) : (
+        <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Shop</TableHead>
+                <TableHead className="text-right">Net sales</TableHead>
+                <TableHead className="text-right">Cash</TableHead>
+                <TableHead className="text-right">Banked</TableHead>
+                <TableHead className="text-right">Card</TableHead>
+                <TableHead className="text-right">Card settled</TableHead>
+                <TableHead>Flags</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shops.map((s) => (
+                <TableRow key={s.code}>
+                  <TableCell className="font-medium">{s.name}</TableCell>
+                  <TableCell className="text-right tabular-nums">{money(s.net)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{money(s.cash)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{money(s.banked)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{money(s.card)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{money(s.settled)}</TableCell>
+                  <TableCell className={s.flags.length ? "text-amber-700" : "text-emerald-700"}>{s.flags.length ? s.flags.join(", ") : "clean"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <p className="p-3 text-xs text-muted-foreground">
+            Till figures from GTech; banked and card settled from the shop&apos;s daily sales report. Banked = deposited + sent to head office + sent to
+            the agency.{sunday ? " Yesterday was a Sunday: the banks were closed, so cash not banked is not flagged." : ""} A shop with no sales and no report is taken as closed.
+          </p>
+        </div>
+      )}
+
+      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Cash on delivery</h2>
+      {feed ? (
         <>
-          {canOpen(email, "finance") ? (
-            <p className="mb-2 text-sm">
-              <Link href="/finance/pl" className="underline">Profit and loss, line by line</Link>
-            </p>
-          ) : null}
-          <ReadMore
-            className="text-sm text-muted-foreground"
-            lines={2}
-            text={`${data.from} to ${data.to}. Income and expenses use period activity. The balance sheet is the closing balance.`}
-          />
-          <section className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-4">
-            <Stat label="Income" value={money(data.income)} />
-            <Stat label="Expenses" value={money(data.expense)} />
-            <Stat label="Net" value={money(data.net)} />
+          <section className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-3">
+            <Kpi
+              label="With the couriers"
+              value={money(feed.cod.in_transit_pkr)}
+              sub={`${pkr.format(feed.cod.in_transit_orders)} COD orders dispatched in the last ${COD_WINDOW_DAYS} days, not yet remitted`}
+              tone="warn"
+            />
+            <Kpi label="COD booked, 30 days" value={money(feed.cod.last_30d_pkr)} sub={`${pkr.format(feed.cod.last_30d_orders)} orders`} />
+            <Kpi
+              label="Share of orders on COD"
+              value={feed.cod.cod_share_pct != null ? `${feed.cod.cod_share_pct}%` : "—"}
+              sub={`${pkr.format(feed.cod.prepaid_orders_30d)} prepaid orders in 30 days`}
+            />
           </section>
-          <div className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-hidden">
-            <Table>
-              <TableBody>
-                {pl.rows.map((line) => (
-                  <TableRow key={line.label}>
-                    <TableCell>{line.label}</TableCell>
-                    <TableCell className="text-right">{money(line.amount)}</TableCell>
+          {feed.couriers.length ? (
+            <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Courier, dispatched in 30 days</TableHead>
+                    <TableHead className="text-right">Parcels</TableHead>
+                    <TableHead className="text-right">COD value</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-          <Pager {...pl} href={(n) => pageHref("/finance", { e: q.e, bill: q.bill }, n)} />
-          <section className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
-            <Stat label="Assets" value={money(data.assets)} />
-            <Stat label="Liabilities" value={money(data.liabilities)} />
-            <Stat label="Equity" value={money(data.equity)} />
-            <Stat label="Result still on P&L" value={money(data.resultOnPl)} />
-          </section>
-          <ReadMore
-            className="mt-4 text-sm rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"
-            lines={2}
-            text={`Balance-sheet check ${money(data.imbalance)}. That remainder is the ledger’s own trial-balance gap. ${data.unclassified} accounts with a balance are not in the classification file.`}
-          />
-          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Bill sales</h2>
-          {salesError ? <p className="mt-2 text-sm">{salesError}</p> : null}
-          {sales ? (
-            <>
-              <ReadMore
-                className="mt-2 text-sm text-muted-foreground"
-                lines={2}
-                text={`${sales.from} to ${sales.to}. GiftKarte is included here and kept as its own line. Phones and cost are not on this page. Ex-GST sales stay blank: output GST is not taken as 18% of this total.`}
-              />
-              <section className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-4">
-                <Stat label="Bill sales" value={money(sales.total)} />
-                <Stat label="Of which GiftKarte" value={money(sales.gift)} />
-                <Stat label="Input GST typed" value={typed.inputGst == null ? "—" : money(typed.inputGst)} />
-              </section>
-              <div className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-hidden">
-                <Table>
-                  <TableBody>
-                    {bill.rows.map((s) => (
-                      <TableRow key={s.name}>
-                        <TableCell>{s.name}{s.gift ? " · GiftKarte" : ""}</TableCell>
-                        <TableCell className="text-right">{money(s.amount)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-              <Pager {...bill} href={(n) => pageHref("/finance", { e: q.e, page: q.page }, n, "bill")} />
-            </>
+                </TableHeader>
+                <TableBody>
+                  {feed.couriers.map((c) => (
+                    <TableRow key={c.courier}>
+                      <TableCell>{c.courier}</TableCell>
+                      <TableCell className="text-right tabular-nums">{pkr.format(c.parcels)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(c.cod_value)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           ) : null}
-          {month ? (
-            <form action={saveFinanceInputs} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 flex flex-wrap gap-3 items-end">
-              <input type="hidden" name="month" value={month} />
-              <label className="text-sm">
-                <span className="block text-muted-foreground mb-1">Input GST for {month}</span>
-                <Input name="inputGst" defaultValue={typed.inputGst ?? ""} className="w-40" />
-              </label>
-              <label className="text-sm">
-                <span className="block text-muted-foreground mb-1">P&L adjustment</span>
-                <Input name="adjustment" defaultValue={typed.adjustment ?? ""} className="w-40" />
-              </label>
-              <label className="text-sm">
-                <span className="block text-muted-foreground mb-1">Note</span>
-                <Input name="note" defaultValue={typed.note} className="w-64" />
-              </label>
-              <Button type="submit">Save</Button>
-              {typed.adjustment != null ? <ReadMore className="w-full text-sm text-muted-foreground" lines={2} text={`Ledger net ${money(data!.net)} · after adjustment ${money(data!.net + typed.adjustment)}. ${typed.note}`} /> : null}
-              {q.e ? <p className="w-full text-sm">Enter the GST and the adjustment as whole rupees, or leave them blank.</p> : null}
-            </form>
-          ) : null}
+          <p className="mt-2 text-xs text-muted-foreground">
+            Dispatched side only: courier remittances are in no feed yet, so this is what the couriers should owe, not what they have confirmed.
+          </p>
         </>
-      ) : null}
-      {canOpen(email, "finance") ? (
-        <AskPanel dept="finance" examples={["What drives the net?", "Which bill lines are largest?", "Is the balance sheet balanced?"]} />
-      ) : null}
+      ) : (
+        <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">GTech did not answer, so cash on delivery is not shown.</p>
+      )}
+
+      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Controls</h2>
+      <p className="mt-1 text-sm">
+        <span className="text-red-700">{count("red")} red</span> · <span className="text-amber-700">{count("amber")} amber</span> ·{" "}
+        <span className="text-emerald-700">{count("green")} OK</span> · <span className="text-muted-foreground">{count("grey")} not measured</span> ·{" "}
+        <Link href="/finance/controls" className="underline">open the control cards</Link>
+      </p>
+      {flagged.length ? (
+        <ul className="mt-2 grid gap-2 text-sm">
+          {flagged.map((c) => (
+            <li key={c.key} className="rounded-xl bg-card p-3 text-card-foreground ring-1 ring-foreground/10">
+              <span className={`mr-2 text-xs uppercase tracking-wide ${CARD_TONE[c.status]}`}>{c.status}</span>
+              <Link href={`/finance/controls#card-${c.key}`} className="font-medium underline-offset-4 hover:underline">{c.title}</Link>
+              <span className="block text-muted-foreground">{c.value}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-sm text-muted-foreground">Nothing red or amber today.</p>
+      )}
+
+      <p className="mt-8 text-xs text-muted-foreground">
+        Not on this screen yet: payables due this week (supplier due dates are typed on <Link href="/finance/treasury" className="underline">Treasury</Link>,
+        not in a feed) and the cross-dashboard numbers tie-out. Profit for the month is on <Link href="/finance/pl" className="underline">Profit and loss</Link>;
+        the ledger month and bill sales are on <Link href="/finance/ledger" className="underline">Ledger and bill sales</Link>.
+      </p>
+
+      <AskPanel dept="finance" examples={["How did yesterday compare with last month?", "Which shops have cash not banked?", "What is red on the control cards?"]} />
     </Shell>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
+function Kpi({ label, value, sub, tone = "", href }: { label: string; value: string; sub?: string; tone?: Tone; href?: string }) {
+  const body = (
+    <>
       <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="text-xl font-semibold mt-1 tabular-nums">{value}</p>
-    </div>
+      <p className={`mt-1 text-xl font-semibold tabular-nums ${TONE[tone]}`}>{value}</p>
+      {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
+    </>
+  );
+  const cls = "rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10";
+  return href ? (
+    <Link href={href} className={`${cls} hover:ring-foreground/30`}>
+      {body}
+    </Link>
+  ) : (
+    <div className={cls}>{body}</div>
   );
 }

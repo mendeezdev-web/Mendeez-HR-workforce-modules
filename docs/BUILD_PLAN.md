@@ -124,6 +124,18 @@ Phase 0, then Phase 1, then Phase 3 Wave 1, then the assistant, then Phase 4, th
 - Transport bill review: verify and mark paid (finance only; paid only after verified), dispute (with a note, warehouse or finance), edit (sends the bill back to draft; paid bills are locked). Every change is kept in the bill's history. Writes are compare-and-set, so two people cannot act on the same version. Rules in `lib/transport-rules.ts`, tests in `lib/transport-rules.bills.test.ts`.
 - Fixed in the live transport feed: bill ids were read as numbers, so every bill came out as id 0. Ids are text now.
 
+**Finance gap round, built, not committed (2026-12-07):**
+- `/finance/sales`: stores and categories by period, cost at prime cost, shop margin without GST from GTech's own ex-GST line value (e-commerce margin blank: no GST split in tbl_oe_orders).
+- `/finance/working-capital`: audited balance sheet, ledger control totals by group, open treasury items, GiftKarte receivable with a settlement form (`app_giftkarte_settlements`).
+- `/finance/recon`: cash collected against banked per shop, 30 days (port of refresh_cashrecon.ps1).
+- `/finance/controls`: control cards with review, escalate and assign forms (`app_control_reviews`, `app_tasks`). Six cards are grey (not measured here yet): rewards, voids, self audit, photo walk, outliers, PO answers.
+- `/finance/questions`: register with ask, answer and withdraw forms (`app_questions`). Nothing is sent on WhatsApp.
+- `/finance/definitions`, and a shared finance menu on every finance screen.
+- `/finance` is now Today (the old opening screen): yesterday, month to date against last month and target, cash in shops, yesterday by shop, cash on delivery with couriers, red and amber cards. The previous overview (ledger month, bill sales, GST input form) moved to `/finance/ledger`.
+- `/finance/inventory`: stock at cost and months of cover by category (30-day and 90-day cost of goods sold, 3-month policy), and stock by location.
+- `finance_controls` thresholds imported to app_config (read back, matches the file).
+- Checked: 414 tests pass, tsc clean, build exits 0, the four new GTech feeds ran against live data (GiftKarte matches the old feed: 66 bills, Rs 449,379). Not opened in a browser; no form has been submitted against live rows.
+
 **Checks run on 2026-12-07:** 376 tests pass (40 files). `tsc --noEmit` is clean. `npm run build` exits 0, run after this round's edits.
 
 **Not verified:** every page built since 2026-12-04 has been checked by unit tests and the build only. None has been opened in a browser. The bill actions have not been run against live rows. The monthly report's model call has not been run.

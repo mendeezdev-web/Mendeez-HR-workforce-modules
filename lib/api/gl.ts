@@ -37,7 +37,7 @@ export type GlMonth = {
   rows: number;
 };
 
-type Account = { sort?: number };
+type Account = { sort?: number; c2?: string; desc?: string };
 type TrialRow = { AccountCode?: string | number; ActBal?: number; ClosingBal?: number };
 
 let cache: { at: number; data: GlMonth } | null = null;
@@ -150,5 +150,41 @@ export async function getGlMonth(): Promise<GlMonth> {
     rows: rows.length,
   };
   cache = { at: Date.now(), data };
+  return data;
+}
+
+export type GlGroup = { group: string; close: number; accounts: number; top: { name: string; close: number }[] };
+
+let groupCache: { at: number; key: string; data: { to: string; generated: string; groups: GlGroup[] } } | null = null;
+
+/**
+ * Closing balances (this month to date) summed by the classification's second level (c2), for the groups asked.
+ * Sign as the ledger carries it: assets positive, liabilities negative. Pre-close and unreconciled.
+ */
+export async function getGlGroups(groups: string[]): Promise<{ to: string; generated: string; groups: GlGroup[] }> {
+  const key = groups.join("|");
+  if (groupCache && groupCache.key === key && Date.now() - groupCache.at < FRESH_MS) return groupCache.data;
+  const { from, to, stamp } = pktParts();
+  const map = await accounts();
+  const rows = await trialBalance(from, to);
+  const by = new Map<string, { close: number; list: { name: string; close: number }[] }>(groups.map((g) => [g, { close: 0, list: [] }]));
+  for (const row of rows) {
+    const code = pad(row.AccountCode);
+    const cls = map[code];
+    const bucket = cls?.c2 ? by.get(cls.c2) : undefined;
+    if (!bucket) continue;
+    const close = Number(row.ClosingBal) || 0;
+    bucket.close += close;
+    if (Math.abs(close) > 0.5) bucket.list.push({ name: cls!.desc || code, close });
+  }
+  const data = {
+    to,
+    generated: stamp,
+    groups: groups.map((g) => {
+      const b = by.get(g)!;
+      return { group: g, close: b.close, accounts: b.list.length, top: b.list.sort((x, y) => Math.abs(y.close) - Math.abs(x.close)).slice(0, 3) };
+    }),
+  };
+  groupCache = { at: Date.now(), key, data };
   return data;
 }

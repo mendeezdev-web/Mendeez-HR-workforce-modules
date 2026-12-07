@@ -29,6 +29,7 @@ const WAVE1 = [
   { key: "buy_policy", file: "app/buy_policy.json" },
   { key: "audit_desk_config", file: "app/audit_desk_config.json" },
   { key: "finance_pl_audited", file: "finance_pl_bs.json" },
+  { key: "finance_controls", file: "app/finance_controls.json" },
 ];
 
 function loadEnv(file) {

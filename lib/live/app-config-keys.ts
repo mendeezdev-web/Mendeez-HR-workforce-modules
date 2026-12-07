@@ -52,6 +52,7 @@ export const CONFIG_KEYS = [
 
   // Finance
   { key: "finance_pl_audited", label: "Audited P&L by month: Shoaib's management accounts (imported, never edited here)" },
+  { key: "finance_controls", label: "Finance control cards: red, amber and green thresholds per card" },
 
   // Marketing
   { key: "marketing_briefings", label: "Marketing morning briefings: the last 14 days, written on demand (never edited)" },
