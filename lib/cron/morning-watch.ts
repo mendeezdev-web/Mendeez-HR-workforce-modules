@@ -10,7 +10,7 @@
 import { notify } from "@/lib/cron/notify";
 import { anthropicText } from "@/lib/api/anthropic";
 import { readAppConfig, writeAppConfig } from "@/lib/live/app-config";
-import { getEcomSnapshot } from "@/lib/live/ecom-report-snapshot";
+import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
 import { getRetailDaily, type DailyShopRow } from "@/lib/live/retail-daily";
 import { shopByCode } from "@/lib/shops";
 
@@ -171,7 +171,7 @@ export type MorningWatchResult = {
  * `dryRun` neither pushes nor saves. The CEO page calls it with push false and the caller as `by`.
  */
 export async function runMorningWatch({ dryRun = false, now = new Date(), push = true, by = "cron:morning-watch" }: { dryRun?: boolean; now?: Date; push?: boolean; by?: string } = {}): Promise<MorningWatchResult> {
-  const [retail, ecom] = await Promise.all([getRetailDaily(), getEcomSnapshot()]);
+  const [retail, ecom] = await Promise.all([getRetailDaily(), getEcomDaily()]);
   const signals = computeSignals({
     shopDay: retail.shop_day,
     ecomDaily: (ecom?.daily ?? []).map((e) => ({ d: e.d, orders: e.orders, revenue: e.revenue })),

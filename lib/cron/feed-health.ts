@@ -2,7 +2,7 @@
 // CEO's phone only when something is wrong, plus a test ping on request. Replaces the old health check, which watched the
 // old app's GitHub commits; the live app has no nightly commits to watch.
 import { notify } from "@/lib/cron/notify";
-import { getEcomSnapshot } from "@/lib/live/ecom-report-snapshot";
+import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
 import { getRetailDaily } from "@/lib/live/retail-daily";
 import { addDays, pktToday } from "@/lib/services/dates";
 
@@ -56,7 +56,7 @@ export async function gatherChecks(): Promise<FeedCheck[]> {
   let ecomLatest: string | null = null;
   let ecomError: string | undefined;
   try {
-    const snap = await getEcomSnapshot();
+    const snap = await getEcomDaily();
     if (!snap) ecomError = "no snapshot";
     else ecomLatest = snap.daily.reduce<string | null>((max, row) => (max === null || row.d > max ? row.d : max), null);
   } catch (e) {

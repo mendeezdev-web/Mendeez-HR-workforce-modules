@@ -2,7 +2,7 @@
 // becomes null (the engine handles that: no stock check, no current-month figure), except the retail feed, which the
 // projection cannot run without.
 import { readAppConfig } from "@/lib/live/app-config";
-import { getEcomSnapshot } from "@/lib/live/ecom-report-snapshot";
+import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
 import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
 import { getRetailDailyWindow } from "@/lib/live/retail-daily";
 import { getTargetProgress } from "@/lib/live/target-progress";
@@ -36,7 +36,7 @@ export async function gatherProjectionInput(generated: string): Promise<Projecti
 
   let ecomDaily: ProjectionInput["ecomDaily"] = [];
   try {
-    const snap = await getEcomSnapshot();
+    const snap = await getEcomDaily();
     ecomDaily = snap ? snap.daily.map((r) => ({ d: r.d, revenue: r.revenue })) : [];
   } catch {
     ecomDaily = [];

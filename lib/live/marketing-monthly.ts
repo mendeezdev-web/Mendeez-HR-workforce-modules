@@ -1,7 +1,7 @@
 // The monthly performance report, written on demand for a finished month. Stored in app_config under MONTHLY_KEY (the
 // newest 12 months). Nothing is scheduled: the report is written when someone asks for it.
 import { anthropicConfigured, anthropicText } from "@/lib/api/anthropic";
-import { getEcomSnapshot } from "@/lib/live/ecom-report-snapshot";
+import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { MONTHLY_PROMPT } from "@/lib/marketing/monthly-prompt";
 import {
@@ -29,7 +29,7 @@ export async function writeMonthlyReport(month: string, today = pktToday()): Pro
   const target = monthBounds(month);
   if (!target) throw new Error("bad-month");
   if (month >= monthOf(today)) throw new Error("not-finished");
-  const snap = await getEcomSnapshot();
+  const snap = await getEcomDaily();
   if (!snap || snap.daily.length === 0) throw new Error("no-orders");
   const current = summarizeMonth(snap.daily, month);
   if (!current) throw new Error("incomplete");

@@ -113,7 +113,6 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const pktDate = (ms: number) => new Date(ms + PKT_MS).toISOString().slice(0, 10);
 const pktDayOf = (iso: string) => pktDate(Date.parse(iso));
 const pktShift = (days: number) => pktDate(Date.now() - days * DAY_MS);
-const sinceIso = (days: number) => new Date(Date.now() - days * DAY_MS).toISOString();
 const pktStamp = () => new Date(Date.now() + PKT_MS).toISOString().slice(0, 16).replace("T", " ");
 const isCod = (gates: string[]) => (gates || []).some((g) => /cash on delivery|\bcod\b/i.test(g));
 const titleCase = (s: string) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
@@ -151,6 +150,43 @@ async function eachPage<N>(query: string, search: string, deadline: number, onNo
   }
 }
 
+/**
+ * The window from `days` days before today (Pakistan date) to now, cut into up to `parts` back-to-back ranges of whole days,
+ * so each range can be paged on its own. Shopify compares created_at by date in the shop's timezone (Asia/Karachi) and
+ * treats "created_at:<D" as including day D, so each range ends with "<=" its own last day and the last range is
+ * open-ended. Checked against Shopify's ordersCount: the ranges add up to the whole window exactly.
+ */
+export function orderWindows(days: number, parts: number, now: number = Date.now()): string[] {
+  const day = (n: number) => new Date(now + PKT_MS - n * DAY_MS).toISOString().slice(0, 10);
+  const step = Math.max(1, Math.ceil(days / parts));
+  const out: string[] = [];
+  for (let from = days; from >= 0; from -= step) {
+    const last = from - step + 1;
+    out.push(`test:false created_at:>=${day(from)}${last > 0 ? ` created_at:<=${day(last)}` : ""}`);
+    if (last <= 0) break;
+  }
+  return out;
+}
+
+// Ranges paged at the same time. Shopify's client retries when it is throttled; four keeps well inside the rate limit.
+const PARALLEL = 4;
+
+/** Pages several searches, at most PARALLEL at a time. `onNode` only adds up totals, so the order rows arrive in does not matter. */
+async function eachPageParallel<N>(query: string, searches: string[], deadline: number, onNode: (n: N) => void): Promise<number> {
+  let pages = 0;
+  let next = 0;
+  const worker = async () => {
+    while (next < searches.length) {
+      const search = searches[next++];
+      // Await first, then add: 'pages += await …' would read pages before the await and lose other workers' counts.
+      const n = await eachPage<N>(query, search, deadline, onNode);
+      pages += n;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, searches.length) }, worker));
+  return pages;
+}
+
 // Pass A: 120 days of orders, no line items. Daily totals, periods, payments, cities and customers.
 async function passA(deadline: number, pii: boolean, today: string) {
   const daily = new Map<string, Agg>();
@@ -162,7 +198,7 @@ async function passA(deadline: number, pii: boolean, today: string) {
   const bySource = new Map<string, { d: string; source: string; orders: number; revenue: number }>();
   let cancelled = 0;
   let total = 0;
-  const pages = await eachPage<OrderA>(QA(pii), `test:false created_at:>=${sinceIso(120)}`, deadline, (o) => {
+  const pages = await eachPageParallel<OrderA>(QA(pii), orderWindows(120, 8), deadline, (o) => {
     if (o.cancelledAt) {
       cancelled += 1;
       return;
@@ -304,7 +340,7 @@ async function passB(deadline: number, today: string) {
   let editOrders = 0;
   let editUnits = 0;
   let editRev = 0;
-  const pages = await eachPage<OrderB>(QB, `test:false created_at:>=${sinceIso(30)}`, deadline, (o) => {
+  const pages = await eachPageParallel<OrderB>(QB, orderWindows(30, 8), deadline, (o) => {
     if (o.cancelledAt) return;
     let isEdit = false;
     for (const li of o.lineItems?.nodes ?? []) {
@@ -473,12 +509,58 @@ async function gtechRevenue30d(): Promise<number> {
   return Number(rows[0].revenue) || 0;
 }
 
+// Pass A on its own, cached like the snapshot (15 minutes, and per Pakistan day). The full report builds on it, and the
+// readers that need only daily totals (Pulse, projection, feed check, morning brief) take it through getEcomDaily without
+// waiting for pass B and the analytics queries. A failed pull is remembered for two minutes so a down Shopify is not
+// asked again on every page.
+type OrdersA = { at: number; today: string; generated: string; pii: boolean; data: Awaited<ReturnType<typeof passA>> };
+let aCache: OrdersA | null = null;
+let aFailedAt = 0;
+let aInflight: Promise<OrdersA> | null = null;
+
+async function ordersA(): Promise<OrdersA> {
+  const today = pktDate(Date.now());
+  if (aCache && aCache.today === today && Date.now() - aCache.at < LIVE_TTL_MS) return aCache;
+  if (Date.now() - aFailedAt < FAIL_TTL_MS) throw new Error("the Shopify order pull failed a moment ago");
+  if (!aInflight) {
+    aInflight = (async () => {
+      try {
+        const pii = await probePii();
+        const data = await passA(Date.now() + BUDGET_MS, pii, today);
+        aCache = { at: Date.now(), today, generated: pktStamp(), pii, data };
+        return aCache;
+      } catch (e) {
+        aFailedAt = Date.now();
+        throw e;
+      }
+    })().finally(() => {
+      aInflight = null;
+    });
+  }
+  return aInflight;
+}
+
+export type EcomDaily = {
+  generated: string;
+  daily: { d: string; orders: number; revenue: number }[];
+  source_daily_30d: { d: string; source: string; orders: number; revenue: number }[];
+};
+
+/** Daily placed orders (120 days) and order sources (30 days) from Shopify, without the rest of the report. Null when the pull fails. */
+export async function getEcomDaily(): Promise<EcomDaily | null> {
+  try {
+    const a = await ordersA();
+    return { generated: a.generated, daily: a.data.daily.map((r) => ({ d: r.d, orders: r.orders, revenue: r.revenue })), source_daily_30d: a.data.sources };
+  } catch (e) {
+    console.warn("[ecom-daily] order pull failed:", e instanceof Error ? e.message.slice(0, 160) : "error");
+    return null;
+  }
+}
+
 // Builds the full shape. Pass A failing throws, so the whole report is null. Every other source is null by section.
 async function buildLive(): Promise<EcomSnapshot> {
-  const deadline = Date.now() + BUDGET_MS;
   const today = pktDate(Date.now());
-  const pii = await probePii();
-  const A = await passA(deadline, pii, today);
+  const { pii, data: A } = await ordersA();
   const [B, catalog, Q, gRevenue] = await Promise.all([
     passB(Date.now() + BUDGET_MS, today).catch(() => null),
     catalogCounts().catch(() => null),
