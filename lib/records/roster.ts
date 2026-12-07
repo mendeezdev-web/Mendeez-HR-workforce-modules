@@ -4,7 +4,8 @@ import { dbSelect, dbUpsert } from "@/lib/api/db";
 
 export const ROSTER_TABLE = "app_roster_months";
 
-export type RosterMonthDoc = { at: string; shops: Record<string, { manager: string | null; staff: string[] }> };
+export type RosterShopDoc = { manager: string | null; staff: string[]; manager_pending?: { name?: string } | boolean; no_manager?: boolean };
+export type RosterMonthDoc = { at: string; shops: Record<string, RosterShopDoc> };
 
 /** Every saved month, keyed by 'YYYY-MM'. The shape the roster and commission readers already use. */
 export async function listRosterMonths(): Promise<Record<string, RosterMonthDoc>> {
@@ -14,4 +15,11 @@ export async function listRosterMonths(): Promise<Record<string, RosterMonthDoc>
 
 export async function saveRosterMonth(month: string, doc: RosterMonthDoc): Promise<void> {
   await dbUpsert(ROSTER_TABLE, [{ month, doc, updated_at: new Date().toISOString() }], "month");
+}
+
+/** Saves several months in one write, for the sync from the old app's roster file. */
+export async function saveRosterMonths(months: { month: string; doc: RosterMonthDoc }[]): Promise<void> {
+  if (!months.length) return;
+  const now = new Date().toISOString();
+  await dbUpsert(ROSTER_TABLE, months.map(({ month, doc }) => ({ month, doc, updated_at: now })), "month");
 }

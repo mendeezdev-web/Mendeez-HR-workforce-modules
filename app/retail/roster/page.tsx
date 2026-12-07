@@ -65,6 +65,14 @@ export default async function RetailRosterPage({ searchParams }: { searchParams:
       {data.pending ? <ReadMore text="No placements are saved for this month, so this is the starting roster. A suggested manager is not saved, and the seller count leaves that person out." lines={2} className="mt-2 text-sm text-muted-foreground" /> : null}
       {data.peopleSaved ? <ReadMore text={`The staff list was saved ${savedLabel(data.peopleSaved)}. Someone added after that is not listed yet.`} lines={2} className="mt-2 text-sm text-muted-foreground" /> : <ReadMore text="The full staff list is not on this server, so only people already on a shop roster are shown." lines={2} className="mt-2 text-sm text-muted-foreground" />}
       {data.duplicate ? <p className="mt-2 text-sm text-muted-foreground">A person is listed at more than one shop. The last shop is the one shown.</p> : null}
+      {!within ? (
+        <p className="mt-2 text-sm">
+          <Link href="/retail/roster/sync" className="underline underline-offset-2">
+            Sync from the old app
+          </Link>
+          <span className="text-muted-foreground"> · copies roster changes made in the old app, after showing you what changes</span>
+        </p>
+      ) : null}
       {data.error ? <ReadMore text={data.error} lines={3} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
 
       <div className="mt-4 flex flex-wrap gap-2">

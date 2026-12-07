@@ -4,7 +4,9 @@ import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { scopedCodes } from "@/lib/access-shops";
 import { forgetRoster, getRetailRoster } from "@/lib/live/retail-roster";
-import { saveRosterMonth } from "@/lib/records/roster";
+import { getRosterSync } from "@/lib/live/roster-sync";
+import { saveRosterMonth, saveRosterMonths, type RosterMonthDoc } from "@/lib/records/roster";
+import { syncedDoc } from "@/lib/roster-sync-rules";
 import { SHOPS } from "@/lib/shops";
 import { invalidate } from "@/lib/services/cache";
 
@@ -67,4 +69,38 @@ export async function saveRoster(formData: FormData) {
   forgetRoster();
   invalidate("feed:commission");
   redirect(`/retail/roster?month=${encodeURIComponent(month)}&saved=1`);
+}
+
+/**
+ * Copies the ticked months from the old app's roster file into mendeez-live. GitHub is read again here, and a month is
+ * saved only if it still matches the preview the person ticked (the form carries each month's stamp). If anything
+ * moved in between, nothing is saved and the page asks for a fresh look. Only head-office logins may sync.
+ */
+export async function syncRosterFromOldApp(formData: FormData) {
+  const who = await requireModule("retail");
+  if (await scopedCodes(who)) redirect("/retail/roster");
+  const back = (flag: string): never => redirect(`/retail/roster/sync?e=${flag}`);
+  const ticked = new Map<string, string>();
+  for (const [key, value] of formData.entries()) {
+    const m = /^m_(\d{4}-\d{2})$/.exec(key);
+    if (m) ticked.set(m[1], String(value));
+  }
+  if (!ticked.size) back("none");
+
+  const sync = await getRosterSync();
+  if (!sync.ok) return back("read");
+  const rows: { month: string; doc: RosterMonthDoc }[] = [];
+  for (const [month, stamp] of ticked) {
+    const diff = sync.months.find((d) => d.month === month);
+    if (!diff || (diff.status !== "new" && diff.status !== "changed") || diff.stamp !== stamp) back("stale");
+    rows.push({ month, doc: syncedDoc(sync.old[month]) as RosterMonthDoc });
+  }
+  try {
+    await saveRosterMonths(rows);
+  } catch {
+    back("save");
+  }
+  forgetRoster();
+  invalidate("feed:commission");
+  redirect(`/retail/roster/sync?done=${rows.map((r) => r.month).sort().join(",")}`);
 }
