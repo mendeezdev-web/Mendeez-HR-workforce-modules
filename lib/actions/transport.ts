@@ -2,13 +2,14 @@
 
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
-import { person, requireModule } from "@/lib/access";
+import { canOpen, person, requireModule } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { forgetTransport } from "@/lib/live/warehouse-transport";
 import { getTrip, insertTrip, nextTripId, replaceTrip, type TripDoc } from "@/lib/records/transport";
-import { insertTransportBill, type BillDoc } from "@/lib/records/transport-bills";
+import { getTransportBill, insertTransportBill, replaceBillIf, type BillDoc, type BillHistory } from "@/lib/records/transport-bills";
+import { requireUser } from "@/lib/session";
 import { pktToday } from "@/lib/services/dates";
-import { BILL_LINE_ROWS, RATE_ROWS, TRIP_KINDS, cleanBill, cleanRates, type BillLineRow, type RateRow } from "@/lib/transport-rules";
+import { BILL_LINE_ROWS, RATE_ROWS, TRIP_KINDS, billStatusError, canEditBill, cleanBill, cleanRates, type BillLineRow, type RateRow } from "@/lib/transport-rules";
 
 function text(value: FormDataEntryValue | null, max: number) {
   return String(value ?? "").replace(/[<>]/g, "").trim().slice(0, max);
@@ -109,6 +110,18 @@ function billLineRows(formData: FormData): BillLineRow[] {
   }));
 }
 
+function billInput(formData: FormData) {
+  return {
+    month: String(formData.get("month") ?? ""),
+    vendor: String(formData.get("vendor") ?? ""),
+    bill_no: String(formData.get("bill_no") ?? ""),
+    bill_date: String(formData.get("bill_date") ?? ""),
+    total: String(formData.get("total") ?? ""),
+    note: String(formData.get("note") ?? ""),
+    lines: billLineRows(formData),
+  };
+}
+
 function billPage(flag: string, message = "") {
   const extra = message ? `&m=${encodeURIComponent(message.slice(0, 200))}` : "";
   return `/warehouse/transport?view=bill&e=${flag}${extra}`;
@@ -141,15 +154,7 @@ export async function setRateCard(formData: FormData) {
 /** Records one vendor bill with its lines. Saved as a draft; the check against trips runs on the page. */
 export async function addTransportBill(formData: FormData) {
   const email = await requireModule("warehouse");
-  const cleaned = cleanBill({
-    month: String(formData.get("month") ?? ""),
-    vendor: String(formData.get("vendor") ?? ""),
-    bill_no: String(formData.get("bill_no") ?? ""),
-    bill_date: String(formData.get("bill_date") ?? ""),
-    total: String(formData.get("total") ?? ""),
-    note: String(formData.get("note") ?? ""),
-    lines: billLineRows(formData),
-  });
+  const cleaned = cleanBill(billInput(formData));
   if (!cleaned.ok) redirect(billPage("bill", cleaned.error));
 
   const doc: BillDoc = {
@@ -159,12 +164,81 @@ export async function addTransportBill(formData: FormData) {
     status: "draft",
     by: email,
     at: new Date().toISOString(),
+    history: [],
   };
   try {
     await insertTransportBill(doc);
   } catch {
     redirect(billPage("2"));
   }
+  forgetTransport();
+  redirect("/warehouse/transport?view=bill&saved=1");
+}
+
+/** Saves a changed bill. A paid bill is locked. An edit sends the bill back to draft, so the check runs again. */
+export async function updateTransportBill(formData: FormData) {
+  const email = await requireModule("warehouse");
+  const id = text(formData.get("id"), 40);
+  let current: BillDoc | null = null;
+  try {
+    current = await getTransportBill(id);
+  } catch {
+    redirect(billPage("2"));
+  }
+  if (!current) redirect(billPage("status", "That bill is not there any more."));
+  if (!canEditBill(current.status)) redirect(billPage("status", "A paid bill cannot be edited."));
+
+  const cleaned = cleanBill(billInput(formData));
+  if (!cleaned.ok) redirect(billPage("bill", cleaned.error));
+
+  const now = new Date().toISOString();
+  const from = current.status;
+  const history: BillHistory[] = [...(current.history ?? []), { from, to: "draft", by: email, at: now, note: "edited" }];
+  const doc: BillDoc = { ...current, ...cleaned.bill, lines: cleaned.bill.lines.map((line) => ({ ...line })), status: "draft", updated_by: email, updated_at: now, history };
+  let saved = false;
+  try {
+    saved = await replaceBillIf(id, from, doc);
+  } catch {
+    redirect(billPage("2"));
+  }
+  if (!saved) redirect(billPage("status", "Someone changed this bill at the same moment. Nothing was saved. Reload and try again."));
+  forgetTransport();
+  redirect("/warehouse/transport?view=bill&saved=1");
+}
+
+/**
+ * Verifies, disputes or marks paid a bill. Finance verifies and pays; the warehouse or finance can dispute with a note.
+ * Every change is kept in the bill's history with who made it and when.
+ */
+export async function setBillStatus(formData: FormData) {
+  const email = await requireUser();
+  const actor = { canPay: canOpen(email, "finance"), canDispute: canOpen(email, "finance") || canOpen(email, "warehouse") };
+  if (!actor.canDispute) redirect(billPage("status", "Your login cannot change bills."));
+  const id = text(formData.get("id"), 40);
+  const target = text(formData.get("status"), 20);
+  const note = text(formData.get("note"), 300);
+
+  let current: BillDoc | null = null;
+  try {
+    current = await getTransportBill(id);
+  } catch {
+    redirect(billPage("2"));
+  }
+  if (!current) redirect(billPage("status", "That bill is not there any more."));
+  const error = billStatusError(current.status, target, note, actor);
+  if (error) redirect(billPage("status", error));
+
+  const now = new Date().toISOString();
+  const from = current.status;
+  const history: BillHistory[] = [...(current.history ?? []), { from, to: target, by: email, at: now, note }];
+  const doc: BillDoc = { ...current, status: target, status_by: email, status_at: now, status_note: note, history };
+  let saved = false;
+  try {
+    saved = await replaceBillIf(id, from, doc);
+  } catch {
+    redirect(billPage("2"));
+  }
+  if (!saved) redirect(billPage("status", "Someone changed this bill at the same moment. Nothing was saved. Reload and try again."));
   forgetTransport();
   redirect("/warehouse/transport?view=bill&saved=1");
 }

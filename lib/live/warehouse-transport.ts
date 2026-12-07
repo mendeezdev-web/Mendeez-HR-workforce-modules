@@ -37,7 +37,7 @@ type Entry = { id: number; date: string; pickup: string; destination: string; go
 type Rate = { destination: string; rate: number };
 type Trip = { id: string; date: string; destination: string; keys: string[]; groupKeys: string[]; gps: string[]; entries: number[]; stis: string[]; origins: string[]; pcs: number; charges: number; kinds: string[]; billed: { bill: string; amount: number; status: string }[] };
 type Line = { n: number; date: string; destination: string; amount: number; ref: string; note: string; status: string; how: string; trip: string; gps: string[]; entries: number[]; expected: number | null; from: string; hint: string };
-type Bill = { id: number; month: string; vendor: string; no: string; date: string; total: number; note: string; status: string; lines: number; linesTotal: number; ties: boolean; matched: number; issues: number; pending: number; payable: number; logged: number; results: Line[]; waiting: { date: string; destination: string; refs: string }[] };
+type Bill = { id: string; month: string; vendor: string; no: string; date: string; total: number; note: string; status: string; lines: number; linesTotal: number; ties: boolean; matched: number; issues: number; pending: number; payable: number; logged: number; results: Line[]; waiting: { date: string; destination: string; refs: string }[] };
 type Pack = { at: number; generated: string; window: number; moves: Move[]; loose: Loose[]; entries: Entry[]; rates: Rate[]; rateAt: string; bills: Raw[]; storeErrors: string[] };
 let cache: Pack | null = null;
 
@@ -341,7 +341,7 @@ function checkBill(bill: Raw, trips: Trip[], rates: Rate[]): Bill {
   const linesTotal = sum(lines);
   const total = Math.round(num(bill.total));
   return {
-    id: Math.round(num(bill.id)),
+    id: text(bill.id, 40),
     month: text(bill.month, 7),
     vendor: text(bill.vendor, 80),
     no: text(bill.bill_no, 40),

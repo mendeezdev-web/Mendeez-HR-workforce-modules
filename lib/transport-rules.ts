@@ -92,3 +92,27 @@ export function cleanBill(input: BillInput): { ok: true; bill: CleanBill } | { o
   if (lines.length === 0) return { ok: false, error: "Add at least one bill line." };
   return { ok: true, bill: { month: input.month, vendor, bill_no, bill_date, total, note: cleanText(input.note, 300), lines } };
 }
+
+// ---- Bill review: verify, dispute, paid, edit ----
+
+export type BillActor = { canPay: boolean; canDispute: boolean };
+
+/** Why a status change is refused, or null when it is allowed. Finance (canPay) verifies and pays; the warehouse or finance can dispute. */
+export function billStatusError(current: string, target: string, note: string, actor: BillActor): string | null {
+  if (target !== "verified" && target !== "disputed" && target !== "paid") return "Pick verified, disputed or paid.";
+  if (current === "paid") return "A paid bill cannot change.";
+  if (current === target) return `The bill is already ${target}.`;
+  if (target === "disputed") {
+    if (!actor.canDispute) return "Your login cannot dispute a bill.";
+    if (!note.trim()) return "Say what is disputed.";
+    return null;
+  }
+  if (!actor.canPay) return target === "verified" ? "Only finance can verify a bill." : "Only finance can mark a bill paid.";
+  if (target === "paid" && current !== "verified") return "Verify the bill before marking it paid.";
+  return null;
+}
+
+/** A paid bill is locked. Any other bill can be edited; an edit sends it back to draft so it is checked again. */
+export function canEditBill(status: string): boolean {
+  return status !== "paid";
+}

@@ -1,8 +1,9 @@
-import { addTransportBill, addTransportTrip, removeTransportTrip, setRateCard } from "@/lib/actions/transport";
+import { addTransportBill, addTransportTrip, removeTransportTrip, setBillStatus, setRateCard, updateTransportBill } from "@/lib/actions/transport";
 import { BILL_LINE_ROWS, RATE_ROWS, TRIP_KINDS } from "@/lib/transport-rules";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { pktToday } from "@/lib/services/dates";
+import type { BillDoc } from "@/lib/records/transport-bills";
 
 const SELECT = "rounded-md border bg-background px-2 py-1.5 text-sm";
 
@@ -17,6 +18,7 @@ export function TransportNotice({ flag, message }: { flag: string | undefined; m
     reason: ["red", "Say why the trip is being removed."],
     changed: ["red", "Someone changed the rate card while you were editing. Nothing was saved. Reload and check the rates."],
     bill: ["red", message || "Check the bill. Nothing was saved."],
+    status: ["red", message || "Nothing was changed."],
     rates: ["red", message || "Check the rate card. Nothing was saved."],
   };
   const hit = messages[flag];
@@ -119,51 +121,89 @@ export function RateCardForm({ rates }: { rates: { destination: string; rate: nu
 }
 
 /** One vendor bill. Each line is one trip: its date, the destination or the gate pass, and the amount the bill charges. */
-export function BillForm() {
+/** The bill form. Empty to record a new bill; pass `bill` to edit one (a paid bill is not shown here). */
+export function BillForm({ bill }: { bill?: BillDoc }) {
+  const lines = bill ? bill.lines.map((l) => ({ date: String(l.date ?? ""), ref: String(l.ref ?? ""), destination: String(l.destination ?? ""), amount: String(l.amount ?? ""), note: String(l.note ?? "") })) : [];
+  const at = (i: number) => lines[i] ?? { date: "", ref: "", destination: "", amount: "", note: "" };
   return (
-    <form action={addTransportBill} className="mt-4 grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-      <p className="text-sm font-medium">Record a vendor bill</p>
+    <form action={bill ? updateTransportBill : addTransportBill} className="mt-4 grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+      {bill ? <input type="hidden" name="id" value={bill.id} /> : null}
+      <p className="text-sm font-medium">{bill ? `Edit the bill from ${bill.vendor || "the transporter"} · ${bill.bill_no || "no number"}` : "Record a vendor bill"}</p>
+      {bill ? <p className="text-sm text-muted-foreground">Saving sends the bill back to draft, so it is checked again.</p> : null}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <label className="flex flex-col gap-1 text-sm">
           Month the bill covers (YYYY-MM)
-          <Input name="month" required maxLength={7} defaultValue={pktToday().slice(0, 7)} />
+          <Input name="month" required maxLength={7} defaultValue={bill ? bill.month : pktToday().slice(0, 7)} />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Transporter
-          <Input name="vendor" required maxLength={80} />
+          <Input name="vendor" required maxLength={80} defaultValue={bill?.vendor ?? ""} />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Bill number
-          <Input name="bill_no" required maxLength={60} />
+          <Input name="bill_no" required maxLength={60} defaultValue={bill?.bill_no ?? ""} />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Bill date (optional)
-          <Input name="bill_date" type="date" />
+          <Input name="bill_date" type="date" defaultValue={bill?.bill_date ?? ""} />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Bill total in Rs
-          <Input name="total" required inputMode="numeric" />
+          <Input name="total" required inputMode="numeric" defaultValue={bill ? String(bill.total) : ""} />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Note (optional)
-          <Input name="note" maxLength={300} />
+          <Input name="note" maxLength={300} defaultValue={bill?.note ?? ""} />
         </label>
       </div>
       <div className="grid gap-2">
         <p className="text-sm text-muted-foreground">Lines: fill the date, then the destination or the gate pass, and the amount. Blank rows are skipped.</p>
-        {Array.from({ length: BILL_LINE_ROWS }, (_, i) => (
-          <div key={i} className="grid gap-2 sm:grid-cols-[9rem_1fr_1fr_8rem_1fr]">
-            <Input type="date" name={`line_date.${i}`} aria-label={`Line ${i + 1} date`} />
-            <Input name={`line_ref.${i}`} maxLength={40} placeholder="Gate pass" aria-label={`Line ${i + 1} gate pass`} />
-            <Input name={`line_destination.${i}`} maxLength={80} placeholder="Destination" aria-label={`Line ${i + 1} destination`} />
-            <Input name={`line_amount.${i}`} inputMode="numeric" placeholder="Rs" aria-label={`Line ${i + 1} amount`} />
-            <Input name={`line_note.${i}`} maxLength={200} placeholder="Note" aria-label={`Line ${i + 1} note`} />
-          </div>
-        ))}
+        {Array.from({ length: BILL_LINE_ROWS }, (_, i) => {
+          const row = at(i);
+          return (
+            <div key={i} className="grid gap-2 sm:grid-cols-[9rem_1fr_1fr_8rem_1fr]">
+              <Input type="date" name={`line_date.${i}`} defaultValue={row.date} aria-label={`Line ${i + 1} date`} />
+              <Input name={`line_ref.${i}`} maxLength={40} defaultValue={row.ref} placeholder="Gate pass" aria-label={`Line ${i + 1} gate pass`} />
+              <Input name={`line_destination.${i}`} maxLength={80} defaultValue={row.destination} placeholder="Destination" aria-label={`Line ${i + 1} destination`} />
+              <Input name={`line_amount.${i}`} inputMode="numeric" defaultValue={row.amount} placeholder="Rs" aria-label={`Line ${i + 1} amount`} />
+              <Input name={`line_note.${i}`} maxLength={200} defaultValue={row.note} placeholder="Note" aria-label={`Line ${i + 1} note`} />
+            </div>
+          );
+        })}
       </div>
-      <div>
-        <Button type="submit" size="sm">Save bill</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm">{bill ? "Save changes" : "Save bill"}</Button>
+        {bill ? <a href="/warehouse/transport?view=bill" className="self-center text-sm underline">Cancel</a> : null}
       </div>
     </form>
+  );
+}
+
+/** Verify, dispute, mark paid and edit, shown per bill. The page passes what this login may do. */
+export function BillActions({ bill, canPay, canDispute }: { bill: { id: string; status: string }; canPay: boolean; canDispute: boolean }) {
+  const btn = "rounded-md border px-2 py-1 text-xs hover:bg-muted";
+  const canVerify = canPay && (bill.status === "draft" || bill.status === "disputed");
+  const canPaid = canPay && bill.status === "verified";
+  const canDisputeNow = canDispute && (bill.status === "draft" || bill.status === "verified");
+  const canEdit = bill.status !== "paid";
+  if (!canVerify && !canPaid && !canDisputeNow && !canEdit) return <span className="text-xs text-muted-foreground">Locked</span>;
+  return (
+    <div className="flex flex-wrap items-start gap-2">
+      {canVerify ? (
+        <form action={setBillStatus}><input type="hidden" name="id" value={bill.id} /><input type="hidden" name="status" value="verified" /><button type="submit" className={btn}>Verify</button></form>
+      ) : null}
+      {canPaid ? (
+        <form action={setBillStatus}><input type="hidden" name="id" value={bill.id} /><input type="hidden" name="status" value="paid" /><button type="submit" className={btn}>Mark paid</button></form>
+      ) : null}
+      {canDisputeNow ? (
+        <form action={setBillStatus} className="flex flex-wrap gap-1">
+          <input type="hidden" name="id" value={bill.id} />
+          <input type="hidden" name="status" value="disputed" />
+          <input name="note" required maxLength={300} placeholder="What is disputed" aria-label="What is disputed" className="w-48 rounded-md border bg-background px-2 py-1 text-xs" />
+          <button type="submit" className={btn}>Dispute</button>
+        </form>
+      ) : null}
+      {canEdit ? <a href={`/warehouse/transport?view=bill&edit=${bill.id}`} className={btn}>Edit</a> : null}
+    </div>
   );
 }

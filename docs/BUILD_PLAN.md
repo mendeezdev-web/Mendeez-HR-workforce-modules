@@ -106,31 +106,51 @@ Phase 0, then Phase 1, then Phase 3 Wave 1, then the assistant, then Phase 4, th
 3. Storage for uploads: R2 or Blob?
 4. Who approves Wave 2 (pay and cost data)?
 
-## Status (2026-12-05)
+## Status (2026-12-07)
 
-**Done, tested, in git (tsc, 308 tests, build pass):**
-- Phase 1 access: roles, outlet and territory scope (`lib/access-roles.ts`, `lib/access-scope.ts`, `lib/access.ts`).
-- Phase 1 database: `0006_app_users_scope.sql` is applied to live. Checked 2026-12-05: `territory` and `department` read without error. `territory` is already in the column list in `lib/access-store.ts`.
-- Phase 3 Wave 1 keys: all five (`bestsellers_target`, `target_allocations`, `targets_committed`, `ads_policy`, `audit_desk_config`) are in `CONFIG_KEYS` and have rows in live `app_config`.
-- Stock request form and the demand book (`app_demands`, moves, cancel, received).
-- Projection engine: pure port of `build_projection.mjs`, parity 406 values, 0 mismatches. The nightly job and the 15th-of-month freeze are written; they are not scheduled until cutover.
-- CEO sales-target approval (`/ceo/targets`): compare-and-set writes, plan withdrawal (marks the decision only; targets unchanged), decision history import (12 records).
-- Feed-health cron: written, not scheduled.
-- Ask-AI for Finance and Planning: `lib/live/assistant.ts`, `/api/assistant`, `components/ask-panel.tsx`. Planning now gets the full list of categories to buy and over policy, not the first 8.
-- Anthropic default model: `claude-sonnet-4-5` was retired on 2026-11-30 and is replaced by `claude-sonnet-5-5` in the Ask-AI helper and the photo-walk vision code. Checked live.
+**Built and in git** (last push `62df018`):
+- Phase 1 access: roles, outlet and territory scope (`lib/access-roles.ts`, `lib/access-scope.ts`, `lib/access.ts`). Migration `0006` applied.
+- Phase 2 planning: stock request form and demand book. Bounty plan (`/planning/bounty`, `fa7d4ad`) and push to shops (`/planning/push`, `a34f703`).
+- Phase 2 projection: engine parity 406 values, 0 mismatches. The nightly job and the 15th-of-month freeze are written, not scheduled.
+- Phase 2 CEO targets: approval with compare-and-set writes, plan withdrawal (`bfa5471`), decision history import (12 records).
+- Phase 2 Ask-AI for Finance and Planning (`lib/live/assistant.ts`, `components/ask-panel.tsx`). Default model `claude-sonnet-5-5` (`2ce4db2`).
+- Phase 2 Finance P&L (`fb75add`): ledger P&L, monthly inputs form, audited P&L by month from Shoaib's file, file upload with a check before it replaces the stored copy, and a monthly inputs page.
+- Phase 3 Wave 1 configs in `app_config`. Wave 3 and 4 imports done (`scripts/import-ops.mjs`, 10 tables). Audited P&L imported as `finance_pl_audited` (64 rows).
+- Phase 3 warehouse transport (`6bea141`): trip log, rate card, and bill entry with the check against trips.
+- Phase 4 automation: feed-health with a Monday heartbeat (`41805ff`), not scheduled. Projection jobs written, not scheduled. Marketing Pulse and morning briefing on demand (`9e6d1e6`). Monthly performance report on demand (`62df018`).
+- Migrations `0007` to `0015` applied. `0009` superseded by `0013`, which keeps the money tables in `public` with RLS on and no policy.
 
-**Not done or not verified:**
-- Phase 0: rotate the secrets (Anthropic key, Supabase service key, access token, DB password). Deferred by the owner until the build is finished. The keys are exposed until then.
-- Phase 0: `PROJECT_CONTEXT.md` is untracked and must stay out of git.
-- CEO page Ask-AI is still its own feature (it saves a note history). It uses the shared Anthropic helper but not the shared `AskPanel`.
-- Migrations, checked live 2026-12-05 by reading the schema: `0007` to `0014` are applied. `0009` was superseded by `0013`, which moved its six money tables to `public` as `app_*` and dropped schema `private`. `0015` (`login_sessions`, the Users tab log) was applied on 2026-12-05.
-- Wave 3 and Wave 4 imports: done. `scripts/import-ops.mjs` has loaded all ten tables (`app_dev_requests`, `app_followups`, `app_questions`, `app_reminders`, `app_control_reviews`, `app_morning_briefs`, `app_stockout_memory`, `app_sms_sends`, `app_store_space`, `app_recordings`). A dry run skips each one because it already has rows.
-- Phase 4: `pwalk-reanalyse` retired itself on 2026-11-07, so it is not ported. `sync-metrics` and the marketing jobs (`morning-briefing`, `monthly-performance`, `ad-health-audit`, the `trigger-*` jobs) wait on a decision about porting the marketing screens. `morning-watch`, `projection`, `projection-15th`, `promote-month`, `pwalk-digest` and `feed-health` are ported.
-- Live approvals and the withdraw path have been checked through the data layer only, not through the signed-in page.
-- Projection is not stored in live until the nightly job is scheduled or triggered by hand.
-- Stock request search, feed-health and projection live paths have not been run against live GTech end to end.
-- Phase 4 AI jobs and the wider Ask-AI work are no longer blocked by a missing key; the key is present and working. Only the rotation remains, and it is deferred.
-- Phase 5 storage: the notes say photo storage is Vercel Blob, but this plan still lists R2 or Blob as open. Confirm before Phase 5 starts.
-- Phase 2 planning ports: the bounty plan (`/planning/bounty`, `fa7d4ad`) and push to shops (`/planning/push`, `a34f703`) are built and in git. Their unit tests pass; neither page has been opened in a browser yet.
-- Phase 4 marketing: the monthly performance report is on demand (`/marketing?view=monthly`), written for one finished month from the Shopify daily feed and stored in `app_config` (`marketing_monthly_reports`). Meta is blank for a past month. Built and type-checked 2026-12-05; uncommitted; the model call has not been run. The monthly ad-health audit is not built: it needs Meta data and writes into drafts and the creative pipeline.
-- Phase 2 Finance P&L: `/finance/pl` shows the ledger P&L, a monthly inputs form (input GST, adjustment, note; `app_finance_inputs`), and the audited P&L by month from Shoaib's `finance_pl_bs.json`, stored whole in `app_config` as `finance_pl_audited` (imported 2026-12-05, 64 rows read back). Cost and margin are stored in `public` `app_*` tables with RLS on and no policy, as migration 0013 set. The plan's `private` schema is not used; the owner has not decided this, so it needs confirming.
+**Built, not committed (2026-12-07):**
+- Transport bill review: verify and mark paid (finance only; paid only after verified), dispute (with a note, warehouse or finance), edit (sends the bill back to draft; paid bills are locked). Every change is kept in the bill's history. Writes are compare-and-set, so two people cannot act on the same version. Rules in `lib/transport-rules.ts`, tests in `lib/transport-rules.bills.test.ts`.
+- Fixed in the live transport feed: bill ids were read as numbers, so every bill came out as id 0. Ids are text now.
+
+**Checks run on 2026-12-07:** 376 tests pass (40 files). `tsc --noEmit` is clean. `npm run build` exits 0, run after this round's edits.
+
+**Not verified:** every page built since 2026-12-04 has been checked by unit tests and the build only. None has been opened in a browser. The bill actions have not been run against live rows. The monthly report's model call has not been run.
+
+**Left, by kind**
+
+Decisions needed (block the work named):
+- Phase 5 photo storage: Vercel Blob or R2. Blocks photo walks and uploads.
+- Money tables: built in `public` with RLS on and no policy. The plan says `private`. Owner to confirm.
+- Wave 2 money data (`petty_cash`, `rm_pay`, `treasury`, `giftkarte_settlements`, `cost_overrides`): needs Ata's approval first.
+- Transport page access: it checks only that someone is signed in, so any login can open it, including the rate card and bills. Decide who may see it.
+- CEO Ask-AI: merge into the shared `AskPanel`, or keep the saved-notes version.
+- Overview (Meta) tab on Marketing: gate to the marketing module, or leave open.
+
+Blocked on data or keys:
+- Monthly ad-health audit (old `api/cron/ad-health-audit.js`). Needs `META_ACCESS_TOKEN`, which is not set, and it writes into drafts and the creative pipeline, a design choice still open.
+- Meta, Google, TikTok and Snapchat connections. Only the Meta token is missing; the others have no credentials.
+- Running the November 2026 report. It makes one model call, so it waits for your go-ahead.
+
+Not built:
+- Channel mix on the Pulse screen.
+- Retiring the old `trigger-daily`, `trigger-intraday` and `trigger-ads-daily` jobs. Decision: are live reads enough?
+- Playwright smoke test per role, and parity scripts for migrated feeds (Phase 6).
+- A live end-to-end run of the stock request search, feed-health and projection against GTech.
+- Transport bill totals in a finance report (old app has them).
+
+Operations:
+- Hosting: the host is not confirmed. Env vars to set there: `SUPABASE_*`, `GTECH_*`, `SHOPIFY_API_KEY`, `ANTHROPIC_API_KEY`, `AUTH_SECRET`, `LOGIN_*`, `CRON_SECRET`, `NTFY_TOPIC`. `CRON_SECRET` and `NTFY_TOPIC` are missing from `.env.example`.
+- Feed-health alarm and Monday heartbeat need an external daily caller until cutover.
+- Key rotation is deferred by the owner until the build is finished. The Anthropic key was printed in session output, so rotate it first.

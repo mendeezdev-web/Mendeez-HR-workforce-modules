@@ -4,7 +4,9 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TRANSPORT_BILL_LABEL, TRANSPORT_KIND_LABEL, TRANSPORT_KINDS, TRANSPORT_LINE_LABEL, TRANSPORT_STATUS_LABEL, TRANSPORT_STATUSES, TRANSPORT_VIEW_LABEL, TRANSPORT_VIEWS, getWarehouseTransport, transportHref } from "@/lib/live/warehouse-transport";
-import { BillForm, RateCardForm, RemoveTripForm, TransportNotice, TripForm } from "@/components/transport-forms";
+import { BillActions, BillForm, RateCardForm, RemoveTripForm, TransportNotice, TripForm } from "@/components/transport-forms";
+import { canOpen } from "@/lib/access";
+import { getTransportBill } from "@/lib/records/transport-bills";
 import { requireUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -27,11 +29,15 @@ function tone(status: string) {
 export default async function WarehouseTransportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; view?: string; status?: string; kind?: string; q?: string; page?: string; gap?: string; trip?: string; log?: string; saved?: string; e?: string; m?: string }>;
+  searchParams: Promise<{ month?: string; view?: string; status?: string; kind?: string; q?: string; page?: string; gap?: string; trip?: string; log?: string; saved?: string; e?: string; m?: string; edit?: string }>;
 }) {
   const email = await requireUser();
   const raw = await searchParams;
   const data = await getWarehouseTransport(raw);
+  // Finance verifies and pays; the warehouse or finance can dispute. Edits open on the bill view with ?edit=<id>.
+  const canPay = canOpen(email, "finance");
+  const canDispute = canPay || canOpen(email, "warehouse");
+  const editing = raw.edit && data.view === "bill" ? await getTransportBill(raw.edit).catch(() => null) : null;
   const moves = slicePage(data.moves, readPage(raw.page));
   const loose = slicePage(data.loose, readPage(raw.gap));
   const trips = slicePage(data.trips, readPage(raw.trip));
@@ -182,7 +188,7 @@ export default async function WarehouseTransportPage({
       ) : null}
       {data.view === "bill" ? (
         <>
-          <p className="mt-3 text-sm text-muted-foreground">{num.format(trips.total)} trips in {data.month} · charges logged {rs.format(data.trips.reduce((sum, row) => sum + row.charges, 0))} · {num.format(data.trips.filter((row) => !row.billed.length).length)} not on a bill. Bills are saved as drafts; verifying and paying them is not on this page yet.</p>
+          <p className="mt-3 text-sm text-muted-foreground">{num.format(trips.total)} trips in {data.month} · charges logged {rs.format(data.trips.reduce((sum, row) => sum + row.charges, 0))} · {num.format(data.trips.filter((row) => !row.billed.length).length)} not on a bill. Bills are saved as drafts. Finance verifies and marks them paid here. The warehouse can dispute or edit a bill until it is paid.</p>
           <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
             <Table>
               <TableHeader>
@@ -227,6 +233,7 @@ export default async function WarehouseTransportPage({
                   <TableHead className="text-right">Not billed</TableHead>
                   <TableHead className="text-right">Payable</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead>Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -239,14 +246,24 @@ export default async function WarehouseTransportPage({
                     <TableCell className="text-right tabular-nums">{num.format(bill.pending)}</TableCell>
                     <TableCell className="text-right tabular-nums">{rs.format(bill.payable)}</TableCell>
                     <TableCell className={tone(bill.status)}>{TRANSPORT_BILL_LABEL[bill.status] || bill.status}</TableCell>
+                    <TableCell><BillActions bill={{ id: bill.id, status: bill.status }} canPay={canPay} canDispute={canDispute} /></TableCell>
                   </TableRow>
                 ))}
-                {!data.bills.length ? <TableRow><TableCell colSpan={7} className="text-muted-foreground">No bill recorded for {data.month}.</TableCell></TableRow> : null}
+                {!data.bills.length ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">No bill recorded for {data.month}.</TableCell></TableRow> : null}
               </TableBody>
             </Table>
           </div>
-          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Record a bill</h2>
-          <BillForm />
+          {editing ? (
+            <>
+              <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Edit a bill</h2>
+              {editing.status === "paid" ? <p className="mt-3 text-sm">This bill is paid, so it cannot be edited.</p> : <BillForm bill={editing} />}
+            </>
+          ) : (
+            <>
+              <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Record a bill</h2>
+              <BillForm />
+            </>
+          )}
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Rate card</h2>
           <p className="mt-1 text-sm text-muted-foreground">{data.rates.length ? `${data.rates.length} destinations${data.rateAt ? `, saved ${when(data.rateAt)}` : ""}.` : "No agreed rate yet. Until one is saved, the check uses the charge logged on the trip."}</p>
           {data.rates.length ? <p className="mt-2 text-sm">{data.rates.map((row) => `${row.destination} ${rs.format(row.rate)}`).join(" · ")}</p> : null}
