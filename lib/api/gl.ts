@@ -1,4 +1,5 @@
 import { readAppConfig } from "@/lib/live/app-config";
+import { SERVE_STALE, cached } from "@/lib/services/cache";
 import { timed } from "@/lib/services/timing";
 
 const FRESH_MS = 60_000;
@@ -41,7 +42,6 @@ export type GlMonth = {
 type Account = { sort?: number; c2?: string; desc?: string };
 type TrialRow = { AccountCode?: string | number; ActBal?: number; ClosingBal?: number };
 
-let cache: { at: number; data: GlMonth } | null = null;
 
 function pad(code: unknown) {
   const c = String(code ?? "").trim();
@@ -134,8 +134,16 @@ export function glConfigured() {
   return Boolean(process.env.GTECH_API_KEY?.trim());
 }
 
-export async function getGlMonth(): Promise<GlMonth> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
+/**
+ * This month's trial balance from the GTech ledger API (about 20 s per read). On the shared feed cache with a saved
+ * copy and on the 5-minute schedule, so the CEO, P&L and ledger pages show the last read at once. Keyed by month, so
+ * the 1st never shows last month's figures.
+ */
+export function getGlMonth(): Promise<GlMonth> {
+  return cached(`gl:month:${pktParts().month}`, FRESH_MS / 1000, buildGlMonth, SERVE_STALE);
+}
+
+async function buildGlMonth(): Promise<GlMonth> {
   const { from, to, stamp } = pktParts();
   const map = await accounts();
   const rows = await trialBalance(from, to);
@@ -191,7 +199,6 @@ export async function getGlMonth(): Promise<GlMonth> {
     unclassified,
     rows: rows.length,
   };
-  cache = { at: Date.now(), data };
   return data;
 }
 
