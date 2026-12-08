@@ -6,6 +6,7 @@ import { getEcomReport } from "@/lib/live/ecom-report";
 import { shopifyConfigured } from "@/lib/api/shopify";
 import Link from "next/link";
 import { canOpen } from "@/lib/access";
+import { canSeeCardBalances } from "./_tabs/cards";
 import { requireUser } from "@/lib/session";
 import { CardsTab } from "./_tabs/cards";
 import { GtechTab } from "./_tabs/gtech";
@@ -45,7 +46,7 @@ export default async function EcomPage({ searchParams }: { searchParams: Promise
 
   return (
     <Shell title="E-commerce" email={email}>
-      <EcomTabs active={tab} hide={canOpen(email, "finance") ? [] : ["cards"]} />
+      <EcomTabs active={tab} hide={canSeeCardBalances(email) ? [] : ["cards"]} />
       {canOpen(email, "access") ? (
         <p className="mt-3 text-sm"><Link href="/config/ecom-targets" className="underline">Set the e-com targets</Link></p>
       ) : null}
@@ -123,7 +124,10 @@ export default async function EcomPage({ searchParams }: { searchParams: Promise
             </div>
           </div>
           <p className="mt-4 text-sm rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
-            Campaigns, the spend plan, and courier returns are the next screens. They need META_ACCESS_TOKEN and POSTEX_API_TOKEN. Google, TikTok, and Snapchat have no live feed, so those columns are not filled from an old file.
+            Orders that need a person (to confirm, to book, failed deliveries, returns not posted, PostEx not paid) are on{" "}
+            <Link href="/ecom-ops" className="underline">E-com Ops, Do this now</Link>. Every courier (PostEx, M&amp;P, Dex and others) with live
+            delivered, returned and missing counts, and what PostEx owes us, is on <Link href="/ecom-ops?view=couriers" className="underline">E-com Ops, Couriers</Link>.
+            Campaigns, the spend plan and courier returns by channel are in the <Link href="/ecom-report" className="underline">E-com report</Link>.
           </p>
           <div className="mt-4 grid md:grid-cols-2 gap-3">
             <SheetTable title="Cities · 30 days" rows={data.cities.map((c) => [c.city, String(c.orders), money(c.revenue)])} heads={["City", "Orders", "Sales"]} page={readPage(q.city)} param="city" keep={q} />

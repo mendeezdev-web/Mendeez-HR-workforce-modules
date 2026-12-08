@@ -10,6 +10,13 @@ function back(view = "") {
   redirect(view ? `/ecom-ops?view=${view}` : "/ecom-ops");
 }
 
+// Where a form asked to return to: only a page of this desk (the card list it was sent from).
+function backTo(formData: FormData, fallbackView: string) {
+  const to = String(formData.get("back") || "");
+  if (/^\/ecom-ops(\?[A-Za-z0-9_=&%.-]*)?$/.test(to)) redirect(to);
+  back(fallbackView);
+}
+
 export async function recordOutcome(formData: FormData) {
   const email = await requireModule("ecom-ops");
   const outcome = String(formData.get("outcome") || "");
@@ -18,7 +25,7 @@ export async function recordOutcome(formData: FormData) {
   await saveOutcome(String(formData.get("order") || ""), outcome as Outcome, email);
   clearEcomOps();
   invalidatePrefix("ecom:");
-  back(String(formData.get("view") || ""));
+  backTo(formData, String(formData.get("view") || ""));
 }
 
 export async function recordIssue(formData: FormData) {

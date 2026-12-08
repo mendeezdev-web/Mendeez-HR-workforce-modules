@@ -1,0 +1,334 @@
+import Link from "next/link";
+import { Pager, pageHref, slicePage } from "@/components/pager";
+import { SubmitMenu } from "@/components/submit-menu";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { recordOutcome } from "@/lib/actions/ecom-ops";
+import {
+  CFG,
+  COURIER_STATES,
+  cardRows,
+  courierRows,
+  type Board,
+  type BoardRow,
+  type CardOut,
+} from "@/lib/live/ecom-board";
+
+const BOX = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
+const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+const rs = (n: number | null | undefined) => (n == null ? "—" : "Rs " + pkr.format(Math.round(n)));
+const n0 = (n: number) => pkr.format(n);
+// cards where the desk records the call outcome (before the parcel leaves)
+const OUTCOME_CARDS = new Set(["to_confirm", "to_book", "late_dispatch", "no_stock", "cancel_not_done"]);
+const OUTCOMES = [
+  ["confirmed", "Confirmed"],
+  ["no_answer", "No answer"],
+  ["call_back", "Call back"],
+  ["cancel", "Cancel asked"],
+  ["fake", "Do not ship"],
+] as const;
+
+function dur(h: number) {
+  const a = Math.abs(h);
+  return a < 1 ? `${Math.max(1, Math.round(a * 60))} min` : a < 48 ? `${Math.round(a)} h` : `${Math.round(a / 24)} days`;
+}
+
+function Tile({ href, label, value, sub, tone }: { href: string; label: string; value: string; sub?: string; tone?: "bad" | "warn" | "good" | "plain" }) {
+  const color = tone === "bad" ? "text-red-700" : tone === "warn" ? "text-amber-600" : tone === "good" ? "text-emerald-700" : "";
+  return (
+    <Link href={href} className={`${BOX} block transition hover:ring-foreground/30`}>
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className={`mt-1 text-2xl font-semibold tabular-nums ${color}`}>{value}</p>
+      {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
+    </Link>
+  );
+}
+
+function Sources({ board }: { board: Board }) {
+  const p = board.progress;
+  return (
+    <p className="mt-3 text-xs text-muted-foreground">
+      Built {board.built} PKT from {board.window.board} ({n0(board.ordersInWindow)} orders). Shopify {board.sources.shopify}. PostEx {board.sources.postex}. GTech {board.sources.gtech}. Stock: {board.sources.stock}.
+      {p ? ` PostEx step history read for ${n0(p.histRead)} of ${n0(p.histWanted)} parcels on the road; payment state read for ${n0(p.payRead)} of ${n0(p.payWanted)} delivered parcels${p.running ? " (still reading, numbers fill in on the next refresh)" : ""}. A parcel not read yet is left out of the rescue, hub, out-today and not-paid cards, never guessed.` : ""}
+    </p>
+  );
+}
+
+export function TodayView({ board, card, clock, page }: { board: Board; card?: string; clock?: string; page: number }) {
+  if (card) return <CardList board={board} card={card} clock={clock} page={page} />;
+  const late = board.cards.filter((c) => c.late).sort((a, b) => b.late - a.late);
+  const soon = board.cards.filter((c) => c.soon).sort((a, b) => b.soon - a.soon);
+  const href = (k: string, cl?: string) => `/ecom-ops?card=${k}${cl ? `&clock=${cl}` : ""}`;
+  return (
+    <>
+      {!board.sources.postexLive ? (
+        <p className={`mt-4 text-sm text-red-700 ${BOX}`}>
+          PostEx is {board.sources.postex}. Orders already with PostEx are left out of every card until PostEx answers, so the counts below are only the orders not yet dispatched and other couriers. Nothing is guessed from an old file.
+        </p>
+      ) : null}
+      <section className={`mt-4 rounded-xl bg-card p-4 ring-1 ${late.length ? "ring-red-300" : "ring-emerald-300"}`}>
+        <h2 className="font-semibold">Do this now</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Every step has a clock: confirm within {CFG.confirm_hours} h, book with PostEx within {CFG.book_hours} h, call a failed delivery within {CFG.rescue_call_hours} h, returns back with us within {CFG.return_back_days} days and posted in GTech within {CFG.return_post_hours} h. Late first. Open a card to see every order behind it.
+        </p>
+        {!late.length && !soon.length ? <p className="mt-3 font-semibold text-emerald-700">Everything is on time.</p> : (
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            {late.map((c) => <Tile key={`l-${c.key}`} href={href(c.key, "late")} label={`LATE · ${c.title}`} value={n0(c.late)} sub={c.owner} tone="bad" />)}
+            {soon.map((c) => <Tile key={`s-${c.key}`} href={href(c.key, "soon")} label={`Due in the next 4 h · ${c.title}`} value={n0(c.soon)} sub={c.owner} tone="warn" />)}
+          </div>
+        )}
+      </section>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+        <Tile
+          href={href("dispatch_lag")}
+          label="Dispatched within 24 h"
+          value={board.kpi.within24Pct == null ? "—" : `${board.kpi.within24Pct}%`}
+          sub={board.kpi.p50h == null ? "No dispatches in the window" : `half of orders leave within ${board.kpi.p50h} h · ${n0(board.kpi.late.length)} took longer`}
+          tone="plain"
+        />
+        {board.cards.map((c: CardOut) => (
+          <Tile key={c.key} href={href(c.key)} label={c.title} value={n0(c.n)} sub={c.late ? `${n0(c.late)} late · ${c.owner}` : c.owner} tone={c.n ? "bad" : "good"} />
+        ))}
+      </div>
+      <Sources board={board} />
+    </>
+  );
+}
+
+function CardList({ board, card, clock, page }: { board: Board; card: string; clock?: string; page: number }) {
+  const cl = clock === "late" || clock === "soon" ? clock : undefined;
+  const got = cardRows(board, card, cl);
+  if (!got) return <p className={`mt-4 text-sm ${BOX}`}>That card does not exist. <Link href="/ecom-ops" className="underline">Back to the board</Link></p>;
+  const list = slicePage(got.rows, page);
+  const keep = { card, clock: cl };
+  const backHref = pageHref("/ecom-ops", keep, page);
+  const chip = (label: string, value?: string) => {
+    const on = (value ?? "") === (cl ?? "");
+    return (
+      <Link key={label} href={`/ecom-ops?card=${card}${value ? `&clock=${value}` : ""}`} aria-current={on ? "page" : undefined} className={on ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}>
+        {label}
+      </Link>
+    );
+  };
+  const timed = got.rows.some((r) => r.clock) || cl;
+  const withOutcome = OUTCOME_CARDS.has(card);
+  return (
+    <>
+      <p className="mt-4 text-sm"><Link href="/ecom-ops" className="underline">← All cards</Link></p>
+      <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="text-lg font-semibold">{got.title}</h2>
+        <span className="text-2xl font-semibold tabular-nums">{n0(got.rows.length)}</span>
+        <span className="text-sm text-muted-foreground">Owner: {got.owner}</span>
+        <a href={`/ecom-ops/export?card=${card}${cl ? `&clock=${cl}` : ""}`} className="ml-auto text-sm underline">Download CSV</a>
+      </div>
+      <p className="mt-1 text-sm text-muted-foreground">{got.help}</p>
+      {timed && card !== "dispatch_lag" ? <nav className="mt-2 flex flex-wrap gap-2">{chip("All")}{chip("Late", "late")}{chip("Due in 4 h", "soon")}</nav> : null}
+      <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Order</TableHead>
+              <TableHead>Customer · city</TableHead>
+              <TableHead>Items</TableHead>
+              <TableHead>Courier · CN</TableHead>
+              <TableHead>Where it is</TableHead>
+              <TableHead className="text-right">Amount</TableHead>
+              <TableHead>{card === "dispatch_lag" ? "Dispatch took" : "Clock"}</TableHead>
+              <TableHead>{withOutcome ? "Desk" : "Owner"}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {list.rows.length === 0 ? (
+              <TableRow><TableCell colSpan={8} className="text-muted-foreground">Nothing in this list.</TableCell></TableRow>
+            ) : list.rows.map((r) => <Row key={`${r.n}-${r.cn}`} r={r} card={card} back={backHref} withOutcome={withOutcome} />)}
+          </TableBody>
+        </Table>
+      </div>
+      <Pager {...list} href={(n) => pageHref("/ecom-ops", keep, n)} />
+      <Sources board={board} />
+    </>
+  );
+}
+
+function Row({ r, card, back, withOutcome }: { r: BoardRow; card: string; back: string; withOutcome: boolean }) {
+  const formId = `o-${card}-${r.n.replace(/[^a-zA-Z0-9]/g, "")}`;
+  const c = r.clock;
+  return (
+    <TableRow className="align-top">
+      <TableCell className="whitespace-nowrap">
+        <span className="font-medium">{r.n}</span>
+        <span className="block text-xs text-muted-foreground">{r.placed} · {r.age_h} h ago</span>
+        <span className="block text-xs text-muted-foreground">{r.pay} · {r.fin}</span>
+      </TableCell>
+      <TableCell>
+        {r.customer || "—"}
+        <span className="block text-xs text-muted-foreground">{r.city || "no city"}</span>
+        {r.flags.length ? <span className="block text-xs text-amber-700">{r.flags.join(" · ")}</span> : null}
+      </TableCell>
+      <TableCell className="max-w-72 text-xs">
+        {r.items}
+        {r.noStock.length ? <span className="block text-red-700">No stock: {r.noStock.join(", ")}</span> : null}
+      </TableCell>
+      <TableCell className="whitespace-nowrap text-xs">
+        {r.courier || "—"}
+        {r.cn ? <span className="block">CN {r.cn}</span> : null}
+        {r.booked ? <span className="block text-muted-foreground">booked {r.booked}{r.daysOnRoad != null ? ` · ${r.daysOnRoad} d` : ""}</span> : null}
+      </TableCell>
+      <TableCell className="max-w-80 text-xs">
+        <span className="font-medium">{r.stage}</span>{r.courierStatus ? ` · ${r.courierStatus}` : ""}
+        {r.attempt ? <span className="block text-red-700">Failed attempt {r.attempt}</span> : null}
+        {r.lastStep ? <span className="block text-muted-foreground">Last step {r.lastStep}</span> : null}
+        {r.gtech ? <span className="block text-muted-foreground">GTech {r.gtech}{r.gtechReturn ? ` · return ${r.gtechReturn}` : " · no return posted"}</span> : null}
+        {r.paid ? <span className="block">PostEx payment: {r.paid}</span> : null}
+      </TableCell>
+      <TableCell className="whitespace-nowrap text-right tabular-nums">
+        {rs(r.tot)}
+        {r.cod != null && r.cod !== r.tot ? <span className="block text-xs text-muted-foreground">COD {rs(r.cod)}</span> : null}
+      </TableCell>
+      <TableCell className="whitespace-nowrap text-xs">
+        {card === "dispatch_lag" ? `${r.dispatchLagH ?? "—"} h` : c ? (
+          <span className={c.left_h < 0 ? "text-red-700" : c.left_h <= 4 ? "text-amber-600" : "text-emerald-700"}>
+            {c.step}: {c.left_h < 0 ? `LATE by ${dur(c.left_h)}` : `${dur(c.left_h)} left`}
+            <span className="block text-muted-foreground">due {c.due}</span>
+          </span>
+        ) : "—"}
+      </TableCell>
+      <TableCell className="text-xs">
+        {withOutcome ? (
+          <>
+            {r.outcome ? <span className="mb-1 block">{r.outcome.replace("_", " ")}</span> : null}
+            <form id={formId} action={recordOutcome}>
+              <input type="hidden" name="order" value={r.n} />
+              <input type="hidden" name="back" value={back} />
+              <SubmitMenu form={formId} label="Outcome" name="outcome" items={OUTCOMES.map(([value, label]) => ({ value, label }))} />
+            </form>
+          </>
+        ) : r.owner}
+      </TableCell>
+    </TableRow>
+  );
+}
+
+export function CouriersView({ board, courier, state, page, showMoney }: { board: Board; courier?: string; state?: string; page: number; showMoney: boolean }) {
+  if (courier) return <CourierList board={board} courier={courier} state={state} page={page} />;
+  const p = board.postex;
+  const link = (c: string, s?: string) => `/ecom-ops?view=couriers&courier=${encodeURIComponent(c)}${s ? `&state=${s}` : ""}`;
+  return (
+    <>
+      <p className="mt-4 text-sm text-muted-foreground">
+        Every courier, from {board.window.couriers}. Each GTech dispatch is checked against PostEx (live status) and Shopify. Delivered = the courier says so, Shopify shows it delivered, or Shopify marked the cash-on-delivery order paid. Missing = neither delivered nor returned 30+ days after dispatch. Open a number to see the parcels.
+      </p>
+      <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {board.couriers.length === 0 ? <p className={`text-sm ${BOX}`}>No GTech e-com dispatches were read. {board.sources.gtech}</p> : null}
+        {board.couriers.map((c) => (
+          <div key={c.courier} className={BOX}>
+            <div className="flex items-baseline justify-between gap-2">
+              <Link href={link(c.courier)} className="text-lg font-semibold underline-offset-2 hover:underline">{c.courier}</Link>
+              <span className="text-xs text-muted-foreground">{c.first} to {c.last}</span>
+            </div>
+            <p className="text-xs text-muted-foreground">{c.source}</p>
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+              <dt><Link href={link(c.courier)} className="underline">Dispatched</Link></dt><dd className="text-right tabular-nums">{n0(c.dispatched)}</dd>
+              {COURIER_STATES.map((s) => (
+                <Stat key={s.key} href={link(c.courier, s.key)} label={s.label} n={c[s.key]} bad={(s.key === "missing" || s.key === "not_posted") && c[s.key] > 0} />
+              ))}
+              <dt>Return rate</dt><dd className="text-right tabular-nums">{c.return_rate == null ? "—" : `${c.return_rate}%`}</dd>
+              {c.missing ? (<><dt>Missing value</dt><dd className="text-right tabular-nums text-red-700">{rs(c.missing_value)}</dd></>) : null}
+            </dl>
+          </div>
+        ))}
+      </div>
+
+      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">PostEx money (PostEx system, live)</h2>
+      {!p ? <p className={`mt-2 text-sm ${BOX}`}>PostEx is {board.sources.postex}. Nothing is filled from an old file.</p> : !showMoney ? (
+        <p className={`mt-2 text-sm ${BOX}`}>Courier money is not shown to a shop login.</p>
+      ) : (
+        <>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Tile href="/ecom-ops?card=cod_owed" label="PostEx owes us (delivered, not yet paid)" value={rs(p.unsettled.net)} sub={`${n0(p.unsettled.n)} parcels · COD ${rs(p.unsettled.cod)} less PostEx charges${p.unsettled.over7 ? ` · ${n0(p.unsettled.over7)} booked 7+ days ago (${rs(p.unsettled.over7_net)})` : ""}${p.unknown ? ` · ${n0(p.unknown)} not read yet` : ""}`} tone="bad" />
+            <Tile href="/ecom-ops?view=couriers&courier=PostEx&state=delivered" label={`Paid to us by PostEx (booked since ${board.window.from})`} value={rs(p.settled.net)} sub={`${n0(p.settled.n)} parcels, net of charges`} tone="good" />
+            <Tile href="/ecom-ops?view=couriers&courier=PostEx" label="PostEx charges" value={rs(p.charges.delivered + p.charges.returns)} sub={`${rs(p.charges.per_delivered)} per delivered parcel · return fees ${rs(p.charges.returns)}`} tone="plain" />
+            <Tile href="/ecom-ops?view=couriers&courier=PostEx&state=returned" label="Returned (PostEx)" value={p.returns.rate_pct == null ? "—" : `${p.returns.rate_pct}%`} sub={`${n0(p.returns.n)} parcels returned or coming back of ${n0(p.parcels)} booked`} tone="bad" />
+          </div>
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <div className="overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+              <p className="px-4 py-3 text-sm font-medium">PostEx parcels by status</p>
+              <Table>
+                <TableBody>
+                  {p.statuses.map((s) => (
+                    <TableRow key={s.st}><TableCell>{s.st}</TableCell><TableCell className="text-right tabular-nums">{n0(s.n)}</TableCell></TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            <div className="overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+              <p className="px-4 py-3 text-sm font-medium">PostEx payments received (by receipt)</p>
+              <Table>
+                <TableHeader><TableRow><TableHead>Receipt</TableHead><TableHead>Paid on</TableHead><TableHead className="text-right">Parcels</TableHead><TableHead className="text-right">Net</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {p.receipts.length === 0 ? <TableRow><TableCell colSpan={4} className="text-muted-foreground">No settled parcel read yet.</TableCell></TableRow> : p.receipts.map((c) => (
+                    <TableRow key={c.cpr}><TableCell>{c.cpr}</TableCell><TableCell>{c.date}</TableCell><TableCell className="text-right tabular-nums">{n0(c.n)}</TableCell><TableCell className="text-right tabular-nums">{rs(c.net)}</TableCell></TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <p className="px-4 py-3 text-xs text-muted-foreground">Match these to the bank in Finance, Courier reconciliation.</p>
+            </div>
+          </div>
+        </>
+      )}
+      <Sources board={board} />
+    </>
+  );
+}
+
+function Stat({ href, label, n, bad }: { href: string; label: string; n: number; bad?: boolean }) {
+  return (
+    <>
+      <dt><Link href={href} className="underline">{label}</Link></dt>
+      <dd className={`text-right tabular-nums ${bad ? "font-semibold text-red-700" : ""}`}>{n0(n)}</dd>
+    </>
+  );
+}
+
+function CourierList({ board, courier, state, page }: { board: Board; courier: string; state?: string; page: number }) {
+  const st = COURIER_STATES.find((s) => s.key === state);
+  const rows = courierRows(board, courier, st?.key);
+  const list = slicePage(rows, page);
+  const keep = { view: "couriers", courier, state: st?.key };
+  return (
+    <>
+      <p className="mt-4 text-sm"><Link href="/ecom-ops?view=couriers" className="underline">← All couriers</Link></p>
+      <div className="mt-2 flex flex-wrap items-baseline gap-x-3">
+        <h2 className="text-lg font-semibold">{courier} · {st ? st.label : "All dispatches"}</h2>
+        <span className="text-2xl font-semibold tabular-nums">{n0(rows.length)}</span>
+        <a href={`/ecom-ops/export?courier=${encodeURIComponent(courier)}${st ? `&state=${st.key}` : ""}`} className="ml-auto text-sm underline">Download CSV</a>
+      </div>
+      <nav className="mt-2 flex flex-wrap gap-2">
+        {[{ key: "", label: "All" }, ...COURIER_STATES].map((s) => (
+          <Link key={s.key || "all"} href={`/ecom-ops?view=couriers&courier=${encodeURIComponent(courier)}${s.key ? `&state=${s.key}` : ""}`} className={(st?.key ?? "") === s.key ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}>{s.label}</Link>
+        ))}
+      </nav>
+      <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Dispatched</TableHead><TableHead>GTech challan</TableHead><TableHead>Order</TableHead><TableHead>CN</TableHead>
+              <TableHead>Courier status</TableHead><TableHead>Shopify</TableHead><TableHead className="text-right">Days</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>GTech return</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {list.rows.length === 0 ? <TableRow><TableCell colSpan={9} className="text-muted-foreground">Nothing in this list.</TableCell></TableRow> : list.rows.map((s) => (
+              <TableRow key={s.dc}>
+                <TableCell className="whitespace-nowrap">{s.date}</TableCell><TableCell>{s.dc}</TableCell><TableCell>{s.order || "—"}</TableCell><TableCell>{s.cn || "—"}</TableCell>
+                <TableCell>{s.status || "—"}<span className="block text-xs text-muted-foreground">{COURIER_STATES.find((x) => x.key === s.state)?.label}</span></TableCell>
+                <TableCell className="text-xs">{s.shopify}</TableCell>
+                <TableCell className="text-right tabular-nums">{s.days}</TableCell><TableCell className="text-right tabular-nums">{rs(s.amount)}</TableCell>
+                <TableCell className="whitespace-nowrap">{s.retDate ? `${s.retDc} · ${s.retDate}` : "—"}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <Pager {...list} href={(n) => pageHref("/ecom-ops", keep, n)} />
+    </>
+  );
+}

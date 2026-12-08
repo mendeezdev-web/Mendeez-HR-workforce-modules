@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ReadMore } from "@/components/read-more";
-import { canOpen } from "@/lib/access";
+import { canOpen, shopLock } from "@/lib/access";
 import { readStore, summarize, type Store } from "@/lib/live/card-ledger";
 import { CARD, Notice } from "./tabs";
 
@@ -10,16 +10,24 @@ const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits
 const pkr = (n: number) => `PKR ${Math.round(n).toLocaleString("en-PK")}`;
 const DATE = /^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
 
+// Who sees the Card Balances tab: finance, and the e-commerce team (the card pays their ad platforms), read-only.
+// A shop-locked login never does (cost data stays away from shop sessions).
+export function canSeeCardBalances(email: string) {
+  if (shopLock(email)) return false;
+  return canOpen(email, "finance") || canOpen(email, "ecom");
+}
+
 // Card Balances: the dollar card that pays ad platforms and subscriptions. Reads the same ledger as /finance/card
-// (lib/live/card-ledger.ts) and shows the same summary, without its upload or answer forms. Finance only.
+// (lib/live/card-ledger.ts) and shows the same summary, without its upload or answer forms. Read-only here: finance
+// uploads the sheet and answers unknown merchants on the Finance card page.
 export async function CardsTab({ email, from, to }: { email: string; from?: string; to?: string }) {
-  if (!canOpen(email, "finance")) {
+  if (!canSeeCardBalances(email)) {
     return <Notice>
-        Card balances (the dollar card that pays the ad platforms and subscriptions) are finance data. On the old dashboard only admins
-        and the finance head saw them, so this login does not. Finance opens them under Finance, Card balances. If you need to see them,
-        ask an admin to give your login the finance access.
+        Card balances (the dollar card that pays the ad platforms and subscriptions) are for finance and the e-commerce team.
+        This login has neither. Ask an admin if you need them.
       </Notice>;
   }
+  const finance = canOpen(email, "finance");
 
   const f = from && DATE.test(from) ? from : "";
   const t = to && DATE.test(to) ? to : "";
@@ -82,8 +90,8 @@ export async function CardsTab({ email, from, to }: { email: string; from?: stri
 
       {s.unknown.length ? (
         <p className={`mt-3 text-sm ${CARD}`}>
-          {s.unknown.length} unknown merchant{s.unknown.length === 1 ? "" : "s"} need a yes or no from finance. Answer them on the{" "}
-          <Link href="/finance/card" className="underline">Finance card page</Link>.
+          {s.unknown.length} unknown merchant{s.unknown.length === 1 ? "" : "s"} need a yes or no from finance.{" "}
+          {finance ? <>Answer them on the <Link href="/finance/card" className="underline">Finance card page</Link>.</> : "Finance answers them on the Finance card page."}
         </p>
       ) : null}
 

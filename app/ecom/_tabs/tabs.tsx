@@ -23,7 +23,7 @@ export function ecomHref(tab: EcomTab, extra: Record<string, string | undefined>
   return text ? `/ecom?${text}` : "/ecom";
 }
 
-// `hide`: tabs this person cannot open (Card Balances is finance-only), so the row never leads to a dead end.
+// `hide`: tabs this person cannot open (Card Balances: finance and the e-com team), so the row never leads to a dead end.
 export function EcomTabs({ active, hide = [] }: { active: EcomTab; hide?: EcomTab[] }) {
   return (
     <nav className="mt-4 flex flex-wrap gap-2" aria-label="E-commerce tabs">

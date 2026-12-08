@@ -10,11 +10,16 @@ import { Shell } from "@/components/shell";
 import { getEcomOps, type OpsOrder } from "@/lib/live/ecom-ops";
 import { requireUser } from "@/lib/session";
 import { shopifyConfigured } from "@/lib/api/shopify";
+import { shopLock } from "@/lib/access";
+import { getBoard, type Board } from "@/lib/live/ecom-board";
+import { CouriersView, TodayView } from "./board";
 
 export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const VIEWS = [
+  ["today", "Do this now · all cards"],
+  ["couriers", "Couriers"],
   ["confirm", "To confirm"],
   ["dispatch", "Dispatch"],
   ["returns", "Returns"],
@@ -31,15 +36,39 @@ const OUTCOMES = [
   ["fake", "Do not ship"],
 ] as const;
 
-export default async function EcomOpsPage({ searchParams }: { searchParams: Promise<{ view?: string; page?: string }> }) {
+const BOARD_WAIT_MS = 25_000;
+
+// The board's first build reads 60 days of Shopify orders and every PostEx parcel, which can take a minute. Past the
+// wait the page says so; the build keeps going and the next load shows it.
+async function loadBoard(): Promise<{ board: Board | null; note: string }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const board = await Promise.race([getBoard(), new Promise<null>((r) => { timer = setTimeout(() => r(null), BOARD_WAIT_MS); })]);
+    return board ? { board, note: "" } : { board: null, note: "The board is still being read from Shopify, PostEx and GTech (the first read after a restart takes a minute or two). Reload this page shortly." };
+  } catch {
+    return { board: null, note: "Shopify did not answer, so the board could not be built. Try again in a minute." };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+type OpsQuery = { view?: string; page?: string; card?: string; clock?: string; courier?: string; state?: string };
+
+export default async function EcomOpsPage({ searchParams }: { searchParams: Promise<OpsQuery> }) {
   const email = await requireUser();
   const q = await searchParams;
   const page = readPage(q.page);
-  const view = (VIEWS.some((v) => v[0] === q.view) ? q.view : "confirm") as View;
+  const view = (VIEWS.some((v) => v[0] === q.view) ? q.view : "today") as View;
+  const boardView = view === "today" || view === "couriers";
   let error = "";
   let data = null as Awaited<ReturnType<typeof getEcomOps>> | null;
+  let board: Board | null = null;
   if (!shopifyConfigured()) error = "Add SHOPIFY_API_KEY to mendeez-live/.env.local, then restart.";
-  else {
+  else if (boardView) {
+    const got = await loadBoard();
+    board = got.board;
+    error = got.note;
+  } else {
     try {
       data = await getEcomOps();
     } catch {
@@ -56,13 +85,15 @@ export default async function EcomOpsPage({ searchParams }: { searchParams: Prom
         <NavMenu
           label="Desk"
           items={VIEWS.map(([id, label]) => ({
-            href: id === "confirm" ? "/ecom-ops" : `/ecom-ops?view=${id}`,
+            href: id === "today" ? "/ecom-ops" : `/ecom-ops?view=${id}`,
             label,
             current: view === id,
           }))}
         />
       </div>
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      {board && view === "today" ? <TodayView board={board} card={q.card} clock={q.clock} page={page} /> : null}
+      {board && view === "couriers" ? <CouriersView board={board} courier={q.courier} state={q.state} page={page} showMoney={!shopLock(email)} /> : null}
       {data && !data.postex ? (
         <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
           Tracking, failed deliveries, and courier settlement stay blank until POSTEX_API_TOKEN is in mendeez-live/.env.local. They are not filled from an old file.
@@ -113,6 +144,7 @@ function Orders({ rows, view, note, page }: { rows: OpsOrder[]; view: string; no
                     <form id={`order-${o.name.replace(/[^a-zA-Z0-9]/g, "")}`} action={recordOutcome}>
                       <input type="hidden" name="order" value={o.name} />
                       <input type="hidden" name="view" value={view} />
+                      <input type="hidden" name="back" value={`/ecom-ops?view=${view}`} />
                       <SubmitMenu form={`order-${o.name.replace(/[^a-zA-Z0-9]/g, "")}`} label="Outcome" name="outcome" items={OUTCOMES.map(([id, label]) => ({ value: id, label }))} />
                     </form>
                   )}
@@ -122,7 +154,7 @@ function Orders({ rows, view, note, page }: { rows: OpsOrder[]; view: string; no
           </TableBody>
         </Table>
       </div>
-      <Pager {...list} href={(n) => pageHref("/ecom-ops", { view: view === "confirm" ? undefined : view }, n)} />
+      <Pager {...list} href={(n) => pageHref("/ecom-ops", { view }, n)} />
     </>
   );
 }
