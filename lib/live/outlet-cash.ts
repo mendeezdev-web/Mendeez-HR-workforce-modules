@@ -1,6 +1,6 @@
 import { getShopCash } from "@/lib/live/shop-cash-feed";
 import { listCashStores } from "@/lib/records/shop-cash";
-import { depositFigure, rewardTotals } from "@/lib/shop-cash-rules";
+import { depositFigure, openDeposits, rewardTotals } from "@/lib/shop-cash-rules";
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
 
@@ -45,6 +45,8 @@ export type CashDay = {
   cash: number;
   refund: number;
   topups: number;
+  /** petty-box expenses dated this day, staff till rewards included (paid from the box, so not deducted from the deposit) */
+  expenses: number;
   expected: number;
   deposited: number;
   still: number;
@@ -173,6 +175,12 @@ export async function getOutletCash(code: string) {
     drawer: null as number | null,
     lastCount: null as null | { date: string; drawer: number; petty: number; variance: number | null },
     earlier: [] as { date: string; still: number; cardOpen: boolean }[],
+    /** sales days that still have cash to deposit, newest first: the choices for a deposit's day */
+    openDays: [] as { date: string; still: number }[],
+    /** this month's cash still to deposit, after netting deposits recorded on another day */
+    monthStill: 0,
+    /** deposits and petty top-ups dated a day the till has no full figures for yet (usually today): they count once it has */
+    waiting: [] as { id: string; type: string; date: string; amount: number }[],
     days: [] as CashDay[],
     notFiled: 0,
     legacy: null as null | { lastFiled: string; net: number },
@@ -236,6 +244,7 @@ export async function getOutletCash(code: string) {
       cash: day.cash,
       refund: day.refund,
       topups,
+      expenses: sumType(list, "expense"),
       expected,
       deposited,
       still,
@@ -256,6 +265,17 @@ export async function getOutletCash(code: string) {
   const earlier = figured
     .filter((day) => day.date < from && !!golive && day.date > golive.date && (day.still >= 10 || (day.card > 0 && day.settled === 0)))
     .map((day) => ({ date: day.date, still: day.still, cardOpen: day.card > 0 && day.settled === 0 }));
+
+  // Deposits are dated by the sales day the cash came from (the old app's rule), so the form offers the days still open.
+  // A deposit recorded on a later day than its sales day (or one slip for several days) is netted against the days before it.
+  const netted = openDeposits(figured.filter((day) => day.date >= from || (!!golive && day.date > golive.date)).map((day) => ({ date: day.date, still: day.still })));
+  const openDays = netted.slice(0, 14);
+  const monthStill = netted.filter((day) => day.date >= from).reduce((sum, day) => sum + day.still, 0);
+  const feedDays = new Set(held.days.map((day) => day.d));
+  const waiting = held.entries
+    .filter((entry) => (entry.type === "deposit" || entry.type === "petty_topup") && entry.date <= today && !feedDays.has(entry.date) && entry.date > (latest?.date || ""))
+    .map((entry) => ({ id: entry.id, type: entry.type, date: entry.date, amount: entry.amount }))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
 
   const period = { topups: 0, received: 0, expenses: 0, banked: 0, corrections: 0 };
   if (golive) {
@@ -307,6 +327,9 @@ export async function getOutletCash(code: string) {
     entries: held.entries.filter((entry) => (entry.date >= from || entry.at.slice(0, 10) >= from) && entry.date <= today).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at)),
     lastCount: lastCountEntry ? { date: lastCountEntry.date, drawer: lastCountEntry.drawer, petty: lastCountEntry.petty, variance } : null,
     earlier,
+    openDays,
+    monthStill,
+    waiting,
     days: monthDays,
     notFiled: monthDays.filter((day) => !day.filed && day.net > 0).length,
     legacy: held.legacy,

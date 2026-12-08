@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ExpenseCategory, SaveButton, SlipField } from "@/components/cash-forms";
 import { addPettyExpense, setPettyFloat } from "@/lib/actions/petty-cash";
@@ -24,7 +23,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 /**
  * Expense from the petty box, saved in the shop's cash book (the same entry as "Expense from the petty box" on the Cash
- * page). Shown to Finance and to the shop's own login. Staff till rewards are recorded here too, with the bill number.
+ * page). Shown to everyone who may see the shop. Staff till rewards are recorded here too, with the bill number.
  */
 export function ExpenseForm({ code, today }: { code: string; today: string }) {
   const [category, setCategory] = useState("");
@@ -68,19 +67,25 @@ export function ExpenseForm({ code, today }: { code: string; today: string }) {
   );
 }
 
-/** Finance only: the standard float, a reference for the low-balance warning. It is not money and it does not gate expenses. */
-export function FinanceForms({ code }: { code: string }) {
+/**
+ * The standard float for a shop: the reference for the low-balance warning. It is not money and it does not gate
+ * expenses. Shown to finance, the owner, senior managers and the area or regional manager of the shop.
+ */
+export function FloatForm({ code, current, setBy, setAt }: { code: string; current: number; setBy: string; setAt: string }) {
   return (
     <form action={setPettyFloat} className={FORM}>
-      <p className="text-sm font-medium sm:col-span-2 xl:col-span-4">Set the standard float</p>
+      <p className="text-sm font-medium sm:col-span-2 xl:col-span-4">Set the standard float for this shop</p>
       <input type="hidden" name="store" value={code} />
       <Field label="Float (Rs)">
-        <Input name="float" inputMode="numeric" required placeholder="e.g. 10000" />
+        <Input name="float" inputMode="numeric" required placeholder="e.g. 10000" defaultValue={current > 0 ? String(current) : ""} />
       </Field>
       <div className="flex items-end sm:col-span-1 xl:col-span-1">
-        <Button type="submit">Set float</Button>
+        <SaveButton>{current > 0 ? "Change float" : "Set float"}</SaveButton>
       </div>
-      <p className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-2">The float is the reference for the low-balance warning. It creates no money entry, and expenses are accepted without it.</p>
+      <p className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-2">
+        {current > 0 ? `Now Rs ${current.toLocaleString("en-PK")}${setBy ? `, set by ${setBy}` : ""}${setAt ? ` on ${setAt}` : ""}. ` : "No float is set yet. "}
+        The float is how much cash the box should hold. The page warns when the box falls low against it. It creates no money entry, and expenses are recorded with or without it.
+      </p>
     </form>
   );
 }

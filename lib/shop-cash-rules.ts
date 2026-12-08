@@ -61,6 +61,27 @@ export function depositFigure(day: { cash: number; refund: number; topups: numbe
   return { expected, still: expected - day.deposited };
 }
 
+/**
+ * The sales days that still have cash to deposit, newest first, after netting deposits recorded on the wrong day: a day
+ * with more recorded than it had (one slip for several days, or a slip dated the bank day) pays for the nearest earlier
+ * days still open. Residues under Rs 10 are rounding, not a pending deposit (the old app's rule).
+ */
+export function openDeposits(days: { date: string; still: number }[]) {
+  const sorted = [...days].sort((a, b) => a.date.localeCompare(b.date)).map((day) => ({ date: day.date, still: day.still }));
+  for (let i = 0; i < sorted.length; i++) {
+    if (sorted[i].still >= 0) continue;
+    let excess = -sorted[i].still;
+    for (let j = i - 1; j >= 0 && excess > 0; j--) {
+      if (sorted[j].still <= 0) continue;
+      const take = Math.min(excess, sorted[j].still);
+      sorted[j].still -= take;
+      excess -= take;
+    }
+    sorted[i].still = -excess;
+  }
+  return sorted.filter((day) => day.still >= 10).reverse();
+}
+
 type RewardEntry = { type: string; amount: number; date: string; category: string; purchaseDate: string };
 
 /** Is this expense a staff till-cash reward. */

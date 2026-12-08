@@ -111,15 +111,30 @@ export function CashEntryForm({
   lockedCode,
   defaultCode,
   today,
+  openDays = [],
+  latestDay = "",
 }: {
   action: Action;
   shops: { code: string; name: string }[];
   lockedCode: string | null;
   defaultCode: string;
   today: string;
+  /** sales days of the chosen shop that still have cash to deposit, newest first */
+  openDays?: { date: string; still: number }[];
+  /** the latest full sales day of the chosen shop */
+  latestDay?: string;
 }) {
   const [type, setType] = useState<CashType>("deposit");
   const [category, setCategory] = useState("");
+  const firstDay = openDays[0]?.date || latestDay || today;
+  const [depositDay, setDepositDay] = useState(firstDay);
+  const [otherDay, setOtherDay] = useState(!openDays.length && !latestDay);
+  const [amountText, setAmountText] = useState("");
+  const [store, setStore] = useState(defaultCode);
+  // The open days belong to the shop the page shows. For another shop chosen in the form, the day is typed.
+  const days = store === defaultCode ? openDays : [];
+  const latest = store === defaultCode ? latestDay : "";
+  const typedDay = otherDay || (!days.length && !latest);
   const reward = type === "expense" && category === REWARD_CATEGORY.code;
   const amountShown = type !== "count" && !reward;
   return (
@@ -130,7 +145,7 @@ export function CashEntryForm({
       ) : (
         <label className="flex flex-col gap-1 text-sm">
           Shop
-          <select name="store" required className={SELECT} defaultValue={defaultCode}>
+          <select name="store" required className={SELECT} value={store} onChange={(e) => setStore(e.target.value)}>
             {shops.map((shop) => (
               <option key={shop.code} value={shop.code}>{shop.name}</option>
             ))}
@@ -145,17 +160,33 @@ export function CashEntryForm({
           ))}
         </select>
       </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Day it is for
-        <Input name="date" type="date" required max={today} defaultValue={today} />
-      </label>
+      {type === "deposit" ? (
+        <DepositDay
+          today={today}
+          openDays={days}
+          latestDay={latest}
+          day={depositDay}
+          other={typedDay}
+          onPick={(day, other) => {
+            setDepositDay(day);
+            setOtherDay(other);
+          }}
+        />
+      ) : (
+        <label className="flex flex-col gap-1 text-sm">
+          Day it is for
+          <Input name="date" type="date" required max={today} defaultValue={today} />
+        </label>
+      )}
 
       {amountShown ? (
         <label className="flex flex-col gap-1 text-sm">
           Amount in Rs
-          <Input name="amount" inputMode="numeric" required placeholder="e.g. 150000" />
+          <Input name="amount" inputMode="numeric" required placeholder="e.g. 150000" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
         </label>
       ) : null}
+
+      {type === "deposit" ? <DepositCheck day={depositDay} amount={amountText} openDays={days} latestDay={latest} known={store === defaultCode} /> : null}
 
       {type === "deposit" ? (
         <>
@@ -250,6 +281,81 @@ export function CashEntryForm({
       </div>
     </form>
   );
+}
+
+const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+
+function shortDay(day: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
+  return new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+/**
+ * The sales day a deposit is for. A deposit is dated by the sales day its cash came from, not the day of the bank visit
+ * (the old app's rule): the list offers the days still open, newest first, and "another day" for anything else.
+ * A deposit dated a day with no full till figures yet (today) is not in any day's figure until those figures arrive.
+ */
+function DepositDay({
+  today,
+  openDays,
+  latestDay,
+  day,
+  other,
+  onPick,
+}: {
+  today: string;
+  openDays: { date: string; still: number }[];
+  latestDay: string;
+  day: string;
+  other: boolean;
+  onPick: (day: string, other: boolean) => void;
+}) {
+  const choices = [...openDays];
+  if (latestDay && !choices.some((c) => c.date === latestDay)) choices.unshift({ date: latestDay, still: 0 });
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      Sales day this cash is from
+      <input type="hidden" name="date" value={day} />
+      <select
+        className={SELECT}
+        value={other ? "__other" : day}
+        onChange={(e) => (e.target.value === "__other" ? onPick(day, true) : onPick(e.target.value, false))}
+      >
+        {choices.map((c) => (
+          <option key={c.date} value={c.date}>
+            {shortDay(c.date)} — {c.still > 0 ? `Rs ${pkr.format(c.still)} still to deposit` : "nothing left to deposit"}
+          </option>
+        ))}
+        <option value="__other">Another day…</option>
+      </select>
+      {other ? <Input type="date" required max={today} value={day} onChange={(e) => onPick(e.target.value, true)} /> : null}
+    </label>
+  );
+}
+
+/** Compares the slip amount with what the chosen day still had to deposit. A warning only: the save is never blocked. */
+function DepositCheck({ day, amount, openDays, latestDay, known }: { day: string; amount: string; openDays: { date: string; still: number }[]; latestDay: string; known: boolean }) {
+  const open = openDays.find((d) => d.date === day);
+  const amt = Number(amount);
+  let text = "";
+  let warn = false;
+  if (!day || !known) return null;
+  if (!latestDay || day > latestDay) {
+    text = `The till has no full figures for ${shortDay(day)} yet, so this deposit will not show in any day's figure until it has. Date it by the sales day the cash came from.`;
+    warn = true;
+  } else {
+    const still = open ? open.still : 0;
+    if (!(amt > 0)) text = `${shortDay(day)}: Rs ${pkr.format(still)} still to deposit.`;
+    else if (Math.abs(Math.round(amt) - still) <= 1) text = `Matches what ${shortDay(day)} still had to deposit.`;
+    else if (still === 0) {
+      text = `Nothing is left to deposit for ${shortDay(day)}; this slip would show as an excess on that day. Check the day.`;
+      warn = true;
+    } else {
+      warn = true;
+      text = `${shortDay(day)} still had Rs ${pkr.format(still)} to deposit; this slip is Rs ${pkr.format(Math.round(amt))}. ${amt > still ? "If one slip covers several days, record one deposit per sales day." : "The rest stays as still to deposit for that day."} You can still save.`;
+    }
+  }
+  return <p className={`text-sm sm:col-span-2 xl:col-span-3 ${warn ? "text-amber-700" : "text-muted-foreground"}`}>{text}</p>;
 }
 
 /** The expense category, with the staff till reward first. Choosing the reward changes the fields the form asks for. */

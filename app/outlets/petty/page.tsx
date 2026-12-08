@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CashEntriesTable } from "@/components/cash-entries";
-import { ExpenseForm, FinanceForms, PettyNotice } from "@/components/petty-forms";
+import { ExpenseForm, FloatForm, PettyNotice } from "@/components/petty-forms";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { canOpen, requireModule, shopLock } from "@/lib/access";
-import { pickShop } from "@/lib/access-shops";
+import { canOpen, homeFor, person } from "@/lib/access";
+import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { getOutletCash } from "@/lib/live/outlet-cash";
+import { maySetFloat } from "@/lib/petty-cash-rules";
 import { readPettyConfig, triggerSettings } from "@/lib/records/petty-cash";
-import { SHOPS } from "@/lib/shops";
+import { requireUser } from "@/lib/session";
 import { pktToday } from "@/lib/services/dates";
 
 export const dynamic = "force-dynamic";
@@ -28,24 +29,25 @@ export default async function PettyCashPage({
 }: {
   searchParams: Promise<{ shop?: string; e?: string; page?: string }>;
 }) {
-  const email = await requireModule("outlets");
+  // Open to everyone with the outlet screens (a shop login, its area or regional manager) and to finance, each for the
+  // shops they may see.
+  const email = await requireUser();
+  if (!canOpen(email, "outlets") && !canOpen(email, "finance")) redirect(homeFor(email));
   const raw = await searchParams;
-  const finance = canOpen(email, "finance");
-  const locked = shopLock(email);
-  if (!finance && !locked) redirect("/outlets");
-
-  const shops = finance ? [...SHOPS] : SHOPS.filter((s) => s.code === locked);
+  const shops = await scopedShopsOrLeave(email);
   const shop = pickShop(shops, raw.shop);
-  // The petty box is the one in the shop's cash book: the same figures as the Cash page. The float, set by finance,
-  // is only the reference for the low-balance warning; a missing config reads as no float.
+  const setsFloat = maySetFloat(person(email));
+  // The petty box is the one in the shop's cash book: the same figures as the Cash page. The float, set on this page by
+  // finance or a manager, is only the reference for the low-balance warning; a missing config reads as no float.
   const [data, config] = await Promise.all([getOutletCash(shop.code), readPettyConfig().catch(() => ({ stores: {} }) as Awaited<ReturnType<typeof readPettyConfig>>)]);
   const { triggerPct } = triggerSettings(config);
-  const float = Number(config.stores[shop.code]?.float_pkr) || 0;
+  const setting = config.stores[shop.code];
+  const float = Number(setting?.float_pkr) || 0;
   const balance = data.petty ? data.petty.balance : null;
   const low = float > 0 && balance != null && balance < (triggerPct / 100) * float;
   const mine = data.entries.filter((entry) => PETTY_KINDS.has(entry.type) || (entry.type === "correction" && entry.target === "petty"));
   const list = slicePage(mine, readPage(raw.page));
-  const others = finance ? await Promise.all(SHOPS.map(async (s) => ({ shop: s, cash: await getOutletCash(s.code) }))) : [];
+  const others = shops.length > 1 ? await Promise.all(shops.map(async (s) => ({ shop: s, cash: await getOutletCash(s.code) }))) : [];
 
   return (
     <Shell title="Petty cash" email={email}>
@@ -71,11 +73,26 @@ export default async function PettyCashPage({
         <Tile label="Standard float" value={float > 0 ? money(float) : "Not set"} detail="Reference for the low-balance warning" />
       </div>
 
-      <h2 className="mt-6 text-sm font-medium">Record</h2>
-      <ExpenseForm code={shop.code} today={pktToday()} />
-      {finance ? <FinanceForms code={shop.code} /> : null}
+      {float <= 0 ? (
+        <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          No standard float is set for this shop. Expenses are still recorded, but there is no low-balance warning.{" "}
+          {setsFloat ? "Set the float below." : "Ask finance or the area manager to set it on this page."}
+        </p>
+      ) : null}
 
-      {finance ? (
+      <h2 className="mt-6 text-sm font-medium">Record</h2>
+      <ExpenseForm key={shop.code} code={shop.code} today={pktToday()} />
+      {setsFloat ? (
+        <FloatForm
+          key={`float-${shop.code}-${float}`}
+          code={shop.code}
+          current={float}
+          setBy={setting?.float_set_by ? person(setting.float_set_by)?.name || setting.float_set_by.split("@")[0] : ""}
+          setAt={setting?.float_set_at ? String(setting.float_set_at).slice(0, 10) : ""}
+        />
+      ) : null}
+
+      {others.length ? (
         <>
           <h2 className="mt-6 text-sm font-medium">All shops</h2>
           <div className="mt-3 overflow-x-auto">

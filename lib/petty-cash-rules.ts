@@ -4,7 +4,7 @@
 // Money rules:
 //  - the balance is always the sum of the entry deltas, never a number sent by the browser
 //  - entries are append-only: a mistake is fixed with a correction, never by editing or deleting an entry
-//  - an expense needs a float set for the shop and cannot exceed the balance
+//  - (old float book only) an expense needed a float and could not exceed the balance; the cash-book petty box does not
 
 export const PETTY_TYPES = [
   { id: "topup", label: "Cash issued from till" },
@@ -86,13 +86,14 @@ export function needsTopupRequest(input: {
 /** Message for a ?e= flag on the petty page or the save result. */
 export const PETTY_MESSAGES: Record<string, [tone: "red" | "emerald", text: string]> = {
   saved: ["emerald", "Saved to the shop's cash book."],
+  floatsaved: ["emerald", "Standard float saved for this shop."],
   "1": ["red", "Check the form. Something was missing or not valid."],
   "2": ["red", "Could not save. Try again in a minute."],
   forbidden: ["red", "You cannot record that for this shop."],
   amount: ["red", "The amount must be a whole number of rupees, more than zero."],
   desc: ["red", "Say what the money is for."],
-  nofloat: ["red", "No float is set for this shop yet. Finance sets it first."],
-  balance: ["red", "That expense is more than the petty box holds. Ask Finance for a top-up first."],
+  nofloat: ["red", "No float is set for this shop yet. Finance or the area manager sets it on this page."],
+  balance: ["red", "That expense is more than the petty box holds. Take cash from sales into the box first (a petty cash top-up on the Cash page)."],
   float: ["red", "The float must be a whole number of rupees, zero or more."],
   deleted: ["red", "The expense was not kept, because another expense used the last of the cash at the same moment. Try again."],
   date: ["red", "The day must be a date, not in the future."],
@@ -104,3 +105,15 @@ export const PETTY_MESSAGES: Record<string, [tone: "red" | "emerald", text: stri
   noreward: ["red", "That purchase is below the lowest reward slab, so it earns no till reward."],
   paid: ["red", "The reward on that purchase is already recorded in full."],
 };
+
+/**
+ * Who may set a shop's standard float: finance, the owner and tech master, senior managers, and the area and regional
+ * managers (a regional manager only for the shops of their territory, checked by the caller). Never a shop login, and
+ * never the read-only head-office role, even though it opens the finance screens.
+ */
+export const FLOAT_ROLES = new Set(["owner", "techmaster", "finance", "ecom_finance", "manager", "area_manager", "regional_manager"]);
+
+export function maySetFloat(person: { role: string; shop: string; active?: boolean } | null): boolean {
+  if (!person || person.active === false || person.shop) return false;
+  return FLOAT_ROLES.has(person.role);
+}

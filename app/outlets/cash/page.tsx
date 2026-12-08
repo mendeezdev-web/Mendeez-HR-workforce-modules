@@ -71,16 +71,27 @@ export default async function OutletCashPage({
       />
       <CashNotice flag={raw.saved ? "saved" : raw.e} />
       <CashEntryForm
+        key={shop.code}
         action={addCashEntry}
         shops={shops}
         lockedCode={locked || null}
         defaultCode={shop.code}
         today={pktToday()}
+        openDays={data.openDays}
+        latestDay={data.latest?.date || ""}
       />
       <VoidEntryForm action={voidCashEntry} />
       {data.error ? <ReadMore text={`${data.error} This is not a zero balance.`} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
       {data.needsGolive ? (
         <ReadMore text={`Since ${dayLabel("2026-09-15")} deposits, petty top-ups, and expenses stay closed until this shop saves its first count of the drawer and the petty box.`} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" />
+      ) : null}
+
+      {data.waiting.length ? (
+        <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
+          Recorded for a day the till has no full figures for yet, so not in any day below until it has:{" "}
+          {data.waiting.map((entry) => `${entry.type === "deposit" ? "deposit" : "petty top-up"} ${money(entry.amount)} for ${dayLabel(entry.date)} (${entry.id})`).join("; ")}.
+          {data.waiting.some((entry) => entry.type === "deposit") ? " A deposit is dated by the sales day its cash came from. If it was for an earlier day, void it and record it again for that day." : ""}
+        </p>
       ) : null}
 
       {data.latest ? (
@@ -175,7 +186,7 @@ export default async function OutletCashPage({
       <h2 className="mt-6 text-sm font-medium">{monthLabel(data.month)}</h2>
       {days.total ? (
         <p className="mt-2 text-sm text-muted-foreground">
-          This month: cash sales less refunds {money(monthTotals.cash)} − {money(monthTotals.topups)} taken into the petty box = {money(monthTotals.cash - monthTotals.topups)} to deposit. Recorded {money(monthTotals.deposited)}; still to deposit {money(monthTotals.still)}.
+          This month: cash sales less refunds {money(monthTotals.cash)} − {money(monthTotals.topups)} taken into the petty box = {money(monthTotals.cash - monthTotals.topups)} to deposit. Recorded {money(monthTotals.deposited)}; still to deposit {money(data.monthStill)}{data.monthStill !== monthTotals.still ? " (a deposit recorded on a later day is counted against the earlier days still open)" : ""}. Petty expenses, staff till rewards included, are paid from the petty box, so they are shown for reference and not deducted again.
         </p>
       ) : null}
       {data.notFiled ? <p className="mt-2 text-sm text-amber-700">{data.notFiled} {data.notFiled === 1 ? "day has" : "days have"} sales and no Daily Sales Report yet.</p> : null}
@@ -187,6 +198,7 @@ export default async function OutletCashPage({
               <TableHead className="text-right">Cash sales</TableHead>
               <TableHead className="text-right">Cash refunds</TableHead>
               <TableHead className="text-right">To petty box</TableHead>
+              <TableHead className="text-right">Petty expenses</TableHead>
               <TableHead className="text-right">Expected deposit</TableHead>
               <TableHead className="text-right">Recorded</TableHead>
               <TableHead className="text-right">Still to deposit</TableHead>
@@ -202,6 +214,7 @@ export default async function OutletCashPage({
                 <TableCell className="text-right">{money(row.cash)}</TableCell>
                 <TableCell className="text-right">{row.refund ? money(row.refund) : "—"}</TableCell>
                 <TableCell className="text-right">{row.topups ? money(row.topups) : "—"}</TableCell>
+                <TableCell className="text-right text-muted-foreground">{row.expenses ? money(row.expenses) : "—"}</TableCell>
                 <TableCell className="text-right">{money(row.expected)}</TableCell>
                 <TableCell className="text-right">{money(row.deposited)}</TableCell>
                 <TableCell className={`text-right ${row.still > 0 ? "font-medium text-amber-700" : ""}`}>{money(row.still)}</TableCell>
@@ -210,7 +223,7 @@ export default async function OutletCashPage({
                 <TableCell>{row.net > 0 ? (row.filed ? "Punched" : "Not punched") : "—"}</TableCell>
               </TableRow>
             ))}
-            {!days.total ? <TableRow><TableCell colSpan={10} className="text-muted-foreground">No full days in this month yet.</TableCell></TableRow> : null}
+            {!days.total ? <TableRow><TableCell colSpan={11} className="text-muted-foreground">No full days in this month yet.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
       </div>
