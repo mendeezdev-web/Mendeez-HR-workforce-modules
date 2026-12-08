@@ -5,6 +5,7 @@
 // Server-only: uses the service key through lib/api/supabase.ts.
 import { supabaseConfigured } from "@/lib/api/supabase";
 import { cached, invalidate } from "@/lib/services/cache";
+import { supabaseLabel, timed } from "@/lib/services/timing";
 
 const TABLE = "app_config";
 const TTL_S = 60; // a save shows within a minute; the value is small
@@ -26,7 +27,10 @@ async function request(url: string, make: () => RequestInit, tries = 3): Promise
   let last: unknown;
   for (let i = 0; i < tries; i++) {
     try {
-      return await fetch(url, { ...make(), cache: "no-store", signal: AbortSignal.timeout(20_000) });
+      const init = make();
+      return await timed("supabase", supabaseLabel(url, init.method), () =>
+        fetch(url, { ...init, cache: "no-store", signal: AbortSignal.timeout(20_000) }),
+      );
     } catch (e) {
       last = e;
       await new Promise((resolve) => setTimeout(resolve, 300 * (i + 1)));

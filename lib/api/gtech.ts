@@ -1,7 +1,29 @@
 import sql, { type ConnectionPool } from "mssql";
 import { getConfig } from "@/lib/config";
+import { sqlLabel, timed } from "@/lib/services/timing";
 
 let poolPromise: Promise<ConnectionPool> | null = null;
+
+/**
+ * Makes every `pool.request().query(...)` write a timing line (lib/services/timing.ts). Done on the pool, so the
+ * feeds that call `getPool()` directly are timed too. The time includes waiting for a free connection: with two
+ * connections at most, a query queued behind another one shows that wait.
+ */
+function withTiming(pool: ConnectionPool): ConnectionPool {
+  const makeRequest = pool.request.bind(pool);
+  pool.request = () => {
+    const request = makeRequest();
+    const query = request.query.bind(request) as (...args: unknown[]) => unknown;
+    (request as unknown as { query: (...args: unknown[]) => unknown }).query = (...args: unknown[]) => {
+      // a callback-style call returns nothing to time; leave it as it was
+      if (typeof args[args.length - 1] === "function") return query(...args);
+      const text = Array.isArray(args[0]) ? (args[0] as string[]).join("?") : args[0];
+      return timed("sql", () => sqlLabel(text), () => query(...args) as Promise<unknown>);
+    };
+    return request;
+  };
+  return pool;
+}
 
 export function dbConfigured() {
   return getConfig().db !== null;
@@ -29,6 +51,7 @@ export function getPool() {
         // opened a little after the last one reuses the open connection instead of logging in to the SQL Server again.
         pool: { max: 2, min: 0, idleTimeoutMillis: 120000 },
       })
+      .then(withTiming)
       .catch((e: unknown) => {
         poolPromise = null;
         throw e;

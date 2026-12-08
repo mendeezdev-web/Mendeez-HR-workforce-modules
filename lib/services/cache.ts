@@ -24,6 +24,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { after } from "next/server";
+import { inFeed, logTiming, timed } from "@/lib/services/timing";
 
 type Cell = { at: number; value: unknown };
 
@@ -129,17 +130,23 @@ function runBehind(key: string, run: Promise<unknown>) {
 export async function cached<T>(key: string, ttlSeconds: number, fn: () => Promise<T>, options?: CacheOptions): Promise<T> {
   const cell = store.cells.get(key);
   const age = cell ? Date.now() - cell.at : Infinity;
-  if (cell && age < ttlSeconds * 1000) return cell.value as T;
-
-  const running = store.running.get(key) as Promise<T> | undefined;
-
-  const staleMs = (options?.staleSeconds ?? 0) * 1000;
-  if (cell && staleMs > 0 && age < ttlSeconds * 1000 + staleMs && !building.getStore()) {
-    if (!running) runBehind(key, start(key, fn));
+  if (cell && age < ttlSeconds * 1000) {
+    logTiming("cache", 0, `${key} hit (age ${Math.round(age / 1000)}s)`);
     return cell.value as T;
   }
 
-  return running ?? start(key, fn);
+  const running = store.running.get(key) as Promise<T> | undefined;
+  const build = () => inFeed(key, fn);
+
+  const staleMs = (options?.staleSeconds ?? 0) * 1000;
+  if (cell && staleMs > 0 && age < ttlSeconds * 1000 + staleMs && !building.getStore()) {
+    logTiming("cache", 0, `${key} stale (age ${Math.round(age / 1000)}s, rebuilding behind the page)`);
+    if (!running) runBehind(key, timed("cache", `${key} rebuild behind`, () => start(key, build)));
+    return cell.value as T;
+  }
+
+  if (running) return timed("cache", `${key} joined a running build`, () => running);
+  return timed("cache", `${key} miss`, () => start(key, build));
 }
 
 /** drop one key - call from a server action right after it writes its book */

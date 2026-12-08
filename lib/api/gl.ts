@@ -1,4 +1,5 @@
 import { readAppConfig } from "@/lib/live/app-config";
+import { timed } from "@/lib/services/timing";
 
 const FRESH_MS = 60_000;
 
@@ -75,9 +76,12 @@ async function trialBalance(from: string, to: string) {
   let last = "GL request failed";
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(45000) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = JSON.parse(await res.text()) as unknown;
+      // the label names the date range only: the URL carries the API key and must not reach the log
+      const data = await timed("gl", `TrialBalance ${from}..${to} (try ${attempt})`, async () => {
+        const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(45000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return JSON.parse(await res.text()) as unknown;
+      });
       if (!Array.isArray(data)) throw new Error("GL response was not a list");
       return data as TrialRow[];
     } catch (e) {
