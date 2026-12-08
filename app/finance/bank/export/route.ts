@@ -1,8 +1,8 @@
 import { requireModule } from "@/lib/access";
 import { csvResponse } from "@/lib/services/csv";
 import { listBook, readOpening, statementLines } from "@/lib/records/bank";
-import { gtechBankTxns, shopBankRecords } from "@/lib/live/bank-recon";
-import { BANKS, DEPTS, TYPES, bankOf, cashFlow, reconcile, type BankId } from "@/lib/finance/bank-recon";
+import { glAccountList, gtechBankTxns, shopBankRecords } from "@/lib/live/bank-recon";
+import { BANKS, DEPTS, SIDE_LABEL, TYPES, bankOf, bankSide, cashFlow, pickSides, type BankId, type BankSide } from "@/lib/finance/bank-recon";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +17,8 @@ export async function GET(req: Request) {
   const from = isDay(u.searchParams.get("from") || "") ? u.searchParams.get("from")! : monthStart(today, 0);
   const to = isDay(u.searchParams.get("to") || "") ? u.searchParams.get("to")! : today;
   const banks = account === "all" ? BANKS.map((b) => b.id) : [account];
+  const sideQ = u.searchParams.get("side") || "";
+  const force: BankSide | undefined = sideQ === "statement" || sideQ === "book" || (sideQ === "gtech" && kind === "cashflow") ? (sideQ as BankSide) : undefined;
 
   if (kind === "book") {
     const month = /^\d{4}-\d{2}$/.test(u.searchParams.get("month") || "") ? u.searchParams.get("month")! : "";
@@ -27,19 +29,32 @@ export async function GET(req: Request) {
     ], `bank-book${month ? "-" + month : ""}.csv`);
   }
 
-  const [lines, gtech, shop, book] = await Promise.all([
+  const [lines, gtechNear, shop, bookAll, opening, gl] = await Promise.all([
     statementLines(undefined, to),
     gtechBankTxns(addDays(from, -5), addDays(to, 5)).catch(() => []),
     shopBankRecords(addDays(from, -7), to).catch(() => []),
     listBook().catch(() => []),
+    readOpening().catch(() => ({})),
+    glAccountList().catch(() => []),
   ]);
-  const inRange = lines.filter((l) => banks.includes(l.account) && l.date >= from && l.date <= to);
-  const recon = reconcile(inRange, gtech.filter((g) => banks.includes(g.account)), shop.filter((r) => r.date <= to), book);
+  // the same bank side as the page: the statement, else the bank book (else GTech vouchers, for the cash flow)
+  const open = opening as Awaited<ReturnType<typeof readOpening>>;
+  const book = kind === "cashflow" ? bookAll.filter((e) => !open[e.account] || e.date >= open[e.account]!.date) : bookAll;
+  let gtech = gtechNear;
+  const sides = pickSides(banks, from, to, lines, book, kind === "cashflow" ? gtech : [], force);
+  const needFrom = banks.filter((b) => sides[b] === "gtech" && open[b] && open[b]!.date < addDays(from, -5)).map((b) => open[b]!.date).sort()[0];
+  if (needFrom) gtech = await gtechBankTxns(needFrom, addDays(to, 5)).catch(() => gtech);
+  const { all, recon, map } = bankSide({
+    banks, from, to, sides, statement: lines, book, gtech: gtech.filter((g) => banks.includes(g.account)), shop: shop.filter((r) => r.date <= to),
+    glName: new Map(gl.map((g) => [g.code, g.name])),
+  });
+  const source = banks.map((b) => `${bankOf(b)?.short}: ${SIDE_LABEL[sides[b]]}`).join("; ");
 
   if (kind === "cashflow") {
-    const cf = cashFlow(lines, new Map(recon.lines.map((x) => [x.line.id, x])), account, from, to, await readOpening());
+    const cf = cashFlow(all, map, account, from, to, open);
     return csvResponse([
       ["section", "label", "lines", "amount"],
+      ["source", source, "", ""],
       ["opening", cf.opening_source, "", cf.opening ?? ""],
       ...cf.inflows.map((x) => ["inflow", x.label, x.lines, x.amount]),
       ["inflow", "Total inflows", "", cf.total_in],
@@ -52,7 +67,7 @@ export async function GET(req: Request) {
 
   return csvResponse([
     ["kind", "date", "bank", "narration", "ref", "in", "out", "balance", "status", "gtech_voucher", "gtech_date", "gtech_amount", "gtech_customer_or_payee", "shop_records", "shop_how", "book_entry", "book_gl", "note"],
-    ...recon.lines.map((x) => ["statement", x.line.date, bankOf(x.line.account)?.short, x.line.description, x.line.ref, x.line.credit || "", x.line.debit || "", x.line.balance ?? "", x.status,
+    ...recon.lines.map((x) => [sides[x.line.account] === "statement" ? "statement" : "bank_book", x.line.date, bankOf(x.line.account)?.short, x.line.description, x.line.ref, x.line.credit || "", x.line.debit || "", x.line.balance ?? "", x.status,
       x.gtech?.id || "", x.gtech?.date || "", x.gtech?.amount ?? "", x.gtech ? `${x.gtech.party} ${x.gtech.party_name}`.trim() : "",
       x.shop ? x.shop.records.map((r) => `${r.id} ${r.store_name} ${r.date} ${r.amount}`).join(" + ") : "", x.shop?.how || "", x.book?.id || "", x.book ? `${x.book.gl_code} ${x.book.gl_name}` : "", x.line.note]),
     ...recon.extra_in_gtech.map((g) => ["extra_in_gtech", g.date, bankOf(g.account)?.short, "", g.ref, g.side === "in" ? g.amount : "", g.side === "out" ? g.amount : "", "", "extra_in_gtech", g.id, g.date, g.amount, `${g.party} ${g.party_name}`.trim(), "", "", "", "", ""]),

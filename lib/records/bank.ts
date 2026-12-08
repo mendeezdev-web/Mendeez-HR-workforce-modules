@@ -86,7 +86,7 @@ export const fingerprint = (t: Pick<ParsedRow, "date" | "credit" | "debit" | "de
   createHash("sha1").update([t.date, money(t.credit), money(t.debit), norm(t.description), t.balance == null ? "" : money(t.balance)].join("|")).digest("hex").slice(0, 16);
 
 /** Adds the statement rows not already kept (fingerprint), in file order. Returns what was added and skipped. */
-export async function importStatementRows(account: BankId, rows: ParsedRow[], file: string, by: string) {
+export async function importStatementRows(account: BankId, rows: (ParsedRow & { note?: string })[], file: string, by: string) {
   if (!bankOf(account)) throw new Error("Pick HBL or HMB");
   return guarded(async () => {
     const existing = await allRows<{ id: string; seq: number }>("app_bank_lines", `select=id,seq&account_id=${eq(account)}&order=id.asc`);
@@ -102,12 +102,23 @@ export async function importStatementRows(account: BankId, rows: ParsedRow[], fi
       seq++;
       fresh.push({
         account_id: account, id, date: r.date, description: r.description, debit: money(r.debit), credit: money(r.credit),
-        category: r.comment || categorise(r.description, r.credit), ref: r.ref, balance: r.balance, note: "", seq, file: file.slice(0, 80), imported_by: by, imported_at: now,
+        category: r.comment || categorise(r.description, r.credit), ref: r.ref, balance: r.balance, note: (r.note || "").slice(0, 200), seq, file: file.slice(0, 80), imported_by: by, imported_at: now,
       });
     }
     // Not transactional: a failed chunk leaves the earlier chunks saved. Re-importing the same statement skips them.
     for (let i = 0; i < fresh.length; i += 500) await dbInsert("app_bank_lines", fresh.slice(i, i + 500));
     return { added: fresh.length, duplicates: dup };
+  });
+}
+
+/** How many of these rows are not kept yet (same fingerprint as the import uses), without saving anything. */
+export async function previewStatementRows(account: BankId, rows: ParsedRow[]) {
+  return guarded(async () => {
+    const existing = await allRows<{ id: string }>("app_bank_lines", `select=id&account_id=${eq(account)}&order=id.asc`);
+    const seen = new Set(existing.map((l) => l.id));
+    let fresh = 0;
+    for (const r of rows) { const id = fingerprint(r); if (!seen.has(id)) { fresh++; seen.add(id); } }
+    return { fresh, duplicates: rows.length - fresh, kept: existing.length };
   });
 }
 
@@ -188,3 +199,13 @@ export async function voidBookEntry(id: string, reason: string, by: string, byNa
   });
 }
 
+
+/** Brings bank book entries across from the old dashboard with their own numbers (planBook decides which). */
+export async function importBookEntries(add: BookEntry[], update: BookEntry[]) {
+  return guarded(async () => {
+    const rows = add.map((e) => ({ id: e.id, account: e.account, entry_date: e.date, doc: e }));
+    for (let i = 0; i < rows.length; i += 500) await dbInsert("app_bank_book", rows.slice(i, i + 500));
+    for (const e of update) await dbUpdate("app_bank_book", `id=${eq(e.id)}`, { doc: e });
+    return { added: rows.length, updated: update.length };
+  });
+}

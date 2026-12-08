@@ -8,12 +8,14 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { FinanceNav } from "../_nav";
-import { addEntryAction, importStatementAction, lineNoteAction, voidEntryAction } from "@/lib/actions/bank";
+import { addEntryAction, importOldBankAction, importStatementAction, lineNoteAction, voidEntryAction } from "@/lib/actions/bank";
 import { listBook, readOpening, statementLines } from "@/lib/records/bank";
+import { oldBankPlan } from "@/lib/live/bank-old-import";
+import { BankStatementUpload } from "@/components/bank-statement-upload";
 import { glAccountList, gtechBankTxns, gtechLedgerTotals, shopBankRecords } from "@/lib/live/bank-recon";
 import {
-  BANKS, DEPTS, MODES, TYPES, bankOf, balanceBreaks, bookBalances, cashFlow, matchBook, reconcile,
-  type BankId, type BookEntry, type GtechTxn, type LineMatch, type LineStatus, type ShopRecord, type StatementLine,
+  BANKS, DEPTS, MODES, SIDE_LABEL, TYPES, bankOf, bankSide, balanceBreaks, bookBalances, cashFlow, matchBook, pickSides,
+  type BankId, type BankSide, type BookEntry, type GtechTxn, type LineMatch, type LineStatus, type ShopRecord, type StatementLine,
 } from "@/lib/finance/bank-recon";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 import { requireUser } from "@/lib/session";
@@ -33,7 +35,7 @@ const STATUS: Record<LineStatus, { label: string; tone: string }> = {
 };
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{children}</span>;
 
-type Q = { view?: string; account?: string; from?: string; to?: string; status?: string; page?: string; error?: string; done?: string; re?: string; month?: string };
+type Q = { view?: string; account?: string; from?: string; to?: string; status?: string; page?: string; error?: string; done?: string; re?: string; month?: string; side?: string; old?: string };
 const VIEWS = [
   { id: "recon", label: "Reconciliation" },
   { id: "cashflow", label: "Cash flow" },
@@ -57,7 +59,8 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
   const account: BankId | "all" = bankOf(q.account || "") ? (q.account as BankId) : "all";
   const from = isDay(q.from) ? q.from! : monthStart(today, 0);
   const to = isDay(q.to) && q.to! >= from ? q.to! : today;
-  const base = { view, account: account === "all" ? undefined : account, from, to };
+  const side: BankSide | undefined = q.side === "statement" || q.side === "book" || q.side === "gtech" ? q.side : undefined;
+  const base = { view, account: account === "all" ? undefined : account, from, to, side };
   const href = (extra: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries({ ...base, ...extra })) if (v) p.set(k, v);
@@ -70,7 +73,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
       <ReadMore
         className="mt-3 text-sm text-muted-foreground"
         lines={2}
-        text="HBL and HMB, reconciled three ways. The bank statement (pasted under Statements) against GTech's bank ledger (receipt and payment vouchers on 01020110020002 and 01020110020005, with the GTech customer each receipt was credited to), against the shops' Cash Deposits and Card Settlements from My Outlet > Cash, and against finance's own bank book. Nothing is posted to GTech. A side that cannot be read shows blank, never an estimate."
+        text="HBL and HMB, reconciled three ways. The bank statement (uploaded under Statements; until one covers the dates, finance's bank book stands in for it, and says so) against GTech's bank ledger (receipt and payment vouchers on 01020110020002 and 01020110020005, with the GTech customer each receipt was credited to), against the shops' Cash Deposits and Card Settlements from My Outlet > Cash, and against finance's own bank book. Nothing is posted to GTech. A side that cannot be read shows blank, never an estimate."
       />
       <nav className="mt-4 flex flex-wrap gap-2" aria-label="Bank views">
         {VIEWS.map((v) => (
@@ -94,15 +97,23 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
           </label>
           <label className="grid gap-1 text-xs text-muted-foreground">From<Input type="date" name="from" defaultValue={from} /></label>
           <label className="grid gap-1 text-xs text-muted-foreground">To<Input type="date" name="to" defaultValue={to} max={today} /></label>
+          <label className="grid gap-1 text-xs text-muted-foreground">Bank side
+            <NativeSelect name="side" defaultValue={side || ""}>
+              <NativeSelectOption value="">Statement, else bank book{view === "cashflow" ? ", else GTech" : ""}</NativeSelectOption>
+              <NativeSelectOption value="statement">Statement only</NativeSelectOption>
+              <NativeSelectOption value="book">Bank book only</NativeSelectOption>
+              {view === "cashflow" ? <NativeSelectOption value="gtech">GTech vouchers only</NativeSelectOption> : null}
+            </NativeSelect>
+          </label>
           <Button type="submit" size="sm">Show</Button>
-          <Link className="px-2 py-2 text-sm underline" href={`/finance/bank/export?kind=${view}&from=${from}&to=${to}&account=${account}`}>CSV</Link>
+          <Link className="px-2 py-2 text-sm underline" href={`/finance/bank/export?kind=${view}&from=${from}&to=${to}&account=${account}${side ? `&side=${side}` : ""}`}>CSV</Link>
         </form>
       ) : null}
 
-      {view === "recon" ? <ReconView account={account} from={from} to={to} status={q.status} page={readPage(q.page)} href={href} /> : null}
-      {view === "cashflow" ? <CashFlowView account={account} from={from} to={to} /> : null}
+      {view === "recon" ? <ReconView account={account} from={from} to={to} side={side === "gtech" ? undefined : side} status={q.status} page={readPage(q.page)} href={href} /> : null}
+      {view === "cashflow" ? <CashFlowView account={account} from={from} to={to} side={side} /> : null}
       {view === "book" ? <BookView q={q} today={today} href={href} /> : null}
-      {view === "import" ? <ImportView href={href} /> : null}
+      {view === "import" ? <ImportView href={href} old={q.old === "1"} /> : null}
     </Shell>
   );
 }
@@ -121,11 +132,16 @@ async function loadSides(from: string, to: string) {
   return { lines, gtech, shop, book, gl };
 }
 
-async function ReconView({ account, from, to, status, page, href }: { account: BankId | "all"; from: string; to: string; status?: string; page: number; href: (x: Record<string, string | undefined>) => string }) {
+async function ReconView({ account, from, to, side, status, page, href }: { account: BankId | "all"; from: string; to: string; side?: BankSide; status?: string; page: number; href: (x: Record<string, string | undefined>) => string }) {
   const { lines, gtech, shop, book, gl } = await loadSides(from, to);
   const banks = account === "all" ? BANKS.map((b) => b.id) : [account];
-  const inRange = (lines.data || []).filter((l) => banks.includes(l.account) && l.date >= from && l.date <= to);
-  const recon = reconcile(inRange, (gtech.data || []).filter((g) => banks.includes(g.account)), (shop.data || []).filter((r) => r.date <= to), book.data || []);
+  // the statement is the bank side; for a bank with no statement line in the period, the bank book stands in (labelled)
+  const sides = pickSides(banks, from, to, lines.data || [], book.data || [], [], side);
+  const { recon } = bankSide({
+    banks, from, to, sides, statement: lines.data || [], book: book.data || [],
+    gtech: (gtech.data || []).filter((g) => banks.includes(g.account)), shop: (shop.data || []).filter((r) => r.date <= to),
+  });
+  const inRange = recon.lines.map((x) => x.line);
   const breaks = balanceBreaks(inRange);
   const shown = recon.lines.filter((x) => {
     if (!status) return true;
@@ -146,7 +162,11 @@ async function ReconView({ account, from, to, status, page, href }: { account: B
   return (
     <>
       {[lines, gtech, shop, book].map((x, i) => x.error ? <p key={i} className={NOTE}>{["Statement lines", "GTech bank ledger (SQL)", "Shop cash records", "Bank book"][i]} could not be read: {x.error}</p> : null)}
-      {!inRange.length && !lines.error ? <p className={NOTE}>No statement lines for these dates yet. Paste the bank statement under Statements; until then every GTech voucher has nothing to pair with.</p> : null}
+      <p className={NOTE}>
+        Bank side: {banks.map((b) => `${bankOf(b)?.short} - ${SIDE_LABEL[sides[b]]}`).join("; ")}.
+        {banks.some((b) => sides[b] !== "statement") ? <> Upload the statement under <Link className="underline" href={href({ view: "import", status: undefined })}>Statements</Link> to reconcile against the bank&apos;s own record.</> : null}
+      </p>
+      {!inRange.length && !lines.error ? <p className={NOTE}>No statement lines and no bank book entries for these dates, so every GTech voucher has nothing to pair with. The vouchers are listed below.</p> : null}
 
       <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-8">
         {tile("matched", "Matched", recon.counts.matched, "text-emerald-700", "same date, amount, bank")}
@@ -162,7 +182,7 @@ async function ReconView({ account, from, to, status, page, href }: { account: B
       <h2 className={H2}>Totals for the period</h2>
       <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
         <Table>
-          <TableHeader><TableRow><TableHead>Bank</TableHead><TableHead className="text-right">Statement in</TableHead><TableHead className="text-right">GTech vouchers in</TableHead><TableHead className="text-right">GTech ledger debits</TableHead><TableHead className="text-right">Statement out</TableHead><TableHead className="text-right">GTech vouchers out</TableHead><TableHead className="text-right">GTech ledger credits</TableHead><TableHead className="text-right">GTech closing</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Bank</TableHead><TableHead className="text-right">Bank side in</TableHead><TableHead className="text-right">GTech vouchers in</TableHead><TableHead className="text-right">GTech ledger debits</TableHead><TableHead className="text-right">Bank side out</TableHead><TableHead className="text-right">GTech vouchers out</TableHead><TableHead className="text-right">GTech ledger credits</TableHead><TableHead className="text-right">GTech closing</TableHead></TableRow></TableHeader>
           <TableBody>
             {BANKS.filter((b) => banks.includes(b.id)).map((b) => {
               const mine = inRange.filter((l) => l.account === b.id);
@@ -170,7 +190,7 @@ async function ReconView({ account, from, to, status, page, href }: { account: B
               const t = gl.data?.find((x) => x.account === b.id);
               return (
                 <TableRow key={b.id}>
-                  <TableCell>{b.label}<div className="text-xs text-muted-foreground">GL {b.gl_code}</div></TableCell>
+                  <TableCell>{b.label}<div className="text-xs text-muted-foreground">GL {b.gl_code} · {sides[b.id] === "statement" ? "statement" : "bank book"}</div></TableCell>
                   <TableCell className="text-right tabular-nums">{mine.length ? rs(mine.reduce((s, l) => s + l.credit, 0)) : ""}</TableCell>
                   <TableCell className="text-right tabular-nums">{gtech.error ? "" : rs(v.filter((g) => g.side === "in").reduce((s, g) => s + g.amount, 0))}</TableCell>
                   <TableCell className="text-right tabular-nums">{t ? rs(t.debit) : ""}</TableCell>
@@ -186,7 +206,7 @@ async function ReconView({ account, from, to, status, page, href }: { account: B
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
         {gl.error ? `GTech ledger totals could not be read (GL API): ${gl.error}. ` : gl.data ? "" : "GTech ledger totals: GTECH_API_KEY is not set. "}
-        Ledger debits and credits are every posting on the bank GL (vouchers and journals), so they can be more than the vouchers. Statement in {rs(totals("credit"))}, out {rs(totals("debit"))}.
+        Ledger debits and credits are every posting on the bank GL (vouchers and journals), so they can be more than the vouchers. Bank side in {rs(totals("credit"))}, out {rs(totals("debit"))}.
       </p>
       {breaks.length ? <p className={NOTE}>{breaks.length} place{breaks.length === 1 ? "" : "s"} where the running balance does not follow the line before (a missing or doubled line in the statement): {breaks.slice(0, 5).map((b) => `${b.account.toUpperCase()} ${b.date} expected ${rs(b.expected)} found ${rs(b.found)}`).join("; ")}</p> : null}
 
@@ -195,14 +215,20 @@ async function ReconView({ account, from, to, status, page, href }: { account: B
         <Table>
           <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Bank</TableHead><TableHead>Narration</TableHead><TableHead className="text-right">In</TableHead><TableHead className="text-right">Out</TableHead><TableHead>GTech</TableHead><TableHead>Shop record</TableHead><TableHead>Book · note</TableHead></TableRow></TableHeader>
           <TableBody>
-            {pg.total === 0 ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">Nothing here.</TableCell></TableRow> : pg.rows.map((x) => <LineRow key={x.line.account + x.line.id} x={x} from={from} to={to} account={account} />)}
+            {pg.total === 0 ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">Nothing here.</TableCell></TableRow> : pg.rows.map((x) => <LineRow key={x.line.account + x.line.id} x={x} from={from} to={to} account={account} editable={sides[x.line.account] === "statement"} />)}
           </TableBody>
         </Table>
       </div>
-      <Pager {...pg} href={(n) => pageHref("/finance/bank", { view: "recon", account: account === "all" ? undefined : account, from, to, status }, n)} />
+      <Pager {...pg} href={(n) => pageHref("/finance/bank", { view: "recon", account: account === "all" ? undefined : account, from, to, status, side }, n)} />
 
-      <h2 id="extra" className={H2}>Extra in GTech · vouchers on the bank ledger with no statement line ({recon.extra_in_gtech.length})</h2>
-      <VoucherTable rows={recon.extra_in_gtech} empty={gtech.error ? "GTech could not be read." : inRange.length ? "None." : "No statement for these dates, so nothing is called extra."} />
+      <h2 id="extra" className={H2}>Extra in GTech · vouchers on the bank ledger with no bank-side line ({recon.extra_in_gtech.length})</h2>
+      <VoucherTable rows={recon.extra_in_gtech} empty={gtech.error ? "GTech could not be read." : inRange.length ? "None." : "No bank-side lines for these dates, so nothing is called extra."} />
+      {!inRange.length && !gtech.error ? (
+        <>
+          <h2 className={H2}>GTech bank ledger vouchers for these dates</h2>
+          <VoucherTable rows={(gtech.data || []).filter((g) => banks.includes(g.account) && g.date >= from && g.date <= to)} empty="No vouchers." />
+        </>
+      ) : null}
 
       <h2 id="shop" className={H2}>Shop deposits and card settlements not found in the bank ({recon.unmatched_shop.length})</h2>
       <ShopTable rows={recon.unmatched_shop} empty={shop.error ? "The shop records could not be read." : inRange.length ? "None." : "No statement for these dates."} />
@@ -210,7 +236,7 @@ async function ReconView({ account, from, to, status, page, href }: { account: B
   );
 }
 
-function LineRow({ x, from, to, account }: { x: LineMatch; from: string; to: string; account: BankId | "all" }) {
+function LineRow({ x, from, to, account, editable }: { x: LineMatch; from: string; to: string; account: BankId | "all"; editable: boolean }) {
   const l = x.line;
   const st = STATUS[x.status];
   return (
@@ -242,7 +268,7 @@ function LineRow({ x, from, to, account }: { x: LineMatch; from: string; to: str
       </TableCell>
       <TableCell className="text-xs">
         {x.book ? <div>{x.book.id} · {TYPES[x.book.type]?.label}<div className="text-muted-foreground">{x.book.gl_code} {x.book.gl_name}</div></div> : null}
-        <form action={lineNoteAction} className="mt-1 flex gap-1">
+        {editable ? <form action={lineNoteAction} className="mt-1 flex gap-1">
           <input type="hidden" name="bank" value={l.account} />
           <input type="hidden" name="id" value={l.id} />
           <input type="hidden" name="view" value="recon" />
@@ -251,7 +277,7 @@ function LineRow({ x, from, to, account }: { x: LineMatch; from: string; to: str
           {account !== "all" ? <input type="hidden" name="account" value={account} /> : null}
           <Input name="note" defaultValue={l.note} placeholder="note / class" className="h-7 w-36 text-xs" />
           <Button type="submit" size="sm" variant="outline">Save</Button>
-        </form>
+        </form> : null}
       </TableCell>
     </TableRow>
   );
@@ -298,28 +324,44 @@ function ShopTable({ rows, empty }: { rows: ShopRecord[]; empty: string }) {
 
 // ---------------------------------------------------------------- cash flow
 
-async function CashFlowView({ account, from, to }: { account: BankId | "all"; from: string; to: string }) {
+async function CashFlowView({ account, from, to, side }: { account: BankId | "all"; from: string; to: string; side?: BankSide }) {
   const { lines, gtech, shop, book } = await loadSides(from, to);
-  const opening = await attempt(() => readOpening());
+  const [opening, everythingRead, glList] = await Promise.all([attempt(() => readOpening()), attempt(() => statementLines(undefined, to)), attempt(() => glAccountList())]);
   if (lines.error) return <p className={NOTE}>Statement lines could not be read: {lines.error}</p>;
-  const all = lines.data || [];
-  // the opening needs the lines before the window too: read them all for the banks (only when the window has none before)
-  const everything = (await attempt(() => statementLines(undefined, to))).data || all;
+  // the opening needs the lines before the window too
+  const everything = everythingRead.data || lines.data || [];
   const banks = account === "all" ? BANKS.map((b) => b.id) : [account];
-  const inRange = everything.filter((l) => banks.includes(l.account) && l.date >= from && l.date <= to);
-  const recon = reconcile(inRange, gtech.data || [], shop.data || [], book.data || []);
-  const map = new Map(recon.lines.map((x) => [x.line.id, x]));
-  const cf = cashFlow(everything, map, account, from, to, opening.data || {});
+  const open = opening.data || {};
+  // book entries before a bank's opening date are not part of its balance (as on the bank book)
+  const bookLive = (book.data || []).filter((e) => !open[e.account] || e.date >= open[e.account]!.date);
+  let gt = gtech.data || [];
+  const sides = pickSides(banks, from, to, everything, bookLive, gt, side);
+  // GTech as the bank side carries the opening forward voucher by voucher, so it needs every voucher since the opening date
+  const needFrom = banks.filter((b) => sides[b] === "gtech" && open[b] && open[b]!.date < addDays(from, -5)).map((b) => open[b]!.date).sort()[0];
+  let gtError = gtech.error;
+  if (needFrom) {
+    const more = await attempt(() => gtechBankTxns(needFrom, addDays(to, 5)));
+    if (more.data) gt = more.data; else gtError = more.error;
+  }
+  const glName = new Map((glList.data || []).map((g) => [g.code, g.name]));
+  const { all, map } = bankSide({ banks, from, to, sides, statement: everything, book: bookLive, gtech: gt, shop: shop.data || [], glName });
+  const cf = cashFlow(all, map, account, from, to, open);
+  const anyLines = all.some((l) => l.date >= from && l.date <= to);
   const row = (label: string, amount: number | null, strong = false) => (
     <TableRow><TableCell className={strong ? "font-medium" : ""}>{label}</TableCell><TableCell className={`text-right tabular-nums ${strong ? "font-medium" : ""}`}>{amount == null ? "" : rs(amount)}</TableCell></TableRow>
   );
   return (
     <>
-      {gtech.error ? <p className={NOTE}>GTech could not be read, so receipts are not named by customer: {gtech.error}</p> : null}
-      {!inRange.length ? <p className={NOTE}>No statement lines for these dates. The cash flow is built from the statement, so it stays blank until one is pasted.</p> : null}
+      {gtError ? <p className={NOTE}>GTech could not be read, so receipts are not named by customer and GTech cannot stand in for a missing statement: {gtError}</p> : null}
+      {book.error ? <p className={NOTE}>The bank book could not be read: {book.error}</p> : null}
+      <p className={NOTE}>
+        Built from: {banks.map((b) => `${bankOf(b)?.short} - ${SIDE_LABEL[sides[b]]}`).join("; ")}.
+        {banks.some((b) => sides[b] !== "statement") ? " Once a statement covering these dates is uploaded, it is used instead." : ""}
+      </p>
+      {!anyLines ? <p className={NOTE}>Nothing for these dates: no statement lines, no bank book entries{gtError ? "" : " and no GTech vouchers"}.</p> : null}
       <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
         <Table>
-          <TableHeader><TableRow><TableHead>Cash flow · {account === "all" ? "HBL + HMB" : bankOf(account)?.label} · {from} to {to}</TableHead><TableHead className="text-right">PKR</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Cash flow · {account === "all" ? "HBL + HMB" : bankOf(account)?.label} · {from} to {to} · {banks.every((b) => sides[b] === "statement") ? "statement" : banks.map((b) => `${bankOf(b)?.short}: ${sides[b] === "statement" ? "statement" : sides[b] === "book" ? "bank book" : "GTech vouchers"}`).join(", ")}</TableHead><TableHead className="text-right">PKR</TableHead></TableRow></TableHeader>
           <TableBody>
             {row("Opening balance", cf.opening, true)}
             <TableRow><TableCell colSpan={2} className="text-xs text-muted-foreground">{cf.opening_source}</TableCell></TableRow>
@@ -330,12 +372,12 @@ async function CashFlowView({ account, from, to }: { account: BankId | "all"; fr
             {cf.outflows.map((x) => row(`${x.label} (${x.lines})`, x.amount))}
             {row("Total outflows", cf.total_out, true)}
             {row("Closing balance", cf.closing, true)}
-            {row("Closing per the statement", cf.statement_closing)}
+            {banks.every((b) => sides[b] === "statement") ? row("Closing per the statement", cf.statement_closing) : null}
             {cf.difference ? row("Difference (missing or extra statement lines)", cf.difference, true) : null}
           </TableBody>
         </Table>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">Unclassified payments: add a note on the line under Reconciliation, or a bank book entry with its GL. The opening comes from the statement&apos;s running balance; without one, from the bank book&apos;s opening carried forward.</p>
+      <p className="mt-2 text-xs text-muted-foreground">Unclassified payments: add a note on the statement line under Reconciliation, or a bank book entry with its GL. The opening comes from the statement&apos;s running balance; without one, from the bank book&apos;s opening ({BANKS.filter((b) => banks.includes(b.id)).map((b) => `${b.short} ${open[b.id] ? `${open[b.id]!.date} ${rs(open[b.id]!.amount)}` : "not set"}`).join(", ")}) carried forward by the lines of the source shown. GTech vouchers are receipts and payments only: journals on the bank GL are not in them.</p>
     </>
   );
 }
@@ -457,24 +499,37 @@ function BookRow({ e, stmt, hasStatement, reHref }: { e: BookEntry; stmt?: State
 
 // ---------------------------------------------------------------- statements
 
-async function ImportView({ href }: { href: (x: Record<string, string | undefined>) => string }) {
+async function ImportView({ href, old }: { href: (x: Record<string, string | undefined>) => string; old: boolean }) {
   const lines = await attempt(() => statementLines());
   const all = lines.data || [];
   return (
     <>
-      <h2 className={H2}>Paste a statement</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Copy the rows from the bank&apos;s Excel or CSV export, header row first. Columns are found by their names (date, narration/description, cheque/ref, debit, credit, balance; or one amount column with DR/CR). Keep the balance column: it proves no line is missing. Each line is kept once, so pasting the same days again is safe.</p>
-      <form action={importStatementAction} className="mt-2 grid gap-2">
-        <input type="hidden" name="view" value="import" />
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="grid gap-1 text-xs text-muted-foreground">Bank
-            <NativeSelect name="bank" defaultValue="hbl">{BANKS.map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.label}</NativeSelectOption>)}</NativeSelect>
-          </label>
-          <label className="grid gap-1 text-xs text-muted-foreground">File name (for the record)<Input name="file" placeholder="HBL Nov 2026.xlsx" /></label>
-        </div>
-        <Textarea name="csv" rows={8} placeholder={"Date,Narration,Cheque No,Debit,Credit,Balance\n02/11/2026,CASH DEPOSIT 4471,,,12462,1562000\n03/11/2026,KE BILL,,4200,,1557800"} />
-        <div><Button type="submit">Import</Button></div>
-      </form>
+      <h2 className={H2}>Upload a statement file</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Download the statement from the bank&apos;s portal as Excel or CSV and choose it here. The columns are found by their names (date, narration, cheque/ref, debit, credit, balance; or one amount column with DR/CR) and can be changed before saving. Keep the balance column: it proves no line is missing. Each line is kept once, so uploading overlapping days again is safe.</p>
+      <BankStatementUpload action={importStatementAction} />
+      <details className="mt-3">
+        <summary className="cursor-pointer text-sm text-muted-foreground">…or paste the rows (header row first)</summary>
+        <form action={importStatementAction} className="mt-2 grid gap-2">
+          <input type="hidden" name="view" value="import" />
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="grid gap-1 text-xs text-muted-foreground">Bank
+              <NativeSelect name="bank" defaultValue="hbl">{BANKS.map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.label}</NativeSelectOption>)}</NativeSelect>
+            </label>
+            <label className="grid gap-1 text-xs text-muted-foreground">File name (for the record)<Input name="file" placeholder="HBL Nov 2026.xlsx" /></label>
+          </div>
+          <Textarea name="csv" rows={8} placeholder={"Date,Narration,Cheque No,Debit,Credit,Balance\n02/11/2026,CASH DEPOSIT 4471,,,12462,1562000\n03/11/2026,KE BILL,,4200,,1557800"} />
+          <div><Button type="submit">Import</Button></div>
+        </form>
+      </details>
+
+      <h2 className={H2}>From the old dashboard</h2>
+      {old ? <OldDashboardPreview href={href} /> : (
+        <p className="mt-1 text-sm text-muted-foreground">
+          Statements and bank book entries saved in the old dashboard (dashboard.mendeez.com) can be brought here.{" "}
+          <Link className="underline" href={href({ view: "import", old: "1" })}>Check what the old dashboard holds</Link> (nothing is saved until you confirm).
+        </p>
+      )}
+
       {lines.error ? <p className={NOTE}>Statement lines could not be read: {lines.error}</p> : null}
       <h2 className={H2}>What is kept</h2>
       <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
@@ -500,7 +555,58 @@ async function ImportView({ href }: { href: (x: Record<string, string | undefine
           </TableBody>
         </Table>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">The old dashboard never received a statement upload (no statement files exist there), so the history starts with the first paste here. The bank book history was carried over.</p>
     </>
+  );
+}
+
+async function OldDashboardPreview({ href }: { href: (x: Record<string, string | undefined>) => string }) {
+  const plan = await attempt(() => oldBankPlan());
+  if (plan.error) return <p className={NOTE}>The old dashboard could not be read: {plan.error}</p>;
+  const p = plan.data!;
+  const lines = p.statements.reduce((s, x) => s + x.fresh, 0);
+  const book = p.book;
+  const bookChanges = book ? book.add.length + book.update.length : 0;
+  return (
+    <div className="mt-2 grid gap-3">
+      <div className="overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+        <Table>
+          <TableHeader><TableRow><TableHead>Statement file</TableHead><TableHead>Bank</TableHead><TableHead>From</TableHead><TableHead>To</TableHead><TableHead className="text-right">Lines</TableHead><TableHead className="text-right">New here</TableHead><TableHead className="text-right">Already kept</TableHead><TableHead className="text-right">Left out</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {!p.statements.length ? (
+              <TableRow><TableCell colSpan={8} className="text-muted-foreground">The old dashboard holds no statement files (no data/app/bank/tx_*.json among {p.files.join(", ") || "its bank files"}): statements were never uploaded there, so upload the bank&apos;s files above.</TableCell></TableRow>
+            ) : p.statements.map((x) => (
+              <TableRow key={x.file}>
+                <TableCell>{x.file}</TableCell>
+                <TableCell>{x.account ? bankOf(x.account)?.short : <span className="text-red-700">not HBL or HMB: left out</span>}</TableCell>
+                <TableCell>{x.from}</TableCell><TableCell>{x.to}</TableCell>
+                <TableCell className="text-right tabular-nums">{x.rows.length}</TableCell>
+                <TableCell className="text-right tabular-nums">{x.account ? x.fresh : ""}</TableCell>
+                <TableCell className="text-right tabular-nums">{x.account ? x.duplicates : ""}</TableCell>
+                <TableCell className="text-right tabular-nums">{x.skipped}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      {book ? (
+        <div className={CARD}>
+          <p className="font-medium">Bank book (data/app/bank/book.json): {book.total} entries in the old dashboard</p>
+          <p className="mt-1 text-sm">{book.add.length} not here yet{book.add.length ? ` (${book.add[0].id} to ${book.add[book.add.length - 1].id})` : ""} · {book.update.length} voided or re-entered there since · {book.same} already the same here</p>
+          {book.conflicts.length ? (
+            <p className="mt-1 text-sm text-amber-700">
+              {book.conflicts.length} entry number{book.conflicts.length === 1 ? " holds" : "s hold"} a different transaction in each app (both apps took the number), left alone: {book.conflicts.slice(0, 8).map((c) => `${c.old.id} (old ${c.old.date} ${rs(c.old.amount)}, here ${c.here.date} ${rs(c.here.amount)})`).join("; ")}{book.conflicts.length > 8 ? " …" : ""}. Enter those by hand in the bank book if they are missing.
+            </p>
+          ) : null}
+        </div>
+      ) : <p className={NOTE}>The old dashboard has no bank book file.</p>}
+      {lines || bookChanges ? (
+        <form action={importOldBankAction} className="flex flex-wrap items-center gap-3">
+          {lines ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="statements" value="yes" defaultChecked /> {lines} statement lines</label> : null}
+          {bookChanges ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="book" value="yes" defaultChecked /> {book!.add.length} bank book entries{book!.update.length ? ` and ${book!.update.length} voids` : ""}</label> : null}
+          <Button type="submit">Bring these across</Button>
+          <Link className="text-sm underline" href={href({ view: "import", old: undefined })}>cancel</Link>
+        </form>
+      ) : <p className="text-sm text-muted-foreground">Nothing new to bring across: everything the old dashboard holds is already here.</p>}
+    </div>
   );
 }

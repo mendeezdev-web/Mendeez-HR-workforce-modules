@@ -187,6 +187,13 @@ export function toIsoDate(v: string, mdy = false): string {
     const s = `${y}-${String(mo).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
     return isDay(s) ? s : "";
   }
+  m = t.match(/^([A-Za-z]{3})[a-z]*[ .-]+(\d{1,2}),?[ -]+(\d{4})/);
+  if (m) {
+    const mo = MON.indexOf(m[1].toLowerCase()) / 3 + 1;
+    if (mo < 1) return "";
+    const s = `${m[3]}-${String(mo).padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+    return isDay(s) ? s : "";
+  }
   return "";
 }
 
@@ -210,15 +217,24 @@ export function guessCols(header: string[]): StatementCols {
 }
 
 export type ParsedRow = { date: string; description: string; ref: string; debit: number; credit: number; balance: number | null; comment: string };
-/** Pasted statement (header row first) -> usable rows + how many rows were left out (no date or no amount). */
-export function parseStatement(text: string): { rows: ParsedRow[]; skipped: number; cols: StatementCols | null } {
-  const all = parseDelimited(text);
-  const hi = all.findIndex((r) => r.filter((x) => x.trim()).length >= 3 && r.some((x) => /date/i.test(x)));
-  if (hi < 0) return { rows: [], skipped: all.length, cols: null };
-  const cols = guessCols(all[hi]);
+
+/** The header row of a statement: the first row with 3+ filled cells, one of them naming a date. -1 when none. */
+export function findStatementHeader(all: string[][]): number {
+  return all.findIndex((r) => r.filter((x) => String(x ?? "").trim()).length >= 3 && r.some((x) => /date/i.test(String(x ?? ""))));
+}
+
+/**
+ * Statement rows (header row somewhere near the top) -> usable rows + how many rows were left out (no date or no
+ * amount). `override` replaces guessed columns (the upload screen lets finance pick them, as the old screen did).
+ */
+export function statementFromRows(all: string[][], override: Partial<StatementCols> = {}): { rows: ParsedRow[]; skipped: number; cols: StatementCols | null; header: string[] } {
+  const hi = findStatementHeader(all);
+  if (hi < 0) return { rows: [], skipped: all.length, cols: null, header: [] };
+  const header = all[hi].map((x) => String(x ?? ""));
+  const cols = { ...guessCols(header), ...override };
   const data = all.slice(hi + 1);
   const g = (r: string[], i: number) => (i >= 0 && i < r.length ? String(r[i] ?? "").trim() : "");
-  // day/month unless a slashed date shows a day-of-month in the first position over 12 never and in the second over 12
+  // day/month unless a slashed date shows a value over 12 in the second position and never in the first
   let dmy = false, mdy = false;
   for (const r of data) { const m = g(r, cols.date).match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.]/); if (!m) continue; if (+m[1] > 12) dmy = true; if (+m[2] > 12) mdy = true; }
   const useMdy = mdy && !dmy;
@@ -238,7 +254,27 @@ export function parseStatement(text: string): { rows: ParsedRow[]; skipped: numb
     const b = g(r, cols.balance);
     rows.push({ date, description: g(r, cols.description).replace(/\s+/g, " ").slice(0, 240), ref: g(r, cols.ref).slice(0, 60), debit, credit, balance: b === "" ? null : money(b), comment: g(r, cols.comment).slice(0, 200) });
   }
+  return { rows, skipped, cols, header };
+}
+
+/** Pasted statement (header row first) -> usable rows + how many rows were left out (no date or no amount). */
+export function parseStatement(text: string, override: Partial<StatementCols> = {}): { rows: ParsedRow[]; skipped: number; cols: StatementCols | null } {
+  const { rows, skipped, cols } = statementFromRows(parseDelimited(text), override);
   return { rows, skipped, cols };
+}
+
+/** The bank a file belongs to, from its name or its first rows (account no 4012-1238 / "HMB" / "Habib"). Null when unsure. */
+export function guessBank(name: string, rows: string[][] = []): BankId | null {
+  const t = (name + " " + rows.slice(0, 15).map((r) => r.join(" ")).join(" ")).toLowerCase();
+  const hmb = /\bhmb\b|habib metro|philips|1238/.test(t);
+  const hbl = /\bhbl\b|habib bank/.test(t);
+  return hmb && !hbl ? "hmb" : hbl && !hmb ? "hbl" : null;
+}
+
+/** Usable rows back to the plain CSV the import action reads (ISO dates, so nothing is re-guessed on the server). */
+export function statementCsv(rows: ParsedRow[]): string {
+  const q = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  return ["Date,Narration,Reference,Debit,Credit,Balance,Comment", ...rows.map((r) => [r.date, r.description, r.ref, r.debit || "", r.credit || "", r.balance ?? "", r.comment].map(q).join(","))].join("\n");
 }
 
 // ---------------------------------------------------------------- categories (built-in; a comment on the line wins)
@@ -533,9 +569,10 @@ export function cashFlow(all: StatementLine[], recon: Map<string, LineMatch>, ac
     else if (!before.length && inside.length && inside[0].balance != null) { open = money(inside[0].balance! - inside[0].credit + inside[0].debit); src.push(`${b.toUpperCase()}: first statement line`); }
     else {
       const o = opening[b];
-      if (o && o.date <= from && (!before.length || before[0].date >= o.date)) {
+      // lines dated before the opening are already inside it; only those from the opening date on move it
+      if (o && o.date <= from) {
         open = money(o.amount + before.filter((l) => l.date >= o.date).reduce((s, l) => s + l.credit - l.debit, 0));
-        src.push(`${b.toUpperCase()}: opening ${o.date} carried forward by the statement`);
+        src.push(`${b.toUpperCase()}: opening ${o.date} carried forward by the lines since`);
       }
     }
     if (open == null) { openSum = null; src.push(`${b.toUpperCase()}: no opening balance`); }
@@ -553,7 +590,7 @@ export function cashFlow(all: StatementLine[], recon: Map<string, LineMatch>, ac
     if (l.credit > 0) {
       let k = l.category || "Unclassified";
       if (r?.shop) k = r.shop.records[0].type === "deposit" ? "Shop cash deposits" : "Card settlements";
-      else if (r?.book) k = TYPES[r.book.type]?.label || k;
+      else if (r?.book) k = r.book.type === "cash_deposit" ? "Shop cash deposits" : r.book.type === "card_settlement" ? "Card settlements" : TYPES[r.book.type]?.label || k;
       else if (r?.gtech?.party_name) k = `Receipt: ${r.gtech.party_name}`;
       add(inn, k, l.credit);
     }
@@ -589,4 +626,105 @@ export function balanceBreaks(lines: StatementLine[]) {
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------- the bank side when no statement is uploaded
+//
+// The statement is the bank's own record and always wins. For a bank and period with no statement line, the page falls
+// back, and says so: first to finance's bank book (entries typed from the bank's portal, each with the GL on the other
+// side and a note), then to GTech's bank ledger vouchers. Each source is turned into statement-shaped lines so the same
+// matching and cash flow run on it; balance is blank (only a statement carries the bank's running balance).
+
+export type BankSide = "statement" | "book" | "gtech";
+export const SIDE_LABEL: Record<BankSide, string> = {
+  statement: "bank statement",
+  book: "bank book (finance's entries; no statement for these dates)",
+  gtech: "GTech bank ledger vouchers (no statement or bank book for these dates)",
+};
+
+/** Live bank book entries as statement-shaped lines (id = the BB number). */
+export function bookLines(entries: BookEntry[]): StatementLine[] {
+  return entries.filter((e) => !e.void).map((e) => ({
+    id: e.id, seq: e.seq, account: e.account, date: e.date,
+    description: [TYPES[e.type]?.label || e.type, DEPTS[e.dept]?.label || e.dept, e.note].filter(Boolean).join(" · "),
+    ref: e.ref, debit: e.mode === "out" ? e.amount : 0, credit: e.mode === "in" ? e.amount : 0, balance: null,
+    category: e.gl_name ? `${e.gl_code} ${e.gl_name}` : e.gl_code, note: e.note,
+  }));
+}
+
+/** GTech receipt and payment vouchers as statement-shaped lines (id = the voucher no). `glName` names the GL credited. */
+export function gtechLines(txns: GtechTxn[], glName: Map<string, string> = new Map()): StatementLine[] {
+  return txns.map((g, i) => ({
+    id: `${g.account}:${g.id}`, seq: i + 1, account: g.account, date: g.date, description: g.party_name || g.party, ref: g.ref,
+    debit: g.side === "out" ? g.amount : 0, credit: g.side === "in" ? g.amount : 0, balance: null,
+    category: g.gl_code ? `${g.gl_code}${glName.get(g.gl_code) ? " " + glName.get(g.gl_code) : ""}` : g.side === "in" ? "Receipt" : "Payment",
+    note: "",
+  }));
+}
+
+/** Which source speaks for each bank over [from, to]: the statement if it has a line there, else the book, else GTech. */
+export function pickSides(banks: BankId[], from: string, to: string, statement: StatementLine[], book: BookEntry[], gtech: GtechTxn[], force?: BankSide): Record<BankId, BankSide> {
+  const inside = (d: string) => d >= from && d <= to;
+  const out = {} as Record<BankId, BankSide>;
+  for (const b of banks) {
+    if (force) { out[b] = force; continue; }
+    if (statement.some((l) => l.account === b && inside(l.date))) out[b] = "statement";
+    else if (book.some((e) => !e.void && e.account === b && inside(e.date))) out[b] = "book";
+    else if (gtech.some((g) => g.account === b && inside(g.date))) out[b] = "gtech";
+    else out[b] = "statement";
+  }
+  return out;
+}
+
+/**
+ * The bank-side lines (all dates, for the opening) and the reconciliation of the ones inside [from, to], per the source
+ * picked for each bank. A book line carries its own entry as `book`; a GTech line carries its own voucher as `gtech`
+ * (and is never called missing or extra against itself).
+ */
+export function bankSide(opts: {
+  banks: BankId[]; from: string; to: string; sides: Record<BankId, BankSide>;
+  statement: StatementLine[]; book: BookEntry[]; gtech: GtechTxn[]; shop: ShopRecord[]; glName?: Map<string, string>;
+}) {
+  const { banks, from, to, sides, statement, book, gtech, shop } = opts;
+  const all: StatementLine[] = [];
+  const recons: Recon[] = [];
+  const voucherOf = new Map<string, GtechTxn>();
+  for (const g of gtech) voucherOf.set(`${g.account}:${g.id}`, g);
+  const entryOf = new Map(book.map((e) => [e.id, e]));
+  const usedShop = new Set<string>();
+  for (const b of banks) {
+    const side = sides[b];
+    const freeShop = shop.filter((r) => !usedShop.has(r.id));
+    const mineG = gtech.filter((g) => g.account === b);
+    let lines: StatementLine[];
+    if (side === "book") lines = bookLines(book.filter((e) => e.account === b));
+    else if (side === "gtech") lines = gtechLines(mineG, opts.glName);
+    else lines = statement.filter((l) => l.account === b);
+    all.push(...lines);
+    const inRange = lines.filter((l) => l.date >= from && l.date <= to);
+    if (side === "gtech") {
+      const r = reconcile(inRange, [], freeShop, book);
+      for (const x of r.lines) { const v = voucherOf.get(x.line.id) || null; x.gtech = v; x.status = "matched"; x.gap_days = v ? 0 : null; }
+      r.counts.matched = r.lines.length; r.counts.missing_in_gtech = 0;
+      recons.push(r);
+    } else if (side === "book") {
+      const r = reconcile(inRange, mineG, freeShop, []);
+      for (const x of r.lines) x.book = entryOf.get(x.line.id) || null;
+      recons.push(r);
+    } else recons.push(reconcile(inRange, mineG, freeShop, book));
+    for (const x of recons[recons.length - 1].lines) for (const r of x.shop?.records || []) usedShop.add(r.id);
+  }
+  // one reconciliation for the page: the per-bank results joined
+  const recon: Recon = {
+    lines: recons.flatMap((r) => r.lines).sort((a, b) => byDateSeq(a.line, b.line)),
+    extra_in_gtech: recons.flatMap((r) => r.extra_in_gtech),
+    unmatched_shop: [...new Map(recons.flatMap((r) => r.unmatched_shop).filter((s) => !usedShop.has(s.id)).map((s) => [s.id, s])).values()],
+    counts: { matched: 0, amount_mismatch: 0, date_mismatch: 0, missing_in_gtech: 0, extra_in_gtech: 0, unmatched_deposits: 0, unmatched_settlements: 0, credits_with_shop: 0 },
+    span: recons.flatMap((r) => r.span),
+  };
+  for (const r of recons) for (const k of Object.keys(recon.counts) as (keyof Recon["counts"])[]) if (k !== "unmatched_deposits" && k !== "unmatched_settlements") recon.counts[k] += r.counts[k];
+  // a shop record can sit in two banks' spans: count it once
+  recon.counts.unmatched_deposits = recon.unmatched_shop.filter((r) => r.type === "deposit").length;
+  recon.counts.unmatched_settlements = recon.unmatched_shop.filter((r) => r.type === "card_settlement").length;
+  return { all, recon, map: new Map(recon.lines.map((x) => [x.line.id, x])) };
 }

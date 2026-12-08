@@ -8,8 +8,9 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { FinanceNav } from "../_nav";
-import { approveClearAction, clearPendingAction, recheckRunAction, removeRunAction, reopenAction, runCourierAction } from "@/lib/actions/courier";
-import { getRun, listRuns, pendingItems, type RunListItem } from "@/lib/live/courier-recon";
+import { approveClearAction, clearPendingAction, importOldRunsAction, recheckRunAction, removeRunAction, reopenAction, runCourierAction } from "@/lib/actions/courier";
+import { getRun, listRuns, oldCourierPlan, pendingItems, type RunListItem } from "@/lib/live/courier-recon";
+import { CourierFileUpload } from "@/components/courier-file-upload";
 import { AMBER, CLEAN, COURIERS, FLAG_LABEL, FLAGS, PROBLEM, RED, runStatus, type Flag, type PendingItem } from "@/lib/finance/courier-recon";
 import { requireUser } from "@/lib/session";
 import { canOpen } from "@/lib/access";
@@ -35,7 +36,7 @@ async function attempt<T>(fn: () => Promise<T>): Promise<{ data: T | null; error
 export default async function CourierPage({ searchParams }: { searchParams: Promise<Q> }) {
   const email = await requireUser();
   const q = await searchParams;
-  const view = q.view === "pending" ? "pending" : "runs";
+  const view = q.view === "pending" ? "pending" : q.view === "old" ? "old" : "runs";
   const [runs, pend] = await Promise.all([attempt(() => listRuns()), attempt(() => pendingItems())]);
   const items = pend.data?.items || [];
   const perRun = runStatus(items);
@@ -52,6 +53,7 @@ export default async function CourierPage({ searchParams }: { searchParams: Prom
       <nav className="mt-4 flex flex-wrap gap-2" aria-label="Courier views">
         <Link href="/finance/courier" aria-current={view === "runs" ? "page" : undefined} className={view === "runs" ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}>Runs</Link>
         <Link href="/finance/courier?view=pending" aria-current={view === "pending" ? "page" : undefined} className={view === "pending" ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}>Pending list ({pendingNow.length})</Link>
+        <Link href="/finance/courier?view=old" aria-current={view === "old" ? "page" : undefined} className={view === "old" ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}>From the old dashboard</Link>
       </nav>
       {q.error ? <p className={`${NOTE} text-red-700`}>{q.error}</p> : null}
       {q.done ? <p className={`${NOTE} text-emerald-700`}>{q.done}</p> : null}
@@ -66,7 +68,7 @@ export default async function CourierPage({ searchParams }: { searchParams: Prom
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Awaiting approval</p><p className="mt-1 text-2xl font-semibold tabular-nums">{pendingNow.filter((i) => i.awaiting).length}</p><p className="mt-1 text-xs text-muted-foreground">hand clears over Rs 10,000</p></div>
       </section>
 
-      {view === "runs" ? <RunsView q={q} runs={runs.data || []} perRun={perRun} /> : <PendingView q={q} items={items} email={email} />}
+      {view === "runs" ? <RunsView q={q} runs={runs.data || []} perRun={perRun} /> : view === "old" ? <OldView /> : <PendingView q={q} items={items} email={email} />}
     </Shell>
   );
 }
@@ -80,18 +82,22 @@ async function RunsView({ q, runs, perRun }: { q: Q; runs: RunListItem[]; perRun
       {open?.data ? <RunDetail run={open.data} q={q} /> : open?.error ? <p className={NOTE}>Run #{q.run} could not be read: {open.error}</p> : null}
 
       <h2 className={H2}>Reconcile a courier file</h2>
-      <form action={runCourierAction} className="mt-2 grid gap-2">
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="grid gap-1 text-xs text-muted-foreground">Courier
-            <NativeSelect name="courier" defaultValue="M&P Courier">{COURIERS.map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}</NativeSelect>
-          </label>
-          <label className="grid gap-1 text-xs text-muted-foreground">Label<Input name="label" placeholder="M&P July to Oct 26" /></label>
-          <label className="grid gap-1 text-xs text-muted-foreground">File name<Input name="file" placeholder="M&P July to Oct 26.xlsx" /></label>
-        </div>
-        <Textarea name="csv" rows={6} placeholder={"CN,Status,Order No,Booking Date\n565258810000014,Delivered,MND-212736,28/07/2026"} />
-        <p className="text-xs text-muted-foreground">Paste the courier&apos;s sheet with its header row. The CN (or order no) and status columns are needed; the booking date lets the page judge parcels in transit and the GTech-only list.</p>
-        <div><Button type="submit">Reconcile and save</Button></div>
-      </form>
+      <CourierFileUpload action={runCourierAction} />
+      <details className="mt-3">
+        <summary className="cursor-pointer text-sm text-muted-foreground">…or paste the rows (header row first)</summary>
+        <form action={runCourierAction} className="mt-2 grid gap-2">
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="grid gap-1 text-xs text-muted-foreground">Courier
+              <NativeSelect name="courier" defaultValue="M&P Courier">{COURIERS.map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}</NativeSelect>
+            </label>
+            <label className="grid gap-1 text-xs text-muted-foreground">Label<Input name="label" placeholder="M&P July to Oct 26" /></label>
+            <label className="grid gap-1 text-xs text-muted-foreground">File name<Input name="file" placeholder="M&P July to Oct 26.xlsx" /></label>
+          </div>
+          <Textarea name="csv" rows={6} placeholder={"CN,Status,Order No,Booking Date\n565258810000014,Delivered,MND-212736,28/07/2026"} />
+          <p className="text-xs text-muted-foreground">The CN (or order no) and status columns are needed; the booking date lets the page judge parcels in transit and the GTech-only list.</p>
+          <div><Button type="submit">Reconcile and save</Button></div>
+        </form>
+      </details>
 
       <h2 className={H2}>Runs · {live.length} kept</h2>
       <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
@@ -236,6 +242,40 @@ function PendingView({ q, items, email }: { q: Q; items: PendingItem[]; email: s
         </div>
       ) : null}
       <Pager {...pg} href={(n) => pageHref("/finance/courier", { view: "pending", status, problem, courier }, n)} />
+    </>
+  );
+}
+
+async function OldView() {
+  const plan = await attempt(() => oldCourierPlan());
+  if (plan.error) return <p className={NOTE}>The old dashboard could not be read: {plan.error}</p>;
+  const runs = plan.data || [];
+  const fresh = runs.filter((r) => r.state === "new");
+  return (
+    <>
+      <h2 className={H2}>Courier runs saved in the old dashboard · {runs.length}</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Runs Shoaib saved on dashboard.mendeez.com. A run not here yet can be brought across with its own number; its lines are kept as the old page judged them, and its counts are worked out again so matched, red, amber and not checked never overlap. Nothing is saved until you press the button.</p>
+      <form action={importOldRunsAction}>
+        <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Table>
+            <TableHeader><TableRow><TableHead /><TableHead>#</TableHead><TableHead>When</TableHead><TableHead>Courier</TableHead><TableHead>Label · file</TableHead><TableHead className="text-right">Rows</TableHead><TableHead>Here</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {!runs.length ? <TableRow><TableCell colSpan={7} className="text-muted-foreground">The old dashboard has no courier runs.</TableCell></TableRow> : runs.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell>{r.state === "new" ? <input type="checkbox" name="id" value={r.id} defaultChecked aria-label={`bring run ${r.id}`} /> : null}</TableCell>
+                  <TableCell>#{r.id}</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs">{r.at.slice(0, 16).replace("T", " ")}</TableCell>
+                  <TableCell>{r.courier}</TableCell>
+                  <TableCell className="max-w-72">{r.label}<div className="text-xs text-muted-foreground">{r.file_name}{r.recheck_of ? ` · re-check of #${r.recheck_of}` : ""}{r.removed ? " · removed there" : ""}</div></TableCell>
+                  <TableCell className="text-right tabular-nums">{r.rows}</TableCell>
+                  <TableCell className="text-xs">{r.state === "here" ? <span className="text-emerald-700">already here</span> : r.state === "conflict" ? <span className="text-amber-700">this number holds a different run here: left alone</span> : "not yet"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        {fresh.length ? <div className="mt-3"><Button type="submit">Bring {fresh.length} run{fresh.length === 1 ? "" : "s"} across</Button></div> : <p className="mt-3 text-sm text-muted-foreground">Every run of the old dashboard is already here.</p>}
+      </form>
     </>
   );
 }

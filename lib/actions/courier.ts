@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { canOpen, person, requireModule } from "@/lib/access";
-import { deleteClear, getRun, pendingItems, readClears, removeRun, saveRun, writeClears } from "@/lib/live/courier-recon";
+import { deleteClear, getRun, importOldRuns, pendingItems, readClears, removeRun, saveRun, writeClears } from "@/lib/live/courier-recon";
 import { APPROVAL_PROBLEM, COURIERS, needsApproval, parseCourierFile, type Clear, type FileRow } from "@/lib/finance/courier-recon";
 import { parseDelimited } from "@/lib/finance/bank-recon";
 
@@ -27,6 +27,20 @@ export async function runCourierAction(formData: FormData) {
     go({ error: `Not saved: ${msg(e)}` });
   }
   go({ run: String(id), done: `Run #${id} saved.` });
+}
+
+/** Copies the ticked runs from the old dashboard (shown first on the "From the old dashboard" view). */
+export async function importOldRunsAction(formData: FormData) {
+  await requireModule("finance");
+  const ids = [...new Set(formData.getAll("id").map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200);
+  if (!ids.length) go({ view: "old", error: "Tick the runs to bring across." });
+  let r = { added: 0, skipped: [] as number[] };
+  try {
+    r = await importOldRuns(ids);
+  } catch (e) {
+    go({ view: "old", error: `Stopped: ${msg(e)}. Runs copied before the error stay; running it again skips them.` });
+  }
+  go({ done: `${r.added} run${r.added === 1 ? "" : "s"} brought across from the old dashboard${r.skipped.length ? `; ${r.skipped.map((n) => "#" + n).join(", ")} skipped (already here or not readable)` : ""}.` });
 }
 
 /** Re-judges a saved run's file rows against today's GTech, as a NEW run; the old one stays, marked re-checked. */

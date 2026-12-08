@@ -7,8 +7,9 @@ import { gtechRows } from "@/lib/api/gtech";
 import { dbInsert, dbSelect, dbUpdate, dbUpsert, dbDelete, eq } from "@/lib/api/db";
 import { cached, invalidatePrefix } from "@/lib/services/cache";
 import { pktToday } from "@/lib/services/dates";
+import { oldJson } from "@/lib/live/old-dashboard";
 import {
-  judgeAll, normCn, reconcileFile, type Cat, type Clear, type FileRow, type Flag, type PendingItem, type RunLine, type RunMeta, type RunResult, type RunSummary, type Shipment,
+  fromOldRun, judgeAll, normCn, reconcileFile, type OldRun, type Cat, type Clear, type FileRow, type Flag, type PendingItem, type RunLine, type RunMeta, type RunResult, type RunSummary, type Shipment,
 } from "@/lib/finance/courier-recon";
 
 export const FEED_FROM = "2024-12-01"; // the oldest courier file finance reconciles is Jan 2025 (blueEX)
@@ -125,4 +126,50 @@ export async function pendingItems(): Promise<{ items: PendingItem[]; live: bool
     }));
     return { items: judgeAll(input, shipments, shipments ? feedStart(shipments) : "", pktToday(), clears), live: !!shipments, error };
   });
+}
+
+// ---------------------------------------------------------------- runs saved by the old dashboard
+
+export type OldRunPlan = { id: number; courier: string; label: string; file_name: string; at: string; rows: number; state: "new" | "here" | "conflict"; removed: boolean; recheck_of: number | null };
+
+/** The old dashboard's courier runs (data/app/courier_recon/index.json) against the runs kept here, by run number. */
+export async function oldCourierPlan(): Promise<OldRunPlan[]> {
+  const idx = await oldJson<{ runs?: (OldRun & { summary?: { rows?: number }; rechecked_as?: number })[] }>("data/app/courier_recon/index.json");
+  if (!idx) throw new Error("The old dashboard has no courier runs (data/app/courier_recon/index.json is not there).");
+  const here = new Map((await listRuns()).map((r) => [r.id, r]));
+  const recheckOf = new Map<number, number>();
+  for (const r of idx.runs || []) if (r.rechecked_as) recheckOf.set(Number(r.rechecked_as), Number(r.id));
+  return (idx.runs || []).filter((r) => Number(r.id) > 0).map((r) => {
+    const id = Number(r.id);
+    const h = here.get(id);
+    const state: OldRunPlan["state"] = !h ? "new" : h.label === String(r.label ?? "") && h.courier === String(r.courier ?? "") ? "here" : "conflict";
+    return {
+      id, courier: String(r.courier ?? ""), label: String(r.label ?? ""), file_name: String(r.file_name ?? ""), at: String(r.at ?? ""),
+      rows: Number(r.summary?.rows) || 0, state, removed: !!r.removed, recheck_of: r.recheck_of ? Number(r.recheck_of) : recheckOf.get(id) ?? null,
+    };
+  }).sort((a, b) => a.id - b.id);
+}
+
+/** Copies the old runs not kept here yet, with their own numbers. The old file's lines are kept as judged then. */
+export async function importOldRuns(ids: number[]) {
+  const plan = new Map((await oldCourierPlan()).map((p) => [p.id, p]));
+  let added = 0;
+  const skipped: number[] = [];
+  for (const id of ids) {
+    const p = plan.get(id);
+    if (!p || p.state !== "new") { skipped.push(id); continue; }
+    const old = await oldJson<OldRun>(`data/app/courier_recon/run_${id}.json`);
+    if (!old) { skipped.push(id); continue; }
+    const idx = (await oldJson<{ runs?: OldRun[] }>("data/app/courier_recon/index.json"))?.runs?.find((r) => Number(r.id) === id);
+    const { summary, result } = fromOldRun(old);
+    const removed = idx?.removed || old.removed || null;
+    await dbInsert("app_courier_runs", [{
+      id, courier: p.courier || "Other", label: p.label.slice(0, 80), file_name: p.file_name.slice(0, 120), by_email: String(old.by ?? ""), by_name: String(old.by_name ?? ""),
+      at: p.at || new Date().toISOString(), recheck_of: p.recheck_of, removed: removed ? { by: removed.by || "", name: removed.name || "", at: removed.at || "", reason: removed.reason || "" } : null,
+      summary, result, compact: compactOf(result.lines),
+    }]);
+    added++;
+  }
+  if (added) invalidatePrefix("courier:pending");
+  return { added, skipped };
 }

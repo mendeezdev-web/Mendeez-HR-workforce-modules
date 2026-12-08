@@ -259,27 +259,98 @@ export function needsApproval(items: Pick<PendingItem, "now" | "amount">[]) {
   return big.length > 0 && (big.some((it) => it.amount == null) || big.reduce((a, it) => a + (it.amount || 0), 0) > APPROVAL_OVER);
 }
 
-/** Reads a pasted courier file: header row first; CN column required (or order no), status column required. */
-export function parseCourierFile(rows: string[][]): { rows: FileRow[]; error: string } {
-  if (rows.length < 2) return { rows: [], error: "Paste the header row and at least one line." };
-  const h = rows[0].map((x) => x.toLowerCase().trim());
-  const col = (res: RegExp[]) => { for (const re of res) { const i = h.findIndex((x) => re.test(x)); if (i >= 0) return i; } return -1; };
-  const cn = col([/^cn$|consignment|tracking|^cn ?(no|number|#)|awb/, /\bcn\b/]);
-  const status = col([/status/, /remarks/]);
-  const order = col([/order ?(no|number|id|ref)|^order$|reference|ref ?no/, /order/]);
-  const date = col([/book(ing)? ?date|pickup ?date|^date$|dispatch ?date/, /date/]);
-  if ((cn < 0 && order < 0) || status < 0) return { rows: [], error: "The header needs a CN (or order no) column and a status column." };
+export type CourierCols = { cn: number; status: number; order: number; date: number };
+
+/** The courier file's columns from its header row (the old upload screen's guesses). -1 = not present. */
+export function guessCourierCols(header: string[]): CourierCols {
+  const h = header.map((x) => String(x ?? "").toLowerCase().trim());
+  const find = (res: RegExp[], not: number[] = []) => { for (const re of res) { const i = h.findIndex((x, j) => !not.includes(j) && re.test(x)); if (i >= 0) return i; } return -1; };
+  const cn = find([/^cn$/, /^cn ?(no|number|#)/, /consignment/, /tracking ?(no|number|id|#)?$/, /^awb/, /airway/, /waybill/, /\bcn\b/, /tracking/]);
+  const status = find([/^status$/, /delivery status/, /current status/, /last status/, /status/, /remarks/], [cn]);
+  const order = find([/order ?(no|number|id|ref|#)?$/, /merchant ?ref/, /customer ?ref/, /^ref/, /reference/, /invoice/, /order/], [cn, status]);
+  const date = find([/book(ing)? ?date/, /booked/, /dispatch ?date/, /pickup ?date/, /^date$/, /created/, /date/], [cn, status, order]);
+  return { cn, status, order, date };
+}
+
+/** The header row: the first of the top 20 rows where a CN (or order no) column and a status column are found. */
+export function findCourierHeader(rows: string[][]): number {
+  for (let i = 0; i < Math.min(rows.length, 20); i++) {
+    const c = guessCourierCols(rows[i]);
+    if ((c.cn >= 0 || c.order >= 0) && c.status >= 0) return i;
+  }
+  return -1;
+}
+
+const toDay = (v: string) => {
+  let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  m = v.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})/); if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  m = v.match(/^(\d{1,2})[ -]([A-Za-z]{3})[a-z]*[ ,-]+(\d{2,4})/);
+  if (m) { const mo = "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[2].toLowerCase()) / 3 + 1; if (mo >= 1) return `${m[3].length === 2 ? "20" + m[3] : m[3]}-${String(mo).padStart(2, "0")}-${m[1].padStart(2, "0")}`; }
+  return "";
+};
+
+/**
+ * Reads a courier file (header row within the top rows; CN or order no column and a status column needed).
+ * `override` replaces guessed columns (the upload screen lets finance pick them).
+ */
+export function parseCourierFile(rows: string[][], override: Partial<CourierCols> = {}): { rows: FileRow[]; error: string; cols: CourierCols | null; header: string[] } {
+  if (rows.length < 2) return { rows: [], error: "Paste the header row and at least one line.", cols: null, header: [] };
+  let hi = findCourierHeader(rows);
+  if (hi < 0) hi = 0;
+  const header = rows[hi].map((x) => String(x ?? ""));
+  const cols = { ...guessCourierCols(header), ...override };
+  if ((cols.cn < 0 && cols.order < 0) || cols.status < 0) return { rows: [], error: "The header needs a CN (or order no) column and a status column.", cols, header };
   const g = (r: string[], i: number) => (i >= 0 && i < r.length ? String(r[i] ?? "").trim() : "");
-  const toDay = (v: string) => {
-    let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
-    m = v.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})/); if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
-    return "";
-  };
   const out: FileRow[] = [];
-  for (const r of rows.slice(1)) {
-    const x = { cn: g(r, cn), status: g(r, status), order: g(r, order), date: toDay(g(r, date)) };
+  for (const r of rows.slice(hi + 1)) {
+    const x = { cn: g(r, cols.cn), status: g(r, cols.status), order: g(r, cols.order), date: toDay(g(r, cols.date)) };
     if (!x.cn && !x.order) continue;
     out.push({ ...x, date: isDay(x.date) ? x.date : "" });
   }
-  return out.length ? { rows: out, error: "" } : { rows: [], error: "No rows with a CN (or order number)." };
+  return out.length ? { rows: out, error: "", cols, header } : { rows: [], error: "No rows with a CN (or order number).", cols, header };
+}
+
+/** The courier a file is from, by its name and header words. "" when unsure. */
+export function guessCourier(name: string, header: string[] = []): string {
+  const t = (header.join(" ") + " " + name).toLowerCase();
+  if (/post ?ex/.test(t)) return "PostEX";
+  if (/m ?& ?p|\bmnp\b|muller/.test(t)) return "M&P Courier";
+  if (/blue ?ex/.test(t)) return "blueEX";
+  if (/\btcs\b/.test(t)) return "TCS";
+  if (/leopard/.test(t)) return "Leopards";
+  if (/\btrax\b/.test(t)) return "Trax";
+  return "";
+}
+
+/** The four columns the server needs, as CSV (the upload screen sends only these). */
+export function courierCsv(rows: FileRow[]): string {
+  const q = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  return ["CN,Status,Order No,Booking Date", ...rows.map((r) => [r.cn, r.status, r.order, r.date].map(q).join(","))].join("\n");
+}
+
+// ---------------------------------------------------------------- runs saved by the old dashboard
+
+export type OldRun = {
+  id?: unknown; courier?: unknown; label?: unknown; file_name?: unknown; by?: unknown; by_name?: unknown; at?: unknown; recheck_of?: unknown;
+  removed?: { by?: string; name?: string; at?: string; reason?: string } | null;
+  summary?: { window?: { from: string; to: string } };
+  result?: { lines?: Partial<RunLine>[]; gtech_only?: RunResult["gtech_only"]; courier_blank?: RunResult["courier_blank"]; window?: { from: string; to: string } };
+};
+
+/**
+ * An old run as it is kept here. The lines are the old judgement, unchanged; the summary is counted again with
+ * summarise(), so "matched" means clean rows only (the old file counted every row found in GTech as matched, which is
+ * how M&P #26 showed 685 of 685 matched AND 25 red).
+ */
+export function fromOldRun(o: OldRun): { summary: RunSummary; result: RunResult } {
+  const lines: RunLine[] = (o.result?.lines || []).map((l, i) => ({
+    i: Number(l.i) || i + 1, cn: s(l.cn, 40), status: s(l.status, 80), cat: (["delivered", "returned", "in_transit", "cancelled", "other"].includes(String(l.cat)) ? l.cat : statusCat(l.status)) as Cat,
+    order: s(l.order, 40), date: isDay(l.date) ? String(l.date) : "", flag: (FLAGS as readonly string[]).includes(String(l.flag)) ? (l.flag as Flag) : "status_unknown", how: s(l.how, 40),
+    dc: s(l.dc, 40), gtech_date: s(l.gtech_date, 10), gtech_courier: s(l.gtech_courier, 60), days: l.days == null ? null : Number(l.days) || 0,
+    ret_dc: s(l.ret_dc, 40), ret_date: s(l.ret_date, 10), courier_mismatch: !!l.courier_mismatch,
+  }));
+  const gtech_only = Array.isArray(o.result?.gtech_only) ? o.result!.gtech_only! : [];
+  const courier_blank = Array.isArray(o.result?.courier_blank) ? o.result!.courier_blank! : [];
+  const window = o.result?.window || o.summary?.window || { from: "", to: "" };
+  return { summary: summarise(lines, window, gtech_only.length, courier_blank.length), result: { lines, gtech_only, courier_blank } };
 }
