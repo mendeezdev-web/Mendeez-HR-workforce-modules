@@ -526,7 +526,9 @@ function Flags({ d }: { d: HrSnapshot }) {
   return (
     <>
       <p className="mt-4 text-sm text-muted-foreground">
-        Found in the {monthLabel(d.meta.latest_period || "")} data · Critical {count("Critical")} · High {count("High")} · Medium {count("Medium")}
+        {d.meta.source === "upload"
+          ? `Red flags were worked out by hand for the old payroll file and are not rebuilt from an uploaded month, so ${monthLabel(d.meta.latest_period || "")} has none listed.`
+          : `Found in the ${monthLabel(d.meta.latest_period || "")} data · Critical ${count("Critical")} · High ${count("High")} · Medium ${count("Medium")}`}
       </p>
       <ul className="mt-2 grid gap-2">
         {d.red_flags.map((f, i) => (
@@ -586,11 +588,17 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
     return (
       <Shell title="HR" email={email}>
         <p className="text-sm text-muted-foreground">{hr.reason} There is no live HR or TimeTrax connection yet.</p>
+        {full ? (
+          <p className="mt-3 text-sm">
+            <Link href="/hr/upload" className="underline">Upload the month&apos;s payroll file</Link>
+          </p>
+        ) : null}
       </Shell>
     );
   }
 
   const d = hr.data;
+  const uploaded = d.meta.source === "upload";
   const tab: Tab = full && TABS.some((t) => t.key === q.tab) ? (q.tab as Tab) : "overview";
   const page = readPage(q.page);
   const filter: Filter = {
@@ -603,7 +611,16 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
   return (
     <Shell title="HR" email={email}>
       <p className="text-sm text-muted-foreground">
-        Payroll cycle {monthLabel(hr.period)} ({d.meta.scope || "all staff"}), from the payroll file the old dashboard showed, built {d.meta.generated_at || "—"}. There is no live HR or TimeTrax connection yet, so this does not change until the next cycle is imported. CNIC is not on this page, and bank details are for the HR role only.
+        Payroll cycle {monthLabel(hr.period)} ({d.meta.scope || "all staff"}),{" "}
+        {uploaded ? `uploaded ${d.meta.generated_at || hr.importedAt} from ${d.meta.file || "the payroll file"}` : `from the payroll file the old dashboard showed, built ${d.meta.generated_at || "—"}`}.
+        {" "}There is no live HR or TimeTrax connection, so this changes when HR uploads the next month. CNIC is not on this page, and bank details are for the HR role only.
+        {uploaded ? ` Exits and final settlements are not in a payroll file: the exit list stops at ${monthLabel(d.fnf_monthly.at(-1)?.period || "") || "the old file"}.` : ""}
+        {full ? (
+          <>
+            {" "}
+            <Link href="/hr/upload" className="underline">Upload payroll</Link>
+          </>
+        ) : null}
       </p>
       {full ? (
         <>

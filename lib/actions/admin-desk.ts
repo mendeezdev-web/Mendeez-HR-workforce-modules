@@ -43,7 +43,8 @@ export async function createDeskRequest(formData: FormData) {
   let id: string;
   try {
     id = await nextShopRequestId();
-  } catch {
+  } catch (e) {
+    console.error("admin-desk: could not read the next request id:", e instanceof Error ? e.message : e);
     redirect("/admin-desk?e=2");
   }
   const now = pktStamp();
@@ -69,7 +70,8 @@ export async function createDeskRequest(formData: FormData) {
   };
   try {
     await saveShopRequest(doc);
-  } catch {
+  } catch (e) {
+    console.error("admin-desk: request save failed:", e instanceof Error ? e.message : e);
     redirect("/admin-desk?e=2");
   }
   forgetRequests();
