@@ -160,7 +160,9 @@ function Row({ r, card, back, withOutcome }: { r: BoardRow; card: string; back: 
         <span className="block text-xs text-muted-foreground">{r.pay} · {r.fin}</span>
       </TableCell>
       <TableCell>
-        {r.customer || "—"}
+        {r.contact ? <span className="block font-medium">{r.contact}</span> : null}
+        {r.phone ? <a href={`tel:${r.phone}`} className="block text-xs underline">{r.phone}</a> : null}
+        {r.customer || (r.contact ? null : "—")}
         <span className="block text-xs text-muted-foreground">{r.city || "no city"}</span>
         {r.flags.length ? <span className="block text-xs text-amber-700">{r.flags.join(" · ")}</span> : null}
       </TableCell>

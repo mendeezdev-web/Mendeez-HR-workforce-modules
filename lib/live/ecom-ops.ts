@@ -9,6 +9,9 @@ export type OpsOrder = {
   at: string;
   ageHours: number;
   city: string;
+  /** delivery name and phone from the Shopify order, for the desk that calls the customer */
+  contact: string;
+  phone: string;
   total: number;
   cod: boolean;
   fulfillment: string;
@@ -27,7 +30,7 @@ type Node = {
   displayFulfillmentStatus: string;
   displayFinancialStatus: string;
   paymentGatewayNames: string[];
-  shippingAddress: { city?: string | null } | null;
+  shippingAddress: { city?: string | null; name?: string | null; phone?: string | null } | null;
   totalPriceSet: { shopMoney: { amount: string } };
   lineItems: { nodes: { name: string; quantity: number; sku: string | null }[] };
 };
@@ -52,7 +55,7 @@ async function pages(query: string, limit: number) {
     const data: { orders: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Node[] } } = await shopifyGraph(
       `query($cur:String){ orders(first:50, after:$cur, sortKey:CREATED_AT, reverse:true, query:${JSON.stringify(query)}){ pageInfo{ hasNextPage endCursor } nodes{
         name createdAt cancelledAt sourceName displayFulfillmentStatus displayFinancialStatus paymentGatewayNames
-        shippingAddress{ city } totalPriceSet{ shopMoney{ amount } }
+        shippingAddress{ city name phone } totalPriceSet{ shopMoney{ amount } }
         lineItems(first:8){ nodes{ name quantity sku } }
       } } }`,
       { cur },
@@ -79,6 +82,8 @@ function shape(node: Node, outcomes: Record<string, { s: Outcome }>): OpsOrder {
     at: node.createdAt.slice(0, 16).replace("T", " "),
     ageHours: ageHours(node.createdAt),
     city,
+    contact: (node.shippingAddress?.name || "").trim().slice(0, 60),
+    phone: (node.shippingAddress?.phone || "").trim().slice(0, 20),
     total,
     cod: cod(node.paymentGatewayNames || []),
     fulfillment: node.displayFulfillmentStatus,

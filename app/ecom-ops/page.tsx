@@ -65,7 +65,7 @@ export default async function EcomOpsPage({ searchParams }: { searchParams: Prom
   return (
     <Shell title="E-com Ops" email={email}>
       <p className="text-sm text-muted-foreground">
-        Orders from checkout to cash. Fulfilling, booking a courier, and cancelling still happen in XStak and Shopify. This desk does not change them. Names and phones are not shown.
+        Orders from checkout to cash. Fulfilling, booking a courier, and cancelling still happen in XStak and Shopify. This desk does not change them. The delivery name and phone are shown so the desk can call the customer; do not copy them elsewhere.
       </p>
       <div className="mt-3">
         <NavMenu
@@ -138,7 +138,7 @@ function Orders({ rows, view, note, page }: { rows: OpsOrder[]; view: string; no
           <TableHeader>
             <TableRow>
               <TableHead>Order</TableHead>
-              <TableHead>City</TableHead>
+              <TableHead>Customer · city</TableHead>
               <TableHead>Items</TableHead>
               <TableHead className="text-right">Total</TableHead>
               <TableHead>Desk</TableHead>
@@ -150,7 +150,7 @@ function Orders({ rows, view, note, page }: { rows: OpsOrder[]; view: string; no
             ) : list.rows.map((o) => (
               <TableRow key={o.name}>
                 <TableCell>{o.name}<span className="block text-neutral-400">{o.at} · {o.ageHours}h · {o.cod ? "COD" : "Prepaid"}</span></TableCell>
-                <TableCell>{o.city || "—"}{o.flags.length ? <span className="block text-neutral-400">{o.flags.join(" · ")}</span> : null}</TableCell>
+                <TableCell>{o.contact ? <span className="block font-medium">{o.contact}</span> : null}{o.phone ? <a href={`tel:${o.phone}`} className="block text-xs underline">{o.phone}</a> : null}{o.city || "—"}{o.flags.length ? <span className="block text-neutral-400">{o.flags.join(" · ")}</span> : null}</TableCell>
                 <TableCell>{o.items}</TableCell>
                 <TableCell className="text-right">Rs {pkr.format(Math.round(o.total))}</TableCell>
                 <TableCell>

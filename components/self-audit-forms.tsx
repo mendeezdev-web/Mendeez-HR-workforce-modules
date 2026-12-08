@@ -46,7 +46,9 @@ function SizeInputs({ id, sizes }: { id: string; sizes: { bc: string; size: stri
   );
 }
 
-export function CountForm({ view }: { view: CountView }) {
+/** `shop`: the shop being counted, sent with every form (head office may count for a shop it can see). */
+export function CountForm({ view, shop }: { view: CountView; shop: string }) {
+  const shopField = <input type="hidden" name="shop" value={shop} />;
   if (view.status === "rest") {
     return <p className="mt-4 text-sm text-muted-foreground">Today is not a count day.</p>;
   }
@@ -67,12 +69,14 @@ export function CountForm({ view }: { view: CountView }) {
         {head}
         {!view.startedAt ? (
           <form action={startCount} className="mt-3">
+            {shopField}
             <Button type="submit" size="sm" variant="outline">Start the count</Button>
           </form>
         ) : (
           <p className="mt-2 text-xs text-muted-foreground">Started {view.startedAt.slice(11, 16)}. Type one number per card. Sizes only where the card asks for them.</p>
         )}
         <form action={submitCount} className="mt-3 space-y-3">
+          {shopField}
           {view.rows.map((row) => (
             <fieldset key={row.id} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
               <legend className="px-1 text-sm font-medium">
@@ -105,6 +109,7 @@ export function CountForm({ view }: { view: CountView }) {
         {head}
         <p className="mt-2 text-sm text-amber-700">Some cards were off. Count each of them again, by size.</p>
         <form action={recountCount} className="mt-3 space-y-3">
+          {shopField}
           {view.rows.map((row) => (
             <fieldset key={row.id} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
               <legend className="px-1 text-sm font-medium">

@@ -10,7 +10,8 @@
 //   - GTech tblGoodsDeliveryMst: e-com dispatches (any courier) and posted sales returns, last 60 days.
 //   - Network stock by barcode (lib/live/stock-lookup-feed.ts) for "item out of stock".
 //   - The desk's own call outcomes (app_ecom_outcomes).
-// Read-only everywhere. No customer names, phones or addresses are read.
+// Read-only everywhere. The delivery name and phone are read for the desk that calls the customer (no address); the
+// saved copy of the board (app_feed_cache) is readable only with the service key.
 import { gtechBatch, dbConfigured } from "@/lib/api/gtech";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { cached } from "@/lib/services/cache";
@@ -117,6 +118,8 @@ type Ord = {
   cod: boolean;
   tags: string[];
   city: string;
+  cname: string; // delivery name
+  cphone: string; // delivery phone
   idx: number | null; // customer's order number (1 = first order)
   src: string;
   items: { sku: string; q: number; nm: string }[];
@@ -132,7 +135,7 @@ type Node = {
   totalRefundedSet: { shopMoney: { amount: string } | null } | null;
   paymentGatewayNames: string[] | null;
   tags: string[] | null;
-  shippingAddress: { city: string | null } | null;
+  shippingAddress: { city: string | null; name: string | null; phone: string | null } | null;
   customerJourneySummary: { customerOrderIndex: number | null; firstVisit: { source: string | null; sourceType: string | null; utmParameters: { source: string | null; medium: string | null } | null } | null } | null;
   lineItems: { nodes: { sku: string | null; quantity: number; name: string | null }[] };
   fulfillments: { createdAt: string; updatedAt: string; displayStatus: string | null; trackingInfo: { company: string | null; number: string | null }[] }[] | null;
@@ -143,7 +146,7 @@ const QUERY = `query($q:String!,$n:Int!,$after:String){ orders(first:$n, after:$
   pageInfo{ hasNextPage endCursor } nodes{
   name createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus
   totalPriceSet{ shopMoney{ amount } } totalRefundedSet{ shopMoney{ amount } } paymentGatewayNames tags
-  shippingAddress{ city }
+  shippingAddress{ city name phone }
   customerJourneySummary{ customerOrderIndex firstVisit{ source sourceType utmParameters{ source medium } } }
   lineItems(first:15){ nodes{ sku quantity name } }
   fulfillments(first:3){ createdAt updatedAt displayStatus trackingInfo(first:1){ company number } } } } }`;
@@ -163,6 +166,8 @@ function compact(o: Node): Ord {
     cod: /cash on delivery|\bcod\b/i.test((o.paymentGatewayNames ?? []).join(" ")),
     tags: (o.tags ?? []).filter((t) => !/^oe-order-synced$/i.test(t)),
     city: (o.shippingAddress?.city ?? "").trim().slice(0, 40),
+    cname: (o.shippingAddress?.name ?? "").trim().slice(0, 60),
+    cphone: (o.shippingAddress?.phone ?? "").trim().slice(0, 20),
     idx: o.customerJourneySummary?.customerOrderIndex ?? null,
     src: [v?.source, v?.sourceType, v?.utmParameters?.source, v?.utmParameters?.medium].filter(Boolean).join(" / ").slice(0, 80),
     items: o.lineItems.nodes.map((l) => ({ sku: (l.sku ?? "").trim(), q: l.quantity, nm: (l.name ?? "").slice(0, 70) })),
@@ -275,6 +280,8 @@ export type BoardRow = {
   fin: string;
   city: string;
   customer: string;
+  contact: string; // delivery name
+  phone: string; // delivery phone
   items: string;
   stage: string;
   courier: string;
@@ -537,6 +544,8 @@ async function buildBoard(): Promise<Board> {
       fin: o.fin.replace(/_/g, " ").toLowerCase(),
       city: o.city,
       customer: o.idx == null ? "" : o.idx <= 1 ? "First order" : `Repeat (order ${o.idx})`,
+      contact: o.cname ?? "",
+      phone: o.cphone ?? "",
       items: o.items.map((i) => `${i.q}× ${i.nm}${i.sku ? ` [${i.sku}]` : ""}`).join(", "),
       stage: STAGES[stage] ?? stage,
       courier: px ? "PostEx" : g ? courierName(g.courier) : lf?.co ?? "",
@@ -736,13 +745,13 @@ export function courierRows(board: Board, courier: string, state?: string) {
 }
 
 export const BOARD_CSV_HEAD = [
-  "order", "placed_pkt", "age_hours", "customer", "city", "payment", "total_rs", "items", "stage", "courier", "cn", "courier_status", "booked",
+  "order", "placed_pkt", "age_hours", "customer", "name", "phone", "city", "payment", "total_rs", "items", "stage", "courier", "cn", "courier_status", "booked",
   "days_on_road", "gtech_dispatch", "gtech_return", "last_failed_attempt", "postex_last_step", "postex_payment", "cod_rs", "flags", "desk_outcome",
   "clock_step", "clock_due_pkt", "hours_left", "owner",
 ];
 export function boardCsvRow(r: BoardRow) {
   return [
-    r.n, r.placed, r.age_h, r.customer, r.city, r.pay, r.tot, r.items, r.stage, r.courier, r.cn, r.courierStatus, r.booked, r.daysOnRoad ?? "",
+    r.n, r.placed, r.age_h, r.customer, r.contact, r.phone, r.city, r.pay, r.tot, r.items, r.stage, r.courier, r.cn, r.courierStatus, r.booked, r.daysOnRoad ?? "",
     r.gtech, r.gtechReturn, r.attempt, r.lastStep, r.paid, r.cod ?? "", r.flags.join("; "), r.outcome, r.clock?.step ?? "", r.clock?.due ?? "",
     r.clock?.left_h ?? "", r.owner,
   ];

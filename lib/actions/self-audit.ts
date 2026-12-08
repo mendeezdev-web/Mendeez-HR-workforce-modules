@@ -1,7 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { person, requireModule, shopLock } from "@/lib/access";
+import { person, requireModule } from "@/lib/access";
+import { countShopFor } from "@/lib/live/self-audit-access";
 import { loadCountDay, saveCountDay, saveCountRound } from "@/lib/live/self-audit-count";
 import * as R from "@/lib/self-audit-rules";
 
@@ -35,10 +36,10 @@ function backToAudit(shop: string, flag: string, extra = "") {
 }
 
 /** Records when the count was started (the time per audit). Only the first start counts. */
-export async function startCount() {
+export async function startCount(formData: FormData) {
   const email = await requireModule("outlets");
-  const store = shopLock(email);
-  if (!store) redirect("/outlets");
+  const store = await countShopFor(email, String(formData.get("shop") ?? ""));
+  if (!store) redirect("/outlets/audit");
   const who = { email, name: person(email)?.name || email };
   let flag = "saved=1";
   try {
@@ -59,8 +60,8 @@ export async function startCount() {
 /** The count: one number per card (or per size where the form asks for sizes). Off cards go to a size recount. */
 export async function submitCount(formData: FormData) {
   const email = await requireModule("outlets");
-  const store = shopLock(email);
-  if (!store) redirect("/outlets");
+  const store = await countShopFor(email, String(formData.get("shop") ?? ""));
+  if (!store) redirect("/outlets/audit");
   const who = { email, name: person(email)?.name || email };
   let flag = "saved=1";
   let left = 0;
@@ -90,8 +91,8 @@ export async function submitCount(formData: FormData) {
 /** The recount: a number per size for each card that was off. */
 export async function recountCount(formData: FormData) {
   const email = await requireModule("outlets");
-  const store = shopLock(email);
-  if (!store) redirect("/outlets");
+  const store = await countShopFor(email, String(formData.get("shop") ?? ""));
+  if (!store) redirect("/outlets/audit");
   const who = { email, name: person(email)?.name || email };
   let flag = "saved=1";
   try {

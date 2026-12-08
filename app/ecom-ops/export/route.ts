@@ -5,7 +5,7 @@ import { BOARD_CSV_HEAD, boardCsvRow, cardRows, COURIER_STATES, courierRows, get
 export const dynamic = "force-dynamic";
 
 // CSV of the orders behind one E-com Ops card (?card=<key>[&clock=late|soon]) or one courier card
-// (?courier=<name>[&state=<state>]). Same rows as the page, no customer names or phones.
+// (?courier=<name>[&state=<state>]). Same rows as the page, with the delivery name and phone.
 export async function GET(request: Request) {
   await requireModule("ecom-ops");
   const url = new URL(request.url);
