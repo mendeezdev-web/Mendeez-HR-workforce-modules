@@ -303,7 +303,8 @@ export type BoardRow = {
   dispatchLagH?: number;
 };
 export type CardOut = { key: CardKey; title: string; help: string; owner: string; n: number; late: number; soon: number; timed: boolean; partial: boolean; rows: BoardRow[] };
-export type CourierShip = Ship & { status: string; state: CourierState; days: number; amount: number | null; shopify: string };
+/** `contact` and `phone`: the delivery name and phone of the Shopify order (blank when the order is outside the 60-day pull). */
+export type CourierShip = Ship & { status: string; state: CourierState; days: number; amount: number | null; shopify: string; contact: string; phone: string };
 export type CourierState = "delivered" | "returned" | "coming_back" | "not_posted" | "in_transit" | "missing";
 export type CourierCard = {
   courier: string;
@@ -619,7 +620,7 @@ async function buildBoard(): Promise<Board> {
     else if (delivered) state = "delivered";
     else if (days > 30) state = "missing";
     else state = "in_transit";
-    courierShips.push({ ...s, courier: name, status, state, days, amount: px ? px.cod : o ? o.tot : null, shopify: o ? `${o.fin.replace(/_/g, " ").toLowerCase()} · ${o.ful.replace(/_/g, " ").toLowerCase()}` : "not in the 60-day Shopify pull" });
+    courierShips.push({ ...s, courier: name, status, state, days, amount: px ? px.cod : o ? o.tot : null, contact: o?.cname ?? "", phone: o?.cphone ?? "", shopify: o ? `${o.fin.replace(/_/g, " ").toLowerCase()} · ${o.ful.replace(/_/g, " ").toLowerCase()}` : "not in the 60-day Shopify pull" });
   }
   const byCourier = new Map<string, CourierCard>();
   for (const s of courierShips) {

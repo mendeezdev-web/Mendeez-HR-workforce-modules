@@ -15,8 +15,8 @@ export async function GET(request: Request) {
   if (courier) {
     const state = COURIER_STATES.find((s) => s.key === url.searchParams.get("state"))?.key;
     const rows = courierRows(board, courier, state);
-    const head = ["courier", "dispatched", "gtech_challan", "order", "cn", "state", "courier_status", "shopify", "days", "amount_rs", "gtech_return_challan", "gtech_return_date"];
-    const body = rows.map((s) => [s.courier, s.date, s.dc, s.order, s.cn, s.state, s.status, s.shopify, s.days, s.amount ?? "", s.retDc, s.retDate]);
+    const head = ["courier", "dispatched", "gtech_challan", "order", "name", "phone", "cn", "state", "courier_status", "shopify", "days", "amount_rs", "gtech_return_challan", "gtech_return_date"];
+    const body = rows.map((s) => [s.courier, s.date, s.dc, s.order, s.contact, s.phone, s.cn, s.state, s.status, s.shopify, s.days, s.amount ?? "", s.retDc, s.retDate]);
     return csvResponse([head, ...body], `courier-${courier}-${state || "all"}-${day}.csv`);
   }
   const card = String(url.searchParams.get("card") || "");

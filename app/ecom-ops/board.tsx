@@ -313,14 +313,16 @@ function CourierList({ board, courier, state, page }: { board: Board; courier: s
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Dispatched</TableHead><TableHead>GTech challan</TableHead><TableHead>Order</TableHead><TableHead>CN</TableHead>
+              <TableHead>Dispatched</TableHead><TableHead>GTech challan</TableHead><TableHead>Order</TableHead><TableHead>Customer</TableHead><TableHead>CN</TableHead>
               <TableHead>Courier status</TableHead><TableHead>Shopify</TableHead><TableHead className="text-right">Days</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>GTech return</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {list.rows.length === 0 ? <TableRow><TableCell colSpan={9} className="text-muted-foreground">Nothing in this list.</TableCell></TableRow> : list.rows.map((s) => (
+            {list.rows.length === 0 ? <TableRow><TableCell colSpan={10} className="text-muted-foreground">Nothing in this list.</TableCell></TableRow> : list.rows.map((s) => (
               <TableRow key={s.dc}>
-                <TableCell className="whitespace-nowrap">{s.date}</TableCell><TableCell>{s.dc}</TableCell><TableCell>{s.order || "—"}</TableCell><TableCell>{s.cn || "—"}</TableCell>
+                <TableCell className="whitespace-nowrap">{s.date}</TableCell><TableCell>{s.dc}</TableCell><TableCell>{s.order || "—"}</TableCell>
+                <TableCell>{s.contact || "—"}{s.phone ? <a href={`tel:${s.phone}`} className="block text-xs underline">{s.phone}</a> : null}</TableCell>
+                <TableCell>{s.cn || "—"}</TableCell>
                 <TableCell>{s.status || "—"}<span className="block text-xs text-muted-foreground">{COURIER_STATES.find((x) => x.key === s.state)?.label}</span></TableCell>
                 <TableCell className="text-xs">{s.shopify}</TableCell>
                 <TableCell className="text-right tabular-nums">{s.days}</TableCell><TableCell className="text-right tabular-nums">{rs(s.amount)}</TableCell>
