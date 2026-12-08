@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Arimo } from "next/font/google";
 import { cookies } from "next/headers";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -50,6 +51,8 @@ export default async function RootLayout({
             )}
           </SidebarProvider>
         </TooltipProvider>
+        {/* page load times from real visits, reported to Vercel Speed Insights (no personal data) */}
+        <SpeedInsights />
       </body>
     </html>
   );
