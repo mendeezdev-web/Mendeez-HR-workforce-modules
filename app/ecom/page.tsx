@@ -21,7 +21,7 @@ function money(n: number) {
   return "Rs " + pkr.format(Math.round(n));
 }
 
-type EcomQuery = { tab?: string; cat?: string; ch?: string; day?: string; city?: string; prod?: string; q?: string; page?: string; from?: string; to?: string };
+type EcomQuery = { tab?: string; cat?: string; ch?: string; day?: string; city?: string; prod?: string; q?: string; page?: string; from?: string; to?: string; card_error?: string; card_done?: string };
 
 export default async function EcomPage({ searchParams }: { searchParams: Promise<EcomQuery> }) {
   const email = await requireUser();
@@ -52,7 +52,7 @@ export default async function EcomPage({ searchParams }: { searchParams: Promise
       ) : null}
       {tab === "gtech" ? <GtechTab /> : null}
       {tab === "gtechinv" ? <GtechInventoryTab q={q.q} page={q.page} /> : null}
-      {tab === "cards" ? <CardsTab email={email} from={q.from} to={q.to} /> : null}
+      {tab === "cards" ? <CardsTab email={email} from={q.from} to={q.to} error={q.card_error} done={q.card_done} /> : null}
       {tab === "overview" ? (
         <>
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}

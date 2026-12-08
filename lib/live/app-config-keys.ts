@@ -20,6 +20,7 @@ export const CONFIG_KEYS = [
   { key: "projection_scenarios", label: "Projection: what-if scenarios (close or open a shop)" },
   { key: "ceo_decisions", label: "CEO decisions: approved plans and targets (the record of what was chosen)" },
   { key: "ecom_monthly_history", label: "E-com booked by month, before the GTech daily feed (history for the projection)" },
+  { key: "card_entries", label: "Dollar card: top-ups and spends typed by e-com, reviewed by finance (entered on E-com > Card Balances, not here)" },
 
   // Planning and buying
   { key: "moq_reference", label: "MOQ and lead time per category" },

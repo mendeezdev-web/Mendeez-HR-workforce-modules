@@ -1,10 +1,13 @@
 import { DbError, dbDelete, dbInsert, dbSelect, dbUpdate, dbUpsert, eq } from "@/lib/api/db";
+import { live, readEntries, type CardEntry } from "@/lib/live/card-entries";
 
 // The dollar card that pays ad platforms and subscriptions (port of finance-dashboard/api/spend/card.js).
 // WHO: the finance module only (the /finance layout gates it). WHAT IT HOLDS: one row per charge or top-up: date, merchant
 // text (charges), dollars, and for top-ups the rupees paid. No card number, no tracking id, no name of the person a top-up
 // was bought from: the browser drops those before anything is sent (card-sheet.ts).
-// STORE: Supabase tables app_card_uploads, app_card_rows, app_card_answers, app_card_seen.
+// STORE: Supabase tables app_card_uploads, app_card_rows, app_card_answers, app_card_seen, plus the e-commerce team's
+// typed top-ups and spends (card-entries.ts). The sheet is the history up to its last date; entries dated after it are
+// added on and move the balance; entries on or before it are covered by the sheet and not counted.
 // Server-only. Every read and write THROWS on failure.
 
 const MAX_ROWS = 6000;
@@ -20,7 +23,13 @@ export type Store = {
   answers: Record<string, Verdict>;
   seen: Record<string, { by: string; at: string }>;
   balance_usd: number | null;
+  /** how the balance was reached, in words */
+  balance_note: string;
   uploads: { at: string; by: string; rows: number; last_date: string }[];
+  /** rows that came from the last sheet upload (the first `sheet_count` of `rows`) */
+  sheet_count: number;
+  /** e-com entries counted on top of the sheet, and those on or before the sheet's last date (not counted) */
+  entries: { counted: CardEntry[]; covered: CardEntry[]; all: CardEntry[] };
 };
 export type IncomingRow = { d: string; desc?: string; dr?: number; cr?: number; pkr?: number | null };
 
@@ -233,21 +242,56 @@ async function selectAll<T>(table: string, query: string, order: string): Promis
   }
 }
 
+export function fromEntry(e: CardEntry): ChargeStored | TopupStored {
+  if (e.kind === "charge") {
+    const raw = merchantText(e.desc);
+    return { d: e.d, t: "c", raw, k: classify(raw), usd: r2(e.usd) };
+  }
+  return { d: e.d, t: "u", usd: r2(e.usd), pkr: e.pkr && e.pkr > 0 ? Math.round(e.pkr) : null };
+}
+
+/** The sheet rows with the e-com entries added on after the sheet's last date, and the balance that follows. */
+export function mergeEntries(sheet: (ChargeStored | TopupStored)[], sheetBalance: number | null, sheetLast: string | null, all: CardEntry[]) {
+  const active = live(all);
+  const counted = sheetLast ? active.filter((e) => e.d > sheetLast) : active;
+  const covered = sheetLast ? active.filter((e) => e.d <= sheetLast) : [];
+  const net = counted.reduce((acc, e) => acc + (e.kind === "topup" ? e.usd : -e.usd), 0);
+  let balance: number | null;
+  let note: string;
+  if (sheetLast) {
+    balance = sheetBalance == null ? null : r2(sheetBalance + net);
+    note = sheetBalance == null
+      ? "The last sheet upload had no balance, so none is shown."
+      : counted.length
+        ? `Sheet balance to ${sheetLast}, plus ${counted.length} e-com ${counted.length === 1 ? "entry" : "entries"} since`
+        : `From the sheet upload to ${sheetLast}`;
+  } else {
+    balance = counted.length ? r2(net) : null;
+    note = counted.length ? "Top-ups less spends entered by e-com; no sheet opening balance" : "Nothing entered yet";
+  }
+  return { rows: [...sheet, ...counted.map(fromEntry)], balance, note, counted, covered };
+}
+
 export async function readStore(): Promise<Store> {
   const uploads = await dbSelect<UploadRow>("app_card_uploads", "select=*&complete=is.true&order=id.desc&limit=20");
   const latest = uploads[0];
-  const rows = latest
+  const sheet = latest
     ? (await selectAll<CardRow>("app_card_rows", `select=d,kind,merchant_raw,merchant_key,usd,pkr&upload_id=${eq(latest.id)}`, "id.asc")).map(fromCardRow)
     : [];
   const answers = await selectAll<AnswerRow>("app_card_answers", "select=*", "merchant.asc");
   const seen = await selectAll<SeenRow>("app_card_seen", "select=*", "pair_id.asc");
+  const { entries } = await readEntries();
+  const m = mergeEntries(sheet, latest?.balance_usd == null ? null : Number(latest.balance_usd), latest?.last_date ?? null, entries);
   return {
     schema: 1,
-    rows,
+    rows: m.rows,
     answers: Object.fromEntries(answers.map((a) => [a.merchant, a.verdict])),
     seen: Object.fromEntries(seen.map((s) => [s.pair_id, { by: s.by, at: s.at }])),
-    balance_usd: latest?.balance_usd == null ? null : Number(latest.balance_usd),
+    balance_usd: m.balance,
+    balance_note: m.note,
     uploads: uploads.map(fromUpload),
+    sheet_count: sheet.length,
+    entries: { counted: m.counted, covered: m.covered, all: entries },
   };
 }
 
@@ -258,11 +302,11 @@ export class NeedsAck extends Error {}
 export async function uploadRows(rowsIn: unknown, balance: number | null, by: string, ack: boolean): Promise<Summary> {
   const rows = cleanRows(rowsIn);
   const cur = await readStore();
-  const old = cur.rows || [];
-  const oldLast = old.length ? old[old.length - 1].d : null;
+  const oldCount = cur.sheet_count;
+  const oldLast = cur.uploads[0]?.last_date ?? null;
   const newLast = rows[rows.length - 1].d;
-  if (!ack && old.length && (rows.length < old.length * 0.9 || (oldLast && newLast < oldLast))) {
-    throw new NeedsAck(`This file has ${rows.length} rows ending ${newLast}; the stored ledger has ${old.length} ending ${oldLast}. Confirm if this really is the newer file.`);
+  if (!ack && oldCount && (rows.length < oldCount * 0.9 || (oldLast && newLast < oldLast))) {
+    throw new NeedsAck(`This file has ${rows.length} rows ending ${newLast}; the stored sheet has ${oldCount} ending ${oldLast}. Confirm if this really is the newer file.`);
   }
   const balanceStored = balance === null ? null : r2(balance);
   // Order matters: the upload row first, its rows next, `complete` last. Until `complete` is set, readers ignore it.
@@ -274,10 +318,14 @@ export async function uploadRows(rowsIn: unknown, balance: number | null, by: st
   await dbUpdate<UploadRow>("app_card_uploads", `id=${eq(up.id)}`, { complete: true });
   // The old rows and any unfinished upload are no longer read. Removing them is tidy-up; a failure here changes nothing on screen.
   await dbDelete("app_card_rows", `upload_id=lt.${up.id}`);
+  const m = mergeEntries(rows, balanceStored, newLast, cur.entries.all);
   const next: Store = {
     ...cur,
-    rows,
-    balance_usd: balanceStored,
+    rows: m.rows,
+    balance_usd: m.balance,
+    balance_note: m.note,
+    sheet_count: rows.length,
+    entries: { counted: m.counted, covered: m.covered, all: cur.entries.all },
     uploads: [fromUpload(up), ...(cur.uploads || []).slice(0, 19)],
   };
   return summarize(next);

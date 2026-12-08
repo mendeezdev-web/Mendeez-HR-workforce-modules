@@ -1,8 +1,10 @@
 import { Shell } from "@/components/shell";
 import { CardUpload } from "@/components/card-upload";
+import { CardEntriesPanel } from "@/components/card-entries-panel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { answerMerchantAction, markSeenAction, uploadCardSheetAction } from "@/lib/actions/card";
-import { currentSummary } from "@/lib/live/card-ledger";
+import { canEnterCard, canReviewCard } from "@/lib/live/card-entries";
+import { readStore, summarize } from "@/lib/live/card-ledger";
 import { requireUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -11,25 +13,29 @@ const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pkr = (n: number) => `Rs ${Math.round(n).toLocaleString("en-PK")}`;
 
-export default async function CardPage({ searchParams }: { searchParams: Promise<{ error?: string; done?: string }> }) {
+export default async function CardPage({ searchParams }: { searchParams: Promise<{ error?: string; done?: string; card_error?: string; card_done?: string }> }) {
   const email = await requireUser();
   const q = await searchParams;
-  const s = await currentSummary();
+  const store = await readStore();
+  const s = summarize(store);
+  const waiting = store.entries.all.filter((e) => !e.deleted_at && !e.reviewed_at).length;
   const latest = s.months[0];
 
   return (
     <Shell title="Card balances" email={email}>
       <p className="mt-4 text-sm text-muted-foreground">
-        The dollar card that pays ad platforms and subscriptions. Finance only. Rupee costs use what the last top-up really cost per dollar.
+        The dollar card that pays ad platforms and subscriptions. The e-commerce team enters the top-ups and spends on
+        E-com &gt; Card Balances; finance reviews them below. Rupee costs use what the last top-up really cost per dollar.
       </p>
+      {waiting ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-amber-700 ring-1 ring-foreground/10">{waiting} card {waiting === 1 ? "entry is" : "entries are"} waiting for your review. <a href="#card-entries" className="underline">Review them</a>.</p> : null}
       {q.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-red-700 ring-1 ring-foreground/10">{q.error}</p> : null}
-      {q.done ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-emerald-700 ring-1 ring-foreground/10">Card ledger saved.</p> : null}
+      {q.done === "uploaded" ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-emerald-700 ring-1 ring-foreground/10">Card ledger saved.</p> : null}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <div className={CARD}>
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Card balance</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{s.balance_usd == null ? "—" : usd(s.balance_usd)}</p>
-          <p className="mt-1 text-xs text-muted-foreground">From the last sheet upload</p>
+          <p className="mt-1 text-xs text-muted-foreground">{store.balance_note}</p>
         </div>
         <div className={CARD}>
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Latest month charges</p>
@@ -42,6 +48,16 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
           <p className="mt-1 text-xs text-muted-foreground">{s.last_upload ? `by ${s.last_upload.by} at ${s.last_upload.at.slice(0, 16).replace("T", " ")}` : ""}</p>
         </div>
       </div>
+
+      <CardEntriesPanel
+        entries={store.entries.all}
+        sheetLast={store.uploads[0]?.last_date ?? null}
+        canEnter={canEnterCard(email)}
+        canReview={canReviewCard(email)}
+        back="/finance/card"
+        error={q.card_error}
+        done={q.card_done}
+      />
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Upload the sheet</h2>
       <div className="mt-2">

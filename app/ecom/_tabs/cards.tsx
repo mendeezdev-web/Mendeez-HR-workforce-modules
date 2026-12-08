@@ -2,7 +2,9 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ReadMore } from "@/components/read-more";
+import { CardEntriesPanel } from "@/components/card-entries-panel";
 import { canOpen, shopLock } from "@/lib/access";
+import { canEnterCard, canReviewCard } from "@/lib/live/card-entries";
 import { readStore, summarize, type Store } from "@/lib/live/card-ledger";
 import { CARD, Notice } from "./tabs";
 
@@ -10,7 +12,7 @@ const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits
 const pkr = (n: number) => `PKR ${Math.round(n).toLocaleString("en-PK")}`;
 const DATE = /^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
 
-// Who sees the Card Balances tab: finance, and the e-commerce team (the card pays their ad platforms), read-only.
+// Who sees the Card Balances tab: finance, and the e-commerce team (the card pays their ad platforms).
 // A shop-locked login never does (cost data stays away from shop sessions).
 export function canSeeCardBalances(email: string) {
   if (shopLock(email)) return false;
@@ -18,9 +20,10 @@ export function canSeeCardBalances(email: string) {
 }
 
 // Card Balances: the dollar card that pays ad platforms and subscriptions. Reads the same ledger as /finance/card
-// (lib/live/card-ledger.ts) and shows the same summary, without its upload or answer forms. Read-only here: finance
-// uploads the sheet and answers unknown merchants on the Finance card page.
-export async function CardsTab({ email, from, to }: { email: string; from?: string; to?: string }) {
+// (lib/live/card-ledger.ts) and shows the same summary, without its upload or answer forms. The e-commerce team enters
+// top-ups and spends here (CardEntriesPanel); finance reviews them, and uploads the sheet and answers unknown merchants
+// on the Finance card page.
+export async function CardsTab({ email, from, to, error, done }: { email: string; from?: string; to?: string; error?: string; done?: string }) {
   if (!canSeeCardBalances(email)) {
     return <Notice>
         Card balances (the dollar card that pays the ad platforms and subscriptions) are for finance and the e-commerce team.
@@ -62,14 +65,14 @@ export async function CardsTab({ email, from, to }: { email: string; from?: stri
       </form>
 
       {!store.rows.length ? (
-        <Notice>No card ledger yet. Finance uploads the card sheet on the Finance card page.</Notice>
+        <Notice>No card rows yet. Add the top-ups and spends below.</Notice>
       ) : null}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className={CARD}>
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Card balance</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{!ranged && store.balance_usd != null ? usd(store.balance_usd) : "—"}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{ranged ? "Balance shows only for all dates" : "From the last sheet upload"}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{ranged ? "Balance shows only for all dates" : store.balance_note}</p>
         </div>
         <div className={CARD}>
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Charged</p>
@@ -155,6 +158,18 @@ export async function CardsTab({ email, from, to }: { email: string; from?: stri
           </div>
         </>
       ) : null}
+
+      <CardEntriesPanel
+        entries={store.entries.all}
+        sheetLast={store.uploads[0]?.last_date ?? null}
+        canEnter={canEnterCard(email)}
+        canReview={canReviewCard(email)}
+        back={`/ecom?tab=cards${f ? `&from=${f}` : ""}${t ? `&to=${t}` : ""}`}
+        from={f}
+        to={t}
+        error={error}
+        done={done}
+      />
 
       <ReadMore text={s.cost_note ?? ""} lines={2} className="mt-6 text-xs text-muted-foreground" />
       <p className="mt-1 text-xs text-muted-foreground">Card numbers, tracking ids and the names on top-ups are not stored or shown here.</p>

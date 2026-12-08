@@ -1,0 +1,101 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { person } from "@/lib/access";
+import { requireUser } from "@/lib/session";
+import { invalidate } from "@/lib/services/cache";
+import { pktToday } from "@/lib/services/dates";
+import {
+  addEntry, canEnterCard, canReviewCard, checkInput, deleteEntry, editEntry, reviewEntry, type ReviewAction,
+} from "@/lib/live/card-entries";
+
+// Where to go back to: only the two pages that show the entries, so a form can never redirect elsewhere.
+function backOf(formData: FormData) {
+  const b = String(formData.get("back") || "");
+  return b.startsWith("/ecom?") || b === "/ecom" || b.startsWith("/finance/card") ? b : "/ecom?tab=cards";
+}
+// Own parameter names, so a message here never mixes with the page's other messages (the sheet upload's error/done).
+function go(back: string, key: "error" | "done", msg: string): never {
+  const url = new URL(back, "http://x");
+  url.searchParams.delete("card_error");
+  url.searchParams.delete("card_done");
+  url.searchParams.set(key === "error" ? "card_error" : "card_done", msg.slice(0, 300));
+  redirect(`${url.pathname}${url.search}#card-entries`);
+}
+const msg = (e: unknown) => (e instanceof Error ? e.message : "Could not save.");
+const who = (email: string) => person(email)?.name || email;
+const fields = (f: FormData) => ({
+  kind: String(f.get("kind") || ""),
+  d: String(f.get("d") || ""),
+  desc: String(f.get("desc") || ""),
+  usd: String(f.get("usd") || ""),
+  pkr: String(f.get("pkr") || ""),
+  note: String(f.get("note") || ""),
+});
+// The card summary feeds the App bill card on Site Health; drop its cache after any change.
+const changed = () => invalidate("catalog:app-bill");
+
+async function enterer(formData: FormData) {
+  const email = await requireUser();
+  const back = backOf(formData);
+  if (!canEnterCard(email)) go(back, "error", "Card entries are typed by the e-commerce team. This login cannot add or change them.");
+  return { email, back };
+}
+
+export async function addCardEntryAction(formData: FormData) {
+  const { email, back } = await enterer(formData);
+  const chk = checkInput(fields(formData), pktToday());
+  if ("error" in chk) go(back, "error", chk.error);
+  let id = "";
+  try {
+    id = await addEntry(chk.ok, who(email), formData.get("confirm_double") === "yes");
+  } catch (e) {
+    go(back, "error", msg(e));
+  }
+  changed();
+  go(back, "done", `Saved ${id}. Finance will review it.`);
+}
+
+export async function editCardEntryAction(formData: FormData) {
+  const { email, back } = await enterer(formData);
+  const id = String(formData.get("id") || "");
+  const chk = checkInput(fields(formData), pktToday());
+  if ("error" in chk) go(back, "error", `${id}: ${chk.error}`);
+  try {
+    await editEntry(id, chk.ok, who(email));
+  } catch (e) {
+    go(back, "error", msg(e));
+  }
+  changed();
+  go(back, "done", `${id} updated.`);
+}
+
+export async function deleteCardEntryAction(formData: FormData) {
+  const { email, back } = await enterer(formData);
+  const id = String(formData.get("id") || "");
+  try {
+    await deleteEntry(id, who(email));
+  } catch (e) {
+    go(back, "error", msg(e));
+  }
+  changed();
+  go(back, "done", `${id} deleted. Finance still sees it as deleted.`);
+}
+
+export async function reviewCardEntryAction(formData: FormData) {
+  const email = await requireUser();
+  const back = backOf(formData);
+  if (!canReviewCard(email)) go(back, "error", "Only finance reviews card entries.");
+  const action = String(formData.get("action") || "") as ReviewAction;
+  if (!["review", "reopen", "query"].includes(action)) go(back, "error", "Unknown review action.");
+  const ids = formData.getAll("id").map(String).filter(Boolean).slice(0, 500);
+  if (!ids.length) go(back, "error", "No entry chosen.");
+  let n = 0;
+  try {
+    n = await reviewEntry(ids, action, who(email), String(formData.get("question") || ""));
+  } catch (e) {
+    go(back, "error", msg(e));
+  }
+  const word = action === "review" ? "marked reviewed" : action === "reopen" ? "reopened for e-com to change" : "sent back with your question";
+  go(back, "done", `${n} ${n === 1 ? "entry" : "entries"} ${word}.`);
+}
