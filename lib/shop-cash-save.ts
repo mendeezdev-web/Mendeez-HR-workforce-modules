@@ -1,0 +1,172 @@
+// Saves one entry in a shop's cash book. Shared by the Cash page and the Petty cash page, so both check the same rules.
+// Server-only, and deliberately not a "use server" file: only the actions that call it are endpoints.
+import { person } from "@/lib/access";
+import { checkSlip, saveCashSlip } from "@/lib/records/cash-slips";
+import { getBillsRecent } from "@/lib/live/commission-feed";
+import { insertCashDoc, listCashDay, listCashOfType, nextCashId, type CashDoc } from "@/lib/records/shop-cash";
+import { CASH_TYPES, EXPENSE_CATEGORIES, isDuplicateEntry, MAX_CASH_AMOUNT, REWARD_CATEGORY, rewardDue, SLIP_TYPES } from "@/lib/shop-cash-rules";
+import { pktToday } from "@/lib/services/dates";
+
+export function cashText(value: FormDataEntryValue | null, max: number) {
+  return String(value ?? "").replace(/[<>]/g, "").trim().slice(0, max);
+}
+
+/** Timestamp in Pakistan time, in the format the cash book already uses: "2026-12-03 14:05:00". */
+export function pktStamp(at = new Date()) {
+  return new Date(at.getTime() + 5 * 3600_000).toISOString().slice(0, 19).replace("T", " ");
+}
+
+function whole(value: string, min: number, max: number) {
+  if (value === "") return null;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= min && n <= max ? n : null;
+}
+
+function isDay(value: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+/**
+ * Checks and stores one entry for `code` (already checked as a shop the person may record for). Returns "saved", or the
+ * flag naming what was wrong. The fields used depend on the type; the others are ignored.
+ */
+export async function saveCashEntry(formData: FormData, email: string, code: string, type: string): Promise<string> {
+  const date = cashText(formData.get("date"), 10);
+  if (!CASH_TYPES.some((t) => t.id === type)) return "1";
+  if (!isDay(date) || date > pktToday()) return "date";
+
+  const details: Record<string, unknown> = {};
+  let amount = 0;
+  const reward = type === "expense" && cashText(formData.get("category"), 10) === REWARD_CATEGORY.code;
+  if (reward) {
+    // A till-cash reward names a bill. The amount is not typed: it is the reward the till says the purchase earned, less
+    // what is already recorded on its bills, so a reward can be neither invented nor paid twice.
+    const bill = cashText(formData.get("bill"), 40).toUpperCase();
+    if (!bill) return "bill";
+    let purchase: Awaited<ReturnType<typeof getBillsRecent>>["purchases"][number] | undefined;
+    let book: CashDoc[] = [];
+    try {
+      const bills = await getBillsRecent();
+      purchase = bills.purchases.find((row) => row.loc === code && row.bills.some((b) => b.no.trim().toUpperCase() === bill));
+      if (purchase) book = await listCashOfType(code, "expense");
+    } catch {
+      return "2";
+    }
+    if (!purchase) return "nobill";
+    if (purchase.reward <= 0) return "noreward";
+    const owed = rewardDue(
+      { reward: purchase.reward, bills: purchase.bills.map((b) => b.no) },
+      book.map((row) => {
+        const d = (row.details || {}) as Record<string, unknown>;
+        const list = Array.isArray(d.bills) ? d.bills.map(String) : d.bill ? [String(d.bill)] : [];
+        return { type: String(row.type), void: !!row.void, category: String(d.category || ""), bills: list, amount: Math.round(Number(row.amount) || 0) };
+      }),
+    );
+    if (owed.due <= 0) return "paid";
+    amount = owed.due;
+    details.category = REWARD_CATEGORY.code;
+    details.category_name = REWARD_CATEGORY.name;
+    details.what = `Till-cash reward - ${purchase.name}${purchase.bills.length > 1 ? ` - ${purchase.bills.length} bills` : ""}`;
+    details.bill = bill;
+    details.bills = purchase.bills.map((b) => b.no);
+    details.purchase_date = purchase.d;
+    details.purchase_net = purchase.net;
+    details.paid_base = purchase.paid_base;
+    details.slab_reward = purchase.reward;
+    details.seller_code = purchase.code;
+    details.seller_name = purchase.name;
+    details.sellers = purchase.sellers;
+    details.customer = purchase.cust;
+    details.flags = purchase.flags;
+    details.invoice = "";
+  } else if (type === "count") {
+    const drawer = whole(cashText(formData.get("drawer"), 12), 0, MAX_CASH_AMOUNT);
+    const petty = whole(cashText(formData.get("petty"), 12), 0, MAX_CASH_AMOUNT);
+    if (drawer === null || petty === null) return "1";
+    details.drawer = drawer;
+    details.petty = petty;
+  } else {
+    const value = whole(cashText(formData.get("amount"), 12), 1, MAX_CASH_AMOUNT);
+    if (value === null) return "amount";
+    amount = value;
+  }
+  if (type === "deposit") {
+    const ref = cashText(formData.get("bank_ref"), 30);
+    if (!ref) return "ref";
+    details.bank_ref = ref;
+    details.bank = cashText(formData.get("bank"), 40);
+  } else if (type === "petty_topup") {
+    const source = cashText(formData.get("source"), 40);
+    if (!source) return "source";
+    details.source = source;
+  } else if (type === "expense" && !reward) {
+    const category = EXPENSE_CATEGORIES.find((c) => c.code === cashText(formData.get("category"), 4));
+    const what = cashText(formData.get("what"), 80);
+    if (!category || !what) return "1";
+    details.category = category.code;
+    details.category_name = category.name;
+    details.what = what;
+    details.invoice = cashText(formData.get("invoice"), 40);
+    details.bill = cashText(formData.get("bill"), 40);
+  } else if (type === "card_settlement") {
+    const batch = cashText(formData.get("batch"), 20);
+    const terminal = cashText(formData.get("terminal"), 10);
+    if (!batch || !terminal) return "1";
+    details.batch = batch;
+    details.terminal = terminal;
+    details.till_at_record = whole(cashText(formData.get("till"), 12), 0, MAX_CASH_AMOUNT) ?? 0;
+    details.till_partial = false;
+    details.variance_ack = false;
+  }
+
+  // The slip picture is optional. A picture that cannot be read is refused rather than dropped, so nobody believes it was kept.
+  const file = formData.get("slip");
+  let slip: Buffer | null = null;
+  let slipType = "";
+  if (SLIP_TYPES.has(type) && file && typeof file === "object" && "arrayBuffer" in file && file.size > 0) {
+    slip = Buffer.from(await file.arrayBuffer());
+    slipType = String(file.type || "").toLowerCase();
+    if (checkSlip(slipType, slip)) return "photo";
+  }
+
+  const at = pktStamp();
+  try {
+    const sameDay = await listCashDay(code, date);
+    const book = sameDay.map((row) => ({
+      type: String(row.type),
+      date: String(row.date),
+      amount: Math.round(Number(row.amount) || 0),
+      at: String(row.at || ""),
+      ref: String(((row.details || {}) as Record<string, unknown>).bank_ref || ""),
+      void: !!row.void,
+    }));
+    if (isDuplicateEntry(book, { type, date, amount, ref: String(details.bank_ref || "") }, at)) return "dup";
+
+    const id = await nextCashId(code);
+    const doc: CashDoc = {
+      id,
+      type,
+      at,
+      by: email,
+      by_name: person(email)?.name || email.split("@")[0],
+      store: code,
+      date,
+      amount,
+      details,
+      note: cashText(formData.get("note"), 200),
+    };
+    if (slip) {
+      try {
+        const saved = await saveCashSlip({ shopCode: code, entryId: id, bytes: slip, contentType: slipType, by: email });
+        doc.slip = { id: saved.id };
+      } catch (e) {
+        console.warn("[shop-cash] slip not stored:", e instanceof Error ? e.message : "unknown error");
+        return "slip";
+      }
+    }
+    await insertCashDoc(doc);
+  } catch {
+    return "2";
+  }
+  return "saved";
+}

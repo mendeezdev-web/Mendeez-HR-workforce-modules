@@ -4,11 +4,22 @@ import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 
 export const CASH_TABLE = "app_shop_cash_entries";
 
+const PAGE_ROWS = 1000;
+const MAX_PAGES = 200;
+
 export type CashDoc = Record<string, unknown> & { id: string; store: string; type: string; date: string; void?: boolean };
 
 /** Every stored record, grouped by shop code the way the cash reader expects: { stores: { code: { entries } } }. */
 export async function listCashStores(): Promise<{ stores: Record<string, { entries: CashDoc[] }> }> {
-  const rows = await dbSelect<{ doc: CashDoc }>(CASH_TABLE, "select=doc&order=id.asc&limit=20000");
+  // Supabase returns at most 1000 rows per request whatever `limit` asks for, so the book is read page by page.
+  // Reading it in one request silently dropped every shop after the first 1000 rows (the go-live count, deposits, top-ups).
+  const rows: { doc: CashDoc }[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const batch = await dbSelect<{ doc: CashDoc }>(CASH_TABLE, `select=doc&order=id.asc&limit=${PAGE_ROWS}&offset=${rows.length}`);
+    rows.push(...batch);
+    if (batch.length === 0) break;
+    if (page === MAX_PAGES - 1) throw new Error("cash book larger than the reader allows");
+  }
   const stores: Record<string, { entries: CashDoc[] }> = {};
   for (const row of rows) {
     const code = String(row.doc.store || "");
@@ -37,4 +48,21 @@ export async function insertCashDoc(doc: CashDoc): Promise<void> {
 
 export async function replaceCashDoc(doc: CashDoc): Promise<void> {
   await dbUpdate(CASH_TABLE, `id=${eq(doc.id)}`, { doc });
+}
+
+/** One shop's entries for one day (used to refuse a repeated save). */
+export async function listCashDay(store: string, date: string): Promise<CashDoc[]> {
+  const rows = await dbSelect<{ doc: CashDoc }>(CASH_TABLE, `select=doc&store=${eq(store)}&entry_date=${eq(date)}&order=id.asc&limit=1000`);
+  return rows.map((row) => row.doc);
+}
+
+/** One shop's entries of one type (used to check a till reward has not been paid already). */
+export async function listCashOfType(store: string, type: string): Promise<CashDoc[]> {
+  const rows: { doc: CashDoc }[] = [];
+  for (;;) {
+    const batch = await dbSelect<{ doc: CashDoc }>(CASH_TABLE, `select=doc&store=${eq(store)}&type=${eq(type)}&order=id.asc&limit=${PAGE_ROWS}&offset=${rows.length}`);
+    rows.push(...batch);
+    if (batch.length === 0 || rows.length >= PAGE_ROWS * MAX_PAGES) break;
+  }
+  return rows.map((row) => row.doc);
 }

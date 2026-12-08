@@ -85,7 +85,7 @@ export function needsTopupRequest(input: {
 
 /** Message for a ?e= flag on the petty page or the save result. */
 export const PETTY_MESSAGES: Record<string, [tone: "red" | "emerald", text: string]> = {
-  saved: ["emerald", "Saved to the petty cash book."],
+  saved: ["emerald", "Saved to the shop's cash book."],
   "1": ["red", "Check the form. Something was missing or not valid."],
   "2": ["red", "Could not save. Try again in a minute."],
   forbidden: ["red", "You cannot record that for this shop."],
@@ -95,4 +95,12 @@ export const PETTY_MESSAGES: Record<string, [tone: "red" | "emerald", text: stri
   balance: ["red", "That expense is more than the petty box holds. Ask Finance for a top-up first."],
   float: ["red", "The float must be a whole number of rupees, zero or more."],
   deleted: ["red", "The expense was not kept, because another expense used the last of the cash at the same moment. Try again."],
+  date: ["red", "The day must be a date, not in the future."],
+  dup: ["red", "That expense is already in the book (saved a moment ago). It was not saved again."],
+  photo: ["red", "The photo must be a JPEG picture under 900 KB. Take it again, or save without it."],
+  slip: ["red", "The photo could not be stored, so nothing was saved. Try again, or save without the photo."],
+  bill: ["red", "A staff till reward needs the bill number."],
+  nobill: ["red", "That bill is not in this shop's till figures for this month. Check the number, or try after the next refresh. A bill from an earlier month is recorded by finance."],
+  noreward: ["red", "That purchase is below the lowest reward slab, so it earns no till reward."],
+  paid: ["red", "The reward on that purchase is already recorded in full."],
 };

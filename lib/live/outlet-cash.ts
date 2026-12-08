@@ -1,5 +1,6 @@
 import { getShopCash } from "@/lib/live/shop-cash-feed";
 import { listCashStores } from "@/lib/records/shop-cash";
+import { depositFigure, rewardTotals } from "@/lib/shop-cash-rules";
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
 
@@ -7,8 +8,32 @@ import { pktToday } from "@/lib/services/dates";
 const FRESH_MS = 60_000;
 const GOLIVE_FROM = "2026-09-15";
 
-type SlimEntry = { type: string; date: string; at: string; amount: number; target: string; drawer: number; petty: number };
-type FeedDay = { d: string; bills: number; net: number; cash: number; card: number; loyalty: number; refund: number; filed: boolean; dsrDep: number | null; dsrExp: number | null; settledGtech: number };
+/** One live (not void) entry of the cash book, with what the pages show of it. */
+export type SlimEntry = {
+  id: string;
+  type: string;
+  date: string;
+  at: string;
+  amount: number;
+  target: string;
+  drawer: number;
+  petty: number;
+  category: string;
+  categoryName: string;
+  what: string;
+  purchaseDate: string;
+  ref: string;
+  bank: string;
+  source: string;
+  batch: string;
+  by: string;
+  note: string;
+  /** a slip picture stored in this app (app_cash_slips) */
+  slipId: string;
+  /** pictures the old app stored in its own file store; they are not served from here */
+  oldPhotos: number;
+};
+type FeedDay = { d: string; bills: number; net: number; cash: number; card: number; loyalty: number; refund: number; filed: boolean; dsrDep: number | null; dsrExp: number | null; settledGtech: number; rewards: { n: number; amt: number } };
 type ShopPack = { days: FeedDay[]; entries: SlimEntry[]; today: { d: string; asOf: string; bills: number; net: number; cash: number; card: number } | null; legacy: { lastFiled: string; net: number } | null };
 type Pack = { at: number; saved: string; from: string; to: string; shops: Record<string, ShopPack> };
 
@@ -64,7 +89,10 @@ async function load(): Promise<Pack | null> {
     for (const row of stores[code]?.entries || []) {
       if (row.void || row.type === "void") continue;
       const details = (row.details || {}) as Record<string, unknown>;
+      const slip = (row.slip || {}) as Record<string, unknown>;
+      const photos = Array.isArray(row.photos) ? row.photos.length : row.photo ? 1 : 0;
       entries.push({
+        id: String(row.id || ""),
         type: String(row.type || ""),
         date: String(row.date || ""),
         at: String(row.at || ""),
@@ -72,6 +100,18 @@ async function load(): Promise<Pack | null> {
         target: String(details.target || ""),
         drawer: money(details.drawer),
         petty: money(details.petty),
+        category: String(details.category || ""),
+        categoryName: String(details.category_name || ""),
+        what: String(details.what || ""),
+        purchaseDate: String(details.purchase_date || ""),
+        ref: String(details.bank_ref || details.slip_no || ""),
+        bank: String(details.bank || ""),
+        source: String(details.source || details.from || ""),
+        batch: String(details.batch || ""),
+        by: String(row.by_name || row.by || ""),
+        note: String(row.note || details.note || ""),
+        slipId: typeof slip.id === "string" ? slip.id : "",
+        oldPhotos: photos,
       });
     }
     const days: FeedDay[] = raw.days.map((row) => ({
@@ -86,6 +126,7 @@ async function load(): Promise<Pack | null> {
       dsrDep: row.dsr.filed ? row.dsr.dep ?? 0 : null,
       dsrExp: row.dsr.filed ? row.dsr.exp ?? 0 : null,
       settledGtech: (row.dsr.terminals || []).reduce((sum, terminal) => sum + terminal.settle, 0),
+      rewards: { n: row.rewards?.n ?? 0, amt: row.rewards?.amt ?? 0 },
     }));
     const today = raw.today;
     const legacy = raw.legacy;
@@ -126,7 +167,9 @@ export async function getOutletCash(code: string) {
     goliveDate: "",
     latest: null as null | { date: string; cash: number; refund: number; topups: number; deposited: number; toDeposit: number; card: number; settled: number; settledHere: boolean; filed: boolean; dsrDeposit: number | null; depositMissing: boolean; bills: number; net: number; loyalty: number },
     partial: null as ShopPack["today"],
-    petty: null as null | { balance: number; opening: number; topups: number; received: number; expenses: number; corrections: number; countedNow: boolean },
+    petty: null as null | { balance: number; opening: number; topups: number; received: number; expenses: number; banked: number; corrections: number; countedNow: boolean },
+    rewards: null as null | ReturnType<typeof rewardTotals>,
+    entries: [] as SlimEntry[],
     drawer: null as number | null,
     lastCount: null as null | { date: string; drawer: number; petty: number; variance: number | null },
     earlier: [] as { date: string; still: number; cardOpen: boolean }[],
@@ -159,7 +202,7 @@ export async function getOutletCash(code: string) {
       const feed = feedBy.get(day);
       if (day > golive.date && feed) drawer += feed.cash - feed.refund;
       drawer += corrections(list, "drawer") - sumType(list, "petty_topup") - sumType(list, "deposit");
-      petty += sumType(list, "petty_topup") + sumType(list, "petty_in") - sumType(list, "expense") + corrections(list, "petty");
+      petty += sumType(list, "petty_topup") + sumType(list, "petty_in") - sumType(list, "expense") - sumType(list, "petty_deposit") + corrections(list, "petty");
       drawerAt.set(day, drawer);
       pettyAt.set(day, petty);
     }
@@ -182,7 +225,7 @@ export async function getOutletCash(code: string) {
     const topups = sumType(list, "petty_topup");
     const deposited = sumType(list, "deposit");
     const settledHere = sumType(list, "card_settlement") + corrections(list, "card");
-    const expected = day.cash - day.refund - topups;
+    const { expected, still } = depositFigure({ cash: day.cash, refund: day.refund, topups, deposited });
     const live = !!golive && day.d > golive.date;
     const countDay = !!golive && day.d === golive.date;
     return {
@@ -195,7 +238,7 @@ export async function getOutletCash(code: string) {
       topups,
       expected,
       deposited,
-      still: expected - deposited,
+      still,
       card: day.card,
       settled: settledHere > 0 ? settledHere : day.settledGtech,
       settledHere: settledHere > 0,
@@ -214,7 +257,7 @@ export async function getOutletCash(code: string) {
     .filter((day) => day.date < from && !!golive && day.date > golive.date && (day.still >= 10 || (day.card > 0 && day.settled === 0)))
     .map((day) => ({ date: day.date, still: day.still, cardOpen: day.card > 0 && day.settled === 0 }));
 
-  const period = { topups: 0, received: 0, expenses: 0, corrections: 0 };
+  const period = { topups: 0, received: 0, expenses: 0, banked: 0, corrections: 0 };
   if (golive) {
     for (const day of dayKeys) {
       if (day < from || day > today) continue;
@@ -222,6 +265,7 @@ export async function getOutletCash(code: string) {
       period.topups += sumType(list, "petty_topup");
       period.received += sumType(list, "petty_in");
       period.expenses += sumType(list, "expense");
+      period.banked += sumType(list, "petty_deposit");
       period.corrections += corrections(list, "petty");
     }
   }
@@ -257,8 +301,10 @@ export async function getOutletCash(code: string) {
         }
       : null,
     partial: held.today && held.today.d ? held.today : null,
-    petty: pettyNow == null ? null : { balance: pettyNow, opening: pettyNow - period.topups - period.received + period.expenses - period.corrections, ...period, countedNow: !!golive && golive.date >= from && golive.date <= today },
+    petty: pettyNow == null ? null : { balance: pettyNow, opening: pettyNow - period.topups - period.received + period.expenses + period.banked - period.corrections, ...period, countedNow: !!golive && golive.date >= from && golive.date <= today },
     drawer: drawerNow,
+    rewards: rewardTotals(held.days, held.entries, from, today),
+    entries: held.entries.filter((entry) => (entry.date >= from || entry.at.slice(0, 10) >= from) && entry.date <= today).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at)),
     lastCount: lastCountEntry ? { date: lastCountEntry.date, drawer: lastCountEntry.drawer, petty: lastCountEntry.petty, variance } : null,
     earlier,
     days: monthDays,

@@ -1,32 +1,32 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { CashEntriesTable } from "@/components/cash-entries";
 import { ExpenseForm, FinanceForms, PettyNotice } from "@/components/petty-forms";
 import { NavMenu } from "@/components/nav-menu";
+import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { canOpen, requireModule, shopLock } from "@/lib/access";
 import { pickShop } from "@/lib/access-shops";
-import { balanceOf, PETTY_TYPES } from "@/lib/petty-cash-rules";
-import { listPettyEntries, readPettyConfig, triggerSettings } from "@/lib/records/petty-cash";
+import { getOutletCash } from "@/lib/live/outlet-cash";
+import { readPettyConfig, triggerSettings } from "@/lib/records/petty-cash";
 import { SHOPS } from "@/lib/shops";
+import { pktToday } from "@/lib/services/dates";
 
 export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+const PETTY_KINDS = new Set(["petty_topup", "petty_in", "petty_deposit", "expense"]);
 
-function money(value: number) {
+function money(value: number | null | undefined) {
+  if (value == null || !Number.isFinite(value)) return "—";
   return "Rs " + pkr.format(Math.round(value));
-}
-
-function stamp(at: string) {
-  const d = new Date(at);
-  if (Number.isNaN(d.getTime())) return at || "—";
-  return d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
 }
 
 export default async function PettyCashPage({
   searchParams,
 }: {
-  searchParams: Promise<{ shop?: string; e?: string }>;
+  searchParams: Promise<{ shop?: string; e?: string; page?: string }>;
 }) {
   const email = await requireModule("outlets");
   const raw = await searchParams;
@@ -36,16 +36,16 @@ export default async function PettyCashPage({
 
   const shops = finance ? [...SHOPS] : SHOPS.filter((s) => s.code === locked);
   const shop = pickShop(shops, raw.shop);
-  const [config, entries] = await Promise.all([readPettyConfig(), listPettyEntries(finance ? undefined : shop.code)]);
-
-  const byShop = new Map<string, typeof entries>();
-  for (const e of entries) byShop.set(e.shop_code, [...(byShop.get(e.shop_code) ?? []), e]);
-  const mine = byShop.get(shop.code) ?? [];
-  const float = Number(config.stores[shop.code]?.float_pkr) || 0;
-  const balance = balanceOf(mine);
+  // The petty box is the one in the shop's cash book: the same figures as the Cash page. The float, set by finance,
+  // is only the reference for the low-balance warning; a missing config reads as no float.
+  const [data, config] = await Promise.all([getOutletCash(shop.code), readPettyConfig().catch(() => ({ stores: {} }) as Awaited<ReturnType<typeof readPettyConfig>>)]);
   const { triggerPct } = triggerSettings(config);
-  const issued = mine.filter((e) => e.type === "topup").reduce((s, e) => s + e.delta_pkr, 0);
-  const spent = mine.filter((e) => e.type === "expense").reduce((s, e) => s - e.delta_pkr, 0);
+  const float = Number(config.stores[shop.code]?.float_pkr) || 0;
+  const balance = data.petty ? data.petty.balance : null;
+  const low = float > 0 && balance != null && balance < (triggerPct / 100) * float;
+  const mine = data.entries.filter((entry) => PETTY_KINDS.has(entry.type) || (entry.type === "correction" && entry.target === "petty"));
+  const list = slicePage(mine, readPage(raw.page));
+  const others = finance ? await Promise.all(SHOPS.map(async (s) => ({ shop: s, cash: await getOutletCash(s.code) }))) : [];
 
   return (
     <Shell title="Petty cash" email={email}>
@@ -53,19 +53,26 @@ export default async function PettyCashPage({
         {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/petty?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
       </div>
       <p className="mt-4 text-sm text-muted-foreground">
-        {shop.name}. The petty box is the cash kept for small expenses. Cash moves into it from the till as a top-up. Each expense is checked against the balance and the float. Mistakes are fixed with a correction, never by changing an entry.
+        {shop.name}. The petty box is the cash kept for small expenses and staff till-cash rewards. It starts at the shop’s first count, rises with the cash taken from sales into it, and falls with each expense. Cash taken from sales is recorded on the{" "}
+        <Link href={`/outlets/cash?shop=${shop.code}`} className="underline">Cash page</Link> as a petty cash top-up, so it comes off the cash to deposit. A mistake is fixed by voiding the entry there and recording it again.
       </p>
       <PettyNotice flag={raw.e} />
+      {data.error ? <p className="mt-3 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error} This is not a zero balance.</p> : null}
+      {!data.error && !data.petty ? (
+        <p className="mt-3 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
+          No count of the drawer and the petty box is saved for this shop, so there is no figure for what the box holds. Expenses are still recorded. Save a cash count on the Cash page to start the box.
+        </p>
+      ) : null}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Tile label="In the box now" value={money(balance)} />
-        <Tile label="Standard float" value={float > 0 ? money(float) : "Not set"} />
-        <Tile label="Issued from till" value={money(issued)} />
-        <Tile label="Spent" value={money(spent)} detail={float > 0 ? `Top-up asked below ${money((triggerPct / 100) * float)}` : undefined} />
+        <Tile label="Box should hold now" value={money(balance)} detail={low ? `Below ${triggerPct}% of the float. Take cash from sales into the box.` : undefined} warn={low || (balance != null && balance < 0)} />
+        <Tile label="Taken from sales" value={money(data.petty?.topups)} detail="This month" />
+        <Tile label="Expenses and rewards" value={money(data.petty?.expenses)} detail="This month" />
+        <Tile label="Standard float" value={float > 0 ? money(float) : "Not set"} detail="Reference for the low-balance warning" />
       </div>
 
       <h2 className="mt-6 text-sm font-medium">Record</h2>
-      <ExpenseForm code={shop.code} float={float} />
+      <ExpenseForm code={shop.code} today={pktToday()} />
       {finance ? <FinanceForms code={shop.code} /> : null}
 
       {finance ? (
@@ -77,22 +84,21 @@ export default async function PettyCashPage({
                 <TableRow>
                   <TableHead>Shop</TableHead>
                   <TableHead className="text-right">Float</TableHead>
-                  <TableHead className="text-right">In the box</TableHead>
-                  <TableHead>Last entry</TableHead>
+                  <TableHead className="text-right">Box should hold</TableHead>
+                  <TableHead className="text-right">Expenses this month</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {SHOPS.map((s) => {
-                  const list = byShop.get(s.code) ?? [];
+                {others.map(({ shop: s, cash }) => {
                   const f = Number(config.stores[s.code]?.float_pkr) || 0;
-                  const bal = balanceOf(list);
-                  const low = f > 0 && bal < (triggerPct / 100) * f;
+                  const bal = cash.petty ? cash.petty.balance : null;
+                  const short = (f > 0 && bal != null && bal < (triggerPct / 100) * f) || (bal != null && bal < 0);
                   return (
                     <TableRow key={s.code}>
                       <TableCell>{s.name}</TableCell>
                       <TableCell className="text-right">{f > 0 ? money(f) : "Not set"}</TableCell>
-                      <TableCell className={`text-right ${low ? "font-medium text-amber-700" : ""}`}>{money(bal)}</TableCell>
-                      <TableCell>{list.length ? stamp(list[list.length - 1].at) : "—"}</TableCell>
+                      <TableCell className={`text-right ${short ? "font-medium text-amber-700" : ""}`}>{money(bal)}</TableCell>
+                      <TableCell className="text-right">{money(cash.petty?.expenses)}</TableCell>
                     </TableRow>
                   );
                 })}
@@ -102,47 +108,18 @@ export default async function PettyCashPage({
         </>
       ) : null}
 
-      <h2 className="mt-6 text-sm font-medium">Entries, newest first</h2>
-      <div className="mt-3 overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>When</TableHead>
-              <TableHead>Kind</TableHead>
-              <TableHead>What</TableHead>
-              <TableHead>Invoice</TableHead>
-              <TableHead className="text-right">Change</TableHead>
-              <TableHead>By</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {mine.length === 0 ? (
-              <TableRow><TableCell colSpan={6} className="text-muted-foreground">No entries for this shop yet.</TableCell></TableRow>
-            ) : null}
-            {[...mine].reverse().slice(0, 60).map((e) => (
-              <TableRow key={`${e.shop_code}-${e.id}`}>
-                <TableCell>{stamp(e.at)}</TableCell>
-                <TableCell>{PETTY_TYPES.find((t) => t.id === e.type)?.label ?? e.type}</TableCell>
-                <TableCell>{e.description}</TableCell>
-                <TableCell>{e.invoice_no || "—"}</TableCell>
-                <TableCell className={`text-right tabular-nums ${e.delta_pkr < 0 ? "text-red-700" : "text-emerald-700"}`}>
-                  {e.delta_pkr < 0 ? "−" : "+"} {money(Math.abs(e.delta_pkr))}
-                </TableCell>
-                <TableCell>{e.by_name || e.by}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <h2 className="mt-6 text-sm font-medium">Petty box entries this month, newest first</h2>
+      <CashEntriesTable entries={list.rows} empty="No petty box entries for this shop this month." />
+      <Pager {...list} href={(n) => pageHref("/outlets/petty", { shop: shop.code }, n)} />
     </Shell>
   );
 }
 
-function Tile({ label, value, detail }: { label: string; value: string; detail?: string }) {
+function Tile({ label, value, detail, warn }: { label: string; value: string; detail?: string; warn?: boolean }) {
   return (
     <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
       <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+      <p className={`mt-1 text-2xl font-semibold tabular-nums ${warn ? "text-amber-700" : ""}`}>{value}</p>
       {detail ? <p className="mt-1 text-sm text-muted-foreground">{detail}</p> : null}
     </div>
   );

@@ -4,12 +4,12 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { CashEntriesTable } from "@/components/cash-entries";
 import { CashEntryForm, CashNotice, VoidEntryForm } from "@/components/cash-forms";
 import { addCashEntry, voidCashEntry } from "@/lib/actions/shop-cash";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { getOutletCash } from "@/lib/live/outlet-cash";
-import { SHOPS, shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +38,7 @@ function monthLabel(month: string) {
 export default async function OutletCashPage({
   searchParams,
 }: {
-  searchParams: Promise<{ shop?: string; page?: string; open?: string; saved?: string; e?: string }>;
+  searchParams: Promise<{ shop?: string; page?: string; open?: string; list?: string; saved?: string; e?: string }>;
 }) {
   const email = await requireModule("outlets");
   const raw = await searchParams;
@@ -48,6 +48,11 @@ export default async function OutletCashPage({
   const data = await getOutletCash(shop.code);
   const days = slicePage(data.days, readPage(raw.page));
   const earlier = slicePage(data.earlier, readPage(raw.open));
+  const entries = slicePage(data.entries, readPage(raw.list));
+  const monthTotals = data.days.reduce(
+    (sum, row) => ({ cash: sum.cash + row.cash - row.refund, topups: sum.topups + row.topups, deposited: sum.deposited + row.deposited, still: sum.still + Math.max(0, row.still) }),
+    { cash: 0, topups: 0, deposited: 0, still: 0 },
+  );
   const query = { shop: shop.code };
 
   return (
@@ -60,7 +65,7 @@ export default async function OutletCashPage({
         <Link href={`/outlets/petty?shop=${shop.code}`} className="underline">open petty cash</Link>.
       </p>
       <ReadMore
-        text={`${shop.name}. Cash to deposit is till cash, minus cash refunds, minus cash moved into the petty box, minus deposits already recorded. Card sales never go into the drawer. The drawer and the petty box start at the shop’s first saved count; days before that count are not treated as cash still in hand. Expenses leave the petty box, not the drawer. Card settled is the batch slip recorded for that day, or the terminal rows on the Daily Sales Report when no slip is recorded here.${data.feedTo ? ` Full days run through ${dayLabel(data.feedTo)}.` : ""}${data.saved ? ` Saved ${dayLabel(data.saved)}.` : ""} Staff till-cash rewards are paid from the box and are not listed on this page. Deposits, petty top-ups, expenses, card batches and counts are entered below. Punch the deposit and the Daily Sales Report in GTech as before.`}
+        text={`${shop.name}. Cash to deposit is till cash, minus cash refunds, minus cash moved into the petty box, minus deposits already recorded. Card sales never go into the drawer. The drawer and the petty box start at the shop’s first saved count; days before that count are not treated as cash still in hand. Expenses and staff till-cash rewards leave the petty box, not the drawer; the cash for them is the petty top-up taken from sales, and that top-up is deducted from the deposit. Card settled is the batch slip recorded for that day, or the terminal rows on the Daily Sales Report when no slip is recorded here.${data.feedTo ? ` Full days run through ${dayLabel(data.feedTo)}.` : ""}${data.saved ? ` Saved ${dayLabel(data.saved)}.` : ""} Deposits, petty top-ups, expenses, card batches and counts are entered below, and listed at the foot of the page. Punch the deposit and the Daily Sales Report in GTech as before.`}
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
@@ -113,10 +118,23 @@ export default async function OutletCashPage({
             <Tile label="Expenses" value={money(data.petty.expenses)} />
           </div>
           <ReadMore
-            text={`${monthLabel(data.month)}. Opening ${money(data.petty.opening)} + ${money(data.petty.topups)} from sales + ${money(data.petty.received)} received, not from sales − ${money(data.petty.expenses)} expenses${data.petty.corrections ? ` ${data.petty.corrections < 0 ? "−" : "+"} ${money(Math.abs(data.petty.corrections))} corrected by finance` : ""} = ${money(data.petty.balance)}. A month’s petty record closes 3 days after the month ends.`}
+            text={`${monthLabel(data.month)}. Opening ${money(data.petty.opening)} + ${money(data.petty.topups)} from sales + ${money(data.petty.received)} received, not from sales − ${money(data.petty.expenses)} expenses${data.petty.banked ? ` − ${money(data.petty.banked)} deposited in the bank` : ""}${data.petty.corrections ? ` ${data.petty.corrections < 0 ? "−" : "+"} ${money(Math.abs(data.petty.corrections))} corrected by finance` : ""} = ${money(data.petty.balance)}. A month’s petty record closes 3 days after the month ends.`}
             lines={3}
             className="mt-3 text-sm text-muted-foreground"
           />
+        </>
+      ) : null}
+
+      {data.rewards ? (
+        <>
+          <h2 className="mt-6 text-sm font-medium">Staff till-cash rewards and expenses, {monthLabel(data.month)}</h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Tile label="Rewards earned" value={money(data.rewards.earned)} detail={`${data.rewards.earnedCount} ${data.rewards.earnedCount === 1 ? "purchase" : "purchases"}, from the commission ledger`} />
+            <Tile label="Rewards paid" value={money(data.rewards.paid)} detail={`${data.rewards.paidCount} recorded here`} />
+            <Tile label="Rewards still to pay" value={money(data.rewards.unpaid)} detail={data.rewards.unpaid > 0 ? "Record each as an expense, category reward" : "Nothing outstanding"} />
+            <Tile label="Other expenses" value={money(data.entries.filter((entry) => entry.type === "expense" && entry.category !== "reward").reduce((sum, entry) => sum + entry.amount, 0))} detail={`${data.entries.filter((entry) => entry.type === "expense" && entry.category !== "reward").length} recorded this month`} />
+          </div>
+          <p className="mt-2 text-sm text-muted-foreground">Rewards are paid from the petty box. Earned is by the day of the sale; paid is by the day of the purchase the reward is for. Each payment and expense is listed under Entries below.</p>
         </>
       ) : null}
 
@@ -155,6 +173,11 @@ export default async function OutletCashPage({
       ) : null}
 
       <h2 className="mt-6 text-sm font-medium">{monthLabel(data.month)}</h2>
+      {days.total ? (
+        <p className="mt-2 text-sm text-muted-foreground">
+          This month: cash sales less refunds {money(monthTotals.cash)} − {money(monthTotals.topups)} taken into the petty box = {money(monthTotals.cash - monthTotals.topups)} to deposit. Recorded {money(monthTotals.deposited)}; still to deposit {money(monthTotals.still)}.
+        </p>
+      ) : null}
       {data.notFiled ? <p className="mt-2 text-sm text-amber-700">{data.notFiled} {data.notFiled === 1 ? "day has" : "days have"} sales and no Daily Sales Report yet.</p> : null}
       <div className="mt-3 overflow-x-auto">
         <Table>
@@ -162,6 +185,8 @@ export default async function OutletCashPage({
             <TableRow>
               <TableHead>Day</TableHead>
               <TableHead className="text-right">Cash sales</TableHead>
+              <TableHead className="text-right">Cash refunds</TableHead>
+              <TableHead className="text-right">To petty box</TableHead>
               <TableHead className="text-right">Expected deposit</TableHead>
               <TableHead className="text-right">Recorded</TableHead>
               <TableHead className="text-right">Still to deposit</TableHead>
@@ -175,6 +200,8 @@ export default async function OutletCashPage({
               <TableRow key={row.date}>
                 <TableCell>{dayLabel(row.date)}</TableCell>
                 <TableCell className="text-right">{money(row.cash)}</TableCell>
+                <TableCell className="text-right">{row.refund ? money(row.refund) : "—"}</TableCell>
+                <TableCell className="text-right">{row.topups ? money(row.topups) : "—"}</TableCell>
                 <TableCell className="text-right">{money(row.expected)}</TableCell>
                 <TableCell className="text-right">{money(row.deposited)}</TableCell>
                 <TableCell className={`text-right ${row.still > 0 ? "font-medium text-amber-700" : ""}`}>{money(row.still)}</TableCell>
@@ -183,11 +210,15 @@ export default async function OutletCashPage({
                 <TableCell>{row.net > 0 ? (row.filed ? "Punched" : "Not punched") : "—"}</TableCell>
               </TableRow>
             ))}
-            {!days.total ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">No full days in this month yet.</TableCell></TableRow> : null}
+            {!days.total ? <TableRow><TableCell colSpan={10} className="text-muted-foreground">No full days in this month yet.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
       </div>
       <Pager {...days} href={(n) => pageHref("/outlets/cash", query, n)} />
+      <h2 className="mt-6 text-sm font-medium">Entries, {monthLabel(data.month)}</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Every entry for this month or recorded in it, newest first. Use the entry number to void one recorded in error.</p>
+      <CashEntriesTable entries={entries.rows} empty="Nothing recorded for this month yet." />
+      <Pager {...entries} href={(n) => pageHref("/outlets/cash", query, n, "list")} />
       {data.legacy ? <ReadMore text={`The running cash on the Daily Sales Report is separate: ${money(data.legacy.net)} as of ${dayLabel(data.legacy.lastFiled)}. The figures above start from the first count recorded here.`} lines={2} className="mt-3 text-sm text-muted-foreground" /> : null}
     </Shell>
   );

@@ -44,7 +44,13 @@ export async function savePettyConfig(config: PettyConfig, by: string): Promise<
 /** Every entry of one shop, or of all shops. Oldest first, by entry number within a shop. */
 export async function listPettyEntries(shopCode?: string): Promise<PettyEntry[]> {
   const filter = shopCode ? `&id=like.${encodeURIComponent(`PC-${shopCode}-*`)}` : "&id=like.PC-*";
-  const rows = await dbSelect<{ doc: PettyEntry }>(PETTY_TABLE, `select=doc${filter}&limit=50000`);
+  // Supabase returns at most 1000 rows per request, so the book is read page by page.
+  const rows: { doc: PettyEntry }[] = [];
+  for (;;) {
+    const batch = await dbSelect<{ doc: PettyEntry }>(PETTY_TABLE, `select=doc${filter}&order=id.asc&limit=1000&offset=${rows.length}`);
+    rows.push(...batch);
+    if (batch.length === 0 || rows.length >= 50000) break;
+  }
   return rows
     .map((r) => r.doc)
     .sort((a, b) => (a.shop_code === b.shop_code ? Number(a.id) - Number(b.id) : a.shop_code.localeCompare(b.shop_code)));
