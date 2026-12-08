@@ -67,6 +67,21 @@ export async function loadSaved(key: string): Promise<{ at: number; value: unkno
   }
 }
 
+/** When the saved copy of `key` (this deploy's) was built, in ms, without reading the copy itself. Null if none or unreadable. Never throws. */
+export async function savedAt(key: string): Promise<number | null> {
+  if (!feedStoreOn()) return null;
+  try {
+    const rows = await timed("supabase", `feed-store age ${key}`, () =>
+      dbSelect<{ built_at: string }>(TABLE, `select=built_at&key=eq.${encodeURIComponent(key)}&version=eq.${encodeURIComponent(deployVersion())}&limit=1`),
+    );
+    const at = rows[0] ? Date.parse(rows[0].built_at) : NaN;
+    return Number.isFinite(at) ? at : null;
+  } catch (e) {
+    console.warn(`[feed-store] ${key}: age read failed:`, e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
 /** Saves the copy of `key` built at `at`. Never throws. */
 export async function saveFeed(key: string, value: unknown, at: number): Promise<void> {
   if (!feedStoreOn()) return;

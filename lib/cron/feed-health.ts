@@ -98,7 +98,7 @@ export async function gatherChecks(): Promise<FeedCheck[]> {
   // The schedule is only watched once saved feeds are switched on (FEED_STORE=1).
   if (feedStoreOn()) {
     const saved = await savedFeedTimes();
-    const times = saved === null ? null : saved.map((s) => s.at).filter(Number.isFinite);
+    const times = saved === null ? null : saved.filter((s) => !s.key.startsWith("build-feeds:")).map((s) => s.at).filter(Number.isFinite);
     checks.push(judgeSchedule(Date.now(), times, process.uptime() / 60));
   }
   return checks;

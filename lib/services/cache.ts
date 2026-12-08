@@ -196,9 +196,36 @@ function loadSavedOnce(key: string): Promise<void> {
   return loading;
 }
 
+/** when each key last asked the feed store for a newer copy, so a busy page does not ask on every request */
+const savedChecks = new Map<string, number>();
+const SAVED_CHECK_MS = 20_000;
+/**
+ * The shortest life of a feed that keeps a saved copy (the heavy GTech feeds). The schedule rebuilds them every 5
+ * minutes in shop hours, and the Refresh button rebuilds at once, so pages never need to rebuild them sooner: with many
+ * servers running, a 1-minute life meant GTech rebuilding the same heavy queries all day.
+ */
+const SAVED_MIN_TTL_MS = 5 * 60_000;
+
+/**
+ * A feed this server holds has gone out of date. Before it is rebuilt from GTech, the copy saved by the schedule (or by
+ * another server) is taken when it is newer: on Vercel many servers run at once, and without this each of them rebuilt
+ * every heavy feed itself once a minute, which kept GTech so busy that its queries ran into their timeouts. Reads only
+ * the copy's age first; the copy itself only when it is newer. At most one check per key every 20 s on this server.
+ */
+async function takeNewerSaved(key: string, have: number): Promise<void> {
+  if (store.dropped.has(key)) return;
+  const now = Date.now();
+  if (now - (savedChecks.get(key) ?? 0) < SAVED_CHECK_MS) return;
+  savedChecks.set(key, now);
+  const at = await (await feedStore()).savedAt(key);
+  if (at != null && at > have) await loadSavedOnce(key);
+}
+
 export async function cached<T>(key: string, ttlSeconds: number, fn: () => Promise<T>, options?: CacheOptions): Promise<T> {
   const build = () => inFeed(key, fn);
   const persist = Boolean(options?.persist);
+  // A saved (heavy) feed is kept current by the schedule every 5 minutes; a page rebuilding it sooner only adds GTech load.
+  const ttlMs = persist ? Math.max(ttlSeconds * 1000, SAVED_MIN_TTL_MS) : ttlSeconds * 1000;
   const nested = Boolean(building.getStore());
   // A feed read by the page itself (not one read inside another feed's build) is offered to the refresh button.
   if (!nested) {
@@ -213,12 +240,21 @@ export async function cached<T>(key: string, ttlSeconds: number, fn: () => Promi
   // Cold (this server has never built it): read the saved copy first, if the feed keeps one.
   if (persist && !store.cells.has(key) && !store.running.has(key)) await loadSavedOnce(key);
 
+  const forceAfter = nested ? undefined : forcing.getStore();
+  // Out of date here (or due for the schedule's rebuild): a newer saved copy may already exist.
+  {
+    const held = store.cells.get(key);
+    const limit = forceAfter != null ? Math.min(forceAfter, ttlMs) : ttlMs;
+    if (persist && held && Date.now() - held.at >= limit && !store.running.has(key)) await takeNewerSaved(key, held.at);
+  }
+
   const cell = store.cells.get(key);
   const age = cell ? Date.now() - cell.at : Infinity;
-  const forceAfter = nested ? undefined : forcing.getStore();
   // only the heavy feeds (the ones that keep a saved copy) are forced; small helper reads keep their own timers
   const forced = forceAfter != null && persist && age >= forceAfter;
-  if (cell && age < ttlSeconds * 1000 && !forced) {
+  // the schedule leaves a feed built more recently than its tier's minimum age alone, even past the feed's own TTL
+  const freshForSchedule = forceAfter != null && persist && age < forceAfter;
+  if (cell && (age < ttlMs || freshForSchedule) && !forced) {
     logTiming("cache", 0, `${key} hit (age ${Math.round(age / 1000)}s)`);
     return cell.value as T;
   }
@@ -226,7 +262,7 @@ export async function cached<T>(key: string, ttlSeconds: number, fn: () => Promi
   const running = store.running.get(key) as Promise<T> | undefined;
 
   const staleMs = (options?.staleSeconds ?? 0) * 1000;
-  if (cell && staleMs > 0 && age < ttlSeconds * 1000 + staleMs && !nested && !forced) {
+  if (cell && staleMs > 0 && age < ttlMs + staleMs && !nested && !forced) {
     logTiming("cache", 0, `${key} stale (age ${Math.round(age / 1000)}s, rebuilding behind the page)`);
     if (!running) runBehind(key, timed("cache", `${key} rebuild behind`, () => start(key, build, persist)));
     return cell.value as T;
