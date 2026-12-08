@@ -114,6 +114,22 @@ export async function glAccountTotals(codes: string[], from: string, to: string)
   return out;
 }
 
+export type GlTrialRow = { AccountCode: string; AccountName: string; SectorName: string; LocationName: string; ActBalDebit: number; ActBalCredit: number };
+
+/** The trial balance rows over [from, to] (YYYY-MM-DD, inclusive), one per account and sector, account codes padded. */
+export async function glTrialRows(from: string, to: string): Promise<GlTrialRow[]> {
+  const us = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`;
+  const rows = (await trialBalance(us(from), us(to))) as (TrialRow & { AccountName?: string; SectorName?: string; LocationName?: string; ActBalDebit?: number; ActBalCredit?: number })[];
+  return rows.map((r) => ({
+    AccountCode: pad(r.AccountCode),
+    AccountName: String(r.AccountName || ""),
+    SectorName: String(r.SectorName || "").trim(),
+    LocationName: String(r.LocationName || "").trim(),
+    ActBalDebit: Number(r.ActBalDebit) || 0,
+    ActBalCredit: Number(r.ActBalCredit) || 0,
+  }));
+}
+
 export function glConfigured() {
   return Boolean(process.env.GTECH_API_KEY?.trim());
 }

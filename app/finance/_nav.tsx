@@ -11,6 +11,7 @@ export const FINANCE_SCREENS = [
   { id: "inventory", href: "/finance/inventory", label: "Inventory" },
   { id: "treasury", href: "/finance/treasury", label: "Treasury" },
   { id: "recon", href: "/finance/recon", label: "Reconciliation" },
+  { id: "shop-ledger", href: "/finance/shop-ledger", label: "Shop ledger" },
   { id: "controls", href: "/finance/controls", label: "Control cards" },
   { id: "bank", href: "/finance/bank", label: "Bank statements" },
   { id: "card", href: "/finance/card", label: "Card balances" },
