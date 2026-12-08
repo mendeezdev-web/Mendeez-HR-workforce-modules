@@ -21,10 +21,13 @@ revoke all on public.app_feed_cache from anon, authenticated;
 
 
 -- ─── Part 2: the schedule (Supabase Cron) ───────────────────────────────────────────────────────────────────────────
--- First turn on Cron in the dashboard: Integrations → Cron (this enables pg_cron and pg_net).
--- Then replace the two placeholders below and run this part.
+-- Replace the two placeholders below and run this part. The first two lines switch on the scheduler (pg_cron) and
+-- outgoing web requests (pg_net); turning on Cron in the dashboard enables only pg_cron.
 --   <APP_URL>      the live app's address, e.g. https://dashboard.example.com (no trailing slash)
 --   <CRON_SECRET>  the same CRON_SECRET the app has. It is kept in Supabase Vault, not in the job text.
+
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
 
 select vault.create_secret('<CRON_SECRET>', 'mendeez_cron_secret')
 where not exists (select 1 from vault.secrets where name = 'mendeez_cron_secret');
