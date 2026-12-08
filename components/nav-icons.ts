@@ -75,6 +75,7 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
     { title: "Discount", href: "/retail/discount" },
     { title: "People", href: "/retail/staff" },
     { title: "Roster", href: "/retail/roster" },
+    { title: "Month targets", href: "/retail/targets" },
     { title: "My month", href: "/retail/month" },
     { title: "Red November", href: "/retail/sale" },
     { title: "Sale tables", href: "/retail/sale/tables" },

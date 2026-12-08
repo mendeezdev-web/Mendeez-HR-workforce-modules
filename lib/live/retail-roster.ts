@@ -1,3 +1,4 @@
+import { latestSavedBefore } from "@/lib/roster-placement";
 import { getRetailPeople } from "@/lib/live/retail-people-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { listRosterMonths } from "@/lib/records/roster";
@@ -87,12 +88,12 @@ function isManagerTitle(name: string, designation: string) {
 
 function lockNote(month: string, today: string) {
   const current = today.slice(0, 7);
-  if (month > current) return "This month is still open. Moving someone, or starring the manager, still happens on the current dashboard.";
-  if (month < current) return "That month is closed. Only head office can change a past month, and the change still happens on the current dashboard.";
+  if (month > current) return "This month is still open. Moving someone, or starring the manager, is done in the placements form below.";
+  if (month < current) return "That month is closed. Only head office can change a past month.";
   if (+today.slice(8, 10) <= LOCK_DAY) {
-    return `This month can be changed until the ${LOCK_DAY}th. After that only head office can change it, because the target split moves. The change still happens on the current dashboard.`;
+    return `This month can be changed until the ${LOCK_DAY}th. After that only head office can change it, because the target split moves.`;
   }
-  return "From the 6th only head office can change this month, because the target split moves. The change still happens on the current dashboard.";
+  return `From the ${LOCK_DAY + 1}th only head office can change this month, because the target split moves.`;
 }
 
 function present(person: RawPerson): RosterPerson {
@@ -292,7 +293,11 @@ async function load(): Promise<Record<string, RetailRoster>> {
         }),
       }];
     });
-    const saved = savedDoc[month] && typeof savedDoc[month] === "object" ? (savedDoc[month] as Record<string, unknown>) : null;
+    const own = savedDoc[month] && typeof savedDoc[month] === "object" ? (savedDoc[month] as Record<string, unknown>) : null;
+    // A month with no saved placements starts from the latest earlier saved month, so a new month keeps last month's
+    // people (and a change such as one person leaving is a single edit) instead of falling back to an old staff list.
+    const carriedFrom = own ? "" : latestSavedBefore(savedDoc, month);
+    const saved = own ?? (carriedFrom ? (savedDoc[carriedFrom] as Record<string, unknown>) : null);
     const savedShopsRaw = saved?.shops && typeof saved.shops === "object" ? (saved.shops as Record<string, unknown>) : null;
     const savedShops: Record<string, { manager: string | null; staff: string[] }> | null = savedShopsRaw
       ? Object.fromEntries(Object.entries(savedShopsRaw).flatMap(([code, value]) => {
@@ -303,7 +308,12 @@ async function load(): Promise<Record<string, RetailRoster>> {
           return [[text(code), { manager, staff: staff.filter((item) => item !== manager) }]];
         }))
       : null;
-    built[month] = buildMonth(month, months, stores, savedShops, saved ? text(saved.at) : "", people, peopleSaved, windowDays, today);
+    const roster = buildMonth(month, months, stores, savedShops, own ? text(own.at) : "", people, peopleSaved, windowDays, today);
+    if (carriedFrom) {
+      roster.saved = false;
+      roster.note = `${roster.note ? `${roster.note} ` : ""}Nothing is saved for ${monthLabel(month)} yet, so these are the placements saved for ${monthLabel(carriedFrom)}. Change anyone who moved or left and save the form to keep this month.`;
+    }
+    built[month] = roster;
   }
   return built;
 }

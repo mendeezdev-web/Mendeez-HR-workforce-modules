@@ -6,12 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { saveOutletTarget } from "@/lib/actions/outlets";
+import { canSetMonthTargets } from "@/lib/month-targets";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { dbConfigured } from "@/lib/api/gtech";
 import { getOutlet, type OutletView } from "@/lib/live/outlet";
 import { getOutletShop } from "@/lib/live/outlet-shop";
-import { canOpen, requireModule, shopLock } from "@/lib/access";
+import { canOpen, person, requireModule, shopLock } from "@/lib/access";
 import { scopeFor } from "@/lib/access-shops";
 import { inScope } from "@/lib/access-scope";
 import { SHOPS, shopByCode } from "@/lib/shops";
@@ -60,8 +61,9 @@ export default async function OutletsPage({ searchParams }: { searchParams: Prom
   const requested = shopByCode(String(q.shop || ""));
   const shop = requested && inScope(scope, requested.code) ? requested : shops.length === 1 ? shops[0] : null;
   // Links to the pages below are shown only to people those pages let in (same checks as each page).
-  const seesPetty = canOpen(email, "finance") || Boolean(locked);
+  const seesPetty = true; // The petty page limits each login to the shops it may see.
   const seesDigest = scope.all;
+  const setsTargets = canSetMonthTargets(canOpen(email, "ceo"), person(email)?.role, scope.all ? undefined : []);
 
   // The shell (header, shop picker) renders at once. The shop's content streams in behind it.
   return (
@@ -84,14 +86,14 @@ export default async function OutletsPage({ searchParams }: { searchParams: Prom
       ) : null}
       {shop ? (
         <Suspense key={shop.code} fallback={<OutletSkeleton />}>
-          <OutletBody code={shop.code} canSetTarget={!locked} q={q} />
+          <OutletBody code={shop.code} canSetTargets={setsTargets} q={q} />
         </Suspense>
       ) : null}
     </Shell>
   );
 }
 
-async function OutletBody({ code, canSetTarget, q }: { code: string; canSetTarget: boolean; q: Query }) {
+async function OutletBody({ code, canSetTargets, q }: { code: string; canSetTargets: boolean; q: Query }) {
   // Start the outlet view now so it runs alongside the shop board, not after it.
   const view = loadView(code);
   const board = await getOutletShop(code);
@@ -99,7 +101,7 @@ async function OutletBody({ code, canSetTarget, q }: { code: string; canSetTarge
   if (!board.error) {
     return (
       <>
-        <ShopBoard board={board} canSetTarget={canSetTarget} />
+        <ShopBoard board={board} canSetTargets={canSetTargets} />
         <Suspense fallback={<StockSkeleton />}>
           <StockSection view={view} q={q} />
         </Suspense>
@@ -294,7 +296,7 @@ function growth(now: number, then: number) {
   return <span className={up ? "font-medium text-emerald-700" : "font-medium text-red-700"}>{up ? "+" : ""}{change.toFixed(0)}%</span>;
 }
 
-function ShopBoard({ board, canSetTarget }: { board: NonNullable<Awaited<ReturnType<typeof getOutletShop>>>; canSetTarget: boolean }) {
+function ShopBoard({ board, canSetTargets }: { board: NonNullable<Awaited<ReturnType<typeof getOutletShop>>>; canSetTargets: boolean }) {
   const done = board.gap <= 0 && board.target > 0;
   const onTrack = board.projectedPct >= 100;
   const headline = !board.target
@@ -315,6 +317,16 @@ function ShopBoard({ board, canSetTarget }: { board: NonNullable<Awaited<ReturnT
     <section className="mt-6">
       <h2 className="text-lg font-semibold">{board.name}</h2>
       <ReadMore text={`${board.label}. The target, the sales, and the pace use full days through ${savedLabel(board.through)}. Today is not in that pace. Sales include GST. Gift-card bills are out. A return stays with the person who rang it. Saved ${savedLabel(board.saved)}.`} lines={3} className="mt-2 text-sm text-muted-foreground" />
+      {board.staleMonth ? (
+        <p className="mt-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
+          This month&apos;s targets are not set yet, so this board still shows {board.label || board.staleMonth}.{" "}
+          {canSetTargets ? (
+            <Link href="/retail/targets" className="underline underline-offset-2">Set this month&apos;s targets</Link>
+          ) : (
+            "Head office sets the month's targets."
+          )}
+        </p>
+      ) : null}
       <p className="mt-3 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{headline}</p>
       {board.target > 0 && !done ? (
         <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -346,16 +358,10 @@ function ShopBoard({ board, canSetTarget }: { board: NonNullable<Awaited<ReturnT
         lines={2}
         className="mt-3 text-sm text-muted-foreground"
       />
-      {!board.target && canSetTarget ? (
-        <form action={saveOutletTarget} className="mt-3 flex flex-wrap items-end gap-3">
-          <input type="hidden" name="shop" value={board.code} />
-          <input type="hidden" name="month" value={board.month} />
-          <label className="text-sm">
-            <span className="mb-1 block text-muted-foreground">Shop target for {board.month}</span>
-            <Input name="target" inputMode="numeric" className="w-48" />
-          </label>
-          <Button type="submit">Save target</Button>
-        </form>
+      {!board.target && canSetTargets ? (
+        <p className="mt-3 text-sm">
+          <Link href="/retail/targets" className="underline underline-offset-2">Set the shop targets for the month</Link>
+        </p>
       ) : null}
 
       <h2 className="mt-8 text-sm font-medium">This shop against itself</h2>

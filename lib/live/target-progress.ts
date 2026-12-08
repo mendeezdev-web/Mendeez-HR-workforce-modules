@@ -4,6 +4,7 @@ import { readAppConfig } from "@/lib/live/app-config";
 import { sqlText } from "@/lib/services/sql";
 import { activeMonth, pakistanNow } from "@/lib/cron/promote-month";
 import { listRosterMonths } from "@/lib/records/roster";
+import { latestSavedBefore } from "@/lib/roster-placement";
 import { placeRoster, type RosterShop } from "@/lib/roster-placement";
 
 /**
@@ -126,7 +127,9 @@ async function config(): Promise<Config> {
 async function rosterFor(month: string): Promise<Record<string, RosterShop> | null> {
   try {
     const months = await listRosterMonths();
-    return (months[month]?.shops as Record<string, RosterShop> | undefined) ?? null;
+    // A month with no saved roster uses the latest earlier saved month, the same rule the roster page shows.
+    const key = months[month]?.shops ? month : latestSavedBefore(months, month);
+    return key ? ((months[key]?.shops as Record<string, RosterShop> | undefined) ?? null) : null;
   } catch (e) {
     // The board still shows sales with the targets document's staff when the roster cannot be read.
     console.warn("[target-progress] roster read failed:", e instanceof Error ? e.message : e);

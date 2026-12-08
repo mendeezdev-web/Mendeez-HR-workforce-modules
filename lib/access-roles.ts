@@ -13,7 +13,7 @@ export const ROLES = {
   // their own territory's shops (see lib/access-scope.ts).
   area_manager: {
     label: "Area manager (all outlets)",
-    modules: ["approvals", "admin-desk", "tasks", "outlets"],
+    modules: ["approvals", "admin-desk", "tasks", "outlets", "retail"],
   },
   regional_manager: {
     label: "Regional sales manager (own territory)",

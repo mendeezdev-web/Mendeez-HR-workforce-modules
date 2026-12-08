@@ -28,3 +28,12 @@ export function placeRoster<S extends PlacedStore>(stores: S[], rosterShops: Rec
     return { ...store, staff: sellers.map((c) => ({ code: c, name: known.get(c) || "", t100: per })) };
   });
 }
+
+/** The latest saved roster month before `month`, or "" when there is none. */
+export function latestSavedBefore(saved: Record<string, unknown>, month: string): string {
+  let best = "";
+  for (const [key, doc] of Object.entries(saved)) {
+    if (/^\d{4}-\d{2}$/.test(key) && key < month && key > best && doc && typeof doc === "object" && (doc as { shops?: unknown }).shops) best = key;
+  }
+  return best;
+}

@@ -56,6 +56,8 @@ export type OutletShop = {
   latestNet: number | null;
   compare: { label: string; when: string; now: ShopWindow; then: ShopWindow }[];
   team: ShopPerson[];
+  /** Set when the targets on the board are an earlier month's because nobody has set this month's yet. */
+  staleMonth: string;
   error: string;
 };
 
@@ -164,6 +166,7 @@ export async function getOutletShop(code: string): Promise<OutletShop> {
     latestNet: null,
     compare: [],
     team: [],
+    staleMonth: "",
     error,
   });
   if (!shop) return blank("Pick a shop.");
@@ -291,6 +294,7 @@ export async function getOutletShop(code: string): Promise<OutletShop> {
       { label: "Last 7 days vs the 7 before", when: `${dayLabel(lastWeek.from)} – ${dayLabel(lastWeek.to)}`, now: thisWeek, then: lastWeek },
     ],
     team,
+    staleMonth: pack.progress?.is_current_month === false ? text(pack.progress?.month) : "",
     error: "",
   };
 }
