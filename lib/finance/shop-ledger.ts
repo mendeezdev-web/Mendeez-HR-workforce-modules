@@ -1,11 +1,13 @@
-// Shop ledger reconciliation (finance spec "Shop recon DB 4"): each shop's daily sales and returns in its GTech customer
-// ledger, checked against the sales data. Pure, so it can be checked on its own.
+// Shop reconciliation (finance writeup "Daily Shop-wise Sales & Sales Return Reconciliation"). Pure, so it can be checked
+// on its own.
 //
-// How GTech posts (checked on live data, Dec 2026): every shop's customer sits under the control account Trade Debtors -
-// Local Customers (01020030010001), and the GL splits that account by sector, one sector per shop. A shop's day is posted
-// as one debit, the day's sales net of returns, incl. GST. The trial balance for a single day therefore gives each shop's
-// ledger posting for that day. The e-commerce customers (PostEx, Dex, Advance Customer, Staff Sale) all post to the one
-// sector MENDEEZ ECOMM: sales as debits, returns as credits.
+// Shops, checked on live data (Dec 2026): the sales module is SalesBI. Finance posts each shop-day as an internal invoice
+// (tblInvoiceInternalMst, document INVI, voucher type Invoice) and, separately, a sales return (tblInvoiceReturnInternalMst,
+// document SRBI, voucher type SRB). The client on those documents is the shop's location code. Sales and returns are
+// compared on their own: a return netted into the invoice shows up as a sale difference and a return difference.
+//
+// E-commerce is outside that writeup. Those customers (PostEx, Dex, Advance Customer, Staff Sale) post to one GL sector,
+// MENDEEZ ECOMM, under Trade Debtors - Local Customers (01020030010001): sales as debits, returns as credits.
 
 export const DEBTORS_GL = "01020030010001";
 /** Within this many rupees a day counts as matched (per-bill rounding). */
@@ -63,9 +65,63 @@ export type ReconRow = {
 
 const r0 = (n: number) => Math.round(n);
 
+/** One side of a shop-day. `difference` is the sales module minus finance (A − B, or C − D). */
+export type Side = { module: number; finance: number; difference: number; status: Status };
+
+export type ShopDay = {
+  day: string;
+  key: string; // shop location
+  sale: Side;
+  ret: Side;
+};
+
 /**
- * One account's day. Missing: sales but nothing in the ledger. Additional: ledger movement with no sales. Mismatch: both,
- * but the amounts differ by more than the tolerance.
+ * Sales module against one finance voucher type. Missing: the sales module has the amount and finance has no document.
+ * Additional: a finance document on a day the sales module has nothing. Mismatch: both, and they differ by more than
+ * the tolerance.
+ */
+export function compareSide(moduleAmount: number, financeAmount: number): Side {
+  const a = r0(moduleAmount);
+  const b = r0(financeAmount);
+  const hasA = a !== 0;
+  const hasB = b !== 0;
+  let status: Status;
+  if (!hasA && !hasB) status = "none";
+  else if (hasA && !hasB) status = "missing";
+  else if (!hasA && hasB) status = "additional";
+  else status = Math.abs(a - b) <= TOLERANCE ? "matched" : "mismatch";
+  return { module: a, finance: b, difference: a - b, status };
+}
+
+/** One shop's day: sales against the Invoice document, returns against the SRB document. */
+export function compareShop(day: string, key: string, sales: number, returns: number, invoice: number, srb: number): ShopDay {
+  return { day, key, sale: compareSide(sales, invoice), ret: compareSide(returns, srb) };
+}
+
+export function shopOpen(row: ShopDay) {
+  return row.sale.status !== "none" || row.ret.status !== "none";
+}
+
+const sideProblem = (s: Side) => s.status === "mismatch" || s.status === "missing" || s.status === "additional";
+
+export function summariseShops(rows: ShopDay[]) {
+  const count = (pick: (r: ShopDay) => Status, s: Status) => rows.filter((r) => pick(r) === s).length;
+  const diffOf = (pick: (r: ShopDay) => Side) => rows.filter((r) => sideProblem(pick(r))).reduce((a, r) => a + pick(r).difference, 0);
+  return {
+    days: rows.length,
+    saleMatched: count((r) => r.sale.status, "matched"),
+    saleProblem: rows.filter((r) => sideProblem(r.sale)).length,
+    saleDiff: diffOf((r) => r.sale),
+    retMatched: count((r) => r.ret.status, "matched"),
+    retProblem: rows.filter((r) => sideProblem(r.ret)).length,
+    retDiff: diffOf((r) => r.ret),
+    clear: rows.filter((r) => !sideProblem(r.sale) && !sideProblem(r.ret)).length,
+  };
+}
+
+/**
+ * One e-commerce day's net. Missing: sales but nothing in the ledger. Additional: ledger movement with no sales.
+ * Mismatch: both, but the amounts differ by more than the tolerance.
  */
 export function compareDay(day: string, key: string, sales: DaySales | undefined, ledger: DayLedger | undefined): ReconRow {
   const s = sales?.sales ?? 0;
@@ -97,19 +153,4 @@ export function daysBetween(from: string, to: string): string[] {
     d.setUTCDate(d.getUTCDate() + 1);
   }
   return out;
-}
-
-export function summarise(rows: ReconRow[]) {
-  const count = (s: Status) => rows.filter((r) => r.status === s).length;
-  return {
-    matched: count("matched"),
-    mismatch: count("mismatch"),
-    missing: count("missing"),
-    additional: count("additional"),
-    net: rows.reduce((a, r) => a + r.net, 0),
-    ledger: rows.reduce((a, r) => a + r.ledger, 0),
-    missingAmount: rows.filter((r) => r.status === "missing").reduce((a, r) => a + r.net, 0),
-    additionalAmount: rows.filter((r) => r.status === "additional").reduce((a, r) => a + r.ledger, 0),
-    mismatchAmount: rows.filter((r) => r.status === "mismatch").reduce((a, r) => a + r.difference, 0),
-  };
 }

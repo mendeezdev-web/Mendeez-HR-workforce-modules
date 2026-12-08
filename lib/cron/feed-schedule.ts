@@ -26,6 +26,8 @@ import { getRetailReport, readReportQuery } from "@/lib/live/retail-reports";
 import { getRetailStock, readStockQuery } from "@/lib/live/retail-stock";
 import { getSelfAuditIndex } from "@/lib/live/self-audit-feed";
 import { getShopCash } from "@/lib/live/shop-cash-feed";
+import { getShopLedger } from "@/lib/live/shop-ledger";
+import { addDays, pktToday } from "@/lib/services/dates";
 import { getWarehouseMerges } from "@/lib/live/warehouse-merges";
 import { getCommissionLedger, getCommissionV2 } from "@/lib/live/commission-feed";
 import { getConsultantOps } from "@/lib/live/consultant";
@@ -167,6 +169,10 @@ export const TIERS: Record<Tier, { minAgeMinutes: number; jobs: () => Job[] }> =
       job("creative-new-arrivals", loadNewArrivals),
       job("creative-shopify-images", loadShopifyImages),
       job("new-customers", getNewCustomers),
+      job("shop-ledger", () => {
+        const to = addDays(pktToday(), -1);
+        return getShopLedger(addDays(to, -6), to);
+      }),
     ],
   },
 };

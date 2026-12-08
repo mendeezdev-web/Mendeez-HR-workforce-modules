@@ -8,7 +8,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireUser } from "@/lib/session";
 import { addDays, isDay, pktToday } from "@/lib/services/dates";
-import { LEDGER_ACCOUNTS, TOLERANCE, daysBetween, summarise, type ReconRow, type Status } from "@/lib/finance/shop-ledger";
+import { LEDGER_ACCOUNTS, TOLERANCE, daysBetween, summariseShops, type ReconRow, type ShopDay, type Side, type Status } from "@/lib/finance/shop-ledger";
 import { getShopLedger, type ShopLedger } from "@/lib/live/shop-ledger";
 import { FinanceNav } from "../_nav";
 
@@ -26,6 +26,13 @@ const STATUS: Record<Exclude<Status, "none">, { text: string; cls: string }> = {
   mismatch: { text: "Amount differs", cls: "text-amber-700 font-medium" },
   missing: { text: "Missing in GTech", cls: "text-red-700 font-medium" },
   additional: { text: "Additional in GTech", cls: "text-red-700 font-medium" },
+};
+
+const SHOP_STATUS: Record<Exclude<Status, "none">, { text: string; cls: string }> = {
+  matched: { text: "Matched", cls: "text-emerald-700" },
+  mismatch: { text: "Mismatch", cls: "text-amber-700 font-medium" },
+  missing: { text: "Mismatch", cls: "text-red-700 font-medium" },
+  additional: { text: "Mismatch", cls: "text-red-700 font-medium" },
 };
 
 const dayLabel = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -49,7 +56,7 @@ export default async function ShopLedgerPage({ searchParams }: { searchParams: P
       <ReadMore
         className="mt-3 text-sm text-muted-foreground"
         lines={3}
-        text={`Each shop's daily sales and returns in its GTech customer ledger, checked against the sales data. GTech posts a shop's day as one entry on its customer (under Trade Debtors - Local Customers, by the shop's sector): the day's sales net of returns, incl. GST. The ledger is read from GTech's trial balance for each single day (GL API); the sales from SalesBI, the cash and card split from the POS bills. Missing in GTech: a day with sales and no ledger entry. Additional in GTech: a ledger entry on a day with no sales. Within Rs ${TOLERANCE} counts as matched. The e-commerce customers (PostEx, Dex, Advance Customer, Staff Sale) are checked together against GTech's e-com invoices, because the ledger holds them in one sector. Up to ${MAX_DAYS} days at a time; each day's ledger takes a few seconds to read the first time.`}
+        text={`Each shop, each day, twice. Sales in the sales module (SalesBI, incl. GST) against the posted finance invoice (voucher type Invoice, document INVI). Sales returns in the sales module against the posted finance sales return (voucher type SRB, document SRBI). Difference is the sales module minus finance. A missing document on either side is a mismatch for the full amount. Within Rs ${TOLERANCE} counts as matched. The check also runs on the hourly schedule for the last 7 days. The e-commerce customers (PostEx, Dex, Advance Customer, Staff Sale) are still checked together against the MENDEEZ ECOMM ledger, because that ledger is not split into Invoice and SRB. Up to ${MAX_DAYS} days at a time.`}
       />
       <form key={`${from}:${to}:${shop}`} method="get" action="/finance/shop-ledger" className="mt-4 flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-xs text-muted-foreground">From<Input type="date" name="from" defaultValue={from} max={today} /></label>
@@ -62,7 +69,7 @@ export default async function ShopLedgerPage({ searchParams }: { searchParams: P
         </label>
         <Button type="submit" size="sm">Show</Button>
       </form>
-      <Suspense key={`${from}:${to}:${shop}`} fallback={<p className={NOTE}>Reading GTech&apos;s ledger for {daysBetween(from, to).length} days…</p>}>
+      <Suspense key={`${from}:${to}:${shop}`} fallback={<p className={NOTE}>Reading sales and finance documents for {daysBetween(from, to).length} days…</p>}>
         <Body from={from} to={to} shop={shop} />
       </Suspense>
     </Shell>
@@ -77,31 +84,28 @@ async function Body({ from, to, shop }: { from: string; to: string; shop: string
     return <p className={`${NOTE} text-red-700`}>The reconciliation could not be built: {e instanceof Error ? e.message : "GTech did not answer"}. Nothing is shown rather than a guess.</p>;
   }
   const rows = data.shops.filter((r) => !shop || r.key === shop);
-  const sum = summarise(rows);
-  const byStatus = (s: Status) => rows.filter((r) => r.status === s);
+  const sum = summariseShops(rows);
+  const problems = rows.filter((r) => r.sale.status === "mismatch" || r.sale.status === "missing" || r.sale.status === "additional" || r.ret.status === "mismatch" || r.ret.status === "missing" || r.ret.status === "additional");
 
   return (
     <>
-      {data.failedDays.length ? <p className={`${NOTE} text-red-700`}>GTech&apos;s ledger could not be read for {data.failedDays.map(dayLabel).join(", ")}. Those days are left out, not counted as missing. Reload to try again.</p> : null}
+      {data.ecomError ? <p className={`${NOTE} text-red-700`}>{data.ecomError} The shop rows below are complete.</p> : null}
+      {data.failedDays.length ? <p className={`${NOTE} text-red-700`}>The e-commerce ledger could not be read for {data.failedDays.map(dayLabel).join(", ")}. Those e-commerce days are left out. The shop rows are complete. Reload to try again.</p> : null}
       <section className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Matched</p><p className="mt-1 text-2xl font-semibold text-emerald-700">{sum.matched}</p><p className="text-xs text-muted-foreground">shop-days</p></div>
-        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Missing in GTech</p><p className="mt-1 text-2xl font-semibold text-red-700">{sum.missing}</p><p className="text-xs text-muted-foreground">{rs(sum.missingAmount)} of sales not posted</p></div>
-        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Additional in GTech</p><p className="mt-1 text-2xl font-semibold text-red-700">{sum.additional}</p><p className="text-xs text-muted-foreground">{rs(sum.additionalAmount)} posted with no sales</p></div>
-        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Amount differs</p><p className="mt-1 text-2xl font-semibold text-amber-700">{sum.mismatch}</p><p className="text-xs text-muted-foreground">net {rs(sum.mismatchAmount)} (ledger − sales)</p></div>
+        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Sales matched</p><p className="mt-1 text-2xl font-semibold text-emerald-700">{sum.saleMatched}</p><p className="text-xs text-muted-foreground">shop-days, Invoice</p></div>
+        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Sales mismatch</p><p className={`mt-1 text-2xl font-semibold ${sum.saleProblem ? "text-red-700" : ""}`}>{sum.saleProblem}</p><p className="text-xs text-muted-foreground">{rs(sum.saleDiff)} sales module − invoice</p></div>
+        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Returns matched</p><p className="mt-1 text-2xl font-semibold text-emerald-700">{sum.retMatched}</p><p className="text-xs text-muted-foreground">shop-days, SRB</p></div>
+        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Returns mismatch</p><p className={`mt-1 text-2xl font-semibold ${sum.retProblem ? "text-red-700" : ""}`}>{sum.retProblem}</p><p className="text-xs text-muted-foreground">{rs(sum.retDiff)} sales module − SRB</p></div>
       </section>
       <p className="mt-2 text-xs text-muted-foreground">
-        {from} to {to} · sales net of returns {rs(sum.net)} · in the ledger {rs(sum.ledger)} · read {data.generated} PKT.
+        {from} to {to} · {sum.days} shop-days · {sum.clear} clear on both sides · read {data.generated} PKT.
       </p>
 
-      <h2 className={H2}>Missing in GTech ledger ({byStatus("missing").length})</h2>
-      <Rows rows={byStatus("missing")} empty="No day with sales is missing from the ledger." />
-      <h2 className={H2}>Additional in GTech ledger ({byStatus("additional").length})</h2>
-      <Rows rows={byStatus("additional")} empty="No ledger entry on a day without sales." />
-      <h2 className={H2}>Amount differs ({byStatus("mismatch").length})</h2>
-      <Rows rows={byStatus("mismatch")} empty="No day where both sides have an entry but the amounts differ." />
+      <h2 className={H2}>Not matched ({problems.length})</h2>
+      <Rows rows={problems} empty="Every shop-day in this range matches on sales and on returns." />
 
       <h2 className={H2}>Every shop-day</h2>
-      <Rows rows={rows} empty="No sales and no ledger entries for these dates." />
+      <Rows rows={rows} empty="No sales and no finance documents for these dates." />
 
       <Ecom data={data} />
 
@@ -120,45 +124,57 @@ async function Body({ from, to, shop }: { from: string; to: string; shop: string
   );
 }
 
-function Rows({ rows, empty }: { rows: (ReconRow & { name: string; gtech: string })[]; empty: string }) {
+function SideCells({ side }: { side: Side }) {
+  if (side.status === "none") {
+    return (
+      <>
+        <TableCell className="text-right tabular-nums text-muted-foreground">0</TableCell>
+        <TableCell className="text-right tabular-nums text-muted-foreground">0</TableCell>
+        <TableCell className="text-right tabular-nums text-muted-foreground">0</TableCell>
+        <TableCell className="text-muted-foreground">—</TableCell>
+      </>
+    );
+  }
+  const st = SHOP_STATUS[side.status];
+  const off = side.status !== "matched";
+  return (
+    <>
+      <TableCell className="text-right tabular-nums">{rs(side.module)}</TableCell>
+      <TableCell className="text-right tabular-nums">{rs(side.finance)}</TableCell>
+      <TableCell className={`text-right tabular-nums ${off ? "font-medium" : "text-muted-foreground"}`}>{side.difference ? rs(side.difference) : "0"}</TableCell>
+      <TableCell className={`whitespace-nowrap ${st.cls}`}>{st.text}</TableCell>
+    </>
+  );
+}
+
+function Rows({ rows, empty }: { rows: (ShopDay & { name: string; gtech: string })[]; empty: string }) {
   if (!rows.length) return <p className="mt-2 text-sm text-muted-foreground">{empty}</p>;
   return (
     <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Day</TableHead>
+            <TableHead>Date</TableHead>
             <TableHead>Shop</TableHead>
-            <TableHead className="text-right">Cash</TableHead>
-            <TableHead className="text-right">Card</TableHead>
-            <TableHead className="text-right">Sales</TableHead>
-            <TableHead className="text-right">Returns</TableHead>
-            <TableHead className="text-right">Net (sales data)</TableHead>
-            <TableHead className="text-right">Ledger debit</TableHead>
-            <TableHead className="text-right">Ledger credit</TableHead>
+            <TableHead className="text-right">Sales module</TableHead>
+            <TableHead className="text-right">Finance invoice</TableHead>
             <TableHead className="text-right">Difference</TableHead>
-            <TableHead>Result</TableHead>
+            <TableHead>Sale</TableHead>
+            <TableHead className="text-right">Sales module</TableHead>
+            <TableHead className="text-right">Finance SRB</TableHead>
+            <TableHead className="text-right">Difference</TableHead>
+            <TableHead>Return</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((r) => {
-            const st = STATUS[r.status as Exclude<Status, "none">];
-            return (
-              <TableRow key={`${r.day}:${r.key}`}>
-                <TableCell className="whitespace-nowrap">{dayLabel(r.day)}</TableCell>
-                <TableCell className="whitespace-nowrap">{r.name} <span className="text-xs text-muted-foreground">{r.gtech}</span></TableCell>
-                <TableCell className="text-right tabular-nums">{r.cash == null ? "" : rs(r.cash)}</TableCell>
-                <TableCell className="text-right tabular-nums">{r.card == null ? "" : rs(r.card)}</TableCell>
-                <TableCell className="text-right tabular-nums">{rs(r.sales)}</TableCell>
-                <TableCell className="text-right tabular-nums">{r.returns ? rs(r.returns) : ""}</TableCell>
-                <TableCell className="text-right tabular-nums font-medium">{rs(r.net)}</TableCell>
-                <TableCell className="text-right tabular-nums">{r.debit ? rs(r.debit) : ""}</TableCell>
-                <TableCell className="text-right tabular-nums">{r.credit ? rs(r.credit) : ""}</TableCell>
-                <TableCell className={`text-right tabular-nums ${r.status === "matched" ? "text-muted-foreground" : ""}`}>{r.difference ? rs(r.difference) : "0"}</TableCell>
-                <TableCell className={`whitespace-nowrap ${st.cls}`}>{st.text}</TableCell>
-              </TableRow>
-            );
-          })}
+          {rows.map((r) => (
+            <TableRow key={`${r.day}:${r.key}`}>
+              <TableCell className="whitespace-nowrap">{dayLabel(r.day)}</TableCell>
+              <TableCell className="whitespace-nowrap">{r.name} <span className="text-xs text-muted-foreground">{r.gtech}</span></TableCell>
+              <SideCells side={r.sale} />
+              <SideCells side={r.ret} />
+            </TableRow>
+          ))}
         </TableBody>
       </Table>
     </div>
