@@ -38,6 +38,27 @@ function dayLabel(stamp: string) {
   return new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
+const WALK_WAIT_MS = 25_000;
+
+/** The shop's walk, or why it is missing. A slow database read gives a note after WALK_WAIT_MS instead of leaving the
+ *  phone on "Loading…". */
+async function readWalk(code: string, date: string | undefined): Promise<{ data: Awaited<ReturnType<typeof getOutletWalk>> | null; error: string }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), WALK_WAIT_MS);
+  });
+  try {
+    const got = await Promise.race([getOutletWalk(code, date), late]);
+    if (got === "late") return { data: null, error: "The walk records are taking long to read." };
+    return { data: got, error: "" };
+  } catch (e) {
+    console.error("[outlets/walk] read failed:", e instanceof Error ? e.message.slice(0, 200) : "unknown error");
+    return { data: null, error: "The walk records could not be read just now." };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function mark(ok: boolean | null) {
   if (ok == null) return "—";
   return ok ? "Yes" : "No";
@@ -53,7 +74,20 @@ export default async function OutletWalkPage({
   const locked = shopLock(email);
   const shops = await scopedShopsOrLeave(email);
   const shop = pickShop(shops, raw.shop);
-  const data = await getOutletWalk(shop.code, raw.date);
+  const read = await readWalk(shop.code, raw.date);
+  if (!read.data) {
+    return (
+      <Shell title="Daily walk" email={email}>
+        <div className="flex flex-wrap items-center gap-3">
+          {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/walk?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
+        </div>
+        <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
+          {read.error} <Link href={`/outlets/walk?shop=${shop.code}`} className="underline">Try again</Link>
+        </p>
+      </Shell>
+    );
+  }
+  const data = read.data;
   // Head office (the scope covers every shop) confirms shop locations.
   const headOffice = (await scopeFor(email)).all;
   // The ASM visit: head office at any shop, a regional manager at the shops of their territory (the shop list above).

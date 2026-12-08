@@ -73,3 +73,13 @@ export async function defectDocs(): Promise<Record<string, unknown>[]> {
   const rows = await allRows<{ doc: Record<string, unknown> }>("app_photo_walk_defects", "select=doc&order=id.asc");
   return rows.map((row) => row.doc);
 }
+
+/** Every defect in the book with only the fields a board needs (no picture verdicts or history): about a fifth of the
+ *  whole documents, for the pages that rank every shop. */
+export async function defectSummaries(): Promise<Record<string, unknown>[]> {
+  return allRows<Record<string, unknown>>(
+    "app_photo_walk_defects",
+    "select=id:doc->>id,store:doc->>store,date:doc->>date,station:doc->>station,severity:doc->>severity,category:doc->>category," +
+      "text:doc->>text,status:doc->>status,opened_at:doc->>opened_at,seen_count:doc->seen_count,closed_at:doc->>closed_at&order=id.asc",
+  );
+}

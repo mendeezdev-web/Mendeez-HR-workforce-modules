@@ -1,5 +1,5 @@
 import { readAppConfig } from "@/lib/live/app-config";
-import { defectDocs, pinsByStore, walkSummariesBetween, type WalkDoc } from "@/lib/records/photo-walks";
+import { defectSummaries, pinsByStore, walkSummariesBetween, type WalkDoc } from "@/lib/records/photo-walks";
 import { SHOPS } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
@@ -98,13 +98,51 @@ function issuesOf(walk: Walk): Issue[] {
     .filter((issue) => issue.text);
 }
 
-let held: { at: number; data: RetailVisits } | null = null;
+const FRESH_MS = 60_000;
+const STALE_MS = 15 * 60_000;
+let held: { at: number; day: string; data: RetailVisits } | null = null;
+let running: Promise<RetailVisits> | null = null;
+/** Bumped by forgetRetailVisits, so a read that started before a save never becomes the held copy. */
+let generation = 0;
 
+/** One read at a time: callers that arrive while a read runs share it. A failed read is not kept. */
+function refresh(): Promise<RetailVisits> {
+  if (!running) {
+    const mine = generation;
+    const read: Promise<RetailVisits> = loadRetailVisits()
+      .then((data) => {
+        if (mine === generation) held = { at: Date.now(), day: data.today, data };
+        return data;
+      })
+      .finally(() => {
+        if (running === read) running = null;
+      });
+    running = read;
+  }
+  return running;
+}
+
+/** Drops the held board, so the next read is fresh. Called after a walk, a visit or a defect changes. */
+export function forgetRetailVisits() {
+  generation += 1;
+  held = null;
+  running = null;
+}
+
+/**
+ * The store-visit board. A copy read within the last minute is served as it is. A copy up to 15 minutes old (same PKT
+ * day) is served at once while a fresh read runs behind it, so the ASM's phone is never held by the database.
+ */
 export async function getRetailVisits(): Promise<RetailVisits> {
-  if (held && Date.now() - held.at < 60_000) return held.data;
-  const data = await loadRetailVisits();
-  held = { at: Date.now(), data };
-  return data;
+  const age = held ? Date.now() - held.at : Infinity;
+  if (held && held.day === pktToday()) {
+    if (age < FRESH_MS) return held.data;
+    if (age < STALE_MS) {
+      refresh().catch(() => null);
+      return held.data;
+    }
+  }
+  return refresh();
 }
 
 async function loadRetailVisits(): Promise<RetailVisits> {
@@ -112,15 +150,19 @@ async function loadRetailVisits(): Promise<RetailVisits> {
   const from = addDays(today, -6);
   const lookback = addDays(today, -30);
   // Without the pictures: the whole walks for 30 days were about 11 MB.
-  const walks: Walk[] = (await walkSummariesBetween(lookback, today)).filter((walk: WalkDoc) => walk.store) as Walk[];
-  const pins = await pinsByStore();
+  // The four reads are independent, so they run together.
+  const [summaries, pins, book, rawDefects] = await Promise.all([
+    walkSummariesBetween(lookback, today),
+    pinsByStore(),
+    readAppConfig<{ complaints?: { store_code?: string; closed?: boolean }[] }>("complaints"),
+    defectSummaries() as Promise<DefectRaw[]>,
+  ]);
+  const walks: Walk[] = summaries.filter((walk: WalkDoc) => walk.store) as Walk[];
   const complaints = new Map<string, number>();
-  const book = await readAppConfig<{ complaints?: { store_code?: string; closed?: boolean }[] }>("complaints");
   for (const row of Array.isArray(book?.complaints) ? book.complaints : []) {
     if (row.closed || !row.store_code) continue;
     complaints.set(row.store_code, (complaints.get(row.store_code) || 0) + 1);
   }
-  const rawDefects = (await defectDocs()) as DefectRaw[];
   const defects: VisitDefect[] = [];
   for (const row of rawDefects) {
     const code = String(row.store || "");

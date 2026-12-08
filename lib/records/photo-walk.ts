@@ -440,13 +440,22 @@ export async function complaintCount(store: string): Promise<ComplaintCount> {
   return { open: rows.length, awaiting_verdict: rows.filter((r) => !r.verdict).length };
 }
 
-/** The visit's shelf list. If the stock feed cannot be read the visit still starts, with no shelf lines. */
+const SHELF_WAIT_MS = 15_000;
+
+/** The visit's shelf list. If the stock feed cannot be read, or takes longer than SHELF_WAIT_MS (a cold server builds
+ *  it from GTech), the visit still starts, with no shelf lines, instead of holding the ASM's Start button. */
 export async function shelfLinesFor(store: string): Promise<ShelfTarget[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const feed = await getOutletInventoryFeed();
-    return shelfTargets(feed.items[store] ?? []);
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), SHELF_WAIT_MS);
+    });
+    const feed = await Promise.race([getOutletInventoryFeed(), late]);
+    return feed ? shelfTargets(feed.items[store] ?? []) : [];
   } catch {
     return [];
+  } finally {
+    clearTimeout(timer);
   }
 }
 

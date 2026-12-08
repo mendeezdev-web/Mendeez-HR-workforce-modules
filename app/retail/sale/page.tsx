@@ -239,7 +239,7 @@ function Designs({ rows }: { rows: RetailSale["top"] }) {
       <Table>
         <TableHeader>
           <TableRow>
-            {["Design", "Product", "Sold", "Left"].map((head, index) => (
+            {["Design", "Product", "Table price", "Sold", "Left"].map((head, index) => (
               <TableHead key={head} className={index > 1 ? "text-right" : undefined}>{head}</TableHead>
             ))}
           </TableRow>
@@ -249,11 +249,12 @@ function Designs({ rows }: { rows: RetailSale["top"] }) {
             <TableRow key={row.design}>
               <TableCell>{row.design}</TableCell>
               <TableCell>{row.name || "—"}</TableCell>
+              <TableCell className="text-right">{row.price ? money(row.price) : "—"}</TableCell>
               <TableCell className="text-right">{num.format(row.sold)}</TableCell>
               <TableCell className="text-right">{num.format(row.onhand)}</TableCell>
             </TableRow>
           )) : (
-            <TableRow><TableCell colSpan={4} className="text-muted-foreground">Nothing yet.</TableCell></TableRow>
+            <TableRow><TableCell colSpan={5} className="text-muted-foreground">Nothing yet.</TableCell></TableRow>
           )}
         </TableBody>
       </Table>

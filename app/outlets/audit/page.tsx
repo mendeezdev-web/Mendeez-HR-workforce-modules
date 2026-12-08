@@ -67,11 +67,37 @@ export default async function OutletAuditPage({
   // Only the shop itself types its count, and only for today. Opening today's count first builds and saves today's
   // cards, so the summary below reads them on the same load instead of showing an empty day.
   const own = !!locked && locked === shop.code;
-  const count = own && asksToday ? await countView(shop.code, who) : null;
+  // A failure to open today's count (the stock feed or the database did not answer) is shown with its reason instead of
+  // taking the page down or silently hiding the Start button.
+  let countError = "";
+  const count = own && asksToday
+    ? await countView(shop.code, who).catch((e) => {
+        console.error("[outlets/audit] count failed:", e instanceof Error ? e.message.slice(0, 200) : "unknown error");
+        countError = "Today's count could not be opened just now: the stock list or the saved counts did not answer. Reload the page in a minute; nothing is lost.";
+        return null;
+      })
+    : null;
   // Anyone else looking at today still opens today's cards, as the finance dashboard did, so the day is not blank.
   // A failure here only leaves the day without cards; the page still shows.
   if (!own && asksToday) await loadCountDay(shop.code, who).catch(() => null);
-  const data = await getOutletAudit(shop.code, raw.date);
+  let data: Awaited<ReturnType<typeof getOutletAudit>>;
+  try {
+    data = await getOutletAudit(shop.code, raw.date);
+  } catch (e) {
+    console.error("[outlets/audit] summary failed:", e instanceof Error ? e.message.slice(0, 200) : "unknown error");
+    return (
+      <Shell title="Stock count" email={email}>
+        <div className="flex flex-wrap items-center gap-3">
+          {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/audit?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
+        </div>
+        {count ? <CountNotice flag={raw.e || (raw.saved ? "saved" : undefined)} left={raw.left} /> : null}
+        {count ? <CountForm view={count} /> : null}
+        <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
+          {countError || "The saved counts could not be read just now, so this month's summary is not shown. Reload the page in a minute."}
+        </p>
+      </Shell>
+    );
+  }
   const cards = slicePage(data.cards, readPage(raw.page));
   const due = data.deadline === "20:00" ? "8:00 pm" : "4:00 pm";
   const flag = raw.e || (raw.saved ? "saved" : undefined);
@@ -87,6 +113,7 @@ export default async function OutletAuditPage({
         className="mt-4 text-sm text-muted-foreground"
       />
       {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
+      {countError ? <p className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{countError}</p> : null}
       {count ? <CountNotice flag={flag} left={raw.left} /> : null}
       {count ? <CountForm view={count} /> : null}
       {!own && data.date === data.today && data.workingToday ? (

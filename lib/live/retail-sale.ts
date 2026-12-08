@@ -26,6 +26,8 @@ type Config = {
   territories: Territory[];
   zones: Map<string, Zone>;
   names: Map<string, string>;
+  /** the red-table price of each design (red_prices in the setup), Rs incl. GST */
+  prices: Map<string, number>;
 };
 
 export type SaleDay = { day: string; net: number; target: number | null; bills: number };
@@ -43,7 +45,7 @@ export type SaleShop = {
   redLeft: number;
   sellThrough: number | null;
 };
-export type SaleDesign = { design: string; name: string; sold: number; onhand: number };
+export type SaleDesign = { design: string; name: string; price: number | null; sold: number; onhand: number };
 export type SaleVisit = { area: string; days: string[] };
 export type RetailSale = {
   name: string;
@@ -144,6 +146,10 @@ async function loadConfig(): Promise<Config | null> {
   for (const [design, name] of Object.entries((raw.red_names || {}) as Record<string, unknown>)) {
     if (designOk(design)) names.set(design, String(name || ""));
   }
+  const prices = new Map<string, number>();
+  for (const [design, price] of Object.entries((raw.red_prices || {}) as Record<string, unknown>)) {
+    if (designOk(design) && n(price) > 0) prices.set(design, n(price));
+  }
   return {
     name: String(raw.name || "Red November"),
     from: String(raw.from),
@@ -156,6 +162,7 @@ async function loadConfig(): Promise<Config | null> {
     territories,
     zones,
     names,
+    prices,
   };
 }
 
@@ -385,7 +392,7 @@ function assemble(
     if (zone !== "R") continue;
     const sold = Math.round(redSold.get(design) || 0);
     const held = Math.round(onDesign.get(design) || 0);
-    if (sold > 0 || held > 0) designs.push({ design, name: cfg.names.get(design) || "", sold, onhand: held });
+    if (sold > 0 || held > 0) designs.push({ design, name: cfg.names.get(design) || "", price: cfg.prices.get(design) ?? null, sold, onhand: held });
   }
   const visits = cfg.territories.map((area) => ({ area: area.label, days: visitDays(area, shops, preview) }));
   return {

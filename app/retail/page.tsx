@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -18,7 +19,8 @@ import { shopByCode } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
 import { retailShop, scopedCodes } from "@/lib/access-shops";
 import { ReadMore } from "@/components/read-more";
-import { RetailTodayBoard, WhereToGo } from "@/components/retail-today";
+import { RetailTodayBoard, ShopChecks, WhereToGo } from "@/components/retail-today";
+import { person, shopLock } from "@/lib/access";
 import { getRetailSale, type RetailSale } from "@/lib/live/retail-sale";
 import { getRetailVisits, type RetailVisits } from "@/lib/live/retail-visits";
 
@@ -28,6 +30,7 @@ const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const num = new Intl.NumberFormat("en-PK");
 
 const TODAY_WAIT_MS = 25_000;
+const VISITS_WAIT_MS = 15_000;
 
 /** Resolves to null when the promise has not settled within `ms`, so one slow feed cannot hold the whole page. */
 function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
@@ -59,55 +62,50 @@ function growth(now: number, then: number) {
   return (p >= 0 ? "+" : "") + p.toFixed(0) + "%";
 }
 
-export default async function RetailPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ period?: string; shop?: string; page?: string; leak?: string; staff?: string; day?: string }>;
-}) {
+type Query = { period?: string; shop?: string; page?: string; leak?: string; staff?: string; day?: string; area?: string };
+type Period = ReturnType<typeof readPeriod>;
+type VisibleShops = Awaited<ReturnType<typeof retailShop>>["shops"];
+/** What a block waits for: the value, or the note to show in its place. */
+type Got<T> = { value: T | null; error: string };
+type PeriodData = {
+  data: Awaited<ReturnType<typeof getRetailPeriod>>;
+  compare: Awaited<ReturnType<typeof getRetailCompare>>;
+  days: Awaited<ReturnType<typeof getRetailDays>>;
+};
+
+export default async function RetailPage({ searchParams }: { searchParams: Promise<Query> }) {
   const email = await requireUser();
   const q = await searchParams;
   const period = readPeriod(q.period);
   const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
-  let error = "";
-  let data = null as Awaited<ReturnType<typeof getRetailPeriod>> | null;
-  let compare = null as Awaited<ReturnType<typeof getRetailCompare>> | null;
-  let days: Awaited<ReturnType<typeof getRetailDays>> = [];
-  // Today's board and the ASM's "where to go today", read alongside the period figures. Either one failing or being slow
-  // leaves its own block with a note; the rest of the page still shows.
+  // Who runs the ASM visit, as on the walk page: head office (every shop), or a regional manager in their territory.
+  const runsVisits = seesAll || (!shopLock(email) && person(email)?.role === "regional_manager");
+  // Today's board, the ASM's "where to go today" and the period figures are all started here, side by side, each with
+  // its own time limit, before the header is drawn (so its refresh button knows them). Each block then shows as soon as
+  // its own read is in: one being slow or failing leaves its block with a note while the rest of the page shows. A read
+  // that runs past its limit carries on behind the page and is kept for the next load.
   const codes = await scopedCodes(email);
-  let saleError = "";
-  const salePromise: Promise<RetailSale | null> = dbConfigured()
-    ? within(getRetailSale(codes), TODAY_WAIT_MS).then((sale) => {
-        if (!sale) saleError = "Today's sales board is taking long or its setup is missing.";
-        return sale;
-      }).catch(() => {
-        saleError = "GTech did not answer for today's sales board.";
-        return null;
-      })
-    : Promise.resolve(null);
-  const visitsPromise: Promise<RetailVisits | null> = within(getRetailVisits(), TODAY_WAIT_MS).catch(() => null);
-  if (!dbConfigured()) {
-    error = "The database login is not set.";
-  } else {
-    try {
-      data = await getRetailPeriod(period);
-      compare = await getRetailCompare();
-      if (shop) days = await getRetailDays(period, shop);
-    } catch (e) {
-      error = e instanceof Error && e.message === "missing-db-env" ? "The database login is not set." : "GTech did not answer.";
-    }
-  }
-
-  const [sale, visits] = await Promise.all([salePromise, visitsPromise]);
-  const goTo = visits ? visits.shops.filter((row) => visibleShops.some((item) => item.code === row.code)).sort((a, b) => b.need - a.need) : [];
-
-  const focus = shop ? data?.shops.find((s) => s.loc === shop) : null;
-  const shops = slicePage(data?.shops || [], readPage(q.page));
-  const leakRows = data ? [...data.shops].sort((a, b) => b.discount + b.returns - (a.discount + a.returns)) : [];
-  const leak = slicePage(leakRows, readPage(q.leak));
-  const people = slicePage(focus ? (data?.staff || []).filter((s) => s.loc === shop) : data?.staff || [], readPage(q.staff));
-  const dayPage = slicePage(days, readPage(q.day));
-  const keep = { period, shop: shop || undefined };
+  const salePromise: Promise<Got<RetailSale>> = dbConfigured()
+    ? within(getRetailSale(codes), TODAY_WAIT_MS).then(
+        (sale) => ({ value: sale, error: sale ? "" : "Today's sales board is taking long or its setup is missing. Reload in a minute." }),
+        () => ({ value: null, error: "GTech did not answer for today's sales board." }),
+      )
+    : Promise.resolve({ value: null, error: "" });
+  const visitsPromise: Promise<Got<RetailVisits>> = runsVisits
+    ? within(getRetailVisits(), VISITS_WAIT_MS).then(
+        (visits) => ({ value: visits, error: visits ? "" : "The store visits are taking long to read. Reload in a minute." }),
+        () => ({ value: null, error: "The store visits could not be read just now." }),
+      )
+    : Promise.resolve({ value: null, error: "" });
+  const periodPromise: Promise<Got<PeriodData>> = dbConfigured()
+    ? within(Promise.all([getRetailPeriod(period), getRetailCompare(), shop ? getRetailDays(period, shop) : Promise.resolve([])]), TODAY_WAIT_MS).then(
+        (got) =>
+          got
+            ? { value: { data: got[0], compare: got[1], days: got[2] }, error: "" }
+            : { value: null, error: "The period figures are still being worked out. Reload the page in a minute." },
+        (e: unknown) => ({ value: null, error: e instanceof Error && e.message === "missing-db-env" ? "The database login is not set." : "GTech did not answer." }),
+      )
+    : Promise.resolve({ value: null, error: "The database login is not set." });
 
   return (
     <Shell title="Retail" email={email}>
@@ -121,8 +119,94 @@ export default async function RetailPage({
           }))}
         />
       </div>
-      {dbConfigured() ? <RetailTodayBoard sale={sale} error={saleError} /> : null}
-      {visits ? <WhereToGo shops={goTo} today={visits.today} visited={goTo.filter((row) => !row.due).length} of={goTo.length} /> : null}
+      <ShopChecks />
+      {runsVisits ? (
+        <Suspense fallback={<BlockLoading label="Where to go today" />}>
+          <VisitsBlock got={visitsPromise} visibleShops={visibleShops} />
+        </Suspense>
+      ) : null}
+      {dbConfigured() ? (
+        <Suspense fallback={<BlockLoading label="Today's sales" />}>
+          <SaleBlock got={salePromise} area={q.area} period={period} shop={shop} seesAll={seesAll} />
+        </Suspense>
+      ) : null}
+      <Suspense fallback={<BlockLoading label={PERIOD_LABEL[period]} />}>
+        <PeriodBlock got={periodPromise} q={q} period={period} shop={shop} />
+      </Suspense>
+    </Shell>
+  );
+}
+
+/** The placeholder a block shows until its own numbers are in. */
+function BlockLoading({ label }: { label: string }) {
+  return (
+    <div className="mt-6" role="status" aria-live="polite">
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+        Loading {label.toLowerCase()}…
+      </p>
+      <div className="mt-2 h-28 animate-pulse rounded-xl bg-card ring-1 ring-foreground/10" />
+    </div>
+  );
+}
+
+async function VisitsBlock({ got, visibleShops }: { got: Promise<Got<RetailVisits>>; visibleShops: VisibleShops }) {
+  const { value: visits, error } = await got;
+  const goTo = visits ? visits.shops.filter((row) => visibleShops.some((item) => item.code === row.code)).sort((a, b) => b.need - a.need) : null;
+  return <WhereToGo shops={goTo} today={visits?.today || ""} error={error} fallback={visibleShops} />;
+}
+
+async function SaleBlock({
+  got,
+  area,
+  period,
+  shop,
+  seesAll,
+}: {
+  got: Promise<Got<RetailSale>>;
+  area: string | undefined;
+  period: Period;
+  shop: string;
+  seesAll: boolean;
+}) {
+  const { value: allSale, error } = await got;
+  let saleError = error;
+  // All shops / a territory: the board for that territory's shops (within the viewer's own shops).
+  const territory = allSale && allSale.territories.length > 1 ? allSale.territories.find((row) => row.key === area) : undefined;
+  let sale = allSale;
+  if (allSale && territory) {
+    const areaCodes = allSale.shops.filter((row) => row.territory === territory.key).map((row) => row.code);
+    sale = await within(getRetailSale(areaCodes), TODAY_WAIT_MS).catch(() => null);
+    if (!sale) saleError = `The ${territory.label} board is taking long. Reload in a minute.`;
+  }
+  const areaHref = (key: string) => {
+    const params = new URLSearchParams();
+    if (period) params.set("period", period);
+    if (shop && !seesAll) params.set("shop", shop);
+    if (key) params.set("area", key);
+    return `/retail?${params.toString()}`;
+  };
+  const areas = allSale && allSale.territories.length > 1
+    ? [{ href: areaHref(""), label: "All shops", current: !territory }, ...allSale.territories.map((row) => ({ href: areaHref(row.key), label: row.label, current: territory?.key === row.key }))]
+    : [];
+  return <RetailTodayBoard sale={sale} error={saleError} areas={areas} />;
+}
+
+async function PeriodBlock({ got, q, period, shop }: { got: Promise<Got<PeriodData>>; q: Query; period: Period; shop: string }) {
+  const { value, error } = await got;
+  const data = value?.data ?? null;
+  const compare = value?.compare ?? null;
+  const days = value?.days ?? [];
+  const focus = shop ? data?.shops.find((s) => s.loc === shop) : null;
+  const shops = slicePage(data?.shops || [], readPage(q.page));
+  const leakRows = data ? [...data.shops].sort((a, b) => b.discount + b.returns - (a.discount + a.returns)) : [];
+  const leak = slicePage(leakRows, readPage(q.leak));
+  const people = slicePage(focus ? (data?.staff || []).filter((s) => s.loc === shop) : data?.staff || [], readPage(q.staff));
+  const dayPage = slicePage(days, readPage(q.day));
+  const keep = { period, shop: shop || undefined };
+
+  return (
+    <>
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {data ? (
         <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">{PERIOD_LABEL[period]}</h2>
@@ -175,7 +259,7 @@ export default async function RetailPage({
                   </TableHeader>
                   <TableBody>
                     {shops.rows.map((s) => (
-                      <ShopRow key={s.loc} s={s} whole={data.net} period={period} />
+                      <ShopRow key={s.loc} s={s} whole={data?.net || 0} period={period} />
                     ))}
                   </TableBody>
                 </Table>
@@ -277,7 +361,7 @@ export default async function RetailPage({
           <Pager {...people} href={(n) => pageHref("/retail", { ...keep, page: q.page, leak: q.leak, day: q.day }, n, "staff")} />
         </>
       ) : null}
-    </Shell>
+    </>
   );
 }
 

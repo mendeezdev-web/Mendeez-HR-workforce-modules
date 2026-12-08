@@ -8,6 +8,7 @@ import { inScope } from "@/lib/access-scope";
 import { scopeFor } from "@/lib/access-shops";
 import { defectAction, type Defect } from "@/lib/records/photo-defects";
 import { complaintCount, confirmPin, finishWalk, PhotoWalkError, reviewStation, saveVisit, shelfLinesFor, skipStation, startWalk } from "@/lib/records/photo-walk";
+import { forgetRetailVisits } from "@/lib/live/retail-visits";
 import { pktToday } from "@/lib/services/dates";
 
 export type WalkResult = { ok: true } | { ok: false; error: string };
@@ -36,6 +37,7 @@ export async function startWalkAction(store: string, lat: number | null, lng: nu
     const { headOffice } = await who(email, store);
     await startWalk({ store, by: email, byName: person(email)?.name || email, lat, lng, acc, headOffice });
     revalidatePath("/outlets/walk");
+    forgetRetailVisits();
     return { ok: true };
   } catch (e) {
     return failure(e);
@@ -48,6 +50,7 @@ export async function skipStationAction(store: string, station: string, reason: 
     await who(email, store);
     await skipStation({ walkId: `PW-${store}-${pktToday()}`, station, reason: String(reason || ""), by: email });
     revalidatePath("/outlets/walk");
+    forgetRetailVisits();
     return { ok: true };
   } catch (e) {
     return failure(e);
@@ -61,6 +64,7 @@ export async function confirmPinAction(store: string, lat: number | null, lng: n
     if (!headOffice) throw new PhotoWalkError(403, "Only head office can confirm a shop location.");
     await confirmPin({ store, lat, lng, acc, by: email });
     revalidatePath("/outlets/walk");
+    forgetRetailVisits();
     return { ok: true };
   } catch (e) {
     return failure(e);
@@ -74,6 +78,7 @@ export async function finishWalkAction(store: string, category: string, note: st
     await who(email, store);
     await finishWalk({ walkId: `PW-${store}-${pktToday()}`, by: email, category, note, remarks, complaints: await complaintCount(store) });
     revalidatePath("/outlets/walk");
+    forgetRetailVisits();
     return { ok: true };
   } catch (e) {
     return failure(e);
@@ -95,6 +100,7 @@ export async function defectChangeAction(
     const { headOffice } = await who(email, store);
     const defect = await defectAction({ id, action, by: email, canCloseDefects: headOffice, store, note, category });
     revalidatePath("/outlets/walk");
+    forgetRetailVisits();
     return { ok: true, defect };
   } catch (e) {
     if (e instanceof PhotoWalkError) return { ok: false, error: e.message };
@@ -133,6 +139,7 @@ export async function startVisitAction(store: string, lat: number | null, lng: n
       visit: { shelf: await shelfLinesFor(store), complaints: await complaintCount(store) },
     });
     revalidatePath("/outlets/walk");
+    forgetRetailVisits();
     return { ok: true };
   } catch (e) {
     return failure(e);
@@ -145,6 +152,7 @@ export async function saveVisitAction(store: string, raw: unknown): Promise<Walk
     await visitBy(email, store);
     await saveVisit({ walkId: visitId(store), by: email, raw, complaints: await complaintCount(store) });
     revalidatePath("/outlets/walk");
+    forgetRetailVisits();
     return { ok: true };
   } catch (e) {
     return failure(e);
@@ -157,6 +165,7 @@ export async function reviewVisitStationAction(store: string, station: string, o
     await visitBy(email, store);
     await reviewStation({ walkId: visitId(store), station, by: email, ok: ok === true, note: String(note || "") });
     revalidatePath("/outlets/walk");
+    forgetRetailVisits();
     return { ok: true };
   } catch (e) {
     return failure(e);
@@ -169,6 +178,7 @@ export async function skipVisitStationAction(store: string, station: string, rea
     await visitBy(email, store);
     await skipStation({ walkId: visitId(store), station, reason: String(reason || ""), by: email });
     revalidatePath("/outlets/walk");
+    forgetRetailVisits();
     return { ok: true };
   } catch (e) {
     return failure(e);
@@ -181,6 +191,7 @@ export async function finishVisitAction(store: string, category: string, note: s
     await visitBy(email, store);
     await finishWalk({ walkId: visitId(store), by: email, category, note, remarks: null, complaints: await complaintCount(store) });
     revalidatePath("/outlets/walk");
+    forgetRetailVisits();
     return { ok: true };
   } catch (e) {
     return failure(e);

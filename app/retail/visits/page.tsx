@@ -4,12 +4,33 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { MAINT_CATEGORIES, getRetailVisits, visitDays, type VisitDefect, type VisitShop } from "@/lib/live/retail-visits";
+import { MAINT_CATEGORIES, getRetailVisits, visitDays, type RetailVisits, type VisitDefect, type VisitShop } from "@/lib/live/retail-visits";
 import { SHOPS, shopByCode } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
 import { retailShop } from "@/lib/access-shops";
 
 export const dynamic = "force-dynamic";
+
+const VISITS_WAIT_MS = 20_000;
+
+/** The board, or the reason it is missing. A read that takes longer than VISITS_WAIT_MS carries on in the background
+ *  (its result is kept for the next load), and this load shows a note instead of waiting on the phone. */
+async function readVisits(): Promise<{ data: RetailVisits | null; error: string }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), VISITS_WAIT_MS);
+  });
+  try {
+    const got = await Promise.race([getRetailVisits(), late]);
+    if (got === "late") return { data: null, error: "The store visits are taking long to read. Reload the page in a minute." };
+    return { data: got, error: "" };
+  } catch (e) {
+    console.error("[retail/visits] read failed:", e instanceof Error ? e.message.slice(0, 200) : "unknown error");
+    return { data: null, error: "The store visits could not be read just now. Reload the page in a minute." };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const TABS = [
   { id: "evidence", label: "Fixed on photo" },
@@ -56,7 +77,22 @@ export default async function RetailVisitsPage({
   const email = await requireUser();
   const q = await searchParams;
   const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
-  const data = await getRetailVisits();
+  const read = await readVisits();
+  if (!read.data) {
+    return (
+      <Shell title="Store visits" email={email}>
+        <p className="mt-4 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">
+          {read.error} The visit itself still works from each shop&apos;s walk page:
+        </p>
+        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+          {visibleShops.map((item) => (
+            <Link key={item.code} href={`/outlets/walk?shop=${item.code}#asm-visit`} className="underline">{item.name}</Link>
+          ))}
+        </div>
+      </Shell>
+    );
+  }
+  const data = read.data;
   const days = visitDays(data.today);
   const mine = shop ? data.defects.filter((row) => row.code === shop) : data.defects;
   const counts = Object.fromEntries(TABS.map((tab) => [tab.id, mine.filter((row) => row.group === tab.id).length])) as Record<(typeof TABS)[number]["id"], number>;
@@ -87,7 +123,7 @@ export default async function RetailVisitsPage({
   return (
     <Shell title="Store visits" email={email}>
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-sm text-muted-foreground">Every shop at least once a week. This week {data.visited} of {data.shops.length} visited.</span>
+        <span className="text-sm text-muted-foreground">Every shop at least once a week. This week {ranked.filter((row) => !row.due).length} of {ranked.length} visited.</span>
       </div>
       <ReadMore text="Taking the pictures still happens on the shop walk. Closing a problem still happens there too." lines={2} className="mt-3 text-sm text-muted-foreground" />
 
