@@ -41,14 +41,14 @@ export async function GET(req: Request) {
   const open = opening as Awaited<ReturnType<typeof readOpening>>;
   const book = kind === "cashflow" ? bookAll.filter((e) => !open[e.account] || e.date >= open[e.account]!.date) : bookAll;
   let gtech = gtechNear;
-  const sides = pickSides(banks, from, to, lines, book, kind === "cashflow" ? gtech : [], force);
+  const sides = pickSides(banks, from, to, lines, book, kind === "cashflow" ? gtech : [], force, { keepBook: kind === "cashflow" && !force });
   const needFrom = banks.filter((b) => sides[b] === "gtech" && open[b] && open[b]!.date < addDays(from, -5)).map((b) => open[b]!.date).sort()[0];
   if (needFrom) gtech = await gtechBankTxns(needFrom, addDays(to, 5)).catch(() => gtech);
-  const { all, recon, map } = bankSide({
+  const { all, recon, map, coverage } = bankSide({
     banks, from, to, sides, statement: lines, book, gtech: gtech.filter((g) => banks.includes(g.account)), shop: shop.filter((r) => r.date <= to),
     glName: new Map(gl.map((g) => [g.code, g.name])),
   });
-  const source = banks.map((b) => `${bankOf(b)?.short}: ${SIDE_LABEL[sides[b]]}`).join("; ");
+  const source = banks.map((b) => `${bankOf(b)?.short}: ${SIDE_LABEL[sides[b]]}${sides[b] === "book" && coverage[b]?.lastBook && coverage[b].lastBook < to ? ` (not complete: no entries after ${coverage[b].lastBook})` : ""}`).join("; ");
 
   if (kind === "cashflow") {
     const cf = cashFlow(all, map, account, from, to, open);

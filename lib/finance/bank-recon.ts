@@ -663,13 +663,15 @@ export function gtechLines(txns: GtechTxn[], glName: Map<string, string> = new M
 }
 
 /** Which source speaks for each bank over [from, to]: the statement if it has a line there, else the book, else GTech. */
-export function pickSides(banks: BankId[], from: string, to: string, statement: StatementLine[], book: BookEntry[], gtech: GtechTxn[], force?: BankSide): Record<BankId, BankSide> {
+export function pickSides(banks: BankId[], from: string, to: string, statement: StatementLine[], book: BookEntry[], gtech: GtechTxn[], force?: BankSide, opts: { keepBook?: boolean } = {}): Record<BankId, BankSide> {
   const inside = (d: string) => d >= from && d <= to;
   const out = {} as Record<BankId, BankSide>;
   for (const b of banks) {
     if (force) { out[b] = force; continue; }
     if (statement.some((l) => l.account === b && inside(l.date))) out[b] = "statement";
-    else if (book.some((e) => !e.void && e.account === b && inside(e.date))) out[b] = "book";
+    // `keepBook` (cash flow): a bank book that stops before these dates still carries the balance to its last entry, so the
+    // opening stays on the book instead of switching to GTech, and the days after it show as not entered yet.
+    else if (book.some((e) => !e.void && e.account === b && (inside(e.date) || (opts.keepBook && e.date < from)))) out[b] = "book";
     else if (gtech.some((g) => g.account === b && inside(g.date))) out[b] = "gtech";
     else out[b] = "statement";
   }
@@ -686,6 +688,7 @@ export function bankSide(opts: {
   statement: StatementLine[]; book: BookEntry[]; gtech: GtechTxn[]; shop: ShopRecord[]; glName?: Map<string, string>;
 }) {
   const { banks, from, to, sides, statement, book, gtech, shop } = opts;
+  const coverage = {} as Record<BankId, { lastBook: string }>;
   const all: StatementLine[] = [];
   const recons: Recon[] = [];
   const voucherOf = new Map<string, GtechTxn>();
@@ -697,7 +700,11 @@ export function bankSide(opts: {
     const freeShop = shop.filter((r) => !usedShop.has(r.id));
     const mineG = gtech.filter((g) => g.account === b);
     let lines: StatementLine[];
-    if (side === "book") lines = bookLines(book.filter((e) => e.account === b));
+    if (side === "book") {
+      lines = bookLines(book.filter((e) => e.account === b));
+      // the last day finance has entered: after it the book says nothing, and the page says so
+      coverage[b] = { lastBook: lines.reduce((m, l) => (l.date > m ? l.date : m), "") };
+    }
     else if (side === "gtech") lines = gtechLines(mineG, opts.glName);
     else lines = statement.filter((l) => l.account === b);
     all.push(...lines);
@@ -726,5 +733,5 @@ export function bankSide(opts: {
   // a shop record can sit in two banks' spans: count it once
   recon.counts.unmatched_deposits = recon.unmatched_shop.filter((r) => r.type === "deposit").length;
   recon.counts.unmatched_settlements = recon.unmatched_shop.filter((r) => r.type === "card_settlement").length;
-  return { all, recon, map: new Map(recon.lines.map((x) => [x.line.id, x])) };
+  return { all, recon, map: new Map(recon.lines.map((x) => [x.line.id, x])), coverage };
 }

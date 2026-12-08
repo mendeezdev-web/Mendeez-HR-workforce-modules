@@ -87,7 +87,8 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
       {q.done ? <p className={`${NOTE} text-emerald-700`}>{q.done}</p> : null}
 
       {view === "recon" || view === "cashflow" ? (
-        <form method="get" action="/finance/bank" className="mt-4 flex flex-wrap items-end gap-2">
+        // keyed on the choice, so the date boxes show the dates in the address after Show (an unkeyed form kept the old ones)
+        <form key={`${view}:${account}:${from}:${to}:${side || ""}`} method="get" action="/finance/bank" className="mt-4 flex flex-wrap items-end gap-2">
           <input type="hidden" name="view" value={view} />
           <label className="grid gap-1 text-xs text-muted-foreground">Bank
             <NativeSelect name="account" defaultValue={account}>
@@ -335,7 +336,7 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
   // book entries before a bank's opening date are not part of its balance (as on the bank book)
   const bookLive = (book.data || []).filter((e) => !open[e.account] || e.date >= open[e.account]!.date);
   let gt = gtech.data || [];
-  const sides = pickSides(banks, from, to, everything, bookLive, gt, side);
+  const sides = pickSides(banks, from, to, everything, bookLive, gt, side, { keepBook: !side });
   // GTech as the bank side carries the opening forward voucher by voucher, so it needs every voucher since the opening date
   const needFrom = banks.filter((b) => sides[b] === "gtech" && open[b] && open[b]!.date < addDays(from, -5)).map((b) => open[b]!.date).sort()[0];
   let gtError = gtech.error;
@@ -344,7 +345,9 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
     if (more.data) gt = more.data; else gtError = more.error;
   }
   const glName = new Map((glList.data || []).map((g) => [g.code, g.name]));
-  const { all, map } = bankSide({ banks, from, to, sides, statement: everything, book: bookLive, gtech: gt, shop: shop.data || [], glName });
+  const { all, map, coverage } = bankSide({ banks, from, to, sides, statement: everything, book: bookLive, gtech: gt, shop: shop.data || [], glName });
+  const short = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  const gaps = banks.filter((b) => sides[b] === "book" && coverage[b]?.lastBook && coverage[b].lastBook < to);
   const cf = cashFlow(all, map, account, from, to, open);
   const anyLines = all.some((l) => l.date >= from && l.date <= to);
   const row = (label: string, amount: number | null, strong = false) => (
@@ -358,6 +361,12 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
         Built from: {banks.map((b) => `${bankOf(b)?.short} - ${SIDE_LABEL[sides[b]]}`).join("; ")}.
         {banks.some((b) => sides[b] !== "statement") ? " Once a statement covering these dates is uploaded, it is used instead." : ""}
       </p>
+      {gaps.length ? (
+        <p className={`${NOTE} text-amber-800`}>
+          Not complete: {gaps.map((b) => `${bankOf(b)?.short} has no bank book entries after ${short(coverage[b].lastBook)}`).join("; ")}, so money in and out after that is missing and the closing balance is only as of that day.
+          Enter the bank book up to {short(to)}, or upload the bank statement under Statements. GTech is not used to fill the gap, because its December receipts are not fully posted yet.
+        </p>
+      ) : null}
       {!anyLines ? <p className={NOTE}>Nothing for these dates: no statement lines, no bank book entries{gtError ? "" : " and no GTech vouchers"}.</p> : null}
       <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
         <Table>
