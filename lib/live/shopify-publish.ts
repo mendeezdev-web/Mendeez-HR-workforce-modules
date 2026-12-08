@@ -4,7 +4,7 @@ import { cached, invalidatePrefix, TTL } from "@/lib/services/cache";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
 
 // Shared by the catalog sorter and the product uploader. Publishing is a Shopify write, so it is Ata-only and every
-// write is logged to the app_publish_log table (supabase/migrations/0002_group_c.sql).
+// write is logged to the app_publish_log table.
 
 // Ata only (same two approvers as the old shopify_changes.js)
 const APPROVERS = new Set(["ata@mendeez.com", "xsatta@gmail.com"]);

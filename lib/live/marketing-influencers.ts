@@ -1,7 +1,7 @@
 import { dbDelete, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 
 // Influencer CRM for the Marketing tab. Influencers and their posts are stored in the app tables app_influencers and
-// app_influencer_posts (supabase/migrations/0002_group_b.sql). No legacy snapshot is read: with no rows the list is
+// app_influencer_posts. No legacy snapshot is read: with no rows the list is
 // empty. The legacy dashboard keeps its own copy on GitHub; this app does not write there.
 
 export const INFLUENCER_TYPES = ["human", "ai_persona"] as const;

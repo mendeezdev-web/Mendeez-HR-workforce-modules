@@ -3,7 +3,7 @@ import { invalidatePrefix } from "@/lib/services/cache";
 import { getCreativePlan, type CreativeCandidate, type CreativePlan } from "@/lib/live/creative-plan";
 
 // Creative engine weekly plans. Port of api/creative/jobs.js from the legacy app. The plan is stored in the app tables
-// app_creative_* (supabase/migrations/0002_group_b.sql) instead of GitHub. Never holds cost, margin or revenue.
+// app_creative_* instead of GitHub. Never holds cost, margin or revenue.
 export const STATUSES = ["todo", "shot", "made", "posted", "skipped"] as const;
 export const FORMATS = ["reel", "story", "grid post", "carousel ad", "static ad", "video ad", "other"] as const;
 const LINK_HOSTS = /^(www\.)?(instagram\.com|facebook\.com|business\.facebook\.com|m\.facebook\.com|fb\.watch|threads\.net|tiktok\.com|youtube\.com|youtu\.be|drive\.google\.com|docs\.google\.com|canva\.com|dropbox\.com|wetransfer\.com|we\.tl)$/i;

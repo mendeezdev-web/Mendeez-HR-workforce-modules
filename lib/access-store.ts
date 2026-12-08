@@ -20,7 +20,7 @@ export type UserRow = {
   full_name: string;
   role: string;
   shop_code: string;
-  // Added by supabase/migrations/0006_app_users_scope.sql. Not read yet (see COLUMNS): add it to COLUMNS only
+  // Added to the database later. Not read yet (see COLUMNS): add it to COLUMNS only
   // after the migration has run, or every access read fails and only the owner can sign in.
   territory?: string | null;
   active: boolean;

@@ -4,7 +4,7 @@ import { DbError, dbDelete, dbInsert, dbSelect, dbUpdate, dbUpsert, eq } from "@
 // WHO: the finance module only (the /finance layout gates it). WHAT IT HOLDS: one row per charge or top-up: date, merchant
 // text (charges), dollars, and for top-ups the rupees paid. No card number, no tracking id, no name of the person a top-up
 // was bought from: the browser drops those before anything is sent (card-sheet.ts).
-// STORE: Supabase tables app_card_uploads, app_card_rows, app_card_answers, app_card_seen (supabase/migrations/0002_group_c.sql).
+// STORE: Supabase tables app_card_uploads, app_card_rows, app_card_answers, app_card_seen.
 // Server-only. Every read and write THROWS on failure.
 
 const MAX_ROWS = 6000;

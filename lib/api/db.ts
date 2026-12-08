@@ -1,4 +1,4 @@
-// Typed-table access to Supabase (PostgREST) for the app's own entities (see supabase/migrations/0001_app_tables.sql).
+// Typed-table access to Supabase (PostgREST) for the app's own entities.
 //
 // Server-only. Uses the service key through lib/live/app-config.ts (shared retry and timeout rules).
 // Every call THROWS on failure. Nothing here returns an empty list when the database cannot be read,

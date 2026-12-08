@@ -1,7 +1,7 @@
 import { dbDelete, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 
 // Marketing billing ledger (subscriptions, usage and ad-spend lines). This is the legacy Spend tab.
-// Lines are stored in the app table app_spend_items (supabase/migrations/0002_group_b.sql). No legacy snapshot is
+// Lines are stored in the app table app_spend_items. No legacy snapshot is
 // read: with no lines the list is empty and the page says so.
 
 export const SPEND_CATEGORIES = ["ad_spend", "subscription", "usage", "fees", "one_time"] as const;

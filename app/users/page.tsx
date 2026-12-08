@@ -77,7 +77,7 @@ export default async function UsersPage() {
       {logins.length === 0 ? (
         <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
           No sign-ins are recorded in the last 7 days. Either nobody has signed in since the log was turned on, or the
-          login log table has not been created yet (supabase/migrations/0015_login_sessions.sql).
+          login log table has not been created in the database yet.
         </p>
       ) : null}
 

@@ -59,7 +59,7 @@ export type Batch = {
   drafted_by?: string;
   approval?: { by: string; at: string };
 };
-// Table rows (supabase/migrations/0002_group_c.sql): app_upload_batches, app_upload_products, app_upload_product_sizes.
+// Table rows: app_upload_batches, app_upload_products, app_upload_product_sizes.
 type BatchRow = {
   id: number;
   label: string;

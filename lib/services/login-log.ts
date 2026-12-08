@@ -1,4 +1,4 @@
-// The login log behind the Users tab (/users). One row per sign-in in login_sessions (supabase/migrations/0015).
+// The login log behind the Users tab (/users). One row per sign-in in login_sessions.
 //
 // Every call here fails soft: if the table is missing or Supabase is down, the sign-in still works and only the log
 // is missing. A warning is logged for the operator. Server-only: uses the service key through lib/live/app-config.ts.

@@ -1,7 +1,7 @@
 // Bank statements, the bank book and the opening balances, in Supabase (port of finance-dashboard api/finance/bank.js
 // and bankbook.js). Server-only. Every read throws when Supabase cannot be read, so a page shows an error, not zeros.
-// The columns ref / balance / note / seq and the table app_bank_book come from supabase/migrations/0018: until it is
-// applied, the reads below fail with a message that names it.
+// The columns ref / balance / note / seq and the table app_bank_book were added later: until they are
+// set up, the reads below fail with a message that says so.
 import { createHash } from "node:crypto";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { readAppConfig } from "@/lib/live/app-config";
@@ -35,7 +35,7 @@ async function guarded<T>(fn: () => Promise<T>): Promise<T> {
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
     if (/42703|42P01|PGRST20[0-9]|does not exist|Could not find/i.test(m)) {
-      throw new MigrationMissing("The bank tables are not ready: supabase/migrations/0018_finance_bank_courier.sql has not been applied yet.");
+      throw new MigrationMissing("The bank tables are not set up in the database yet.");
     }
     throw e;
   }

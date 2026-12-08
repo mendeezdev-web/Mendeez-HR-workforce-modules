@@ -1,4 +1,4 @@
-// Deposit-slip pictures for the shop cash book, in the database (app_cash_slips, bytea; supabase/migrations/0016_cash_slips.sql).
+// Deposit-slip pictures for the shop cash book, in the database (app_cash_slips, bytea).
 // Server-only. A picture is checked before it is stored with the same rule as the walk photos: JPEG, not empty, small enough.
 import { createHash } from "node:crypto";
 import { dbInsert, dbSelect, eq } from "@/lib/api/db";

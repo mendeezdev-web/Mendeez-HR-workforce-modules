@@ -1,6 +1,6 @@
 // HR: the payroll snapshot the old HR Command Centre showed (hr/index.html in the legacy app, the Apr-26 cycle and 12
 // months of trend built from Navaid's payroll Excel). There is still no live HR or TimeTrax connection: the snapshot is
-// imported once by scripts/import-hr.mjs into app_hr_payroll (supabase/migrations/0017_hr_payroll.sql).
+// imported once from the old app into app_hr_payroll.
 //
 // Bank name, bank account and account title are dropped by the importer and never stored here; CNIC was never in it.
 // Per-person pay (names with gross, net, deductions, exits, red flags) is only for the people the legacy page was for:
@@ -78,14 +78,14 @@ export async function getHr(): Promise<HrRead> {
   try {
     const rows = await cached("hr:payroll", 600, () => dbSelect<Row>("app_hr_payroll", "select=period,doc,source,imported_at&order=period.desc&limit=1"));
     const row = rows[0];
-    if (!row) return { ok: false, reason: "The payroll snapshot has not been imported yet (scripts/import-hr.mjs)." };
+    if (!row) return { ok: false, reason: "The payroll snapshot has not been imported yet." };
     const doc = row.doc;
     // belt and braces: even if a bank field were ever stored, it is not passed on
     const employees = (doc.employees || []).map((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !BANKISH.test(k))) as HrEmployee);
     return { ok: true, period: row.period, source: row.source, importedAt: String(row.imported_at || "").slice(0, 10), data: { ...doc, employees } };
   } catch (e) {
     if (e instanceof DbError && /\(404\)/.test(e.message)) {
-      return { ok: false, reason: "The HR table is not set up yet (supabase/migrations/0017_hr_payroll.sql), so the payroll snapshot is not imported." };
+      return { ok: false, reason: "The HR table is not set up in the database yet, so the payroll snapshot is not imported." };
     }
     return { ok: false, reason: "The HR snapshot could not be read right now. Reload in a minute." };
   }
