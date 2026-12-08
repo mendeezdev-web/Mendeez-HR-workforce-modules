@@ -1,3 +1,5 @@
+import { SERVE_STALE, cached } from "@/lib/services/cache";
+
 const FRESH_MS = 60_000;
 
 export type SalesSlice = { name: string; amount: number; gift: boolean };
@@ -11,7 +13,6 @@ export type BillSales = {
   slices: SalesSlice[];
 };
 
-let cache: { at: number; data: BillSales } | null = null;
 
 function pkt() {
   const d = new Date(Date.now() + 5 * 3600 * 1000);
@@ -40,8 +41,13 @@ function rowsOf(data: unknown): Record<string, unknown>[] {
   return [];
 }
 
-export async function getBillSales(): Promise<BillSales> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
+/** This month's bill-wise sales from the GTech API, on the shared feed cache with a saved copy (keyed by month). */
+export function getBillSales(): Promise<BillSales> {
+  const { from } = pkt();
+  return cached(`gl:bill-sales:${from.slice(6)}-${from.slice(0, 2)}`, FRESH_MS / 1000, buildBillSales, SERVE_STALE);
+}
+
+async function buildBillSales(): Promise<BillSales> {
   const key = process.env.GTECH_API_KEY?.trim();
   const base = (process.env.GTECH_API_BASE || "https://mandeez.gtech-api.com/api/post").replace(/\/$/, "");
   if (!key) throw new Error("missing-gl-key");
@@ -80,6 +86,5 @@ export async function getBillSales(): Promise<BillSales> {
     gift: slices.filter((r) => r.gift).reduce((s, r) => s + r.amount, 0),
     slices: slices.slice(0, 20),
   };
-  cache = { at: Date.now(), data };
   return data;
 }

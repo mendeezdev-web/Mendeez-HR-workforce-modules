@@ -204,15 +204,15 @@ async function buildGlMonth(): Promise<GlMonth> {
 
 export type GlGroup = { group: string; close: number; accounts: number; top: { name: string; close: number }[] };
 
-let groupCache: { at: number; key: string; data: { to: string; generated: string; groups: GlGroup[] } } | null = null;
-
 /**
  * Closing balances (this month to date) summed by the classification's second level (c2), for the groups asked.
  * Sign as the ledger carries it: assets positive, liabilities negative. Pre-close and unreconciled.
  */
-export async function getGlGroups(groups: string[]): Promise<{ to: string; generated: string; groups: GlGroup[] }> {
-  const key = groups.join("|");
-  if (groupCache && groupCache.key === key && Date.now() - groupCache.at < FRESH_MS) return groupCache.data;
+export function getGlGroups(groups: string[]): Promise<{ to: string; generated: string; groups: GlGroup[] }> {
+  return cached(`gl:groups:${pktParts().month}:${groups.join("|")}`, FRESH_MS / 1000, () => buildGlGroups(groups), SERVE_STALE);
+}
+
+async function buildGlGroups(groups: string[]): Promise<{ to: string; generated: string; groups: GlGroup[] }> {
   const { from, to, stamp } = pktParts();
   const map = await accounts();
   const rows = await trialBalance(from, to);
@@ -234,6 +234,5 @@ export async function getGlGroups(groups: string[]): Promise<{ to: string; gener
       return { group: g, close: b.close, accounts: b.list.length, top: b.list.sort((x, y) => Math.abs(y.close) - Math.abs(x.close)).slice(0, 3) };
     }),
   };
-  groupCache = { at: Date.now(), key, data };
   return data;
 }

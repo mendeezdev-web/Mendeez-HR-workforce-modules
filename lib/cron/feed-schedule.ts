@@ -8,6 +8,7 @@
  * To add a feed: add its getter here, in the tier that matches how fast its numbers change.
  */
 
+import { getBillSales } from "@/lib/api/bill-sales";
 import { getGlMonth, glConfigured } from "@/lib/api/gl";
 import { PERIOD_KEYS } from "@/lib/finance/periods";
 import { getAddonReports } from "@/lib/live/addon-reports-feed";
@@ -106,6 +107,7 @@ export const TIERS: Record<Tier, { minAgeMinutes: number; jobs: () => Job[] }> =
       ...SHOPS.map((s) => job(`outlet-report:${s.code}`, () => getOutletReportFeed(s.code))),
       job("shop-cash", getShopCash),
       job("gl-month", async () => (glConfigured() ? getGlMonth() : null)),
+      job("gl-bill-sales", async () => (glConfigured() ? getBillSales() : null)),
     ],
   },
   // Stock and movement. Schedule every 15-30 minutes.
