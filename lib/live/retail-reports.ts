@@ -7,6 +7,7 @@ import { readTargetsConfig } from "@/lib/live/targets-config";
 import { shopTarget } from "@/lib/records/outlet-targets";
 import { SHOPS, shopByCode } from "@/lib/shops";
 import { addDays, isDay, pktToday } from "@/lib/services/dates";
+import { joinSets, pastDays } from "@/lib/services/history";
 
 const FRESH_MS = 60_000;
 export const DATA_FROM = "2025-05-15";
@@ -319,32 +320,41 @@ async function buildFeed(): Promise<Feed> {
   const db = await getPool();
   const names = await loadShopNames(db);
   const ex = retailExclusion(names);
-  const request = db.request();
-  request.timeout = 120000;
-  const batch = await request.query(`
+  const monthStart = `${today.slice(0, 8)}01`;
+  // the retail shops' bills from `from` up to (not including) `to`
+  const span = (from: string, to: string) => `s.BillDate>='${from}' AND s.BillDate<'${to}' AND s.Location IN (${LOC_IN}) ${ex}`;
+  const batchFor = (days: string, months: string) => `
     SELECT CONVERT(varchar(10), CAST(s.BillDate AS date), 23) d, s.Location loc,
       CAST(SUM(CASE WHEN s.NetSale>0 THEN s.NetSale ELSE 0 END) AS bigint) snet,
       CAST(SUM(CASE WHEN s.Qty<0 THEN -s.NetSale ELSE 0 END) AS bigint) ret,
       COUNT(DISTINCT CASE WHEN s.NetSale>0 THEN s.BillNo END) b,
       CAST(SUM(CASE WHEN s.Qty>0 THEN ISNULL(s.TotalDiscount,0) ELSE 0 END) AS bigint) disc
     FROM SalesBI s
-    WHERE s.BillDate>='${DATA_FROM}' AND s.BillDate<'${end}' AND s.Location IN (${LOC_IN}) ${ex}
+    WHERE ${days}
     GROUP BY CONVERT(varchar(10), CAST(s.BillDate AS date), 23), s.Location;
     SELECT CONVERT(varchar(10), CAST(s.BillDate AS date), 23) d, s.Location loc,
       CAST(SUM(CASE WHEN s.NetSale>1 THEN s.Qty ELSE 0 END) AS bigint) pu,
       CAST(SUM(CASE WHEN s.NetSale>=0 AND s.NetSale<=1 AND s.Qty>0 THEN s.Qty ELSE 0 END) AS bigint) fu
     FROM SalesBI s LEFT JOIN MasterData m ON m.Barcode = s.Barcode
-    WHERE s.BillDate>='${DATA_FROM}' AND s.BillDate<'${end}' AND s.Location IN (${LOC_IN}) ${ex}
+    WHERE ${days}
       AND ${PACK}
     GROUP BY CONVERT(varchar(10), CAST(s.BillDate AS date), 23), s.Location;
     SELECT LEFT(CONVERT(varchar(10), CAST(s.BillDate AS date), 23), 7) m, s.Location loc, COUNT(DISTINCT s.SalesPerson) n
     FROM SalesBI s
-    WHERE s.BillDate>='${DATA_FROM}' AND s.BillDate<'${end}' AND s.NetSale>0
+    WHERE ${months} AND s.NetSale>0
       AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson))<>''
-      AND s.Location IN (${LOC_IN}) ${ex}
     GROUP BY LEFT(CONVERT(varchar(10), CAST(s.BillDate AS date), 23), 7), s.Location;
-  `);
-  const sets = (batch.recordsets || []) as Record<string, unknown>[][];
+  `;
+  // Finished days are read once a day and saved (lib/services/history.ts); each rebuild reads only today. The staff count
+  // is distinct per month, so the current month is always read whole on the live side.
+  const read = async (sql: string) => {
+    const request = db.request();
+    request.timeout = 120000;
+    return ((await request.query(sql)).recordsets || []) as Record<string, unknown>[][];
+  };
+  const past = await pastDays("retail-reports:feed", today, () => read(batchFor(span(DATA_FROM, today), span(DATA_FROM, monthStart))));
+  const live = await read(batchFor(span(today, end), span(monthStart, end)));
+  const sets = joinSets(past, live, 3);
   const index = new Map<string, Map<string, Cell>>();
   for (const row of sets[0] || []) {
     const loc = String(row.loc || "");

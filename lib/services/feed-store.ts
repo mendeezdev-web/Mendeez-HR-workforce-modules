@@ -7,8 +7,9 @@
  *
  * - Off unless FEED_STORE=1 and Supabase is configured, so nothing changes until the table exists.
  * - Values are stored with Node's own serializer and gzipped, so dates, Maps and Sets come back as they went in.
- * - Every row carries the deploy that wrote it. A copy from another deploy is never read: its shape may not match
- *   this code. After a deploy, the next scheduled run writes fresh copies.
+ * - Every row carries the data-code fingerprint that wrote it (see deployVersion). A copy written by other data code is
+ *   never read: its shape may not match. A deploy that leaves lib/ alone keeps the copies; one that changes it starts
+ *   fresh, and the first scheduled run after it rebuilds every tier.
  * - The table holds cost and margin figures. Row-level security is on with no policy, so only the service key (this
  *   server) can read it; the browser never can. See docs/sql/feed_cache.sql.
  * - Every failure is logged and ignored: the feed is then built from GTech as before.
@@ -28,9 +29,19 @@ const MAX_BYTES = 8 * 1024 * 1024;
 
 let version: string | null = null;
 
-/** The deploy this server runs: Vercel's deployment id, else the Next build id, else "dev". */
+/**
+ * Which saved copies this server may read: the data-code fingerprint (FEED_FORMAT, set at build time in next.config.ts),
+ * per Vercel environment, so a deploy that does not change lib/ keeps every saved copy. Without a fingerprint (an old
+ * build) it falls back to Vercel's deployment id, else the Next build id, else "dev". A local server never shares
+ * copies with Vercel.
+ */
 export function deployVersion(): string {
   if (version) return version;
+  const format = process.env.FEED_FORMAT || "";
+  if (process.env.VERCEL && format) {
+    version = `${process.env.VERCEL_ENV || "vercel"}:${format}`;
+    return version;
+  }
   let id = process.env.VERCEL_DEPLOYMENT_ID || "";
   if (!id) {
     try {
@@ -39,7 +50,7 @@ export function deployVersion(): string {
       id = "";
     }
   }
-  version = id || "dev";
+  version = id ? (process.env.VERCEL ? id : `dev:${id}`) : "dev";
   return version;
 }
 
@@ -115,6 +126,17 @@ export async function savedFeedTimes(): Promise<{ key: string; at: number; bytes
   } catch (e) {
     console.warn("[feed-store] saved feed list could not be read:", e instanceof Error ? e.message : e);
     return null;
+  }
+}
+
+/** Deletes the saved copies whose key starts with `prefix`, except `keep`. Never throws. */
+export async function dropOlderSaved(prefix: string, keep: string): Promise<void> {
+  if (!feedStoreOn()) return;
+  try {
+    const like = encodeURIComponent(prefix.replace(/[\\%_*]/g, (c) => "\\" + c));
+    await dbDelete(TABLE, `key=like.${like}*&key=neq.${encodeURIComponent(keep)}`);
+  } catch (e) {
+    console.warn(`[feed-store] ${prefix}: old copies not deleted:`, e instanceof Error ? e.message : e);
   }
 }
 

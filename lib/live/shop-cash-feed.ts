@@ -1,5 +1,6 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { pastDays } from "@/lib/services/history";
 import { getCommissionLedger } from "@/lib/live/commission-feed";
 import { SHOPS } from "@/lib/shops";
 
@@ -149,20 +150,11 @@ async function build(): Promise<ShopCashFeed> {
   // terminal settled, so those count. The gift part is reported as gift.
   const giftCase = "CASE WHEN ISNULL(Description,'') LIKE 'Sales From GiftKarte%' THEN 1 ELSE 0 END";
 
-  await getPool();
-  const [
-    posRows,
-    posTermRows,
-    termNameRows,
-    posTodayRows,
-    posTodayTermRows,
-    dsrRows,
-    expRows,
-    termRows,
-    bankRows,
-    legacyRows,
-  ] = await gtechBatch(
-    `
+  // The till totals of finished days never change: read once a day and saved (lib/services/history.ts). The daily cash
+  // reports are filled in the next morning, so they and today's tills are read live on every rebuild.
+  const [posRows, posTermRows] = await pastDays("feed:shop-cash:pos", fmtT, () =>
+    gtechBatch(
+      `
 SELECT Location loc, CAST(BillDate AS DATE) d, SUM(CASE WHEN ${giftCase} = 1 THEN 0 ELSE 1 END) bills,
   SUM(CASE WHEN ${giftCase} = 1 THEN 0 ELSE ISNULL(NetReceivableAmount,0) END) net,
   SUM(ISNULL(CashAmount,0)-ISNULL(ChangeDue,0)) cash,
@@ -181,7 +173,22 @@ SELECT Location loc, CAST(BillDate AS DATE) d, ISNULL(LTRIM(RTRIM(Terminal)),'')
 FROM tblPosMst
 WHERE BillDate >= '${from}' AND BillDate < '${fmtT}' AND Location IN ${IN_LIST} AND ISNULL(DRCRAmount,0) <> 0
 GROUP BY Location, CAST(BillDate AS DATE), ISNULL(LTRIM(RTRIM(Terminal)),'');
-
+`,
+      180_000,
+    ),
+  );
+  await getPool();
+  const [
+    termNameRows,
+    posTodayRows,
+    posTodayTermRows,
+    dsrRows,
+    expRows,
+    termRows,
+    bankRows,
+    legacyRows,
+  ] = await gtechBatch(
+    `
 SELECT Code, Name FROM tblTerminal;
 
 SELECT Location loc, SUM(CASE WHEN ${giftCase} = 1 THEN 0 ELSE 1 END) bills,

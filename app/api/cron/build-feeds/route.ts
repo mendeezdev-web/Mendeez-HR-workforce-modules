@@ -85,10 +85,11 @@ export async function GET(req: Request) {
 const KICK_KEY = "build-feeds:deploy-kick";
 
 /**
- * Saved copies belong to one deploy, so after a deploy every feed is cold. The today tier is called every 5 minutes,
- * but stock waits up to 15 minutes and slow up to an hour, and until then the first person to open those pages waits
- * for GTech. So the first scheduled call this deploy sees also starts the other two tiers, each in its own call (its
- * own time budget). A marker saved for the deploy makes this happen once per deploy, whichever server answers.
+ * Saved copies belong to one version of the data code (lib/services/feed-store.ts, deployVersion), so after a deploy that
+ * changes it every feed is cold. The today tier is called every 5 minutes, but stock waits up to 15 minutes and slow up
+ * to an hour, and until then the first person to open those pages waits for GTech. So the first scheduled call that
+ * version sees also starts the other two tiers, each in its own call (its own time budget). A marker saved for the
+ * version makes this happen once, whichever server answers; a deploy that keeps the copies keeps the marker too.
  */
 async function kickOtherTiersAfterDeploy(req: Request, tier: Tier) {
   if (!feedStoreOn()) return;

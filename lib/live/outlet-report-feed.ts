@@ -3,7 +3,8 @@ import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 import { DATA_FROM, PACK } from "@/lib/live/retail-reports";
 import { sqlText } from "@/lib/services/sql";
-import { pktToday } from "@/lib/services/dates";
+import { addDays, pktToday } from "@/lib/services/dates";
+import { joinSets, pastDays } from "@/lib/services/history";
 
 /**
  * Per-shop feed for the outlet reports page - the live replacement for the parts of
@@ -82,11 +83,14 @@ function edge(value: unknown) {
 async function build(shop: string): Promise<OutletReportFeed> {
   const names = await loadShopNames(await getPool());
   const ex = retailExclusion(names);
-  const end = new Date(Date.parse(pktToday() + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
+  const today = pktToday();
+  const end = addDays(today, 1);
+  const monthStart = `${today.slice(0, 8)}01`;
   const mine = `s.Location=${sqlText(shop)}`;
-  const hist = `${mine} AND s.BillDate>='${HIST_START}' AND s.BillDate<'${end}'`;
+  // the bills of one shop from `from` up to (not including) `to`
+  const span = (from: string, to: string) => `${mine} AND s.BillDate>='${from}' AND s.BillDate<'${to}'`;
 
-  const daysSql = `
+  const daysSql = (hist: string) => `
 SELECT CONVERT(char(10),s.BillDate,126) d,
   CAST(SUM(CASE WHEN s.NetSale>0 THEN s.NetSale ELSE 0 END) AS bigint) snet,
   CAST(SUM(CASE WHEN s.Qty<0 THEN -s.NetSale ELSE 0 END) AS bigint) ret,
@@ -95,7 +99,7 @@ SELECT CONVERT(char(10),s.BillDate,126) d,
 FROM SalesBI s WHERE ${hist}${ex}
 GROUP BY CONVERT(char(10),s.BillDate,126)`;
 
-  const unitsSql = `
+  const unitsSql = (hist: string) => `
 SELECT CONVERT(char(10),s.BillDate,126) d,
   CAST(SUM(CASE WHEN s.NetSale>1 THEN s.Qty ELSE 0 END) AS bigint) pu,
   CAST(SUM(CASE WHEN s.NetSale>=0 AND s.NetSale<=1 AND s.Qty>0 THEN s.Qty ELSE 0 END) AS bigint) fu
@@ -103,17 +107,16 @@ FROM SalesBI s LEFT JOIN MasterData m ON m.Barcode=s.Barcode
 WHERE ${hist}${ex} AND ${PACK}
 GROUP BY CONVERT(char(10),s.BillDate,126)`;
 
-  const hourlySql = `
+  const hourlySql = (hist: string) => `
 SELECT CONVERT(char(10),s.BillDate,126) d, DATEPART(hour,p.EntryDatetime) h,
   CAST(SUM(s.NetSale) AS float) sales,
   COUNT(DISTINCT CASE WHEN s.NetSale>0 THEN s.BillNo END) b,
   CAST(SUM(CASE WHEN s.NetSale>1 THEN s.Qty ELSE 0 END) AS float) pu
 FROM SalesBI s JOIN tblPosMst p ON p.BillNo=s.BillNo
-WHERE ${mine} AND s.BillDate>=DATEADD(day,-${HOURLY_DAYS},CAST(GETDATE() AS date))
-  AND s.BillDate<'${end}' AND p.EntryDatetime IS NOT NULL${ex}
+WHERE ${hist} AND p.EntryDatetime IS NOT NULL${ex}
 GROUP BY CONVERT(char(10),s.BillDate,126), DATEPART(hour,p.EntryDatetime)`;
 
-  const catSql = `
+  const catSql = (hist: string) => `
 SELECT CONVERT(char(10),s.BillDate,126) d, ISNULL(m.CategoryName,'(no category)') cat,
   MIN(ISNULL(m.CoBrandName,'')) grp,
   CAST(SUM(CASE WHEN s.NetSale>1 THEN s.Qty ELSE 0 END) AS float) q,
@@ -122,7 +125,7 @@ FROM SalesBI s LEFT JOIN MasterData m ON m.Barcode=s.Barcode
 WHERE ${hist}${ex}
 GROUP BY CONVERT(char(10),s.BillDate,126), ISNULL(m.CategoryName,'(no category)')`;
 
-  const billersSql = `
+  const billersSql = (hist: string) => `
 SELECT LEFT(CONVERT(char(10),s.BillDate,126),7) m, COUNT(DISTINCT s.SalesPerson) n
 FROM SalesBI s
 WHERE ${hist} AND s.NetSale>0 AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson))<>''${ex}
@@ -136,11 +139,34 @@ WHERE s.BillDate>=DATEADD(day,-1,CAST(GETDATE() AS date))${ex}`;
 
   const namesSql = "SELECT Code, Name FROM tblSalesman WHERE ISNULL(Code,'')<>''";
 
-  const sets = await gtechBatch(
-    [daysSql, unitsSql, hourlySql, catSql, billersSql, asOfSql, namesSql].join(";\n"),
-    240_000,
+  // Finished days are read once a day and saved (lib/services/history.ts); each rebuild reads only today. The staff count
+  // is distinct per month, so the current month is always read whole on the live side.
+  const past = await pastDays(`outlet-report-feed:${shop}`, today, () =>
+    gtechBatch(
+      [
+        daysSql(span(HIST_START, today)),
+        unitsSql(span(HIST_START, today)),
+        hourlySql(span(addDays(today, -HOURLY_DAYS), today)),
+        catSql(span(HIST_START, today)),
+        billersSql(span(HIST_START, monthStart)),
+      ].join(";\n"),
+      240_000,
+    ),
   );
-  const [dayRows, unitRows, hourRows, catRows, billerRows, asOfRows, nameRows] = sets;
+  const live = await gtechBatch(
+    [
+      daysSql(span(today, end)),
+      unitsSql(span(today, end)),
+      hourlySql(span(today, end)),
+      catSql(span(today, end)),
+      billersSql(span(monthStart, end)),
+      asOfSql,
+      namesSql,
+    ].join(";\n"),
+    120_000,
+  );
+  const [dayRows, unitRows, hourRows, catRows, billerRows] = joinSets(past, live.slice(0, 5), 5);
+  const [asOfRows, nameRows] = [live[5], live[6]];
 
   const days = new Map<string, FeedDay>();
   for (const raw of (dayRows || []) as Raw[]) {
