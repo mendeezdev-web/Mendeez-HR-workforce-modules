@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { BlockLoading } from "@/components/block-loading";
 import Link from "next/link";
 import { FallbackNote } from "@/components/fallback-note";
 import { Shell } from "@/components/shell";
@@ -64,13 +66,16 @@ function Panel({ title, sub, children }: { title: string; sub?: ReactNode; child
 }
 
 async function HealthView({ email }: { email: string }) {
-  const site = await getSiteHealth();
-  const speed = await getSiteSpeed();
-  const seo = await getSeoGsc();
-  const bill = await getAppBill();
-  const { theEdit, recon, catalog } = await getEcomExtras();
   const isAdmin = canOpen(email, "access");
-  const omni = isAdmin ? await getOmniSync() : null;
+  // six independent sources (site checks, page speed, Search Console, the app bill, Shopify extras, omni sync): read together
+  const [site, speed, seo, bill, { theEdit, recon, catalog }, omni] = await Promise.all([
+    getSiteHealth(),
+    getSiteSpeed(),
+    getSeoGsc(),
+    getAppBill(),
+    getEcomExtras(),
+    isAdmin ? getOmniSync() : Promise.resolve(null),
+  ]);
 
   // read after the loaders above, which set the fallback marks
   return (
@@ -344,7 +349,10 @@ export default async function EcomReportPage({ searchParams }: { searchParams: P
       <FallbackNote text={view === "campaigns" ? fallbackFor("ecom-report") : null} />
       {tabs}
       {notice}
-      {body}
+      {/* keyed on the view: the tabs show at once, and a new view shows its own loading block */}
+      <Suspense key={view} fallback={<BlockLoading label={VIEWS.find((v) => v.id === view)?.label || "this view"} />}>
+        {body}
+      </Suspense>
     </Shell>
   );
 }

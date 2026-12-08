@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { BlockLoading } from "@/components/block-loading";
 import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Button } from "@/components/ui/button";
@@ -111,10 +113,13 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
         </form>
       ) : null}
 
+      {/* the tabs and the date form show at once; the figures stream in. Keyed on the choice so a new one shows loading. */}
+      <Suspense key={`${view}:${account}:${from}:${to}:${side || ""}:${q.status || ""}:${q.page || ""}`} fallback={<BlockLoading label={VIEWS.find((v) => v.id === view)?.label || "the figures"} />}>
       {view === "recon" ? <ReconView account={account} from={from} to={to} side={side === "gtech" ? undefined : side} status={q.status} page={readPage(q.page)} href={href} /> : null}
       {view === "cashflow" ? <CashFlowView account={account} from={from} to={to} side={side} /> : null}
       {view === "book" ? <BookView q={q} today={today} href={href} /> : null}
       {view === "import" ? <ImportView href={href} old={q.old === "1"} /> : null}
+      </Suspense>
     </Shell>
   );
 }

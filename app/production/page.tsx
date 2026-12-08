@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { BlockLoading } from "@/components/block-loading";
 import Link from "next/link";
 import { Fragment } from "react";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -76,6 +78,8 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
       </div>
       {q.e ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">That could not be saved. Check the shop, the item, or the purchase order number.</p> : null}
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      {/* keyed on the view: the header and the view menu show at once, and a new view shows its own loading block */}
+      <Suspense key={view} fallback={<BlockLoading label={VIEWS.find((v) => v[0] === view)?.[1] || "this view"} />}>
       {view === "open" ? <Open page={page} status={q.status} vendor={q.vendor} q={q.q} /> : null}
       {view === "summary" ? <Summary page={page} incoming={readPage(q.in)} /> : null}
       {view === "stock" ? <Stock page={page} group={q.group} q={q.q} /> : null}
@@ -86,6 +90,7 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
       {view === "trims" ? <Purchase kind="trims" page={page} supplier={q.supplier} state={q.state} decision={q.decision} q={q.q} line={q.line} /> : null}
       {view === "fabricstock" ? <FabricStock page={page} loc={q.loc} show={q.show} q={q.q} line={q.line} /> : null}
       {view === "trimsstock" ? <TrimsStock page={page} section={q.section} grp={q.grp} show={q.show} q={q.q} line={q.line} /> : null}
+      </Suspense>
     </Shell>
   );
 }

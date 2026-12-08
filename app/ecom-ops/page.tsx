@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { BlockLoading } from "@/components/block-loading";
 import { FieldSelect } from "@/components/field-select";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { NavMenu } from "@/components/nav-menu";
@@ -59,6 +61,32 @@ export default async function EcomOpsPage({ searchParams }: { searchParams: Prom
   const q = await searchParams;
   const page = readPage(q.page);
   const view = (VIEWS.some((v) => v[0] === q.view) ? q.view : "today") as View;
+
+  return (
+    <Shell title="E-com Ops" email={email}>
+      <p className="text-sm text-muted-foreground">
+        Orders from checkout to cash. Fulfilling, booking a courier, and cancelling still happen in XStak and Shopify. This desk does not change them. Names and phones are not shown.
+      </p>
+      <div className="mt-3">
+        <NavMenu
+          label="Desk"
+          items={VIEWS.map(([id, label]) => ({
+            href: id === "today" ? "/ecom-ops" : `/ecom-ops?view=${id}`,
+            label,
+            current: view === id,
+          }))}
+        />
+      </div>
+      {/* keyed on the desk: the header and the desk menu show at once; the board (up to 25 s cold) streams in */}
+      <Suspense key={view} fallback={<BlockLoading label={VIEWS.find((v) => v[0] === view)?.[1] || "the desk"} />}>
+        <OpsBody view={view} q={q} page={page} email={email} />
+      </Suspense>
+    </Shell>
+  );
+}
+
+/** The desk's figures: the board for Today and Couriers, the Shopify lists for the rest. */
+async function OpsBody({ view, q, page, email }: { view: View; q: OpsQuery; page: number; email: string }) {
   const boardView = view === "today" || view === "couriers";
   let error = "";
   let data = null as Awaited<ReturnType<typeof getEcomOps>> | null;
@@ -77,20 +105,7 @@ export default async function EcomOpsPage({ searchParams }: { searchParams: Prom
   }
 
   return (
-    <Shell title="E-com Ops" email={email}>
-      <p className="text-sm text-muted-foreground">
-        Orders from checkout to cash. Fulfilling, booking a courier, and cancelling still happen in XStak and Shopify. This desk does not change them. Names and phones are not shown.
-      </p>
-      <div className="mt-3">
-        <NavMenu
-          label="Desk"
-          items={VIEWS.map(([id, label]) => ({
-            href: id === "today" ? "/ecom-ops" : `/ecom-ops?view=${id}`,
-            label,
-            current: view === id,
-          }))}
-        />
-      </div>
+    <>
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {board && view === "today" ? <TodayView board={board} card={q.card} clock={q.clock} page={page} /> : null}
       {board && view === "couriers" ? <CouriersView board={board} courier={q.courier} state={q.state} page={page} showMoney={!shopLock(email)} /> : null}
@@ -109,7 +124,7 @@ export default async function EcomOpsPage({ searchParams }: { searchParams: Prom
       {data && view === "returns" ? <Orders rows={data.refunds} view="returns" page={page} note="Shopify refunds from the last 21 days. A courier return that Shopify has not refunded yet needs PostEx." /> : null}
       {data && view === "cod" ? <Orders rows={data.cod} view="cod" page={page} note="Fulfilled cash-on-delivery orders still unpaid in Shopify after 5 days. Whether PostEx has settled them waits on the courier token." /> : null}
       {data && view === "issues" ? <Issues rows={data.issues} page={page} view={view} /> : null}
-    </Shell>
+    </>
   );
 }
 

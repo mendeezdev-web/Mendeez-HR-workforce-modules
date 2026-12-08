@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { BlockLoading } from "@/components/block-loading";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -81,6 +83,8 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
         <span className="mx-2 text-muted-foreground">·</span>
         <Link href="/planning/push" className="underline">Push to shops</Link>
       </p>
+      {/* keyed on the view: the header and the view menu show at once, and a new view shows its own loading block */}
+      <Suspense key={view} fallback={<BlockLoading label={VIEWS.find((v) => v[0] === view)?.[1] || "this view"} />}>
       {view === "command" ? <Command page={readPage(q.page)} q={q.q} /> : null}
       {view === "moves" ? <Movement page={readPage(q.page)} gapPage={readPage(q.gap)} stage={q.stage} shop={q.shop} q={q.q} /> : null}
       {view === "transfers" ? <Transfers page={readPage(q.page)} q={q.q} /> : null}
@@ -97,6 +101,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
       {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{error}</p> : null}
       {!error && view === "sourcing" ? <Sourcing page={readPage(q.page)} /> : null}
       {!error && view !== "command" && view !== "moves" && view !== "transfers" && view !== "buy" && view !== "cutting" && view !== "po" && view !== "accuracy" && view !== "restock" && view !== "slow" && view !== "through" && view !== "daily" && view !== "prices" && view !== "exhausted" && view !== "sourcing" ? <Board view={view} page={readPage(q.page)} /> : null}
+      </Suspense>
       {canOpen(email, "planning") ? (
         <AskPanel dept="planning" examples={["Which categories need buying first?", "What is over policy?", "How much cover do we have?"]} />
       ) : null}
