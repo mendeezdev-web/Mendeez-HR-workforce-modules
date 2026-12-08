@@ -10,7 +10,8 @@
  * - in `next dev`, or with TIMING_LOG=1: every call, including cache hits.
  * - otherwise (production): only calls that took at least TIMING_SLOW_MS (default 1000 ms).
  *
- * Nothing here changes what a page shows. It only writes to the server log.
+ * Nothing here changes what a page shows. It only writes to the server log, and never an email address: every
+ * line goes through noEmails, whatever the SQL text, Supabase filter or cache key held.
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -28,12 +29,20 @@ function slowMs() {
 
 export type TimingKind = "sql" | "supabase" | "gl" | "cache";
 
-/** Writes one timing line, if it passes the verbose / slow filter. */
+// An email address, plain or URL-encoded (@ as %40, as in a Supabase filter such as email=eq.a%40b.com).
+const EMAIL = /[\w.+%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+/gi;
+
+/** Replaces every email address in a log text with [email]. */
+export function noEmails(text: string): string {
+  return text.replace(EMAIL, "[email]");
+}
+
+/** Writes one timing line, if it passes the verbose / slow filter. Email addresses never reach the log. */
 export function logTiming(kind: TimingKind, ms: number, label: string) {
   if (!verbose() && ms < slowMs()) return;
   const feed = kind !== "cache" ? feedScope.getStore() : undefined;
   const where = feed ? `feed=${feed}  ` : "";
-  console.log(`[timing] ${String(Math.round(ms)).padStart(7)}ms ${kind.padEnd(8)} ${where}${label}`);
+  console.log(noEmails(`[timing] ${String(Math.round(ms)).padStart(7)}ms ${kind.padEnd(8)} ${where}${label}`));
 }
 
 /** Times a promise and logs it, success or failure. The result or error is passed through unchanged. */
