@@ -47,3 +47,6 @@ next-env.d.ts
 *.log
 tsc-*.txt
 !.env.example
+
+# Supabase setup SQL for saved feeds: kept on this machine only.
+docs/sql/feed_cache.sql
