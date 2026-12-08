@@ -1,4 +1,5 @@
 import { getPool } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { SHOPS } from "@/lib/shops";
 
 const FRESH_MS = 60_000;
@@ -20,7 +21,6 @@ export type AuditCard = { design: string; colour: string; size: string; units: n
 export type AuditMove = { no: string; date: string; from: string; to: string; units: number };
 
 const names = Object.fromEntries([...SHOPS, ...EXTRA].map((s) => [s.code, s.name]));
-const cache = new Map<string, { at: number; data: unknown }>();
 
 function n(v: unknown) {
   const x = Number(v);
@@ -44,8 +44,10 @@ export function auditLocations() {
 }
 
 export async function getAuditStart(): Promise<AuditLoc[]> {
-  const hit = cache.get("start");
-  if (hit && Date.now() - hit.at < FRESH_MS) return hit.data as AuditLoc[];
+  return cached("audit:start", FRESH_MS / 1000, buildStart, SERVE_STALE);
+}
+
+async function buildStart(): Promise<AuditLoc[]> {
   const sets = await query(`
     SELECT f.Location loc,
       CAST(SUM(CASE WHEN q>0 THEN q ELSE 0 END) AS int) units,
@@ -71,15 +73,15 @@ export async function getAuditStart(): Promise<AuditLoc[]> {
     row.negative = n(r.negative);
     row.prime = n(r.prime);
   }
-  const data = [...by.values()];
-  cache.set("start", { at: Date.now(), data });
-  return data;
+  return [...by.values()];
 }
 
 export async function getAuditLoc(code: string) {
   if (!CODES.includes(code)) throw new Error("unknown-shop");
-  const hit = cache.get(code);
-  if (hit && Date.now() - hit.at < FRESH_MS) return hit.data as { cards: AuditCard[]; moves: AuditMove[] };
+  return cached(`audit:loc:${code}`, FRESH_MS / 1000, () => buildLoc(code), SERVE_STALE);
+}
+
+async function buildLoc(code: string): Promise<{ cards: AuditCard[]; moves: AuditMove[] }> {
   const sets = await query(`
     SELECT m.DesignNo design, ISNULL(m.ColorName,'') colour, ISNULL(m.Sizes,'') sz,
       CAST(SUM(f.q) AS int) units,
@@ -104,7 +106,7 @@ export async function getAuditLoc(code: string) {
     GROUP BY m.IssueNo, m.IssueDate, m.LocationFrm, m.LocationTo
     ORDER BY m.IssueDate DESC;
   `);
-  const data = {
+  return {
     cards: (sets[0] || []).slice(0, 80).map((r) => ({
       design: String(r.design || "").trim(),
       colour: String(r.colour || "").trim(),
@@ -121,6 +123,4 @@ export async function getAuditLoc(code: string) {
       units: n(r.units),
     })),
   };
-  cache.set(code, { at: Date.now(), data });
-  return data;
 }

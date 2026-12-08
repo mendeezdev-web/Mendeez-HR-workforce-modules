@@ -1,4 +1,5 @@
 import { getPool } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 const FRESH_MS = 60_000;
 const EX = "'00100020001','00100010019','00100010005','00100020005','00100010010','00100010007','00100010006'";
@@ -36,8 +37,6 @@ const LABELS: Record<string, string> = {
 };
 const ORDER = Object.keys(LABELS);
 
-let cache: { at: number; data: CustomersView } | null = null;
-
 function n(v: unknown) {
   const x = Number(v);
   return Number.isFinite(x) ? x : 0;
@@ -48,7 +47,10 @@ function seg(key: string): Segment {
 }
 
 export async function getCustomers(): Promise<CustomersView> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
+  return cached("customers", FRESH_MS / 1000, build, SERVE_STALE);
+}
+
+async function build(): Promise<CustomersView> {
   const db = await getPool();
   const request = db.request();
   request.timeout = 180000;
@@ -174,6 +176,5 @@ export async function getCustomers(): Promise<CustomersView> {
     ecomAlsoRetail: n(et.also_retail),
     ecomSegments,
   };
-  cache = { at: Date.now(), data };
   return data;
 }

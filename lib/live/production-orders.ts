@@ -1,4 +1,5 @@
 import { gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 /**
  * Live equivalent of finance-dashboard/tools/refresh_production.ps1.
@@ -183,9 +184,6 @@ function dateStr(value: unknown) {
   const parsed = new Date(raw);
   return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString().slice(0, 10);
 }
-
-type Pack = { at: number; data: OrdersPack };
-let cache: Pack | null = null;
 
 async function build(): Promise<OrdersPack> {
   const now = pktNow();
@@ -387,8 +385,5 @@ async function build(): Promise<OrdersPack> {
 }
 
 export async function getProductionOrders(): Promise<OrdersPack> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
-  const data = await build();
-  cache = { at: Date.now(), data };
-  return data;
+  return cached("feed:production-orders", FRESH_MS / 1000, build, SERVE_STALE);
 }

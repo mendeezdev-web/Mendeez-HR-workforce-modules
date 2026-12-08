@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 import { DATA_FROM, PACK } from "@/lib/live/retail-reports";
 import { sqlText } from "@/lib/services/sql";
@@ -45,7 +46,6 @@ export type OutletReportFeed = {
 };
 
 type Raw = Record<string, unknown>;
-const cache = new Map<string, { at: number; data: OutletReportFeed }>();
 
 function text(value: unknown, max = 120) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -213,9 +213,5 @@ WHERE ${mine} AND s.BillDate>=DATEADD(day,-1,CAST(GETDATE() AS date))${ex}`;
 }
 
 export async function getOutletReportFeed(shop: string): Promise<OutletReportFeed> {
-  const hit = cache.get(shop);
-  if (hit && Date.now() - hit.at < FRESH_MS) return hit.data;
-  const data = await build(shop);
-  cache.set(shop, { at: Date.now(), data });
-  return data;
+  return cached(`outlet-report-feed:${shop}`, FRESH_MS / 1000, () => build(shop), SERVE_STALE);
 }

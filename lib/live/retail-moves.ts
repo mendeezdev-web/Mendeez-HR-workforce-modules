@@ -1,4 +1,6 @@
+import { pktToday } from "@/lib/services/dates";
 import { dbConfigured, getPool } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { SHOPS, shopByCode } from "@/lib/shops";
 
 const FRESH_MS = 60_000;
@@ -47,8 +49,6 @@ export type RetailMoves = {
   ledger: Record<string, ShopMove[]>;
   error: string;
 };
-
-let cache: { at: number; data: RetailMoves } | null = null;
 
 function n(value: unknown) {
   const x = Number(value);
@@ -201,7 +201,10 @@ async function loadLive(): Promise<RetailMoves> {
 }
 
 export async function getRetailMoves(): Promise<RetailMoves> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
+  return cached(`retail-moves:${pktToday()}`, FRESH_MS / 1000, build, SERVE_STALE);
+}
+
+async function build(): Promise<RetailMoves> {
   let data: RetailMoves;
   try {
     data = dbConfigured()
@@ -210,7 +213,6 @@ export async function getRetailMoves(): Promise<RetailMoves> {
   } catch {
     data = pack(false, "", "", [], {}, dbConfigured() ? "The transfer list did not answer." : "The database login is not set.");
   }
-  cache = { at: Date.now(), data };
   return data;
 }
 

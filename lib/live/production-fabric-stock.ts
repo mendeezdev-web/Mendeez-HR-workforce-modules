@@ -1,4 +1,5 @@
 import { gtechBatch, gtechRows } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 const FRESH_MS = 60_000;
 const SHOWS = ["stock", "all", "neg"] as const;
@@ -77,7 +78,6 @@ type Row = {
 };
 type Place = { code: string; name: string; stock: number; negative: number; last: string; dormant: boolean; units: string };
 type Pack = { at: number; generated: string; places: Place[]; rows: Row[] };
-let cache: Pack | null = null;
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -135,8 +135,11 @@ type Item = {
   use: Map<string, { qty: number; date: string }>;
 };
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+function load(): Promise<Pack> {
+  return cached("feed:production-fabric-stock", FRESH_MS / 1000, build, SERVE_STALE);
+}
+
+async function build(): Promise<Pack> {
 
   // tblColor and MasterData.DesignDesc are cosmetic fallbacks in the old script and were
   // wrapped in try/catch there; a missing one must never fail the page.
@@ -323,8 +326,7 @@ async function load(): Promise<Pack | null> {
   }
   places.sort((a, b) => a.code.localeCompare(b.code));
 
-  cache = { at: Date.now(), generated: pktStamp(now), places, rows };
-  return cache;
+  return { at: Date.now(), generated: pktStamp(now), places, rows };
 }
 
 export function fabricStockHref(next: { loc?: string; show?: string; q?: string; line?: string }) {

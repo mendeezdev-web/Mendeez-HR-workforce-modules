@@ -1,7 +1,9 @@
 import { getPool } from "@/lib/api/gtech";
+import { cached, invalidate, SERVE_STALE } from "@/lib/services/cache";
 import { allDecisions, type PoDecision } from "@/lib/records/po-decisions";
 
 const FRESH_MS = 60_000;
+const MATERIAL_KEY = "feed:production-extra:material";
 
 export type StageRow = {
   po: string;
@@ -56,19 +58,17 @@ async function q(sql: string) {
   return setsOf(await request.query(sql));
 }
 
-let stageCache: { at: number; rows: StageRow[] } | null = null;
-let matCache: { at: number; fabric: MatPo[]; trims: MatPo[] } | null = null;
-let cardCache: { at: number; rows: CardRow[] } | null = null;
-let clothCache: { at: number; fabric: FabricRow[]; trims: TrimRow[] } | null = null;
-
 function stageOf(fa: number, sa: number) {
   if (sa) return "Approved";
   if (fa) return "Awaiting second approval";
   return "Awaiting first approval";
 }
 
-export async function getStages() {
-  if (stageCache && Date.now() - stageCache.at < FRESH_MS) return stageCache.rows;
+export async function getStages(): Promise<StageRow[]> {
+  return cached("feed:production-extra:stages", FRESH_MS / 1000, buildStages, SERVE_STALE);
+}
+
+async function buildStages(): Promise<StageRow[]> {
   const sets = await q(`
     SELECT CONVERT(char(10), CAST(GETDATE() AS DATE), 126) today;
     SELECT m.PoNo po, CONVERT(char(10), m.PoDate, 126) po_date, ISNULL(s.Name, m.Supplier) supplier,
@@ -112,7 +112,6 @@ export async function getStages() {
       };
     })
     .sort((a, b) => (a.date < b.date ? 1 : -1));
-  stageCache = { at: Date.now(), rows };
   return rows;
 }
 
@@ -145,8 +144,11 @@ function finish(rows: Record<string, unknown>[], lines: Map<string, string[]>, g
   });
 }
 
-export async function getMaterialPos() {
-  if (matCache && Date.now() - matCache.at < FRESH_MS) return matCache;
+export async function getMaterialPos(): Promise<{ at: number; fabric: MatPo[]; trims: MatPo[] }> {
+  return cached(MATERIAL_KEY, FRESH_MS / 1000, buildMaterialPos, SERVE_STALE);
+}
+
+async function buildMaterialPos(): Promise<{ at: number; fabric: MatPo[]; trims: MatPo[] }> {
   const sets = await q(`
     SELECT CONVERT(char(10), CAST(GETDATE() AS DATE), 126) today;
     SELECT m.PoNo po, CONVERT(char(10), m.PODate, 126) po_date, ISNULL(s.Name, m.Supplier) supplier,
@@ -206,16 +208,18 @@ export async function getMaterialPos() {
   const decisions = await allDecisions();
   const fabric = finish(sets[1] || [], fl, fg, "fabric", today, decisions).sort((a, b) => (a.date < b.date ? 1 : -1));
   const trims = finish(sets[4] || [], tl, tg, "trims", today, decisions).sort((a, b) => (a.date < b.date ? 1 : -1));
-  matCache = { at: Date.now(), fabric, trims };
-  return matCache;
+  return { at: Date.now(), fabric, trims };
 }
 
 export function clearMaterialPos() {
-  matCache = null;
+  invalidate(MATERIAL_KEY);
 }
 
-export async function getCards() {
-  if (cardCache && Date.now() - cardCache.at < FRESH_MS) return cardCache.rows;
+export async function getCards(): Promise<CardRow[]> {
+  return cached("feed:production-extra:cards", FRESH_MS / 1000, buildCards, SERVE_STALE);
+}
+
+async function buildCards(): Promise<CardRow[]> {
   const sets = await q(`
     SELECT c.EntryNo card, CONVERT(char(10), c.EntryDate, 126) d, DATEDIFF(DAY, c.EntryDate, CAST(GETDATE() AS DATE)) age,
       ISNULL(s.Name, '') unit, c.DesignNo design, ISNULL(c.ColorName,'') colour, ISNULL(c.Color,'') col, CAST(ISNULL(c.Total,0) AS int) req
@@ -265,12 +269,14 @@ export async function getCards() {
       remaining: need,
     });
   }
-  cardCache = { at: Date.now(), rows };
   return rows;
 }
 
-export async function getCloth() {
-  if (clothCache && Date.now() - clothCache.at < FRESH_MS) return clothCache;
+export async function getCloth(): Promise<{ at: number; fabric: FabricRow[]; trims: TrimRow[] }> {
+  return cached("feed:production-extra:cloth", FRESH_MS / 1000, buildCloth, SERVE_STALE);
+}
+
+async function buildCloth(): Promise<{ at: number; fabric: FabricRow[]; trims: TrimRow[] }> {
   const sets = await q(`
     SELECT ISNULL(f.ArticleName,'') name, ISNULL(f.ColorName, f.Color) colour, ISNULL(f.Grade,'') grade,
       CAST(SUM(ISNULL(f.RecQty,0)) AS float) rec, CAST(SUM(ISNULL(f.AllocQty,0)) AS float) iss, CAST(SUM(ISNULL(f.BalQty,0)) AS float) bal
@@ -315,6 +321,5 @@ export async function getCloth() {
     .filter((r) => r.onHand !== 0)
     .sort((a, b) => b.onHand - a.onHand)
     .slice(0, 150);
-  clothCache = { at: Date.now(), fabric, trims };
-  return clothCache;
+  return { at: Date.now(), fabric, trims };
 }

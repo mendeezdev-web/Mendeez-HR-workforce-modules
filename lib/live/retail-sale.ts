@@ -1,4 +1,5 @@
 import { getPool } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { SHOPS } from "@/lib/shops";
@@ -84,9 +85,6 @@ export type RetailSale = {
   /** True when the board covers only the shops this person may see (see getRetailSale). */
   scoped: boolean;
 };
-
-// One cached board per shop scope ("all" for head office, or the sorted shop codes for a scoped board).
-const cache = new Map<string, { at: number; data: RetailSale }>();
 
 function n(value: unknown) {
   const x = Number(value);
@@ -179,15 +177,19 @@ function shopDayTarget(cfg: Config, store: Store, day: string) {
  * The central warehouse, e-com stock and online orders are not per shop, so a scoped board leaves them out.
  */
 export async function getRetailSale(codes?: string[]): Promise<RetailSale | null> {
-  const key = codes ? [...codes].sort().join(",") : "all";
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < FRESH_MS) return hit.data;
+  // The setup read is itself cached (app-config), so it runs per call: a missing setup is reported and never cached.
   const all = await loadConfig();
   if (!all || !all.stores.length) {
     markFallback(FALLBACK_KEY, "The Red November sale setup is not available from the app store (or has no shops), so the sale numbers are not shown.");
     return null;
   }
   clearFallback(FALLBACK_KEY);
+  // One cached board per shop scope ("all" for head office, or the sorted shop codes for a scoped board).
+  const key = codes ? [...codes].sort().join(",") : "all";
+  return cached(`retail-sale:${key}:${pktToday()}`, FRESH_MS / 1000, () => build(all, codes), SERVE_STALE);
+}
+
+async function build(all: Config, codes?: string[]): Promise<RetailSale> {
   const cfg = codes ? scopedConfig(all, codes) : all;
   const today = pktToday();
   const preview = today < cfg.from;
@@ -237,7 +239,6 @@ export async function getRetailSale(codes?: string[]): Promise<RetailSale | null
   `);
   const sets = (batch.recordsets || []) as Record<string, unknown>[][];
   const data: RetailSale = { ...assemble(cfg, today, asOf, preview, closed, month, days, left, sets), scoped: Boolean(codes) };
-  cache.set(key, { at: Date.now(), data });
   return data;
 }
 

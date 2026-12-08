@@ -1,4 +1,5 @@
 import { getPool } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { SHOPS, shopByCode } from "@/lib/shops";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 
@@ -66,8 +67,6 @@ export type RetailDiscount = {
 
 type TypeRaw = { loc: string; dtype: string; bills: number; net: number; disc: number; barcode: number; loyalty: number };
 type LocRaw = { loc: string; ret?: number; bills?: number; net?: number };
-
-const cache = new Map<string, { at: number; data: RetailDiscount }>();
 
 const KNOWN: Record<string, { label: string; chip: string; status: TypeStatus; what: string }> = {
   "No Discount": {
@@ -154,10 +153,10 @@ function describe(type: string) {
 
 export async function getRetailDiscount(from: string, end: string): Promise<RetailDiscount> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) throw new Error("bad-range");
-  const key = `${from}|${end}`;
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < FRESH_MS) return hit.data;
+  return cached(`retail-discount:${from}|${end}`, FRESH_MS / 1000, () => build(from, end), SERVE_STALE);
+}
 
+async function build(from: string, end: string): Promise<RetailDiscount> {
   const db = await getPool();
   const request = db.request();
   request.timeout = 120000;
@@ -226,7 +225,6 @@ export async function getRetailDiscount(from: string, end: string): Promise<Reta
   }
 
   const data = assemble(from, addDays(end, -1), rows, returns, gifts);
-  cache.set(key, { at: Date.now(), data });
   return data;
 }
 

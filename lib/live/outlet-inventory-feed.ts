@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { sqlText } from "@/lib/services/sql";
 
 /**
@@ -62,7 +63,6 @@ export type OutletInventoryFeed = {
 };
 
 type Raw = Record<string, unknown>;
-let cache: { at: number; data: OutletInventoryFeed } | null = null;
 
 function text(value: unknown, max = 200) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -346,8 +346,5 @@ GROUP BY LTRIM(RTRIM(l.Location)), LTRIM(RTRIM(d.DesignNo))`;
 }
 
 export async function getOutletInventoryFeed(): Promise<OutletInventoryFeed> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
-  const data = await build();
-  cache = { at: Date.now(), data };
-  return data;
+  return cached("outlet-inventory-feed", FRESH_MS / 1000, build, SERVE_STALE);
 }

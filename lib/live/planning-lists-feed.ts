@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 /**
  * Live planning lists - the per-SKU half of finance-dashboard/tools/refresh_planning.ps1 (stages
@@ -71,7 +72,6 @@ export type PlanningLists = {
   transfers: TransferRow[];
 };
 
-let cache: { at: number; feed: PlanningLists } | null = null;
 
 function text(value: unknown, max = 200) {
   if (value == null) return "";
@@ -237,8 +237,7 @@ ORDER BY IssueDate DESC, IssueNo DESC;
 }
 
 export async function getPlanningLists(): Promise<PlanningLists> {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = { at: Date.now(), feed: await build() };
-  return cache.feed;
+  return cached("planning-lists-feed", FRESH_MS / 1000, build, SERVE_STALE);
 }
 
 export async function getNetworkRestock() {

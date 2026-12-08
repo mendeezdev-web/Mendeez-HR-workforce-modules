@@ -1,4 +1,5 @@
 import { getPool } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 import { shopByCode } from "@/lib/shops";
 import { addDays, monthStart, pktToday } from "@/lib/services/dates";
@@ -82,9 +83,6 @@ export type ShopDay = { day: string; bills: number; units: number; net: number; 
 type ShopRaw = { loc: string; b: number; u: number; s: number; disc: number; bcd: number; ret: number };
 type StaffRaw = { sp: string; loc: string; b: number; u: number; s: number; disc: number; ret: number };
 
-const periodCache = new Map<Period, { at: number; data: RetailPeriod }>();
-let compareCache: { at: number; data: RetailCompare } | null = null;
-
 function n(v: unknown) {
   const x = Number(v);
   return Number.isFinite(x) ? x : 0;
@@ -119,9 +117,10 @@ function locSql(loc: string) {
 }
 
 export async function getRetailPeriod(period: Period): Promise<RetailPeriod> {
-  const hit = periodCache.get(period);
-  if (hit && Date.now() - hit.at < FRESH_MS) return hit.data;
+  return cached(`retail-period:${period}:${pktToday()}`, FRESH_MS / 1000, () => buildPeriod(period), SERVE_STALE);
+}
 
+async function buildPeriod(period: Period): Promise<RetailPeriod> {
   const range = periodRange(period);
   const where = dateSql(range.from, range.to);
   const db = await getPool();
@@ -234,7 +233,6 @@ export async function getRetailPeriod(period: Period): Promise<RetailPeriod> {
     till: shops.reduce((s, r) => s + r.till, 0),
     returns: shops.reduce((s, r) => s + r.returns, 0),
   };
-  periodCache.set(period, { at: Date.now(), data });
   return data;
 }
 
@@ -258,7 +256,10 @@ async function nets(from: string, to: string, ex: string) {
 }
 
 export async function getRetailCompare(): Promise<RetailCompare> {
-  if (compareCache && Date.now() - compareCache.at < FRESH_MS) return compareCache.data;
+  return cached(`retail-period:compare:${pktToday()}`, FRESH_MS / 1000, buildCompare, SERVE_STALE);
+}
+
+async function buildCompare(): Promise<RetailCompare> {
   const today = pktToday();
   const dom = Number(today.slice(8, 10));
   const thisStart = monthStart(today, 0);
@@ -323,7 +324,6 @@ export async function getRetailCompare(): Promise<RetailCompare> {
       priorWeek: sum((r) => r.priorWeek, shops),
     },
   };
-  compareCache = { at: Date.now(), data };
   return data;
 }
 

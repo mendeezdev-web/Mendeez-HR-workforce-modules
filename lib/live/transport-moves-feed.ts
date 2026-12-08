@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { loadShopNames } from "@/lib/live/retail-scope";
 import { pktToday } from "@/lib/services/dates";
 
@@ -60,7 +61,6 @@ export type TransportFeed = { generated: string; window_days: number; moves: Tra
 
 type Raw = Record<string, unknown>;
 
-let cache: { at: number; feed: TransportFeed } | null = null;
 
 function text(value: unknown, max = 120) {
   return String(value ?? "")
@@ -279,6 +279,5 @@ GROUP BY RefIssueNo`,
 }
 
 export async function getTransportFeed(): Promise<TransportFeed> {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = { at: Date.now(), feed: await build() };
-  return cache.feed;
+  return cached("transport-moves-feed", FRESH_MS / 1000, build, SERVE_STALE);
 }

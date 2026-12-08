@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 /**
  * Live planning reports - the [phase1] stages of finance-dashboard/tools/refresh_planning.ps1
@@ -31,7 +32,6 @@ export type SellThroughRow = { cobrand: string; category: string; sold_90d: numb
 export type DailySalesRow = { date: string; units: number; net_sales: number; discount_pkr: number; discount_pct: number };
 export type BestSellerRow = { cobrand: string; category: string; design_desc: string; units: number; revenue: number };
 
-let cache: { at: number; feed: { generated: string; sell_through: SellThroughRow[]; daily_sales: DailySalesRow[]; best_sellers: BestSellerRow[] } } | null = null;
 
 function text(value: unknown) {
   return String(value ?? "").trim();
@@ -133,8 +133,7 @@ ORDER BY SUM(s.Qty) DESC;
 }
 
 async function held() {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = { at: Date.now(), feed: await build() };
-  return cache.feed;
+  return cached("planning-reports-feed", FRESH_MS / 1000, build, SERVE_STALE);
 }
 
 export async function getSellThroughFeed() {

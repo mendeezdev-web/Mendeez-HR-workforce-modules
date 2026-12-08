@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { loadShopNames } from "@/lib/live/retail-scope";
 
 /**
@@ -34,7 +35,6 @@ export type StiClosedFeed = { refreshed_at: string; lookback_days: number; items
 
 type Raw = Record<string, unknown>;
 
-let cache: { at: number; feed: StiClosedFeed } | null = null;
 
 function text(value: unknown, max = 200) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -137,6 +137,5 @@ ORDER BY h.ReceiveDate DESC, h.IssueNo, s.DesignNo, s.Sizes`,
 }
 
 export async function getStiClosed(): Promise<StiClosedFeed> {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = { at: Date.now(), feed: await build() };
-  return cache.feed;
+  return cached("sti-closed-feed", FRESH_MS / 1000, build, SERVE_STALE);
 }

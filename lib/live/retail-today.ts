@@ -1,4 +1,6 @@
+import { pktToday } from "@/lib/services/dates";
 import { getPool } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 
 const FRESH_MS = 60_000;
@@ -26,8 +28,6 @@ export type RetailToday = {
 
 type Raw = { d: string; loc: string; b: number; u: number; s: number; ret: number };
 
-let cache: { at: number; data: RetailToday } | null = null;
-
 function n(v: unknown) {
   const x = Number(v);
   return Number.isFinite(x) ? x : 0;
@@ -44,7 +44,10 @@ function pktStamp() {
 }
 
 export async function getRetailToday(): Promise<RetailToday> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
+  return cached(`retail-today:${pktToday()}`, FRESH_MS / 1000, buildToday, SERVE_STALE);
+}
+
+async function buildToday(): Promise<RetailToday> {
 
   const db = await getPool();
   const names = await loadShopNames(db);
@@ -100,6 +103,5 @@ export async function getRetailToday(): Promise<RetailToday> {
     units: shops.reduce((s, r) => s + r.units, 0),
     returns: shops.reduce((s, r) => s + r.returns, 0),
   };
-  cache = { at: Date.now(), data };
   return data;
 }

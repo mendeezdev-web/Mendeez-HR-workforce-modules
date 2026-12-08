@@ -1,8 +1,10 @@
+import { pktToday } from "@/lib/services/dates";
 import { listApprovals } from "@/lib/records/approvals";
 import { listComplaints } from "@/lib/records/complaints";
 import { listDemands } from "@/lib/records/demands";
 import { listTasks } from "@/lib/records/tasks";
 import { getPool } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 import { SHOPS } from "@/lib/shops";
 
@@ -18,8 +20,6 @@ const SELL = `
 export type LeakRow = { name: string; discount: number; returns: number };
 export type DeadRow = { shop: string; design: string; colour: string; units: number; prime: number };
 export type WorkRow = { kind: string; title: string; since: string };
-
-let cache: { at: number; leak: LeakRow[]; dead: DeadRow[] } | null = null;
 
 function n(v: unknown) {
   const x = Number(v);
@@ -54,7 +54,10 @@ export async function consultantWork(): Promise<WorkRow[]> {
 }
 
 export async function getConsultantOps() {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+  return cached(`consultant:ops:${pktToday()}`, FRESH_MS / 1000, buildOps, SERVE_STALE);
+}
+
+async function buildOps(): Promise<{ at: number; leak: LeakRow[]; dead: DeadRow[] }> {
   const db = await getPool();
   const request = db.request();
   request.timeout = 120000;
@@ -111,6 +114,5 @@ export async function getConsultantOps() {
     units: n(r.units),
     prime: n(r.prime),
   }));
-  cache = { at: Date.now(), leak: [...by.values()], dead };
-  return cache;
+  return { at: Date.now(), leak: [...by.values()], dead };
 }

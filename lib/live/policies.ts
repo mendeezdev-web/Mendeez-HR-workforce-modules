@@ -1,5 +1,7 @@
+import { pktToday } from "@/lib/services/dates";
 import { dbSelect, dbUpsert } from "@/lib/api/db";
 import { getPool } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 import { SHOPS } from "@/lib/shops";
@@ -69,16 +71,16 @@ export async function savePolicyRule(id: string, rule: string) {
 
 export type PolicyCheck = { shop: string; returnsOver: boolean; till: number; bgrade: number; perfumeLow: number };
 
-const checkCache: { at: number; rows: PolicyCheck[] } | null = null;
-let checks: { at: number; rows: PolicyCheck[] } | null = checkCache;
-
 function n(v: unknown) {
   const x = Number(v);
   return Number.isFinite(x) ? x : 0;
 }
 
 export async function policyChecks(): Promise<PolicyCheck[]> {
-  if (checks && Date.now() - checks.at < 60_000) return checks.rows;
+  return cached(`feed:policies:checks:${pktToday()}`, 60, buildChecks, SERVE_STALE);
+}
+
+async function buildChecks(): Promise<PolicyCheck[]> {
   const db = await getPool();
   const request = db.request();
   request.timeout = 120000;
@@ -142,7 +144,5 @@ export async function policyChecks(): Promise<PolicyCheck[]> {
     const row = by.get(String(r.loc));
     if (row) row.perfumeLow += 1;
   }
-  const rows = [...by.values()];
-  checks = { at: Date.now(), rows };
-  return rows;
+  return [...by.values()];
 }

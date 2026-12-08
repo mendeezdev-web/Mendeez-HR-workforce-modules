@@ -1,4 +1,5 @@
 import { gtechBatch, gtechRows } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 const FRESH_MS = 60_000;
 const SECTIONS = ["", "Trims", "Packaging"] as const;
@@ -74,7 +75,6 @@ type Row = {
   hay: string;
 };
 type Pack = { at: number; generated: string; cardIssues: number; allIssues: number; rows: Row[] };
-let cache: Pack | null = null;
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -125,8 +125,11 @@ type Item = {
   issues: Array<Issue & { dept: string }>;
 };
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+function load(): Promise<Pack> {
+  return cached("feed:production-trims-stock", FRESH_MS / 1000, build, SERVE_STALE);
+}
+
+async function build(): Promise<Pack> {
 
   // tblOrgDept and MasterData.DesignDesc are optional in the old script (try/catch there).
   const [sets, deptRows, designRows] = await Promise.all([
@@ -260,14 +263,13 @@ async function load(): Promise<Pack | null> {
   }
   rows.sort((a, b) => b.section.localeCompare(a.section) || a.group.localeCompare(b.group) || a.name.localeCompare(b.name));
 
-  cache = {
+  return {
     at: Date.now(),
     generated: now.toISOString().slice(0, 16).replace("T", " "),
     cardIssues,
     allIssues,
     rows,
   };
-  return cache;
 }
 
 export function trimsStockHref(next: { section?: string; grp?: string; show?: string; q?: string; line?: string }) {

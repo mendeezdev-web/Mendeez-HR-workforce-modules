@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { loadShopNames } from "@/lib/live/retail-scope";
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
@@ -36,8 +37,7 @@ type Row = {
 };
 
 type Saved = Omit<Row, "age" | "flag" | "note">;
-type Pack = { at: number; refreshed: string; lookback: number; rows: Saved[] };
-let cache: Pack | null = null;
+type Pack = { refreshed: string; lookback: number; rows: Saved[] };
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -60,12 +60,10 @@ function place(code: string, fallback: string) {
   return shopByCode(code)?.name || fallback || code;
 }
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
-  try {
-    const names = await loadShopNames(await getPool());
-    const [sets] = await gtechBatch(
-      `;WITH recv AS (SELECT DISTINCT RefIssueNo FROM tblTransferReceiveDesignMst WHERE RefIssueNo IS NOT NULL),
+async function build(): Promise<Pack> {
+  const names = await loadShopNames(await getPool());
+  const [sets] = await gtechBatch(
+    `;WITH recv AS (SELECT DISTINCT RefIssueNo FROM tblTransferReceiveDesignMst WHERE RefIssueNo IS NOT NULL),
 air AS (
   SELECT m.IssueNo, m.IssueDate, m.LocationFrm, m.LocationTo
   FROM tblTransferIssueDesignMst m LEFT JOIN recv r ON r.RefIssueNo=m.IssueNo
@@ -77,24 +75,29 @@ FROM air a
 JOIN tblTransferIssueDesignDtl d ON d.IssueNo=a.IssueNo
 GROUP BY a.IssueNo, a.IssueDate, a.LocationFrm, a.LocationTo
 ORDER BY a.IssueDate ASC`,
-      180_000,
-    );
-    const rows = ((sets || []) as Record<string, unknown>[]).map((row) => {
-      const fromCode = text(row.frm, 20);
-      const toCode = text(row.dest, 20);
-      return {
-        issue: text(row.issue_no, 30),
-        date: text(row.issue_date, 10),
-        fromCode,
-        toCode,
-        from: names[fromCode] || fromCode,
-        to: names[toCode] || toCode,
-        units: num(row.units),
-      };
-    });
-    const stamp = new Date(Date.now() + 5 * 3600 * 1000);
-    cache = { at: Date.now(), refreshed: stamp.toISOString().slice(0, 16).replace("T", " "), lookback: LOOKBACK, rows };
-    return cache;
+    180_000,
+  );
+  const rows = ((sets || []) as Record<string, unknown>[]).map((row) => {
+    const fromCode = text(row.frm, 20);
+    const toCode = text(row.dest, 20);
+    return {
+      issue: text(row.issue_no, 30),
+      date: text(row.issue_date, 10),
+      fromCode,
+      toCode,
+      from: names[fromCode] || fromCode,
+      to: names[toCode] || toCode,
+      units: num(row.units),
+    };
+  });
+  const stamp = new Date(Date.now() + 5 * 3600 * 1000);
+  return { refreshed: stamp.toISOString().slice(0, 16).replace("T", " "), lookback: LOOKBACK, rows };
+}
+
+/** null when GTech could not be read - a failed build is not cached, so the next call tries again */
+async function load(): Promise<Pack | null> {
+  try {
+    return await cached("warehouse-air", FRESH_MS / 1000, build, SERVE_STALE);
   } catch {
     return null;
   }

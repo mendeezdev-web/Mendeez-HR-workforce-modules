@@ -1,4 +1,5 @@
 import { getPool } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 import { SHOPS } from "@/lib/shops";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
@@ -22,8 +23,6 @@ export type Shot = {
   offer: boolean;
   photo: string;
 };
-
-let cache: { at: number; shots: Shot[] } | null = null;
 
 function n(v: unknown) {
   const x = Number(v);
@@ -53,7 +52,10 @@ async function photos(barcodes: string[]) {
 }
 
 export async function getShots(): Promise<Shot[]> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.shots;
+  return cached("feed:creative", FRESH_MS / 1000, build, SERVE_STALE);
+}
+
+async function build(): Promise<Shot[]> {
   const db = await getPool();
   const request = db.request();
   request.timeout = 120000;
@@ -106,6 +108,5 @@ export async function getShots(): Promise<Shot[]> {
     offer: r.offer,
     photo: pics.get(r.barcode) || "",
   }));
-  cache = { at: Date.now(), shots };
   return shots;
 }

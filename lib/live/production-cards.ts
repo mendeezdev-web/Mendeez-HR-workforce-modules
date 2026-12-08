@@ -1,4 +1,5 @@
 import { gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 /**
  * Live equivalent of the production-card half of finance-dashboard/tools/refresh_open_orders.ps1.
@@ -107,8 +108,6 @@ function key(design: string, colour: string) {
 }
 
 type Bucket = { d: string; qty: number };
-type Pack = { at: number; data: CardPack };
-let cache: Pack | null = null;
 
 async function build(): Promise<CardPack> {
   const sets = await gtechBatch(`${CARD_ROWS};\n${REC_ROWS}`, 240_000);
@@ -195,8 +194,5 @@ async function build(): Promise<CardPack> {
 }
 
 export async function getProductionCards(): Promise<CardPack> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
-  const data = await build();
-  cache = { at: Date.now(), data };
-  return data;
+  return cached("feed:production-cards", FRESH_MS / 1000, build, SERVE_STALE);
 }

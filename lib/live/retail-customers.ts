@@ -1,4 +1,5 @@
 import { getPool } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { SHOPS, shopByCode } from "@/lib/shops";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 
@@ -56,8 +57,6 @@ export type RetailCustomers = {
   people: CustomerPerson[];
 };
 
-const cache = new Map<string, { at: number; data: RetailCustomers }>();
-
 function n(value: unknown) {
   const x = Number(value);
   return Number.isFinite(x) ? x : 0;
@@ -93,10 +92,10 @@ export function customerWindow(period: CustomerPeriod, from?: string, to?: strin
 
 export async function getRetailCustomers(from: string, end: string): Promise<RetailCustomers> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) throw new Error("bad-range");
-  const key = `${from}|${end}`;
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < FRESH_MS) return hit.data;
+  return cached(`retail-customers:${from}|${end}`, FRESH_MS / 1000, () => build(from, end), SERVE_STALE);
+}
 
+async function build(from: string, end: string): Promise<RetailCustomers> {
   const db = await getPool();
   const request = db.request();
   request.timeout = 120000;
@@ -230,6 +229,5 @@ export async function getRetailCustomers(from: string, end: string): Promise<Ret
     shops: [...shops.values()].sort((a, b) => b.bills - a.bills),
     people,
   };
-  cache.set(key, { at: Date.now(), data });
   return data;
 }

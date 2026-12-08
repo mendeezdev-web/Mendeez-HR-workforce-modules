@@ -1,4 +1,6 @@
+import { pktToday } from "@/lib/services/dates";
 import { getPool } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 
 const FRESH_MS = 60_000;
@@ -47,8 +49,6 @@ export type RetailMonth = {
 type ShopRaw = { loc: string; b: number; u: number; s: number; disc: number; bcd: number; ret: number };
 type StaffRaw = { sp: string; loc: string; b: number; u: number; s: number; disc: number; ret: number };
 
-let cache: { at: number; data: RetailMonth } | null = null;
-
 function n(v: unknown) {
   const x = Number(v);
   return Number.isFinite(x) ? x : 0;
@@ -65,7 +65,10 @@ function pktStamp() {
 }
 
 export async function getRetailMonth(): Promise<RetailMonth> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
+  return cached(`retail-month:${pktToday()}`, FRESH_MS / 1000, buildMonth, SERVE_STALE);
+}
+
+async function buildMonth(): Promise<RetailMonth> {
 
   const db = await getPool();
   const names = await loadShopNames(db);
@@ -182,6 +185,5 @@ export async function getRetailMonth(): Promise<RetailMonth> {
     till: shops.reduce((s, r) => s + r.till, 0),
     returns: shops.reduce((s, r) => s + r.returns, 0),
   };
-  cache = { at: Date.now(), data };
   return data;
 }

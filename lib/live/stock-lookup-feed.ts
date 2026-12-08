@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 /**
  * Cross-location stock lookup for store managers - the port of
@@ -33,7 +34,6 @@ export type StockLookup = {
 
 type Raw = Record<string, unknown>;
 
-let cache: { at: number; feed: StockLookup } | null = null;
 
 function text(value: unknown, max = 200) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -128,6 +128,5 @@ HAVING SUM(f.OpQty+f.PurQty+f.StockIn+f.Adjustment-f.NetSales-f.StockOut-f.Hold)
 }
 
 export async function getStockLookup(): Promise<StockLookup> {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = { at: Date.now(), feed: await build() };
-  return cache.feed;
+  return cached("stock-lookup-feed", FRESH_MS / 1000, build, SERVE_STALE);
 }

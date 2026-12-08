@@ -1,4 +1,5 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 /**
  * PO accuracy back-test - the port of the [phase3b] slice of
@@ -46,9 +47,6 @@ export type PoAccuracy = {
   worst_over: PoAccuracyLine[];
   top_under: PoAccuracyLine[];
 };
-
-type Pack = { at: number; data: PoAccuracy };
-let cache: Pack | null = null;
 
 function num(value: unknown) {
   const n = Number(value);
@@ -185,6 +183,5 @@ WHERE po.DesignNo IS NOT NULL AND LTRIM(RTRIM(po.DesignNo))<>'';`,
 }
 
 export async function getPoAccuracyFeed(): Promise<PoAccuracy> {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = { at: Date.now(), data: await build() };
-  return cache.data;
+  return cached("feed:po-accuracy", FRESH_MS / 1000, build, SERVE_STALE);
 }

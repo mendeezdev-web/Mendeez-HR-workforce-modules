@@ -1,4 +1,5 @@
 import { getPool } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 const FRESH_MS = 60_000;
 const ECOM = "00100010019";
@@ -32,8 +33,6 @@ export type WarehouseView = {
   air: AirSti[];
 };
 
-let cache: { at: number; data: WarehouseView } | null = null;
-
 function n(v: unknown) {
   const x = Number(v);
   return Number.isFinite(x) ? x : 0;
@@ -53,8 +52,7 @@ function noteFor(code: string, name: string) {
   return "";
 }
 
-export async function getWarehouse(): Promise<WarehouseView> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
+async function build(): Promise<WarehouseView> {
   const db = await getPool();
   const batch = await db.request().query(`
     SELECT CONVERT(char(10), CAST(GETDATE() AS DATE), 126) AS d;
@@ -156,6 +154,9 @@ export async function getWarehouse(): Promise<WarehouseView> {
     stuck: air.filter((r) => r.flag === "stuck").length,
     air: air.slice(0, 80),
   };
-  cache = { at: Date.now(), data };
   return data;
+}
+
+export async function getWarehouse(): Promise<WarehouseView> {
+  return cached("warehouse", FRESH_MS / 1000, build, SERVE_STALE);
 }

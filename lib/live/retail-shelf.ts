@@ -1,4 +1,5 @@
 import { getPool } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { shopByCode } from "@/lib/shops";
@@ -45,8 +46,6 @@ export type RetailShelf = {
 };
 
 type Built = Omit<RetailShelf, "items"> & { byShop: Map<string, ShelfItem[]> };
-
-let cache: { at: number; data: Built } | null = null;
 
 function n(value: unknown) {
   const x = Number(value);
@@ -150,23 +149,22 @@ function verdict(design: Design, till: Till | null, ticket: number) {
     : { status: "wrong" as const, got: till.label, entry: till.entry };
 }
 
-export async function getRetailShelf(shop = ""): Promise<RetailShelf | null> {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) {
-    const data = await loadShelf();
-    if (!data) return null;
-    cache = { at: Date.now(), data };
-  }
-  const { byShop, ...board } = cache.data;
-  return { ...board, items: shop ? byShop.get(shop) || [] : [] };
-}
+type Lists = NonNullable<Awaited<ReturnType<typeof loadLists>>>;
 
-async function loadShelf(): Promise<Built | null> {
+export async function getRetailShelf(shop = ""): Promise<RetailShelf | null> {
+  // The lists come from app-config (itself cached), so this runs per call: a missing list is reported and never cached.
   const lists = await loadLists();
   if (!lists) {
     markFallback(FALLBACK_KEY, "The Red November sale list is not available from the app store, so the sale tables are not shown.");
     return null;
   }
   clearFallback(FALLBACK_KEY);
+  // One cached pack for every shop; the per-shop item list is picked out per call.
+  const { byShop, ...board } = await cached("retail-shelf", FRESH_MS / 1000, () => buildShelf(lists), SERVE_STALE);
+  return { ...board, items: shop ? byShop.get(shop) || [] : [] };
+}
+
+async function buildShelf(lists: Lists): Promise<Built> {
   const { launch, stores, territories, offers, designs } = lists;
   const today = pktToday();
   const checkDay = today < launch ? launch : today;

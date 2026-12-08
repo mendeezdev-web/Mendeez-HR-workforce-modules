@@ -1,4 +1,5 @@
 import { gtechBatch, gtechRows } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 /**
  * Live equivalent of finance-dashboard/tools/refresh_purchase_orders.ps1.
@@ -261,9 +262,6 @@ function take(pool: Pool, id: string, want: number) {
   return got;
 }
 
-type Pack = { at: number; data: PurchasePack };
-let cache: Pack | null = null;
-
 async function build(): Promise<PurchasePack> {
   const now = new Date(Date.now() + 5 * 3600 * 1000);
   const today = now.toISOString().slice(0, 10);
@@ -349,8 +347,5 @@ async function build(): Promise<PurchasePack> {
 }
 
 export async function getPurchaseOrderPack(): Promise<PurchasePack> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
-  const data = await build();
-  cache = { at: Date.now(), data };
-  return data;
+  return cached("feed:purchase-orders", FRESH_MS / 1000, build, SERVE_STALE);
 }

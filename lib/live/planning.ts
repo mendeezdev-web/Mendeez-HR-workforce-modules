@@ -1,4 +1,5 @@
 import { getPool } from "@/lib/api/gtech";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { SHOPS } from "@/lib/shops";
 
 const FRESH_MS = 60_000;
@@ -30,8 +31,6 @@ export type PlanningView = {
   recent: Issue[];
 };
 
-let cache: { at: number; data: PlanningView } | null = null;
-
 function n(v: unknown) {
   const x = Number(v);
   return Number.isFinite(x) ? x : 0;
@@ -54,8 +53,7 @@ function place(code: string) {
 
 type Cell = { loc: string; design: string; colour: string; cat: string; cobrand: string; oh: number; sizes: Set<string>; s30: number; s90: number };
 
-export async function getPlanning(): Promise<PlanningView> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
+async function build(): Promise<PlanningView> {
   const db = await getPool();
   const request = db.request();
   request.timeout = 120000;
@@ -195,6 +193,9 @@ export async function getPlanning(): Promise<PlanningView> {
       units: n(r.units),
     })),
   };
-  cache = { at: Date.now(), data };
   return data;
+}
+
+export async function getPlanning(): Promise<PlanningView> {
+  return cached("planning", FRESH_MS / 1000, build, SERVE_STALE);
 }
