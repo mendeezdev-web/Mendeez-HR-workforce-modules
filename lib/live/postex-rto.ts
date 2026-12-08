@@ -9,8 +9,10 @@
 // card are built in lib/live/rto-builder.ts.
 //
 // Errors are caught here and reported as { live: false, reason }. The callers show the feed as not live; there is no snapshot.
+// A failed read keeps serving the last good read for up to STALE_OK_MS, marked by its own time stamp; a month that fails
+// to re-read keeps its last good rows. The calls themselves (10-day pieces, retries, timeouts) are in lib/api/postex.ts.
+import { keepRunning, mapLimit, postexOrders, postexToken, postexWhy } from "@/lib/api/postex";
 
-const PX_BASE = "https://api.postex.pk/services/integration/api/order/v1";
 export const PX_FIRST_MONTH = "2024-12"; // legacy START; PostEx parcels from 2024-12-19
 export const PX_FROM = "2024-12-19";
 const PKT_OFFSET_MS = 5 * 3600e3;
@@ -18,8 +20,8 @@ const LIVE_TTL_MS = 15 * 60_000; // the assembled live read (the "about 15 minut
 const FAIL_TTL_MS = 2 * 60_000; // after a failure, retry sooner but not on every request
 const OPEN_MONTH_TTL_MS = 15 * 60_000; // the current month still moves
 const CLOSED_MONTH_TTL_MS = 12 * 3600e3; // a closed month changes only when a late status lands
-const REQUEST_TIMEOUT_MS = 20_000;
-const MONTH_CONCURRENCY = 2;
+const STALE_OK_MS = 60 * 60_000;
+const MONTH_CONCURRENCY = 2; // months at once; each month reads its 10-day pieces 2 at a time (4 PostEx calls at most)
 
 export type PostexParcel = { cn: string; ref: string; st: string; date: string; cod: number };
 
@@ -42,7 +44,6 @@ const monthCache = new Map<string, { at: number; ttl: number; rows: PostexParcel
 let read: { at: number; ttl: number; data: PostexRead } | null = null;
 let inflight: Promise<PostexRead> | null = null;
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const num = (v: unknown) => {
   const x = Number(v);
   return Number.isFinite(x) ? x : 0;
@@ -50,41 +51,28 @@ const num = (v: unknown) => {
 const pktNow = () => new Date(Date.now() + PKT_OFFSET_MS);
 const pktStamp = (d: Date) => d.toISOString().slice(0, 16).replace("T", " ");
 
-// GET one endpoint. Retries only on 429 and 5xx. Errors never include the token.
-async function pxGet(path: string, token: string): Promise<unknown> {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await fetch(PX_BASE + path, {
-      method: "GET",
-      headers: { token },
-      cache: "no-store",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if ((res.status === 429 || res.status >= 500) && attempt < 2) {
-      await sleep(2000 * (attempt + 1));
-      continue;
-    }
-    if (!res.ok) throw new Error(`PostEx HTTP ${res.status}`);
-    return res.json();
-  }
-  throw new Error("PostEx unreachable");
-}
-
 // One calendar month. Keeps only what the feeds need: tracking number, order reference, status, date, COD.
-async function monthRows(ym: string, today: string, token: string): Promise<PostexParcel[]> {
+async function monthRows(ym: string, today: string): Promise<PostexParcel[]> {
   const hit = monthCache.get(ym);
   if (hit && Date.now() - hit.at < hit.ttl) return hit.rows;
 
   const [y, m] = ym.split("-").map(Number);
   const lastDay = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   const end = lastDay < today ? lastDay : today;
-  const j = (await pxGet(`/get-all-order?orderStatusId=0&startDate=${ym}-01&endDate=${end}`, token)) as {
-    statusCode?: unknown;
-    dist?: unknown;
-  };
-  if (String(j?.statusCode) !== "200" || !Array.isArray(j.dist)) throw new Error("PostEx get-all-order: unexpected answer");
+  let dist: Record<string, unknown>[];
+  try {
+    dist = await postexOrders(`${ym}-01`, end, 2);
+  } catch (e) {
+    // a month read before keeps its rows until a re-read works; a month never read fails the whole read
+    if (hit) {
+      console.warn(`[postex-rto] ${ym} re-read failed, keeping the rows from ${new Date(hit.at).toISOString()}:`, postexWhy(e));
+      return hit.rows;
+    }
+    throw e;
+  }
 
   const rows: PostexParcel[] = [];
-  for (const raw of j.dist as Record<string, unknown>[]) {
+  for (const raw of dist) {
     const cn = String(raw.trackingNumber ?? "").trim();
     const date = String(raw.transactionDate ?? "").slice(0, 10);
     if (!cn || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
@@ -113,19 +101,6 @@ function monthsFrom(start: string, end: string): string[] {
   return out;
 }
 
-async function mapLimit<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> {
-  const out = new Array<R>(items.length);
-  let next = 0;
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) {
-      const i = next++;
-      out[i] = await fn(items[i]);
-    }
-  });
-  await Promise.all(workers);
-  return out;
-}
-
 const UNSHIPPED = /^(Unbooked|Cancelled)$/;
 
 // Same definitions as build_ecom_recon.mjs: "shipped" = not Unbooked/Cancelled; return rate = returned / (delivered + returned).
@@ -150,14 +125,13 @@ function buildRow(parcels: PostexParcel[], recentMonths: string[]): PostexRow {
 }
 
 async function computeRead(): Promise<PostexRead> {
-  const token = process.env.POSTEX_API_TOKEN?.trim() ?? "";
-  if (!token) return { live: false, reason: "POSTEX_API_TOKEN is not set" };
+  if (!postexToken()) return { live: false, reason: "POSTEX_API_TOKEN is not set" };
   try {
     const now = pktNow();
     const today = now.toISOString().slice(0, 10);
     const currentYm = today.slice(0, 7);
     const months = monthsFrom(PX_FIRST_MONTH, currentYm);
-    const byMonth = await mapLimit(months, MONTH_CONCURRENCY, (ym) => monthRows(ym, today, token));
+    const byMonth = await mapLimit(months, MONTH_CONCURRENCY, (ym) => monthRows(ym, today));
 
     const seen = new Map<string, PostexParcel>();
     for (const rows of byMonth) for (const p of rows) seen.set(p.cn, p); // a CN appears once (latest pull wins)
@@ -174,8 +148,9 @@ async function computeRead(): Promise<PostexRead> {
       parcels,
     };
   } catch (e) {
-    console.warn("[postex-rto] live PostEx read failed:", e instanceof Error ? e.name : "error");
-    return { live: false, reason: "PostEx read failed" };
+    const why = postexWhy(e);
+    console.warn("[postex-rto] live PostEx read failed:", why);
+    return { live: false, reason: why };
   }
 }
 
@@ -186,12 +161,18 @@ export function readPostex(): Promise<PostexRead> {
   if (!inflight) {
     inflight = computeRead()
       .then((data) => {
+        // a failed read keeps serving the last good one for up to an hour; it is tried again after FAIL_TTL_MS
+        if (!data.live && read?.data.live && Date.now() - read.at < STALE_OK_MS) {
+          read = { ...read, ttl: Date.now() - read.at + FAIL_TTL_MS };
+          return read.data;
+        }
         read = { at: Date.now(), ttl: data.live ? LIVE_TTL_MS : FAIL_TTL_MS, data };
         return data;
       })
       .finally(() => {
         inflight = null;
       });
+    keepRunning(inflight);
   }
   return inflight;
 }

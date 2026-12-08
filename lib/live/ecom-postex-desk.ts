@@ -12,16 +12,16 @@
 //
 // READ-ONLY: GET requests only. POSTEX_API_TOKEN stays on the server and is never logged. Customer names, phones and
 // addresses in PostEx answers are dropped; event messages keep no long digit runs.
+// The calls themselves (10-day pieces, retries on timeouts and 5xx) are in lib/api/postex.ts.
+import { keepRunning, postexConfigured, postexGet, postexOrders, postexWhy } from "@/lib/api/postex";
 
-const PX_BASE = "https://api.postex.pk/services/integration/api/order/v1";
 const LIST_TTL_MS = 5 * 60_000;
 const FAIL_TTL_MS = 60_000;
 const HIST_TTL_MS = 30 * 60_000;
 const PAY_RECHECK_MS = 3 * 3600e3;
-const REQUEST_TIMEOUT_MS = 60_000; // get-all-order for 60 days took 45 s on 2026-12-08, so the list is read in 10-day pieces
-const LIST_CHUNK_DAYS = 10;
+const STALE_OK_MS = 30 * 60_000;
 const LIST_CONCURRENCY = 3;
-const DETAIL_CONCURRENCY = 6;
+const DETAIL_CONCURRENCY = 8;
 
 export type DeskParcel = {
   cn: string;
@@ -58,10 +58,8 @@ const num = (v: unknown) => {
 };
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const pktStamp = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
-const token = () => process.env.POSTEX_API_TOKEN?.trim() ?? "";
-
 export function postexDeskConfigured() {
-  return Boolean(token());
+  return postexConfigured();
 }
 
 /** PKT local time text ("2026-12-01 10:11:12" or "2026-12-01T10:11:12") to epoch ms. */
@@ -79,45 +77,13 @@ export function pxRef(v: unknown) {
   return m ? "MND-" + m[1] : "";
 }
 
-async function pxGet(path: string, timeoutMs = 20_000): Promise<Record<string, unknown>> {
-  const tk = token();
-  if (!tk) throw new Error("POSTEX_API_TOKEN is not set");
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await fetch(PX_BASE + path, { method: "GET", headers: { token: tk }, cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
-    if ((res.status === 429 || res.status >= 500) && attempt < 2) {
-      await sleep(2000 * (attempt + 1));
-      continue;
-    }
-    if (!res.ok) throw new Error(`PostEx HTTP ${res.status}`);
-    return (await res.json()) as Record<string, unknown>;
-  }
-  throw new Error("PostEx unreachable");
-}
-
 async function readList(from: string): Promise<DeskPostexRead> {
-  if (!token()) return { live: false, reason: "POSTEX_API_TOKEN is not set" };
+  if (!postexConfigured()) return { live: false, reason: "POSTEX_API_TOKEN is not set" };
   try {
     const today = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
-    const ranges: [string, string][] = [];
-    for (let a = from; a <= today; ) {
-      const endMs = Date.parse(a + "T00:00:00Z") + (LIST_CHUNK_DAYS - 1) * 864e5;
-      const b = new Date(endMs).toISOString().slice(0, 10);
-      ranges.push([a, b < today ? b : today]);
-      a = new Date(endMs + 864e5).toISOString().slice(0, 10);
-    }
-    const pieces: Record<string, unknown>[][] = new Array(ranges.length);
-    let next = 0;
-    await Promise.all(Array.from({ length: Math.min(LIST_CONCURRENCY, ranges.length) }, async () => {
-      while (next < ranges.length) {
-        const i = next++;
-        const [a, b] = ranges[i];
-        const j = await pxGet(`/get-all-order?orderStatusId=0&startDate=${a}&endDate=${b}`, REQUEST_TIMEOUT_MS);
-        if (String(j.statusCode) !== "200" || !Array.isArray(j.dist)) throw new Error("PostEx get-all-order: unexpected answer");
-        pieces[i] = j.dist as Record<string, unknown>[];
-      }
-    }));
+    const rows = await postexOrders(from, today, LIST_CONCURRENCY);
     const seen = new Map<string, DeskParcel>();
-    for (const x of pieces.flat()) {
+    for (const x of rows) {
       const cn = String(x.trackingNumber ?? "").trim();
       if (!cn) continue;
       seen.set(cn, {
@@ -132,8 +98,9 @@ async function readList(from: string): Promise<DeskPostexRead> {
     }
     return { live: true, at: pktStamp(), from, parcels: [...seen.values()] };
   } catch (e) {
-    console.warn("[ecom-postex-desk] PostEx list read failed:", e instanceof Error ? e.message.replace(/token\S*/gi, "") : "error");
-    return { live: false, reason: e instanceof Error && /HTTP \d+/.test(e.message) ? `PostEx answered ${e.message.replace("PostEx ", "")}` : "PostEx did not answer" };
+    const why = postexWhy(e);
+    console.warn("[ecom-postex-desk] PostEx list read failed:", why);
+    return { live: false, reason: why };
   }
 }
 
@@ -143,14 +110,19 @@ export function readDeskPostex(from: string): Promise<DeskPostexRead> {
   if (!listInflight) {
     listInflight = readList(from)
       .then((data) => {
-        // a failed read keeps serving the last good list for up to 30 minutes, marked by its own time stamp
-        if (!data.live && list?.data.live && Date.now() - list.at < 30 * 60_000) return list.data;
+        // a failed read keeps serving the last good list for up to 30 minutes, marked by its own time stamp, and is
+        // tried again after FAIL_TTL_MS (not on every request)
+        if (!data.live && list?.data.live && list.from === from && Date.now() - list.at < STALE_OK_MS) {
+          list = { ...list, ttl: Date.now() - list.at + FAIL_TTL_MS };
+          return list.data;
+        }
         list = { at: Date.now(), ttl: data.live ? LIST_TTL_MS : FAIL_TTL_MS, from, data };
         return data;
       })
       .finally(() => {
         listInflight = null;
       });
+    keepRunning(listInflight);
   }
   return listInflight;
 }
@@ -159,7 +131,7 @@ export function readDeskPostex(from: string): Promise<DeskPostexRead> {
 export const PX_ACTIVE = /In Stock|Transferred|Delivery En-Route|Attempted|Picked|Under Verification|Return In-Transit/;
 
 async function readHistory(cn: string): Promise<PxHistory> {
-  const r = await pxGet("/track-order/" + encodeURIComponent(cn));
+  const r = await postexGet("/track-order/" + encodeURIComponent(cn));
   const dist = (r.dist ?? {}) as { transactionStatusHistory?: Record<string, unknown>[] };
   const ev: PxEvent[] = (dist.transactionStatusHistory ?? [])
     .map((e) => ({
@@ -183,7 +155,7 @@ async function readHistory(cn: string): Promise<PxHistory> {
 }
 
 async function readPay(cn: string): Promise<PxPay> {
-  const r = await pxGet("/payment-status/" + encodeURIComponent(cn));
+  const r = await postexGet("/payment-status/" + encodeURIComponent(cn));
   const d = (r.dist ?? {}) as Record<string, unknown>;
   const settle = d.settle === true || String(d.settle).toLowerCase() === "true";
   return { settle, sdate: settle ? String(d.settlementDate ?? "").slice(0, 10) : "", cpr: settle ? String(d.cpr1 || d.cpr2 || "").slice(0, 30) : "" };
@@ -229,7 +201,7 @@ export function detailProgress(parcels: DeskParcel[], wantHistory: Set<string>) 
  * and the next board build uses them. One run at a time.
  */
 export async function refreshDetails(parcels: DeskParcel[], wantHistory: Set<string>, waitMs: number): Promise<void> {
-  if (!token()) return;
+  if (!postexConfigured()) return;
   if (!detailInflight) {
     const { h, pz } = work(parcels, wantHistory);
     if (!h.length && !pz.length) return;
@@ -258,6 +230,8 @@ export async function refreshDetails(parcels: DeskParcel[], wantHistory: Set<str
       .finally(() => {
         detailInflight = null;
       });
+    // the reads go on after the page is sent (on Vercel only if handed to after())
+    keepRunning(detailInflight);
   }
   const running = detailInflight;
   if (!running) return;

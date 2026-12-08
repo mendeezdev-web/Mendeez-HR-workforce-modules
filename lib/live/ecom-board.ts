@@ -34,7 +34,10 @@ const HOUR = 3600e3;
 const STORE_DAYS = 60; // Shopify, PostEx and GTech window (courier cards)
 const BOARD_DAYS = 35; // orders the work cards look at (old desk: 35 days)
 const STORE_REFRESH_MS = 2 * 60_000;
-const DETAIL_WAIT_MS = 8_000;
+// the first build waits for the per-parcel PostEx reads (about 3,000 payment states take ~30 s); with 8 s the money
+// tiles showed Rs 0 "owed" until a later build, and on Vercel the rest never ran. The page itself waits 25 s and the
+// build goes on behind it.
+const DETAIL_WAIT_MS = 60_000;
 
 // Thresholds and clocks: DEFAULT_CONFIG of the old desk (Ata 2026-11-25 and 2026-12-02).
 export const CFG = {
@@ -587,6 +590,9 @@ async function buildBoard(): Promise<Board> {
   // ---------- courier cards: every GTech e-com dispatch in the window, any courier ----------
   const courierShips: CourierShip[] = [];
   for (const s of ships ?? []) {
+    // "Advance Customer" and "Staff Sale" are GTech entries in the courier column, not couriers (finance's courier
+    // reconciliation leaves them out the same way)
+    if (/advance|staff/i.test(s.courier)) continue;
     const name = courierName(s.courier);
     const o = orders.get(orderKey(s.order)) ?? orders.get(s.order) ?? null;
     const px = pxByCn.get(cnKey(s.cn)) ?? (name === "PostEx" ? pxByOrder.get(orderKey(s.order)) : undefined) ?? null;

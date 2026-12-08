@@ -151,6 +151,13 @@ function start<T>(key: string, fn: () => Promise<T>, persist = false): Promise<T
     }
   });
   store.running.set(key, promise);
+  // A page that stops waiting (a deadline race, like the E-com Ops board's 25 s) must not strand the build: on Vercel
+  // the function is frozen when the response ends unless the work is handed to after(), and the board never appeared.
+  try {
+    after(() => promise.then(() => undefined, () => undefined));
+  } catch {
+    // not inside a request (a script, the schedule): the promise runs to the end on its own
+  }
   return promise;
 }
 
