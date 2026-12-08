@@ -2,7 +2,9 @@
 //
 // Every call here fails soft: if the table is missing or Supabase is down, the sign-in still works and only the log
 // is missing. A warning is logged for the operator. Server-only: uses the service key through lib/live/app-config.ts.
+import { after } from "next/server";
 import { supabaseBase, supabaseRequest, supabaseServiceAuth } from "@/lib/live/app-config";
+import { dbSelect } from "@/lib/api/db";
 
 const TABLE = "login_sessions";
 /** How often a page load may refresh last_seen_at for one session. Keeps the log from writing on every click. */
@@ -47,7 +49,14 @@ export async function touchLogin(sid: string): Promise<void> {
   if (now - last < TOUCH_EVERY_MS) return;
   touched.set(sid, now);
   if (touched.size > 5000) touched.clear();
-  await patch(sid, { last_seen_at: new Date(now).toISOString() });
+  const write = () => patch(sid, { last_seen_at: new Date(now).toISOString() });
+  try {
+    // after the response: a page load never waits on the log write (patch never throws)
+    after(write);
+  } catch {
+    // not inside a request (a script, a test): write now
+    await write();
+  }
 }
 
 /** Closes a session at logout. */
@@ -84,15 +93,8 @@ export type LoginRow = {
 export async function loginsSince(since: Date, limit = 5000): Promise<LoginRow[]> {
   try {
     const cols = "email,method,signed_in_at,last_seen_at,signed_out_at,ip,user_agent";
-    const url =
-      `${supabaseBase()}/rest/v1/${TABLE}?select=${cols}` +
-      `&signed_in_at=gte.${encodeURIComponent(since.toISOString())}&order=signed_in_at.desc&limit=${limit}`;
-    const res = await supabaseRequest(url, () => ({ headers: supabaseServiceAuth() }));
-    if (!res.ok) {
-      console.warn(`[login-log] could not read the log (HTTP ${res.status})`);
-      return [];
-    }
-    return (await res.json()) as LoginRow[];
+    // dbSelect reads past Supabase's 1000-row page; id breaks ties so the pages do not overlap
+    return await dbSelect<LoginRow>(TABLE, `select=${cols}&signed_in_at=gte.${encodeURIComponent(since.toISOString())}&order=signed_in_at.desc,id.desc&limit=${limit}`);
   } catch (e) {
     console.warn("[login-log] could not read the log:", e instanceof Error ? e.message : "unknown error");
     return [];

@@ -17,8 +17,8 @@ async function build(date: string): Promise<Digest> {
   const weekAgo = daysBefore(date, 7);
   const ninetyAgo = daysBefore(date, 90);
   const [walks, visits, defects] = await Promise.all([
-    dbSelect<{ doc: WalkDoc }>("app_photo_walks", `select=doc&id=like.PW-*&walk_date=gte.${weekAgo}&walk_date=lte.${date}&limit=1000`),
-    dbSelect<{ doc: WalkDoc }>("app_photo_walks", `select=doc&id=like.PWA-*&walk_date=gte.${ninetyAgo}&walk_date=lte.${date}&limit=1000`),
+    dbSelect<{ doc: WalkDoc }>("app_photo_walks", `select=doc&id=like.PW-*&walk_date=gte.${weekAgo}&walk_date=lte.${date}&order=id.asc`),
+    dbSelect<{ doc: WalkDoc }>("app_photo_walks", `select=doc&id=like.PWA-*&walk_date=gte.${ninetyAgo}&walk_date=lte.${date}&order=id.asc`),
     allDefects(),
   ]);
   return buildDigest(date, [...walks, ...visits].map((r) => r.doc), defects, pktStamp(new Date()));
