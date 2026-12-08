@@ -42,7 +42,7 @@ ORDER BY r.Dated, r.DCNo;`, 120_000);
       const ret = byDc.get(dc) || (normCn(cn) ? byCn.get(normCn(cn)) : undefined) || (order ? byOrder.get(order) : undefined);
       return { dc, date: str(s.dt), order, cn, courier: str(s.courier), cancelled: Number(s.cancel) !== 0, ret_dc: ret?.[0] || "", ret_date: ret?.[1] || "", net: s.net == null ? null : Math.round(Number(s.net) || 0) };
     });
-  });
+  }, { staleSeconds: 3_600, persist: true });
 }
 
 /** The oldest challan date the feed holds. */

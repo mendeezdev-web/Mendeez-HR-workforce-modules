@@ -261,7 +261,7 @@ WHERE r.Dated >= '${from}' AND ISNULL(r.SalesReturn,0) = 1 AND r.DCNo LIKE 'ONV%
 }
 
 function getShipments() {
-  return cached("ecom-board-gtech", 300, readShipments, { staleSeconds: 1_800 });
+  return cached("ecom-board-gtech", 300, readShipments, { staleSeconds: 1_800, persist: true });
 }
 
 // ---------- the board ----------
@@ -700,7 +700,7 @@ export function boardConfigured() {
 
 /** The board, rebuilt at most every 2 minutes (older copy shown while a rebuild runs). Call outcomes clear it ("ecom:"). */
 export function getBoard(): Promise<Board> {
-  return cached("ecom:board", 120, buildBoard, { staleSeconds: 900 });
+  return cached("ecom:board", 120, buildBoard, { staleSeconds: 900, persist: true });
 }
 
 export const COURIER_STATES: { key: CourierState; label: string }[] = [

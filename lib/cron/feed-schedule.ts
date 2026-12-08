@@ -30,6 +30,8 @@ import { getShopLedger } from "@/lib/live/shop-ledger";
 import { addDays, pktToday } from "@/lib/services/dates";
 import { getWarehouseMerges } from "@/lib/live/warehouse-merges";
 import { getCommissionLedger, getCommissionV2 } from "@/lib/live/commission-feed";
+import { courierShipments } from "@/lib/live/courier-recon";
+import { getBoard } from "@/lib/live/ecom-board";
 import { getConsultantOps } from "@/lib/live/consultant";
 import { getCustomers } from "@/lib/live/customers";
 import { getFinanceInventory } from "@/lib/live/finance-inventory";
@@ -134,6 +136,9 @@ export const TIERS: Record<Tier, { minAgeMinutes: number; jobs: () => Job[] }> =
       job("audit-start", getAuditStart),
       job("self-audit", getSelfAuditIndex),
       job("gtech-stock-summary", getGtechStockSummary),
+      // slow to build cold (~80 s); the page itself refreshes them every few minutes once it is warm
+      job("ecom-board", getBoard),
+      job("courier-shipments", courierShipments),
     ],
   },
   // Planning, production, purchasing, finance periods. Schedule hourly.
