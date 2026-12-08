@@ -9,6 +9,7 @@ import { BankReveal } from "@/components/hr/bank-reveal";
 import { revealBankAction } from "@/lib/actions/hr-bank";
 import { getHrBank, recentBankReveals, type HrBankMasked, type HrBankRevealLog } from "@/lib/live/hr-bank";
 import { requireModule } from "@/lib/access";
+import { LinkTabs } from "@/components/link-tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -64,18 +65,10 @@ function Tile({ label, value, sub, tone = "" }: { label: string; value: string; 
 
 function TabBar({ active }: { active: Tab }) {
   return (
-    <nav className="mt-4 flex flex-wrap gap-2" aria-label="HR tabs">
-      {TABS.map((t) => (
-        <Link
-          key={t.key}
-          href={t.key === "overview" ? "/hr" : `/hr?tab=${t.key}`}
-          aria-current={t.key === active ? "page" : undefined}
-          className={t.key === active ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}
-        >
-          {t.label}
-        </Link>
-      ))}
-    </nav>
+    <LinkTabs
+      label="HR tabs"
+      items={TABS.map((t) => ({ href: t.key === "overview" ? "/hr" : `/hr?tab=${t.key}`, label: t.label, current: t.key === active }))}
+    />
   );
 }
 

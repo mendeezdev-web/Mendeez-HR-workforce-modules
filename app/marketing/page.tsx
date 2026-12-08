@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
@@ -10,6 +9,7 @@ import { MonthlyTab } from "./_tabs/monthly";
 import { InfluencersTab } from "./_tabs/influencers";
 import { PoliciesTab } from "./_tabs/policies";
 import { SpendTab } from "./_tabs/spend";
+import { LinkTabs } from "@/components/link-tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -40,17 +40,10 @@ export default async function MarketingPage({
   const view = VIEWS.some((v) => v.id === q.view) ? (q.view as string) : "overview";
 
   const tabs = (
-    <nav className="mt-4 flex gap-1 border-b overflow-x-auto" aria-label="Marketing views">
-      {VIEWS.map((v) => (
-        <Link
-          key={v.id}
-          href={v.id === "overview" ? "/marketing" : `/marketing?view=${v.id}`}
-          className={`px-4 py-2 text-sm whitespace-nowrap border-b-2 -mb-px ${view === v.id ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-        >
-          {v.label}
-        </Link>
-      ))}
-    </nav>
+    <LinkTabs
+      label="Marketing views"
+      items={VIEWS.map((v) => ({ href: v.id === "overview" ? "/marketing" : `/marketing?view=${v.id}`, label: v.label, current: view === v.id }))}
+    />
   );
 
   if (view === "influencers") {

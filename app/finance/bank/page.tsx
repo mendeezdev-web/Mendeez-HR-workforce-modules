@@ -21,6 +21,7 @@ import {
 } from "@/lib/finance/bank-recon";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 import { requireUser } from "@/lib/session";
+import { LinkTabs } from "@/components/link-tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -77,14 +78,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
         lines={2}
         text="HBL and HMB, reconciled three ways. The bank statement (uploaded under Statements; until one covers the dates, finance's bank book stands in for it, and says so) against GTech's bank ledger (receipt vouchers, payment vouchers, and journal lines on 01020110020002 and 01020110020005, with the GTech customer each receipt was credited to), against the shops' Cash Deposits and Card Settlements from My Outlet > Cash, and against finance's own bank book. Nothing is posted to GTech. A side that cannot be read shows blank, never an estimate."
       />
-      <nav className="mt-4 flex flex-wrap gap-2" aria-label="Bank views">
-        {VIEWS.map((v) => (
-          <Link key={v.id} href={href({ view: v.id, page: undefined })} aria-current={v.id === view ? "page" : undefined}
-            className={v.id === view ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}>
-            {v.label}
-          </Link>
-        ))}
-      </nav>
+      <LinkTabs label="Bank views" items={VIEWS.map((v) => ({ href: href({ view: v.id, page: undefined }), label: v.label, current: v.id === view }))} />
       {q.error ? <p className={`${NOTE} text-red-700`}>{q.error}</p> : null}
       {q.done ? <p className={`${NOTE} text-emerald-700`}>{q.done}</p> : null}
 

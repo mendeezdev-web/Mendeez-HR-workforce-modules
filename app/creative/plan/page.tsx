@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { FallbackNote } from "@/components/fallback-note";
 import { Shell } from "@/components/shell";
@@ -12,6 +11,7 @@ import { SIGNAL_LABEL, type CreativePlan } from "@/lib/live/creative-plan";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { isApprover } from "@/lib/live/shopify-publish";
 import { requireUser } from "@/lib/session";
+import { LinkTabs } from "@/components/link-tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -132,18 +132,10 @@ function QuickMarks({ job, tab, className = "" }: { job: WeekJob; tab: PlanTab; 
 
 function TabBar({ active }: { active: PlanTab }) {
   return (
-    <nav className="mt-4 flex flex-wrap gap-2" aria-label="Creative plan tabs">
-      {TABS.map((t) => (
-        <Link
-          key={t.key}
-          href={t.key === "today" ? "/creative/plan" : `/creative/plan?tab=${t.key}`}
-          aria-current={t.key === active ? "page" : undefined}
-          className={t.key === active ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}
-        >
-          {t.label}
-        </Link>
-      ))}
-    </nav>
+    <LinkTabs
+      label="Creative plan tabs"
+      items={TABS.map((t) => ({ href: t.key === "today" ? "/creative/plan" : `/creative/plan?tab=${t.key}`, label: t.label, current: t.key === active }))}
+    />
   );
 }
 

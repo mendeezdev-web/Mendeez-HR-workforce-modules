@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
-import Link from "next/link";
 import { FallbackNote } from "@/components/fallback-note";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -14,6 +13,7 @@ import { CockpitView } from "./_views/cockpit";
 import { PlanView } from "./_views/plan";
 import { ReturnsView } from "./_views/returns";
 import { SpendView } from "./_views/spend";
+import { LinkTabs } from "@/components/link-tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -315,17 +315,10 @@ export default async function EcomReportPage({ searchParams }: { searchParams: P
   const view = VIEWS.some((v) => v.id === q.view) ? (q.view as string) : "plan";
 
   const tabs = (
-    <nav className="mt-4 flex gap-1 border-b overflow-x-auto" aria-label="E-com report views">
-      {VIEWS.map((v) => (
-        <Link
-          key={v.id}
-          href={v.id === "plan" ? "/ecom-report" : `/ecom-report?view=${v.id}`}
-          className={`px-4 py-2 text-sm whitespace-nowrap border-b-2 -mb-px ${view === v.id ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-        >
-          {v.label}
-        </Link>
-      ))}
-    </nav>
+    <LinkTabs
+      label="E-com report views"
+      items={VIEWS.map((v) => ({ href: v.id === "plan" ? "/ecom-report" : `/ecom-report?view=${v.id}`, label: v.label, current: view === v.id }))}
+    />
   );
 
   // Result of the last save on this page (set by the server actions through the redirect).

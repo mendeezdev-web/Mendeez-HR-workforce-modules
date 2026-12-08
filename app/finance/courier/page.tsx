@@ -14,6 +14,7 @@ import { CourierFileUpload } from "@/components/courier-file-upload";
 import { AMBER, CLEAN, COURIERS, FLAG_LABEL, FLAGS, PROBLEM, RED, runStatus, type Flag, type PendingItem } from "@/lib/finance/courier-recon";
 import { requireUser } from "@/lib/session";
 import { canOpen } from "@/lib/access";
+import { LinkTabs } from "@/components/link-tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -50,11 +51,14 @@ export default async function CourierPage({ searchParams }: { searchParams: Prom
         lines={2}
         text="Each courier file (CN, the courier's status, order no, date) is set against GTech's e-com challans and posted returns. Red: the courier returned it and GTech has no return, the courier delivered it and GTech posted a return, or the CN is not in GTech. Amber: in transit too long, cancelled with nothing posted, the same CN twice. Every run feeds one pending list, judged again against today's GTech on each visit, so a parcel GTech fixes later clears by itself. Matched counts only clean rows: a row is matched, red, amber or not checked, never two of these."
       />
-      <nav className="mt-4 flex flex-wrap gap-2" aria-label="Courier views">
-        <Link href="/finance/courier" aria-current={view === "runs" ? "page" : undefined} className={view === "runs" ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}>Runs</Link>
-        <Link href="/finance/courier?view=pending" aria-current={view === "pending" ? "page" : undefined} className={view === "pending" ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}>Pending list ({pendingNow.length})</Link>
-        <Link href="/finance/courier?view=old" aria-current={view === "old" ? "page" : undefined} className={view === "old" ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}>From the old dashboard</Link>
-      </nav>
+      <LinkTabs
+        label="Courier views"
+        items={[
+          { href: "/finance/courier", label: "Runs", current: view === "runs" },
+          { href: "/finance/courier?view=pending", label: `Pending list (${pendingNow.length})`, current: view === "pending" },
+          { href: "/finance/courier?view=old", label: "From the old dashboard", current: view === "old" },
+        ]}
+      />
       {q.error ? <p className={`${NOTE} text-red-700`}>{q.error}</p> : null}
       {q.done ? <p className={`${NOTE} text-emerald-700`}>{q.done}</p> : null}
       {runs.error ? <p className={NOTE}>The runs could not be read: {runs.error}{/404|42P01|PGRST|does not exist|Could not find/i.test(runs.error) ? " The courier tables are not set up in the database yet." : ""}</p> : null}
