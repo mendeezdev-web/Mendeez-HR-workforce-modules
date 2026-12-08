@@ -2,7 +2,8 @@
 // months of trend built from Navaid's payroll Excel). There is still no live HR or TimeTrax connection: the snapshot is
 // imported once from the old app into app_hr_payroll.
 //
-// Bank name, bank account and account title are dropped by the importer and never stored here; CNIC was never in it.
+// Bank name, bank account and account title are not in this snapshot: they are in app_hr_bank, HR role only
+// (lib/live/hr-bank.ts). CNIC was never in it.
 // Per-person pay (names with gross, net, deductions, exits, red flags) is only for the people the legacy page was for:
 // the HR role (Navaid), the owner and the tech master (see hrFullAccess). Anyone else with the HR screen sees company
 // totals only.

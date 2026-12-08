@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getHr, hrFullAccess, type HrEmployee, type HrSnapshot } from "@/lib/live/hr";
+import { getHrBank, type HrBank } from "@/lib/live/hr-bank";
 import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
@@ -349,7 +350,24 @@ function Workforce({ d, f, page }: { d: HrSnapshot; f: Filter; page: number }) {
   );
 }
 
-function Payroll({ d, page }: { d: HrSnapshot; page: number }) {
+// The account number shows its last four digits; the whole number opens on a click.
+function BankCell({ bank }: { bank: HrBank | undefined }) {
+  if (!bank || !(bank.bank_account || bank.bank_name)) return <span className="text-muted-foreground">—</span>;
+  const acc = bank.bank_account;
+  return (
+    <details>
+      <summary className="cursor-pointer whitespace-nowrap">
+        {bank.bank_name || "Bank"} {acc ? `····${acc.slice(-4)}` : ""}
+      </summary>
+      <div className="mt-1 text-xs">
+        <div className="tabular-nums">{acc || "No account number"}</div>
+        {bank.bank_acc_title ? <div className="text-muted-foreground">{bank.bank_acc_title}</div> : null}
+      </div>
+    </details>
+  );
+}
+
+function Payroll({ d, page, bank }: { d: HrSnapshot; page: number; bank: Map<string, HrBank> | null }) {
   const t = d.employees.reduce(
     (a, e) => ({ gross: a.gross + (e.gross || 0), net: a.net + (e.net || 0), ded: a.ded + (e.penalty || 0) + (e.loan || 0) + (e.advance || 0), ot: a.ot + (e.ot_amount || 0) }),
     { gross: 0, net: 0, ded: 0, ot: 0 },
@@ -365,7 +383,8 @@ function Payroll({ d, page }: { d: HrSnapshot; page: number }) {
         <Tile label="Net payable" value={`Rs ${rs(t.net)}`} tone="text-emerald-700" />
       </section>
       <p className="mt-3 text-sm text-muted-foreground">
-        This shows the calculated payroll for the cycle. Navaid prepares the bank file from the source Excel, as before. Bank accounts are not on this page.
+        This shows the calculated payroll for the cycle. Navaid prepares the bank file from the source Excel, as before.
+        {bank ? " Bank details are shown to the HR role only; click one to see the whole account number." : " Bank details are for the HR role only."}
       </p>
       <div className={WRAP}>
         <Table>
@@ -381,6 +400,7 @@ function Payroll({ d, page }: { d: HrSnapshot; page: number }) {
               <TableHead className="text-right">Advance</TableHead>
               <TableHead className="text-right">Loan</TableHead>
               <TableHead className="text-right">Net</TableHead>
+              {bank ? <TableHead>Bank</TableHead> : null}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -396,6 +416,11 @@ function Payroll({ d, page }: { d: HrSnapshot; page: number }) {
                 <TableCell className={`text-right tabular-nums ${e.advance ? "text-amber-700" : ""}`}>{dash(e.advance)}</TableCell>
                 <TableCell className={`text-right tabular-nums ${e.loan ? "text-amber-700" : ""}`}>{dash(e.loan)}</TableCell>
                 <TableCell className="text-right tabular-nums font-medium text-emerald-700">{rs(e.net)}</TableCell>
+                {bank ? (
+                  <TableCell>
+                    <BankCell bank={bank.get(String(e.id))} />
+                  </TableCell>
+                ) : null}
               </TableRow>
             ))}
           </TableBody>
@@ -531,7 +556,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
   if (!hr.ok) {
     return (
       <Shell title="HR" email={email}>
-        <p className="text-sm text-muted-foreground">{hr.reason} There is no live HR or TimeTrax connection yet. Bank accounts and CNIC are not on this page.</p>
+        <p className="text-sm text-muted-foreground">{hr.reason} There is no live HR or TimeTrax connection yet.</p>
       </Shell>
     );
   }
@@ -549,14 +574,14 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
   return (
     <Shell title="HR" email={email}>
       <p className="text-sm text-muted-foreground">
-        Payroll cycle {monthLabel(hr.period)} ({d.meta.scope || "all staff"}), from the payroll file the old dashboard showed, built {d.meta.generated_at || "—"}. There is no live HR or TimeTrax connection yet, so this does not change until the next cycle is imported. Bank accounts and CNIC are not on this page.
+        Payroll cycle {monthLabel(hr.period)} ({d.meta.scope || "all staff"}), from the payroll file the old dashboard showed, built {d.meta.generated_at || "—"}. There is no live HR or TimeTrax connection yet, so this does not change until the next cycle is imported. CNIC is not on this page, and bank details are for the HR role only.
       </p>
       {full ? (
         <>
           <TabBar active={tab} />
           {tab === "overview" ? <Overview d={d} /> : null}
           {tab === "workforce" ? <Workforce d={d} f={filter} page={page} /> : null}
-          {tab === "payroll" ? <Payroll d={d} page={page} /> : null}
+          {tab === "payroll" ? <Payroll d={d} page={page} bank={await getHrBank(email, hr.period)} /> : null}
           {tab === "leave" ? <Leave d={d} /> : null}
           {tab === "flags" ? <Flags d={d} /> : null}
           {tab === "roadmap" ? <Roadmap d={d} /> : null}
