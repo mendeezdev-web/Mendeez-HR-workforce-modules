@@ -858,7 +858,7 @@ export function buildCreativePlanFeed(input: FeedInputs): CreativePlan {
       .filter((x) => x.stage === "new" && x.online === 0)
       .map((x) => ({ design: x.design, desc: x.desc, cat: x.cat, units: x.units }))
       .slice(0, 30),
-    // the feed type declares designs[x].images as a count; the feed has always carried the image URL list
+    // designs[x].images is the Shopify photo URL list (the job cards show the first one as the thumbnail)
     designs: Object.fromEntries(designs.map((x) => [x.design, x])) as unknown as Record<string, CreativeDesignStock>,
   };
   const txt = JSON.stringify(out);

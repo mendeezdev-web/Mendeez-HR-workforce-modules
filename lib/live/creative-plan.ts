@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { buildLiveCreativePlan } from "@/lib/live/creative-feed-build";
 
 // Creative engine feed (tools/build_creative_plan.mjs in the legacy app). Units and public prices only.
@@ -6,6 +7,8 @@ import { buildLiveCreativePlan } from "@/lib/live/creative-feed-build";
 const TTL_MS = 15 * 60_000;
 const RETRY_AFTER_FAILURE_MS = 3 * 60_000;
 const WAIT_FOR_BUILD_MS = 45_000;
+/** past the TTL, the last feed is still shown at once for this long while one rebuild runs behind the page */
+const STALE_MS = 60 * 60_000;
 
 export type CreativeCandidate = {
   id: string;
@@ -98,7 +101,8 @@ export type CreativeDesignStock = {
   ticket: number | null;
   now_price: number | null;
   offer: string | null;
-  images: number;
+  /** Shopify product photo URLs for the design (at most six), first one is the hero */
+  images: string[];
 };
 
 // ---- live build cache ------------------------------------------------------------------------------
@@ -141,11 +145,26 @@ async function finishedWithin(p: Promise<void>, ms: number): Promise<boolean> {
 }
 
 /**
- * The creative feed, live only. Cached 15 minutes. Waits up to 45 s for a cold build. Returns null while the build
+ * The creative feed, live only. Cached 15 minutes, then served up to an hour longer while it rebuilds behind the page.
+ * Waits up to 45 s for a cold build. Returns null while the build
  * is still running or has failed; the caller shows that as "not available". A failed build is retried after 3 minutes.
  */
 export async function getCreativePlan(): Promise<CreativePlan | null> {
   if (built && Date.now() - built.at < TTL_MS) return built.feed;
+  // a feed that has just expired is shown (its "feed generated" time is on the page) while the next one builds,
+  // so the team does not wait up to 45 s every 15 minutes
+  if (built && Date.now() - built.at < TTL_MS + STALE_MS) {
+    if (!building && (!failure || Date.now() - failure.at >= RETRY_AFTER_FAILURE_MS)) {
+      const run = runBuild();
+      try {
+        // on Vercel the function is frozen once the response ends unless the work is handed to after()
+        after(() => run);
+      } catch {
+        // not inside a request: the build simply runs to the end
+      }
+    }
+    return built.feed;
+  }
   if (!building && (!failure || Date.now() - failure.at >= RETRY_AFTER_FAILURE_MS)) void runBuild();
   if (building) await finishedWithin(building, WAIT_FOR_BUILD_MS);
   if (built && Date.now() - built.at < TTL_MS) return built.feed;

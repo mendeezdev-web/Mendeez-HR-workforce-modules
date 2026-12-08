@@ -95,12 +95,13 @@ export function NewShopRequestForm({
  * The desk owners act on an open request. One form: the action chosen decides which of the other fields are used.
  * Fields not used by the action are ignored by the server.
  */
-export function OwnerRequestForm({ options }: { options: { id: string; label: string }[] }) {
+export function OwnerRequestForm({ options, back }: { options: { id: string; label: string }[]; back?: "/admin-desk" }) {
   if (!options.length) {
     return <p className="mt-4 text-sm text-muted-foreground">No open requests to act on.</p>;
   }
   return (
     <form action={updateShopRequest} className="mt-4 grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2 xl:grid-cols-3">
+      {back ? <input type="hidden" name="back" value={back} /> : null}
       <p className="text-sm font-medium sm:col-span-2 xl:col-span-3">Act on a request</p>
       <label className="flex flex-col gap-1 text-sm sm:col-span-2 xl:col-span-3">
         Request

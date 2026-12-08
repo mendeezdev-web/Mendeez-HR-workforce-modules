@@ -25,7 +25,9 @@ export function getPool() {
           encrypt: db.encrypt,
           trustServerCertificate: db.trustServerCertificate,
         },
-        pool: { max: 2, min: 0, idleTimeoutMillis: 10000 },
+        // Two connections at most, so the ERP is never crowded. Idle connections are kept 2 minutes (was 10 s): a page
+        // opened a little after the last one reuses the open connection instead of logging in to the SQL Server again.
+        pool: { max: 2, min: 0, idleTimeoutMillis: 120000 },
       })
       .catch((e: unknown) => {
         poolPromise = null;

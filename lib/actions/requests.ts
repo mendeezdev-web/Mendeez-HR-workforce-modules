@@ -89,23 +89,29 @@ export async function createShopRequest(formData: FormData) {
   redirect(`/outlets/requests?shop=${shop.code}&sent=1`);
 }
 
+/** The two pages that carry the owner form: the Admin and IT desk, and Retail > Shop requests. */
+const BACKS = ["/retail/requests", "/admin-desk"] as const;
+
 /** A desk owner assigns, finishes, declines or cancels an open request in the book. */
 export async function updateShopRequest(formData: FormData) {
-  const email = await requireModule("retail");
-  if (!(await isDeskOwner(email))) redirect("/retail/requests?e=owner");
+  const want = text(formData.get("back"), 40);
+  const back = (BACKS as readonly string[]).includes(want) ? want : "/retail/requests";
+  // the desk owners use the Admin and IT desk; their role may not open Retail. Being a desk owner is the real check.
+  const email = back === "/admin-desk" ? await requireModule("admin-desk") : await requireModule("retail");
+  if (!(await isDeskOwner(email))) redirect(`${back}?e=owner`);
 
   const id = text(formData.get("id"), 20);
   const action = text(formData.get("action"), 20);
-  if (!(OWNER_ACTIONS as readonly string[]).includes(action)) redirect("/retail/requests?e=1");
+  if (!(OWNER_ACTIONS as readonly string[]).includes(action)) redirect(`${back}?e=1`);
 
   let doc: ShopRequestDoc | undefined;
   try {
     doc = (await listShopRequestDocs()).find((d) => d.id === id);
   } catch {
-    redirect("/retail/requests?e=2");
+    redirect(`${back}?e=2`);
   }
-  if (!doc) redirect("/retail/requests?e=1");
-  if (!OPEN.includes(String(doc.status || ""))) redirect("/retail/requests?e=closed");
+  if (!doc) redirect(`${back}?e=1`);
+  if (!OPEN.includes(String(doc.status || ""))) redirect(`${back}?e=closed`);
 
   const now = pktStamp();
   const name = displayName(email);
@@ -117,8 +123,8 @@ export async function updateShopRequest(formData: FormData) {
   if (action === "assign") {
     const who = text(formData.get("assignee"), 60);
     const due = text(formData.get("due"), 10);
-    if (!who) redirect("/retail/requests?e=assignee");
-    if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) redirect("/retail/requests?e=due");
+    if (!who) redirect(`${back}?e=assignee`);
+    if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) redirect(`${back}?e=due`);
     next.status = "assigned";
     next.assignee = { name: who, phone: "" };
     next.due = due;
@@ -126,7 +132,7 @@ export async function updateShopRequest(formData: FormData) {
     note = due ? `due ${due}` : "";
   } else if (action === "done") {
     const cost = Number(text(formData.get("cost"), 12).replace(/,/g, "") || "0");
-    if (!Number.isFinite(cost) || cost < 0) redirect("/retail/requests?e=cost");
+    if (!Number.isFinite(cost) || cost < 0) redirect(`${back}?e=cost`);
     next.status = "done";
     next.closed_at = now;
     next.done_by = email;
@@ -135,7 +141,7 @@ export async function updateShopRequest(formData: FormData) {
     note = cost ? `cost Rs ${Math.round(cost)}` : "";
   } else if (action === "reject") {
     note = text(formData.get("note"), 300);
-    if (!note) redirect("/retail/requests?e=note");
+    if (!note) redirect(`${back}?e=note`);
     next.status = "rejected";
     next.reject_note = note;
     next.closed_at = now;
@@ -153,9 +159,9 @@ export async function updateShopRequest(formData: FormData) {
   try {
     await saveShopRequest(next);
   } catch {
-    redirect("/retail/requests?e=2");
+    redirect(`${back}?e=2`);
   }
   forgetRequests();
-  redirect("/retail/requests?saved=1");
+  redirect(`${back}?saved=1`);
 }
 

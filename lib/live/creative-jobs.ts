@@ -56,7 +56,10 @@ export type LiveStock = {
   ticket: number | null;
   now_price: number | null;
   offer: string | null;
+  /** how many Shopify photos the design has */
   images: number;
+  /** the first Shopify product photo, shown beside the job as in the legacy app; null when the design has none */
+  image: string | null;
   out_of_stock: boolean;
   low_stock: boolean;
   missing: boolean;
@@ -258,14 +261,21 @@ function jobRow(j: CreativeJob) {
 }
 
 async function loadDoc(): Promise<Doc> {
-  const [settings] = await dbSelect<SettingsRow>("app_creative_settings", `select=*&id=${eq(1)}`);
+  // seven independent reads: run together, not one after another (each is a round trip to Supabase)
+  const [[settings], weekRows, jobRows, linkRows, noteRows, adRows, formatRows] = await Promise.all([
+    dbSelect<SettingsRow>("app_creative_settings", `select=*&id=${eq(1)}`),
+    readAll<WeekRow>("app_creative_weeks", "week.asc"),
+    readAll<JobRow>("app_creative_jobs", "seq.asc"),
+    readAll<LinkRow>("app_creative_job_links", "job_id.asc,pos.asc"),
+    readAll<NoteRow>("app_creative_job_notes", "job_id.asc,pos.asc"),
+    readAll<AdRow>("app_creative_job_ads", "job_id.asc,pos.asc"),
+    readAll<FormatRow>("app_creative_job_formats", "job_id.asc,pos.asc"),
+  ]);
   if (!settings) throw new DbError("app_creative_settings has no row 1");
-  const weekRows = await readAll<WeekRow>("app_creative_weeks", "week.asc");
-  const jobRows = await readAll<JobRow>("app_creative_jobs", "seq.asc");
-  const links = byJob(await readAll<LinkRow>("app_creative_job_links", "job_id.asc,pos.asc"));
-  const notes = byJob(await readAll<NoteRow>("app_creative_job_notes", "job_id.asc,pos.asc"));
-  const ads = byJob(await readAll<AdRow>("app_creative_job_ads", "job_id.asc,pos.asc"));
-  const formats = byJob(await readAll<FormatRow>("app_creative_job_formats", "job_id.asc,pos.asc"));
+  const links = byJob(linkRows);
+  const notes = byJob(noteRows);
+  const ads = byJob(adRows);
+  const formats = byJob(formatRows);
 
   const weeks: Record<string, WeekDoc> = {};
   for (const w of weekRows) weeks[w.week] = { week: w.week, built_at: w.built_at, built_from: w.built_from, jobs: [] };
@@ -533,8 +543,9 @@ function liveFor(job: CreativeJob, feed: CreativePlan): LiveStock | null {
   if (!job.design) return null;
   const x = feed.designs?.[job.design];
   const low = feed.rules?.low_stock_units || 10;
-  if (!x) return { units: 0, online: 0, shops_units: 0, ticket: null, now_price: null, offer: null, images: 0, out_of_stock: true, low_stock: false, missing: true };
+  if (!x) return { units: 0, online: 0, shops_units: 0, ticket: null, now_price: null, offer: null, images: 0, image: null, out_of_stock: true, low_stock: false, missing: true };
   const total = (x.online || 0) + (x.shops_units || 0);
+  const photos = Array.isArray(x.images) ? x.images.filter((u) => typeof u === "string" && /^https:\/\//.test(u)) : [];
   return {
     units: x.units || 0,
     online: x.online || 0,
@@ -542,7 +553,8 @@ function liveFor(job: CreativeJob, feed: CreativePlan): LiveStock | null {
     ticket: x.ticket ?? null,
     now_price: x.now_price ?? null,
     offer: x.offer ?? null,
-    images: x.images ?? 0,
+    images: photos.length,
+    image: photos[0] ?? null,
     out_of_stock: total === 0,
     low_stock: total > 0 && total < low,
     missing: false,
@@ -562,9 +574,9 @@ function wentLiveFor(job: CreativeJob, feed: CreativePlan): WentLive[] | null {
 
 // ---- reads -----------------------------------------------------------------------------------------
 export async function getCreativeWeek(opts: { editor: boolean }): Promise<WeekView | null> {
-  const feed = await getCreativePlan();
+  // the feed build and the plan read do not depend on each other
+  const [feed, doc] = await Promise.all([getCreativePlan(), loadDoc()]);
   if (!feed) return null;
-  const doc = await loadDoc();
   const before = snapshot(doc);
   const today = todayPkt();
   const ws = mondayOf(today);

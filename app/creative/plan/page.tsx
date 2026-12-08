@@ -50,6 +50,17 @@ function LiveLine({ live }: { live: WeekJob["live"] }) {
   );
 }
 
+// the design's first Shopify photo beside the job, as in the legacy app; a design without one says it needs a shoot
+function Thumb({ job, big = false }: { job: WeekJob; big?: boolean }) {
+  const size = big ? "h-28 w-24" : "h-20 w-16";
+  const raw = job.live?.image;
+  // Shopify's CDN resizes on request: ask for a thumbnail, not the full product photo
+  const url = raw && /^https:\/\/cdn\.shopify\.com\//.test(raw) ? `${raw}${raw.includes("?") ? "&" : "?"}width=${big ? 240 : 160}` : raw;
+  if (url) return <img src={url} alt="" loading="lazy" className={`${size} shrink-0 rounded-md bg-neutral-100 object-cover`} />;
+  const label = job.design ? (job.needs_shoot ? "No image, needs a shoot" : "No image") : "Your idea";
+  return <div className={`${size} flex shrink-0 items-center justify-center rounded-md bg-neutral-100 p-1 text-center text-[10px] leading-tight text-muted-foreground`}>{label}</div>;
+}
+
 function Mark({ job, tab }: { job: WeekJob; tab: PlanTab }) {
   return (
     <form action={setJobStatus} className="flex flex-wrap items-center gap-2">
@@ -168,9 +179,14 @@ function TodayTab({ week }: { week: WeekView }) {
         <section className="mt-2 grid gap-3 md:grid-cols-3">
           {week.todayTop.map((j) => (
             <div key={j.id} className={CARD}>
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">{SIGNAL_LABEL[j.signal] ?? j.signal} · due {j.due ?? "—"}</p>
-              <p className="mt-1 font-medium">{j.desc}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{j.format} · {j.channel}</p>
+              <div className="flex gap-3">
+                <Thumb job={j} big />
+                <div className="min-w-0">
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">{SIGNAL_LABEL[j.signal] ?? j.signal} · due {j.due ?? "—"}</p>
+                  <p className="mt-1 font-medium">{j.desc}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{j.format} · {j.channel}</p>
+                </div>
+              </div>
               {j.message ? <ReadMore text={j.message} lines={2} className="mt-2 text-sm" /> : null}
               <LiveLine live={j.live} />
               <p className="mt-2"><Pill status={j.status} ad={isAdJob(j)} /></p>
@@ -196,6 +212,7 @@ function WeekTab({ week, editor }: { week: WeekView; editor: boolean }) {
               <TableHead>#</TableHead>
               <TableHead>Due</TableHead>
               <TableHead>Signal</TableHead>
+              <TableHead>Picture</TableHead>
               <TableHead>Job</TableHead>
               <TableHead>Format</TableHead>
               <TableHead>Channel</TableHead>
@@ -210,6 +227,7 @@ function WeekTab({ week, editor }: { week: WeekView; editor: boolean }) {
                 <TableCell className="tabular-nums">{j.order}</TableCell>
                 <TableCell className="whitespace-nowrap">{j.due ?? "—"}</TableCell>
                 <TableCell>{SIGNAL_LABEL[j.signal] ?? j.signal}</TableCell>
+                <TableCell><Thumb job={j} /></TableCell>
                 <TableCell>
                   <div>{j.desc}</div>
                   {j.message ? <ReadMore text={j.message} lines={2} className="mt-1 text-xs text-muted-foreground" /> : null}
@@ -239,7 +257,7 @@ function WeekTab({ week, editor }: { week: WeekView; editor: boolean }) {
               </TableRow>
             ))}
             {week.jobs.length === 0 ? (
-              <TableRow><TableCell colSpan={editor ? 9 : 8} className="text-muted-foreground">No jobs yet this week.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={editor ? 10 : 9} className="text-muted-foreground">No jobs yet this week.</TableCell></TableRow>
             ) : null}
           </TableBody>
         </Table>
@@ -431,9 +449,14 @@ function DoneTab({ jobs }: { jobs: WeekJob[] }) {
               {jobs.map((j) => (
                 <TableRow key={j.id}>
                   <TableCell>
-                    <div>{j.desc}</div>
-                    {isAdJob(j) ? <div className="text-xs text-muted-foreground">Live in the ads</div> : null}
-                    {j.notes.length ? <ReadMore text={`Note: ${j.notes[j.notes.length - 1].text}`} lines={2} className="mt-1 text-xs text-muted-foreground" /> : null}
+                    <div className="flex gap-3">
+                      <Thumb job={j} />
+                      <div>
+                        <div>{j.desc}</div>
+                        {isAdJob(j) ? <div className="text-xs text-muted-foreground">Live in the ads</div> : null}
+                        {j.notes.length ? <ReadMore text={`Note: ${j.notes[j.notes.length - 1].text}`} lines={2} className="mt-1 text-xs text-muted-foreground" /> : null}
+                      </div>
+                    </div>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{j.week}</TableCell>
                   <TableCell className="whitespace-nowrap">{j.posted_at ?? j.status_at ?? "—"}</TableCell>

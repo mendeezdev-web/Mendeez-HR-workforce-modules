@@ -1,15 +1,572 @@
+import Link from "next/link";
+import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
-import { requireUser } from "@/lib/session";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { getHr, hrFullAccess, type HrEmployee, type HrSnapshot } from "@/lib/live/hr";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
-export default async function HrPage() {
-  const email = await requireUser();
+const num = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
+const FIELD = "h-9 rounded-md border bg-background px-2 text-sm";
+const WRAP = "mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10";
+
+// the legacy page's tabs (Exec overview, Workforce explorer, Payroll workbench, Leave and attendance, Red flags,
+// Automation roadmap). Hiring was a placeholder there and Policies live on /policy.
+const TABS = [
+  { key: "overview", label: "Overview" },
+  { key: "workforce", label: "Workforce" },
+  { key: "payroll", label: "Payroll" },
+  { key: "leave", label: "Leave and attendance" },
+  { key: "flags", label: "Red flags" },
+  { key: "roadmap", label: "Roadmap" },
+] as const;
+type Tab = (typeof TABS)[number]["key"];
+
+const SORTS: Record<string, [string, (a: HrEmployee, b: HrEmployee) => number]> = {
+  "gross-desc": ["Gross, high to low", (a, b) => b.gross - a.gross],
+  "gross-asc": ["Gross, low to high", (a, b) => a.gross - b.gross],
+  "late-desc": ["Late days, most first", (a, b) => (b.att_days_late || 0) - (a.att_days_late || 0)],
+  "tenure-desc": ["Tenure, longest first", (a, b) => (b.tenure_years || 0) - (a.tenure_years || 0)],
+  "tenure-asc": ["Tenure, shortest first", (a, b) => (a.tenure_years || 0) - (b.tenure_years || 0)],
+};
+
+const SEVERITY_TONE: Record<string, string> = {
+  Critical: "border-red-600 bg-red-50 text-red-900",
+  High: "border-orange-600 bg-orange-50 text-orange-900",
+  Medium: "border-amber-600 bg-amber-50 text-amber-900",
+  Low: "border-blue-600 bg-blue-50 text-blue-900",
+};
+
+const rs = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? "—" : num.format(Math.round(n)));
+const dash = (n: number | null | undefined) => (n ? num.format(Math.round(n)) : "—");
+
+function monthLabel(period: string) {
+  if (!/^\d{4}-\d{2}$/.test(period)) return period;
+  return new Date(period + "-01T00:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
+}
+
+function Tile({ label, value, sub, tone = "" }: { label: string; value: string; sub?: string; tone?: string }) {
+  return (
+    <div className={CARD}>
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className={`mt-1 text-2xl font-semibold tabular-nums ${tone}`}>{value}</p>
+      {sub ? <p className="mt-1 text-sm text-muted-foreground">{sub}</p> : null}
+    </div>
+  );
+}
+
+function TabBar({ active }: { active: Tab }) {
+  return (
+    <nav className="mt-4 flex flex-wrap gap-2" aria-label="HR tabs">
+      {TABS.map((t) => (
+        <Link
+          key={t.key}
+          href={t.key === "overview" ? "/hr" : `/hr?tab=${t.key}`}
+          aria-current={t.key === active ? "page" : undefined}
+          className={t.key === active ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}
+        >
+          {t.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+// company totals only: shown to everyone who opens HR
+function Totals({ d, full }: { d: HrSnapshot; full: boolean }) {
+  const period = d.meta.latest_period || "";
+  const k = d.kpi;
+  const delta = k.headcount_delta ?? null;
+  const depts = d.department_monthly.filter((r) => r.period === period).sort((a, b) => b.cost - a.cost);
+  const branches = d.branch_monthly.filter((r) => r.period === period).sort((a, b) => b.gross - a.gross);
+  return (
+    <>
+      <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Tile label="Active headcount" value={rs(k.active_headcount)} sub={delta == null ? undefined : delta === 0 ? "flat on the cycle before" : `${delta > 0 ? "+" : ""}${delta} on the cycle before`} />
+        <Tile label={`Monthly gross (${monthLabel(period)})`} value={`Rs ${rs(k.monthly_gross_pkr)}`} />
+        <Tile label={`Monthly net (${monthLabel(period)})`} value={`Rs ${rs(k.monthly_net_pkr)}`} />
+        <Tile label="Exits in 12 months" value={rs(k.ytd_exits)} sub={k.ytd_fnf_paid_pkr != null ? `Rs ${rs(k.ytd_fnf_paid_pkr)} final settlements paid` : undefined} tone="text-orange-700" />
+        {full ? (
+          <>
+            <Tile label="Red flags" value={rs(k.red_flag_count)} sub={k.critical_flags != null ? `${k.critical_flags} critical` : undefined} tone="text-red-700" />
+            <Tile label="Salary outliers" value={num.format(d.salary_outliers.length)} sub="against the role median" tone="text-amber-700" />
+          </>
+        ) : null}
+      </section>
+
+      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Headcount and pay, last 12 cycles</h2>
+      <div className={WRAP}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Cycle</TableHead>
+              <TableHead className="text-right">Headcount</TableHead>
+              <TableHead className="text-right">Gross</TableHead>
+              <TableHead className="text-right">Net</TableHead>
+              <TableHead className="text-right">Overtime</TableHead>
+              <TableHead className="text-right">Penalties</TableHead>
+              <TableHead className="text-right">Advances</TableHead>
+              <TableHead className="text-right">Loans</TableHead>
+              <TableHead className="text-right">Absent days</TableHead>
+              <TableHead className="text-right">Exits</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {d.monthly_trend.map((m) => {
+              const exits = d.fnf_monthly.find((f) => f.period === m.period);
+              return (
+                <TableRow key={m.period}>
+                  <TableCell>{monthLabel(m.period)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{rs(m.headcount)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{rs(m.gross)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{rs(m.net)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{dash(m.ot_amount)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{dash(m.penalty)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{dash(m.advance)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{dash(m.loan)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{dash(m.absent_days)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{exits ? num.format(exits.exits) : "—"}</TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        <section>
+          <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Cost by department ({monthLabel(period)})</h2>
+          <div className={WRAP}>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Department</TableHead>
+                  <TableHead className="text-right">Rs</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {depts.map((r) => (
+                  <TableRow key={r.department}>
+                    <TableCell>{r.department}</TableCell>
+                    <TableCell className="text-right tabular-nums">{rs(r.cost)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </section>
+        <section>
+          <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Gross by branch ({monthLabel(period)})</h2>
+          <div className={WRAP}>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Branch</TableHead>
+                  <TableHead className="text-right">Headcount</TableHead>
+                  <TableHead className="text-right">Rs</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {branches.map((r) => (
+                  <TableRow key={r.branch}>
+                    <TableCell>{r.branch}</TableCell>
+                    <TableCell className="text-right tabular-nums">{rs(r.headcount)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{rs(r.gross)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}
+
+function Overview({ d }: { d: HrSnapshot }) {
+  const top = d.salary_outliers[0];
+  const ot = d.monthly_trend.reduce((s, m) => s + (m.ot_amount || 0), 0);
+  const pen = d.monthly_trend.reduce((s, m) => s + (m.penalty || 0), 0);
+  const first = d.monthly_trend[0];
+  const last = d.monthly_trend[d.monthly_trend.length - 1];
+  return (
+    <>
+      <Totals d={d} full />
+      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        <section className={CARD}>
+          <h2 className="text-sm font-medium">Where to look first</h2>
+          <ul className="mt-2 grid gap-2 text-sm">
+            {top ? (
+              <li>
+                <b>Salary outlier:</b> {top.name} ({top.designation}) is {top.gap_pct > 0 ? "+" : ""}{top.gap_pct}% against the peer median (Rs {rs(top.peer_median)}).
+                {d.salary_outliers.length > 1 ? ` ${d.salary_outliers.length - 1} more on the Workforce tab.` : ""}
+              </li>
+            ) : null}
+            <li><b>Overtime, 12 cycles:</b> Rs {rs(ot)}.</li>
+            <li><b>Penalties, 12 cycles:</b> Rs {rs(pen)}.</li>
+            {d.kpi.ytd_exits != null && d.kpi.active_headcount ? (
+              <li><b>Exits:</b> {d.kpi.ytd_exits} in 12 months on a headcount of {d.kpi.active_headcount}.</li>
+            ) : null}
+            {first && last ? <li><b>Headcount:</b> {first.headcount} ({monthLabel(first.period)}) to {last.headcount} ({monthLabel(last.period)}).</li> : null}
+          </ul>
+        </section>
+        <section>
+          <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Recent exits and final settlements</h2>
+          <div className={WRAP}>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Cycle</TableHead>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Role</TableHead>
+                  <TableHead>Location</TableHead>
+                  <TableHead className="text-right">Net paid</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {d.fnf_recent.map((f, i) => (
+                  <TableRow key={`${f.employee_id}-${i}`}>
+                    <TableCell>{monthLabel(f.period)}</TableCell>
+                    <TableCell>{f.name}</TableCell>
+                    <TableCell className="text-muted-foreground">{f.designation}</TableCell>
+                    <TableCell className="text-muted-foreground">{f.location || "—"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{rs(f.net_pay)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}
+
+type Filter = { q: string; branch: string; dept: string; sort: string };
+
+function Workforce({ d, f, page }: { d: HrSnapshot; f: Filter; page: number }) {
+  const branches = [...new Set(d.employees.map((e) => e.branch).filter(Boolean))].sort();
+  const depts = [...new Set(d.employees.map((e) => e.department).filter(Boolean))].sort();
+  const needle = f.q.toLowerCase();
+  const list = d.employees
+    .filter((e) => (!f.branch || e.branch === f.branch) && (!f.dept || e.department === f.dept))
+    .filter((e) => !needle || `${e.name} ${e.id} ${e.designation}`.toLowerCase().includes(needle))
+    .sort(SORTS[f.sort][1]);
+  const rows = slicePage(list, page);
+  return (
+    <>
+      <form action="/hr" className="mt-4 flex flex-wrap items-center gap-2">
+        <input type="hidden" name="tab" value="workforce" />
+        <Input name="q" defaultValue={f.q} placeholder="Name, ID or role" className="h-9 w-56" />
+        <select name="branch" defaultValue={f.branch} className={FIELD}>
+          <option value="">All branches</option>
+          {branches.map((b) => <option key={b} value={b}>{b}</option>)}
+        </select>
+        <select name="dept" defaultValue={f.dept} className={FIELD}>
+          <option value="">All departments</option>
+          {depts.map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+        <select name="sort" defaultValue={f.sort} className={FIELD}>
+          {Object.entries(SORTS).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
+        </select>
+        <Button type="submit" size="sm">Show</Button>
+        <span className="text-sm text-muted-foreground">{list.length} of {d.employees.length}</span>
+      </form>
+      <div className={WRAP}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>ID</TableHead>
+              <TableHead>Name</TableHead>
+              <TableHead>Designation</TableHead>
+              <TableHead>Branch</TableHead>
+              <TableHead>Department</TableHead>
+              <TableHead className="text-right">Tenure</TableHead>
+              <TableHead className="text-right">Gross</TableHead>
+              <TableHead className="text-right">Net</TableHead>
+              <TableHead className="text-right">Leave left</TableHead>
+              <TableHead className="text-right">Late days</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.rows.map((e) => (
+              <TableRow key={e.id}>
+                <TableCell className="text-muted-foreground">{e.id}</TableCell>
+                <TableCell className="font-medium">{e.name}</TableCell>
+                <TableCell className="text-muted-foreground">{e.designation}</TableCell>
+                <TableCell>{e.branch}</TableCell>
+                <TableCell>{e.department}</TableCell>
+                <TableCell className="text-right tabular-nums">{e.tenure_years ? `${e.tenure_years}y` : "—"}</TableCell>
+                <TableCell className="text-right tabular-nums font-medium">{rs(e.gross)}</TableCell>
+                <TableCell className="text-right tabular-nums">{rs(e.net)}</TableCell>
+                <TableCell className={`text-right tabular-nums ${e.leave_balance != null && e.leave_balance <= 5 ? "font-medium text-red-700" : ""}`}>{e.leave_balance ?? "—"}</TableCell>
+                <TableCell className={`text-right tabular-nums ${e.att_days_late >= 6 ? "font-semibold text-red-700" : e.att_days_late >= 3 ? "text-amber-700" : ""}`}>{e.att_days_late || "—"}</TableCell>
+              </TableRow>
+            ))}
+            {rows.total === 0 ? <TableRow><TableCell colSpan={10} className="text-muted-foreground">Nobody matches.</TableCell></TableRow> : null}
+          </TableBody>
+        </Table>
+      </div>
+      <Pager {...rows} href={(n) => pageHref("/hr", { tab: "workforce", q: f.q || undefined, branch: f.branch || undefined, dept: f.dept || undefined, sort: f.sort === "gross-desc" ? undefined : f.sort }, n)} />
+      {d.salary_outliers.length ? (
+        <>
+          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Salary outliers against the role median</h2>
+          <div className={WRAP}>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Designation</TableHead>
+                  <TableHead>Branch</TableHead>
+                  <TableHead className="text-right">Salary</TableHead>
+                  <TableHead className="text-right">Peer median</TableHead>
+                  <TableHead className="text-right">Gap</TableHead>
+                  <TableHead className="text-right">Peers</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {d.salary_outliers.map((o) => (
+                  <TableRow key={o.employee_id}>
+                    <TableCell>{o.name}</TableCell>
+                    <TableCell className="text-muted-foreground">{o.designation}</TableCell>
+                    <TableCell>{o.branch}</TableCell>
+                    <TableCell className="text-right tabular-nums">{rs(o.their_salary)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{rs(o.peer_median)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{o.gap_pct > 0 ? "+" : ""}{o.gap_pct}%</TableCell>
+                    <TableCell className="text-right tabular-nums">{o.peer_count}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function Payroll({ d, page }: { d: HrSnapshot; page: number }) {
+  const t = d.employees.reduce(
+    (a, e) => ({ gross: a.gross + (e.gross || 0), net: a.net + (e.net || 0), ded: a.ded + (e.penalty || 0) + (e.loan || 0) + (e.advance || 0), ot: a.ot + (e.ot_amount || 0) }),
+    { gross: 0, net: 0, ded: 0, ot: 0 },
+  );
+  const rows = slicePage([...d.employees].sort((a, b) => a.name.localeCompare(b.name)), page);
+  return (
+    <>
+      <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <Tile label="Headcount" value={num.format(d.employees.length)} />
+        <Tile label="Gross" value={`Rs ${rs(t.gross)}`} />
+        <Tile label="Deductions" value={`Rs ${rs(t.ded)}`} sub="penalties, advances and loans" />
+        <Tile label="Overtime" value={`Rs ${rs(t.ot)}`} />
+        <Tile label="Net payable" value={`Rs ${rs(t.net)}`} tone="text-emerald-700" />
+      </section>
+      <p className="mt-3 text-sm text-muted-foreground">
+        This shows the calculated payroll for the cycle. Navaid prepares the bank file from the source Excel, as before. Bank accounts are not on this page.
+      </p>
+      <div className={WRAP}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>ID</TableHead>
+              <TableHead>Name</TableHead>
+              <TableHead>Role</TableHead>
+              <TableHead>Branch</TableHead>
+              <TableHead className="text-right">Gross</TableHead>
+              <TableHead className="text-right">Overtime</TableHead>
+              <TableHead className="text-right">Penalty</TableHead>
+              <TableHead className="text-right">Advance</TableHead>
+              <TableHead className="text-right">Loan</TableHead>
+              <TableHead className="text-right">Net</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.rows.map((e) => (
+              <TableRow key={e.id}>
+                <TableCell className="text-muted-foreground">{e.id}</TableCell>
+                <TableCell className="font-medium">{e.name}</TableCell>
+                <TableCell className="text-muted-foreground">{e.designation}</TableCell>
+                <TableCell>{e.branch}</TableCell>
+                <TableCell className="text-right tabular-nums">{rs(e.gross)}</TableCell>
+                <TableCell className="text-right tabular-nums">{dash(e.ot_amount)}</TableCell>
+                <TableCell className={`text-right tabular-nums ${e.penalty ? "text-red-700" : ""}`}>{dash(e.penalty)}</TableCell>
+                <TableCell className={`text-right tabular-nums ${e.advance ? "text-amber-700" : ""}`}>{dash(e.advance)}</TableCell>
+                <TableCell className={`text-right tabular-nums ${e.loan ? "text-amber-700" : ""}`}>{dash(e.loan)}</TableCell>
+                <TableCell className="text-right tabular-nums font-medium text-emerald-700">{rs(e.net)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <Pager {...rows} href={(n) => pageHref("/hr", { tab: "payroll" }, n)} />
+    </>
+  );
+}
+
+function Leave({ d }: { d: HrSnapshot }) {
+  const low = d.employees.filter((e) => e.leave_balance != null && e.leave_balance <= 5).sort((a, b) => (a.leave_balance ?? 0) - (b.leave_balance ?? 0));
+  const late = d.employees.filter((e) => e.att_days_late).sort((a, b) => b.att_days_late - a.att_days_late).slice(0, 20);
+  return (
+    <div className="mt-4 grid gap-6 lg:grid-cols-2">
+      <section>
+        <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Low leave balance (5 days or less)</h2>
+        <div className={WRAP}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Branch</TableHead>
+                <TableHead className="text-right">Left</TableHead>
+                <TableHead className="text-right">Entitled</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {low.map((e) => (
+                <TableRow key={e.id}>
+                  <TableCell>{e.name}</TableCell>
+                  <TableCell>{e.branch}</TableCell>
+                  <TableCell className="text-right tabular-nums font-medium text-red-700">{e.leave_balance}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{e.leave_entitlement ?? "—"}</TableCell>
+                </TableRow>
+              ))}
+              {low.length === 0 ? <TableRow><TableCell colSpan={4} className="text-muted-foreground">Nobody is that low.</TableCell></TableRow> : null}
+            </TableBody>
+          </Table>
+        </div>
+      </section>
+      <section>
+        <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Most late days ({monthLabel(d.meta.latest_period || "")})</h2>
+        <div className={WRAP}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Branch</TableHead>
+                <TableHead className="text-right">Late days</TableHead>
+                <TableHead className="text-right">Hours late</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {late.map((e) => (
+                <TableRow key={e.id}>
+                  <TableCell>{e.name}</TableCell>
+                  <TableCell>{e.branch}</TableCell>
+                  <TableCell className={`text-right tabular-nums ${e.att_days_late >= 6 ? "font-semibold text-red-700" : "text-amber-700"}`}>{e.att_days_late}</TableCell>
+                  <TableCell className="text-right tabular-nums">{e.att_total_late_mins ? (e.att_total_late_mins / 60).toFixed(1) : "—"}</TableCell>
+                </TableRow>
+              ))}
+              {late.length === 0 ? <TableRow><TableCell colSpan={4} className="text-muted-foreground">No late days recorded.</TableCell></TableRow> : null}
+            </TableBody>
+          </Table>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Flags({ d }: { d: HrSnapshot }) {
+  const count = (s: string) => d.red_flags.filter((f) => f.severity === s).length;
+  return (
+    <>
+      <p className="mt-4 text-sm text-muted-foreground">
+        Found in the {monthLabel(d.meta.latest_period || "")} data · Critical {count("Critical")} · High {count("High")} · Medium {count("Medium")}
+      </p>
+      <ul className="mt-2 grid gap-2">
+        {d.red_flags.map((f, i) => (
+          <li key={`${f.flag_id}-${f.employee_id}-${i}`} className={`rounded-md border-l-4 p-3 text-sm ${SEVERITY_TONE[f.severity] || "border-neutral-400 bg-card"}`}>
+            <div className="flex justify-between gap-3">
+              <p className="font-medium">{f.flag_name} · {f.name}{f.employee_id ? ` (${f.employee_id})` : ""}</p>
+              <p className="text-xs font-semibold uppercase">{f.severity}</p>
+            </div>
+            <p className="mt-1 text-xs"><b>Evidence:</b> {f.evidence}</p>
+            <p className="mt-1 text-xs"><b>Recommended:</b> {f.recommended_action}</p>
+            {f.branch ? <p className="mt-1 text-xs opacity-70">Branch: {f.branch}</p> : null}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Roadmap({ d }: { d: HrSnapshot }) {
+  return (
+    <>
+      <p className="mt-4 text-sm text-muted-foreground">Show, then recommend, then automate. Hire, fire, final settlement, increment and promotion always stay with a person.</p>
+      <div className={WRAP}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>HR task</TableHead>
+              <TableHead>v1, show</TableHead>
+              <TableHead>v2, recommend</TableHead>
+              <TableHead>v3, automate</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {d.automation_roadmap.map((r) => (
+              <TableRow key={r.task}>
+                <TableCell className="font-medium">{r.task}</TableCell>
+                <TableCell className="text-xs">{r.v1}</TableCell>
+                <TableCell className="text-xs">{r.v2}</TableCell>
+                <TableCell className={`text-xs ${r.v3.includes("PERMANENT") ? "font-semibold text-red-700" : ""}`}>{r.v3}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </>
+  );
+}
+
+export default async function HrPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; branch?: string; dept?: string; sort?: string; page?: string }> }) {
+  // Payroll figures: only people the HR screen is open to (a shop or other role is sent to its own home).
+  const email = await requireModule("hr");
+  const q = await searchParams;
+  const hr = await getHr();
+  const full = hrFullAccess(email);
+
+  if (!hr.ok) {
+    return (
+      <Shell title="HR" email={email}>
+        <p className="text-sm text-muted-foreground">{hr.reason} There is no live HR or TimeTrax connection yet. Bank accounts and CNIC are not on this page.</p>
+      </Shell>
+    );
+  }
+
+  const d = hr.data;
+  const tab: Tab = full && TABS.some((t) => t.key === q.tab) ? (q.tab as Tab) : "overview";
+  const page = readPage(q.page);
+  const filter: Filter = {
+    q: String(q.q || "").slice(0, 60),
+    branch: d.employees.some((e) => e.branch === q.branch) ? String(q.branch) : "",
+    dept: d.employees.some((e) => e.department === q.dept) ? String(q.dept) : "",
+    sort: SORTS[String(q.sort || "")] ? String(q.sort) : "gross-desc",
+  };
+
   return (
     <Shell title="HR" email={email}>
       <p className="text-sm text-muted-foreground">
-        There is no live HR connection. The April payroll file stays on the old dashboard and is not shown here. Bank accounts and CNIC are not on this page.
+        Payroll cycle {monthLabel(hr.period)} ({d.meta.scope || "all staff"}), from the payroll file the old dashboard showed, built {d.meta.generated_at || "—"}. There is no live HR or TimeTrax connection yet, so this does not change until the next cycle is imported. Bank accounts and CNIC are not on this page.
       </p>
+      {full ? (
+        <>
+          <TabBar active={tab} />
+          {tab === "overview" ? <Overview d={d} /> : null}
+          {tab === "workforce" ? <Workforce d={d} f={filter} page={page} /> : null}
+          {tab === "payroll" ? <Payroll d={d} page={page} /> : null}
+          {tab === "leave" ? <Leave d={d} /> : null}
+          {tab === "flags" ? <Flags d={d} /> : null}
+          {tab === "roadmap" ? <Roadmap d={d} /> : null}
+        </>
+      ) : (
+        <>
+          <p className="mt-2 text-sm text-muted-foreground">Company totals only. Pay by person is for HR.</p>
+          <Totals d={d} full={false} />
+        </>
+      )}
     </Shell>
   );
 }
