@@ -1,5 +1,5 @@
 // Petty cash book in Supabase. Each entry is one row in app_petty_cash (id PC-<shop>-<entry no>, the document in `doc`).
-// The float and each shop's settings are in app_config under key "petty_cash" (written by scripts/import-petty-cash.mjs).
+// The float and each shop's settings are in app_config under key "petty_cash" (imported once from the old app).
 // Server-only. Every call throws when Supabase cannot be read or written.
 import { dbDelete, dbInsert, dbSelect, eq } from "@/lib/api/db";
 import { readAppConfig, writeAppConfig } from "@/lib/live/app-config";

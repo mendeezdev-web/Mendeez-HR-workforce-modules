@@ -55,7 +55,7 @@ export default async function CourierPage({ searchParams }: { searchParams: Prom
       </nav>
       {q.error ? <p className={`${NOTE} text-red-700`}>{q.error}</p> : null}
       {q.done ? <p className={`${NOTE} text-emerald-700`}>{q.done}</p> : null}
-      {runs.error ? <p className={NOTE}>The runs could not be read: {runs.error}{/404|42P01|PGRST|does not exist|Could not find/i.test(runs.error) ? " Apply supabase/migrations/0018_finance_bank_courier.sql, then run scripts/import-finance-bank-courier.mjs." : ""}</p> : null}
+      {runs.error ? <p className={NOTE}>The runs could not be read: {runs.error}{/404|42P01|PGRST|does not exist|Could not find/i.test(runs.error) ? " The courier tables are missing: apply supabase/migrations/0018_finance_bank_courier.sql." : ""}</p> : null}
       {pend.error ? <p className={NOTE}>The pending list could not be built: {pend.error}</p> : null}
       {pend.data && !pend.data.live ? <p className={NOTE}>GTech could not be read ({pend.data.error}), so the pending list shows each file as it was judged when uploaded, not today. New runs need GTech.</p> : null}
 

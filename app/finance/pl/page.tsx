@@ -163,7 +163,7 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
           </Table>
         </div>
       ) : (
-        <p className="mt-2 text-sm text-muted-foreground">No audited months are stored yet. Run scripts/import-config.mjs --write.</p>
+        <p className="mt-2 text-sm text-muted-foreground">No audited months are stored yet. Upload the audited P&amp;L on the import page.</p>
       )}
 
       <p className="mt-6 flex flex-wrap gap-4 text-sm">
