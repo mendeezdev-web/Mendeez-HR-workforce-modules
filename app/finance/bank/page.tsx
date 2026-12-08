@@ -73,7 +73,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
       <ReadMore
         className="mt-3 text-sm text-muted-foreground"
         lines={2}
-        text="HBL and HMB, reconciled three ways. The bank statement (uploaded under Statements; until one covers the dates, finance's bank book stands in for it, and says so) against GTech's bank ledger (receipt and payment vouchers on 01020110020002 and 01020110020005, with the GTech customer each receipt was credited to), against the shops' Cash Deposits and Card Settlements from My Outlet > Cash, and against finance's own bank book. Nothing is posted to GTech. A side that cannot be read shows blank, never an estimate."
+        text="HBL and HMB, reconciled three ways. The bank statement (uploaded under Statements; until one covers the dates, finance's bank book stands in for it, and says so) against GTech's bank ledger (receipt vouchers, payment vouchers, and journal lines on 01020110020002 and 01020110020005, with the GTech customer each receipt was credited to), against the shops' Cash Deposits and Card Settlements from My Outlet > Cash, and against finance's own bank book. Nothing is posted to GTech. A side that cannot be read shows blank, never an estimate."
       />
       <nav className="mt-4 flex flex-wrap gap-2" aria-label="Bank views">
         {VIEWS.map((v) => (
@@ -207,7 +207,7 @@ async function ReconView({ account, from, to, side, status, page, href }: { acco
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
         {gl.error ? `GTech ledger totals could not be read (GL API): ${gl.error}. ` : gl.data ? "" : "GTech ledger totals: GTECH_API_KEY is not set. "}
-        Ledger debits and credits are every posting on the bank GL (vouchers and journals), so they can be more than the vouchers. Bank side in {rs(totals("credit"))}, out {rs(totals("debit"))}.
+        Ledger debits and credits are every posting on the bank GL. The GTech columns are receipt vouchers, payment vouchers, and journal lines from direct bills. Bank side in {rs(totals("credit"))}, out {rs(totals("debit"))}.
       </p>
       {breaks.length ? <p className={NOTE}>{breaks.length} place{breaks.length === 1 ? "" : "s"} where the running balance does not follow the line before (a missing or doubled line in the statement): {breaks.slice(0, 5).map((b) => `${b.account.toUpperCase()} ${b.date} expected ${rs(b.expected)} found ${rs(b.found)}`).join("; ")}</p> : null}
 
@@ -386,7 +386,7 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
           </TableBody>
         </Table>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">Unclassified payments: add a note on the statement line under Reconciliation, or a bank book entry with its GL. The opening comes from the statement&apos;s running balance; without one, from the bank book&apos;s opening ({BANKS.filter((b) => banks.includes(b.id)).map((b) => `${b.short} ${open[b.id] ? `${open[b.id]!.date} ${rs(open[b.id]!.amount)}` : "not set"}`).join(", ")}) carried forward by the lines of the source shown. GTech vouchers are receipts and payments only: journals on the bank GL are not in them.</p>
+      <p className="mt-2 text-xs text-muted-foreground">Unclassified payments: add a note on the statement line under Reconciliation, or a bank book entry with its GL. The opening comes from the statement&apos;s running balance; without one, from the bank book&apos;s opening ({BANKS.filter((b) => banks.includes(b.id)).map((b) => `${b.short} ${open[b.id] ? `${open[b.id]!.date} ${rs(open[b.id]!.amount)}` : "not set"}`).join(", ")}) carried forward by the lines of the source shown. GTech lines are receipt vouchers, payment vouchers, and journal lines posted as direct bills.</p>
     </>
   );
 }

@@ -65,7 +65,7 @@ export const ROLES = {
   },
   manager: {
     label: "Senior manager",
-    modules: ["outlets", "planning", "finance", "consultant", "marketing", "creative", "hr", "admin-desk", "tasks"],
+    modules: ["today", "retail", "outlets", "warehouse", "planning", "finance", "consultant", "marketing", "creative", "ecom", "ecom-ops", "hr", "admin-desk", "tasks"],
   },
   // Head-office read across departments (old system: "like Asher"). Every screen except the approvals, the CEO room,
   // Aisha and access: these people look at everything but do not decide or administer.

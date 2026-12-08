@@ -1,6 +1,7 @@
 // The live sides of the bank reconciliation (definitions and matching: lib/finance/bank-recon.ts).
-//   GTech bank ledger   : receipt vouchers (tblReceiptVoucherMst; Party = the GTech customer, i.e. the customer ledger)
-//                         and payment vouchers (tblPaymentVoucherMst) on the HBL / HMB GL codes. Read-only SELECTs.
+//   GTech bank ledger   : receipt vouchers (tblReceiptVoucherMst; Party = the GTech customer, i.e. the customer ledger),
+//                         payment vouchers (tblPaymentVoucherMst), and journal lines on the HBL / HMB GL codes.
+//                         Journals are direct bills (tblJVMst has no rows). Read-only SELECTs.
 //   GTech ledger totals : the GL REST API TrialBalance for the period (opening, debits, credits, closing per bank GL).
 //   Shop records        : Cash Deposits and Card Settlements from My Outlet > Cash (app_shop_cash_entries), less voids.
 //   GL account list     : the chart of accounts saved in the app (app_config gl_classification), for the book form.
@@ -11,12 +12,12 @@ import { glAccountTotals, glConfigured } from "@/lib/api/gl";
 import { readAppConfig } from "@/lib/live/app-config";
 import { cached } from "@/lib/services/cache";
 import { shopByCode } from "@/lib/shops";
-import { BANKS, bankByGl, isDay, money, type GtechTxn, type ShopRecord } from "@/lib/finance/bank-recon";
+import { BANKS, bankByGl, directBillTxns, isDay, money, type GtechTxn, type ShopRecord } from "@/lib/finance/bank-recon";
 
 const FRESH_S = 10 * 60;
 const s = (v: unknown) => (v == null ? "" : String(v).trim());
 
-/** GTech receipts and payments on the two bank ledgers, dated [from, to]. Cancelled receipts are left out. */
+/** GTech receipts, payments, and journal lines on the two bank ledgers, dated [from, to]. Cancelled receipts are left out. */
 export async function gtechBankTxns(from: string, to: string): Promise<GtechTxn[]> {
   if (!isDay(from) || !isDay(to)) throw new Error("bad dates");
   const codes = BANKS.map((b) => `'${b.gl_code}'`).join(",");
@@ -45,6 +46,26 @@ ORDER BY p.EntryDate, p.EntryNo;`);
       if (!b) continue;
       out.push({ id: s(p.voucher) || s(p.entry_no), account: b.id, date: s(p.d), side: "out", amount: money(p.amount), party: s(p.party), party_name: s(p.party_name), gl_code: "", ref: s(p.ref) });
     }
+    const journals = await gtechRows(`
+SELECT m.VoucherNo AS voucher, m.BillNo AS bill, CONVERT(varchar(10), m.BillDate, 23) AS d, d.AccountCode AS bank, d.Amount AS amount,
+  ISNULL(m.Credit, ISNULL(m.Debit,'')) AS gl, ISNULL(m.Supplier,'') AS party,
+  LEFT(ISNULL(NULLIF(m.Description,''), ISNULL(m.Desription,'')), 120) AS note,
+  ROW_NUMBER() OVER (PARTITION BY m.VoucherNo ORDER BY d.Amount, d.Sector) AS n, 'pur' AS book
+FROM tblPurBillDirectDtl d
+JOIN tblPurBillDirectMst m ON m.BillNo = d.BillNo
+WHERE d.AccountCode IN (${codes}) AND m.BillDate >= '${from}' AND m.BillDate < DATEADD(DAY,1,'${to}')
+UNION ALL
+SELECT m.VoucherNo, m.BillNo, CONVERT(varchar(10), m.BillDate, 23), d.AccountCode, d.Amount,
+  ISNULL(m.Credit, ISNULL(m.Debit,'')), ISNULL(m.Customer,''),
+  LEFT(ISNULL(NULLIF(m.Description,''), ISNULL(m.Desription,'')), 120),
+  ROW_NUMBER() OVER (PARTITION BY m.VoucherNo ORDER BY d.Amount, d.Sector), 'sale'
+FROM tblSalesBillDirectDtl d
+JOIN tblSalesBillDirectMst m ON m.BillNo = d.BillNo
+WHERE d.AccountCode IN (${codes}) AND m.BillDate >= '${from}' AND m.BillDate < DATEADD(DAY,1,'${to}');`);
+    out.push(...directBillTxns(journals.map((r) => ({
+      voucher: s(r.voucher), bill: s(r.bill), date: s(r.d), bank: s(r.bank), amount: r.amount,
+      gl: s(r.gl), party: s(r.party), note: s(r.note), n: Number(r.n) || 0, book: s(r.book),
+    }))));
     return out;
   });
 }

@@ -3,7 +3,8 @@
 // Three sides meet here, all pure so the matching is unit-tested (bank-recon.test.ts):
 //   BANK   - the uploaded statement lines (app_bank_lines). Statement credit = money in, debit = money out.
 //   GTECH  - the bank ledger in GTech: receipt vouchers (tblReceiptVoucherMst, the customer ledger side: Party = the
-//            GTech customer code) and payment vouchers (tblPaymentVoucherMst), read live per bank GL code.
+//            GTech customer code), payment vouchers (tblPaymentVoucherMst), and journal lines. tblJVMst is empty;
+//            the journals are direct bills (voucher no JV-…) whose detail account is the bank GL.
 //   SHOP   - Cash Deposits and Card Settlements the shops enter in My Outlet > Cash (app_shop_cash_entries).
 // Plus the BOOK: finance's own daily entries (app_bank_book, the old "bank book"), each carrying the GL on the other side.
 //
@@ -99,16 +100,55 @@ export type BookEntry = {
   replaced_by?: string;
 };
 export type GtechTxn = {
-  id: string; // voucher no (or entry no)
+  id: string; // voucher no (or entry no); a journal line adds #p/#s and a line number, because one JV has many lines
   account: BankId;
   date: string;
-  side: Mode; // in = receipt voucher (bank debited), out = payment voucher (bank credited)
+  side: Mode; // in = bank debited (receipt, or a purchase-journal line), out = bank credited (payment, or a sales-journal line)
   amount: number;
   party: string; // customer code (receipts) or supplier code (payments)
   party_name: string;
   gl_code: string; // the account on the other side (receipt CreditAccount); blank for payments
-  ref: string; // cheque / instrument no
+  ref: string; // cheque / instrument no, or the direct-bill number for a journal line
 };
+
+export type DirectBillRow = {
+  voucher: string;
+  bill: string;
+  date: string;
+  bank: string;
+  amount: unknown;
+  gl: string;
+  party: string;
+  note: string;
+  n: number;
+  book: string;
+};
+
+/**
+ * Journal lines that post a bank GL. A purchase direct-bill detail debits the bank (money in). A sales direct-bill
+ * detail credits it (money out). One voucher has several lines, so the id is the voucher plus the line number.
+ */
+export function directBillTxns(rows: DirectBillRow[]): GtechTxn[] {
+  const out: GtechTxn[] = [];
+  for (const r of rows) {
+    const b = bankByGl(String(r.bank || "").trim());
+    const voucher = String(r.voucher || "").trim() || String(r.bill || "").trim();
+    if (!b || !voucher) continue;
+    const book = r.book === "sale" ? "s" : "p";
+    out.push({
+      id: `${voucher}#${book}${r.n}`,
+      account: b.id,
+      date: String(r.date || "").slice(0, 10),
+      side: book === "s" ? "out" : "in",
+      amount: money(r.amount),
+      party: String(r.party || "").trim(),
+      party_name: String(r.note || "").trim(),
+      gl_code: String(r.gl || "").trim(),
+      ref: String(r.bill || "").trim(),
+    });
+  }
+  return out;
+}
 export type ShopRecord = {
   id: string;
   store: string;
