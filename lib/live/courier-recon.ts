@@ -1,0 +1,128 @@
+// Courier reconciliation: the live GTech side and the stored runs (rules: lib/finance/courier-recon.ts).
+// GTech: e-com delivery challans (tblGoodsDeliveryMst, DCNo ONV..., SalesReturn = 0) and the returns posted against
+// them (SalesReturn = 1), read-only, the same way lib/live/ecom-returns.ts and the old tools/refresh_courier.ps1 read
+// them. The order value shown on a pending item is the challan's NetSales in GTech (the old page used the Shopify
+// order value from its CN index, which this app does not have).
+import { gtechRows } from "@/lib/api/gtech";
+import { dbInsert, dbSelect, dbUpdate, dbUpsert, dbDelete, eq } from "@/lib/api/db";
+import { cached, invalidatePrefix } from "@/lib/services/cache";
+import { pktToday } from "@/lib/services/dates";
+import {
+  judgeAll, normCn, reconcileFile, type Cat, type Clear, type FileRow, type Flag, type PendingItem, type RunLine, type RunMeta, type RunResult, type RunSummary, type Shipment,
+} from "@/lib/finance/courier-recon";
+
+export const FEED_FROM = "2024-12-01"; // the oldest courier file finance reconciles is Jan 2025 (blueEX)
+const FRESH_S = 15 * 60;
+const str = (v: unknown) => (v == null ? "" : String(v).trim());
+
+/** Every e-com challan since FEED_FROM, with its posted return (matched by DC ref, then CN, then order no). */
+export async function courierShipments(): Promise<Shipment[]> {
+  return cached("courier:shipments", FRESH_S, async () => {
+    const ships = await gtechRows(`
+SELECT d.DCNo AS dc, CONVERT(varchar(10), d.Dated, 23) AS dt, ISNULL(d.OrderNo,'') AS order_no, ISNULL(d.CourierName,'') AS courier,
+  ISNULL(d.CNNumber,'') AS cn, ISNULL(d.Cancel,0) AS cancel, d.NetSales AS net
+FROM tblGoodsDeliveryMst d
+WHERE d.Dated >= '${FEED_FROM}' AND ISNULL(d.SalesReturn,0) = 0 AND d.DCNo LIKE 'ONV%'
+ORDER BY d.Dated, d.DCNo;`, 120_000);
+    const rets = await gtechRows(`
+SELECT r.DCNo AS ret_dc, CONVERT(varchar(10), r.Dated, 23) AS ret_date, ISNULL(r.OrderNo,'') AS order_no, ISNULL(r.RefInvNo,'') AS ref_dc, ISNULL(r.CNNumber,'') AS cn
+FROM tblGoodsDeliveryMst r
+WHERE r.Dated >= '${FEED_FROM}' AND ISNULL(r.SalesReturn,0) = 1 AND r.DCNo LIKE 'ONV%'
+ORDER BY r.Dated, r.DCNo;`, 120_000);
+    const byDc = new Map<string, [string, string]>(), byCn = new Map<string, [string, string]>(), byOrder = new Map<string, [string, string]>();
+    for (const r of rets) {
+      const v: [string, string] = [str(r.ret_dc), str(r.ret_date)];
+      const dc = str(r.ref_dc); if (dc && !byDc.has(dc)) byDc.set(dc, v);
+      const cn = normCn(r.cn); if (cn && !byCn.has(cn)) byCn.set(cn, v);
+      const o = str(r.order_no); if (o && !byOrder.has(o)) byOrder.set(o, v);
+    }
+    return ships.map((s) => {
+      const dc = str(s.dc), cn = str(s.cn), order = str(s.order_no);
+      const ret = byDc.get(dc) || (normCn(cn) ? byCn.get(normCn(cn)) : undefined) || (order ? byOrder.get(order) : undefined);
+      return { dc, date: str(s.dt), order, cn, courier: str(s.courier), cancelled: Number(s.cancel) !== 0, ret_dc: ret?.[0] || "", ret_date: ret?.[1] || "", net: s.net == null ? null : Math.round(Number(s.net) || 0) };
+    });
+  });
+}
+
+/** The oldest challan date the feed holds. */
+export const feedStart = (shipments: Shipment[]) => shipments.reduce((m, sh) => (sh.date && (!m || sh.date < m) ? sh.date : m), "") || FEED_FROM;
+
+type RunRow = { id: number; courier: string; label: string; file_name: string; by_email: string; by_name: string; at: string; recheck_of: number | null; removed: { by: string; at: string; reason: string } | null; summary: RunSummary };
+export type RunListItem = RunRow & { rechecked_as: number | null };
+
+export async function listRuns(): Promise<RunListItem[]> {
+  const rows = await dbSelect<RunRow>("app_courier_runs", "select=id,courier,label,file_name,by_email,by_name,at,recheck_of,removed,summary&order=id.desc&limit=1000");
+  const by = new Map<number, number>();
+  for (const r of rows) if (r.recheck_of) by.set(r.recheck_of, r.id);
+  return rows.map((r) => ({ ...r, rechecked_as: by.get(r.id) ?? null }));
+}
+
+export async function getRun(id: number): Promise<(RunRow & { result: RunResult }) | null> {
+  const rows = await dbSelect<RunRow & { result: RunResult }>("app_courier_runs", `select=*&id=${eq(id)}`);
+  return rows[0] || null;
+}
+
+const compactOf = (lines: RunLine[]) => lines.map((l) => [l.cn, l.order, l.cat, l.date, l.flag]);
+
+/** Reconciles a file against today's GTech and saves it as the next run. */
+export async function saveRun(courier: string, label: string, fileName: string, rows: FileRow[], by: string, byName: string, recheckOf: number | null) {
+  const shipments = await courierShipments();
+  // the feed starts at the oldest challan GTech holds (Feb 2025): a file row older than that is "not checked", not red
+  const { summary, result } = reconcileFile(rows, courier, shipments, pktToday(), feedStart(shipments));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const last = await dbSelect<{ id: number }>("app_courier_runs", "select=id&order=id.desc&limit=1");
+    const id = (last[0]?.id || 0) + 1;
+    try {
+      await dbInsert("app_courier_runs", [{ id, courier, label: label.slice(0, 80), file_name: fileName.slice(0, 120), by_email: by, by_name: byName, at: new Date().toISOString(), recheck_of: recheckOf, removed: null, summary, result, compact: compactOf(result.lines) }]);
+      invalidatePrefix("courier:pending");
+      return { id, summary };
+    } catch (e) {
+      if (/409|23505|duplicate key/i.test(e instanceof Error ? e.message : "")) continue;
+      throw e;
+    }
+  }
+  throw new Error("Could not allocate a run number. Try again.");
+}
+
+export async function removeRun(id: number, reason: string, by: string, byName: string) {
+  const rows = await dbUpdate("app_courier_runs", `id=${eq(id)}&removed=is.null`, { removed: { by, name: byName, at: new Date().toISOString(), reason } });
+  if (!rows.length) throw new Error("Run not found, or already removed");
+  invalidatePrefix("courier:pending");
+}
+
+export async function readClears(): Promise<Record<string, Clear>> {
+  const rows = await dbSelect<{ key: string; doc: Clear }>("app_courier_clears", "select=key,doc&limit=20000");
+  return Object.fromEntries(rows.map((r) => [r.key, r.doc]));
+}
+export async function writeClears(docs: Record<string, Clear>) {
+  const rows = Object.entries(docs).map(([key, doc]) => ({ key, doc, updated_at: new Date().toISOString() }));
+  for (let i = 0; i < rows.length; i += 500) await dbUpsert("app_courier_clears", rows.slice(i, i + 500), "key");
+  invalidatePrefix("courier:pending");
+}
+export async function deleteClear(key: string) {
+  await dbDelete("app_courier_clears", `key=${eq(key)}`);
+  invalidatePrefix("courier:pending");
+}
+
+type CompactRow = { id: number; courier: string; label: string; file_name: string; at: string; recheck_of: number | null; removed: unknown; compact: [string, string, Cat, string, Flag][] };
+
+/** The pending list now. `live` false when GTech could not be read: the flags saved with each run are used instead. */
+export async function pendingItems(): Promise<{ items: PendingItem[]; live: boolean; error: string }> {
+  return cached("courier:pending", 5 * 60, async () => {
+    const runs: CompactRow[] = [];
+    for (;;) {
+      const batch = await dbSelect<CompactRow>("app_courier_runs", `select=id,courier,label,file_name,at,recheck_of,removed,compact&order=id.asc&limit=5&offset=${runs.length}`);
+      runs.push(...batch);
+      if (batch.length < 5) break;
+    }
+    let shipments: Shipment[] | null = null;
+    let error = "";
+    try { shipments = await courierShipments(); } catch (e) { error = e instanceof Error ? e.message : "GTech could not be read"; }
+    const clears = await readClears();
+    const input = runs.map((r) => ({
+      meta: { id: r.id, courier: r.courier, label: r.label, file_name: r.file_name, at: r.at, recheck_of: r.recheck_of, removed: !!r.removed } satisfies RunMeta,
+      lines: (r.compact || []).map(([cn, order, cat, date, flag]) => ({ cn, order, cat, date, flag })),
+    }));
+    return { items: judgeAll(input, shipments, shipments ? feedStart(shipments) : "", pktToday(), clears), live: !!shipments, error };
+  });
+}

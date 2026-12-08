@@ -1,16 +1,127 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { saveCourierFile } from "@/lib/records/courier-file";
-import { requireModule } from "@/lib/access";
+import { canOpen, person, requireModule } from "@/lib/access";
+import { deleteClear, getRun, pendingItems, readClears, removeRun, saveRun, writeClears } from "@/lib/live/courier-recon";
+import { APPROVAL_PROBLEM, COURIERS, needsApproval, parseCourierFile, type Clear, type FileRow } from "@/lib/finance/courier-recon";
+import { parseDelimited } from "@/lib/finance/bank-recon";
 
-export async function uploadCourier(formData: FormData) {
-  await requireModule("finance");
-  let n = 0;
+const BACK = "/finance/courier";
+const go = (params: Record<string, string>): never => redirect(`${BACK}?${new URLSearchParams(params).toString()}`);
+const msg = (e: unknown) => (e instanceof Error ? e.message : "failed").slice(0, 300);
+const clean = (v: FormDataEntryValue | null, n: number) => String(v || "").replace(/\s+/g, " ").trim().slice(0, n);
+// The finance head (Shoaib) or someone who manages access approves big hand clears (Ata 2026-12-03).
+const isApprover = (email: string) => email === "finance1@mendeez.com" || canOpen(email, "access");
+
+export async function runCourierAction(formData: FormData) {
+  const email = await requireModule("finance");
+  const courier = clean(formData.get("courier"), 40);
+  if (!COURIERS.includes(courier)) go({ error: "Pick the courier." });
+  const parsed = parseCourierFile(parseDelimited(String(formData.get("csv") || "")));
+  if (parsed.error) go({ error: parsed.error });
+  if (parsed.rows.length > 10000) go({ error: `${parsed.rows.length} rows is more than one run can take (10,000): split the file.` });
+  let id = 0;
   try {
-    n = await saveCourierFile(String(formData.get("csv") || ""));
-  } catch {
-    redirect("/finance/courier?e=1");
+    id = (await saveRun(courier, clean(formData.get("label"), 80), clean(formData.get("file"), 120), parsed.rows, email, person(email)?.name || email, null)).id;
+  } catch (e) {
+    go({ error: `Not saved: ${msg(e)}` });
   }
-  redirect(`/finance/courier?added=${n}`);
+  go({ run: String(id), done: `Run #${id} saved.` });
+}
+
+/** Re-judges a saved run's file rows against today's GTech, as a NEW run; the old one stays, marked re-checked. */
+export async function recheckRunAction(formData: FormData) {
+  const email = await requireModule("finance");
+  const id = Number(formData.get("id"));
+  let next = 0;
+  try {
+    const old = await getRun(id);
+    if (!old) throw new Error("Run not found");
+    const rows: FileRow[] = (old.result.lines || []).slice().sort((a, b) => a.i - b.i).map((l) => ({ cn: l.cn, status: l.status, order: l.order, date: l.date })).filter((r) => r.cn || r.order);
+    if (!rows.length) throw new Error("This run kept no file rows to re-check: upload the file again");
+    next = (await saveRun(old.courier, `Re-check of #${id}${old.label ? " - " + old.label : ""}`, old.file_name, rows, email, person(email)?.name || email, id)).id;
+  } catch (e) {
+    go({ error: msg(e) });
+  }
+  go({ run: String(next), done: `Re-checked as #${next}.` });
+}
+
+export async function removeRunAction(formData: FormData) {
+  const email = await requireModule("finance");
+  const id = Number(formData.get("id"));
+  const reason = clean(formData.get("reason"), 300);
+  if (reason.length < 8) go({ error: "Say why this run is removed (at least 8 characters). Its problems stay on the pending list." });
+  try {
+    await removeRun(id, reason, email, person(email)?.name || email);
+  } catch (e) {
+    go({ error: msg(e) });
+  }
+  go({ done: `Run #${id} removed from the list. Its problems stay pending until evidence or a written clear settles them.` });
+}
+
+/** Clears pending items by hand with a reason. Big "delivered, GTech posted a return" clears wait for approval. */
+export async function clearPendingAction(formData: FormData) {
+  const email = await requireModule("finance");
+  const reason = clean(formData.get("reason"), 300);
+  if (reason.length < 8) go({ view: "pending", error: "Write why (at least a few words)." });
+  const keys = [...new Set(formData.getAll("key").map((k) => clean(k, 60)).filter(Boolean))].slice(0, 2000);
+  if (!keys.length) go({ view: "pending", error: "Tick the items to clear." });
+  let cleared = 0, awaiting = 0;
+  try {
+    const { items } = await pendingItems();
+    const by = new Map(items.map((it) => [it.key, it]));
+    const sel = keys.map((k) => by.get(k)).filter((it): it is NonNullable<typeof it> => !!it && it.status === "pending" && !it.awaiting);
+    if (!sel.length) throw new Error("None of these is pending any more.");
+    const approver = isApprover(email);
+    const clears = await readClears();
+    // the Rs 10,000 counts what this person cleared of that problem today without approval, so splitting does not avoid it
+    const day = (iso: string) => new Date(Date.parse(iso) + 5 * 3600e3).toISOString().slice(0, 10);
+    const now = new Date().toISOString();
+    const earlier = Object.values(clears).filter((c) => c.by === email && c.problem === APPROVAL_PROBLEM && !c.awaiting && !c.approved && c.at && day(c.at) === day(now)).map((c) => ({ now: APPROVAL_PROBLEM, amount: c.amount }));
+    const wait = !approver && needsApproval([...earlier, ...sel]);
+    const name = person(email)?.name || email;
+    const docs: Record<string, Clear> = {};
+    for (const it of sel) {
+      const aw = wait && it.now === APPROVAL_PROBLEM;
+      if (aw) awaiting++; else cleared++;
+      docs[it.key] = { by: email, name, at: now, reason, problem: it.now, amount: it.amount, ...(aw ? { awaiting: true } : {}) };
+    }
+    await writeClears(docs);
+  } catch (e) {
+    go({ view: "pending", error: msg(e) });
+  }
+  go({ view: "pending", done: `${cleared} cleared${awaiting ? `, ${awaiting} waiting for the finance head's approval (over Rs 10,000 of "delivered, GTech posted a return")` : ""}.` });
+}
+
+export async function approveClearAction(formData: FormData) {
+  const email = await requireModule("finance");
+  if (!isApprover(email)) go({ view: "pending", error: "Only the finance head (or an admin) approves these clears." });
+  const approve = formData.get("approve") !== "no";
+  const keys = [...new Set(formData.getAll("key").map((k) => clean(k, 60)).filter(Boolean))];
+  let done = 0, own = 0;
+  try {
+    const clears = await readClears();
+    const docs: Record<string, Clear> = {};
+    for (const k of keys) {
+      const c = clears[k];
+      if (!c?.awaiting) continue;
+      if (c.by === email) { own++; continue; }
+      if (approve) { docs[k] = { ...c, awaiting: undefined, approved: { by: email, at: new Date().toISOString() } }; done++; }
+      else { await deleteClear(k); done++; }
+    }
+    if (Object.keys(docs).length) await writeClears(docs);
+  } catch (e) {
+    go({ view: "pending", error: msg(e) });
+  }
+  go({ view: "pending", done: `${done} ${approve ? "approved" : "sent back to pending"}${own ? `, ${own} of your own left (you cannot approve your own clear)` : ""}.` });
+}
+
+export async function reopenAction(formData: FormData) {
+  await requireModule("finance");
+  try {
+    await deleteClear(clean(formData.get("key"), 60));
+  } catch (e) {
+    go({ view: "pending", error: msg(e) });
+  }
+  go({ view: "pending", done: "Re-opened." });
 }

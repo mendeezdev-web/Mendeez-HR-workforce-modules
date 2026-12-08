@@ -1,59 +1,241 @@
+import Link from "next/link";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { uploadCourier } from "@/lib/actions/courier";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Shell } from "@/components/shell";
-import { courierRows } from "@/lib/records/courier-file";
+import { ReadMore } from "@/components/read-more";
+import { FinanceNav } from "../_nav";
+import { approveClearAction, clearPendingAction, recheckRunAction, removeRunAction, reopenAction, runCourierAction } from "@/lib/actions/courier";
+import { getRun, listRuns, pendingItems, type RunListItem } from "@/lib/live/courier-recon";
+import { AMBER, CLEAN, COURIERS, FLAG_LABEL, FLAGS, PROBLEM, RED, runStatus, type Flag, type PendingItem } from "@/lib/finance/courier-recon";
 import { requireUser } from "@/lib/session";
+import { canOpen } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
-export default async function CourierPage({ searchParams }: { searchParams: Promise<{ e?: string; added?: string; page?: string }> }) {
+const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
+const NOTE = "mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm";
+const H2 = "mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground";
+const pkr = (n: number) => `PKR ${Math.round(n).toLocaleString("en-PK")}`;
+const tone = (f: string) => (RED.includes(f as Flag) ? "text-red-700" : AMBER.includes(f as Flag) ? "text-amber-700" : CLEAN.includes(f as Flag) ? "text-emerald-700" : "text-muted-foreground");
+
+type Q = { view?: string; run?: string; flag?: string; problem?: string; courier?: string; status?: string; page?: string; error?: string; done?: string };
+
+async function attempt<T>(fn: () => Promise<T>): Promise<{ data: T | null; error: string }> {
+  try {
+    return { data: await fn(), error: "" };
+  } catch (e) {
+    return { data: null, error: e instanceof Error ? e.message.slice(0, 240) : "failed" };
+  }
+}
+
+export default async function CourierPage({ searchParams }: { searchParams: Promise<Q> }) {
   const email = await requireUser();
   const q = await searchParams;
-  const rows = await courierRows();
-  const page = slicePage(rows, readPage(q.page));
-  const counts = new Map<string, number>();
-  for (const row of rows) counts.set(row.kind, (counts.get(row.kind) || 0) + 1);
-  const postex = Boolean(process.env.POSTEX_API_TOKEN?.trim());
+  const view = q.view === "pending" ? "pending" : "runs";
+  const [runs, pend] = await Promise.all([attempt(() => listRuns()), attempt(() => pendingItems())]);
+  const items = pend.data?.items || [];
+  const perRun = runStatus(items);
+  const pendingNow = items.filter((i) => i.status === "pending");
 
   return (
     <Shell title="Finance courier" email={email}>
-      <p className="text-sm text-muted-foreground">
-        Courier cash against orders. A pasted file is counted here. It is not matched to a GTech challan until the SQL login is set, and PostEx settlement is not read until the token is set.
-      </p>
-      {postex ? null : <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">POSTEX_API_TOKEN is not set. Live parcel status and settlement stay blank. They are not filled from an old file.</p>}
-      {q.e ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">Paste lines as consignment, status, order number.</p> : null}
-      {q.added ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{q.added} rows replaced the previous file.</p> : null}
-      <form action={uploadCourier} className="mt-4">
-        <Textarea name="csv" rows={6} placeholder={"CN123,Delivered,#10421\nCN124,Return in transit,#10422"} />
-        <Button className="mt-2" type="submit">Save file</Button>
-      </form>
-      <section className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
-        {[...counts.entries()].map(([kind, n]) => (
-          <div key={kind} className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">{kind}</p>
-            <p className="text-xl font-semibold mt-1 tabular-nums">{n}</p>
-          </div>
-        ))}
+      <FinanceNav active="courier" />
+      <ReadMore
+        className="mt-3 text-sm text-muted-foreground"
+        lines={2}
+        text="Each courier file (CN, the courier's status, order no, date) is set against GTech's e-com challans and posted returns. Red: the courier returned it and GTech has no return, the courier delivered it and GTech posted a return, or the CN is not in GTech. Amber: in transit too long, cancelled with nothing posted, the same CN twice. Every run feeds one pending list, judged again against today's GTech on each visit, so a parcel GTech fixes later clears by itself. Matched counts only clean rows: a row is matched, red, amber or not checked, never two of these."
+      />
+      <nav className="mt-4 flex flex-wrap gap-2" aria-label="Courier views">
+        <Link href="/finance/courier" aria-current={view === "runs" ? "page" : undefined} className={view === "runs" ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}>Runs</Link>
+        <Link href="/finance/courier?view=pending" aria-current={view === "pending" ? "page" : undefined} className={view === "pending" ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}>Pending list ({pendingNow.length})</Link>
+      </nav>
+      {q.error ? <p className={`${NOTE} text-red-700`}>{q.error}</p> : null}
+      {q.done ? <p className={`${NOTE} text-emerald-700`}>{q.done}</p> : null}
+      {runs.error ? <p className={NOTE}>The runs could not be read: {runs.error}{/404|42P01|PGRST|does not exist|Could not find/i.test(runs.error) ? " Apply supabase/migrations/0018_finance_bank_courier.sql, then run scripts/import-finance-bank-courier.mjs." : ""}</p> : null}
+      {pend.error ? <p className={NOTE}>The pending list could not be built: {pend.error}</p> : null}
+      {pend.data && !pend.data.live ? <p className={NOTE}>GTech could not be read ({pend.data.error}), so the pending list shows each file as it was judged when uploaded, not today. New runs need GTech.</p> : null}
+
+      <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Pending now</p><p className="mt-1 text-2xl font-semibold tabular-nums text-red-700">{pendingNow.length}</p><p className="mt-1 text-xs text-muted-foreground">{pkr(pendingNow.reduce((s, i) => s + (i.amount || 0), 0))}{pendingNow.some((i) => i.amount == null) ? ` · ${pendingNow.filter((i) => i.amount == null).length} with no value` : ""}</p></div>
+        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Resolved</p><p className="mt-1 text-2xl font-semibold tabular-nums">{items.filter((i) => i.status === "resolved").length}</p><p className="mt-1 text-xs text-muted-foreground">GTech fixed, a later file, or a written clear</p></div>
+        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Clean</p><p className="mt-1 text-2xl font-semibold tabular-nums">{items.filter((i) => i.status === "clean").length}</p><p className="mt-1 text-xs text-muted-foreground">CNs never a problem</p></div>
+        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Awaiting approval</p><p className="mt-1 text-2xl font-semibold tabular-nums">{pendingNow.filter((i) => i.awaiting).length}</p><p className="mt-1 text-xs text-muted-foreground">hand clears over Rs 10,000</p></div>
       </section>
-      <div className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+
+      {view === "runs" ? <RunsView q={q} runs={runs.data || []} perRun={perRun} /> : <PendingView q={q} items={items} email={email} />}
+    </Shell>
+  );
+}
+
+async function RunsView({ q, runs, perRun }: { q: Q; runs: RunListItem[]; perRun: ReturnType<typeof runStatus> }) {
+  const open = q.run ? await attempt(() => getRun(Number(q.run))) : null;
+  const live = runs.filter((r) => !r.removed);
+  const removed = runs.filter((r) => r.removed);
+  return (
+    <>
+      {open?.data ? <RunDetail run={open.data} q={q} /> : open?.error ? <p className={NOTE}>Run #{q.run} could not be read: {open.error}</p> : null}
+
+      <h2 className={H2}>Reconcile a courier file</h2>
+      <form action={runCourierAction} className="mt-2 grid gap-2">
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="grid gap-1 text-xs text-muted-foreground">Courier
+            <NativeSelect name="courier" defaultValue="M&P Courier">{COURIERS.map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}</NativeSelect>
+          </label>
+          <label className="grid gap-1 text-xs text-muted-foreground">Label<Input name="label" placeholder="M&P July to Oct 26" /></label>
+          <label className="grid gap-1 text-xs text-muted-foreground">File name<Input name="file" placeholder="M&P July to Oct 26.xlsx" /></label>
+        </div>
+        <Textarea name="csv" rows={6} placeholder={"CN,Status,Order No,Booking Date\n565258810000014,Delivered,MND-212736,28/07/2026"} />
+        <p className="text-xs text-muted-foreground">Paste the courier&apos;s sheet with its header row. The CN (or order no) and status columns are needed; the booking date lets the page judge parcels in transit and the GTech-only list.</p>
+        <div><Button type="submit">Reconcile and save</Button></div>
+      </form>
+
+      <h2 className={H2}>Runs · {live.length} kept</h2>
+      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
         <Table>
-          <TableHeader><TableRow><TableHead>CN</TableHead><TableHead>Status</TableHead><TableHead>Order</TableHead><TableHead>Kind</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>#</TableHead><TableHead>When</TableHead><TableHead>Courier</TableHead><TableHead>Label · file</TableHead><TableHead className="text-right">Rows</TableHead><TableHead className="text-right">Matched</TableHead><TableHead className="text-right">Red</TableHead><TableHead className="text-right">Amber</TableHead><TableHead className="text-right">Not checked</TableHead><TableHead>By</TableHead><TableHead className="text-right">Pending now</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>
-            {rows.length === 0 ? <TableRow><TableCell className="text-muted-foreground" colSpan={4}>No courier file yet.</TableCell></TableRow> : page.rows.map((r) => (
-              <TableRow key={r.cn + r.order}>
-                <TableCell>{r.cn}</TableCell>
-                <TableCell>{r.status}</TableCell>
-                <TableCell>{r.order}</TableCell>
-                <TableCell>{r.kind}</TableCell>
+            {!live.length ? <TableRow><TableCell colSpan={12} className="text-muted-foreground">No runs yet.</TableCell></TableRow> : live.map((r) => {
+              const st = perRun.get(r.id);
+              return (
+                <TableRow key={r.id}>
+                  <TableCell>#{r.id}</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs">{String(r.at).slice(0, 16).replace("T", " ")}</TableCell>
+                  <TableCell>{r.courier}</TableCell>
+                  <TableCell className="max-w-64">{r.label}<div className="text-xs text-muted-foreground">{r.file_name}</div>{r.rechecked_as ? <div className="text-xs text-amber-700">old result: re-checked as #{r.rechecked_as}</div> : null}</TableCell>
+                  <TableCell className="text-right tabular-nums">{r.summary.rows}</TableCell>
+                  <TableCell className="text-right tabular-nums">{r.summary.matched}</TableCell>
+                  <TableCell className="text-right tabular-nums text-red-700">{r.summary.red}</TableCell>
+                  <TableCell className="text-right tabular-nums text-amber-700">{r.summary.amber}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{r.summary.other}</TableCell>
+                  <TableCell className="text-xs">{r.by_name || r.by_email}</TableCell>
+                  <TableCell className="text-right text-xs">
+                    {r.rechecked_as ? <span className="text-muted-foreground">see #{r.rechecked_as}</span> : st ? (
+                      <>
+                        <span className={st.pending ? "font-medium text-red-700" : ""}>{st.pending ? pkr(st.pending_amt) : "none"}</span>
+                        <div className="text-muted-foreground">{st.pending} pending · {st.resolved} resolved · {st.clean} clean{st.current < r.summary.rows ? ` · ${r.summary.rows - st.current} rows now spoken for by a later file or repeated` : ""}</div>
+                      </>
+                    ) : <span className="text-muted-foreground">every CN is on a later file</span>}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1">
+                      <Link className="text-sm underline" href={`/finance/courier?run=${r.id}`}>open</Link>
+                      <Link className="text-sm underline" href={`/finance/courier/export?run=${r.id}`}>CSV</Link>
+                      <form action={recheckRunAction}><input type="hidden" name="id" value={r.id} /><Button type="submit" size="sm" variant="outline">re-check</Button></form>
+                    </div>
+                    <form action={removeRunAction} className="mt-1 flex gap-1"><input type="hidden" name="id" value={r.id} /><Input name="reason" placeholder="why remove" className="h-7 w-28 text-xs" /><Button type="submit" size="sm" variant="outline">remove</Button></form>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">Matched + red + amber + not checked = rows. Pending now counts each CN once, by today&apos;s state, on the latest file that mentions it; the value is the GTech challan&apos;s net sales.</p>
+      {removed.length ? <p className="mt-2 text-xs text-muted-foreground">Removed runs (kept on file; their problems stay on the pending list): {removed.map((r) => `#${r.id} ${r.label} - ${r.removed?.by || ""}: "${r.removed?.reason || ""}"`).join(" · ")}</p> : null}
+    </>
+  );
+}
+
+function RunDetail({ run, q }: { run: NonNullable<Awaited<ReturnType<typeof getRun>>>; q: Q }) {
+  const flag = FLAGS.includes(q.flag as Flag) ? (q.flag as Flag) : "";
+  const lines = run.result.lines.filter((l) => !flag || l.flag === flag);
+  const pg = slicePage(lines, readPage(q.page), 50);
+  const c = run.summary.counts;
+  return (
+    <>
+      <h2 className={H2}>Run #{run.id} · {run.courier} · {run.label}</h2>
+      <p className="mt-1 text-xs text-muted-foreground">{run.summary.rows} rows · {run.summary.found} found in GTech · window {run.summary.window.from} to {run.summary.window.to} · by {run.by_name || run.by_email} {String(run.at).slice(0, 16).replace("T", " ")}</p>
+      <div className="mt-2 flex flex-wrap gap-2 text-xs">
+        <Link href={`/finance/courier?run=${run.id}`} className={!flag ? "font-medium underline" : "underline"}>all {run.summary.rows}</Link>
+        {FLAGS.filter((f) => c[f]).map((f) => <Link key={f} href={`/finance/courier?run=${run.id}&flag=${f}`} className={`${tone(f)} ${flag === f ? "font-medium underline" : "underline"}`}>{FLAG_LABEL[f]}: {c[f]}</Link>)}
+        {c.not_in_courier_file ? <span className="text-muted-foreground">In GTech for these dates, not in this file: {c.not_in_courier_file} (information: a statement lists what it settled)</span> : null}
+        {c.courier_blank ? <span className="text-muted-foreground">Dispatched in GTech with no courier name: {c.courier_blank}</span> : null}
+      </div>
+      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+        <Table>
+          <TableHeader><TableRow><TableHead>#</TableHead><TableHead>CN</TableHead><TableHead>Order</TableHead><TableHead>Courier status</TableHead><TableHead>Date</TableHead><TableHead>Flag</TableHead><TableHead>GTech challan</TableHead><TableHead>Return</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {pg.rows.map((l) => (
+              <TableRow key={l.i}>
+                <TableCell>{l.i}</TableCell><TableCell>{l.cn}</TableCell><TableCell>{l.order}</TableCell><TableCell>{l.status}</TableCell><TableCell>{l.date}</TableCell>
+                <TableCell className={`text-xs ${tone(l.flag)}`}>{FLAG_LABEL[l.flag] || l.flag}{l.courier_mismatch ? <div className="text-amber-700">GTech has another courier: {l.gtech_courier}</div> : null}</TableCell>
+                <TableCell className="text-xs">{l.dc}{l.gtech_date ? ` · ${l.gtech_date}` : ""}{l.how && l.how !== "cn" ? <div className="text-muted-foreground">by {l.how}</div> : null}</TableCell>
+                <TableCell className="text-xs">{l.ret_dc}{l.ret_date ? ` · ${l.ret_date}` : ""}</TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </div>
-      <Pager {...page} href={(n) => pageHref("/finance/courier", {}, n)} />
-    </Shell>
+      <Pager {...pg} href={(n) => pageHref("/finance/courier", { run: String(run.id), flag }, n)} />
+    </>
+  );
+}
+
+function PendingView({ q, items, email }: { q: Q; items: PendingItem[]; email: string }) {
+  const status = q.status === "resolved" ? "resolved" : "pending";
+  const problem = PROBLEM.has(q.problem as Flag) ? (q.problem as Flag) : "";
+  const couriers = [...new Set(items.map((i) => i.courier))].sort();
+  const courier = couriers.includes(q.courier || "") ? q.courier! : "";
+  const shown = items.filter((i) => i.status === status && (!problem || i.now === problem || i.problem === problem) && (!courier || i.courier === courier)).sort((a, b) => (b.amount || 0) - (a.amount || 0));
+  const pg = slicePage(shown, readPage(q.page), 100);
+  const approver = email === "finance1@mendeez.com" || canOpen(email, "access");
+  const awaiting = items.filter((i) => i.awaiting);
+  return (
+    <>
+      <form method="get" action="/finance/courier" className="mt-6 flex flex-wrap items-end gap-2">
+        <input type="hidden" name="view" value="pending" />
+        <NativeSelect name="status" defaultValue={status}><NativeSelectOption value="pending">Pending</NativeSelectOption><NativeSelectOption value="resolved">Resolved</NativeSelectOption></NativeSelect>
+        <NativeSelect name="problem" defaultValue={problem}><NativeSelectOption value="">Every problem</NativeSelectOption>{[...PROBLEM].map((p) => <NativeSelectOption key={p} value={p}>{FLAG_LABEL[p]}</NativeSelectOption>)}</NativeSelect>
+        <NativeSelect name="courier" defaultValue={courier}><NativeSelectOption value="">Every courier</NativeSelectOption>{couriers.map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}</NativeSelect>
+        <Button type="submit" size="sm">Filter</Button>
+        <Link className="px-2 py-2 text-sm underline" href={`/finance/courier/export?view=pending&status=${status}`}>CSV</Link>
+        <span className="ml-auto text-xs text-muted-foreground">{shown.length} items · {pkr(shown.reduce((s, i) => s + (i.amount || 0), 0))}</span>
+      </form>
+
+      {approver && awaiting.length ? (
+        <form action={approveClearAction} className={`${NOTE} grid gap-2`}>
+          <p className="font-medium">{awaiting.length} hand clears wait for your approval</p>
+          {awaiting.map((i) => <label key={i.key} className="flex gap-2 text-xs"><input type="checkbox" name="key" value={i.key} defaultChecked /> {i.cn || i.order} · {i.courier} · {i.amount == null ? "no value" : pkr(i.amount)} · {i.how}</label>)}
+          <div className="flex gap-2"><Button type="submit" size="sm" name="approve" value="yes">Approve</Button><Button type="submit" size="sm" variant="outline" name="approve" value="no">Send back</Button></div>
+        </form>
+      ) : null}
+
+      <form action={clearPendingAction}>
+        <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Table>
+            <TableHeader><TableRow><TableHead />{["CN", "Order", "Courier", "Problem", "File", "Date"].map((h) => <TableHead key={h}>{h}</TableHead>)}<TableHead className="text-right">Value</TableHead><TableHead>How</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {!pg.total ? <TableRow><TableCell colSpan={9} className="text-muted-foreground">Nothing here.</TableCell></TableRow> : pg.rows.map((i) => (
+                <TableRow key={i.key}>
+                  <TableCell>{status === "pending" && !i.awaiting ? <input type="checkbox" name="key" value={i.key} aria-label={`clear ${i.key}`} /> : null}</TableCell>
+                  <TableCell>{i.cn}</TableCell><TableCell>{i.order}</TableCell><TableCell>{i.courier}</TableCell>
+                  <TableCell className={`text-xs ${status === "pending" ? "text-red-700" : ""}`}>{i.problem ? FLAG_LABEL[i.problem] : ""}</TableCell>
+                  <TableCell className="text-xs"><Link className="underline" href={`/finance/courier?run=${i.run}`}>#{i.run}</Link> {i.run_label}</TableCell>
+                  <TableCell>{i.date}</TableCell>
+                  <TableCell className="text-right tabular-nums">{i.amount == null ? "" : pkr(i.amount)}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{i.how}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        {status === "pending" ? (
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <Input name="reason" placeholder="why these are cleared (kept and shown)" className="w-96" />
+            <Button type="submit" size="sm">Clear ticked items</Button>
+          </div>
+        ) : null}
+      </form>
+      {status === "resolved" ? (
+        <div className="mt-2 flex flex-wrap gap-2 text-xs">
+          {pg.rows.filter((i) => i.cleared).map((i) => <form key={i.key} action={reopenAction}><input type="hidden" name="key" value={i.key} /><Button type="submit" size="sm" variant="outline">re-open {i.cn || i.order}</Button></form>)}
+        </div>
+      ) : null}
+      <Pager {...pg} href={(n) => pageHref("/finance/courier", { view: "pending", status, problem, courier }, n)} />
+    </>
   );
 }

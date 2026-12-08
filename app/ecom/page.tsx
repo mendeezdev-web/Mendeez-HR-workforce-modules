@@ -45,7 +45,7 @@ export default async function EcomPage({ searchParams }: { searchParams: Promise
 
   return (
     <Shell title="E-commerce" email={email}>
-      <EcomTabs active={tab} />
+      <EcomTabs active={tab} hide={canOpen(email, "finance") ? [] : ["cards"]} />
       {canOpen(email, "access") ? (
         <p className="mt-3 text-sm"><Link href="/config/ecom-targets" className="underline">Set the e-com targets</Link></p>
       ) : null}

@@ -88,6 +88,28 @@ async function trialBalance(from: string, to: string) {
   throw new Error(last);
 }
 
+/**
+ * One ledger account's movement over [from, to] (YYYY-MM-DD, inclusive), summed over every sector GTech splits it into:
+ * opening, debits, credits, closing. Raw signs as GTech gives them (debit +). Used by the bank reconciliation: for a bank
+ * ledger the debits are money in and the credits money out. Throws when the GL API cannot be read.
+ */
+export async function glAccountTotals(codes: string[], from: string, to: string) {
+  const us = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`;
+  const rows = await trialBalance(us(from), us(to));
+  const out = new Map<string, { name: string; opening: number; debit: number; credit: number; closing: number }>();
+  for (const code of codes) out.set(code, { name: "", opening: 0, debit: 0, credit: 0, closing: 0 });
+  for (const r of rows as (TrialRow & { AccountName?: string; OPBal?: number; ActBalDebit?: number; ActBalCredit?: number })[]) {
+    const x = out.get(pad(r.AccountCode));
+    if (!x) continue;
+    x.name = x.name || String(r.AccountName || "");
+    x.opening += Number(r.OPBal) || 0;
+    x.debit += Number(r.ActBalDebit) || 0;
+    x.credit += Number(r.ActBalCredit) || 0;
+    x.closing += Number(r.ClosingBal) || 0;
+  }
+  return out;
+}
+
 export function glConfigured() {
   return Boolean(process.env.GTECH_API_KEY?.trim());
 }

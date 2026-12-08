@@ -14,7 +14,11 @@ const DATE = /^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
 // (lib/live/card-ledger.ts) and shows the same summary, without its upload or answer forms. Finance only.
 export async function CardsTab({ email, from, to }: { email: string; from?: string; to?: string }) {
   if (!canOpen(email, "finance")) {
-    return <Notice>The card balances are for the finance team only. Ask an admin if you need them.</Notice>;
+    return <Notice>
+        Card balances (the dollar card that pays the ad platforms and subscriptions) are finance data. On the old dashboard only admins
+        and the finance head saw them, so this login does not. Finance opens them under Finance, Card balances. If you need to see them,
+        ask an admin to give your login the finance access.
+      </Notice>;
   }
 
   const f = from && DATE.test(from) ? from : "";

@@ -1,0 +1,168 @@
+import { describe, expect, it } from "vitest";
+import {
+  balanceBreaks, bookBalances, cashFlow, categorise, checkEntry, duplicateOf, matchGtech, matchShop, parseStatement, reconcile, toIsoDate,
+  type BookEntry, type GtechTxn, type LineMatch, type ShopRecord, type StatementLine,
+} from "./bank-recon";
+
+let seq = 0;
+const line = (p: Partial<StatementLine> & { date: string }): StatementLine => ({
+  id: `L${++seq}`, seq, account: "hbl", description: "", ref: "", debit: 0, credit: 0, balance: null, category: "", note: "", ...p,
+});
+const gv = (p: Partial<GtechTxn> & { id: string; date: string; amount: number }): GtechTxn => ({
+  account: "hbl", side: "in", party: "", party_name: "", gl_code: "", ref: "", ...p,
+});
+const rec = (p: Partial<ShopRecord> & { id: string; date: string; amount: number }): ShopRecord => ({
+  store: "00100010004", store_name: "Atrium Mall", type: "deposit", bank: "", ref: "", ...p,
+});
+const entry = (p: Partial<BookEntry> & { id: string; date: string; amount: number }): BookEntry => ({
+  seq: 1, account: "hbl", mode: "in", type: "cash_deposit", dept: "atrium", gl_code: "01020030010001", gl_name: "Trade Debtors", ref: "", note: "",
+  by: "f@x", by_name: "F", at: "", void: false, ...p,
+});
+
+describe("parseStatement", () => {
+  it("reads a header row, day/month dates and debit/credit columns", () => {
+    const r = parseStatement("Date,Narration,Debit,Credit,Balance\n02/11/2026,CASH DEPOSIT 4471,,12462,1562000\n03/11/2026,KE bill,\"4,200\",,1557800\n,,,,");
+    expect(r.rows).toEqual([
+      { date: "2026-11-02", description: "CASH DEPOSIT 4471", ref: "", debit: 0, credit: 12462, balance: 1562000, comment: "" },
+      { date: "2026-11-03", description: "KE bill", ref: "", debit: 4200, credit: 0, balance: 1557800, comment: "" },
+    ]);
+  });
+  it("splits one amount column by its DR/CR marker", () => {
+    const r = parseStatement("Txn Date\tDescription\tAmount\tDr/Cr\n2026-11-05\tIBFT\t500\tCR\n2026-11-05\tCharges\t50\tDR");
+    expect(r.rows.map((x) => [x.credit, x.debit])).toEqual([[500, 0], [0, 50]]);
+  });
+  it("leaves out rows with no date or no amount and counts them", () => {
+    expect(parseStatement("Date,Description,Debit,Credit\nOpening,,,\n2026-11-01,x,0,0").skipped).toBe(2);
+  });
+  it("rejects impossible dates instead of guessing", () => {
+    expect(toIsoDate("31/02/2026")).toBe("");
+    expect(toIsoDate("05-Nov-2026")).toBe("2026-11-05");
+  });
+});
+
+describe("categorise", () => {
+  it("uses the side of the line", () => {
+    expect(categorise("CASH DEPOSIT", 100)).toBe("Shop deposit");
+    expect(categorise("SALARY NOV", 0)).toBe("Salaries");
+    expect(categorise("something", 0)).toBe("Unclassified");
+  });
+});
+
+describe("matchGtech", () => {
+  it("matches same date and amount first, then a date mismatch, then an amount mismatch, one to one", () => {
+    const a = line({ date: "2026-11-02", credit: 1000 });
+    const b = line({ date: "2026-11-02", credit: 1000 });
+    const c = line({ date: "2026-11-03", credit: 5000 });
+    const d = line({ date: "2026-11-04", credit: 9900 });
+    const { pair, extra } = matchGtech([a, b, c, d], [
+      gv({ id: "V1", date: "2026-11-02", amount: 1000 }),
+      gv({ id: "V2", date: "2026-11-04", amount: 1000 }), // b: 2 days apart
+      gv({ id: "V3", date: "2026-11-03", amount: 5000, side: "out" }), // wrong side: not c's
+      gv({ id: "V4", date: "2026-11-04", amount: 10000 }), // d: 1% off on the same day
+      gv({ id: "V5", date: "2026-11-03", amount: 777 }), // nothing on the statement
+      gv({ id: "V6", date: "2026-12-30", amount: 777 }), // outside the statement's dates: not "extra"
+    ]);
+    expect(pair.get(a.id)).toMatchObject({ status: "matched", g: { id: "V1" } });
+    expect(pair.get(b.id)).toMatchObject({ status: "date_mismatch", g: { id: "V2" } });
+    expect(pair.get(c.id)).toBeUndefined();
+    expect(pair.get(d.id)).toMatchObject({ status: "amount_mismatch", g: { id: "V4" } });
+    expect(extra.map((x) => x.id).sort()).toEqual(["V3", "V5"]);
+  });
+  it("never pairs across banks", () => {
+    const { pair } = matchGtech([line({ date: "2026-11-02", credit: 10, account: "hmb" })], [gv({ id: "V", date: "2026-11-02", amount: 10 })]);
+    expect(pair.size).toBe(0);
+  });
+});
+
+describe("matchShop", () => {
+  it("matches a cash deposit by amount within 5 days after the shop date, preferring the slip number", () => {
+    const used = new Set<string>();
+    const l = line({ date: "2026-11-05", credit: 4684, description: "CDM 74688235" });
+    const m = matchShop(l, [rec({ id: "A", date: "2026-11-04", amount: 4684 }), rec({ id: "B", date: "2026-11-03", amount: 4684, ref: "74688235" })], used);
+    expect(m?.records.map((r) => r.id)).toEqual(["B"]);
+    expect(used.has("B")).toBe(true);
+  });
+  it("does not use a record a second time", () => {
+    const used = new Set(["A"]);
+    expect(matchShop(line({ date: "2026-11-05", credit: 100 }), [rec({ id: "A", date: "2026-11-05", amount: 100 })], used)).toBeNull();
+  });
+  it("matches two deposits of one shop banked as one", () => {
+    const m = matchShop(line({ date: "2026-11-02", credit: 41200 }), [rec({ id: "A", date: "2026-11-01", amount: 38704 }), rec({ id: "B", date: "2026-11-02", amount: 2496 })], new Set());
+    expect(m?.how).toBe("2 shop deposits banked together");
+  });
+  it("matches a card settlement less the acquirer's fee", () => {
+    const m = matchShop(line({ date: "2026-11-03", credit: 9750 }), [rec({ id: "S", type: "card_settlement", date: "2026-11-02", amount: 10000 })], new Set());
+    expect(m).toMatchObject({ fee: 250, records: [{ id: "S" }] });
+  });
+  it("respects the bank the shop named", () => {
+    expect(matchShop(line({ date: "2026-11-02", credit: 100, account: "hmb" }), [rec({ id: "A", date: "2026-11-02", amount: 100, bank: "hbl" })], new Set())).toBeNull();
+  });
+});
+
+describe("reconcile", () => {
+  it("counts every highlight and the unmatched shop records inside the statement dates", () => {
+    const l1 = line({ date: "2026-11-02", credit: 1000 });
+    const l2 = line({ date: "2026-11-03", debit: 300 });
+    const r = reconcile([l1, l2], [gv({ id: "V1", date: "2026-11-02", amount: 1000, party: "0060001" })], [
+      rec({ id: "A", date: "2026-11-02", amount: 1000 }),
+      rec({ id: "B", date: "2026-11-03", amount: 55 }),
+      rec({ id: "C", date: "2026-10-01", amount: 55 }),
+    ], []);
+    expect(r.counts).toMatchObject({ matched: 1, missing_in_gtech: 1, extra_in_gtech: 0, unmatched_deposits: 1 });
+    expect(r.unmatched_shop.map((x) => x.id)).toEqual(["B"]);
+    expect(r.lines[0].party_store_conflict).toBe(false);
+  });
+  it("flags a GTech customer that is a different shop from the deposit found", () => {
+    const l1 = line({ date: "2026-11-02", credit: 1000 });
+    const r = reconcile([l1], [gv({ id: "V1", date: "2026-11-02", amount: 1000, party: "0060015" })], [rec({ id: "A", date: "2026-11-02", amount: 1000 })], []);
+    expect(r.lines[0].party_store_conflict).toBe(true);
+  });
+});
+
+describe("cashFlow", () => {
+  it("takes the opening from the running balance and classifies outflows by the book's GL, then the note", () => {
+    const lines = [
+      line({ date: "2026-10-31", credit: 100, balance: 1100 }),
+      line({ date: "2026-11-02", credit: 500, balance: 1600, category: "Shop deposit" }),
+      line({ date: "2026-11-03", debit: 200, balance: 1400 }),
+      line({ date: "2026-11-04", debit: 50, balance: 1350, note: "Office tea" }),
+    ];
+    const book = entry({ id: "BB-1", date: "2026-11-03", amount: 200, mode: "out", type: "others", gl_code: "0300", gl_name: "Rent" });
+    const recon = reconcile(lines, [], [], [book]);
+    const map = new Map<string, LineMatch>(recon.lines.map((x) => [x.line.id, x]));
+    const cf = cashFlow(lines, map, "hbl", "2026-11-01", "2026-11-30", {});
+    expect(cf).toMatchObject({ opening: 1100, total_in: 500, total_out: 250, closing: 1350, statement_closing: 1350, difference: 0 });
+    expect(cf.outflows.map((o) => o.label)).toEqual(["0300 Rent", "Office tea"]);
+  });
+  it("carries the book opening forward when the statement has no balance, and leaves it blank otherwise", () => {
+    const lines = [line({ date: "2026-11-02", credit: 10 }), line({ date: "2026-11-05", credit: 20 })];
+    const cf = cashFlow(lines, new Map(), "hbl", "2026-11-03", "2026-11-30", { hbl: { date: "2026-11-01", amount: 1000 } });
+    expect(cf).toMatchObject({ opening: 1010, closing: 1030, statement_closing: null });
+    expect(cashFlow(lines, new Map(), "hbl", "2026-11-03", "2026-11-30", {}).opening).toBeNull();
+  });
+});
+
+describe("balanceBreaks", () => {
+  it("finds a balance that does not follow the line before", () => {
+    const b = balanceBreaks([line({ date: "2026-11-01", credit: 10, balance: 110 }), line({ date: "2026-11-02", debit: 5, balance: 100 })]);
+    expect(b).toHaveLength(1);
+    expect(b[0]).toMatchObject({ expected: 105, found: 100 });
+  });
+});
+
+describe("bank book", () => {
+  const gl = [{ code: "01020030010001", name: "Trade Debtors" }];
+  it("checks an entry: mode follows the type, no future dates, not before the opening", () => {
+    const base = { account: "hbl", date: "2026-11-05", mode: "in", type: "cash_deposit", dept: "atrium", gl_code: "01020030010001", amount: "1,000" };
+    expect(checkEntry(base, {}, gl, "2026-12-01")).toMatchObject({ entry: { amount: 1000, gl_name: "Trade Debtors" } });
+    expect(checkEntry({ ...base, mode: "out" }, {}, gl, "2026-12-01")).toHaveProperty("error");
+    expect(checkEntry({ ...base, date: "2026-12-02" }, {}, gl, "2026-12-01")).toHaveProperty("error");
+    expect(checkEntry(base, { hbl: { date: "2026-11-06", amount: 1 } }, gl, "2026-12-01")).toHaveProperty("error");
+    expect(checkEntry({ ...base, gl_code: "01020110020002" }, {}, [], "2026-12-01")).toHaveProperty("error");
+  });
+  it("spots a double tap and keeps void entries out of the balance", () => {
+    const e = [entry({ id: "BB-1", date: "2026-11-02", amount: 100 }), entry({ id: "BB-2", date: "2026-11-02", amount: 50, mode: "out", void: true })];
+    expect(duplicateOf({ account: "hbl", date: "2026-11-02", mode: "in", amount: 100, dept: "atrium", ref: "" }, e)?.id).toBe("BB-1");
+    expect(bookBalances(e, { hbl: { date: "2026-11-01", amount: 1000 } })[0]).toMatchObject({ in: 100, out: 0, balance: 1100 });
+  });
+});

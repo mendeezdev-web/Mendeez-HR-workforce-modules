@@ -18,7 +18,7 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
   const latest = s.months[0];
 
   return (
-    <Shell title="Dollar card" email={email}>
+    <Shell title="Card balances" email={email}>
       <p className="mt-4 text-sm text-muted-foreground">
         The dollar card that pays ad platforms and subscriptions. Finance only. Rupee costs use what the last top-up really cost per dollar.
       </p>

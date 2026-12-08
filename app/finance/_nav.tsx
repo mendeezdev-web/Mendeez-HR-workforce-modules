@@ -13,7 +13,7 @@ export const FINANCE_SCREENS = [
   { id: "recon", href: "/finance/recon", label: "Reconciliation" },
   { id: "controls", href: "/finance/controls", label: "Control cards" },
   { id: "bank", href: "/finance/bank", label: "Bank statements" },
-  { id: "card", href: "/finance/card", label: "Card" },
+  { id: "card", href: "/finance/card", label: "Card balances" },
   { id: "courier", href: "/finance/courier", label: "Courier" },
   { id: "transport", href: "/finance/transport", label: "Transport" },
   { id: "reports", href: "/finance/reports", label: "Reports" },
