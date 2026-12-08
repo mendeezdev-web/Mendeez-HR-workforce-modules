@@ -5,6 +5,7 @@ import { notify } from "@/lib/cron/notify";
 import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
 import { getRetailDaily } from "@/lib/live/retail-daily";
 import { addDays, pktToday } from "@/lib/services/dates";
+import { feedStoreOn, savedFeedTimes } from "@/lib/services/feed-store";
 
 export type FeedCheck = { name: string; ok: boolean; detail: string };
 
@@ -30,6 +31,36 @@ export function judgeFeeds(input: {
     judge("Retail sales (GTech)", input.retailMax, input.retailError),
     judge("E-commerce (GTech)", input.ecomLatest, input.ecomError),
   ];
+}
+
+/** Shop hours in Pakistan time, when the "today" feeds are rebuilt every 5 minutes (docs/sql/feed_cache.sql). */
+const SHOP_HOURS_PKT = { from: 10, to: 24 };
+/** How long without any saved feed before the schedule counts as stopped: 4 missed runs in shop hours, 1.5 hours at night. */
+const SCHEDULE_LIMIT_MIN = { shop: 20, night: 90 };
+
+/**
+ * Pure judgement of the feed schedule (docs/SPEED_PLAN.md, step 3). It is fine when the newest saved feed is recent
+ * enough for the time of day. `saved` holds the build times (ms) of every saved feed of this deploy.
+ */
+export function judgeSchedule(now: number, saved: number[] | null, uptimeMin: number): FeedCheck {
+  const name = "Feed schedule";
+  const pktHour = new Date(now + 5 * 3600_000).getUTCHours();
+  const shop = pktHour >= SHOP_HOURS_PKT.from && pktHour < SHOP_HOURS_PKT.to;
+  const limit = shop ? SCHEDULE_LIMIT_MIN.shop : SCHEDULE_LIMIT_MIN.night;
+  const clock = (ms: number) => new Date(ms + 5 * 3600_000).toISOString().slice(11, 16);
+  if (saved === null) return { name, ok: false, detail: "the saved feeds could not be read from Supabase" };
+  if (!saved.length) {
+    // a new deploy has saved nothing until the first scheduled run: only a server that has been up longer is a problem
+    if (uptimeMin <= limit) return { name, ok: true, detail: "waiting for the first scheduled run of this deploy" };
+    return { name, ok: false, detail: "no feed has been saved by this deploy yet: check the Supabase Cron jobs" };
+  }
+  const newest = Math.max(...saved);
+  const oldest = Math.min(...saved);
+  const ago = Math.round((now - newest) / 60_000);
+  if (ago > limit) {
+    return { name, ok: false, detail: `no feed saved for ${ago} min (last at ${clock(newest)} PKT): the schedule may have stopped` };
+  }
+  return { name, ok: true, detail: `${saved.length} ${saved.length === 1 ? "feed" : "feeds"} saved, newest ${clock(newest)}, oldest ${clock(oldest)} PKT` };
 }
 
 /**
@@ -63,7 +94,14 @@ export async function gatherChecks(): Promise<FeedCheck[]> {
     ecomError = e instanceof Error ? e.message : "unknown error";
   }
 
-  return judgeFeeds({ today: pktToday(), retailMax, retailError, ecomLatest, ecomError });
+  const checks = judgeFeeds({ today: pktToday(), retailMax, retailError, ecomLatest, ecomError });
+  // The schedule is only watched once saved feeds are switched on (FEED_STORE=1).
+  if (feedStoreOn()) {
+    const saved = await savedFeedTimes();
+    const times = saved === null ? null : saved.map((s) => s.at).filter(Number.isFinite);
+    checks.push(judgeSchedule(Date.now(), times, process.uptime() / 60));
+  }
+  return checks;
 }
 
 export const FEED_PROBLEM_HINT = "The dashboards show the last numbers they had until the feed answers again. Check the GTech connection and the feed's query.";

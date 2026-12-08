@@ -20,8 +20,8 @@ app works out each feed when a page opens, caches it in one server's memory, and
 | 1 | Refresh button in the page header: rebuilds the feeds that page read, with a cooldown | built, not yet committed | nothing |
 | 2 | Measure: `[timing]` logs, list the 10 slowest feeds | to do | production logs, if available |
 | 3 | Saved feeds: `app_feed_cache` table, rebuild route, Supabase Cron schedule in tiers, cold start reads the saved copy | code built, not yet committed; off until FEED_STORE=1 | run `docs/sql/feed_cache.sql`, set FEED_STORE=1, turn on Cron, give the live app address |
-| 4 | Stream each block of the heaviest pages on its own (Suspense) | to do | nothing |
-| 5 | "Last built" per feed on the feed-health strip, alert when the schedule stops | to do | nothing |
+| 4 | Stream each block of the heaviest pages on its own (Suspense) | /retail split into 3 blocks (visits, today's board, period figures), not committed: the file also holds another person's unfinished retail changes. /ceo and /finance already stream; /planning and /production wait on one feed per tab, so there is little to split | nothing |
+| 5 | "Feed schedule" check on the feed-health strip (/ceo, Finance Today) and in the daily phone alert: fails after 20 min without a saved feed in shop hours, 90 min at night; a new deploy gets a grace period | built, not committed; only active with FEED_STORE=1 | nothing |
 | 6 | Later: incremental GTech copy into Postgres (migration phase 4) | later | a decision |
 
 ## Rules for every step

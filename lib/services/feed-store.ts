@@ -88,8 +88,8 @@ export async function saveFeed(key: string, value: unknown, at: number): Promise
   }
 }
 
-/** When each saved feed was last built, for the feed-health strip. Never throws. */
-export async function savedFeedTimes(): Promise<{ key: string; at: number; bytes: number }[]> {
+/** When each saved feed of this deploy was last built, for the feed-health check. Null when the table could not be read. Never throws. */
+export async function savedFeedTimes(): Promise<{ key: string; at: number; bytes: number }[] | null> {
   if (!feedStoreOn()) return [];
   try {
     const rows = await dbSelect<{ key: string; built_at: string; bytes: number }>(
@@ -97,8 +97,9 @@ export async function savedFeedTimes(): Promise<{ key: string; at: number; bytes
       `select=key,built_at,bytes&version=eq.${encodeURIComponent(deployVersion())}&order=key.asc`,
     );
     return rows.map((r) => ({ key: r.key, at: Date.parse(r.built_at), bytes: r.bytes }));
-  } catch {
-    return [];
+  } catch (e) {
+    console.warn("[feed-store] saved feed list could not be read:", e instanceof Error ? e.message : e);
+    return null;
   }
 }
 
