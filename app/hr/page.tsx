@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getHr, hrFullAccess, type HrEmployee, type HrSnapshot } from "@/lib/live/hr";
-import { getHrBank, type HrBank } from "@/lib/live/hr-bank";
+import { BankReveal } from "@/components/hr/bank-reveal";
+import { revealBankAction } from "@/lib/actions/hr-bank";
+import { getHrBank, recentBankReveals, type HrBankMasked, type HrBankRevealLog } from "@/lib/live/hr-bank";
 import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
@@ -350,24 +352,46 @@ function Workforce({ d, f, page }: { d: HrSnapshot; f: Filter; page: number }) {
   );
 }
 
-// The account number shows its last four digits; the whole number opens on a click.
-function BankCell({ bank }: { bank: HrBank | undefined }) {
-  if (!bank || !(bank.bank_account || bank.bank_name)) return <span className="text-muted-foreground">—</span>;
-  const acc = bank.bank_account;
+// Who opened a whole account number, newest first. Names only: the log never holds the numbers.
+function Reveals({ log }: { log: HrBankRevealLog[] | null }) {
   return (
-    <details>
-      <summary className="cursor-pointer whitespace-nowrap">
-        {bank.bank_name || "Bank"} {acc ? `····${acc.slice(-4)}` : ""}
-      </summary>
-      <div className="mt-1 text-xs">
-        <div className="tabular-nums">{acc || "No account number"}</div>
-        {bank.bank_acc_title ? <div className="text-muted-foreground">{bank.bank_acc_title}</div> : null}
-      </div>
-    </details>
+    <section className="mt-6">
+      <h2 className="text-sm font-medium">Bank account reveals</h2>
+      {log == null ? (
+        <p className="mt-1 text-sm text-muted-foreground">The reveal log could not be read right now.</p>
+      ) : !log.length ? (
+        <p className="mt-1 text-sm text-muted-foreground">Nobody has opened an account number yet.</p>
+      ) : (
+        <div className={WRAP}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>When</TableHead>
+                <TableHead>Opened by</TableHead>
+                <TableHead>Employee</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {log.map((r, i) => (
+                <TableRow key={`${r.revealed_at}-${i}`}>
+                  <TableCell className="whitespace-nowrap tabular-nums">
+                    {new Date(r.revealed_at).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                  </TableCell>
+                  <TableCell>{r.revealed_by_name || r.revealed_by}</TableCell>
+                  <TableCell>
+                    {r.employee_name} <span className="text-muted-foreground">({r.employee_id})</span>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </section>
   );
 }
 
-function Payroll({ d, page, bank }: { d: HrSnapshot; page: number; bank: Map<string, HrBank> | null }) {
+function Payroll({ d, page, bank, reveals }: { d: HrSnapshot; page: number; bank: Map<string, HrBankMasked> | null; reveals: HrBankRevealLog[] | null }) {
   const t = d.employees.reduce(
     (a, e) => ({ gross: a.gross + (e.gross || 0), net: a.net + (e.net || 0), ded: a.ded + (e.penalty || 0) + (e.loan || 0) + (e.advance || 0), ot: a.ot + (e.ot_amount || 0) }),
     { gross: 0, net: 0, ded: 0, ot: 0 },
@@ -384,7 +408,7 @@ function Payroll({ d, page, bank }: { d: HrSnapshot; page: number; bank: Map<str
       </section>
       <p className="mt-3 text-sm text-muted-foreground">
         This shows the calculated payroll for the cycle. Navaid prepares the bank file from the source Excel, as before.
-        {bank ? " Bank details are shown to the HR role only; click one to see the whole account number." : " Bank details are for the HR role only."}
+        {bank ? " Bank details are shown to the HR role only. Show opens the whole account number, and every opening is logged below." : " Bank details are for the HR role only."}
       </p>
       <div className={WRAP}>
         <Table>
@@ -418,7 +442,11 @@ function Payroll({ d, page, bank }: { d: HrSnapshot; page: number; bank: Map<str
                 <TableCell className="text-right tabular-nums font-medium text-emerald-700">{rs(e.net)}</TableCell>
                 {bank ? (
                   <TableCell>
-                    <BankCell bank={bank.get(String(e.id))} />
+                    {bank.get(String(e.id)) ? (
+                      <BankReveal id={String(e.id)} bank={bank.get(String(e.id))!} run={revealBankAction} />
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
                   </TableCell>
                 ) : null}
               </TableRow>
@@ -427,6 +455,7 @@ function Payroll({ d, page, bank }: { d: HrSnapshot; page: number; bank: Map<str
         </Table>
       </div>
       <Pager {...rows} href={(n) => pageHref("/hr", { tab: "payroll" }, n)} />
+      <Reveals log={reveals} />
     </>
   );
 }
@@ -581,7 +610,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
           <TabBar active={tab} />
           {tab === "overview" ? <Overview d={d} /> : null}
           {tab === "workforce" ? <Workforce d={d} f={filter} page={page} /> : null}
-          {tab === "payroll" ? <Payroll d={d} page={page} bank={await getHrBank(email, hr.period)} /> : null}
+          {tab === "payroll" ? <Payroll d={d} page={page} bank={await getHrBank(email, hr.period)} reveals={await recentBankReveals()} /> : null}
           {tab === "leave" ? <Leave d={d} /> : null}
           {tab === "flags" ? <Flags d={d} /> : null}
           {tab === "roadmap" ? <Roadmap d={d} /> : null}
