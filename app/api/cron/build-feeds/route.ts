@@ -18,12 +18,27 @@ const runningTiers = new Set<Tier>();
 
 type Outcome = { name: string; ms: number; ok: boolean; error?: string };
 
+/**
+ * Vercel stops a function after 300 s. A cold tier takes longer than that, and a run cut off in the middle always lost
+ * the same jobs: the ones at the end of the list. So no job is started after BUDGET_MS, and the run saves where it
+ * stopped; the next run of the tier starts there and goes round the list.
+ */
+const BUDGET_MS = 200_000;
+const cursorKey = (tier: Tier) => `build-feeds:cursor:${tier}`;
+
 async function runTier(tier: Tier): Promise<Outcome[]> {
   const { minAgeMinutes, jobs } = TIERS[tier];
+  const list = jobs();
   const out: Outcome[] = [];
+  const began = Date.now();
   runningTiers.add(tier);
+  const saved = (await loadSaved(cursorKey(tier)))?.value as { next?: number } | undefined;
+  const first = Number.isInteger(saved?.next) && saved!.next! >= 0 && saved!.next! < list.length ? saved!.next! : 0;
+  let done = 0;
   try {
-    for (const { name, run } of jobs()) {
+    for (; done < list.length; done++) {
+      if (Date.now() - began > BUDGET_MS) break;
+      const { name, run } = list[(first + done) % list.length];
       const t0 = Date.now();
       try {
         await rebuildFeeds(minAgeMinutes * 60_000, run);
@@ -35,10 +50,17 @@ async function runTier(tier: Tier): Promise<Outcome[]> {
     }
   } finally {
     runningTiers.delete(tier);
+    // a finished round starts from the top next time; a cut one from the first job it did not reach
+    await saveFeed(cursorKey(tier), { next: done < list.length ? (first + done) % list.length : 0 }, Date.now());
   }
   const failed = out.filter((o) => !o.ok);
   const total = out.reduce((sum, o) => sum + o.ms, 0);
-  console.log(`[build-feeds] ${tier}: ${out.length - failed.length}/${out.length} ok in ${Math.round(total / 1000)}s` + (failed.length ? `; failed: ${failed.map((f) => f.name).join(", ")}` : ""));
+  const left = list.length - out.length;
+  console.log(
+    `[build-feeds] ${tier}: ${out.length - failed.length}/${out.length} ok in ${Math.round(total / 1000)}s` +
+      (left ? `; ${left} left for the next run` : "") +
+      (failed.length ? `; failed: ${failed.map((f) => f.name).join(", ")}` : ""),
+  );
   return out;
 }
 

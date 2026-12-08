@@ -8,7 +8,7 @@
 //   - publish gap / oversell: null when their live sources both fail.
 //   - weak landings: needs META_ACCESS_TOKEN. Without it the section is null.
 // Aggregates only: units, links and spend. No cost or margin.
-import { cached, TTL } from "@/lib/services/cache";
+import { cached, SERVE_STALE, TTL } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getCatalogTriage } from "@/lib/live/catalog-triage";
 import { getOmniSync } from "@/lib/live/site-health-snapshot";
@@ -237,7 +237,7 @@ export async function getStockAdsGuard(): Promise<StockAdsGuardFeed | null> {
   // stock: publish gap + oversell
   let stock: StockParts = { publish_gap: null, oversell: null };
   try {
-    stock = await cached(KEY_STOCK, TTL.stock, buildStock);
+    stock = await cached(KEY_STOCK, TTL.stock, buildStock, SERVE_STALE);
   } catch (e) {
     reasons.push(`publish gap and oversell are not live (${reasonOf(e)})`);
   }
@@ -248,7 +248,7 @@ export async function getStockAdsGuard(): Promise<StockAdsGuardFeed | null> {
     reasons.push("weak landings are not live (META_ACCESS_TOKEN is not set)");
   } else {
     try {
-      weak = await cached(KEY_WEAK, TTL.ads, buildWeak);
+      weak = await cached(KEY_WEAK, TTL.ads, buildWeak, SERVE_STALE);
     } catch (e) {
       reasons.push(`weak landings are not live (${reasonOf(e)})`);
     }

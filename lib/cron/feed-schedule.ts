@@ -36,6 +36,10 @@ import { courierShipments } from "@/lib/live/courier-recon";
 import { getBoard } from "@/lib/live/ecom-board";
 import { getConsultantOps } from "@/lib/live/consultant";
 import { getCustomers } from "@/lib/live/customers";
+import { loadCampaigns } from "@/lib/live/ecom-campaigns";
+import { getEcomSnapshot } from "@/lib/live/ecom-report-snapshot";
+import { loadReturns } from "@/lib/live/ecom-returns";
+import { getSiteHealth } from "@/lib/live/site-health-snapshot";
 import { getFinanceInventory } from "@/lib/live/finance-inventory";
 import { getFinanceSales } from "@/lib/live/finance-sales";
 import { getFinanceToday } from "@/lib/live/finance-today";
@@ -143,6 +147,11 @@ export const TIERS: Record<Tier, { minAgeMinutes: number; jobs: () => Job[] }> =
       // slow to build cold (~80 s); the page itself refreshes them every few minutes once it is warm
       job("ecom-board", getBoard),
       job("courier-shipments", courierShipments),
+      // the E-com report: Shopify snapshot, returns (PostEx, Shopify journeys, GTech), Meta campaigns and site health
+      job("ecom-report-snapshot", getEcomSnapshot),
+      job("ecom-report-returns", loadReturns),
+      job("ecom-report-campaigns", loadCampaigns),
+      job("ecom-report-site-health", getSiteHealth),
     ],
   },
   // Planning, production, purchasing, finance periods. Schedule hourly.

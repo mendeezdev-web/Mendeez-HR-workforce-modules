@@ -12,7 +12,7 @@
 //   - no META_ACCESS_TOKEN -> the Shopify counts stay live, the Meta cost fields are blank and the feed says why.
 // Month to YESTERDAY only (Pakistan time). Aggregates only: no order names, phones or addresses leave this file.
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
-import { cached, TTL } from "@/lib/services/cache";
+import { cached, SERVE_STALE, TTL } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 
 const KEY = "marketing:new-customers";
@@ -582,7 +582,7 @@ export async function getNewCustomers(): Promise<NewCustomersFeed | null> {
   if (!shopifyConfigured()) return unavailable("SHOPIFY_API_KEY is not set");
   if (lastFail && Date.now() - lastFail.at < BACKOFF_MS) return unavailable(lastFail.reason);
   try {
-    const built = await cached(KEY, TTL.ads, build, { persist: true });
+    const built = await cached(KEY, TTL.ads, build, SERVE_STALE);
     lastFail = null;
     // re-mark on every read: a cached value never reaches the build again, so the banner must come from here
     if (built.metaReason) {

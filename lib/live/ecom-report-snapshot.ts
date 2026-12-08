@@ -1,12 +1,13 @@
 import { gtechRows } from "@/lib/api/gtech";
 import { shopifyGraph } from "@/lib/api/shopify";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 // E-com report data, built live.
 // Live: Shopify Admin API (120d orders, 30d line items, catalog counts, ShopifyQL sales, sessions and channels) and a
 // GTech tbl_oe_orders query for the reconciliation. The queries mirror finance-dashboard/tools/ecom_report_pull.mjs.
 // Differences from that builder: reconciliation queries GTech directly (not ecom_summary.json), and nothing is written to disk.
-// Read-only: queries only. Cached in memory for 15 minutes (2 minutes after a failed pull).
+// Read-only: queries only. Kept 15 minutes and saved for other servers (2-minute pause after a failed pull).
 // No snapshot fallback. A failed order pass (pass A) makes the whole report null. Any other section that cannot be read
 // live is null, and the reason is set with markFallback() so the page shows it as not available.
 
@@ -714,29 +715,24 @@ async function buildLive(): Promise<EcomSnapshot> {
   };
 }
 
-let cache: { at: number; ttl: number; data: EcomSnapshot | null } | null = null;
-let inflight: Promise<EcomSnapshot | null> | null = null;
+let failedAt = 0;
 
-async function refresh(): Promise<EcomSnapshot | null> {
+// The e-com report data, live from Shopify and GTech. Kept 15 minutes and saved for other servers (lib/services/cache.ts);
+// past that the last copy is shown while one rebuild runs behind the page. Null when the order pull fails and there is no
+// earlier copy; a failed pull is retried after 2 minutes.
+export async function getEcomSnapshot(): Promise<EcomSnapshot | null> {
+  if (Date.now() - failedAt < FAIL_TTL_MS) return null;
   try {
-    const live = await buildLive();
-    cache = { at: Date.now(), ttl: LIVE_TTL_MS, data: live };
-    return live;
+    const data = await cached("ecom-report:snapshot", LIVE_TTL_MS / 1000, buildLive, SERVE_STALE);
+    // a copy built on another server set its banner there: set it again here from the copy itself
+    const missing = /NOT AVAILABLE LIVE: (.*)\.$/.exec(data.source || "");
+    if (missing) markFallback("ecom-report", `Some e-com report sections are not available live: ${missing[1].split("; ").join(", ")}. They stay blank until the source answers.`);
+    else clearFallback("ecom-report");
+    return data;
   } catch (e) {
     console.warn("[ecom-report] live pull failed:", e instanceof Error ? e.message.slice(0, 160) : "error");
     markFallback("ecom-report", "The live Shopify order pull failed, so the e-com report is not available right now.");
-    cache = { at: Date.now(), ttl: FAIL_TTL_MS, data: null };
+    failedAt = Date.now();
     return null;
   }
-}
-
-// The e-com report data, live from Shopify and GTech. Cached in memory for 15 minutes; null when the order pull fails.
-export async function getEcomSnapshot(): Promise<EcomSnapshot | null> {
-  if (cache && Date.now() - cache.at < cache.ttl) return cache.data;
-  if (!inflight) {
-    inflight = refresh().finally(() => {
-      inflight = null;
-    });
-  }
-  return inflight;
 }

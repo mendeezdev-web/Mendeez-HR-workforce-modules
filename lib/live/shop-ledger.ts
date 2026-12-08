@@ -2,7 +2,7 @@
 //  * Shops: SalesBI (sales and returns, incl. GST) against the posted finance documents for that shop and day —
 //    tblInvoiceInternalMst (INVI, voucher type Invoice) and tblInvoiceReturnInternalMst (SRBI, voucher type SRB).
 //  * E-commerce: GTech's e-com invoices (goods delivery notes) per customer and day, against the trial balance for the
-//    MENDEEZ ECOMM sector (GL API). A past day's trial balance is kept for 6 hours, today's for 5 minutes.
+//    MENDEEZ ECOMM sector (GL API). A past day's trial balance is saved and kept 6 hours, today's 5 minutes.
 // Server-only.
 
 import { gtechBatch } from "@/lib/api/gtech";
@@ -17,13 +17,20 @@ const str = (v: unknown) => String(v ?? "").trim();
 
 /** One day's debtor postings by sector, from the GL API. */
 async function ledgerDay(day: string): Promise<Map<string, DayLedger>> {
-  const ttl = day >= pktToday() ? 300 : 6 * 3600;
-  const rows = await cached(`shop-ledger:tb:${day}`, ttl, async () => {
-    const all = await glTrialRows(day, day);
-    return all
-      .filter((r) => r.AccountCode === DEBTORS_GL && (r.ActBalDebit || r.ActBalCredit))
-      .map((r) => ({ sector: r.SectorName, debit: r.ActBalDebit, credit: r.ActBalCredit }));
-  });
+  const past = day < pktToday();
+  // A past day's trial balance takes 25-45 s from the GL API and rarely changes, so it is saved for every server and
+  // kept 6 hours, then shown while a fresh one is read behind it (up to a day). Today's is read again after 5 minutes.
+  const rows = await cached(
+    `shop-ledger:tb:${day}`,
+    past ? 6 * 3600 : 300,
+    async () => {
+      const all = await glTrialRows(day, day);
+      return all
+        .filter((r) => r.AccountCode === DEBTORS_GL && (r.ActBalDebit || r.ActBalCredit))
+        .map((r) => ({ sector: r.SectorName, debit: r.ActBalDebit, credit: r.ActBalCredit }));
+    },
+    past ? { persist: true, staleSeconds: 24 * 3600 } : undefined,
+  );
   const out = new Map<string, DayLedger>();
   for (const r of rows) {
     const x = out.get(r.sector) || { debit: 0, credit: 0 };
@@ -106,7 +113,8 @@ export type ShopLedger = {
 export async function getShopLedger(from: string, to: string): Promise<ShopLedger> {
   if (!isDay(from) || !isDay(to) || to < from) throw new Error("bad dates");
   const ttl = to >= addDays(pktToday(), -2) ? 3600 : 6 * 3600;
-  return cached(`shop-ledger:${from}:${to}`, ttl, () => loadShopLedger(from, to), { persist: true });
+  // past its life the last copy is shown at once while one rebuild runs behind the page
+  return cached(`shop-ledger:${from}:${to}`, ttl, () => loadShopLedger(from, to), { persist: true, staleSeconds: 6 * 3600 });
 }
 
 async function loadShopLedger(from: string, to: string): Promise<ShopLedger> {

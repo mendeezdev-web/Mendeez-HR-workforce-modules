@@ -1,5 +1,5 @@
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
-import { cached, TTL } from "@/lib/services/cache";
+import { cached, SERVE_STALE, TTL } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getEcomSnapshot } from "@/lib/live/ecom-report-snapshot";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
@@ -150,7 +150,7 @@ const SITE_HEALTH_KEY = "site-health";
 export async function getSiteHealth(): Promise<SiteHealth | null> {
   let run: SiteHealthRun | null = null;
   try {
-    run = await cached<SiteHealthRun>("site-health:live", SITE_TTL_S, buildSiteHealthLive, { persist: true });
+    run = await cached<SiteHealthRun>("site-health:live", SITE_TTL_S, buildSiteHealthLive, SERVE_STALE);
   } catch (e) {
     console.warn("[site-health] live check threw:", e instanceof Error ? e.message.slice(0, 160) : "error");
   }
@@ -384,7 +384,7 @@ export async function getOmniSync(): Promise<OmniSync | null> {
     return null;
   }
   // cached() is single-flight: a build already running is joined, not started a second time
-  const job = cached<OmniSync>("site-health:omni-sync", OMNI_TTL_S, buildOmniLive).then(
+  const job = cached<OmniSync>("site-health:omni-sync", OMNI_TTL_S, buildOmniLive, SERVE_STALE).then(
     (value) => ({ state: "live" as const, value }),
     (e: unknown) => {
       omniFailedAt = Date.now();

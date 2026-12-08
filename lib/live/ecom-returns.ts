@@ -4,6 +4,7 @@
 // tools/rto_adjust.mjs. No snapshot fallback: a failed read is null.
 import { gtechBatch } from "@/lib/api/gtech";
 import { clearFallback, markFallback } from "./fallback-state";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { loadReturnsFeeds } from "./rto-builder";
 
 const RTO_METRICS_KEY = "rto-metrics";
@@ -290,31 +291,30 @@ function buildRto(shipRows: Record<string, unknown>[], retRows: Record<string, u
   };
 }
 
-let rtoCache: { at: number; ttl: number; data: RtoMetrics | null } | null = null;
-let rtoInflight: Promise<RtoMetrics | null> | null = null;
+let rtoFailedAt = 0;
 
-async function refreshRto(): Promise<RtoMetrics | null> {
+// Kept 15 minutes and saved for other servers; past that the last copy is shown while one rebuild runs behind the page.
+// Null when the read fails and there is no earlier copy; a failed read is retried after 2 minutes.
+async function cachedRtoMetrics(): Promise<RtoMetrics | null> {
+  if (Date.now() - rtoFailedAt < FAIL_TTL_MS) return null;
   try {
-    const [shipRows, retRows] = await gtechBatch(SHIPMENTS_SQL, 60_000);
-    const live = buildRto(shipRows || [], retRows || [], new Date());
-    rtoCache = { at: Date.now(), ttl: LIVE_TTL_MS, data: live };
-    return live;
+    return await cached(
+      "ecom-returns:rto-metrics",
+      LIVE_TTL_MS / 1000,
+      async () => {
+        const [shipRows, retRows] = await gtechBatch(SHIPMENTS_SQL, 60_000);
+        return buildRto(shipRows || [], retRows || [], new Date());
+      },
+      SERVE_STALE,
+    );
   } catch (e) {
     console.warn("[ecom-returns] live RTO read failed:", e instanceof Error ? e.name : "error");
-    rtoCache = { at: Date.now(), ttl: FAIL_TTL_MS, data: null };
+    rtoFailedAt = Date.now();
     return null;
   }
 }
 
-async function cachedRtoMetrics(): Promise<RtoMetrics | null> {
-  if (rtoCache && Date.now() - rtoCache.at < rtoCache.ttl) return rtoCache.data;
-  if (!rtoInflight) rtoInflight = refreshRto().finally(() => {
-    rtoInflight = null;
-  });
-  return rtoInflight;
-}
-
-// Live RTO metrics, cached in memory. Concurrent callers share one GTech read. Null carries a banner reason.
+// Live RTO metrics (see cachedRtoMetrics). Concurrent callers share one GTech read. Null carries a banner reason.
 export async function loadRtoMetrics(): Promise<RtoMetrics | null> {
   const live = await cachedRtoMetrics();
   if (live) clearFallback(RTO_METRICS_KEY);

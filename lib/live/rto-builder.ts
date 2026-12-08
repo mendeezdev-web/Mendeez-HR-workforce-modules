@@ -8,8 +8,8 @@
 // starts 7 days after the Shopify pull window; 50% join coverage gate; rows under 50 hidden; under 100 flagged low n.
 //
 // Sources (all read-only, GET or SELECT only):
-//   - Shopify Admin GraphQL orders, 240 days, with customerJourneySummary, through shopifyGraph. Pulled incrementally and kept
-//     in memory (the first pull is slow, so the page shows nothing for these feeds until it answers).
+//   - Shopify Admin GraphQL orders, 240 days, with customerJourneySummary, through shopifyGraph. Pulled incrementally, kept
+//     and saved for other servers (the first pull is slow, so the page shows nothing for these feeds until it answers).
 //   - PostEx delivery status per parcel through readPostex() (lib/live/postex-rto.ts).
 //   - GTech tblGoodsDeliveryMst: PostEx dispatches and every posted return since 2024-12-01.
 //   - The GTech headline (rto_metrics, from lib/live/ecom-returns.ts) for the settled month rates and the reconciliation.
@@ -24,7 +24,7 @@
 // a banner) until a live read works. BlueEx and M&P have no live feed, so they are not on the courier card.
 import { gtechBatch } from "@/lib/api/gtech";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
-import { cached, TTL } from "@/lib/services/cache";
+import { cached, SERVE_STALE, TTL } from "@/lib/services/cache";
 import { readAppConfig } from "./app-config";
 import { clearFallback, markFallback } from "./fallback-state";
 import { PX_FROM, readPostex, type PostexParcel, type PostexRead } from "./postex-rto";
@@ -958,8 +958,8 @@ export async function loadReturnsFeeds(metricsP: Promise<RtoMetrics | null>): Pr
   const today = pktDay(Date.now());
   const [px, js, rc, targets] = await Promise.all([
     settle("PostEx", readPostex()),
-    settle("Shopify orders", cached<JourneyStore>("rto:orders", TTL.ads, pullOrderJourneys, { persist: true })),
-    settle("GTech reconciliation", cached<Recon>("rto:gtech-recon", TTL.stock, readRecon, { persist: true })),
+    settle("Shopify orders", cached<JourneyStore>("rto:orders", TTL.ads, pullOrderJourneys, SERVE_STALE)),
+    settle("GTech reconciliation", cached<Recon>("rto:gtech-recon", TTL.stock, readRecon, SERVE_STALE)),
     settle("ecom targets", readAppConfig<Targets>("ecom_targets")),
   ]);
   const rm = await metricsP;
