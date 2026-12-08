@@ -1,0 +1,121 @@
+/**
+ * What the schedule rebuilds, in three tiers (docs/SPEED_PLAN.md, step 3). Called by app/api/cron/build-feeds.
+ *
+ * Each job is a feed getter exactly as a page calls it, so the same cache keys are filled and saved. Jobs run one after
+ * another: GTech has two connections and the pages need one of them. A feed already built within the tier's
+ * `minAgeMinutes` (by a page, the refresh button or another server) is skipped.
+ *
+ * To add a feed: add its getter here, in the tier that matches how fast its numbers change.
+ */
+
+import { PERIOD_KEYS } from "@/lib/finance/periods";
+import { getCommissionLedger, getCommissionV2 } from "@/lib/live/commission-feed";
+import { getConsultantOps } from "@/lib/live/consultant";
+import { getCustomers } from "@/lib/live/customers";
+import { getFinanceInventory } from "@/lib/live/finance-inventory";
+import { getFinanceSales } from "@/lib/live/finance-sales";
+import { getFinanceToday } from "@/lib/live/finance-today";
+import { getOutlet } from "@/lib/live/outlet";
+import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
+import { getOutletReportFeed } from "@/lib/live/outlet-report-feed";
+import { getPlanning } from "@/lib/live/planning";
+import { getPlanningLists } from "@/lib/live/planning-lists-feed";
+import { getMoveFeed } from "@/lib/live/planning-move-feed";
+import { getPlanningPlan } from "@/lib/live/planning-plan-feed";
+import { getSellThroughFeed } from "@/lib/live/planning-reports-feed";
+import { getPoAccuracyFeed } from "@/lib/live/po-accuracy-feed";
+import { policyChecks } from "@/lib/live/policies";
+import { getProduction } from "@/lib/live/production";
+import { getProductionCards } from "@/lib/live/production-cards";
+import { getFabricStock } from "@/lib/live/production-fabric-stock";
+import { getProductionOrders } from "@/lib/live/production-orders";
+import { getTrimsStock } from "@/lib/live/production-trims-stock";
+import { getPurchaseOrderPack } from "@/lib/live/purchase-orders";
+import { getRetailDaily } from "@/lib/live/retail-daily";
+import { getRetailMonth } from "@/lib/live/retail-month";
+import { getRetailMoves } from "@/lib/live/retail-moves";
+import { getRetailPeople } from "@/lib/live/retail-people-feed";
+import { PERIODS, getRetailCompare, getRetailPeriod } from "@/lib/live/retail-period";
+import { getRetailSale } from "@/lib/live/retail-sale";
+import { getRetailShelf } from "@/lib/live/retail-shelf";
+import { getRetailToday } from "@/lib/live/retail-today";
+import { getStiClosed } from "@/lib/live/sti-closed-feed";
+import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
+import { getStockLookup } from "@/lib/live/stock-lookup-feed";
+import { getStockPicture } from "@/lib/live/stock-picture-feed";
+import { getTargetProgress } from "@/lib/live/target-progress";
+import { getTransportFeed } from "@/lib/live/transport-moves-feed";
+import { getWarehouse } from "@/lib/live/warehouse";
+import { getAirRows } from "@/lib/live/warehouse-air";
+import { SHOPS } from "@/lib/shops";
+
+export type Tier = "today" | "stock" | "slow";
+
+type Job = { name: string; run: () => Promise<unknown> };
+
+const job = (name: string, run: () => Promise<unknown>): Job => ({ name, run });
+
+export const TIERS: Record<Tier, { minAgeMinutes: number; jobs: () => Job[] }> = {
+  // Sales of the day: shop boards, retail, finance today. Schedule every 5 minutes in shop hours.
+  today: {
+    minAgeMinutes: 4,
+    jobs: () => [
+      job("retail-today", getRetailToday),
+      job("retail-sale", () => getRetailSale()),
+      job("retail-daily", getRetailDaily),
+      job("target-progress", getTargetProgress),
+      job("finance-today", getFinanceToday),
+      ...PERIODS.map((p) => job(`retail-period:${p}`, () => getRetailPeriod(p))),
+      job("retail-compare", getRetailCompare),
+      job("retail-month", getRetailMonth),
+      ...SHOPS.map((s) => job(`outlet:${s.code}`, () => getOutlet(s.code))),
+      ...SHOPS.map((s) => job(`outlet-report:${s.code}`, () => getOutletReportFeed(s.code))),
+    ],
+  },
+  // Stock and movement. Schedule every 15-30 minutes.
+  stock: {
+    minAgeMinutes: 12,
+    jobs: () => [
+      job("warehouse", getWarehouse),
+      job("warehouse-air", getAirRows),
+      job("stock-lookup", getStockLookup),
+      job("stock-picture", getStockPicture),
+      job("stock-explorer", getStockExplorer),
+      job("transport-moves", getTransportFeed),
+      job("sti-closed", getStiClosed),
+      job("outlet-inventory", getOutletInventoryFeed),
+      job("retail-moves", getRetailMoves),
+      job("retail-shelf", () => getRetailShelf()),
+      job("policy-checks", policyChecks),
+    ],
+  },
+  // Planning, production, purchasing, finance periods. Schedule hourly.
+  slow: {
+    minAgeMinutes: 50,
+    jobs: () => [
+      job("planning", getPlanning),
+      job("planning-lists", getPlanningLists),
+      job("planning-reports", getSellThroughFeed),
+      job("planning-move", getMoveFeed),
+      job("planning-plan", getPlanningPlan),
+      job("production", getProduction),
+      job("production-cards", getProductionCards),
+      job("production-orders", getProductionOrders),
+      job("fabric-stock", () => getFabricStock({})),
+      job("trims-stock", () => getTrimsStock({})),
+      job("purchase-orders", getPurchaseOrderPack),
+      job("po-accuracy", getPoAccuracyFeed),
+      job("customers", getCustomers),
+      job("retail-people", getRetailPeople),
+      job("consultant-ops", getConsultantOps),
+      job("commission", getCommissionV2),
+      job("commission-ledger", getCommissionLedger),
+      job("finance-inventory", getFinanceInventory),
+      ...PERIOD_KEYS.map((k) => job(`finance-sales:${k}`, () => getFinanceSales(k))),
+    ],
+  },
+};
+
+export function isTier(value: string | null): value is Tier {
+  return value === "today" || value === "stock" || value === "slow";
+}

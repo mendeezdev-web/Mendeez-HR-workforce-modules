@@ -23,6 +23,7 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import { cache as perRequest } from "react";
 import { after } from "next/server";
 import { inFeed, logTiming, timed } from "@/lib/services/timing";
 
@@ -31,7 +32,15 @@ type Cell = { at: number; value: unknown };
 type Store = {
   cells: Map<string, Cell>;
   running: Map<string, Promise<unknown>>;
+  /** the last builder seen for each key, so the refresh button can rebuild a feed without the page's arguments */
+  builders: Map<string, Builder>;
+  /** saved copies being read from the feed store, so one cold key is read once */
+  loading: Map<string, Promise<void>>;
+  /** keys cleared by a save: their saved copy predates the save and must not be read back */
+  dropped: Set<string>;
 };
+
+type Builder = { build: () => Promise<unknown>; persist: boolean };
 
 /** held on globalThis so a dev HMR reload does not strand the store */
 const SLOT = "__mendeez_cache__";
@@ -39,10 +48,29 @@ const SLOT = "__mendeez_cache__";
 const store: Store = ((globalThis as Record<string, unknown>)[SLOT] ??= {
   cells: new Map(),
   running: new Map(),
+  builders: new Map(),
+  loading: new Map(),
+  dropped: new Set(),
 }) as Store;
+// a store made before these maps existed (dev HMR) gets them added
+store.builders ??= new Map();
+store.loading ??= new Map();
+store.dropped ??= new Set();
+
+/**
+ * The feeds the current page read. React's cache() is scoped to one server render, so each request gets its own set;
+ * outside a render (a route handler, a script) it is simply a fresh set that nobody reads.
+ */
+const pageFeeds = perRequest(() => new Set<string>());
 
 /** set while a feed is being built, so the feeds it reads know they are inputs to a build */
 const building = new AsyncLocalStorage<true>();
+
+/** set by rebuildFeeds (the schedule): a page-level feed older than this many ms is rebuilt, not served */
+const forcing = new AsyncLocalStorage<number>();
+
+/** The saved-feed module, loaded on first use: importing it here directly would make an import cycle through lib/api/db. */
+const feedStore = () => import("@/lib/services/feed-store");
 
 /** a safety rail, not a tuning knob - there are only a few dozen distinct feed keys */
 const MAX_CELLS = 512;
@@ -57,6 +85,7 @@ function trim() {
   if (store.cells.size <= MAX_CELLS) return;
   const oldest = [...store.cells.entries()].sort((a, b) => a[1].at - b[1].at);
   for (const [key] of oldest.slice(0, Math.ceil(store.cells.size / 4))) store.cells.delete(key);
+  for (const key of [...store.builders.keys()]) if (!store.cells.has(key) && !store.running.has(key)) store.builders.delete(key);
 }
 
 /**
@@ -84,19 +113,37 @@ export type CacheOptions = {
    * a feed's "saved at" stamp stays true.
    */
   staleSeconds?: number;
+  /**
+   * Also keep a copy in the feed store (lib/services/feed-store.ts, Supabase), so a server that has just started reads
+   * it instead of building the feed. For the heavy GTech feeds only: a feed that reads Supabase gains nothing.
+   */
+  persist?: boolean;
 };
 
-/** For the heavy GTech feeds: show numbers up to an hour past their TTL instead of making the page wait. */
-export const SERVE_STALE: CacheOptions = { staleSeconds: 3_600 };
+/**
+ * For the heavy GTech feeds: show numbers up to an hour past their TTL instead of making the page wait, and keep a saved
+ * copy for servers that have just started.
+ */
+export const SERVE_STALE: CacheOptions = { staleSeconds: 3_600, persist: true };
 
-function start<T>(key: string, fn: () => Promise<T>): Promise<T> {
+function start<T>(key: string, fn: () => Promise<T>, persist = false): Promise<T> {
   const promise: Promise<T> = building.run(true, async () => {
     try {
       const value = await fn();
       // an invalidate() during the run means this value may predate a save, so it is not kept
       if (store.running.get(key) === promise) {
-        store.cells.set(key, { at: Date.now(), value });
+        const at = Date.now();
+        store.cells.set(key, { at, value });
+        store.dropped.delete(key);
         trim();
+        if (persist) {
+          const save = feedStore().then((m) => m.saveFeed(key, value, at));
+          try {
+            after(() => save);
+          } catch {
+            // not inside a request: the save runs to the end on its own
+          }
+        }
       }
       return value;
     } finally {
@@ -127,36 +174,152 @@ function runBehind(key: string, run: Promise<unknown>) {
  * A rejected `fn` is never cached - the error goes to the caller and the next call
  * tries again, so one bad query cannot pin a page to an error for a whole TTL.
  */
+/** Puts the saved copy of `key` in memory if there is one and memory has nothing newer. One read per cold key. */
+function loadSavedOnce(key: string): Promise<void> {
+  if (store.dropped.has(key)) return Promise.resolve();
+  let loading = store.loading.get(key);
+  if (!loading) {
+    loading = timed("cache", `${key} saved copy`, async () => {
+      const saved = await (await feedStore()).loadSaved(key);
+      const now = store.cells.get(key);
+      if (saved && !store.dropped.has(key) && (!now || now.at < saved.at)) store.cells.set(key, saved);
+    }).finally(() => store.loading.delete(key));
+    store.loading.set(key, loading);
+  }
+  return loading;
+}
+
 export async function cached<T>(key: string, ttlSeconds: number, fn: () => Promise<T>, options?: CacheOptions): Promise<T> {
+  const build = () => inFeed(key, fn);
+  const persist = Boolean(options?.persist);
+  const nested = Boolean(building.getStore());
+  // A feed read by the page itself (not one read inside another feed's build) is offered to the refresh button.
+  if (!nested) {
+    try {
+      pageFeeds().add(key);
+    } catch {
+      // no render in progress
+    }
+  }
+  store.builders.set(key, { build, persist });
+
+  // Cold (this server has never built it): read the saved copy first, if the feed keeps one.
+  if (persist && !store.cells.has(key) && !store.running.has(key)) await loadSavedOnce(key);
+
   const cell = store.cells.get(key);
   const age = cell ? Date.now() - cell.at : Infinity;
-  if (cell && age < ttlSeconds * 1000) {
+  const forceAfter = nested ? undefined : forcing.getStore();
+  // only the heavy feeds (the ones that keep a saved copy) are forced; small helper reads keep their own timers
+  const forced = forceAfter != null && persist && age >= forceAfter;
+  if (cell && age < ttlSeconds * 1000 && !forced) {
     logTiming("cache", 0, `${key} hit (age ${Math.round(age / 1000)}s)`);
     return cell.value as T;
   }
 
   const running = store.running.get(key) as Promise<T> | undefined;
-  const build = () => inFeed(key, fn);
 
   const staleMs = (options?.staleSeconds ?? 0) * 1000;
-  if (cell && staleMs > 0 && age < ttlSeconds * 1000 + staleMs && !building.getStore()) {
+  if (cell && staleMs > 0 && age < ttlSeconds * 1000 + staleMs && !nested && !forced) {
     logTiming("cache", 0, `${key} stale (age ${Math.round(age / 1000)}s, rebuilding behind the page)`);
-    if (!running) runBehind(key, timed("cache", `${key} rebuild behind`, () => start(key, build)));
+    if (!running) runBehind(key, timed("cache", `${key} rebuild behind`, () => start(key, build, persist)));
     return cell.value as T;
   }
 
   if (running) return timed("cache", `${key} joined a running build`, () => running);
-  return timed("cache", `${key} miss`, () => start(key, build));
+  return timed("cache", forced ? `${key} scheduled rebuild` : `${key} miss`, () => start(key, build, persist));
+}
+
+/**
+ * For the schedule (app/api/cron/build-feeds): runs `read` - one or more feed getters - so that every feed it reads
+ * that is at least `minAgeMs` old is rebuilt now (and saved, for feeds that keep a copy). A feed built more recently,
+ * here or by another server whose copy was just saved, is left alone.
+ */
+export function rebuildFeeds<T>(minAgeMs: number, read: () => Promise<T>): Promise<T> {
+  return forcing.run(minAgeMs, read);
+}
+
+/**
+ * The feeds this page has read so far, with the time the oldest of them was built (null if none is built yet).
+ * Read by the page header once the page's own data is in.
+ */
+export function pageFeedState(): { keys: string[]; oldest: number | null } {
+  let keys: string[] = [];
+  try {
+    keys = [...pageFeeds()];
+  } catch {
+    return { keys: [], oldest: null };
+  }
+  let oldest: number | null = null;
+  for (const key of keys) {
+    const at = store.cells.get(key)?.at;
+    if (at != null && (oldest == null || at < oldest)) oldest = at;
+  }
+  return { keys, oldest };
+}
+
+export type RebuildResult = { status: "done" | "running" | "recent" | "failed" | "none" };
+
+/**
+ * Rebuilds the given feeds now, for the refresh button.
+ * - Only keys this server has built before are rebuilt (unknown keys are ignored), at most 20 per call.
+ * - A feed built less than `cooldownMs` ago is left alone, so repeated clicks cannot load GTech.
+ * - A rebuild already running is joined, never started twice.
+ * - Waits up to `waitMs`; a longer rebuild keeps running after the reply (after()), and a later call joins it.
+ * The old value stays until the new one is in, and a failed rebuild keeps it.
+ */
+export async function rebuildNow(keys: string[], cooldownMs: number, waitMs: number): Promise<RebuildResult> {
+  const jobs: Promise<unknown>[] = [];
+  let known = 0;
+  for (const key of [...new Set(keys)].slice(0, 20)) {
+    const builder = store.builders.get(key);
+    if (!builder) continue;
+    known++;
+    const running = store.running.get(key);
+    if (running) {
+      jobs.push(running);
+      continue;
+    }
+    const cell = store.cells.get(key);
+    if (cell && Date.now() - cell.at < cooldownMs) continue;
+    jobs.push(timed("cache", `${key} refresh asked`, () => start(key, builder.build, builder.persist)));
+  }
+  if (!known) return { status: "none" };
+  if (!jobs.length) return { status: "recent" };
+
+  const all = Promise.allSettled(jobs);
+  try {
+    after(() => all);
+  } catch {
+    // not inside a request
+  }
+  const settled = await Promise.race([all, new Promise<null>((resolve) => setTimeout(() => resolve(null), waitMs))]);
+  if (!settled) return { status: "running" };
+  return { status: settled.some((r) => r.status === "rejected") ? "failed" : "done" };
 }
 
 /** drop one key - call from a server action right after it writes its book */
 export function invalidate(key: string) {
   store.cells.delete(key);
   store.running.delete(key);
+  if (store.builders.get(key)?.persist) dropSaved(key, false);
+}
+
+/** A save made the saved copy wrong: never read it back here, and delete it so other servers do not read it either. */
+function dropSaved(keyOrPrefix: string, prefix: boolean) {
+  if (!prefix) store.dropped.add(keyOrPrefix);
+  const job = feedStore().then((m) => m.dropSaved(keyOrPrefix, prefix));
+  try {
+    after(() => job);
+  } catch {
+    // not inside a request
+  }
 }
 
 /** drop every key under a prefix, e.g. invalidatePrefix("outlets:") after a shop edit */
 export function invalidatePrefix(prefix: string) {
   for (const key of [...store.cells.keys()]) if (key.startsWith(prefix)) store.cells.delete(key);
   for (const key of [...store.running.keys()]) if (key.startsWith(prefix)) store.running.delete(key);
+  for (const [key, b] of store.builders) if (key.startsWith(prefix) && b.persist) store.dropped.add(key);
+  // keys under the prefix this server has not read yet may still have a saved copy: delete them all
+  dropSaved(prefix, true);
 }
