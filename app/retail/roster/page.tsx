@@ -7,6 +7,8 @@ import { getRetailRoster, monthLabel, scopedRoster, type RosterPerson } from "@/
 import { SHOPS } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
 import { scopedCodes } from "@/lib/access-shops";
+import { canOpen, person } from "@/lib/access";
+import { rosterLock, rosterPowers } from "@/lib/roster-rules";
 
 import { ReadMore } from "@/components/read-more";
 
@@ -56,10 +58,12 @@ export default async function RetailRosterPage({ searchParams }: { searchParams:
   }
   for (const person of data.unassigned) if (!placed.has(person.code)) placed.set(person.code, { code: person.code, name: person.name, shop: "", manager: false });
   const people = [...placed.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const powers = rosterPowers(person(email)?.role, canOpen(email, "ceo"));
+  const lock = rosterLock(data.month, new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10), powers);
 
   return (
     <Shell title="Roster" email={email}>
-      <ReadMore text="Who is at which shop, and who the manager is. The manager is left out of the personal target. The shop target is split evenly across the sellers. Moving someone, or naming the manager, is done in the placements form at the bottom of the page. The latest month opens first." lines={3} className="mt-3 text-sm text-muted-foreground" />
+      <ReadMore text="Who is at which shop, and who the manager is. The manager is left out of the personal target. The shop target is split evenly across the sellers. Moving someone, or naming the manager, is done in the placements form at the bottom of the page. A regional manager changes only the shops of that area. The current month locks after the 5th; after that only head office can change it, and only an admin can change a past month. The latest month opens first." lines={3} className="mt-3 text-sm text-muted-foreground" />
       {data.note ? <ReadMore text={data.note} lines={2} className="mt-2 text-sm text-muted-foreground" /> : null}
       {data.savedAt ? <p className="mt-2 text-sm text-muted-foreground">These placements were saved {savedLabel(data.savedAt)}.</p> : null}
       {data.pending ? <ReadMore text="No placements are saved for this month, so this is the starting roster. A suggested manager is not saved, and the seller count leaves that person out." lines={2} className="mt-2 text-sm text-muted-foreground" /> : null}
@@ -150,7 +154,10 @@ export default async function RetailRosterPage({ searchParams }: { searchParams:
       ))}
 
       <RosterNotice flag={query.saved ? "saved" : query.e} />
-      {data.month && !data.error && !within ? <RosterForm month={data.month} shops={SHOPS.map((s) => ({ code: s.code, name: s.name }))} people={people} /> : null}
+      {data.month && !data.error && powers.canEdit && lock.locked ? <p className="mt-6 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{lock.why}</p> : null}
+      {data.month && !data.error && powers.canEdit && !lock.locked ? (
+        <RosterForm month={data.month} shops={SHOPS.filter((s) => !within || within.includes(s.code)).map((s) => ({ code: s.code, name: s.name }))} people={people} />
+      ) : null}
 
       <h2 className="mt-8 text-sm font-medium">Not assigned</h2>
       <ReadMore text="People at the nine shops who are not on a roster this month. Manager titles come first, then the busiest. Place them in the form above." lines={2} className="mt-2 text-sm text-muted-foreground" />

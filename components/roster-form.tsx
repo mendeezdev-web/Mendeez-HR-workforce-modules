@@ -12,6 +12,10 @@ export function RosterNotice({ flag }: { flag: string | undefined }) {
     "2": ["red", "Could not read or save the roster. Nothing was saved. Try again in a minute."],
     mgr: ["red", "Someone is marked manager but not placed at a shop. Nothing was saved."],
     two: ["red", "A shop can have only one manager. Nothing was saved."],
+    locked: ["red", "This month is locked for you, so nothing was saved. After the 5th only head office can change the current month, and only an admin can change a past month."],
+    area: ["red", "You can only place people at the shops in your area. Nothing was saved."],
+    twice: ["red", "Someone would be at two shops this month. A person can only be at one shop. Nothing was saved."],
+    elsewhere: ["red", "Someone you placed is already at a shop outside your area this month. Ask the area manager or head office to move them. Nothing was saved."],
   };
   const hit = messages[flag];
   if (!hit) return null;

@@ -1,11 +1,13 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { requireModule } from "@/lib/access";
+import { canOpen, person, requireModule } from "@/lib/access";
 import { scopedCodes } from "@/lib/access-shops";
-import { forgetRoster, getRetailRoster } from "@/lib/live/retail-roster";
+import { forgetRoster, getRetailRoster, scopedRoster } from "@/lib/live/retail-roster";
 import { getRosterSync } from "@/lib/live/roster-sync";
-import { saveRosterMonth, saveRosterMonths, type RosterMonthDoc } from "@/lib/records/roster";
+import { listRosterMonths, saveRosterMonth, saveRosterMonths, type RosterMonthDoc } from "@/lib/records/roster";
+import { latestSavedBefore } from "@/lib/roster-placement";
+import { LOCK_DAY, mergeRoster, rosterLock, rosterPowers, type ShopPlacement } from "@/lib/roster-rules";
 import { syncedDoc } from "@/lib/roster-sync-rules";
 import { SHOPS } from "@/lib/shops";
 import { invalidate } from "@/lib/services/cache";
@@ -15,59 +17,78 @@ function pktStamp(at = new Date()) {
 }
 
 /**
- * Saves who is at which shop for one month, from the roster form. Each person has one shop (or none) and may be the
- * manager of that shop. Only people already on the roster can be placed, and each shop can have one manager.
- * The commission calculator and the outlet reports read the saved month, so the commission cache is cleared too.
+ * Saves who is at which shop for one month, from the roster form, under the old app's rules (lib/roster-rules.ts):
+ * the area manager, a regional manager, head office or an admin may save; a regional manager saves only the shops of
+ * that territory and every other shop keeps what was saved; the current month locks after the 5th except for head
+ * office; a past month is admin-only. Each person has one shop (or none) and may be that shop's manager. Every save is
+ * logged in the month's document. The commission calculator and the outlet reports read the saved month.
  */
 export async function saveRoster(formData: FormData) {
   const who = await requireModule("retail");
-  // Saving rewrites the whole month for every shop, so only a head-office person may save the roster.
-  if (await scopedCodes(who)) redirect("/retail/roster");
+  const powers = rosterPowers(person(who)?.role, canOpen(who, "ceo"));
+  if (!powers.canEdit) redirect("/retail/roster");
   const month = String(formData.get("month") || "");
   const back = (flag: string, at = month): never => redirect(`/retail/roster?month=${encodeURIComponent(at)}&e=${flag}`);
   if (!/^\d{4}-\d{2}$/.test(month)) redirect("/retail/roster?e=1");
+  const today = pktStamp().slice(0, 10);
+  if (rosterLock(month, today, powers).locked) back("locked");
+  const within = await scopedCodes(who);
+  if (within && !within.length) back("2");
+  const mine = new Set<string>(within ?? SHOPS.map((s) => s.code));
 
   let people: { code: string }[] = [];
   try {
     const roster = await getRetailRoster(month);
     // Never save over a month that could not be read: an empty roster here would wipe the placements.
     if (roster.error || !roster.shops.length) back("2");
+    const view = within ? scopedRoster(roster, within) : roster;
     const seen = new Map<string, { code: string }>();
-    for (const shop of roster.shops) {
+    for (const shop of view.shops) {
       if (shop.manager) seen.set(shop.manager.code, { code: shop.manager.code });
       for (const seller of shop.sellers) seen.set(seller.code, { code: seller.code });
     }
-    for (const person of roster.unassigned) seen.set(person.code, { code: person.code });
+    for (const p of view.unassigned) seen.set(p.code, { code: p.code });
     people = [...seen.values()];
   } catch {
     back("2");
   }
 
-  const shopCodes = new Set<string>(SHOPS.map((s) => s.code));
-  const shops: Record<string, { manager: string | null; staff: string[] }> = Object.fromEntries(SHOPS.map((s) => [s.code, { manager: null, staff: [] as string[] }]));
-  for (const person of people) {
-    const place = String(formData.get(`place_${person.code}`) || "");
-    const manager = formData.get(`mgr_${person.code}`) === "on";
+  const shops: Record<string, ShopPlacement> = Object.fromEntries([...mine].map((code) => [code, { manager: null, staff: [] as string[] }]));
+  for (const p of people) {
+    const place = String(formData.get(`place_${p.code}`) || "");
+    const manager = formData.get(`mgr_${p.code}`) === "on";
     if (!place) {
       if (manager) back("mgr");
       continue;
     }
-    if (!shopCodes.has(place)) back("1");
+    // A regional manager cannot place anyone outside the area.
+    if (!mine.has(place)) back(within ? "area" : "1");
     if (manager) {
       if (shops[place].manager) back("two");
-      shops[place].manager = person.code;
+      shops[place].manager = p.code;
     } else {
-      shops[place].staff.push(person.code);
+      shops[place].staff.push(p.code);
     }
   }
 
+  const saved = await listRosterMonths().catch(() => null);
+  if (!saved) return back("2");
+  // The month as it stands: its own saved placements, or the latest earlier month it is carried from.
+  const own = saved[month];
+  const base = own ?? saved[latestSavedBefore(saved, month)];
+  const merged = mergeRoster((base?.shops as Record<string, ShopPlacement> | undefined) ?? null, shops);
+  if (!merged.ok) return back(within ? "elsewhere" : "twice");
+  const stamp = pktStamp();
+  const entry = { at: stamp, by: who, month, first_save: !own, after_lock_day: month === today.slice(0, 7) && Number(today.slice(8, 10)) > LOCK_DAY, changes: merged.changes };
+
   try {
-    await saveRosterMonth(month, { at: pktStamp(), shops });
+    await saveRosterMonth(month, { at: stamp, shops: merged.shops, log: [...(own?.log ?? []), entry].slice(-400) });
   } catch {
     back("2");
   }
   forgetRoster();
   invalidate("feed:commission");
+  invalidate("feed:target-progress");
   redirect(`/retail/roster?month=${encodeURIComponent(month)}&saved=1`);
 }
 
