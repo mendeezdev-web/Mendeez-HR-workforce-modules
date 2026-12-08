@@ -9,6 +9,24 @@
  */
 
 import { PERIOD_KEYS } from "@/lib/finance/periods";
+import { getAddonReports } from "@/lib/live/addon-reports-feed";
+import { getAuditStart } from "@/lib/live/audit";
+import { getCatSales } from "@/lib/live/cat-sales-feed";
+import { getContributionMargin } from "@/lib/live/contribution-margin";
+import { getShots } from "@/lib/live/creative";
+import { loadMetaTree, loadNewArrivals, loadShopifyImages } from "@/lib/live/creative-feed-sources";
+import { getDiscountLive } from "@/lib/live/discount-feed";
+import { getCashRecon } from "@/lib/live/finance-cash-recon";
+import { getGiftkarte } from "@/lib/live/finance-giftkarte";
+import { getGtechStockSummary } from "@/lib/live/gtech-demand";
+import { getNewCustomers } from "@/lib/live/new-customers";
+import { customerWindow, getRetailCustomers, readCustomerPeriod } from "@/lib/live/retail-customers";
+import { discountWindow, getRetailDiscount, readDiscountPeriod } from "@/lib/live/retail-discount";
+import { getRetailReport, readReportQuery } from "@/lib/live/retail-reports";
+import { getRetailStock, readStockQuery } from "@/lib/live/retail-stock";
+import { getSelfAuditIndex } from "@/lib/live/self-audit-feed";
+import { getShopCash } from "@/lib/live/shop-cash-feed";
+import { getWarehouseMerges } from "@/lib/live/warehouse-merges";
 import { getCommissionLedger, getCommissionV2 } from "@/lib/live/commission-feed";
 import { getConsultantOps } from "@/lib/live/consultant";
 import { getCustomers } from "@/lib/live/customers";
@@ -55,6 +73,17 @@ type Job = { name: string; run: () => Promise<unknown> };
 
 const job = (name: string, run: () => Promise<unknown>): Job => ({ name, run });
 
+/** The default window a page opens with (no dates picked). Null when there is none to read. */
+function customerDefault() {
+  const w = customerWindow(readCustomerPeriod(undefined));
+  return "from" in w && w.from && w.end ? { from: w.from, end: w.end } : null;
+}
+
+function discountDefault() {
+  const w = discountWindow(readDiscountPeriod(undefined));
+  return "from" in w && w.from && w.end ? { from: w.from, end: w.end } : null;
+}
+
 export const TIERS: Record<Tier, { minAgeMinutes: number; jobs: () => Job[] }> = {
   // Sales of the day: shop boards, retail, finance today. Schedule every 5 minutes in shop hours.
   today: {
@@ -70,6 +99,7 @@ export const TIERS: Record<Tier, { minAgeMinutes: number; jobs: () => Job[] }> =
       job("retail-month", getRetailMonth),
       ...SHOPS.map((s) => job(`outlet:${s.code}`, () => getOutlet(s.code))),
       ...SHOPS.map((s) => job(`outlet-report:${s.code}`, () => getOutletReportFeed(s.code))),
+      job("shop-cash", getShopCash),
     ],
   },
   // Stock and movement. Schedule every 15-30 minutes.
@@ -87,6 +117,21 @@ export const TIERS: Record<Tier, { minAgeMinutes: number; jobs: () => Job[] }> =
       job("retail-moves", getRetailMoves),
       job("retail-shelf", () => getRetailShelf()),
       job("policy-checks", policyChecks),
+      job("warehouse-merges", () => getWarehouseMerges({})),
+      job("retail-stock", () => getRetailStock(readStockQuery({}))),
+      job("retail-reports", () => getRetailReport(readReportQuery({}))),
+      job("retail-customers", async () => {
+        const w = customerDefault();
+        return w ? getRetailCustomers(w.from, w.end) : null;
+      }),
+      job("retail-discount", async () => {
+        const w = discountDefault();
+        return w ? getRetailDiscount(w.from, w.end) : null;
+      }),
+      job("finance-cash-recon", getCashRecon),
+      job("audit-start", getAuditStart),
+      job("self-audit", getSelfAuditIndex),
+      job("gtech-stock-summary", getGtechStockSummary),
     ],
   },
   // Planning, production, purchasing, finance periods. Schedule hourly.
@@ -112,6 +157,16 @@ export const TIERS: Record<Tier, { minAgeMinutes: number; jobs: () => Job[] }> =
       job("commission-ledger", getCommissionLedger),
       job("finance-inventory", getFinanceInventory),
       ...PERIOD_KEYS.map((k) => job(`finance-sales:${k}`, () => getFinanceSales(k))),
+      job("finance-giftkarte", getGiftkarte),
+      job("contribution-margin", getContributionMargin),
+      job("addon-reports", getAddonReports),
+      job("cat-sales", getCatSales),
+      job("discount", getDiscountLive),
+      job("creative-shots", getShots),
+      job("creative-meta-tree", loadMetaTree),
+      job("creative-new-arrivals", loadNewArrivals),
+      job("creative-shopify-images", loadShopifyImages),
+      job("new-customers", getNewCustomers),
     ],
   },
 };

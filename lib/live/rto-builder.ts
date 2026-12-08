@@ -958,8 +958,8 @@ export async function loadReturnsFeeds(metricsP: Promise<RtoMetrics | null>): Pr
   const today = pktDay(Date.now());
   const [px, js, rc, targets] = await Promise.all([
     settle("PostEx", readPostex()),
-    settle("Shopify orders", cached<JourneyStore>("rto:orders", TTL.ads, pullOrderJourneys)),
-    settle("GTech reconciliation", cached<Recon>("rto:gtech-recon", TTL.stock, readRecon)),
+    settle("Shopify orders", cached<JourneyStore>("rto:orders", TTL.ads, pullOrderJourneys, { persist: true })),
+    settle("GTech reconciliation", cached<Recon>("rto:gtech-recon", TTL.stock, readRecon, { persist: true })),
     settle("ecom targets", readAppConfig<Targets>("ecom_targets")),
   ]);
   const rm = await metricsP;

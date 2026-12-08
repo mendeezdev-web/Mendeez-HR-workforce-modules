@@ -130,7 +130,7 @@ async function build(): Promise<ContributionMargin> {
  */
 export async function getContributionMargin(): Promise<ContributionMargin | null> {
   try {
-    const value = await cached(KEY, TTL_S, build);
+    const value = await cached(KEY, TTL_S, build, { persist: true });
     clearFallback(KEY);
     return value;
   } catch (e) {

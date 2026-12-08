@@ -582,7 +582,7 @@ export async function getNewCustomers(): Promise<NewCustomersFeed | null> {
   if (!shopifyConfigured()) return unavailable("SHOPIFY_API_KEY is not set");
   if (lastFail && Date.now() - lastFail.at < BACKOFF_MS) return unavailable(lastFail.reason);
   try {
-    const built = await cached(KEY, TTL.ads, build);
+    const built = await cached(KEY, TTL.ads, build, { persist: true });
     lastFail = null;
     // re-mark on every read: a cached value never reaches the build again, so the banner must come from here
     if (built.metaReason) {

@@ -108,7 +108,7 @@ function stockSql(extraWhere = "") {
 
 /** Live stock per outlet: how many barcodes, how many in stock, and the units. Read when the tab opens. */
 export async function getGtechStockSummary(): Promise<StockSummaryRow[]> {
-  return cached("production:gtech:stock-summary", TTL.stock, queryStockSummary);
+  return cached("production:gtech:stock-summary", TTL.stock, queryStockSummary, { persist: true });
 }
 
 async function queryStockSummary(): Promise<StockSummaryRow[]> {

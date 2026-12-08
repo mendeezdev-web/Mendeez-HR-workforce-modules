@@ -150,7 +150,7 @@ const SITE_HEALTH_KEY = "site-health";
 export async function getSiteHealth(): Promise<SiteHealth | null> {
   let run: SiteHealthRun | null = null;
   try {
-    run = await cached<SiteHealthRun>("site-health:live", SITE_TTL_S, buildSiteHealthLive);
+    run = await cached<SiteHealthRun>("site-health:live", SITE_TTL_S, buildSiteHealthLive, { persist: true });
   } catch (e) {
     console.warn("[site-health] live check threw:", e instanceof Error ? e.message.slice(0, 160) : "error");
   }

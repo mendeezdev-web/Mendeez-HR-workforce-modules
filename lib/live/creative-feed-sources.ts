@@ -95,7 +95,7 @@ function ymdOf(v: unknown) {
  * Not exercised yet: the token is not set on this host.
  */
 export async function loadMetaTree(): Promise<MetaTree> {
-  return cached("creative:meta-tree", TTL.ads, queryMetaTree);
+  return cached("creative:meta-tree", TTL.ads, queryMetaTree, { persist: true });
 }
 
 async function queryMetaTree(): Promise<MetaTree> {
@@ -166,7 +166,7 @@ const SALES_ALL =
 
 /** designs whose FIRST sale is within the last 45 days (the legacy "new" stage). Full-history scan, like the planning engine. */
 export async function loadNewArrivals(): Promise<Record<string, NewArrival>> {
-  return cached("creative:new-arrivals", TTL.stock, queryNewArrivals);
+  return cached("creative:new-arrivals", TTL.stock, queryNewArrivals, { persist: true });
 }
 
 async function queryNewArrivals(): Promise<Record<string, NewArrival>> {
@@ -220,7 +220,7 @@ type ProductsPage = {
 const MAX_PAGES = 80; // 20,000 products: far above the ~3,500 listed
 
 export async function loadShopifyImages(): Promise<ImageIndex> {
-  return cached("creative:shopify-images", TTL.images, queryShopifyImages);
+  return cached("creative:shopify-images", TTL.images, queryShopifyImages, { persist: true });
 }
 
 async function queryShopifyImages(): Promise<ImageIndex> {

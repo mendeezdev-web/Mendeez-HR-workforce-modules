@@ -41,6 +41,18 @@ app works out each feed when a page opens, caches it in one server's memory, and
 - The action waits up to 45 s. A longer rebuild keeps running after the reply, and the page refreshes itself when it
   is done.
 
+## Schedule coverage (2026-12-08)
+
+Every heavy feed that keeps a saved copy is on the schedule (`lib/cron/feed-schedule.ts`), except:
+- the e-commerce board (`lib/live/ecom-board.ts`) and courier recon: being changed in other uncommitted work; add them
+  once that lands;
+- per-search, per-barcode and per-product lookups, and per-shop audit details: too many combinations to build ahead;
+- site health: keeps a saved copy, but is not scheduled, so its outside checks run only when someone opens the page;
+- the unused production-extra feeds.
+
+Saved copies were added (freshness unchanged) to: new customers, contribution margin, RTO orders and reconciliation,
+creative sources (Meta tree, new arrivals, Shopify images), GTech stock summary, site health.
+
 ## Step 3 tiers (draft)
 
 | Tier | Feeds | Rebuilt every |
