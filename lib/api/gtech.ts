@@ -6,8 +6,8 @@ let poolPromise: Promise<ConnectionPool> | null = null;
 
 /**
  * Makes every `pool.request().query(...)` write a timing line (lib/services/timing.ts). Done on the pool, so the
- * feeds that call `getPool()` directly are timed too. The time includes waiting for a free connection: with two
- * connections at most, a query queued behind another one shows that wait.
+ * feeds that call `getPool()` directly are timed too. The time includes waiting for a free connection: a query queued
+ * behind others (the pool has poolMax() connections) shows that wait.
  */
 function withTiming(pool: ConnectionPool): ConnectionPool {
   const makeRequest = pool.request.bind(pool);
@@ -23,6 +23,16 @@ function withTiming(pool: ConnectionPool): ConnectionPool {
     return request;
   };
   return pool;
+}
+
+/**
+ * Connections per server. 4 by default (was 2: pages queued behind each other and behind the scheduled rebuilds).
+ * Set GTECH_POOL_MAX (1-8) to change it without a code change. Each running server keeps its own pool, so the ERP sees
+ * this number times the servers running at once.
+ */
+export function poolMax() {
+  const n = Number(process.env.GTECH_POOL_MAX);
+  return Number.isInteger(n) && n >= 1 && n <= 8 ? n : 4;
 }
 
 export function dbConfigured() {
@@ -47,9 +57,9 @@ export function getPool() {
           encrypt: db.encrypt,
           trustServerCertificate: db.trustServerCertificate,
         },
-        // Two connections at most, so the ERP is never crowded. Idle connections are kept 2 minutes (was 10 s): a page
-        // opened a little after the last one reuses the open connection instead of logging in to the SQL Server again.
-        pool: { max: 2, min: 0, idleTimeoutMillis: 120000 },
+        // A few connections at most (poolMax), so the ERP is never crowded. Idle connections are kept 2 minutes (was
+        // 10 s): a page opened a little after the last one reuses the open connection instead of logging in again.
+        pool: { max: poolMax(), min: 0, idleTimeoutMillis: 120000 },
       })
       .then(withTiming)
       .catch((e: unknown) => {

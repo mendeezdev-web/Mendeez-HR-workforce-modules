@@ -2,7 +2,7 @@
  * What the schedule rebuilds, in three tiers (docs/SPEED_PLAN.md, step 3). Called by app/api/cron/build-feeds.
  *
  * Each job is a feed getter exactly as a page calls it, so the same cache keys are filled and saved. Jobs run one after
- * another: GTech has two connections and the pages need one of them. A feed already built within the tier's
+ * another: one connection of the GTech pool at a time, so the rest stay free for the pages. A feed already built within the tier's
  * `minAgeMinutes` (by a page, the refresh button or another server) is skipped.
  *
  * To add a feed: add its getter here, in the tier that matches how fast its numbers change.
