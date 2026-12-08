@@ -36,6 +36,13 @@ function pct(value: number | null) {
   return value.toFixed(1) + "%";
 }
 
+/** achievement as the old app coloured it: 100% or more green, under 85% red */
+function ach(value: number | null) {
+  if (value == null || !Number.isFinite(value)) return "—";
+  const tone = value >= 100 ? "font-medium text-emerald-700" : value >= 85 ? undefined : "font-medium text-red-700";
+  return <span className={tone}>{value.toFixed(1)}%</span>;
+}
+
 function savedLabel(stamp: string) {
   const day = stamp.slice(0, 10);
   if (!day) return stamp;
@@ -114,11 +121,11 @@ export default async function OutletReportsPage({
         <>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             <Tile label="Day target" value={money(data.hourly.dayTarget)} />
-            <Tile label="Of day target" value={pct(data.hourly.ach)} />
+            <Tile label="Of day target" value={pct(data.hourly.ach)} tone={data.hourly.ach == null ? undefined : data.hourly.ach >= 100 ? "text-emerald-700" : data.hourly.ach < 85 ? "text-red-700" : undefined} />
             <Tile label="Still to sell" value={money(data.hourly.remaining)} />
           </div>
           <ReadMore
-            text={`${savedLabel(data.hourly.date)}${data.hourly.today ? ", today so far" : ""}. Each slot’s target is the day target times this shop’s normal share of the day by that hour, from its last ${data.hourly.curveDays} same weekdays with sales${data.hourly.curveDays < 4 ? " (few past days, so read it with care)" : ""}. Close is the whole day target. Actual is the sales rung before that hour. Difference is actual minus the target to that hour. A slot that has not come yet shows pending.${data.hourly.single ? "" : " The hourly view shows one day: pick Today, Yesterday or one custom date. Showing today."} The hourly list is the last 70 days${data.asOf ? `, through ${savedLabel(data.asOf)}` : ""}.`}
+            text={`${savedLabel(data.hourly.date)}${data.hourly.today ? ", today so far" : ""}. Each slot’s target is the day target times this shop’s normal share of the day by that hour, from its last ${data.hourly.curveDays} same weekdays with sales${data.hourly.curveDays < 4 ? " (few past days, so read it with care)" : ""}. Close is the whole day target. Actual is the sales rung before that hour. In the slot is what was sold inside it. Difference is actual minus the target to that hour. A slot stays pending until the data has passed that hour (the data runs to the last bill rung at any shop${data.asOf ? `, now ${savedLabel(data.asOf)}` : ""}), so Close can show pending until the next morning. Of day target is the last slot reached against the day target.${data.hourly.single ? "" : " The hourly view shows one day: pick Today, Yesterday or one custom date. Showing today."} The hourly list is the last 70 days${data.asOf ? `, through ${savedLabel(data.asOf)}` : ""}.`}
             lines={3}
             className="mt-3 text-sm text-muted-foreground"
           />
@@ -142,7 +149,7 @@ export default async function OutletReportsPage({
                     <TableCell className="text-right">{slot.reached ? money(slot.actual) : <span className="text-muted-foreground">pending</span>}</TableCell>
                     <TableCell className="text-right">{slot.reached ? money(slot.gain) : "—"}</TableCell>
                     <TableCell className="text-right">{slot.diff == null ? "—" : <span className={slot.diff >= 0 ? "font-medium text-emerald-700" : "font-medium text-red-700"}>{slot.diff >= 0 ? "+" : ""}{money(slot.diff)}</span>}</TableCell>
-                    <TableCell className="text-right">{slot.reached && data.hourly?.dayTarget ? pct((slot.actual / data.hourly.dayTarget) * 100) : "—"}</TableCell>
+                    <TableCell className="text-right">{slot.reached && data.hourly?.dayTarget ? ach((slot.actual / data.hourly.dayTarget) * 100) : "—"}</TableCell>
                   </TableRow>
                 ))}
                 {!data.hourly.slots.some((slot) => slot.actual) ? (
@@ -202,6 +209,7 @@ export default async function OutletReportsPage({
               <TableHeader>
                 <TableRow>
                   <TableHead>Category</TableHead>
+                  <TableHead>Group</TableHead>
                   <TableHead className="text-right">Pieces then</TableHead>
                   <TableHead className="text-right">Pieces</TableHead>
                   <TableHead className="text-right">Sales then</TableHead>
@@ -217,7 +225,7 @@ export default async function OutletReportsPage({
                   <CatLine key={row.cat} label={row.cat} group={row.group} row={row} />
                 ))}
                 {data.catTotal && cats.total ? <CatLine label="Total" group="" row={data.catTotal} bold /> : null}
-                {!cats.total ? <TableRow><TableCell colSpan={9} className="text-muted-foreground">No category sales in this period.</TableCell></TableRow> : null}
+                {!cats.total ? <TableRow><TableCell colSpan={10} className="text-muted-foreground">No category sales in this period.</TableCell></TableRow> : null}
               </TableBody>
             </Table>
           </div>
@@ -240,7 +248,7 @@ export default async function OutletReportsPage({
       {data.targets ? (
         <>
           <ReadMore
-            text={`${data.targets.year}. The month-to-date target is the month target times the share of the month that is complete, weighted by this shop’s normal weekday sales. Per day required is what is left divided by the days left, including today. Targets start in June 2026.`}
+            text={`${data.targets.year}. The month-to-date target is the month target times the share of the month that is complete, weighted by this shop’s normal weekday sales. Per day needed is what is left divided by the days left, including today. Per day so far is sales divided by the days with sales. Targets start in June 2026.`}
             lines={3}
             className="mt-3 text-sm text-muted-foreground"
           />
@@ -256,6 +264,7 @@ export default async function OutletReportsPage({
                   <TableHead className="text-right">Of the days so far</TableHead>
                   <TableHead className="text-right">Still to sell</TableHead>
                   <TableHead className="text-right">Per day needed</TableHead>
+                  <TableHead className="text-right">Per day so far</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -265,10 +274,11 @@ export default async function OutletReportsPage({
                     <TableCell className="text-right">{money(row.target)}</TableCell>
                     <TableCell className="text-right">{money(row.mtd)}</TableCell>
                     <TableCell className="text-right">{row.future ? "—" : money(row.sales)}</TableCell>
-                    <TableCell className="text-right">{pct(row.ach)}</TableCell>
-                    <TableCell className="text-right">{pct(row.mtdAch)}</TableCell>
+                    <TableCell className="text-right">{ach(row.ach)}</TableCell>
+                    <TableCell className="text-right">{ach(row.mtdAch)}</TableCell>
                     <TableCell className="text-right">{money(row.remaining)}</TableCell>
                     <TableCell className="text-right">{money(row.perDayRequired)}</TableCell>
+                    <TableCell className="text-right">{money(row.perDayGoing)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -280,11 +290,11 @@ export default async function OutletReportsPage({
   );
 }
 
-function Tile({ label, value }: { label: string; value: string }) {
+function Tile({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
     <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
       <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+      <p className={`mt-1 text-2xl font-semibold tabular-nums ${tone || ""}`}>{value}</p>
     </div>
   );
 }
@@ -344,7 +354,8 @@ function signed(value: number, format: (value: number | null) => string) {
 function CatLine({ label, group, row, bold = false }: { label: string; group: string; row: { nowQty: number; nowSales: number; thenQty: number; thenSales: number }; bold?: boolean }) {
   return (
     <TableRow className={bold ? "font-semibold" : undefined}>
-      <TableCell>{label}{group ? <span className="block font-normal text-muted-foreground">{group}</span> : null}</TableCell>
+      <TableCell>{label}</TableCell>
+      <TableCell className="font-normal text-muted-foreground">{group}</TableCell>
       <TableCell className="text-right">{whole(row.thenQty)}</TableCell>
       <TableCell className="text-right">{whole(row.nowQty)}</TableCell>
       <TableCell className="text-right">{money(row.thenSales)}</TableCell>

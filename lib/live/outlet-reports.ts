@@ -326,8 +326,7 @@ export async function getOutletReport(code: string, raw: { view?: string; period
     const shopHours = pack.hours.get(shop.code);
     const { curve, curveDays } = slotCurve([1, 2, 3, 4, 5, 6, 7, 8].map((week) => shopHours?.get(addDays(date, -7 * week))));
     const dayTarget = dayTargetFor(pack.targets[date.slice(0, 7)]?.[shop.code]?.target || 0, weights, date);
-    const pkt = new Date(Date.now() + 5 * 3600 * 1000);
-    const asOfHour = reachedHour(date, query.today, pkt.getUTCHours() + pkt.getUTCMinutes() / 60);
+    const asOfHour = reachedHour(date, query.today, pack.asOf);
     const result = hourlySlots(dayTarget, curve, shopHours?.get(date), asOfHour);
     base.hourly = { date, today: date === query.today, single, dayTarget, curveDays, ...result };
     return base;
@@ -373,7 +372,7 @@ export async function getOutletReport(code: string, raw: { view?: string; period
       const from = `${month}-${String(start).padStart(2, "0")}`;
       let to = `${month}-${String(Math.min(end, last)).padStart(2, "0")}`;
       if (from > done) {
-        rows.push(kpi(label, `${start}–${Math.min(end, last)}`, sumRange(days, from, from), staff, "Not started"));
+        rows.push(kpi(label, `${start}–${Math.min(end, last)}`, sumRange(days, from, done), staff, "Not started"));
         continue;
       }
       if (to > done) to = done;
@@ -392,17 +391,17 @@ export async function getOutletReport(code: string, raw: { view?: string; period
       const from = `${ym}-01`;
       let to = `${ym}-${String(dim(year, index)).padStart(2, "0")}`;
       if (from > query.today) {
-        rows.push(kpi(MONTHS[index - 1], "", sumRange(days, from, from), { n: null, flagged: false }, "—"));
+        rows.push(kpi(MONTHS[index - 1], "", sumRange(days, from, addDays(from, -1)), { n: null, flagged: false }, "—"));
         continue;
       }
       if (to >= query.today) to = addDays(query.today, -1);
       if (to < "2025-05-15") {
-        rows.push(kpi(MONTHS[index - 1], "", sumRange(days, from, from), { n: null, flagged: false }, "No sales before 15 May 2025"));
+        rows.push(kpi(MONTHS[index - 1], "", sumRange(days, from, addDays(from, -1)), { n: null, flagged: false }, "No sales before 15 May 2025"));
         continue;
       }
       const staff = staffCount(pack, shop.code, ym);
       if (staff.flagged) flagged = true;
-      rows.push(kpi(MONTHS[index - 1], ym === query.today.slice(0, 7) ? "so far" : "", to >= from ? sumRange(days, from, to) : sumRange(days, from, from), staff));
+      rows.push(kpi(MONTHS[index - 1], ym === query.today.slice(0, 7) ? "so far" : "", sumRange(days, from, to), staff));
     }
     base.months = { year, rows, flagged };
     return base;
@@ -423,7 +422,8 @@ export async function getOutletReport(code: string, raw: { view?: string; period
       }
       const current = ym === query.today.slice(0, 7);
       const to = current ? done : end;
-      const sales = to >= from ? sumRange(days, from, to) : sumRange(days, from, from);
+      // before the 1st has finished (today is the 1st) nothing is counted, as the old app did
+      const sales = sumRange(days, from, to);
       let mtd: number | null = null;
       if (target) {
         let all = 0;
@@ -447,7 +447,7 @@ export async function getOutletReport(code: string, raw: { view?: string; period
         sales: sales.s,
         ach: target ? (sales.s / target) * 100 : null,
         mtdAch: mtd ? (sales.s / mtd) * 100 : null,
-        remaining: target == null ? null : target - sales.s,
+        remaining: target == null ? null : Math.max(0, target - sales.s),
         perDayRequired: current && target != null ? Math.max(0, target - sales.s) / Math.max(1, daysLeft) : null,
         perDayGoing: sales.days ? sales.s / sales.days : null,
       });

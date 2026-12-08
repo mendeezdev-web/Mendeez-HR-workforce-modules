@@ -31,11 +31,14 @@ export function slotCurve(pastDays: (HourSales[] | undefined)[]) {
   return { curve, curveDays };
 }
 
-/** the hour of the day the figures reach: a past day is complete, a future day has not started */
-export function reachedHour(date: string, today: string, nowHour: number) {
-  if (date < today) return 99;
-  if (date > today) return 0;
-  return nowHour;
+/**
+ * The hour of the day the figures reach, as the old app read it: when the data stamp ("YYYY-MM-DD HH:MM",
+ * the last bill in the data) falls on that day, its hour; otherwise a past day is complete and a
+ * future day has not started. So a slot (Close included) stays pending until the data has passed it.
+ */
+export function reachedHour(date: string, today: string, asOf: string) {
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(asOf) && asOf.slice(0, 10) === date) return +asOf.slice(11, 13) + +asOf.slice(14, 16) / 60;
+  return date < today ? 99 : 0;
 }
 
 export type HourlySlot = { slot: number; reached: boolean; target: number | null; actual: number; gain: number; diff: number | null };

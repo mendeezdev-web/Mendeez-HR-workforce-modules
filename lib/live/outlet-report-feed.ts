@@ -128,9 +128,11 @@ FROM SalesBI s
 WHERE ${hist} AND s.NetSale>0 AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson))<>''${ex}
 GROUP BY LEFT(CONVERT(char(10),s.BillDate,126),7)`;
 
+  // the data stamp: the last bill rung at ANY retail shop (as the old script did), so a quiet shop's
+  // hourly slots are not held as pending just because it has not rung a bill since
   const asOfSql = `
 SELECT MAX(p.EntryDatetime) t FROM SalesBI s JOIN tblPosMst p ON p.BillNo=s.BillNo
-WHERE ${mine} AND s.BillDate>=DATEADD(day,-1,CAST(GETDATE() AS date))${ex}`;
+WHERE s.BillDate>=DATEADD(day,-1,CAST(GETDATE() AS date))${ex}`;
 
   const namesSql = "SELECT Code, Name FROM tblSalesman WHERE ISNULL(Code,'')<>''";
 
