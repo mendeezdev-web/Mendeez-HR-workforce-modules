@@ -3,6 +3,8 @@ import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { sqlText } from "@/lib/services/sql";
 import { activeMonth, pakistanNow } from "@/lib/cron/promote-month";
+import { listRosterMonths } from "@/lib/records/roster";
+import { placeRoster, type RosterShop } from "@/lib/roster-placement";
 
 /**
  * Live target progress - the port of finance-dashboard/tools/refresh_targets.ps1.
@@ -121,6 +123,17 @@ async function config(): Promise<Config> {
   return (await readAppConfig<Config>("targets")) ?? {};
 }
 
+async function rosterFor(month: string): Promise<Record<string, RosterShop> | null> {
+  try {
+    const months = await listRosterMonths();
+    return (months[month]?.shops as Record<string, RosterShop> | undefined) ?? null;
+  } catch (e) {
+    // The board still shows sales with the targets document's staff when the roster cannot be read.
+    console.warn("[target-progress] roster read failed:", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
 export async function getTargetProgress(): Promise<TargetProgress> {
   return cached("feed:target-progress", FRESH_MS / 1000, build, SERVE_STALE);
 }
@@ -131,7 +144,7 @@ export async function build(): Promise<TargetProgress> {
   const activeKey = activeMonth(months, pakistanNow(new Date()).month);
   if (!activeKey) throw new Error("No active month in the targets setting");
   const mo = months[activeKey];
-  const stores = mo.retail?.stores || [];
+  const stores = placeRoster(mo.retail?.stores || [], await rosterFor(activeKey));
   const storeCodes = stores.map((s) => s.code).filter(Boolean);
 
   const bands = [...(tgt.commission?.bands || [])].sort((a, b) => num(b.min_achievement_pct) - num(a.min_achievement_pct));
