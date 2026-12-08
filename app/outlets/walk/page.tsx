@@ -5,7 +5,7 @@ import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { requireModule, shopLock } from "@/lib/access";
+import { person, requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave, scopeFor } from "@/lib/access-shops";
 import {
   confirmPinAction,
@@ -56,6 +56,8 @@ export default async function OutletWalkPage({
   const data = await getOutletWalk(shop.code, raw.date);
   // Head office (the scope covers every shop) confirms shop locations.
   const headOffice = (await scopeFor(email)).all;
+  // The ASM visit: head office at any shop, a regional manager at the shops of their territory (the shop list above).
+  const visits = headOffice || (!locked && person(email)?.role === "regional_manager");
   const walkId = `PW-${shop.code}-${data.today}`;
   const stations = slicePage(data.day?.stations || [], readPage(raw.station));
   const defects = slicePage(data.defects, readPage(raw.page));
@@ -66,6 +68,7 @@ export default async function OutletWalkPage({
       <div className="flex flex-wrap items-center gap-3">
         {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/walk?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
         {headOffice ? <Link href="/outlets/digest" className="text-sm underline">Head-office digest</Link> : null}
+        {visits && data.date === data.today ? <a href="#asm-visit" className="text-sm underline">ASM visit</a> : null}
       </div>
       <ReadMore
         text={`${shop.name}. The daily walk is pictures of the shop, taken in the shop, before ${data.due === "17:00" ? "5:00 pm on Friday" : "1:00 pm"}. Condition is what the pictures showed. Compliance is on time, inside the shop, and without a flag. A defect stays open until a later picture shows it gone.`}
@@ -197,11 +200,11 @@ export default async function OutletWalkPage({
         </section>
       ) : null}
 
-      {headOffice && data.date === data.today ? (
-        <section className="mt-6">
+      {visits && data.date === data.today ? (
+        <section id="asm-visit" className="mt-6 scroll-mt-4">
           <h2 className="text-sm font-medium">ASM visit</h2>
           <ReadMore
-            text="Head office's visit to this shop: the visit pictures, the cash count against the books, what was seen, the shelf check, attendance, and the complaints register. The visit cannot finish while an open complaint is unreviewed."
+            text="The ASM visit to this shop: the visit pictures, the cash count against the books, what was seen, the shelf check, attendance, and the complaints register. The visit cannot finish while an open complaint is unreviewed."
             lines={2}
             className="mt-1 text-sm text-muted-foreground"
           />

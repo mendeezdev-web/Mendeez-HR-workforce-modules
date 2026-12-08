@@ -1,5 +1,5 @@
 import { readAppConfig } from "@/lib/live/app-config";
-import { defectDocs, pinsByStore, walksBetween, type WalkDoc } from "@/lib/records/photo-walks";
+import { defectDocs, pinsByStore, walkSummariesBetween, type WalkDoc } from "@/lib/records/photo-walks";
 import { SHOPS } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
@@ -111,7 +111,8 @@ async function loadRetailVisits(): Promise<RetailVisits> {
   const today = pktToday();
   const from = addDays(today, -6);
   const lookback = addDays(today, -30);
-  const walks: Walk[] = (await walksBetween(lookback, today)).filter((walk: WalkDoc) => walk.store) as Walk[];
+  // Without the pictures: the whole walks for 30 days were about 11 MB.
+  const walks: Walk[] = (await walkSummariesBetween(lookback, today)).filter((walk: WalkDoc) => walk.store) as Walk[];
   const pins = await pinsByStore();
   const complaints = new Map<string, number>();
   const book = await readAppConfig<{ complaints?: { store_code?: string; closed?: boolean }[] }>("complaints");

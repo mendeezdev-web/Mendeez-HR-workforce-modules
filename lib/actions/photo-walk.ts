@@ -106,10 +106,15 @@ export async function defectChangeAction(
 
 const visitId = (store: string) => `PWA-${store}-${pktToday()}`;
 
-// Only head office runs a visit. Checked again on the server for every visit action.
+// Head office runs a visit at any shop, a regional manager at the shops of their territory (as on the finance
+// dashboard's Store visits). Checked again on the server for every visit action.
 async function visitBy(email: string, store: string): Promise<void> {
   const { headOffice } = await who(email, store);
-  if (!headOffice) throw new PhotoWalkError(403, "Only head office runs an ASM visit.");
+  if (!headOffice && !runsVisits(email)) throw new PhotoWalkError(403, "Only head office or the regional manager runs an ASM visit.");
+}
+
+function runsVisits(email: string) {
+  return !shopLock(email) && person(email)?.role === "regional_manager";
 }
 
 export async function startVisitAction(store: string, lat: number | null, lng: number | null, acc: number | null): Promise<WalkResult> {

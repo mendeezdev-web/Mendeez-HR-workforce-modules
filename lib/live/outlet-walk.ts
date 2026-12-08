@@ -1,9 +1,8 @@
-import { defectDocs, pinsByStore, walksBetween } from "@/lib/records/photo-walks";
+import { defectDocsOfShop, pinsByStore, walksOfShop } from "@/lib/records/photo-walks";
 import type { Visit } from "@/lib/records/photo-visit";
 import { shopByCode } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
-const FRESH_MS = 60_000;
 const RED_AFTER = 3;
 
 const STATION: Record<string, string> = {
@@ -80,20 +79,22 @@ export type WalkStation = { key: string; label: string; status: string; retakes:
 export type WalkIssue = { station: string; severity: string; text: string };
 export type WalkDefect = { id: string; station: string; severity: string; category: string; text: string; status: string; opened: string; age: number; seen: number; red: boolean };
 
-let cache: { at: number; walks: Walk[]; defects: Defect[]; pins: Record<string, { provisional?: boolean; set_at?: string; confirmed_at?: string }> } | null = null;
+type Pack = { walks: Walk[]; defects: Defect[]; pins: Record<string, { provisional?: boolean; set_at?: string; confirmed_at?: string }> };
 
 function label(key: string) {
   return STATION[key] || key.replace(/_/g, " ");
 }
 
-async function load() {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
-  const today = pktToday();
-  const walks = (await walksBetween(addDays(today, -40), today)).filter((walk) => walk.store) as Walk[];
-  const defects = (await defectDocs()) as Defect[];
-  const pins = await pinsByStore();
-  cache = { at: Date.now(), walks, defects, pins };
-  return cache;
+// Only this shop's walks for the seven days on screen, read fresh on every load. Reading every shop's walks for 40 days
+// (about 15 MB, each walk carries every picture's AI verdict) kept the page on "Loading…" on a phone, and the copy held
+// for a minute hid a walk or a picture that was just saved when the page refreshed.
+async function load(code: string, date: string): Promise<Pack> {
+  const [walks, defects, pins] = await Promise.all([
+    walksOfShop(code, addDays(date, -6), date),
+    defectDocsOfShop(code),
+    pinsByStore(),
+  ]);
+  return { walks: walks.filter((walk) => walk.store) as Walk[], defects: defects as Defect[], pins };
 }
 
 function dayOf(walks: Walk[], code: string, date: string): WalkDay {
@@ -143,8 +144,7 @@ export async function getOutletWalk(code: string, rawDate?: string) {
     openDefects: 0,
     visit: { status: "none", stations: [], form: null } as VisitView,
   };
-  const pack = await load();
-  if (!pack.walks.length && !pack.defects.length) return { ...base, error: "No photo walks are saved in the database yet." };
+  const pack = await load(code, date);
   const pin = pack.pins[code];
   const walk = pack.walks.find((row) => row.store === code && row.date === date && row.role !== "asm") || null;
   const dueDate = new Date(date + "T00:00:00Z");

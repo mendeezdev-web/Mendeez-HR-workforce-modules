@@ -7,8 +7,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { CountForm, CountNotice } from "@/components/self-audit-forms";
 import { person, requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
-import { countView } from "@/lib/live/self-audit-count";
+import { countView, loadCountDay } from "@/lib/live/self-audit-count";
 import { getOutletAudit } from "@/lib/live/outlet-audit";
+import { pktToday } from "@/lib/services/dates";
 import { SHOPS, shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
@@ -60,11 +61,19 @@ export default async function OutletAuditPage({
   const locked = shopLock(email);
   const shops = await scopedShopsOrLeave(email);
   const shop = pickShop(shops, raw.shop);
+  const who = { email, name: person(email)?.name || email };
+  const today = pktToday();
+  const asksToday = !raw.date || raw.date === today;
+  // Only the shop itself types its count, and only for today. Opening today's count first builds and saves today's
+  // cards, so the summary below reads them on the same load instead of showing an empty day.
+  const own = !!locked && locked === shop.code;
+  const count = own && asksToday ? await countView(shop.code, who) : null;
+  // Anyone else looking at today still opens today's cards, as the finance dashboard did, so the day is not blank.
+  // A failure here only leaves the day without cards; the page still shows.
+  if (!own && asksToday) await loadCountDay(shop.code, who).catch(() => null);
   const data = await getOutletAudit(shop.code, raw.date);
   const cards = slicePage(data.cards, readPage(raw.page));
   const due = data.deadline === "20:00" ? "8:00 pm" : "4:00 pm";
-  // Only the shop itself types its count, and only for today.
-  const count = locked && locked === shop.code && data.date === data.today ? await countView(shop.code, { email, name: person(email)?.name || email }) : null;
   const flag = raw.e || (raw.saved ? "saved" : undefined);
 
   return (
@@ -80,6 +89,9 @@ export default async function OutletAuditPage({
       {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
       {count ? <CountNotice flag={flag} left={raw.left} /> : null}
       {count ? <CountForm view={count} /> : null}
+      {!own && data.date === data.today && data.workingToday ? (
+        <p className="mt-4 text-sm text-muted-foreground">Only {shop.name}&apos;s own sign-in can start and type today&apos;s count. Here it can only be watched.</p>
+      ) : null}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Tile label={data.date === data.today ? "Today" : dayLabel(data.date)} value={label(data.status)} detail={data.hidden ? `${data.hidden} cards still hide the book quantity` : data.cards.length ? "Every card on this day is finished" : ""} />

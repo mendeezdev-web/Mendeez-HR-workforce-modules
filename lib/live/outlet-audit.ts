@@ -169,7 +169,9 @@ export async function getOutletAudit(code: string, rawDate?: string) {
     deadline: weekday(today) === 5 ? cfg.friday : cfg.deadline,
     cardsPerDay: cfg.cards,
     unresolved: cfg.unresolved,
-    error: file ? "" : "The saved counts are not on this server.",
+    // No month file means no count has been saved in this app this month yet (counts typed in the finance dashboard
+    // after the import are not copied here).
+    error: file ? "" : "No count is saved in this dashboard for this shop this month yet.",
     status: day ? dayStatus(day, date, today) : workingDay(date, cfg) ? (date < today ? "missed" : "pending") : "rest",
     cards,
     hidden,

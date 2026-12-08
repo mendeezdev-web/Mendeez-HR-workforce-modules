@@ -16,13 +16,23 @@ import {
 } from "@/lib/live/retail-period";
 import { shopByCode } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
-import { retailShop } from "@/lib/access-shops";
+import { retailShop, scopedCodes } from "@/lib/access-shops";
 import { ReadMore } from "@/components/read-more";
+import { RetailTodayBoard, WhereToGo } from "@/components/retail-today";
+import { getRetailSale, type RetailSale } from "@/lib/live/retail-sale";
+import { getRetailVisits, type RetailVisits } from "@/lib/live/retail-visits";
 
 export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const num = new Intl.NumberFormat("en-PK");
+
+const TODAY_WAIT_MS = 25_000;
+
+/** Resolves to null when the promise has not settled within `ms`, so one slow feed cannot hold the whole page. */
+function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([promise, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
+}
 
 function money(n: number) {
   return "Rs " + pkr.format(Math.round(n));
@@ -62,6 +72,20 @@ export default async function RetailPage({
   let data = null as Awaited<ReturnType<typeof getRetailPeriod>> | null;
   let compare = null as Awaited<ReturnType<typeof getRetailCompare>> | null;
   let days: Awaited<ReturnType<typeof getRetailDays>> = [];
+  // Today's board and the ASM's "where to go today", read alongside the period figures. Either one failing or being slow
+  // leaves its own block with a note; the rest of the page still shows.
+  const codes = await scopedCodes(email);
+  let saleError = "";
+  const salePromise: Promise<RetailSale | null> = dbConfigured()
+    ? within(getRetailSale(codes), TODAY_WAIT_MS).then((sale) => {
+        if (!sale) saleError = "Today's sales board is taking long or its setup is missing.";
+        return sale;
+      }).catch(() => {
+        saleError = "GTech did not answer for today's sales board.";
+        return null;
+      })
+    : Promise.resolve(null);
+  const visitsPromise: Promise<RetailVisits | null> = within(getRetailVisits(), TODAY_WAIT_MS).catch(() => null);
   if (!dbConfigured()) {
     error = "The database login is not set.";
   } else {
@@ -73,6 +97,9 @@ export default async function RetailPage({
       error = e instanceof Error && e.message === "missing-db-env" ? "The database login is not set." : "GTech did not answer.";
     }
   }
+
+  const [sale, visits] = await Promise.all([salePromise, visitsPromise]);
+  const goTo = visits ? visits.shops.filter((row) => visibleShops.some((item) => item.code === row.code)).sort((a, b) => b.need - a.need) : [];
 
   const focus = shop ? data?.shops.find((s) => s.loc === shop) : null;
   const shops = slicePage(data?.shops || [], readPage(q.page));
@@ -94,7 +121,12 @@ export default async function RetailPage({
           }))}
         />
       </div>
+      {dbConfigured() ? <RetailTodayBoard sale={sale} error={saleError} /> : null}
+      {visits ? <WhereToGo shops={goTo} today={visits.today} visited={goTo.filter((row) => !row.due).length} of={goTo.length} /> : null}
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      {data ? (
+        <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">{PERIOD_LABEL[period]}</h2>
+      ) : null}
       {data ? (
         <>
           <p className="mt-4 text-sm text-muted-foreground">

@@ -28,7 +28,39 @@ export async function walksBetween(from: string, to: string): Promise<WalkDoc[]>
   return rows.map((row) => row.doc);
 }
 
-export type PinDoc = Record<string, unknown> & { provisional?: boolean; set_at?: string; confirmed_at?: string };
+const SHOP = /^\d{11}$/;
+
+/** One shop's walks (its own and the ASM visits) dated from `from` to `to` inclusive. A whole walk is about 50 KB
+ *  (every picture's AI verdict), so a page about one shop reads only that shop's rows. */
+export async function walksOfShop(code: string, from: string, to: string): Promise<WalkDoc[]> {
+  if (!SHOP.test(code)) throw new Error("walksOfShop needs a shop code");
+  if (!DATE.test(from) || !DATE.test(to)) throw new Error("walksOfShop needs YYYY-MM-DD dates");
+  const rows = await allRows<{ doc: WalkDoc }>(
+    "app_photo_walks",
+    `select=doc&shop_code=eq.${code}&walk_date=gte.${from}&walk_date=lte.${to}&order=id.asc`,
+  );
+  return rows.map((row) => row.doc);
+}
+
+/** Walks dated from `from` to `to`, without the pictures: store, date, role, status, finish time, GPS, scores and the
+ *  visit form. About 3 KB a walk instead of 50 KB, for the pages that rank every shop. */
+export async function walkSummariesBetween(from: string, to: string): Promise<WalkDoc[]> {
+  if (!DATE.test(from) || !DATE.test(to)) throw new Error("walkSummariesBetween needs YYYY-MM-DD dates");
+  return allRows<WalkDoc>(
+    "app_photo_walks",
+    "select=store:doc->>store,date:doc->>date,role:doc->>role,status:doc->>status,finished_at:doc->>finished_at,gps:doc->gps,scores:doc->scores,visit:doc->visit" +
+      `&walk_date=gte.${from}&walk_date=lte.${to}&order=id.asc`,
+  );
+}
+
+/** One shop's defects, open and closed. */
+export async function defectDocsOfShop(code: string): Promise<Record<string, unknown>[]> {
+  if (!SHOP.test(code)) throw new Error("defectDocsOfShop needs a shop code");
+  const rows = await allRows<{ doc: Record<string, unknown> }>("app_photo_walk_defects", `select=doc&shop_code=eq.${code}&order=id.asc`);
+  return rows.map((row) => row.doc);
+}
+
+export type PinDoc =Record<string, unknown> & { provisional?: boolean; set_at?: string; confirmed_at?: string };
 
 /** The pinned location of each shop, keyed by shop code. */
 export async function pinsByStore(): Promise<Record<string, PinDoc>> {

@@ -4,7 +4,7 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { MAINT_CATEGORIES, getRetailVisits, visitDays, type VisitDefect } from "@/lib/live/retail-visits";
+import { MAINT_CATEGORIES, getRetailVisits, visitDays, type VisitDefect, type VisitShop } from "@/lib/live/retail-visits";
 import { SHOPS, shopByCode } from "@/lib/shops";
 import { requireUser } from "@/lib/session";
 import { retailShop } from "@/lib/access-shops";
@@ -27,6 +27,21 @@ function mark(state: "done" | "started" | "none", gps: boolean) {
   if (state === "done") return <span className={gps ? "text-emerald-700" : "text-amber-700"}>✓</span>;
   if (state === "started") return <span className="text-amber-700">◐</span>;
   return <span className="text-muted-foreground">·</span>;
+}
+
+function todayState(row: VisitShop, today: string) {
+  return row.week.find((cell) => cell.date === today)?.state || "none";
+}
+
+// Today's visit at this shop: finished, under way, or not started. The visit itself runs on the shop's walk page.
+function VisitLink({ row, today }: { row: VisitShop; today: string }) {
+  const state = todayState(row, today);
+  if (state === "done") return <p className="text-sm font-medium text-emerald-700">Visited today ✓</p>;
+  return (
+    <Link href={`/outlets/walk?shop=${row.code}#asm-visit`} className="inline-flex rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">
+      {state === "started" ? "Continue the visit" : "Start the visit here"}
+    </Link>
+  );
 }
 
 function severityTone(severity: string) {
@@ -66,6 +81,8 @@ export default async function RetailVisitsPage({
     return text ? `/retail/visits?${text}` : "/retail/visits";
   };
   const csv = shop ? `/retail/visits/maintenance?shop=${shop}` : "/retail/visits/maintenance";
+  // Where to go: the shops this person may visit, most need first.
+  const ranked = data.shops.filter((row) => visibleShops.some((item) => item.code === row.code)).sort((a, b) => b.need - a.need);
 
   return (
     <Shell title="Store visits" email={email}>
@@ -75,18 +92,31 @@ export default async function RetailVisitsPage({
       <ReadMore text="Taking the pictures still happens on the shop walk. Closing a problem still happens there too." lines={2} className="mt-3 text-sm text-muted-foreground" />
 
       <h2 className="mt-8 text-sm font-medium">Where to go today</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Ranked by what needs a visit most.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Ranked by what needs a visit most. The visit starts on the shop&apos;s walk page, with the phone&apos;s location on, inside the shop.</p>
       <div className="mt-3 grid gap-3 md:grid-cols-3">
-        {[...data.shops].sort((a, b) => b.need - a.need).slice(0, 3).map((row) => (
-          <div key={row.code} className="rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
+        {ranked.slice(0, 3).map((row) => (
+          <div key={row.code} className={`rounded-xl bg-card p-4 text-card-foreground ring-1 ${row.due ? "ring-red-300" : "ring-foreground/10"}`}>
             <div className="flex items-start justify-between gap-3">
               <p className="font-medium">{row.name}</p>
-              <span className={row.due ? "text-sm text-red-700" : "text-sm text-emerald-700"}>{row.due ? "Due" : "Visited"}</span>
+              <span className={row.due ? "text-sm text-red-700" : "text-sm text-emerald-700"}>{row.due ? "Due" : row.lastVisit ? `Visited ${dayLabel(row.lastVisit)}` : "Visited"}</span>
             </div>
             <ReadMore text={row.why} lines={2} className="mt-2 text-sm text-muted-foreground" />
+            <div className="mt-3">
+              <VisitLink row={row} today={data.today} />
+            </div>
           </div>
         ))}
       </div>
+      {ranked.length > 3 ? (
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <span className="text-muted-foreground">Another shop:</span>
+          {ranked.slice(3).map((row) => (
+            <Link key={row.code} href={`/outlets/walk?shop=${row.code}#asm-visit`} className="underline">
+              {row.name}{todayState(row, data.today) === "done" ? " (visited today)" : row.due ? " · due" : ""}
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
       <h2 className="mt-8 text-sm font-medium">Visits, last 7 days</h2>
       <ReadMore text="A tick is a finished visit. Green means the phone was at the shop. A half mark was started and not finished." lines={2} className="mt-1 text-sm text-muted-foreground" />

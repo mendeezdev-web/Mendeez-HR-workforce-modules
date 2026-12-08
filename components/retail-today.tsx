@@ -1,0 +1,210 @@
+// The top of the Retail page, as on the finance dashboard's retail page: today against the day's target, the month's
+// pace by territory, each shop today with its zone split, the red-table best sellers, and where the ASM goes today.
+// Server component. The numbers come from the sale board (lib/live/retail-sale.ts) and the store visits
+// (lib/live/retail-visits.ts); the full views stay on /retail/sale and /retail/visits.
+import Link from "next/link";
+import { ReadMore } from "@/components/read-more";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import type { RetailSale, SaleShop } from "@/lib/live/retail-sale";
+import type { VisitShop } from "@/lib/live/retail-visits";
+
+const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+const num = new Intl.NumberFormat("en-PK");
+
+function money(value: number | null) {
+  if (value == null) return "—";
+  return "Rs " + pkr.format(Math.round(value));
+}
+
+function rate(value: number | null) {
+  return value == null ? "—" : value + "%";
+}
+
+function tone(value: number | null) {
+  if (value == null) return "";
+  return value >= 100 ? "text-emerald-700" : value >= 85 ? "text-amber-700" : "text-red-700";
+}
+
+function pctOf(part: number, whole: number | null) {
+  return whole != null && whole > 0 ? Math.round((100 * part) / whole) : null;
+}
+
+function zoneText(shop: SaleShop) {
+  if (!shop.zones) return "—";
+  return `Red ${shop.zones.red}% · Buy 2 Get 1 ${shop.zones.b2g1}% · Full ${shop.zones.full}%${shop.zones.other ? ` · Other ${shop.zones.other}%` : ""}`;
+}
+
+/** Today's sales board. `sale` is null when the board could not be read (the reason is in `error`). */
+export function RetailTodayBoard({ sale, error }: { sale: RetailSale | null; error: string }) {
+  if (!sale) {
+    return (
+      <section className="mt-4">
+        <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Today</h2>
+        <p className="mt-2 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">
+          {error || "Today's sales board is not available."} <Link href="/retail/sale" className="underline">Open the sale board</Link>
+        </p>
+      </section>
+    );
+  }
+  const network = sale.network;
+  const span = sale.preview ? "last 14 days" : "month so far";
+  const lastDays = sale.days.slice(-7).reverse();
+  return (
+    <section className="mt-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Today · {sale.today}</h2>
+        <Link href="/retail/sale" className="text-sm underline">Full sale board</Link>
+      </div>
+      <ReadMore text="Sales are after returns and include GST. Gift-card redemptions are out. Pace is the month so far against the target up to yesterday." lines={2} className="mt-1 text-sm text-muted-foreground" />
+      <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-3">
+        <Tile label="All shops · today" value={money(network.todayNet)} detail={network.todayTarget == null ? "No target yet" : `of ${money(network.todayTarget)} · ${rate(network.todayPct)}`} tone={tone(network.todayPct)} />
+        <Tile label="Bills today" value={num.format(network.bills)} detail={`Average bill ${money(network.atv)} · ${network.upt == null ? "—" : network.upt} items a bill`} />
+        <Tile label={`Shops · ${span}`} value={money(network.monthNet)} detail={network.monthTarget == null ? "No target yet" : `of ${money(network.monthTarget)} · pace ${rate(network.pace)}`} tone={tone(network.pace)} />
+        {sale.scoped ? null : <Tile label={`Online · ${span}`} value={money(network.onlineNet)} detail={network.onlineTarget == null ? `${num.format(network.onlineOrders)} orders` : `of ${money(network.onlineTarget)} · pace ${rate(network.onlinePace)}`} tone={tone(network.onlinePace)} />}
+        {network.need != null ? <Tile label="Shops need a day" value={money(network.need)} detail="For the rest of the month" /> : null}
+        {!sale.scoped && network.totalTarget != null ? <Tile label="Total month" value={money(network.totalNet)} detail={`of ${money(network.totalTarget)} shops and online`} /> : null}
+      </div>
+      {sale.territories.length ? (
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          {sale.territories.map((row) => (
+            <Tile key={row.key} label={`${row.label} · ${span}`} value={money(row.monthNet)} detail={row.monthTarget == null ? `${row.shops} shops` : `of ${money(row.monthTarget)} · pace ${rate(row.pace)}`} tone={tone(row.pace)} />
+          ))}
+        </div>
+      ) : null}
+
+      <h3 className="mt-6 text-sm font-medium">Each shop today</h3>
+      <ReadMore text="Today's sales against the shop's day target. The zone split is the share of the shop's sales from the red tables, Buy 2 Get 1 and full price." lines={2} className="mt-1 text-sm text-muted-foreground" />
+      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              {["Shop", "Today", "Target", "Of target", "Bills", "Month", "Pace", "Zone split"].map((head, index) => (
+                <TableHead key={head} className={index ? "text-right" : undefined}>{head}</TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {sale.shops.map((shop) => (
+              <TableRow key={shop.code}>
+                <TableCell>{shop.name}</TableCell>
+                <TableCell className="text-right">{money(shop.today.net)}</TableCell>
+                <TableCell className="text-right">{money(shop.today.target)}</TableCell>
+                <TableCell className={`text-right ${tone(shop.today.pct)}`}>{rate(shop.today.pct)}</TableCell>
+                <TableCell className="text-right">{num.format(shop.today.bills)}</TableCell>
+                <TableCell className="text-right">{money(shop.month.net)}</TableCell>
+                <TableCell className={`text-right ${tone(shop.month.pace)}`}>{rate(shop.month.pace)}</TableCell>
+                <TableCell className="text-right">{zoneText(shop)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <div>
+          <h3 className="text-sm font-medium">All shops, day by day</h3>
+          <ReadMore text="The last seven days. Green is on the day's target, amber within 15%, red below." lines={2} className="mt-1 text-sm text-muted-foreground" />
+          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {["Day", "Sales", "Target", "Of target", "Bills"].map((head, index) => (
+                    <TableHead key={head} className={index ? "text-right" : undefined}>{head}</TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {lastDays.map((row) => {
+                  const hit = pctOf(row.net, row.target);
+                  return (
+                    <TableRow key={row.day}>
+                      <TableCell>{row.day}</TableCell>
+                      <TableCell className="text-right">{money(row.net)}</TableCell>
+                      <TableCell className="text-right">{money(row.target)}</TableCell>
+                      <TableCell className={`text-right ${tone(hit)}`}>{rate(hit)}</TableCell>
+                      <TableCell className="text-right">{num.format(row.bills)}</TableCell>
+                    </TableRow>
+                  );
+                })}
+                {!lastDays.length ? <TableRow><TableCell colSpan={5} className="text-muted-foreground">No days yet.</TableCell></TableRow> : null}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+        <div>
+          <h3 className="text-sm font-medium">Red tables · best sellers</h3>
+          <ReadMore text={`Units sold since launch.${sale.scoped ? "" : ` Red stock at the central warehouse ${num.format(sale.redCentral)}, online ${num.format(sale.redEcom)}.`}`} lines={2} className="mt-1 text-sm text-muted-foreground" />
+          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {["Design", "Product", "Sold", "Left"].map((head, index) => (
+                    <TableHead key={head} className={index > 1 ? "text-right" : undefined}>{head}</TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {sale.top.slice(0, 10).map((row) => (
+                  <TableRow key={row.design}>
+                    <TableCell>{row.design}</TableCell>
+                    <TableCell>{row.name || "—"}</TableCell>
+                    <TableCell className="text-right">{num.format(row.sold)}</TableCell>
+                    <TableCell className="text-right">{num.format(row.onhand)}</TableCell>
+                  </TableRow>
+                ))}
+                {!sale.top.length ? <TableRow><TableCell colSpan={4} className="text-muted-foreground">Nothing yet.</TableCell></TableRow> : null}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** "Where to go today": the shops most in need of an ASM visit, with the link that starts it on the shop's walk page. */
+export function WhereToGo({ shops, today, visited, of }: { shops: VisitShop[]; today: string; visited: number; of: number }) {
+  if (!shops.length) return null;
+  return (
+    <section className="mt-8">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Where to go today</h2>
+        <Link href="/retail/visits" className="text-sm underline">Store visits</Link>
+      </div>
+      <p className="mt-1 text-sm text-muted-foreground">Every shop at least once a week. This week {visited} of {of} visited. Ranked by what needs a visit most.</p>
+      <div className="mt-3 grid gap-3 md:grid-cols-3">
+        {shops.slice(0, 3).map((row) => {
+          const state = row.week.find((cell) => cell.date === today)?.state || "none";
+          return (
+            <div key={row.code} className={`rounded-xl bg-card p-4 text-card-foreground ring-1 ${row.due ? "ring-red-300" : "ring-foreground/10"}`}>
+              <div className="flex items-start justify-between gap-3">
+                <p className="font-medium">{row.name}</p>
+                <span className={row.due ? "text-sm text-red-700" : "text-sm text-emerald-700"}>{row.due ? "Due" : "Visited"}</span>
+              </div>
+              <ReadMore text={row.why} lines={2} className="mt-2 text-sm text-muted-foreground" />
+              <div className="mt-3">
+                {state === "done" ? (
+                  <p className="text-sm font-medium text-emerald-700">Visited today ✓</p>
+                ) : (
+                  <Link href={`/outlets/walk?shop=${row.code}#asm-visit`} className="inline-flex rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">
+                    {state === "started" ? "Continue the visit" : "Start the visit here"}
+                  </Link>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Tile({ label, value, detail, tone: toneClass }: { label: string; value: string; detail: string; tone?: string }) {
+  return (
+    <div className="rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
+      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className="mt-1 text-lg font-medium tabular-nums">{value}</div>
+      <div className={`mt-1 text-sm text-muted-foreground ${toneClass || ""}`}>{detail}</div>
+    </div>
+  );
+}
