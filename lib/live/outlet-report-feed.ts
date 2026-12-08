@@ -70,9 +70,10 @@ function pktStamp() {
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
 }
 
+/** tblPosMst.EntryDatetime is stored as the shop's PKT wall clock and the driver reads it as UTC: keep it as stored, no shift */
 function edge(value: unknown) {
   if (value instanceof Date) {
-    const iso = new Date(value.getTime() + 5 * 3600 * 1000).toISOString();
+    const iso = value.toISOString();
     return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
   }
   return text(value, 20);

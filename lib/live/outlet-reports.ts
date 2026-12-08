@@ -3,11 +3,12 @@ import { getOutletReportFeed } from "@/lib/live/outlet-report-feed";
 import { listRosterMonths } from "@/lib/records/roster";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { SHOPS, shopByCode } from "@/lib/shops";
+import { shopTarget } from "@/lib/records/outlet-targets";
 import { addDays } from "@/lib/services/dates";
+import { dayMetrics, dayTargetFor, hourlySlots, perStaffPerDay, reachedHour, slotCurve, type HourlySlot } from "@/lib/live/outlet-report-calc";
 
 /** the numbers come from the live outlet feed; the saved roster placements come from Supabase */
 const FRESH_MS = 60_000;
-const SLOTS = [14, 16, 18, 20, 24] as const;
 const EQUAL = [0, 1, 2, 3, 4, 5, 6].map(() => +(1 / 7).toFixed(4));
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 export const OUTLET_VIEWS = ["score", "hourly", "day", "cat", "week", "month", "target"] as const;
@@ -92,9 +93,21 @@ async function load(code: string): Promise<Pack> {
     for (const store of Array.isArray(stores) ? stores : []) {
       if (!store || typeof store !== "object") continue;
       const row = store as Record<string, unknown>;
-      const code = text(row.code);
-      if (!shopByCode(code)) continue;
-      (targets[month] ||= {})[code] = { target: n(row.target), staff: Array.isArray(row.staff) ? row.staff.length : n(row.staff_count) };
+      const storeCode = text(row.code);
+      if (!shopByCode(storeCode)) continue;
+      // staff as the old app read it: the roster count, else the names listed
+      const staff = n(row.staff_count) || (Array.isArray(row.staff) ? row.staff.length : 0);
+      (targets[month] ||= {})[storeCode] = { target: n(row.target), staff };
+    }
+  }
+  // a target typed on the shop targets page wins over the file, the same as the /retail reports
+  for (const month of Object.keys(targets)) {
+    if (!targets[month][code]) continue;
+    try {
+      const typed = (await shopTarget(month, code)).target;
+      if (typed && typed > 0) targets[month][code].target = typed;
+    } catch {
+      /* the database is unreachable: keep the file's target */
     }
   }
   const managers: Pack["managers"] = {};
@@ -205,6 +218,7 @@ function kpi(label: string, detail: string, row: ReturnType<typeof sumRange>, st
     upt: row.b ? row.pu / row.b : null,
     asp: row.pu ? row.s / row.pu : null,
     perDay: row.days ? row.s / row.days : null,
+    perStaff: perStaffPerDay(row.s, staff.n, row.days),
     staff: staff.n,
     flagged: staff.flagged,
   };
@@ -236,12 +250,17 @@ export type OutletReport = {
   } | null;
   hourly: {
     date: string;
+    today: boolean;
+    single: boolean;
     dayTarget: number | null;
     curveDays: number;
-    slots: { slot: number; actual: number; target: number | null; diff: number | null }[];
+    slots: HourlySlot[];
+    ach: number | null;
+    remaining: number | null;
   } | null;
-  day: { now: ReturnType<typeof sumRange>; then: ReturnType<typeof sumRange> } | null;
+  day: { now: ReturnType<typeof dayMetrics>; then: ReturnType<typeof dayMetrics> } | null;
   categories: { cat: string; group: string; nowQty: number; nowSales: number; thenQty: number; thenSales: number }[];
+  catTotal: { nowQty: number; nowSales: number; thenQty: number; thenSales: number } | null;
   weeks: { month: string; through: string; rows: ReturnType<typeof kpi>[]; flagged: boolean } | null;
   months: { year: number; rows: ReturnType<typeof kpi>[]; flagged: boolean } | null;
   targets: { year: number; rows: { label: string; detail: string; current: boolean; future: boolean; target: number | null; mtd: number | null; sales: number; ach: number | null; mtdAch: number | null; remaining: number | null; perDayRequired: number | null; perDayGoing: number | null }[] } | null;
@@ -278,6 +297,7 @@ export async function getOutletReport(code: string, raw: { view?: string; period
     hourly: null,
     day: null,
     categories: [],
+    catTotal: null,
     weeks: null,
     months: null,
     targets: null,
@@ -300,36 +320,20 @@ export async function getOutletReport(code: string, raw: { view?: string; period
     manager: pack.managers[month]?.[shop.code] || "",
   };
   if (view === "hourly") {
-    const date = query.from === query.to ? query.from : addDays(query.today, -1);
-    const goal = targetFor(days, pack.targets, weights, shop.code, date, date);
-    const rows = pack.hours.get(shop.code)?.get(date) || [];
-    const cum = (slot: number) => rows.reduce((sum, row) => (row.h < slot ? sum + row.s : sum), 0);
-    const shares = SLOTS.map(() => 0);
-    let curveDays = 0;
-    for (let week = 1; week <= 8; week++) {
-      const past = pack.hours.get(shop.code)?.get(addDays(date, -7 * week)) || [];
-      const total = past.reduce((sum, row) => sum + row.s, 0);
-      if (total <= 0) continue;
-      curveDays += 1;
-      SLOTS.forEach((slot, index) => {
-        shares[index] += past.reduce((sum, row) => (row.h < slot ? sum + row.s : sum), 0) / total;
-      });
-    }
-    base.hourly = {
-      date,
-      dayTarget: goal.t || null,
-      curveDays,
-      slots: SLOTS.map((slot, index) => {
-        const actual = cum(slot);
-        const share = curveDays ? shares[index] / curveDays : null;
-        const target = goal.t && share != null ? goal.t * share : null;
-        return { slot, actual, target, diff: target == null ? null : actual - target };
-      }),
-    };
+    // one day: the day picked, else today so far (as the old app did)
+    const single = query.from === query.to;
+    const date = single ? query.from : query.today;
+    const shopHours = pack.hours.get(shop.code);
+    const { curve, curveDays } = slotCurve([1, 2, 3, 4, 5, 6, 7, 8].map((week) => shopHours?.get(addDays(date, -7 * week))));
+    const dayTarget = dayTargetFor(pack.targets[date.slice(0, 7)]?.[shop.code]?.target || 0, weights, date);
+    const pkt = new Date(Date.now() + 5 * 3600 * 1000);
+    const asOfHour = reachedHour(date, query.today, pkt.getUTCHours() + pkt.getUTCMinutes() / 60);
+    const result = hourlySlots(dayTarget, curve, shopHours?.get(date), asOfHour);
+    base.hourly = { date, today: date === query.today, single, dayTarget, curveDays, ...result };
     return base;
   }
   if (view === "day") {
-    base.day = { now: sumRange(days, query.from, query.to), then: sumRange(days, query.cfrom, query.cto) };
+    base.day = { now: dayMetrics(sumRange(days, query.from, query.to)), then: dayMetrics(sumRange(days, query.cfrom, query.cto)) };
     return base;
   }
   if (view === "cat") {
@@ -350,6 +354,10 @@ export async function getOutletReport(code: string, raw: { view?: string; period
       grouped.set(row.cat, item);
     }
     base.categories = [...grouped.values()].sort((a, b) => b.nowSales - a.nowSales || a.cat.localeCompare(b.cat));
+    base.catTotal = base.categories.reduce(
+      (total, row) => ({ nowQty: total.nowQty + row.nowQty, nowSales: total.nowSales + row.nowSales, thenQty: total.thenQty + row.thenQty, thenSales: total.thenSales + row.thenSales }),
+      { nowQty: 0, nowSales: 0, thenQty: 0, thenSales: 0 },
+    );
     return base;
   }
   if (view === "week") {

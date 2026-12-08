@@ -112,8 +112,13 @@ export default async function OutletReportsPage({
 
       {data.hourly ? (
         <>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <Tile label="Day target" value={money(data.hourly.dayTarget)} />
+            <Tile label="Of day target" value={pct(data.hourly.ach)} />
+            <Tile label="Still to sell" value={money(data.hourly.remaining)} />
+          </div>
           <ReadMore
-            text={`${savedLabel(data.hourly.date)}. Each slot is the sales rung up to that hour. The slot target is the day’s target times this shop’s usual share of the day by then, from the last ${data.hourly.curveDays} same weekdays. The hourly list is the last 70 days${data.asOf ? `, through ${savedLabel(data.asOf)}` : ""}.`}
+            text={`${savedLabel(data.hourly.date)}${data.hourly.today ? ", today so far" : ""}. Each slot’s target is the day target times this shop’s normal share of the day by that hour, from its last ${data.hourly.curveDays} same weekdays with sales${data.hourly.curveDays < 4 ? " (few past days, so read it with care)" : ""}. Close is the whole day target. Actual is the sales rung before that hour. Difference is actual minus the target to that hour. A slot that has not come yet shows pending.${data.hourly.single ? "" : " The hourly view shows one day: pick Today, Yesterday or one custom date. Showing today."} The hourly list is the last 70 days${data.asOf ? `, through ${savedLabel(data.asOf)}` : ""}.`}
             lines={3}
             className="mt-3 text-sm text-muted-foreground"
           />
@@ -124,7 +129,9 @@ export default async function OutletReportsPage({
                   <TableHead>Slot</TableHead>
                   <TableHead className="text-right">Target</TableHead>
                   <TableHead className="text-right">Actual</TableHead>
+                  <TableHead className="text-right">In the slot</TableHead>
                   <TableHead className="text-right">Difference</TableHead>
+                  <TableHead className="text-right">Of day target</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -132,12 +139,14 @@ export default async function OutletReportsPage({
                   <TableRow key={slot.slot}>
                     <TableCell>{SLOT[slot.slot] || slot.slot}</TableCell>
                     <TableCell className="text-right">{money(slot.target)}</TableCell>
-                    <TableCell className="text-right">{money(slot.actual)}</TableCell>
-                    <TableCell className="text-right">{slot.diff == null ? "—" : money(slot.diff)}</TableCell>
+                    <TableCell className="text-right">{slot.reached ? money(slot.actual) : <span className="text-muted-foreground">pending</span>}</TableCell>
+                    <TableCell className="text-right">{slot.reached ? money(slot.gain) : "—"}</TableCell>
+                    <TableCell className="text-right">{slot.diff == null ? "—" : <span className={slot.diff >= 0 ? "font-medium text-emerald-700" : "font-medium text-red-700"}>{slot.diff >= 0 ? "+" : ""}{money(slot.diff)}</span>}</TableCell>
+                    <TableCell className="text-right">{slot.reached && data.hourly?.dayTarget ? pct((slot.actual / data.hourly.dayTarget) * 100) : "—"}</TableCell>
                   </TableRow>
                 ))}
                 {!data.hourly.slots.some((slot) => slot.actual) ? (
-                  <TableRow><TableCell colSpan={4} className="text-muted-foreground">No hourly sales are saved for this day.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={6} className="text-muted-foreground">No hourly sales are saved for this day.</TableCell></TableRow>
                 ) : null}
               </TableBody>
             </Table>
@@ -146,43 +155,48 @@ export default async function OutletReportsPage({
       ) : null}
 
       {data.day ? (
-        <div className="mt-3 overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead></TableHead>
-                <TableHead className="text-right">Sales</TableHead>
-                <TableHead className="text-right">Bills</TableHead>
-                <TableHead className="text-right">Paid pieces</TableHead>
-                <TableHead className="text-right">Free pieces</TableHead>
-                <TableHead className="text-right">Average bill</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow>
-                <TableCell>This period</TableCell>
-                <TableCell className="text-right">{money(data.day.now.s)}</TableCell>
-                <TableCell className="text-right">{whole(data.day.now.b)}</TableCell>
-                <TableCell className="text-right">{whole(data.day.now.pu)}</TableCell>
-                <TableCell className="text-right">{whole(data.day.now.fu)}</TableCell>
-                <TableCell className="text-right">{money(data.day.now.b ? data.day.now.s / data.day.now.b : null)}</TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell>Comparison</TableCell>
-                <TableCell className="text-right">{money(data.day.then.s)}</TableCell>
-                <TableCell className="text-right">{whole(data.day.then.b)}</TableCell>
-                <TableCell className="text-right">{whole(data.day.then.pu)}</TableCell>
-                <TableCell className="text-right">{whole(data.day.then.fu)}</TableCell>
-                <TableCell className="text-right">{money(data.day.then.b ? data.day.then.s / data.day.then.b : null)}</TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </div>
+        <>
+          <div className="mt-3 overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead></TableHead>
+                  <TableHead className="text-right">Compared</TableHead>
+                  <TableHead className="text-right">This period</TableHead>
+                  <TableHead className="text-right">Growth</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {([
+                  ["Sales", data.day.now.sales, data.day.then.sales, money],
+                  ["Bills", data.day.now.bills, data.day.then.bills, whole],
+                  ["Paid pieces sold", data.day.now.paid, data.day.then.paid, whole],
+                  ["Free pieces", data.day.now.free, data.day.then.free, whole],
+                  ["Average bill (sales ÷ bills)", data.day.now.atv, data.day.then.atv, money],
+                  ["Paid pieces per bill", data.day.now.upt, data.day.then.upt, dec],
+                  ["Pieces per bill with free pieces", data.day.now.uptFree, data.day.then.uptFree, dec],
+                ] as const).map(([label, now, then, fmt]) => (
+                  <TableRow key={label}>
+                    <TableCell>{label}</TableCell>
+                    <TableCell className="text-right text-muted-foreground">{fmt(then)}</TableCell>
+                    <TableCell className="text-right">{fmt(now)}</TableCell>
+                    <TableCell className="text-right">{now == null || then == null ? "—" : growth(now, then)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <ReadMore
+            text={`Compared is ${q.cfrom === q.cto ? q.cfrom : `${q.cfrom} to ${q.cto}`} (${q.clabel}). Pieces per bill is shown both ways: paid pieces only, and with the free Buy-2-Get-1 pieces added. Paper bags and hangers are never counted.${q.cmp === "lym" ? " Full month last year is a whole month against the days so far, so read it as the size of last year’s month, not as growth." : ""}${q.to === q.today ? " Today is still trading, so it is part of a day against a full day." : ""}`}
+            lines={2}
+            className="mt-2 text-sm text-muted-foreground"
+          />
+        </>
       ) : null}
 
       {view === "cat" ? (
         <>
-          <p className="mt-3 text-sm text-muted-foreground">Pieces are paid pieces. Sorted by sales in this period.</p>
+          <p className="mt-3 text-sm text-muted-foreground">Pieces are paid pieces. Sales are net of returns and include GST. Sorted by sales in this period. The total is every category, on all pages.</p>
           <div className="mt-3 overflow-x-auto">
             <Table>
               <TableHeader>
@@ -192,19 +206,18 @@ export default async function OutletReportsPage({
                   <TableHead className="text-right">Pieces</TableHead>
                   <TableHead className="text-right">Sales then</TableHead>
                   <TableHead className="text-right">Sales</TableHead>
+                  <TableHead className="text-right">Pieces difference</TableHead>
+                  <TableHead className="text-right">Sales difference</TableHead>
+                  <TableHead className="text-right">Pieces growth</TableHead>
+                  <TableHead className="text-right">Sales growth</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {cats.rows.map((row) => (
-                  <TableRow key={row.cat}>
-                    <TableCell>{row.cat}{row.group ? <span className="block text-muted-foreground">{row.group}</span> : null}</TableCell>
-                    <TableCell className="text-right">{whole(row.thenQty)}</TableCell>
-                    <TableCell className="text-right">{whole(row.nowQty)}</TableCell>
-                    <TableCell className="text-right">{money(row.thenSales)}</TableCell>
-                    <TableCell className="text-right">{money(row.nowSales)}</TableCell>
-                  </TableRow>
+                  <CatLine key={row.cat} label={row.cat} group={row.group} row={row} />
                 ))}
-                {!cats.total ? <TableRow><TableCell colSpan={5} className="text-muted-foreground">No category sales in this period.</TableCell></TableRow> : null}
+                {data.catTotal && cats.total ? <CatLine label="Total" group="" row={data.catTotal} bold /> : null}
+                {!cats.total ? <TableRow><TableCell colSpan={9} className="text-muted-foreground">No category sales in this period.</TableCell></TableRow> : null}
               </TableBody>
             </Table>
           </div>
@@ -289,8 +302,11 @@ function KpiTable({ rows, flagged }: { rows: NonNullable<NonNullable<Awaited<Ret
               <TableHead className="text-right">Paid</TableHead>
               <TableHead className="text-right">Free</TableHead>
               <TableHead className="text-right">Per bill</TableHead>
-              <TableHead className="text-right">Per day</TableHead>
+              <TableHead className="text-right">Paid pieces per bill</TableHead>
+              <TableHead className="text-right">Average paid piece</TableHead>
               <TableHead className="text-right">Staff</TableHead>
+              <TableHead className="text-right">Per day</TableHead>
+              <TableHead className="text-right">Per staff per day</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -302,14 +318,41 @@ function KpiTable({ rows, flagged }: { rows: NonNullable<NonNullable<Awaited<Ret
                 <TableCell className="text-right">{row.empty ? "—" : whole(row.paid)}</TableCell>
                 <TableCell className="text-right">{row.empty ? "—" : whole(row.free)}</TableCell>
                 <TableCell className="text-right">{money(row.atv)}</TableCell>
-                <TableCell className="text-right">{money(row.perDay)}</TableCell>
+                <TableCell className="text-right">{dec(row.upt)}</TableCell>
+                <TableCell className="text-right">{money(row.asp)}</TableCell>
                 <TableCell className="text-right">{row.staff == null ? "—" : whole(row.staff)}{row.flagged ? "*" : ""}</TableCell>
+                <TableCell className="text-right">{money(row.perDay)}</TableCell>
+                <TableCell className="text-right">{money(row.perStaff)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </div>
-      {flagged ? <ReadMore text="A star means that month has no roster, so staff is the people who made a sale." lines={2} className="mt-2 text-sm text-muted-foreground" /> : null}
+      <ReadMore
+        text={`Paid pieces per bill and the average paid piece use paid pieces only. Buy-2-Get-1 free pieces and Rs 1 gifts are counted apart. Per day and per staff per day use the days with sales.${flagged ? " A star means that month has no roster, so staff is the people who made a sale." : ""}`}
+        lines={2}
+        className="mt-2 text-sm text-muted-foreground"
+      />
     </>
+  );
+}
+
+function signed(value: number, format: (value: number | null) => string) {
+  return (value > 0 ? "+" : "") + format(value);
+}
+
+function CatLine({ label, group, row, bold = false }: { label: string; group: string; row: { nowQty: number; nowSales: number; thenQty: number; thenSales: number }; bold?: boolean }) {
+  return (
+    <TableRow className={bold ? "font-semibold" : undefined}>
+      <TableCell>{label}{group ? <span className="block font-normal text-muted-foreground">{group}</span> : null}</TableCell>
+      <TableCell className="text-right">{whole(row.thenQty)}</TableCell>
+      <TableCell className="text-right">{whole(row.nowQty)}</TableCell>
+      <TableCell className="text-right">{money(row.thenSales)}</TableCell>
+      <TableCell className="text-right">{money(row.nowSales)}</TableCell>
+      <TableCell className="text-right">{signed(row.nowQty - row.thenQty, whole)}</TableCell>
+      <TableCell className="text-right">{signed(row.nowSales - row.thenSales, money)}</TableCell>
+      <TableCell className="text-right">{growth(row.nowQty, row.thenQty)}</TableCell>
+      <TableCell className="text-right">{growth(row.nowSales, row.thenSales)}</TableCell>
+    </TableRow>
   );
 }
