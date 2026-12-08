@@ -10,7 +10,7 @@ import { gtechRows } from "@/lib/api/gtech";
 import { dbSelect } from "@/lib/api/db";
 import { glAccountTotals, glConfigured } from "@/lib/api/gl";
 import { readAppConfig } from "@/lib/live/app-config";
-import { cached } from "@/lib/services/cache";
+import { cached, SERVE_STALE } from "@/lib/services/cache";
 import { shopByCode } from "@/lib/shops";
 import { BANKS, bankByGl, directBillTxns, isDay, money, type GtechTxn, type ShopRecord } from "@/lib/finance/bank-recon";
 
@@ -67,7 +67,7 @@ WHERE d.AccountCode IN (${codes}) AND m.BillDate >= '${from}' AND m.BillDate < D
       gl: s(r.gl), party: s(r.party), note: s(r.note), n: Number(r.n) || 0, book: s(r.book),
     }))));
     return out;
-  });
+  }, SERVE_STALE);
 }
 
 /** GTech's own totals for each bank ledger over the period (GL API). Null when the key is not set. */
@@ -76,7 +76,7 @@ export async function gtechLedgerTotals(from: string, to: string) {
   return cached(`bank:gl:${from}:${to}`, FRESH_S, async () => {
     const m = await glAccountTotals(BANKS.map((b) => b.gl_code), from, to);
     return BANKS.map((b) => ({ account: b.id, ...(m.get(b.gl_code) || { name: "", opening: 0, debit: 0, credit: 0, closing: 0 }) }));
-  });
+  }, SERVE_STALE);
 }
 
 type CashRow = { doc: { id: string; store: string; type: string; date: string; amount: number; void?: boolean; details?: Record<string, unknown> } };

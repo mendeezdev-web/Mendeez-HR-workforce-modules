@@ -1,0 +1,62 @@
+// Rebuilding every saved feed once the data code changes. Server-only.
+//
+// Saved copies belong to one version of the data code (lib/services/feed-store.ts, deployVersion), so after a deploy
+// that changes it every feed is cold. The schedule alone reaches the slow tier only once an hour (at night every tier),
+// and until then the first person to open a page waits for GTech. So whichever comes first, a server starting on the new
+// version or a scheduled call, starts every tier at once, each in its own call (its own time budget). A marker saved
+// for the version makes this happen once, whichever server gets there; a deploy that keeps the copies keeps the marker.
+
+import type { Tier } from "@/lib/cron/feed-schedule";
+import { feedStoreOn, loadSaved, saveFeed } from "@/lib/services/feed-store";
+
+const KICK_KEY = "build-feeds:deploy-kick";
+const TIERS: Tier[] = ["today", "stock", "slow"];
+
+/** True for the one caller that should start the rebuild of this version; it marks the version as started. */
+async function claim(by: string): Promise<boolean> {
+  if (!feedStoreOn()) return false;
+  if (await loadSaved(KICK_KEY)) return false;
+  await saveFeed(KICK_KEY, { by }, Date.now());
+  return true;
+}
+
+/** Calls the schedule route for each tier; each answers at once and builds after its reply. Never throws. */
+async function startTiers(origin: string, auth: string, tiers: Tier[]) {
+  await Promise.all(
+    tiers.map(async (t) => {
+      try {
+        const url = new URL("/api/cron/build-feeds", origin);
+        url.searchParams.set("tier", t);
+        await fetch(url, { headers: { authorization: auth }, cache: "no-store", signal: AbortSignal.timeout(15_000) });
+      } catch (e) {
+        console.warn(`[deploy-kick] could not start ${t}:`, e instanceof Error ? e.message : e);
+      }
+    }),
+  );
+}
+
+/** From the schedule route: the first scheduled call of a new version also starts the other two tiers. */
+export async function kickFromSchedule(req: Request, tier: Tier) {
+  if (!(await claim(`schedule:${tier}`))) return;
+  await startTiers(new URL(req.url).origin, req.headers.get("authorization") || "", TIERS.filter((t) => t !== tier));
+}
+
+/**
+ * From a server starting (instrumentation.ts), production only. A server can be frozen as soon as it has answered, so
+ * this does not take the marker itself: when the version is not started yet it only calls the today tier, and that call
+ * takes the marker after its reply and starts the other tiers (kickFromSchedule). Two servers starting together may both
+ * call it; the second call finds the tier running or its feeds fresh. Does nothing without CRON_SECRET or the production
+ * address. Never throws.
+ */
+export async function kickFromServerStart() {
+  try {
+    const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    const secret = process.env.CRON_SECRET;
+    if (process.env.VERCEL_ENV !== "production" || !host || !secret || !feedStoreOn()) return;
+    if (await loadSaved(KICK_KEY)) return;
+    console.log("[deploy-kick] new data-code version: starting the feed rebuild");
+    await startTiers(`https://${host}`, `Bearer ${secret}`, ["today"]);
+  } catch (e) {
+    console.warn("[deploy-kick] server-start rebuild not started:", e instanceof Error ? e.message : e);
+  }
+}

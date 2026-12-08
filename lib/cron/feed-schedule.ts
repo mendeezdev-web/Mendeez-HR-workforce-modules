@@ -29,13 +29,14 @@ import { getRetailStock, readStockQuery } from "@/lib/live/retail-stock";
 import { getSelfAuditIndex } from "@/lib/live/self-audit-feed";
 import { getShopCash } from "@/lib/live/shop-cash-feed";
 import { getShopLedger } from "@/lib/live/shop-ledger";
-import { addDays, pktToday } from "@/lib/services/dates";
+import { addDays, monthStart, pktToday } from "@/lib/services/dates";
 import { getWarehouseMerges } from "@/lib/live/warehouse-merges";
 import { getCommissionLedger, getCommissionV2 } from "@/lib/live/commission-feed";
 import { courierShipments } from "@/lib/live/courier-recon";
 import { getBoard } from "@/lib/live/ecom-board";
 import { getConsultantOps } from "@/lib/live/consultant";
 import { getCustomers } from "@/lib/live/customers";
+import { gtechBankTxns, gtechLedgerTotals } from "@/lib/live/bank-recon";
 import { loadCampaigns } from "@/lib/live/ecom-campaigns";
 import { getEcomSnapshot } from "@/lib/live/ecom-report-snapshot";
 import { loadReturns } from "@/lib/live/ecom-returns";
@@ -152,6 +153,12 @@ export const TIERS: Record<Tier, { minAgeMinutes: number; jobs: () => Job[] }> =
       job("ecom-report-returns", loadReturns),
       job("ecom-report-campaigns", loadCampaigns),
       job("ecom-report-site-health", getSiteHealth),
+      // Finance > Bank statements opens on this month to date: the GTech bank vouchers and the GL bank totals (25-30 s)
+      job("bank-recon", async () => {
+        const today = pktToday();
+        const from = monthStart(today, 0);
+        return Promise.all([gtechBankTxns(from, today), glConfigured() ? gtechLedgerTotals(from, today) : null]);
+      }),
     ],
   },
   // Planning, production, purchasing, finance periods. Schedule hourly.

@@ -2,7 +2,8 @@ import { after } from "next/server";
 import { cronAuthorized } from "@/lib/cron/auth";
 import { TIERS, isTier, type Tier } from "@/lib/cron/feed-schedule";
 import { rebuildFeeds } from "@/lib/services/cache";
-import { feedStoreOn, loadSaved, saveFeed } from "@/lib/services/feed-store";
+import { kickFromSchedule } from "@/lib/cron/deploy-kick";
+import { loadSaved, saveFeed } from "@/lib/services/feed-store";
 
 export const dynamic = "force-dynamic";
 
@@ -76,39 +77,8 @@ export async function GET(req: Request) {
     return Response.json({ ok: jobs.every((j) => j.ok), tier, jobs });
   }
   after(async () => {
-    await kickOtherTiersAfterDeploy(req, tier);
+    await kickFromSchedule(req, tier); // first call on a new data-code version starts the other tiers (lib/cron/deploy-kick.ts)
     await runTier(tier);
   });
   return Response.json({ ok: true, tier, status: "started" }, { status: 202 });
-}
-
-const KICK_KEY = "build-feeds:deploy-kick";
-
-/**
- * Saved copies belong to one version of the data code (lib/services/feed-store.ts, deployVersion), so after a deploy that
- * changes it every feed is cold. The today tier is called every 5 minutes, but stock waits up to 15 minutes and slow up
- * to an hour, and until then the first person to open those pages waits for GTech. So the first scheduled call that
- * version sees also starts the other two tiers, each in its own call (its own time budget). A marker saved for the
- * version makes this happen once, whichever server answers; a deploy that keeps the copies keeps the marker too.
- */
-async function kickOtherTiersAfterDeploy(req: Request, tier: Tier) {
-  if (!feedStoreOn()) return;
-  if (await loadSaved(KICK_KEY)) return;
-  await saveFeed(KICK_KEY, { by: tier }, Date.now());
-  const base = new URL(req.url);
-  const auth = req.headers.get("authorization") || "";
-  await Promise.all(
-    (["today", "stock", "slow"] as const)
-      .filter((t) => t !== tier)
-      .map(async (t) => {
-        try {
-          const url = new URL(base.pathname, base.origin);
-          url.searchParams.set("tier", t);
-          // the other call answers 202 at once and builds after its reply
-          await fetch(url, { headers: { authorization: auth }, cache: "no-store", signal: AbortSignal.timeout(15_000) });
-        } catch (e) {
-          console.warn(`[build-feeds] could not start ${t} after deploy:`, e instanceof Error ? e.message : e);
-        }
-      }),
-  );
 }
