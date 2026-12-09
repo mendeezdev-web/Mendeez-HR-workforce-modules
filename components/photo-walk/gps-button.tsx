@@ -1,9 +1,9 @@
 "use client";
 
+import type { WalkResult } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
-import type { WalkResult } from "@/lib/actions/photo-walk";
 
 // Reads the phone's position, then runs the action with it. Without GPS the action still runs, and the server records
 // the walk as having no location.

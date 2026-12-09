@@ -1,8 +1,10 @@
+import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { GapRow, MoveFeed, MoveLine, RawRecord, ShopOvercap, ShopRefill, TransferRec } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getPlanningPlan } from "@/lib/live/planning-plan-feed";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { shopByCode } from "@/lib/shops";
 
 /**
  * The movement engine - the port of the [PLAN] section of
@@ -41,124 +43,6 @@ const DESTOCK_AGE_DAYS = 180;    // factory stock is "stuck" once the design is 
 const PULL_MIN_AGE_DAYS = 90;    // a colourway needs this long on the floor before silence means dead
 const LAUNCH_UNITS = 4;          // a test send for a design no shop sells yet
 const MOVE_CAP = 1200;
-
-type Raw = Record<string, unknown>;
-
-export type MoveLine = {
-  seq: number;
-  stage: string;
-  stage_order: number;
-  from_loc: string;
-  from_name: string;
-  to_loc: string;
-  to_name: string;
-  barcode: string;
-  design_no: string;
-  design_desc: string;
-  category: string;
-  item_name: string;
-  colour: string;
-  size: string;
-  units: number;
-  value_pkr: number;
-  days_at_source: number;
-  why: string;
-  note: string;
-};
-
-export type TransferRec = {
-  barcode: string;
-  design_no: string;
-  design_desc: string;
-  category: string;
-  size: string;
-  item_name: string;
-  from_loc: string;
-  from_stock: number;
-  from_units_30d: number;
-  donor_type: string;
-  days_at_from: number;
-  to_loc: string;
-  to_stock: number;
-  to_units_30d: number;
-  to_bc_per_mo: number;
-  to_bc_cover_after: number;
-  transfer_units: number;
-  value_unlocked_pkr: number;
-  recovered_sales_pkr: number;
-  online_units_30d: number;
-  move_type: "replenish" | "destock";
-  basis: string;
-};
-
-export type ShopRefill = {
-  loc: string;
-  send_units: number;
-  floor_units: number;
-  room: number;
-  in_transit_units: number;
-  pull_first_units: number;
-  basics_units: number;
-  allocated_units: number;
-  unallocated_units: number;
-  items: {
-    design_no: string;
-    design_desc: string;
-    category: string;
-    send_units: number;
-    floor_units: number;
-    allocated_units: number;
-    unallocated_units: number;
-    size_note: string;
-    size_lines: { barcode: string; size: string; colour: string; units: number; from_loc: string; was_gap: boolean; shop_stock: number }[];
-  }[];
-};
-
-export type ShopOvercap = {
-  loc: string;
-  name: string;
-  on_hand: number;
-  capacity: number;
-  over_by: number;
-  residual_over: number;
-  pull_back_units: number;
-  items: { barcode: string; design_no: string; pull_units: number; cw_sizes: number; cw_stock: number; disposition: string; dest_name: string }[];
-};
-
-export type GapRow = {
-  barcode: string;
-  design_no: string;
-  design_desc: string;
-  colour: string;
-  size: string;
-  category: string;
-  item_name: string;
-  central_held: number;
-  central_left: number;
-  shops_short: number;
-  shops: string[];
-  demand_12mo: number;
-  reason: string;
-};
-
-export type MoveFeed = {
-  refreshed_at: string;
-  source: string;
-  totals: Raw;
-  locations: Record<string, { name: string; type: string }>;
-  movement_plan: MoveLine[];
-  movement_plan_summary: Raw;
-  before_after: Raw[];
-  before_after_totals: Raw;
-  unfulfilled_sizes: GapRow[];
-  transfer_recs: TransferRec[];
-  shop_rebalance: Raw[];
-  shop_overcap: ShopOvercap[];
-  shop_refill: ShopRefill[];
-  plan_ceiling_fit: string[];
-  self_audit: { passed: boolean; issues: string[]; notes: string[] };
-  dead_stock: Raw[];
-};
 
 function num(value: unknown) {
   const n = Number(value);
@@ -216,7 +100,7 @@ type Stock = {
 
 async function build(): Promise<MoveFeed> {
   const today = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
-  const capacityFile = (await readAppConfig<Raw>("shop_capacity")) || {};
+  const capacityFile = (await readAppConfig<RawRecord>("shop_capacity")) || {};
   const capacity = (capacityFile.capacity_units as Record<string, number>) || {};
 
   const plan = await getPlanningPlan();
@@ -272,7 +156,7 @@ GROUP BY LTRIM(RTRIM(SKU));`,
   const stock = new Map<string, Stock>();
   const byBarcode = new Map<string, Stock[]>();
   const byShop = new Map<string, Stock[]>();
-  for (const raw of (stateRows || []) as Raw[]) {
+  for (const raw of (stateRows || []) as RawRecord[]) {
     const row: Stock = {
       loc: text(raw.loc, 20),
       bc: text(raw.bc, 40),
@@ -297,7 +181,7 @@ GROUP BY LTRIM(RTRIM(SKU));`,
 
   type Sales = { u30: number; u60: number; u90: number; u365: number; rev30: number };
   const sales = new Map<string, Sales>();
-  for (const raw of (salesRows || []) as Raw[]) {
+  for (const raw of (salesRows || []) as RawRecord[]) {
     const key = `${text(raw.loc, 20)}|${text(raw.bc, 40)}`;
     const found = sales.get(key) || { u30: 0, u60: 0, u90: 0, u365: 0, rev30: 0 };
     found.u30 += whole(raw.u30);
@@ -310,13 +194,13 @@ GROUP BY LTRIM(RTRIM(SKU));`,
   const sold = (loc: string, bc: string): Sales => sales.get(`${loc}|${bc}`) || { u30: 0, u60: 0, u90: 0, u365: 0, rev30: 0 };
 
   const itemLoc12 = new Map<string, number>();
-  for (const raw of (itemRows || []) as Raw[]) itemLoc12.set(`${String(raw.item ?? "").trim()}|${text(raw.loc, 20)}`, whole(raw.u));
+  for (const raw of (itemRows || []) as RawRecord[]) itemLoc12.set(`${String(raw.item ?? "").trim()}|${text(raw.loc, 20)}`, whole(raw.u));
   const itemSizeLoc12 = new Map<string, number>();
-  for (const raw of (sizeRows || []) as Raw[]) itemSizeLoc12.set(`${String(raw.item ?? "").trim()}|${String(raw.sz ?? "").trim()}|${text(raw.loc, 20)}`, whole(raw.u));
+  for (const raw of (sizeRows || []) as RawRecord[]) itemSizeLoc12.set(`${String(raw.item ?? "").trim()}|${String(raw.sz ?? "").trim()}|${text(raw.loc, 20)}`, whole(raw.u));
   const firstRec = new Map<string, string>();
-  for (const raw of (firstRecRows || []) as Raw[]) firstRec.set(text(raw.dn, 40), text(raw.first_rec, 10));
+  for (const raw of (firstRecRows || []) as RawRecord[]) firstRec.set(text(raw.dn, 40), text(raw.first_rec, 10));
   const online90 = new Map<string, number>();
-  for (const raw of (onlineRows || []) as Raw[]) online90.set(text(raw.bc, 40), whole(raw.u));
+  for (const raw of (onlineRows || []) as RawRecord[]) online90.set(text(raw.bc, 40), whole(raw.u));
 
   const ageOf = (dn: string) => {
     const first = firstRec.get(dn) || "";
@@ -359,7 +243,7 @@ GROUP BY LTRIM(RTRIM(SKU));`,
   const transfers: TransferRec[] = [];
   const gaps = new Map<string, GapRow>();
   const refillByShop = new Map<string, ShopRefill>();
-  const rebalance: Raw[] = [];
+  const rebalance: RawRecord[] = [];
   const overcap: ShopOvercap[] = [];
   let bgradeBlocked = 0;
   let refillEmpty = 0;
@@ -696,7 +580,7 @@ GROUP BY LTRIM(RTRIM(SKU));`,
   }
 
   // ---- 7. over-capacity report and the before/after ledger
-  const beforeAfter: Raw[] = [];
+  const beforeAfter: RawRecord[] = [];
   let unitsBefore = 0;
   let unitsAfter = 0;
   let deadBefore = 0;

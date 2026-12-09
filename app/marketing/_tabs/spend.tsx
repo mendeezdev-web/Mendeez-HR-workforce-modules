@@ -1,21 +1,13 @@
+import { CARD, MARKETING_TABLE_WRAP, SECTION, SELECT, SPEND_CATEGORIES, SPEND_CURRENCIES, SPEND_CYCLES, SPEND_STATUSES, USD_TO_PKR } from "@/lib/constants";
+import type { SpendItem } from "@/lib/types";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { deleteSpendItemAction, saveSpendItemAction } from "@/lib/actions/marketing";
-import {
-  loadSpend,
-  monthlyPkr,
-  SPEND_CATEGORIES,
-  SPEND_CURRENCIES,
-  SPEND_CYCLES,
-  SPEND_STATUSES,
-  spendSummary,
-  USD_TO_PKR,
-  type SpendItem,
-} from "@/lib/live/marketing-spend";
-import { CARD, Field, money, Notice, pkr, SECTION, SELECT, TABLE_WRAP } from "./ui";
+import { loadSpend, monthlyPkr, spendSummary } from "@/lib/live/marketing-spend";
+import { Field, money, Notice, pkr } from "./ui";
 
 const CATEGORY_LABEL: Record<string, string> = {
   ad_spend: "Ad spend",
@@ -78,7 +70,7 @@ export async function SpendTab({ edit, ok, error }: { edit?: string; ok?: string
 
       {adding || selected ? <SpendEditor item={selected} /> : null}
 
-      <div className={TABLE_WRAP}>
+      <div className={MARKETING_TABLE_WRAP}>
         <Table>
           <TableHeader>
             <TableRow>

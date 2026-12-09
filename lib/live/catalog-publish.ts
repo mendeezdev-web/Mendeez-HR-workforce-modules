@@ -1,26 +1,11 @@
+import { TTL } from "@/lib/constants";
+import type { CatalogCheck, ImageMedia } from "@/lib/types";
 import { shopifyGraph } from "@/lib/api/shopify";
-import { cached, TTL } from "@/lib/services/cache";
-import { centralUnitsByBarcode, fillMissingAlt, logPublish, onlineStorePublicationId, setActiveAndPublishOnline, type ImageMedia } from "@/lib/live/shopify-publish";
+import { cached } from "@/lib/services/cache";
+import { centralUnitsByBarcode, fillMissingAlt, logPublish, onlineStorePublicationId, setActiveAndPublishOnline } from "@/lib/live/shopify-publish";
 
 // Catalog sorter: publish an ACTIVE product that is on Shopify but not on the Online Store yet.
 // The triage file is a snapshot, so every check is repeated live right before a publish.
-
-export type CatalogCheck = {
-  handle: string;
-  id: string | null;
-  title: string;
-  product_type: string;
-  status: string;
-  images: number;
-  alt_missing: number;
-  central_units: number;
-  published_online: boolean;
-  blockers: string[];
-  notes: string[];
-  can_publish: boolean;
-  // exactly what a publish would write, shown as a preview before the confirm box
-  plan: { set_active: boolean; publish_online: boolean; alt_text: string | null; pictures_to_label: number };
-};
 
 type ProductByHandle = {
   productByHandle: {

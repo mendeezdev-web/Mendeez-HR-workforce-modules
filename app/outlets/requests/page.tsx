@@ -1,3 +1,5 @@
+import { REQUEST_CATEGORIES, REQUEST_STATUS, SHOPS } from "@/lib/constants";
+import type { RequestRow } from "@/lib/types";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
@@ -6,8 +8,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { NewShopRequestForm, RequestMessage } from "@/components/request-forms";
-import { REQUEST_CATEGORIES, REQUEST_STATUS, getRetailRequests, type RequestRow } from "@/lib/live/retail-requests";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { getRetailRequests } from "@/lib/live/retail-requests";
+import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 

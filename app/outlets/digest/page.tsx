@@ -1,10 +1,10 @@
+import type { Digest } from "@/lib/types";
 import Link from "next/link";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule } from "@/lib/access";
 import { scopeFor } from "@/lib/access-shops";
-import type { Digest } from "@/lib/cron/pwalk-digest";
 import { getLiveDigest } from "@/lib/live/pwalk-digest-live";
 import { pktToday } from "@/lib/services/dates";
 

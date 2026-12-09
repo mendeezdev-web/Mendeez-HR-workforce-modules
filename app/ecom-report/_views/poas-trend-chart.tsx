@@ -2,12 +2,7 @@
 // needs no chart library and renders on the server. Lines: 7-day rolling delivered POAS, daily delivered POAS,
 // the target floor and break-even. Bars: ad spend on the right axis.
 
-export type PoasPoint = {
-  date: string;
-  spend: number;
-  delivered_poas: number | null;
-  delivered_poas_7d: number | null;
-};
+import type { PoasPoint } from "@/lib/types";
 
 const W = 720;
 const H = 240;

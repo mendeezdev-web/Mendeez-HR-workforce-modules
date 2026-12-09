@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { InventoryRow, InventorySize, OutletInventoryFeed } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { sqlText } from "@/lib/services/sql";
 
 /**
@@ -32,35 +34,6 @@ const NOT_SELLABLE =
   " AND m.DesignDesc NOT LIKE '%Hanger%' AND m.DesignDesc NOT LIKE '%Mannequin%' AND m.DesignDesc NOT LIKE '%Fixture%'";
 const OH = "f.OpQty+f.PurQty+f.StockIn+f.Adjustment-f.NetSales-f.StockOut-f.Hold";
 const SIZE_RANK: Record<string, number> = { XS: 1, S: 2, M: 3, L: 4, XL: 5, XXL: 6, XXXL: 7, "2XL": 6, "3XL": 7, "4XL": 8, FREE: 50, F: 50 };
-
-export type InventorySize = { s: string; q: number };
-export type InventoryRow = {
-  d: string;
-  nm: string;
-  cat: string;
-  bc: string;
-  price: number | null;
-  now: number | null;
-  off: number;
-  disc: "sale" | "b2g1" | "full";
-  oh: number;
-  s30: number;
-  s90: number;
-  dss: number | null;
-  dis: number | null;
-  arr: number | null;
-  larr: number | null;
-  stage: string;
-  sz: InventorySize[];
-  csz: { c: string; sz: InventorySize[] }[];
-};
-
-export type OutletInventoryFeed = {
-  generated: string;
-  source: string;
-  outlets: { code: string; name: string; designs: number; units_on_hand: number; fast: number; slow: number; dead: number; restock: number }[];
-  items: Record<string, InventoryRow[]>;
-};
 
 type Raw = Record<string, unknown>;
 

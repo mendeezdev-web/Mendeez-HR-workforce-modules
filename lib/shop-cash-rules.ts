@@ -1,56 +1,6 @@
 // What a shop can record in its cash book, and which fields each kind of entry needs. Plain data, no server imports,
 // so the client form and the server action read the same list.
 
-export const CASH_TYPES = [
-  { id: "deposit", label: "Bank deposit" },
-  { id: "petty_topup", label: "Petty cash top-up" },
-  { id: "expense", label: "Expense from the petty box" },
-  { id: "card_settlement", label: "Card settlement batch" },
-  { id: "count", label: "Cash count (drawer and petty)" },
-] as const;
-
-export type CashType = (typeof CASH_TYPES)[number]["id"];
-
-/** Expense categories as the GTech cash book names them. The staff till reward ("reward") is separate: see REWARD_CATEGORY. */
-export const EXPENSE_CATEGORIES: { code: string; name: string }[] = [
-  { code: "0001", name: "Water" },
-  { code: "0002", name: "Fuel" },
-  { code: "0003", name: "Conveyance" },
-  { code: "0004", name: "Repair & Maintenance" },
-  { code: "0005", name: "Entertainment" },
-  { code: "0006", name: "Stationery" },
-  { code: "0007", name: "Courier" },
-  { code: "0008", name: "Alteration" },
-  { code: "0009", name: "Janitorial & Cleaning" },
-  { code: "0010", name: "Money Change" },
-  { code: "0013", name: "Marketing & Advertisement" },
-  { code: "0014", name: "Labour Inspection fee" },
-  { code: "0016", name: "Consumables" },
-  { code: "0017", name: "Other Expenses" },
-  { code: "0018", name: "Internet Charges" },
-];
-
-export const MAX_CASH_AMOUNT = 10_000_000;
-
-/** Entries that may carry a photo: the deposit slip, the expense receipt, the card batch slip. */
-export const SLIP_TYPES = new Set<string>(["deposit", "expense", "card_settlement"]);
-
-/** Labels for every kind of entry the book holds, including the ones only finance or the old app wrote. */
-export const ENTRY_LABELS: Record<string, string> = {
-  deposit: "Bank deposit",
-  petty_topup: "Petty top-up from sales",
-  petty_in: "Cash into petty, not from sales",
-  petty_deposit: "Petty cash deposited",
-  expense: "Expense",
-  card_settlement: "Card settlement",
-  count: "Cash count",
-  correction: "Correction",
-  verify: "Verified",
-  card_settled: "Card bank credit",
-  deposit_matched: "Deposit matched",
-  reward_review: "Reward review",
-};
-
 /**
  * One sales day's cash to deposit: till cash, less cash refunds, less cash moved into the petty box, less deposits
  * already recorded for that day. Expenses and staff till rewards are paid from the petty box, so they are not deducted
@@ -117,9 +67,6 @@ export function isDuplicateEntry(book: DupEntry[], entry: { type: string; date: 
     return Number.isFinite(at) && Number.isFinite(now) && now - at >= 0 && now - at < 120_000;
   });
 }
-
-/** The staff till-cash reward, recorded as a petty-box expense that names the purchase's bills. */
-export const REWARD_CATEGORY = { code: "reward", name: "Staff till-cash reward (bill)" };
 
 function normBill(value: string) {
   return value.trim().toUpperCase();

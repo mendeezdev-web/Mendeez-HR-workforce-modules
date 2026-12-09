@@ -1,10 +1,11 @@
 // The photo-walk digest, built when the page asks for it instead of written by a 17:00 job. Server-only.
 // Any day can be built: the walks are read for that day, the head-office visits for the 90 days before it. The defect
 // book has no history, so a past day's defect counts are today's book measured against that day.
+import type { Digest, WalkDoc } from "@/lib/types";
 import { dbSelect } from "@/lib/api/db";
-import { buildDigest, type Digest } from "@/lib/cron/pwalk-digest";
+import { buildDigest } from "@/lib/cron/pwalk-digest";
 import { allDefects } from "@/lib/records/photo-defects";
-import { pktStamp, type WalkDoc } from "@/lib/records/photo-walk";
+import { pktStamp } from "@/lib/records/photo-walk";
 import { cached } from "@/lib/services/cache";
 
 const TTL_S = 120;

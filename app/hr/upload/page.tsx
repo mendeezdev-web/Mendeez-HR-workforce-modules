@@ -1,7 +1,7 @@
+import { PAYROLL_COLUMNS } from "@/lib/constants";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { PayrollUpload } from "@/components/hr/payroll-upload";
-import { PAYROLL_COLUMNS } from "@/lib/hr/payroll-file";
 import { hrFullAccess, listHrCycles } from "@/lib/live/hr";
 import { hrBankAccess } from "@/lib/live/hr-bank";
 import { requireModule } from "@/lib/access";

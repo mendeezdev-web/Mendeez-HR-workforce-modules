@@ -1,3 +1,4 @@
+import type { MarketingPolicy } from "@/lib/types";
 import { dbDelete, dbInsert, dbSelect } from "@/lib/api/db";
 import { readAppConfig } from "@/lib/live/app-config";
 import { policiesFor } from "@/lib/live/policies";
@@ -7,19 +8,6 @@ import { policiesFor } from "@/lib/live/policies";
 //
 // Nothing on this tab changes a policy. Every answer or change is saved as a PENDING record in the
 // app_policy_changes table. A person reviews it later.
-
-export type PolicyGap = { index: number; field: string; prompt: string; answered: boolean };
-
-export type MarketingPolicy = {
-  id: string;
-  title: string;
-  status: string;
-  version: number;
-  rule: string;
-  detail: string[];
-  edited: string;
-  gaps: PolicyGap[];
-};
 
 type RawGap = { field?: unknown; prompt?: unknown; answer?: unknown };
 type RawPolicy = { id?: unknown; version?: unknown; gaps?: RawGap[] };

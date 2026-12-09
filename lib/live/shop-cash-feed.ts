@@ -1,8 +1,9 @@
+import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { ShopCashBank, ShopCashCardTerminal, ShopCashDay, ShopCashExpense, ShopCashFeed, ShopCashShop, ShopCashTerminal } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { pastDays } from "@/lib/services/history";
 import { getCommissionLedger } from "@/lib/live/commission-feed";
-import { SHOPS } from "@/lib/shops";
 
 /**
  * Live shop cash - the port of finance-dashboard/tools/refresh_shop_cash.ps1, which wrote
@@ -25,80 +26,6 @@ import { SHOPS } from "@/lib/shops";
 const FRESH_MS = 5 * 60_000;
 
 type Raw = Record<string, unknown>;
-
-export type ShopCashCardTerminal = { card: number; bills: number };
-
-export type ShopCashPos = {
-  bills: number;
-  net: number;
-  cash: number;
-  card: number;
-  loyalty: number;
-  onacct: number;
-  gift: number;
-  gift_bills: number;
-  refund_cash: number;
-  return_bills: number;
-  card_by_terminal: Record<string, ShopCashCardTerminal>;
-};
-
-export type ShopCashExpense = { code: string; name: string; what: string; amt: number };
-export type ShopCashTerminal = { t: string; gtech: number; settle: number; batch: string };
-export type ShopCashBank = { type: string; ref: string; amt: number; fund: string };
-
-export type ShopCashDsr = {
-  filed: boolean;
-  cash?: number;
-  card?: number;
-  open?: number;
-  exp?: number;
-  dep?: number;
-  to_ho?: number;
-  agency?: number;
-  net_avail?: number;
-  petty_open?: number;
-  petty_recv?: number;
-  petty_close?: number;
-  closed?: boolean;
-  voucher?: string;
-  remarks?: string;
-  expenses?: ShopCashExpense[];
-  terminals?: ShopCashTerminal[];
-  bank?: ShopCashBank[];
-};
-
-export type ShopCashDay = { d: string; pos: ShopCashPos; dsr: ShopCashDsr; rewards: { n: number; amt: number } };
-
-export type ShopCashToday = {
-  d: string;
-  as_of: string;
-  bills: number;
-  net: number;
-  cash: number;
-  card: number;
-  card_by_terminal: Record<string, ShopCashCardTerminal>;
-};
-
-export type ShopCashLegacy = {
-  last_filed: string | null;
-  open_cash: number | null;
-  net_avail: number | null;
-  petty_close: number | null;
-  never_filed?: boolean;
-};
-
-export type ShopCashShop = { code: string; name: string; legacy: ShopCashLegacy; today: ShopCashToday; days: ShopCashDay[] };
-
-export type ShopCashFeed = {
-  generated: string;
-  from: string;
-  to: string;
-  active_month: string;
-  note: string;
-  expense_categories_seen: { code: string; name: string }[];
-  terminals: { code: string; name: string }[];
-  shops: ShopCashShop[];
-};
 
 function text(value: unknown, max = 400) {
   if (value == null) return "";

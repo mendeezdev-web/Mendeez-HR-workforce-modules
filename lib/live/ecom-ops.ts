@@ -1,26 +1,9 @@
-import { deskState, type Outcome } from "@/lib/records/ecom-desk";
+import type { EcomDeskOutcome, OpsOrder } from "@/lib/types";
+import { deskState } from "@/lib/records/ecom-desk";
 import { shopifyGraph } from "@/lib/api/shopify";
 
 const FRESH_MS = 60_000;
 const CITIES = ["hyderabad", "peshawar", "quetta", "sukkur", "larkana", "mardan", "dera ghazi khan", "rahim yar khan"];
-
-export type OpsOrder = {
-  name: string;
-  at: string;
-  ageHours: number;
-  city: string;
-  /** delivery name and phone from the Shopify order, for the desk that calls the customer */
-  contact: string;
-  phone: string;
-  total: number;
-  cod: boolean;
-  fulfillment: string;
-  financial: string;
-  items: string;
-  qty: number;
-  flags: string[];
-  outcome: Outcome | "";
-};
 
 type Node = {
   name: string;
@@ -70,7 +53,7 @@ async function pages(query: string, limit: number) {
   return out;
 }
 
-function shape(node: Node, outcomes: Record<string, { s: Outcome }>): OpsOrder {
+function shape(node: Node, outcomes: Record<string, { s: EcomDeskOutcome }>): OpsOrder {
   const qty = node.lineItems.nodes.reduce((s, i) => s + i.quantity, 0);
   const total = n(node.totalPriceSet.shopMoney.amount);
   const city = node.shippingAddress?.city || "";

@@ -1,9 +1,10 @@
 "use server";
 
+import { SESSION_COOKIE } from "@/lib/constants";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { canSignIn } from "@/lib/access";
-import { readSessionId, SESSION_COOKIE, SESSION_COOKIE_OPTIONS, signSession } from "@/lib/services/auth";
+import { readSessionId, SESSION_COOKIE_OPTIONS, signSession } from "@/lib/services/auth";
 import { passwordSignIn, sendSignInCode, verifyEmailCode } from "@/lib/services/email-code";
 import { clientIp, endLogin, startLogin } from "@/lib/services/login-log";
 import { clearFailures, isLocked, tryAttempt } from "@/lib/services/rate-limit";

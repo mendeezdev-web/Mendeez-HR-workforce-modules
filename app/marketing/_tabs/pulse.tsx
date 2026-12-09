@@ -1,8 +1,9 @@
+import { CARD, MARKETING_TABLE_WRAP, SECTION } from "@/lib/constants";
 import { canOpen } from "@/lib/access";
 import Link from "next/link";
 import { getMarketingPulse, getPulseChannelMix } from "@/lib/live/marketing-pulse";
 import { pktToday } from "@/lib/services/dates";
-import { CARD, SECTION, TABLE_WRAP, money, pkr } from "./ui";
+import { money, pkr } from "./ui";
 
 /** Yesterday against the 7 days before it, from Shopify's placed orders. Read when the page opens. Marketing module only. */
 export async function PulseTab({ email }: { email: string }) {
@@ -59,7 +60,7 @@ export async function PulseTab({ email }: { email: string }) {
       ) : mix.channels.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">No orders in those 7 days.</p>
       ) : (
-        <div className={TABLE_WRAP}>
+        <div className={MARKETING_TABLE_WRAP}>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left text-muted-foreground">

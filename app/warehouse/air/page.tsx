@@ -1,10 +1,11 @@
+import { AIR_FLAGS, AIR_FLAG_LABEL } from "@/lib/constants";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { AIR_FLAG_LABEL, AIR_FLAGS, airHref, getWarehouseAir } from "@/lib/live/warehouse-air";
+import { airHref, getWarehouseAir } from "@/lib/live/warehouse-air";
 import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";

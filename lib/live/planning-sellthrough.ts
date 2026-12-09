@@ -1,30 +1,11 @@
+import { BANDS } from "@/lib/constants";
+import type { PlanningSellthroughRow, ThroughFail, ThroughPack } from "@/lib/types";
 import { getSellThroughFeed } from "@/lib/live/planning-reports-feed";
 
 const FRESH_MS = 60_000;
-const BANDS = ["", "high", "mid", "low"] as const;
 
-export const THROUGH_BANDS = BANDS;
-export const THROUGH_BAND_LABEL: Record<(typeof BANDS)[number], string> = {
-  "": "All",
-  high: "50% or more",
-  mid: "20 to 50%",
-  low: "Under 20%",
-};
+type Pack = { at: number; refreshed: string; rows: PlanningSellthroughRow[] };
 
-type Row = { brand: string; category: string; sold: number; onHand: number; through: number };
-type Pack = { at: number; refreshed: string; rows: Row[] };
-export type ThroughPack = {
-  error: "";
-  refreshed: string;
-  band: string;
-  q: string;
-  rows: Row[];
-  count: number;
-  sold: number;
-  onHand: number;
-  through: number;
-};
-export type ThroughFail = { error: string };
 let cache: Pack | null = null;
 
 function text(value: unknown, max = 80) {

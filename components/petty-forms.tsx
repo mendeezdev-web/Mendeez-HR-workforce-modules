@@ -1,11 +1,10 @@
 "use client";
 
+import { PETTY_MESSAGES, REWARD_CATEGORY } from "@/lib/constants";
 import { useState, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { ExpenseCategory, SaveButton, SlipField } from "@/components/cash-forms";
 import { addPettyExpense, setPettyFloat } from "@/lib/actions/petty-cash";
-import { PETTY_MESSAGES } from "@/lib/petty-cash-rules";
-import { REWARD_CATEGORY } from "@/lib/shop-cash-rules";
 
 /** The result of the last save, from the ?e= flag the action redirects with. */
 export function PettyNotice({ flag }: { flag: string | undefined }) {

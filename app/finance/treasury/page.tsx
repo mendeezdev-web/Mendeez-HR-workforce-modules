@@ -1,3 +1,5 @@
+import { LISTS } from "@/lib/constants";
+import type { TreasuryDoc, TreasuryItem } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
@@ -9,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { requireModule } from "@/lib/access";
 import { saveTreasuryRegister } from "@/lib/actions/treasury";
 import { readTreasury } from "@/lib/records/treasury";
-import { LISTS, treasuryErrorText, type TreasuryDoc, type TreasuryItem } from "@/lib/treasury-form";
+import { treasuryErrorText } from "@/lib/treasury-form";
 
 export const dynamic = "force-dynamic";
 

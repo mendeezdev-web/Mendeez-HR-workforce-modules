@@ -5,77 +5,8 @@
 // returns net correctly). E-commerce orders (tbl_oe_orders) carry no GST split, so the e-commerce margin is left
 // blank with a flag. Nothing is estimated (no division by 1.18).
 
-export const ECOM_LOCATION = "00100010019";
-
-export type StoreRaw = {
-  location: unknown;
-  name: unknown;
-  bills: unknown;
-  units: unknown;
-  sales: unknown;
-  ex_gst: unknown;
-  cogs: unknown;
-  units_unmatched: unknown;
-};
-
-export type CategoryRaw = {
-  category: unknown;
-  bills: unknown;
-  units: unknown;
-  sales: unknown;
-  retail_sales: unknown;
-  retail_ex_gst: unknown;
-  retail_cogs: unknown;
-};
-
-export type StoreRow = {
-  location: string;
-  name: string;
-  channel: "retail" | "ecom";
-  bills: number;
-  units: number;
-  sales: number;
-  share_pct: number;
-  atv: number;
-  asp: number;
-  upt: number;
-  /** Ex-GST sales; null for e-commerce (no GST split in the order table). */
-  ex_gst: number | null;
-  cogs: number;
-  gp: number | null;
-  gm_pct: number | null;
-};
-
-export type CategoryRow = {
-  category: string;
-  bills: number;
-  units: number;
-  sales: number;
-  share_pct: number;
-  cumulative_share_pct: number;
-  asp: number;
-  tier: "Core" | "Supporting" | "Long tail";
-  /** Shop part of the sales, with its ex-GST value, cost and margin. E-commerce is in `sales` only. */
-  retail_sales: number;
-  retail_ex_gst: number;
-  retail_cogs: number;
-  retail_gp: number;
-  retail_gm_pct: number | null;
-};
-
-export type SalesTotals = {
-  sales: number;
-  bills: number;
-  units: number;
-  retail_sales: number;
-  retail_ex_gst: number;
-  retail_cogs: number;
-  retail_gp: number;
-  retail_gm_pct: number | null;
-  ecom_sales: number;
-  /** Share of units whose barcode was found in MasterData (cost known). */
-  match_pct: number;
-};
+import { ECOM_LOCATION } from "@/lib/constants";
+import type { CategoryRaw, CategoryRow, SalesTotals, StoreRaw, StoreRow } from "@/lib/types";
 
 function num(value: unknown): number {
   const n = Number(value);

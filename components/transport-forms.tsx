@@ -1,9 +1,9 @@
+import { BILL_LINE_ROWS, RATE_ROWS, TRIP_KINDS } from "@/lib/constants";
+import type { BillDoc } from "@/lib/types";
 import { addTransportBill, addTransportTrip, removeTransportTrip, setBillStatus, setRateCard, updateTransportBill } from "@/lib/actions/transport";
-import { BILL_LINE_ROWS, RATE_ROWS, TRIP_KINDS } from "@/lib/transport-rules";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { pktToday } from "@/lib/services/dates";
-import type { BillDoc } from "@/lib/records/transport-bills";
 
 const SELECT = "rounded-md border bg-background px-2 py-1.5 text-sm";
 

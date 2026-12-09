@@ -1,11 +1,10 @@
 "use client";
 
+import type { ComplaintCount, ShelfTarget, Visit, WalkResult } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { WalkResult } from "@/lib/actions/photo-walk";
-import type { ComplaintCount, ShelfTarget, Visit } from "@/lib/records/photo-visit";
 
 type YesNo = "" | "yes" | "no";
 const selectClass = "rounded-md border bg-background px-2 py-1.5 text-sm";

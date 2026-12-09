@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { TransportFeed, TransportLoose, TransportMove, TransportSti } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { loadShopNames } from "@/lib/live/retail-scope";
 import { pktToday } from "@/lib/services/dates";
 
@@ -16,51 +18,7 @@ const FRESH_MS = 5 * 60_000;
 const COURIER_RX = /^(postex|post ex|m&p|mnp|m and p|blueex|blue ex|tcs|leopard|trax|daewoo|call ?courier|swyft)/i;
 const INTERNAL_RX = /e-?commerce|ecom|defect|sampling|photoshoot|online/i;
 
-export type TransportSti = {
-  issue_no: string;
-  issue_date: string;
-  from: string;
-  to: string;
-  units: number;
-  expected: string;
-  received: string;
-  receive_no: string;
-  cancelled: boolean;
-  status: string;
-};
-
-export type TransportMove = {
-  gp_no: string;
-  date: string;
-  type: string;
-  gptype: string;
-  kind: string;
-  carrier: string;
-  carrier_code: string;
-  vehicle: string;
-  driver: string;
-  remarks: string;
-  client_code: string;
-  client_name: string;
-  destination: string;
-  description: string;
-  pcs: number;
-  cartons: number;
-  units: number;
-  stis: TransportSti[];
-  status: string;
-  received_on: string;
-  days: number;
-  expected: string;
-  by: string;
-};
-
-export type TransportLoose = { issue_no: string; issue_date: string; from: string; to: string; units: number; received: string; vehicle: string; driver: string };
-
-export type TransportFeed = { generated: string; window_days: number; moves: TransportMove[]; stis_without_gatepass: TransportLoose[] };
-
 type Raw = Record<string, unknown>;
-
 
 function text(value: unknown, max = 120) {
   return String(value ?? "")

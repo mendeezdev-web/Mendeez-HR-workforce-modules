@@ -1,6 +1,8 @@
 // The audited balance sheet inside the finance_pl_audited document (Shoaib's workbook, imported from the old
 // data/finance_pl_bs.json): `balance_sheet` holds a `date` list and one list of values per line. Pure functions.
 
+import type { AuditedBalanceSheet } from "@/lib/types";
+
 const LINES: [string, string][] = [
   ["trade_debtors", "Trade debtors (receivables)"],
   ["advances", "Advances"],
@@ -13,8 +15,6 @@ const LINES: [string, string][] = [
   ["sponsor_loan", "Sponsor loan"],
   ["equity", "Equity"],
 ];
-
-export type AuditedBalanceSheet = { dates: string[]; lines: { key: string; label: string; values: (number | null)[] }[] };
 
 /** The last `keep` snapshots, oldest first. Null when the document has no balance sheet. A missing value stays null. */
 export function auditedBalanceSheet(doc: unknown, keep = 2): AuditedBalanceSheet | null {

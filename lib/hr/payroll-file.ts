@@ -6,72 +6,12 @@
 // Rules: a blank deduction, overtime or absence cell is 0 (nothing deducted); a blank or unreadable gross or net stops the
 // upload. Totals are summed from the file's rows, never estimated. Exits, final settlements, red flags and salary
 // outliers are not in a payroll file, so an uploaded cycle leaves them blank instead of carrying old numbers forward.
-import type { HrEmployee, HrSnapshot } from "@/lib/live/hr";
-
-type Kind = "text" | "money" | "count" | "date";
-type Column = { key: keyof PayrollRow; label: string; kind: Kind; required?: boolean; aliases: string[] };
-
-/** The headings the upload understands, with the other spellings it accepts. Matched without case, spaces or dots. */
-export const PAYROLL_COLUMNS: Column[] = [
-  { key: "id", label: "Employee ID", kind: "text", required: true, aliases: ["employee id", "emp id", "employee code", "emp code", "employee no", "emp no", "id", "code"] },
-  { key: "name", label: "Name", kind: "text", required: true, aliases: ["name", "employee name", "emp name", "full name"] },
-  { key: "designation", label: "Designation", kind: "text", aliases: ["designation", "role", "position"] },
-  { key: "branch", label: "Branch", kind: "text", aliases: ["branch", "location", "store", "shop"] },
-  { key: "department", label: "Department", kind: "text", aliases: ["department", "dept"] },
-  { key: "category", label: "Category", kind: "text", aliases: ["category", "staff category"] },
-  { key: "doj", label: "Date of joining", kind: "date", aliases: ["date of joining", "doj", "joining date", "join date"] },
-  { key: "gross", label: "Gross", kind: "money", required: true, aliases: ["gross", "gross salary", "gross pay", "salary"] },
-  { key: "net", label: "Net", kind: "money", required: true, aliases: ["net", "net pay", "net salary", "net payable"] },
-  { key: "penalty", label: "Penalty", kind: "money", aliases: ["penalty", "penalties", "fine", "fines"] },
-  { key: "advance", label: "Advance", kind: "money", aliases: ["advance", "advances", "advance deduction"] },
-  { key: "loan", label: "Loan", kind: "money", aliases: ["loan", "loan deduction"] },
-  { key: "ot_hours", label: "OT hours", kind: "count", aliases: ["ot hours", "overtime hours"] },
-  { key: "ot_amount", label: "OT amount", kind: "money", aliases: ["ot amount", "overtime amount", "overtime", "ot"] },
-  { key: "absent_days", label: "Absent days", kind: "count", aliases: ["absent days", "absent", "absents"] },
-  { key: "leave_balance", label: "Leave balance", kind: "count", aliases: ["leave balance", "leaves balance"] },
-  { key: "leave_entitlement", label: "Leave entitlement", kind: "count", aliases: ["leave entitlement", "leaves entitled", "annual leave"] },
-  { key: "att_days_late", label: "Late days", kind: "count", aliases: ["late days", "days late", "late"] },
-  { key: "att_total_late_mins", label: "Late minutes", kind: "count", aliases: ["late minutes", "late mins", "total late mins", "total late minutes"] },
-  { key: "bank_name", label: "Bank name", kind: "text", aliases: ["bank name", "bank"] },
-  { key: "bank_account", label: "Bank account", kind: "text", aliases: ["bank account", "bank account number", "account number", "account no", "acc no", "iban"] },
-  { key: "bank_acc_title", label: "Account title", kind: "text", aliases: ["account title", "bank account title", "acc title"] },
-];
+import { EMPLOYEE_ID, PAYROLL_COLUMNS } from "@/lib/constants";
+import type { Column, HrEmployee, HrSnapshot, PayrollRead, PayrollRow } from "@/lib/types";
 
 // columns that are read on purpose and thrown away in the browser
 const DROPPED = /^(cnic|nic|cnic no|cnic number|nic no|national id)$/;
 
-export type PayrollRow = {
-  id: string;
-  name: string;
-  designation: string;
-  branch: string;
-  department: string;
-  category: string;
-  doj: string | null;
-  gross: number;
-  net: number;
-  penalty: number;
-  advance: number;
-  loan: number;
-  ot_hours: number;
-  ot_amount: number;
-  absent_days: number;
-  leave_balance: number | null;
-  leave_entitlement: number | null;
-  att_days_late: number;
-  att_total_late_mins: number;
-  bank_name: string;
-  bank_account: string;
-  bank_acc_title: string;
-};
-
-export type PayrollRead =
-  | { ok: true; rows: PayrollRow[]; found: string[]; ignored: string[]; dropped: string[]; hasBank: boolean; notes: string[] }
-  | { ok: false; problems: string[] };
-
-/** Employee ids as revealBank accepts them (lib/live/hr-bank.ts). */
-export const EMPLOYEE_ID = /^[\w-]{1,40}$/;
-export const PAYROLL_PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 const MAX_ROWS = 2000;
 
 const norm = (s: string) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();

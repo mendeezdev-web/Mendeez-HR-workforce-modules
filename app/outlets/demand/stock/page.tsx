@@ -1,3 +1,5 @@
+import { DEMAND_ERROR_TEXT, MAX_STOCK_DESIGNS, MAX_STOCK_QTY, STOCK_ERROR_TEXT } from "@/lib/constants";
+import type { StockVariant } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { ReadMore } from "@/components/read-more";
@@ -10,9 +12,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { raiseStockDemand } from "@/lib/actions/outlet-demand";
-import { DEMAND_ERROR_TEXT } from "@/lib/demand-rules";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
-import { MAX_STOCK_DESIGNS, MAX_STOCK_QTY, STOCK_ERROR_TEXT, searchVariants, type StockVariant } from "@/lib/stock-request-rules";
+import { searchVariants } from "@/lib/stock-request-rules";
 
 export const dynamic = "force-dynamic";
 

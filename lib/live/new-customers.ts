@@ -11,8 +11,10 @@
 // No snapshot fallback: when Shopify is not configured or the build fails, the feed is null and the page says so.
 //   - no META_ACCESS_TOKEN -> the Shopify counts stay live, the Meta cost fields are blank and the feed says why.
 // Month to YESTERDAY only (Pakistan time). Aggregates only: no order names, phones or addresses leave this file.
+import { SERVE_STALE, TTL } from "@/lib/constants";
+import type { CampaignRow, ChannelRow, NewCustomersFeed } from "@/lib/types";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
-import { cached, SERVE_STALE, TTL } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 
 const KEY = "marketing:new-customers";
@@ -33,109 +35,6 @@ const BACKOFF_MS = 2 * 60_000; // after a failed live build, wait before asking 
 const PURCHASE_TYPES = ["purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase"];
 
 // ---- output shape (the same shape the legacy builder wrote to data/marketing/new_customers.json) -------------------------
-
-export type ChannelRow = {
-  key: string;
-  label: string;
-  paid: boolean;
-  orders: number;
-  new: number;
-  new_pct: number | null;
-  new_value_avg: number | null;
-  spend: number | null;
-  spend_basis: string | null;
-  spend_estimated: boolean;
-  cost_per_new: number | null;
-  return_pct_used: number | null;
-  return_basis: string | null;
-  delivered_new_est: number | null;
-  cost_per_delivered_new: number | null;
-  status: string | null;
-  note?: string;
-};
-
-export type CampaignRow = {
-  id: string;
-  name: string;
-  account: string | null;
-  effective_status: string | null;
-  spend: number | null;
-  orders: number;
-  new: number;
-  new_pct: number | null;
-  cost_per_new: number | null;
-  delivered_new_est: number | null;
-  cost_per_delivered_new: number | null;
-  status: string | null;
-};
-
-export type NewCustomersFeed = {
-  generated: string;
-  as_of: string;
-  available: boolean;
-  reason: string | null;
-  month: string;
-  range: { from: string; to: string };
-  days_elapsed: number;
-  days_in_month: number;
-  days_left: number;
-  in_sale: boolean;
-  sale: { label: string; start: string; end: string } | null;
-  totals: {
-    orders: number;
-    new: number;
-    new_pct: number | null;
-    new_per_day: number | null;
-    new_per_day_7d: number | null;
-    new_7d: number;
-    projection: { at_month_pace: number | null; low: number | null; high: number | null; basis: string };
-    target: number | null;
-    target_status: string | null;
-    pct_of_target: number | null;
-    needed_per_day: number | null;
-    ad_spend: number | null;
-    ad_spend_missing: string[];
-    cost_per_new: number | null;
-    delivered_new_est: number | null;
-    cost_per_delivered_new: number | null;
-    status: string | null;
-  };
-  ceiling: {
-    first_order_value_avg: number | null;
-    breakeven_roas: number | null;
-    breakeven_cost_per_delivered_new: number | null;
-    watch_up_to: number | null;
-    basis: string;
-  };
-  first_order_return: {
-    available: boolean;
-    blended_pct: number | null;
-    n: number;
-    settled_cut: string | null;
-    by_channel: Record<string, unknown>;
-    basis: string;
-  };
-  last_month: {
-    month: string;
-    orders: number;
-    new: number;
-    new_pct: number | null;
-    new_per_day: number | null;
-    meta_orders: number;
-    meta_new: number;
-    meta_spend: number | null;
-    meta_cost_per_new: number | null;
-    meta_cost_per_delivered_new: number | null;
-    other_spend: number | null;
-    other_spend_note: string;
-  };
-  by_channel: ChannelRow[];
-  by_campaign: CampaignRow[];
-  daily: { date: string; orders: number; new: number }[];
-  flags: string[];
-  caveat: string;
-  source: string;
-};
 
 // ---- small helpers ------------------------------------------------------------------------------------------------------
 

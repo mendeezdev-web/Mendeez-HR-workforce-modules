@@ -1,10 +1,8 @@
 // The warehouse trip log in Supabase (app_transport_trips). One row per trip; `doc` keeps the trip as the app wrote it,
 // and a removed trip keeps its row with `doc.deleted` set. Server-only.
+import { TRIPS_TABLE } from "@/lib/constants";
+import type { TripDoc } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-
-export const TRIPS_TABLE = "app_transport_trips";
-
-export type TripDoc = Record<string, unknown> & { id: number; date: string; deleted?: { by: string; at: string; reason: string } };
 
 /** Every trip, oldest id first. Removed trips are included; the reader filters them out. */
 export async function listTransportTrips(): Promise<TripDoc[]> {

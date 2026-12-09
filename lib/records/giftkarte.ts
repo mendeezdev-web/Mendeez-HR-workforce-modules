@@ -2,12 +2,11 @@
 // (id = period = 'YYYY-MM', the entry in `doc`). Writes are compare-and-set on `version`: a new month is inserted only
 // if no row exists, and an existing month is updated only at the version the form was opened with.
 // Server-only. Throws when Supabase cannot be read.
+import type { GiftkarteRecord, GiftkarteSettlement } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-import { mergeSettlement, type GiftkarteSettlement } from "@/lib/finance/giftkarte";
+import { mergeSettlement } from "@/lib/finance/giftkarte";
 
 const TABLE = "app_giftkarte_settlements";
-
-export type GiftkarteRecord = { id: string; doc: GiftkarteSettlement; version: number; updated_at: string; updated_by: string | null };
 
 export async function listGiftkarteSettlements(): Promise<GiftkarteRecord[]> {
   return dbSelect<GiftkarteRecord>(TABLE, "select=id,doc,version,updated_at,updated_by&order=id.desc");

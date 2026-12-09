@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { LookupDesign, LookupVariant, StockLookup } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 
 /**
  * Cross-location stock lookup for store managers - the port of
@@ -20,20 +22,7 @@ const EXCLUDE_PATS = ["SPAR", "HYDERI", "KIOSK", "PANDA", "BAGALLERY", "CLICKY",
 const EX_SELL =
   " AND ISNULL(m.NotforSale,0)=0 AND ISNULL(m.CoBrandName,'')<>'Shopping Bags' AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Hangers','Packaging','Fixture','Fixtures','Mannequin','Mannequins')";
 
-export type LookupSlot = { q: number; sz: Record<string, number>; col?: Record<string, number> };
-export type LookupDesign = { d: string; nm: string; cat: string; bcs: string[]; loc: Record<string, LookupSlot> };
-export type LookupVariant = { key: string; d: string; col: string; nm: string; cat: string; bcs: string[]; sizes: Record<string, string>; loc: Record<string, { q: number; sz: Record<string, number> }> };
-export type StockLookup = {
-  refreshed_at: string;
-  source: string;
-  note: string;
-  locations: Record<string, string>;
-  designs: LookupDesign[];
-  variants: LookupVariant[];
-};
-
 type Raw = Record<string, unknown>;
-
 
 function text(value: unknown, max = 200) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);

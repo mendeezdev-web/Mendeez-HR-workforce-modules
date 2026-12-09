@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { CuttingDesign, InLineLine, PlanFeedRow, PlanPack } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { sqlText } from "@/lib/services/sql";
 
@@ -31,80 +33,6 @@ const MEND =
   "ISNULL(m.CoBrandName,'')<>'Shopping Bags' AND ISNULL(m.NotForSale,0)=0 AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Papper Bags') AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa') AND ISNULL(m.DesignNo,'')<>''";
 
 type Raw = Record<string, unknown>;
-
-export type InLineLine = {
-  po_no: string;
-  po_date: string;
-  age_days: number;
-  supplier: string;
-  design_no: string;
-  design_desc: string;
-  cobrand: string;
-  category: string;
-  colors: number;
-  pcs: number;
-  received: number;
-  remaining: number;
-  amount_pkr: number;
-};
-
-export type PlanRow = {
-  design_no: string;
-  design_desc: string;
-  family_key: string;
-  merged_codes: number;
-  cobrand: string;
-  category: string;
-  peak_month: number;
-  demand_monthly: number;
-  monthly_velocity: number;
-  raw_90d_monthly: number;
-  trend_pct: number | null;
-  months_in_stock: number;
-  on_hand: number;
-  on_order: number;
-  cover_months: number;
-  target_cover_months: number;
-  order_tier: string;
-  demand_cv: number;
-  months_in_stock_12: number;
-  qty_capped: boolean;
-  cap_best_quarter: number;
-  suggested_flat_5mo: number;
-  suggested_produce: number;
-  asp_pkr: number;
-  lost_units_12: number;
-  lost_sales_pkr_12: number;
-  margin_pct: number;
-  gross_profit_potential_pkr: number;
-};
-
-export type CuttingDesign = {
-  design_desc: string;
-  family_key: string;
-  merged_codes: number;
-  cobrand: string;
-  category: string;
-  demand_monthly: number;
-  suggested_produce: number;
-  skus: { color: string; size: string; units_24mo: number; share_pct: number; qty: number }[];
-};
-
-export type PlanPack = {
-  generated: string;
-  window_days: number;
-  in_line_production: InLineLine[];
-  lost: { months: Record<string, { units: number; by_cat: { cat: string; units: number }[] }>; fixable_share_pct: number | null };
-  production_plan: PlanRow[];
-  cutting: { refreshed_at: string; source: string; designs: Record<string, CuttingDesign> };
-  dead_stock: { design_no: string; design_desc: string; cobrand: string; category: string; units: number; value_pkr: number; dead_skus: number }[];
-  dead_value_pkr: number;
-  dead_units: number;
-  dead_floor_pkr: number;
-  dead_off_floor_pkr: number;
-  core_lines: { family: string; design_desc: string; category: string; cobrand: string; designs: number; on_hand: number; sold_90d: number; per_mo: number; cover_months: number }[];
-  supplier_categories: { supplier: string; category: string; qty: number; last_receipt: string }[];
-};
 
 function text(value: unknown, max = 120) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -471,7 +399,7 @@ GROUP BY ISNULL(s.Name,'?'), ISNULL(md.cat,'?');`,
   const discontinue = new Set(ref.discontinue);
   const nosKeys = new Set(ref.nos.map((desc) => familyKey(desc, ref)));
 
-  const plan: PlanRow[] = [];
+  const plan: PlanFeedRow[] = [];
   const lostByMonth = new Map<string, Map<string, number>>();
   let lostUnits = 0;
   let lostFixable = 0;

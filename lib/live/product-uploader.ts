@@ -1,17 +1,16 @@
+import { MENDEEZ_BRAND_GUARDRAILS, TEMPLATE_COLUMNS } from "@/lib/constants";
+import type { AiCheck, Batch, ImageMedia, LookupVariant, ProductStatus, UploadProduct } from "@/lib/types";
 import { DbError, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { shopifyGraph } from "@/lib/api/shopify";
 import { invalidatePrefix } from "@/lib/services/cache";
-import { askClaudeJson, MENDEEZ_BRAND_GUARDRAILS } from "@/lib/live/claude-check";
-import { getStockLookup, type LookupVariant } from "@/lib/live/stock-lookup-feed";
-import { centralUnitsByBarcode, fillMissingAlt, logPublish, setActiveAndPublishOnline, uErr, type ImageMedia } from "@/lib/live/shopify-publish";
+import { askClaudeJson } from "@/lib/live/claude-check";
+import { getStockLookup } from "@/lib/live/stock-lookup-feed";
+import { centralUnitsByBarcode, fillMissingAlt, logPublish, setActiveAndPublishOnline, uErr } from "@/lib/live/shopify-publish";
 
 // Product uploader: check (fixed rules + Shopify clashes + Claude checker), create DRAFTS, and Ata-only publish.
 // Nothing is written to Shopify by checkSheet. createDrafts writes DRAFT products only (after a confirm tick).
 // publishBatch (Ata only) makes a draft ACTIVE and puts it on the Online Store, only when it has a picture,
 // central stock in GTech, and alt text.
-
-export const TEMPLATE_COLUMNS = ["design_code", "colour", "design_name", "product", "product_type", "price", "compare_at_price", "fabric", "factory_stock", "tags", "description"] as const;
-export const TEMPLATE_EXAMPLE = ["UW-0001-037", "Navy", "Jacquard Classic", "Boxer Trunks", "Trunks", "1490", "", "Jersey", "no", "underwear, trunks, boxer", ""];
 
 const MAX_ROWS = 40;
 const PAGE = 1000;
@@ -20,45 +19,6 @@ const NO_OPTION = /^(free|free ?size|one ?size|os|std|standard|-|)$/i;
 const BANNED_TEXT = /%\s*off|\boff\b\s*\d+%|\bdiscount|last chance|hurry|limited time|only \d+ left|countdown|\bsale\b/i;
 const HTML_ESCAPE: Record<string, string> = { "<": "&lt;", ">": "&gt;", "&": "&amp;" };
 
-export type Rules = { block: string[]; approve: string[]; warn: string[] };
-export type ProductStatus = "ready" | "blocked" | "draft" | "live" | "failed";
-export type AiCheck = { verdict: "pass" | "fix" | "block" | "unavailable"; reasons: string[]; fix: string; description: string; seo_description: string };
-export type UploadProduct = {
-  key: string;
-  design: string;
-  colour: string;
-  title: string;
-  product_type: string;
-  price: number;
-  compare_at: number | null;
-  tags: string[];
-  fabric: string;
-  factory: boolean;
-  description_in: string;
-  sizes: { size: string; barcode: string }[];
-  on_hand: number;
-  gtech_name: string;
-  rules: Rules;
-  ai?: AiCheck | null;
-  status: ProductStatus;
-  shopify_id?: string;
-  handle?: string;
-  note?: string;
-  live_at?: string;
-  error?: string;
-};
-export type Batch = {
-  id: number;
-  label: string;
-  by: string;
-  at: string;
-  status: "checked" | "drafts" | "live";
-  stock_at: string | null;
-  products: UploadProduct[];
-  drafted_at?: string;
-  drafted_by?: string;
-  approval?: { by: string; at: string };
-};
 // Table rows: app_upload_batches, app_upload_products, app_upload_product_sizes.
 type BatchRow = {
   id: number;

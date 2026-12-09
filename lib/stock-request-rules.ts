@@ -1,23 +1,8 @@
 // Stock requests: a shop asks the warehouse for designs in particular colours and sizes. Pure functions. The stock list
 // itself comes from the GTech lookup feed (lib/live/stock-lookup-feed.ts); the server looks every design up again when
 // the request is saved, so nothing the browser sends is trusted for names or barcodes.
-import type { DemandDoc } from "@/lib/demand-rules";
-
-/** The part of a lookup variant this module reads. */
-export type StockVariant = {
-  key: string;
-  d: string;
-  col: string;
-  nm: string;
-  cat: string;
-  bcs: string[];
-  sizes: Record<string, string>;
-  loc: Record<string, { q: number; sz: Record<string, number> }>;
-};
-
-export const MAX_STOCK_DESIGNS = 20;
-export const MAX_STOCK_QTY = 999;
-export const SEARCH_LIMIT = 40;
+import { MAX_STOCK_DESIGNS, MAX_STOCK_QTY, SEARCH_LIMIT } from "@/lib/constants";
+import type { DemandDoc, StockRaise, StockSelection, StockVariant } from "@/lib/types";
 
 /**
  * Finds colour variants by design code, name, colour, category, or the start of a barcode. Variants with no size
@@ -33,8 +18,6 @@ export function searchVariants(variants: StockVariant[], query: string, limit = 
   });
   return { rows: hits.slice(0, limit), total: hits.length };
 }
-
-export type StockSelection = { key: string; lines: { size: string; qty: number }[] };
 
 /**
  * Reads the quantity fields of the stock form. Each design is sent as key:<index> (its variant key) and each size as
@@ -73,8 +56,6 @@ export function readStockSelections(entries: [string, string][]): { ok: true; va
   if (out.length > MAX_STOCK_DESIGNS) return { ok: false, error: "stock-max" };
   return { ok: true, value: out };
 }
-
-export type StockRaise = { shop: { code: string; name: string }; by: { email: string; name: string }; at: string; note: string; priority: string };
 
 /**
  * The request document for chosen variants. Each size line carries its barcode, as the existing stock requests do.
@@ -133,11 +114,3 @@ export function stockDemandDoc(
   return { ok: true, value: doc };
 }
 
-export const STOCK_ERROR_TEXT: Record<string, string> = {
-  "stock-none": "Add a quantity to at least one size.",
-  "stock-qty": "Each quantity must be a whole number from 0 to 999.",
-  "stock-max": `A stock request can hold at most ${MAX_STOCK_DESIGNS} designs. Split it into two requests.`,
-  "stock-size": "A size on that design is no longer in the stock list. Search again.",
-  "stock-design": "That design is no longer in the stock list. Search again.",
-  "stock-feed": "The stock list could not be read just now, so nothing was sent. Try again in a few minutes.",
-};

@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { RawRecord, StockPicture } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getCatSales } from "@/lib/live/cat-sales-feed";
 import { getDiscountAssignments, getDiscountLive } from "@/lib/live/discount-feed";
@@ -26,28 +28,6 @@ import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
 
 const FRESH_MS = 10 * 60_000;
 const SELL = new Set(["retail", "central", "ecom"]);
-
-type Raw = Record<string, unknown>;
-
-type Num = number;
-
-export type StockPicture = {
-  generated: string;
-  policy_updated: string | null;
-  cover_policy: Record<string, number>;
-  winter_rule: string;
-  note: string;
-  summary: Raw;
-  buckets: Record<string, { units: Num; cost: Num }>;
-  categories: Raw[];
-  exhausted: { rule: Raw; totals: Record<string, Raw>; list: Raw[]; comeback: Raw[] };
-  pipeline: Raw;
-  flow: Raw;
-  cohort: Raw | null;
-  accuracy: Raw;
-  supplier_map: Raw;
-  data_gaps: Raw[];
-};
 
 function num(value: unknown) {
   const n = Number(value);
@@ -89,11 +69,11 @@ function monthKeys(count: number) {
 }
 
 async function build(): Promise<StockPicture> {
-  const policy = (await readAppConfig<Raw>("buy_policy")) || {};
-  const confirmationFile = (await readAppConfig<Raw>("po_confirmations")) || { confirmations: {} };
-  const moqFile = (await readAppConfig<Raw>("moq_reference")) || { moqs: [] };
+  const policy = (await readAppConfig<RawRecord>("buy_policy")) || {};
+  const confirmationFile = (await readAppConfig<RawRecord>("po_confirmations")) || { confirmations: {} };
+  const moqFile = (await readAppConfig<RawRecord>("moq_reference")) || { moqs: [] };
   // no monthly history job exists yet, so the measured-month history is empty
-  const historyFile: Raw = { months: [] };
+  const historyFile: RawRecord = { months: [] };
 
   const basics = new Set((policy.basics_categories as unknown[] || []).map((x) => String(x)));
   const accessories = new Set((policy.accessory_categories as unknown[] || []).map((x) => String(x)));
@@ -251,7 +231,7 @@ GROUP BY CONVERT(char(7), BookingDate, 126);`,
   // ---- open orders: in-line production, grouped by PO x design
   const grace = num(policy.unconfirmed_order_grace_days) || 30;
   const graceProd = num(policy.unconfirmed_production_grace_days) || 120;
-  const confirmations = (confirmationFile.confirmations as Record<string, Raw>) || {};
+  const confirmations = (confirmationFile.confirmations as Record<string, RawRecord>) || {};
   type OoCat = { on_order: number; in_production: number; pos: Set<string>; suppliers: Set<string>; oldest: number; confirmed: number };
   const ooCat = new Map<string, OoCat>();
   const ooSup = new Map<string, { supplier: string; remaining: number; pos: Set<string> }>();
@@ -290,7 +270,7 @@ GROUP BY CONVERT(char(7), BookingDate, 126);`,
 
   // ---- MOQ and lead time
   const moqCat = new Map<string, { moq: number; note: string; design: string }>();
-  for (const raw of (moqFile.moqs as Raw[]) || []) {
+  for (const raw of (moqFile.moqs as RawRecord[]) || []) {
     const key = String(raw.category || "").trim();
     const moq = num(raw.moq);
     const current = moqCat.get(key);
@@ -306,7 +286,7 @@ GROUP BY CONVERT(char(7), BookingDate, 126);`,
   };
 
   // ---- size curves
-  const [mixRows, receiptRows, salesRows, shopRows] = sets as Raw[][];
+  const [mixRows, receiptRows, salesRows, shopRows] = sets as RawRecord[][];
   const curveTotals = new Map<string, Map<string, number>>();
   for (const raw of mixRows || []) {
     const cat = String(raw.cat || "?").trim();
@@ -410,7 +390,7 @@ GROUP BY CONVERT(char(7), BookingDate, 126);`,
   }).sort((a, b) => b.units - a.units);
 
   // ---- exhausted candidates
-  const exr = (policy.exhausted as Raw) || {};
+  const exr = (policy.exhausted as RawRecord) || {};
   const rule = {
     min_units: num(exr.min_units) || 10,
     min_age_days: num(exr.min_age_days) || 180,
@@ -424,8 +404,8 @@ GROUP BY CONVERT(char(7), BookingDate, 126);`,
   };
   const onOffer = new Set(Object.keys(live.offers).map((key) => key.trim()));
   const wasB = new Set(assignments.b2g1.map((key) => key.trim()));
-  const exhausted: Raw[] = [];
-  const totals: Record<string, Raw> = {
+  const exhausted: RawRecord[] = [];
+  const totals: Record<string, RawRecord> = {
     firm: { designs: 0, units: 0, cost: 0 },
     basics_check: { designs: 0, units: 0, cost: 0 },
     winter_excluded: { designs: 0, units: 0 },
@@ -498,8 +478,8 @@ GROUP BY CONVERT(char(7), BookingDate, 126);`,
     found.sold_ecom_units += whole(raw.ecom_units);
     flowByMonth.set(ym, found);
   }
-  const measured = new Map<string, Raw>();
-  for (const row of (historyFile.months as Raw[]) || []) {
+  const measured = new Map<string, RawRecord>();
+  for (const row of (historyFile.months as RawRecord[]) || []) {
     const month = String(row.month || "");
     if (month && month !== currentMonth) measured.set(month, row);
   }
@@ -522,9 +502,9 @@ GROUP BY CONVERT(char(7), BookingDate, 126);`,
     });
   let unitWalk = sell.units;
   let costWalk = sell.cost;
-  const flowFull: Raw[] = [];
+  const flowFull: RawRecord[] = [];
   for (let i = flowRows.length - 1; i >= 0; i -= 1) {
-    const row: Raw = { ...flowRows[i] };
+    const row: RawRecord = { ...flowRows[i] };
     const seen = measured.get(String(row.month));
     if (seen) {
       unitWalk = num(seen.sellable_units);
@@ -583,7 +563,7 @@ GROUP BY CONVERT(char(7), BookingDate, 126);`,
         "sold is understated in these months, so the reconstructed closing stock before them is too LOW by roughly those units; the 12-month season total used for winter lines counts shop sales only for these months (online winter demand is missing); the 90-day rate is unaffected.",
     }]
     : [];
-  if (flowFull.length) (flow as Raw).gap_months = gaps.map((row) => row.month);
+  if (flowFull.length) (flow as RawRecord).gap_months = gaps.map((row) => row.month);
 
   // ---- forecast accuracy back-test: forecast = mean of the previous 3 calendar months
   const monthsAll = [...new Set([...sales.values()].flatMap((row) => Object.keys(row.months || {})))].sort();
@@ -635,7 +615,7 @@ GROUP BY CONVERT(char(7), BookingDate, 126);`,
     .filter((row) => row.act >= 300 && row.cls !== "winter")
     .map((row) => ({ cat: row.cat, cls: row.cls, wape_pct: pct(row.abs, row.act), bias_pct: bias(row.fc, row.act), actual_per_mo: Math.round(row.act / Math.max(1, testable.length - 3)) }));
   const winterRow = byClass.get("winter");
-  const historyMonths = ((historyFile.months as Raw[]) || []).filter((row) => String(row.month) !== currentMonth);
+  const historyMonths = ((historyFile.months as RawRecord[]) || []).filter((row) => String(row.month) !== currentMonth);
   const accuracy = {
     method:
       "For every category and complete month, forecast = average of the previous 3 calendar months (the 90-day rate the Buy table uses). Error % = sum of |actual - forecast| across categories / sum of actual. Bias % = (forecast - actual) / actual: positive = we over-forecast. Network % = the same on the network total.",

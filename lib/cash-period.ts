@@ -2,17 +2,9 @@
 // (This month, Last month, Month before, Last 7 or 30 days, or any from-to inside what the feed holds). The port of the
 // old app's lib/cashrecon.js (sections A, B, E and F). Pure: the page and the CSV download compute the same figures.
 
-import type { CashDay, SlimEntry } from "@/lib/live/outlet-cash";
-import type { TillLedgerRow } from "@/lib/live/commission-feed";
+import { PRESETS } from "@/lib/constants";
+import type { CardRow, CashDay, CashRow, ExpenseRow, RewardRow, SlimEntry, TillLedgerRow } from "@/lib/types";
 import { isReward } from "@/lib/shop-cash-rules";
-
-export const PRESETS = [
-  { id: "this", label: "This month" },
-  { id: "last", label: "Last month" },
-  { id: "prev2", label: "Month before" },
-  { id: "7", label: "Last 7 days" },
-  { id: "30", label: "Last 30 days" },
-] as const;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -55,10 +47,6 @@ export function readPeriod(q: { p?: string; from?: string; to?: string }, today:
   })?.id || "";
   return { ...range, preset, note };
 }
-
-export type CashRow = { d: string; sales: number; refunds: number; topups: number; should: number; deposited: number; gtech: number | null; filed: boolean; diff: number; running: number };
-export type CardRow = { d: string; sales: number; settled: number; diff: number; source: "here" | "gtech" | "" };
-export type ExpenseRow = { id: string; d: string; head: string; what: string; amount: number; by: string; slipId: string; oldPhotos: number; reward: boolean };
 
 /** A) cash: cash sales − refunds − taken to the petty box = should be deposited, against deposited here and the DSR. */
 export function cashRecon(days: CashDay[], from: string, to: string) {
@@ -118,21 +106,6 @@ export function expenseRecon(entries: SlimEntry[], days: CashDay[], from: string
   const gtech = days.filter((d) => d.date >= from && d.date <= to).reduce((s, d) => s + (d.dsrExpenses || 0), 0);
   return { rows, heads: [...byHead.values()].sort((a, b) => b.amount - a.amount), total: sum(rows), topups: sum(topups), gtech };
 }
-
-export type RewardRow = {
-  d: string;
-  bills: string[];
-  seller: string;
-  customer: string;
-  net: number;
-  redeem: number;
-  reward: number;
-  flags: string[];
-  /** the reward entries recorded here against the purchase's bills */
-  paid: { id: string; amount: number; slipId: string; oldPhotos: number; by: string } | null;
-  /** the latest review of the first reward entry */
-  review: { ok: boolean; note: string; by: string; at: string } | null;
-};
 
 const norm = (bill: string) => bill.trim().toUpperCase();
 

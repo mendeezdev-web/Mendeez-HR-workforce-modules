@@ -1,8 +1,10 @@
+import { NOTES_FALLBACK, PLAN_FALLBACK } from "@/lib/constants";
+import type { PlanMonth } from "@/lib/types";
 import Link from "next/link";
 import { FallbackNote } from "@/components/fallback-note";
 import { ReadMore } from "@/components/read-more";
 import { addPlanNoteAction, closePlanNoteAction } from "@/lib/actions/ecom-report";
-import { isAdminEmail, loadCampaignPlan, loadPlanNotes, NOTES_FALLBACK, PLAN_FALLBACK, planAccess, type PlanMonth } from "@/lib/live/ecom-plan";
+import { isAdminEmail, loadCampaignPlan, loadPlanNotes, planAccess } from "@/lib/live/ecom-plan";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { Banner, DataTable, Panel, int } from "./common";
 

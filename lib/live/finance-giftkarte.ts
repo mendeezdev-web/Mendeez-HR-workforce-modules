@@ -1,6 +1,7 @@
+import { GIFTKARTE_SINCE, SERVE_STALE } from "@/lib/constants";
+import type { GiftkarteFeed, GiftkarteMonth } from "@/lib/types";
 import { getPool, gtechRows } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
-import type { GiftkarteMonth } from "@/lib/finance/giftkarte";
+import { cached } from "@/lib/services/cache";
 
 /**
  * GiftKarte redemptions per month, from the till. Port of finance-dashboard/tools/refresh_giftkarte.ps1:
@@ -8,10 +9,7 @@ import type { GiftkarteMonth } from "@/lib/finance/giftkarte";
  * gift part = net - cash (less change) - card, floored at zero.
  */
 
-export const GIFTKARTE_SINCE = "2025-07-01";
 const FRESH_S = 30 * 60;
-
-export type GiftkarteFeed = { generated: string; since: string; bills: number; months: GiftkarteMonth[] };
 
 function num(value: unknown) {
   const n = Number(value);

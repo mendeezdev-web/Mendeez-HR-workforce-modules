@@ -11,10 +11,10 @@
 // Errors are caught here and reported as { live: false, reason }. The callers show the feed as not live; there is no snapshot.
 // A failed read keeps serving the last good read for up to STALE_OK_MS, marked by its own time stamp; a month that fails
 // to re-read keeps its last good rows. The calls themselves (10-day pieces, retries, timeouts) are in lib/api/postex.ts.
+import { PX_FIRST_MONTH, PX_FROM } from "@/lib/constants";
+import type { PostexParcel, PostexRead, PostexRow } from "@/lib/types";
 import { keepRunning, mapLimit, postexOrders, postexToken, postexWhy } from "@/lib/api/postex";
 
-export const PX_FIRST_MONTH = "2024-12"; // legacy START; PostEx parcels from 2024-12-19
-export const PX_FROM = "2024-12-19";
 const PKT_OFFSET_MS = 5 * 3600e3;
 const LIVE_TTL_MS = 15 * 60_000; // the assembled live read (the "about 15 minutes" cache)
 const FAIL_TTL_MS = 2 * 60_000; // after a failure, retry sooner but not on every request
@@ -22,23 +22,6 @@ const OPEN_MONTH_TTL_MS = 15 * 60_000; // the current month still moves
 const CLOSED_MONTH_TTL_MS = 12 * 3600e3; // a closed month changes only when a late status lands
 const STALE_OK_MS = 60 * 60_000;
 const MONTH_CONCURRENCY = 2; // months at once; each month reads its 10-day pieces 2 at a time (4 PostEx calls at most)
-
-export type PostexParcel = { cn: string; ref: string; st: string; date: string; cod: number };
-
-export type PostexRow = {
-  first: string;
-  last: string;
-  dispatched: number;
-  delivered: number;
-  returned: number;
-  return_rate: number | null;
-  recent_return_rate: number | null;
-  cod_collected: number;
-};
-
-export type PostexRead =
-  | { live: true; at: string; from: string; to: string; recent_months: string[]; row: PostexRow; parcels: PostexParcel[] }
-  | { live: false; reason: string };
 
 const monthCache = new Map<string, { at: number; ttl: number; rows: PostexParcel[] }>();
 let read: { at: number; ttl: number; data: PostexRead } | null = null;

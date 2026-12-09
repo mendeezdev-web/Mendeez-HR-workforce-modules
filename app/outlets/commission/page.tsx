@@ -1,11 +1,13 @@
+import { SHOPS } from "@/lib/constants";
+import type { CommissionFeed } from "@/lib/types";
 import { NavMenu } from "@/components/nav-menu";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave, scopeFor } from "@/lib/access-shops";
-import { getCommissionV2, type CommissionFeed } from "@/lib/live/commission-feed";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { getCommissionV2 } from "@/lib/live/commission-feed";
+import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 

@@ -1,11 +1,13 @@
+import { CARD, FALLBACK_KEYS } from "@/lib/constants";
+import type { MetaCampaignSnap, OtherChannelFile, Tone } from "@/lib/types";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { metaConfigured } from "@/lib/api/meta";
-import { FALLBACK_KEYS, loadCampaigns, type MetaCampaignSnap, type OtherChannelFile } from "@/lib/live/ecom-campaigns";
+import { loadCampaigns } from "@/lib/live/ecom-campaigns";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { getEcomSnapshot } from "@/lib/live/ecom-report-snapshot";
 import { loadRtoMetrics } from "@/lib/live/ecom-returns";
-import { Banner, CARD, DataTable, Kpi, NoWindow, Panel, Tone, int, money, pct, rsC, x } from "./common";
+import { Banner, DataTable, Kpi, NoWindow, Panel, int, money, pct, rsC, x } from "./common";
 import { ReadMore } from "@/components/read-more";
 import { PoasTrendChart } from "./poas-trend-chart";
 

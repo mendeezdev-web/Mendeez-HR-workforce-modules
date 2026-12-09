@@ -1,9 +1,9 @@
 "use server";
 
+import { AUDITED_KEY } from "@/lib/constants";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { checkAuditedText } from "@/lib/finance-audited";
-import { AUDITED_KEY } from "@/lib/live/finance-audited";
 import { writeAppConfig } from "@/lib/live/app-config";
 
 /** Checks the text of a chosen file. Writes nothing. Returns the summary for the page to show. */

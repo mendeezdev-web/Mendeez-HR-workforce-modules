@@ -2,9 +2,10 @@
 
 // Reveal one employee's whole bank account number on /hr. Checks the HR screen and the HR role, and logs who asked
 // before the number leaves the server (lib/live/hr-bank.ts revealBank).
+import type { HrBankReveal } from "@/lib/types";
 import { requireModule } from "@/lib/access";
 import { getHr } from "@/lib/live/hr";
-import { revealBank, type HrBankReveal } from "@/lib/live/hr-bank";
+import { revealBank } from "@/lib/live/hr-bank";
 
 export async function revealBankAction(employeeId: string): Promise<HrBankReveal> {
   const email = await requireModule("hr");

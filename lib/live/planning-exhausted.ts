@@ -1,15 +1,9 @@
+import { PLANNING_EXHAUSTED_GROUPS } from "@/lib/constants";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
 
 const FRESH_MS = 60_000;
-const GROUPS = ["firm", "basics", "winter"] as const;
 
-export const EX_GROUPS = GROUPS;
-export const EX_GROUP_LABEL: Record<(typeof GROUPS)[number], string> = {
-  firm: "Firm",
-  basics: "Basics to check",
-  winter: "Winter, excluded",
-};
-const GROUP_OF: Record<string, (typeof GROUPS)[number]> = {
+const GROUP_OF: Record<string, (typeof PLANNING_EXHAUSTED_GROUPS)[number]> = {
   firm: "firm",
   basics_check: "basics",
   winter_excluded: "winter",
@@ -32,7 +26,7 @@ type Row = {
   name: string;
   category: string;
   cls: string;
-  group: (typeof GROUPS)[number];
+  group: (typeof PLANNING_EXHAUSTED_GROUPS)[number];
   pieces: number;
   rate: number;
   cover: number | null;
@@ -136,10 +130,10 @@ export function channelLabel(channel: string) {
 export async function getExhausted(raw: { group?: string; q?: string }) {
   const pack = await load();
   if (!pack) return { error: "The exhausted list could not be read." };
-  const group = (GROUPS as readonly string[]).includes(raw.group || "") ? String(raw.group || "firm") as (typeof GROUPS)[number] : "firm";
+  const group = (PLANNING_EXHAUSTED_GROUPS as readonly string[]).includes(raw.group || "") ? String(raw.group || "firm") as (typeof PLANNING_EXHAUSTED_GROUPS)[number] : "firm";
   const q = text(raw.q, 40).toLowerCase();
   const rows = pack.rows.filter((row) => row.group === group && (!q || `${row.name} ${row.category} ${row.design}`.toLowerCase().includes(q)));
-  const of = (id: (typeof GROUPS)[number], status?: string) => pack.rows.filter((row) => row.group === id && (!status || row.status === status));
+  const of = (id: (typeof PLANNING_EXHAUSTED_GROUPS)[number], status?: string) => pack.rows.filter((row) => row.group === id && (!status || row.status === status));
   const sum = (list: Row[]) => list.reduce((total, row) => total + row.pieces, 0);
   return {
     error: "",

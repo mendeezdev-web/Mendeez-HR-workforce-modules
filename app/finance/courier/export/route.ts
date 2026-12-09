@@ -1,7 +1,7 @@
+import { FLAG_LABEL } from "@/lib/constants";
 import { requireModule } from "@/lib/access";
 import { csvResponse } from "@/lib/services/csv";
 import { getRun, pendingItems } from "@/lib/live/courier-recon";
-import { FLAG_LABEL } from "@/lib/finance/courier-recon";
 
 export const dynamic = "force-dynamic";
 

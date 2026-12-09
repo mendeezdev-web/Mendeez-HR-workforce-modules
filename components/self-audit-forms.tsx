@@ -1,8 +1,8 @@
 // The shop's daily stock count: the form a shop types its counts into. Server components; the actions are in
 // lib/actions/self-audit.ts. The book quantities are never sent here: the rows only carry names and sizes.
+import type { CountView } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { recountCount, startCount, submitCount } from "@/lib/actions/self-audit";
-import type { CountView } from "@/lib/live/self-audit-count";
 
 const INPUT = "mt-1 w-24 rounded-md border bg-background px-2 py-1.5 text-sm tabular-nums";
 

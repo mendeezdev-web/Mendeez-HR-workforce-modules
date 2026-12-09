@@ -1,10 +1,11 @@
+import type { PlGroup } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getGlMonth, glConfigured } from "@/lib/api/gl";
 import { requireModule } from "@/lib/access";
-import { buildPl, type PlGroup } from "@/lib/finance-pl";
+import { buildPl } from "@/lib/finance-pl";
 import { auditedFor } from "@/lib/finance-audited";
 import { readAuditedMonths } from "@/lib/live/finance-audited";
 import { inputsFor } from "@/lib/records/finance-inputs";

@@ -1,9 +1,10 @@
 "use server";
 
+import type { RmPayDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { readAppConfigRow, writeAppConfig } from "@/lib/live/app-config";
-import { readRmPayForm, type RmPayDoc } from "@/lib/rm-pay-form";
+import { readRmPayForm } from "@/lib/rm-pay-form";
 
 const KEY = "rm_pay";
 const PAGE = "/finance/rm-pay";

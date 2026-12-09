@@ -4,68 +4,8 @@
 // Only the fields listed in FIELD_GROUPS are changed. Everything else in the document (the weekly spend plans, the
 // category overrides, the notes, the status text) is kept exactly as it was.
 
-export type EcomTargets = Record<string, unknown>;
-
-export type FieldDef = {
-  path: string[];
-  label: string;
-  kind: "int" | "dec" | "text" | "check";
-  min?: number;
-  max?: number;
-  hint?: string;
-};
-
-export const FIELD_GROUPS: { title: string; fields: FieldDef[] }[] = [
-  {
-    title: "This month",
-    fields: [
-      { path: ["sales_target_booked_pkr"], label: "Sales target, booked (PKR)", kind: "int", min: 0 },
-      { path: ["spend_target_pkr"], label: "Marketing spend target (PKR)", kind: "int", min: 0 },
-      { path: ["booked_mer_target"], label: "Booked MER target", kind: "dec", min: 0, max: 100 },
-      { path: ["buffer_pct_over_breakeven"], label: "Buffer over breakeven (%)", kind: "int", min: 0, max: 100 },
-      { path: ["returns", "cost_per_return_pkr"], label: "Cost per return (PKR)", kind: "int", min: 0, hint: "Used for the returns report. Replace the assumed figure with the real courier charge." },
-      { path: ["new_customers", "month_target"], label: "New customers target", kind: "int", min: 0 },
-    ],
-  },
-  {
-    title: "Channel split (must add up to 100)",
-    fields: [
-      { path: ["channel_split_pct", "meta"], label: "Meta (%)", kind: "int", min: 0, max: 100 },
-      { path: ["channel_split_pct", "snapchat"], label: "Snapchat (%)", kind: "int", min: 0, max: 100 },
-      { path: ["channel_split_pct", "tiktok"], label: "TikTok (%)", kind: "int", min: 0, max: 100 },
-      { path: ["channel_split_pct", "google"], label: "Google (%)", kind: "int", min: 0, max: 100 },
-    ],
-  },
-  {
-    title: "Return on ad spend by bucket (POAS)",
-    fields: [
-      { path: ["bucket_poas_targets", "harvest"], label: "Harvest (existing buyers)", kind: "dec", min: 0 },
-      { path: ["bucket_poas_targets", "prospect"], label: "Prospect (new buyers)", kind: "dec", min: 0 },
-    ],
-  },
-  {
-    title: "Budget rules",
-    fields: [
-      { path: ["budget_rule", "step_pct"], label: "Budget step (%)", kind: "int", min: 0, max: 100 },
-      { path: ["budget_rule", "learning_hours"], label: "Learning period (hours)", kind: "int", min: 0 },
-      { path: ["budget_rule", "sample_floor_spend_30d_pkr"], label: "Minimum 30-day spend before judging (PKR)", kind: "int", min: 0 },
-      { path: ["budget_rule", "momentum_off_days_into_sale"], label: "Days into a sale before momentum turns off", kind: "int", min: 0 },
-      { path: ["budget_rule", "min_test_budget_per_day_pkr"], label: "Minimum test budget per day (PKR)", kind: "int", min: 0 },
-    ],
-  },
-  {
-    title: "Next month (switches on by itself from its month)",
-    fields: [
-      { path: ["next_month", "month"], label: "Month (YYYY-MM)", kind: "text", hint: "For example 2027-01." },
-      { path: ["next_month", "sales_target_booked_pkr"], label: "Sales target, booked (PKR)", kind: "int", min: 0 },
-      { path: ["next_month", "spend_target_pkr"], label: "Marketing spend target (PKR)", kind: "int", min: 0 },
-      { path: ["next_month", "booked_mer_target"], label: "Booked MER target", kind: "dec", min: 0, max: 100 },
-      { path: ["next_month", "marketing_ceiling_pkr"], label: "Marketing ceiling (PKR)", kind: "int", min: 0 },
-      { path: ["next_month", "sms_budget_pkr"], label: "SMS budget (PKR)", kind: "int", min: 0 },
-      { path: ["next_month", "spend_includes_sms"], label: "Spend target includes SMS", kind: "check" },
-    ],
-  },
-];
+import { FIELD_GROUPS } from "@/lib/constants";
+import type { EcomTargets, FieldDef, FormResult } from "@/lib/types";
 
 export const ALL_FIELDS: FieldDef[] = FIELD_GROUPS.flatMap((g) => g.fields);
 
@@ -96,8 +36,6 @@ function parseField(text: string, f: FieldDef): number | string | boolean | null
   if (f.max !== undefined && n > f.max) return null;
   return n;
 }
-
-export type FormResult = { ok: true; value: EcomTargets } | { ok: false; error: string };
 
 /**
  * Reads the submitted form into a new document. `current` is the stored document, which is copied, not changed.

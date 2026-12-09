@@ -1,3 +1,4 @@
+import type { Board, OpsOrder } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
 import { FieldSelect } from "@/components/field-select";
@@ -9,10 +10,10 @@ import { Input } from "@/components/ui/input";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { finishIssue, recordIssue, recordOutcome } from "@/lib/actions/ecom-ops";
 import { Shell } from "@/components/shell";
-import { getEcomOps, type OpsOrder } from "@/lib/live/ecom-ops";
+import { getEcomOps } from "@/lib/live/ecom-ops";
 import { shopifyConfigured } from "@/lib/api/shopify";
 import { shopLock, requireModule } from "@/lib/access";
-import { getBoard, type Board } from "@/lib/live/ecom-board";
+import { getBoard } from "@/lib/live/ecom-board";
 import { CouriersView, TodayView } from "./board";
 
 export const dynamic = "force-dynamic";

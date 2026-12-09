@@ -22,6 +22,7 @@
  * have to run per user, so the page itself must stay dynamic.
  */
 
+import type { CacheOptions, RebuildResult } from "@/lib/types";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { cache as perRequest } from "react";
 import { after } from "next/server";
@@ -87,44 +88,6 @@ function trim() {
   for (const [key] of oldest.slice(0, Math.ceil(store.cells.size / 4))) store.cells.delete(key);
   for (const key of [...store.builders.keys()]) if (!store.cells.has(key) && !store.running.has(key)) store.builders.delete(key);
 }
-
-/**
- * The TTL table. Seconds, so `TTL.stock` reads as "five minutes" next to the doc comment.
- */
-export const TTL = {
-  /** stock, sale, sales tables - the heavy batches */
-  stock: 300,
-  /** Meta and Shopify advertising pulls */
-  ads: 1_800,
-  /** targets, policy text, planning reference, MOQ - authored or quarterly */
-  config: 3_600,
-  /** the Shopify image sync behind self-audit */
-  images: 43_200,
-} as const;
-
-export type CacheOptions = {
-  /**
-   * Seconds past the TTL during which the old value is still returned at once, while one
-   * rebuild runs behind the page. Unset means the caller waits for the rebuild, which is
-   * what anything that must not be late needs (the users table, an access token).
-   *
-   * Only a page's own read takes the old value. A feed read from inside another feed's
-   * build always waits for a current one, so a rebuild is never made from late inputs and
-   * a feed's "saved at" stamp stays true.
-   */
-  staleSeconds?: number;
-  /**
-   * Also keep a copy in the feed store (lib/services/feed-store.ts, Supabase), so a server that has just started reads
-   * it instead of building the feed. For the heavy GTech feeds only: a feed that reads Supabase gains nothing.
-   */
-  persist?: boolean;
-};
-
-/**
- * For the heavy GTech feeds: show numbers up to an hour past their TTL instead of making the page wait, and keep a saved
- * copy for servers that have just started.
- */
-export const SERVE_STALE: CacheOptions = { staleSeconds: 3_600, persist: true };
 
 function start<T>(key: string, fn: () => Promise<T>, persist = false): Promise<T> {
   const promise: Promise<T> = building.run(true, async () => {
@@ -299,8 +262,6 @@ export function pageFeedState(): { keys: string[]; oldest: number | null } {
   }
   return { keys, oldest };
 }
-
-export type RebuildResult = { status: "done" | "running" | "recent" | "failed" | "none" };
 
 /**
  * Rebuilds the given feeds now, for the refresh button.

@@ -1,43 +1,11 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { FabricRow, MatPo, PoDecision, ProductionCardRow, StageRow, TrimRow } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
-import { cached, invalidate, SERVE_STALE } from "@/lib/services/cache";
-import { allDecisions, type PoDecision } from "@/lib/records/po-decisions";
+import { cached, invalidate } from "@/lib/services/cache";
+import { allDecisions } from "@/lib/records/po-decisions";
 
 const FRESH_MS = 60_000;
 const MATERIAL_KEY = "feed:production-extra:material";
-
-export type StageRow = {
-  po: string;
-  date: string;
-  supplier: string;
-  pieces: number;
-  received: number;
-  by: string;
-  first: string;
-  second: string;
-  finalized: boolean;
-  stage: string;
-  status: string;
-};
-
-export type MatPo = {
-  po: string;
-  date: string;
-  supplier: string;
-  eta: string;
-  ordered: number;
-  received: number;
-  remaining: number;
-  unit: string;
-  items: string;
-  status: string;
-  overdue: boolean;
-  approval: string;
-  decision: string;
-};
-
-export type CardRow = { card: string; date: string; age: number; unit: string; design: string; colour: string; required: number; received: number; remaining: number };
-export type FabricRow = { name: string; colour: string; grade: string; onHand: number; received: number; issued: number };
-export type TrimRow = { code: string; name: string; group: string; unit: string; onHand: number; received: number; issued: number; toProduction: number; toOther: number };
 
 function n(v: unknown) {
   const x = Number(v);
@@ -215,11 +183,11 @@ export function clearMaterialPos() {
   invalidate(MATERIAL_KEY);
 }
 
-export async function getCards(): Promise<CardRow[]> {
+export async function getCards(): Promise<ProductionCardRow[]> {
   return cached("feed:production-extra:cards", FRESH_MS / 1000, buildCards, SERVE_STALE);
 }
 
-async function buildCards(): Promise<CardRow[]> {
+async function buildCards(): Promise<ProductionCardRow[]> {
   const sets = await q(`
     SELECT c.EntryNo card, CONVERT(char(10), c.EntryDate, 126) d, DATEDIFF(DAY, c.EntryDate, CAST(GETDATE() AS DATE)) age,
       ISNULL(s.Name, '') unit, c.DesignNo design, ISNULL(c.ColorName,'') colour, ISNULL(c.Color,'') col, CAST(ISNULL(c.Total,0) AS int) req
@@ -242,7 +210,7 @@ async function buildCards(): Promise<CardRow[]> {
     list.push({ d: day(r.d), qty: n(r.qty) });
     pool.set(key, list);
   }
-  const rows: CardRow[] = [];
+  const rows: ProductionCardRow[] = [];
   for (const c of sets[0] || []) {
     const key = `${String(c.design).trim()}|${String(c.col).trim()}`;
     let need = n(c.req);

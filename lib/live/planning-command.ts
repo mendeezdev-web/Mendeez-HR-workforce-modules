@@ -1,63 +1,12 @@
+import type { CommandFail, CommandPack } from "@/lib/types";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
 
 const FRESH_MS = 60_000;
 
 type Raw = Record<string, unknown>;
-type Cat = {
-  category: string;
-  cls: string;
-  designs: number;
-  pieces: number;
-  need: number | null;
-  cover: number | null;
-  gap: number | null;
-  central: number;
-  shops: number;
-  ecom: number;
-  onOrder: number;
-  fresh: number;
-  unsold: number;
-  status: string;
-  perMonth: number;
-};
-type Month = { month: string; received: number; sold: number; shops: number; online: number; closing: number; basis: string; gap: boolean };
-type Place = { location: string; returned: number; central: number; still: number; sold: number; dead: number };
+
 type Pack = { at: number; data: Raw };
-export type CommandPack = {
-  error: "";
-  generated: string;
-  q: string;
-  sellable: number;
-  cover: number | null;
-  perMonth: number;
-  excess: number;
-  short: number;
-  onOrder: number;
-  onOrderMonths: number | null;
-  oldOrders: number;
-  buy: number;
-  hold: number;
-  over: number;
-  unsold: number;
-  lostMonth: string;
-  lost: number;
-  lostFixable: number;
-  flowNet: number;
-  flowIn: number;
-  flowOut: number;
-  policy: { fashion: number; basics: number; accessories: number; perfume: number };
-  classes: { sellable: number; exhausted: number; waiting: number; waitingDesigns: number; packaging: number; bGrade: number; defect: number; samples: number; consignment: number };
-  closed: { returned: number; still: number; dead: number };
-  buyNames: string[]; // first 8 for the screen; the screen says "and N more"
-  overNames: string[];
-  buyAll: string[]; // every category below its cover, for the assistant
-  overAll: string[]; // every category over policy, for the assistant
-  gapNote: string;
-  months: Month[];
-  places: Place[];
-  rows: Cat[];
-};
-export type CommandFail = { error: string };
+
 let cache: Pack | null = null;
 
 function text(value: unknown, max = 80) {

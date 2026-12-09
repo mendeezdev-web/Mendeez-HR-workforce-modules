@@ -1,6 +1,7 @@
+import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { OpenPo, PoColour, ProductionView } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
-import { SHOPS } from "@/lib/shops";
+import { cached } from "@/lib/services/cache";
 
 const FRESH_MS = 60_000;
 const SHOP_LIST = SHOPS.map((s) => `'${s.code}'`).join(",");
@@ -11,36 +12,6 @@ const SELL = `
   AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')
   AND m.DesignNo NOT LIKE '%REJ%' AND m.DesignNo NOT LIKE '%[0-9]B'
   AND ISNULL(m.DesignDesc,'') NOT LIKE '%reject%' AND ISNULL(m.DesignDesc,'') NOT LIKE '%-B'`;
-
-export type PoColour = { colour: string; pcs: number; received: number; sizes: string };
-export type OpenPo = {
-  po: string;
-  date: string;
-  supplier: string;
-  eta: string;
-  overdue: boolean;
-  ordered: number;
-  received: number;
-  remaining: number;
-  status: string;
-  articles: string;
-  remarks: string;
-  colours: PoColour[];
-};
-export type ReceiptRow = { supplier: string; pieces: number; receipts: number };
-export type StockCat = { category: string; designs: number; units: number; central: number; shops: number; ecom: number };
-
-export type ProductionView = {
-  generated: string;
-  through: string;
-  openCount: number;
-  toCome: number;
-  overdue: number;
-  delivered: number;
-  orders: OpenPo[];
-  receipts: ReceiptRow[];
-  stock: StockCat[];
-};
 
 function n(v: unknown) {
   const x = Number(v);

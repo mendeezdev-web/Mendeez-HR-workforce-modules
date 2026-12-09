@@ -1,19 +1,7 @@
 // The morning briefing, pure parts: what the model is given, how stored days are pruned, and how the Markdown is shown.
-import { addDay, type Pulse } from "./pulse-rules";
-
-export const KEEP_DAYS = 14;
-
-export type BriefingEntry = {
-  generated_at: string;
-  text: string;
-  numbers: { yesterday_revenue: number; yesterday_orders: number; day_vs_7d_pct: number | null };
-};
-export type BriefingDoc = { days: Record<string, BriefingEntry> };
-
-export type MetaSnapshot = {
-  period: string;
-  campaigns: { name: string; status: string; spend: number; purchases: number; roas: number }[];
-} | null;
+import { KEEP_DAYS } from "@/lib/constants";
+import type { Block, BriefingDoc, BriefingEntry, MetaSnapshot, Pulse } from "@/lib/types";
+import { addDay } from "./pulse-rules";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -57,8 +45,6 @@ export function keepLatest(doc: BriefingDoc, keep = KEEP_DAYS): BriefingDoc {
   for (const key of keys.slice(Math.max(0, keys.length - keep))) days[key] = doc.days[key];
   return { days };
 }
-
-export type Block = { kind: "h1" | "h2" | "li" | "p"; text: string };
 
 /** Splits the briefing into headings, bullets and paragraphs. Bold stays inline; see splitBold. */
 export function briefingBlocks(markdown: string): Block[] {

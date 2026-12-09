@@ -1,20 +1,10 @@
+import type { PlanningRestockRow, RestockFail, RestockPack } from "@/lib/types";
 import { getNetworkRestock as getRestockFeed } from "@/lib/live/planning-lists-feed";
 
 const FRESH_MS = 60_000;
 
-type Row = { barcode: string; design: string; name: string; category: string; stock: number; sold: number; days: number | null; places: number };
-type Pack = { at: number; refreshed: string; rows: Row[] };
-export type RestockPack = {
-  error: "";
-  refreshed: string;
-  q: string;
-  rows: Row[];
-  count: number;
-  stock: number;
-  sold: number;
-  shortest: number | null;
-};
-export type RestockFail = { error: string };
+type Pack = { at: number; refreshed: string; rows: PlanningRestockRow[] };
+
 let cache: Pack | null = null;
 
 function text(value: unknown, max = 80) {

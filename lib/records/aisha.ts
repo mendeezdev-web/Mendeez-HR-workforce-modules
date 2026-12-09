@@ -1,20 +1,10 @@
+import { AISHA_FLAGS } from "@/lib/constants";
+import type { AishaCard, Stored } from "@/lib/types";
 import { randomBytes } from "node:crypto";
 import { dbDelete, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { sendWhatsApp } from "@/lib/api/whatsapp";
 
-const FLAGS = ["", "follow", "done"] as const;
 const CAP = 200;
-
-type Stored = {
-  id: string;
-  to: string;
-  name: string;
-  last4: string;
-  text: string;
-  at: string;
-  direction: "in" | "out";
-  flag: (typeof FLAGS)[number];
-};
 
 type MessageRow = {
   id: string;
@@ -26,8 +16,6 @@ type MessageRow = {
   direction: Stored["direction"];
   flag: Stored["flag"];
 };
-
-export type AishaCard = Omit<Stored, "to">;
 
 function fromRow(r: MessageRow): Stored {
   return {
@@ -87,7 +75,7 @@ export async function saveInbound(input: { from: string; name: string; text: str
 }
 
 export async function setFlag(id: string, flag: string) {
-  if (!FLAGS.includes(flag as (typeof FLAGS)[number])) throw new Error("bad-flag");
+  if (!AISHA_FLAGS.includes(flag as (typeof AISHA_FLAGS)[number])) throw new Error("bad-flag");
   const row = await findMessage(id);
   if (!row) throw new Error("missing");
   await dbUpdate<MessageRow>("app_messages", `id=${eq(id)}`, { flag });

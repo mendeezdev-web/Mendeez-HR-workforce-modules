@@ -1,3 +1,4 @@
+import type { CeoNote } from "@/lib/types";
 import { anthropicConfigured, anthropicText } from "@/lib/api/anthropic";
 import { dbDelete, dbInsert, dbSelect } from "@/lib/api/db";
 import { listAccounts } from "@/lib/records/bank";
@@ -7,8 +8,6 @@ import { dbConfigured } from "@/lib/api/gtech";
 import { getRetailMonth } from "@/lib/live/retail-month";
 
 const GOAL = 10_000_000;
-
-export type CeoNote = { at: string; question: string; answer: string };
 
 type NoteRow = { id: number; at: string; question: string; answer: string };
 

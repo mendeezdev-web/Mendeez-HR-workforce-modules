@@ -1,3 +1,5 @@
+import { AMBER, CLEAN, COURIERS, COURIER_FLAGS, FLAG_LABEL, PROBLEM, RED } from "@/lib/constants";
+import type { Flag, PendingItem, RunListItem } from "@/lib/types";
 import Link from "next/link";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -9,9 +11,9 @@ import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { FinanceNav } from "../_nav";
 import { approveClearAction, clearPendingAction, importOldRunsAction, recheckRunAction, removeRunAction, reopenAction, runCourierAction } from "@/lib/actions/courier";
-import { getRun, listRuns, oldCourierPlan, pendingItems, type RunListItem } from "@/lib/live/courier-recon";
+import { getRun, listRuns, oldCourierPlan, pendingItems } from "@/lib/live/courier-recon";
 import { CourierFileUpload } from "@/components/courier-file-upload";
-import { AMBER, CLEAN, COURIERS, FLAG_LABEL, FLAGS, PROBLEM, RED, runStatus, type Flag, type PendingItem } from "@/lib/finance/courier-recon";
+import { runStatus } from "@/lib/finance/courier-recon";
 import { requireUser } from "@/lib/session";
 import { canOpen } from "@/lib/access";
 import { LinkTabs } from "@/components/link-tabs";
@@ -151,7 +153,7 @@ async function RunsView({ q, runs, perRun }: { q: Q; runs: RunListItem[]; perRun
 }
 
 function RunDetail({ run, q }: { run: NonNullable<Awaited<ReturnType<typeof getRun>>>; q: Q }) {
-  const flag = FLAGS.includes(q.flag as Flag) ? (q.flag as Flag) : "";
+  const flag = COURIER_FLAGS.includes(q.flag as Flag) ? (q.flag as Flag) : "";
   const lines = run.result.lines.filter((l) => !flag || l.flag === flag);
   const pg = slicePage(lines, readPage(q.page), 50);
   const c = run.summary.counts;
@@ -161,7 +163,7 @@ function RunDetail({ run, q }: { run: NonNullable<Awaited<ReturnType<typeof getR
       <p className="mt-1 text-xs text-muted-foreground">{run.summary.rows} rows · {run.summary.found} found in GTech · window {run.summary.window.from} to {run.summary.window.to} · by {run.by_name || run.by_email} {String(run.at).slice(0, 16).replace("T", " ")}</p>
       <div className="mt-2 flex flex-wrap gap-2 text-xs">
         <Link href={`/finance/courier?run=${run.id}`} className={!flag ? "font-medium underline" : "underline"}>all {run.summary.rows}</Link>
-        {FLAGS.filter((f) => c[f]).map((f) => <Link key={f} href={`/finance/courier?run=${run.id}&flag=${f}`} className={`${tone(f)} ${flag === f ? "font-medium underline" : "underline"}`}>{FLAG_LABEL[f]}: {c[f]}</Link>)}
+        {COURIER_FLAGS.filter((f) => c[f]).map((f) => <Link key={f} href={`/finance/courier?run=${run.id}&flag=${f}`} className={`${tone(f)} ${flag === f ? "font-medium underline" : "underline"}`}>{FLAG_LABEL[f]}: {c[f]}</Link>)}
         {c.not_in_courier_file ? <span className="text-muted-foreground">In GTech for these dates, not in this file: {c.not_in_courier_file} (information: a statement lists what it settled)</span> : null}
         {c.courier_blank ? <span className="text-muted-foreground">Dispatched in GTech with no courier name: {c.courier_blank}</span> : null}
       </div>

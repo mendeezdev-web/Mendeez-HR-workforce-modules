@@ -3,7 +3,8 @@
  * (finance-dashboard api/retail/reports.js part=hourly and lib/retailreports.js).
  */
 
-export const SLOTS = [14, 16, 18, 20, 24] as const;
+import { SLOTS } from "@/lib/constants";
+import type { DayTotals, HourlySlot } from "@/lib/types";
 
 type HourSales = { h: number; s: number };
 
@@ -40,8 +41,6 @@ export function reachedHour(date: string, today: string, asOf: string) {
   if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(asOf) && asOf.slice(0, 10) === date) return +asOf.slice(11, 13) + +asOf.slice(14, 16) / 60;
   return date < today ? 99 : 0;
 }
-
-export type HourlySlot = { slot: number; reached: boolean; target: number | null; actual: number; gain: number; diff: number | null };
 
 /**
  * Each slot: target = day target x the shop's share of the day by that hour (close = the whole
@@ -84,8 +83,6 @@ export function growthPct(now: number | null, then: number | null) {
   if (now == null || then == null || !then) return null;
   return ((now - then) / Math.abs(then)) * 100;
 }
-
-export type DayTotals = { s: number; b: number; pu: number; fu: number };
 
 /** day-wise metrics: ATV = sales / bills, UPT = paid units / bills, and UPT with the free pieces added */
 export function dayMetrics(row: DayTotals) {

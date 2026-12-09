@@ -1,6 +1,7 @@
+import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { RetailPeopleFeed, RetailPerson } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
-import { SHOPS } from "@/lib/shops";
+import { cached } from "@/lib/services/cache";
 
 /**
  * Live retail people feed - the port of finance-dashboard/tools/refresh_retail_people.ps1, which wrote
@@ -19,23 +20,6 @@ import { SHOPS } from "@/lib/shops";
 const WINDOW_DAYS = 180;
 /** The salesman master changes rarely and the window is half a year wide, so a minute is plenty. */
 const FRESH_MS = 60_000;
-
-export type RetailPerson = {
-  code: string;
-  name: string;
-  bills: number;
-  net: number;
-  last_sold: string | null;
-  active: number;
-  home: string;
-  designation: string;
-};
-
-export type RetailPeopleFeed = {
-  generated: string;
-  window_days: number;
-  people: RetailPerson[];
-};
 
 function pktStamp() {
   return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ");

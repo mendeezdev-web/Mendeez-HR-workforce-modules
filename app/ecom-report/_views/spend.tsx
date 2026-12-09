@@ -1,7 +1,9 @@
+import { BILLING_FALLBACK } from "@/lib/constants";
+import type { BillingItem } from "@/lib/types";
 import { FallbackNote } from "@/components/fallback-note";
 import { ReadMore } from "@/components/read-more";
 import { addBillingLineAction, saveBillingLineAction } from "@/lib/actions/ecom-report";
-import { BILLING_FALLBACK, billingAccess, cardAccess, loadBillingEcom, loadCardSummary, loadMarketingLedger, toolRows, type BillingItem } from "@/lib/live/ecom-spend";
+import { billingAccess, cardAccess, loadBillingEcom, loadCardSummary, loadMarketingLedger, toolRows } from "@/lib/live/ecom-spend";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { Banner, DataTable, Kpi, Panel, int, money, pct, rsC } from "./common";
 

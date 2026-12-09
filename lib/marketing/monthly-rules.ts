@@ -2,14 +2,10 @@
 // Monthly totals come from the Shopify daily rows (placed orders, by Pakistan date). A month is only summed when every
 // day of it is present, so a partial month is never reported as a whole one.
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-export const KEEP_REPORTS = 12;
+import { KEEP_REPORTS } from "@/lib/constants";
+import type { DayRow, MarketingMonthSummary, MonthBounds, MonthlyDoc, MonthlyReport, ReportBlock } from "@/lib/types";
 
-export type MonthBounds = { month: string; first: string; last: string; days: number; label: string };
-export type DayRow = { d: string; orders: number; revenue: number };
-export type MonthSummary = { month: string; days: number; orders: number; revenue: number; aov: number | null };
-export type MonthlyReport = { generated_at: string; month: string; label: string; text: string; numbers: { orders: number; revenue: number; aov: number | null } };
-export type MonthlyDoc = { reports: Record<string, MonthlyReport> };
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /** First and last day of a YYYY-MM month, its length and a label such as "November 2026". Null for a bad month. */
 export function monthBounds(month: string): MonthBounds | null {
@@ -35,7 +31,7 @@ export function monthOf(isoDate: string): string {
 }
 
 /** Sums one month from the daily rows. Null unless every day of the month is in the rows. */
-export function summarizeMonth(rows: DayRow[], month: string): MonthSummary | null {
+export function summarizeMonth(rows: DayRow[], month: string): MarketingMonthSummary | null {
   const b = monthBounds(month);
   if (!b) return null;
   const inMonth = rows.filter((r) => r.d >= b.first && r.d <= b.last);
@@ -56,7 +52,7 @@ export function pctChange(now: number | null, before: number | null): number | n
  * The context block the prompt reads. Anything not available is null, and the prompt is told so.
  * Units and UPT are not in the daily feed, and Meta returns only the current month, so both stay blank for a past month.
  */
-export function buildMonthlyContext(input: { target: MonthBounds; current: MonthSummary; prior: MonthSummary | null; priorBounds: MonthBounds }) {
+export function buildMonthlyContext(input: { target: MonthBounds; current: MarketingMonthSummary; prior: MarketingMonthSummary | null; priorBounds: MonthBounds }) {
   const { target, current, prior, priorBounds } = input;
   const cur = { online_orders: current.orders, online_revenue_pkr: current.revenue, aov_pkr: current.aov, upt: null, units: null, meta_spend_pkr: null, meta_blended_roas: null };
   const pri = prior
@@ -97,10 +93,6 @@ export function keepLatestReports(doc: MonthlyDoc, keep = KEEP_REPORTS): Monthly
   for (const m of months) reports[m] = doc.reports[m];
   return { reports };
 }
-
-export type ReportBlock =
-  | { kind: "h1" | "h2" | "h3" | "li" | "p"; text: string }
-  | { kind: "table"; header: string[]; rows: string[][] };
 
 function cells(line: string): string[] {
   return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());

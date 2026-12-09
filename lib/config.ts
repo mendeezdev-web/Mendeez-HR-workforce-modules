@@ -6,27 +6,8 @@
 // feature depends on are explicit: assertAuthSecret runs where sessions are signed, and instrumentation.ts runs it once
 // when the server starts, so a missing or weak secret stops the server instead of failing on the first sign-in.
 
-export type DbConfig = {
-  host: string;
-  port: number;
-  user: string;
-  password: string;
-  /** TLS to SQL Server. Off unless DB_ENCRYPT=true, because the server may not offer TLS. */
-  encrypt: boolean;
-  trustServerCertificate: boolean;
-};
-
-export type AppConfig = {
-  /** HMAC key for session cookies. Checked by assertAuthSecret, not by readConfig. */
-  authSecret: string;
-  /** The owner's login email (lowercase). Empty when not set. The owner can open every screen except the CEO room. */
-  ownerEmail: string;
-  isProduction: boolean;
-  /** Null when the SQL Server settings are incomplete; the reporting screens then show "not configured". */
-  db: DbConfig | null;
-};
-
-export const MIN_AUTH_SECRET_LENGTH = 16;
+import { MIN_AUTH_SECRET_LENGTH } from "@/lib/constants";
+import type { AppConfig, DbConfig } from "@/lib/types";
 
 type Env = Record<string, string | undefined>;
 

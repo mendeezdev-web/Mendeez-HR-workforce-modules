@@ -1,3 +1,5 @@
+import { INVENTORY_OFFERS, INVENTORY_OFFER_LABEL, INVENTORY_STAGES, SHOPS, STAGE_LABEL } from "@/lib/constants";
+import type { InventoryStage } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -7,8 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
-import { INVENTORY_OFFERS, INVENTORY_STAGES, OFFER_LABEL, STAGE_LABEL, getOutletInventory, inventoryHref, type InventoryStage } from "@/lib/live/outlet-inventory";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { getOutletInventory, inventoryHref } from "@/lib/live/outlet-inventory";
+import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +61,7 @@ export default async function OutletInventoryPage({
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {INVENTORY_OFFERS.map((offer) => (
           <Link key={offer} href={href({ offer, stage: "all", cat: "" })} className={`rounded-xl p-4 ring-1 ring-foreground/10 ${data.offer === offer ? "bg-primary text-primary-foreground" : "bg-card"}`}>
-            <p className="text-xs uppercase tracking-wide opacity-70">{OFFER_LABEL[offer]}</p>
+            <p className="text-xs uppercase tracking-wide opacity-70">{INVENTORY_OFFER_LABEL[offer]}</p>
             <p className="mt-1 text-2xl font-semibold tabular-nums">{data.offers[offer]?.designs || 0}</p>
             <p className="mt-1 text-sm opacity-70">{data.locked ? "designs" : `${num.format(data.offers[offer]?.pieces || 0)} pieces`}</p>
           </Link>

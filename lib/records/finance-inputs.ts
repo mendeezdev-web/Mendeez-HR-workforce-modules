@@ -1,6 +1,5 @@
+import type { FinanceInputs } from "@/lib/types";
 import { dbSelect, dbUpsert, eq } from "@/lib/api/db";
-
-export type FinanceInputs = { inputGst: number | null; adjustment: number | null; note: string };
 
 type DbRow = { input_gst: number | null; adjustment: number | null; note: string };
 

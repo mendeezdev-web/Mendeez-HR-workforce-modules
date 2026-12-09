@@ -1,18 +1,13 @@
+import { CARD, MARKETING_TABLE_WRAP, POST_FORMATS, SECTION, SELECT } from "@/lib/constants";
+import type { InfluencerDoc, InfluencerRecord } from "@/lib/types";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { deleteInfluencerAction, logInfluencerPostAction, saveInfluencerAction } from "@/lib/actions/marketing";
-import {
-  influencerLists,
-  loadInfluencers,
-  POST_FORMATS,
-  postsFor,
-  type InfluencerDoc,
-  type InfluencerRecord,
-} from "@/lib/live/marketing-influencers";
-import { CARD, Field, money, Notice, pkr, SECTION, SELECT, TABLE_WRAP } from "./ui";
+import { influencerLists, loadInfluencers, postsFor } from "@/lib/live/marketing-influencers";
+import { Field, money, Notice, pkr } from "./ui";
 
 export async function InfluencersTab({ edit, ok, error }: { edit?: string; ok?: string; error?: string }) {
   const doc = await loadInfluencers();
@@ -142,7 +137,7 @@ function InfluencerPosts({ inf, doc }: { inf: InfluencerRecord; doc: InfluencerD
     <div className="mt-4 border-t pt-4">
       <h3 className="text-sm font-medium">Posts log ({posts.length})</h3>
       {posts.length ? (
-        <div className={TABLE_WRAP}>
+        <div className={MARKETING_TABLE_WRAP}>
           <Table>
             <TableHeader>
               <TableRow>

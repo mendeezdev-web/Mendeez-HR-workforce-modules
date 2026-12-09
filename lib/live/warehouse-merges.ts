@@ -1,33 +1,9 @@
-import { cached, SERVE_STALE, TTL } from "@/lib/services/cache";
+import { SERVE_STALE, TTL, WAREHOUSE_MERGES_KINDS } from "@/lib/constants";
+import type { MergeRow } from "@/lib/types";
+import { cached } from "@/lib/services/cache";
 import { getMoveFeed } from "@/lib/live/planning-move-feed";
 
-const KINDS = ["all", "replenish", "destock"] as const;
-
-export const MERGE_KINDS = KINDS;
-export const MERGE_KIND_LABEL: Record<(typeof KINDS)[number], string> = {
-  all: "All moves",
-  replenish: "Fill a short shop",
-  destock: "Clear stuck stock",
-};
-
 type Raw = Record<string, unknown>;
-export type MergeRow = {
-  design: string;
-  name: string;
-  barcode: string;
-  category: string;
-  fromCode: string;
-  from: string;
-  fromStock: number;
-  fromSold: number;
-  warehouse: boolean;
-  toCode: string;
-  to: string;
-  toStock: number;
-  toSold: number;
-  units: number;
-  kind: string;
-};
 
 type Pack = { rows: MergeRow[]; refreshed: string };
 
@@ -88,7 +64,7 @@ export function mergeHref(next: { kind?: string; from?: string; to?: string; q?:
 }
 
 export async function getWarehouseMerges(raw: { kind?: string; from?: string; to?: string; q?: string }) {
-  const kind = (KINDS as readonly string[]).includes(raw.kind || "") ? raw.kind as (typeof KINDS)[number] : "all";
+  const kind = (WAREHOUSE_MERGES_KINDS as readonly string[]).includes(raw.kind || "") ? raw.kind as (typeof WAREHOUSE_MERGES_KINDS)[number] : "all";
   const q = text(raw.q, 80).toLowerCase();
   const empty = { kind, from: "", to: "", q, refreshed: "", error: "", moves: 0, pieces: 0, fill: 0, clear: 0, froms: [] as { code: string; name: string }[], tos: [] as { code: string; name: string }[], rows: [] as MergeRow[] };
   // load() takes no arguments, so one key covers every filter; a failed read throws inside

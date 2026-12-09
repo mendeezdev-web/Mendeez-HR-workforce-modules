@@ -3,33 +3,14 @@
 // loadCountDay() reads the config, the shop's round book and this month's days fresh (no cache), and the live stock
 // feed. The first time a working day is seen, it builds that day's plan and saves it, as the finance dashboard did.
 // The plan is frozen at that moment; the system numbers are read again at submit time.
+import { SELF_AUDIT_CONFIG_KEY } from "@/lib/constants";
+import type { Book, CountRow, CountView, Day, Loaded, MonthDoc, PlanEntry, RoundDoc } from "@/lib/types";
 import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
 import { readAppConfig } from "@/lib/live/app-config";
-import { monthKey, readSelfAuditDoc, roundKey, saveSelfAuditDoc, SELF_AUDIT_CONFIG_KEY } from "@/lib/records/self-audit";
+import { monthKey, readSelfAuditDoc, roundKey, saveSelfAuditDoc } from "@/lib/records/self-audit";
 import { pktToday } from "@/lib/services/dates";
 import * as R from "@/lib/self-audit-rules";
-
-export type MonthDoc = { store: string; month: string; days: Record<string, R.Day> };
-export type Loaded = { store: string; today: string; monthYm: string; rules: R.Rules; book: R.Book | null; round: R.RoundDoc; month: MonthDoc; roundBefore: string; monthBefore: string };
-
-export type CountRow = { id: string; design: string; desc: string; colour: string; sizesRequired: boolean; sizes: { bc: string; size: string }[] };
-export type CountView = {
-  store: string;
-  date: string;
-  workingToday: boolean;
-  /** open | recount | explain | closed | rest | nofeed */
-  status: string;
-  /** Rows the shop types in now: the whole plan when open, the cards that are off when recounting. Never the book quantities. */
-  rows: CountRow[];
-  code: string | null;
-  area: string | null;
-  deadline: string;
-  startedAt: string | null;
-  submittedAt: string | null;
-  onTime: boolean | null;
-  unexplained: number;
-};
 
 type Who = { email: string; name: string };
 
@@ -42,8 +23,8 @@ async function loadAll(store: string): Promise<Loaded> {
     readSelfAuditDoc(roundKey(store)),
     readSelfAuditDoc(monthKey(store, monthYm)),
   ]);
-  const r = (round as R.RoundDoc | null) ?? null;
-  const roundDoc: R.RoundDoc = {
+  const r = (round as RoundDoc | null) ?? null;
+  const roundDoc: RoundDoc = {
     store,
     rounds: r?.rounds || [],
     variances: r?.variances || [],
@@ -90,7 +71,7 @@ function reconcile(L: Loaded) {
 }
 
 /** Loads the shop's state for today and opens today's day when it is a working day and has none yet. */
-export async function loadCountDay(store: string, who: Who): Promise<{ error: string } | { L: Loaded; book: R.Book; day: R.Day }> {
+export async function loadCountDay(store: string, who: Who): Promise<{ error: string } | { L: Loaded; book: Book; day: Day }> {
   const L = await loadAll(store);
   if (!L.book) return { error: "nofeed" };
   if (!R.isWorkingDay(L.today, L.rules)) return { error: "rest" };
@@ -153,7 +134,7 @@ export async function countView(store: string, who: Who): Promise<CountView> {
     return { ...base, workingToday: got.error !== "rest", status: got.error, rows: [] };
   }
   const { L, book, day } = got;
-  const rowFor = (p: R.PlanEntry): CountRow => {
+  const rowFor = (p: PlanEntry): CountRow => {
     const c = book.byId[p.id];
     return {
       id: p.id,

@@ -1,0 +1,6689 @@
+// All shared types for the app, grouped by the module they belong to.
+// Type-only: this file holds no runtime code.
+import type {
+  AISHA_FLAGS,
+  APPROVAL_TYPES,
+  ASK_DEPTS,
+  CARDS,
+  CASH_TYPES,
+  CONFIG_KEYS,
+  COURIER_FLAGS,
+  CREATIVE_STATUSES,
+  CUSTOMER_PERIODS,
+  DEMAND_STATUSES,
+  DISCOUNT_PERIODS,
+  ECOM_TABS,
+  GIFTKARTE_ERRORS,
+  MODES,
+  OFFERS,
+  OPS_CHECKS,
+  OUTLET_BONUS_VIEWS,
+  OUTLET_INVENTORY_STAGES,
+  OUTLET_STOCK_VIEWS,
+  OUTLET_STOCK_WINS,
+  OUTLET_VIEWS,
+  PERIODS,
+  PERIOD_KEYS,
+  PETTY_TYPES,
+  QUESTION_ERRORS,
+  REPORT_CMPS,
+  REPORT_PERIODS,
+  REPORT_VIEWS,
+  ROLES,
+  STOCK_VIEWS,
+  STOCK_WINS,
+  TASK_STATUSES,
+  TEAMS,
+  TIERS,
+} from "./constants";
+import type { transportByMonth, transportByVendor } from "@/lib/finance/transport";
+import type { payrollSummary } from "@/lib/hr/payroll-file";
+import type { detailProgress } from "@/lib/live/ecom-postex-desk";
+import type { dayMetrics } from "@/lib/live/outlet-report-calc";
+import type { kpi } from "@/lib/live/outlet-reports";
+import type { scoreWalk } from "@/lib/photo-walk/verdict";
+
+// ---- app/ecom-report/_views/common ----
+
+export type Tone = "good" | "warn" | "bad" | "info" | "dim" | "";
+
+export type Col = { label: string; right?: boolean };
+
+// ---- app/ecom-report/_views/poas-trend-chart ----
+
+export type PoasPoint = {
+  date: string;
+  spend: number;
+  delivered_poas: number | null;
+  delivered_poas_7d: number | null;
+};
+
+// ---- app/ecom/_tabs/tabs ----
+
+export type EcomTab = (typeof ECOM_TABS)[number]["key"];
+
+// ---- components/link-tabs ----
+
+export type LinkTab = { href: string; label: string; current?: boolean };
+
+// ---- components/people-combobox ----
+
+export type ComboboxOption = {
+  value: string;
+  label: string;
+  /** Options with the same group are listed under one heading. */
+  group?: string;
+};
+
+// ---- lib/access-roles ----
+
+export type RoleId = keyof typeof ROLES;
+
+// ---- lib/access-scope ----
+
+export type Territories = Record<string, { label?: string; shops?: string[] }>;
+
+export type ScopeInput = { role: string; shop: string; territory?: string | null };
+
+export type Scope = { all: boolean; shops: string[] };
+
+// ---- lib/access-store ----
+
+export type UserRow = {
+  email: string;
+  full_name: string;
+  role: string;
+  shop_code: string;
+  // Added to the database later. Not read yet (see COLUMNS): add it to COLUMNS only
+  // after the migration has run, or every access read fails and only the owner can sign in.
+  territory?: string | null;
+  active: boolean;
+  updated_by: string | null;
+  updated_at: string;
+};
+
+export type UserInput = { email: string; name: string; role: string; shop: string; active: boolean };
+
+// ---- lib/access ----
+
+export type Person = {
+  email: string;
+  name: string;
+  role: string;
+  modules: string[];
+  shop: string;
+  territory: string | null;
+  active: boolean;
+};
+
+// ---- lib/actions/hr-upload ----
+
+export type PayrollCheck =
+  | {
+      ok: true;
+      summary: ReturnType<typeof payrollSummary>;
+      replaces: boolean;
+      latest: string;
+      bank: "save" | "not-hr" | "none";
+    }
+  | { ok: false; error: string };
+
+export type PayrollSave = { ok: true; period: string; bankSaved: number | null } | { ok: false; error: string };
+
+// ---- lib/actions/photo-walk ----
+
+export type WalkResult = { ok: true } | { ok: false; error: string };
+
+// ---- lib/api/bill-sales ----
+
+export type SalesSlice = { name: string; amount: number; gift: boolean };
+
+export type BillSales = {
+  from: string;
+  to: string;
+  generated: string;
+  total: number;
+  gift: number;
+  slices: SalesSlice[];
+};
+
+// ---- lib/api/gl ----
+
+export type GlLine = { label: string; amount: number };
+
+export type GlMonth = {
+  from: string;
+  to: string;
+  generated: string;
+  pl: GlLine[];
+  income: number;
+  expense: number;
+  net: number;
+  assets: number;
+  liabilities: number;
+  equity: number;
+  resultOnPl: number;
+  imbalance: number;
+  unclassified: number;
+  rows: number;
+};
+
+export type GlTrialRow = { AccountCode: string; AccountName: string; SectorName: string; LocationName: string; ActBalDebit: number; ActBalCredit: number };
+
+export type GlGroup = { group: string; close: number; accounts: number; top: { name: string; close: number }[] };
+
+// ---- lib/api/meta ----
+
+export type MetaCampaign = {
+  name: string;
+  status: string;
+  spend: number;
+  purchases: number;
+  revenue: number;
+  roas: number;
+};
+
+export type MetaPeriod = { spend: number; purchases: number; revenue: number; roas: number; campaigns: MetaCampaign[] };
+
+// ---- lib/bounty-rules ----
+
+export type BountyTier = { min_age_days: number; pct: number };
+
+export type BountyRules = { tiers: BountyTier[]; exclude_classes: string[]; classes_allowed: string[] };
+
+export type Judged = {
+  onList: boolean; // the design is on the saved plan
+  cls: string; // "" when unclassified
+  age: number | null; // oldest unit still held in a shop, warehouse or e-com
+  held: number; // units held in those places
+  sellable: number; // units a shop can actually sell (sellable, not B-grade)
+};
+
+export type LiveStatus = "live" | "nosell" | "zero" | "soldout" | "off";
+
+// ---- lib/cash-period ----
+
+export type CashRow = { d: string; sales: number; refunds: number; topups: number; should: number; deposited: number; gtech: number | null; filed: boolean; diff: number; running: number };
+
+export type CardRow = { d: string; sales: number; settled: number; diff: number; source: "here" | "gtech" | "" };
+
+export type ExpenseRow = { id: string; d: string; head: string; what: string; amount: number; by: string; slipId: string; oldPhotos: number; reward: boolean };
+
+export type RewardRow = {
+  d: string;
+  bills: string[];
+  seller: string;
+  customer: string;
+  net: number;
+  redeem: number;
+  reward: number;
+  flags: string[];
+  /** the reward entries recorded here against the purchase's bills */
+  paid: { id: string; amount: number; slipId: string; oldPhotos: number; by: string } | null;
+  /** the latest review of the first reward entry */
+  review: { ok: boolean; note: string; by: string; at: string } | null;
+};
+
+// ---- lib/config ----
+
+export type DbConfig = {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  /** TLS to SQL Server. Off unless DB_ENCRYPT=true, because the server may not offer TLS. */
+  encrypt: boolean;
+  trustServerCertificate: boolean;
+};
+
+export type AppConfig = {
+  /** HMAC key for session cookies. Checked by assertAuthSecret, not by readConfig. */
+  authSecret: string;
+  /** The owner's login email (lowercase). Empty when not set. The owner can open every screen except the CEO room. */
+  ownerEmail: string;
+  isProduction: boolean;
+  /** Null when the SQL Server settings are incomplete; the reporting screens then show "not configured". */
+  db: DbConfig | null;
+};
+
+// ---- lib/cost-overrides-form ----
+
+export type CostDoc = { barcode: string; cost: number | null; retail: number | null };
+
+export type RowResult = { ok: true; value: CostDoc } | { ok: false; error: string };
+
+// ---- lib/cron/feed-health ----
+
+export type FeedCheck = { name: string; ok: boolean; detail: string };
+
+export type FeedHealthResult = { ok: true; healthy: boolean; sent: boolean; heartbeat: boolean; checks: FeedCheck[] };
+
+// ---- lib/cron/feed-schedule ----
+
+export type FeedTier = "today" | "stock" | "slow";
+
+// ---- lib/cron/morning-watch ----
+
+export type WatchEcomDay = { d: string; orders: number; revenue: number };
+
+export type Signals = Record<string, unknown> & { report_day: string | null; report_day_label: string | null };
+
+export type MorningWatchResult = {
+  report_day: string | null;
+  degraded: string | null;
+  brief: string;
+  pushed: boolean;
+  saved: boolean;
+  dryRun: boolean;
+  signals: Signals;
+};
+
+// ---- lib/cron/notify ----
+
+export type NotifyOptions = { priority?: "default" | "high"; tags?: string };
+
+// ---- lib/cron/promote-month ----
+
+export type MonthRow = {
+  status?: string;
+  approved?: boolean;
+  activated_at?: string;
+  retail?: { total?: number };
+  ecom?: { target?: number };
+  [key: string]: unknown;
+};
+
+export type Targets = {
+  months?: Record<string, MonthRow>;
+  updated?: string;
+  [key: string]: unknown;
+};
+
+export type PromotionPlan =
+  | { action: "none"; reason: string }
+  | { action: "activate"; month: string; closed: string[]; next: Targets; retail: number; ecom: number };
+
+// ---- lib/cron/pwalk-digest ----
+
+export type DigestShop = {
+  code: string;
+  name: string;
+  status: "none" | "open" | "done";
+  started_at: string | null;
+  finished_at: string | null;
+  late: boolean;
+  condition: number | null;
+  compliance: number | null;
+  remarks: { opened_late: boolean; pos_issue: boolean; deposit_not_sealed: boolean; staff_present: number | null } | null;
+  flags: string[];
+  critical: string[];
+  issues: number;
+  open_defects: number;
+  red_defects: number;
+  defects_over_7d: number;
+  evidence_waiting: number;
+  // Head office's visit (ASM walk)
+  asm_walk: "none" | "open" | "done";
+  asm_visited_today: boolean;
+  last_visit: string | null;
+  visit_due: boolean;
+};
+
+export type Digest = {
+  date: string;
+  at: string;
+  shops: DigestShop[];
+  summary: {
+    walked: number;
+    in_progress: number;
+    not_walked: number;
+    late: number;
+    critical: number;
+    open_defects: number;
+    ai_photos: number;
+    ai_unread: number;
+    ai_reason: string | null;
+    red_defects: number;
+    defects_over_7d: number;
+    evidence_waiting: number;
+    asm_visited: string[];
+    visit_due: string[];
+  };
+  line: string;
+};
+
+// ---- lib/cron/run-promote-month ----
+
+export type PromoteResult =
+  | { action: "none"; reason: string }
+  | { action: "activated"; month: string; retail_total: number; ecom: number; closed: string[]; pushed: boolean };
+
+// ---- lib/demand-rules ----
+
+export type DemandStatus = (typeof DEMAND_STATUSES)[number];
+
+export type DemandHistory = { at: string; by: string; action: string; status: string; note?: string };
+
+export type DemandDoc = Record<string, unknown> & {
+  id: number;
+  kind: string;
+  store_code: string;
+  store_name: string;
+  item?: string;
+  category?: string;
+  qty?: number;
+  unit?: string;
+  priority: string;
+  note: string;
+  status: DemandStatus;
+  raised_by: string;
+  raised_name: string;
+  created_at: string;
+  updated_at: string;
+  history: DemandHistory[];
+  decision?: { note: string };
+  dispatch?: { ref: string };
+};
+
+export type RaiseInput = { kind: string; item: string; qty: number; unit: string; priority: string; note: string };
+
+export type MoveInput = { to: DemandStatus; by: string; at: string; note?: string; ref?: string };
+
+// ---- lib/ecom-targets-form ----
+
+export type EcomTargets = Record<string, unknown>;
+
+export type FieldDef = {
+  path: string[];
+  label: string;
+  kind: "int" | "dec" | "text" | "check";
+  min?: number;
+  max?: number;
+  hint?: string;
+};
+
+export type FormResult = { ok: true; value: EcomTargets } | { ok: false; error: string };
+
+// ---- lib/finance-audited ----
+
+export type AuditedMonth = {
+  month: string; // YYYY-MM
+  netSales: number | null;
+  grossProfit: number | null;
+  operatingProfit: number | null;
+  otherIncome: number | null;
+  financialCost: number | null;
+  tax: number | null;
+  net: number | null;
+  grossMargin: number | null; // percent of net sales
+};
+
+export type AuditedCheck =
+  | { ok: true; months: number; first: string; last: string; source: string; asOf: string }
+  | { ok: false; error: string };
+
+// ---- lib/finance-pl ----
+
+export type PlGroup = "revenue" | "other" | "cogs" | "opex" | "below";
+
+export type PlRow = { label: string; amount: number; group: PlGroup; share: number | null };
+
+export type PlView = {
+  rows: PlRow[];
+  revenue: number;
+  otherIncome: number;
+  costOfSales: number;
+  grossProfit: number;
+  grossMargin: number | null; // percent of revenue; null when there is no revenue
+  opex: number;
+  operatingProfit: number;
+  financialCost: number;
+  taxation: number;
+  net: number;
+  adjustment: number | null;
+  netAfterAdjustment: number | null;
+};
+
+// ---- lib/finance/balance-sheet ----
+
+export type AuditedBalanceSheet = { dates: string[]; lines: { key: string; label: string; values: (number | null)[] }[] };
+
+// ---- lib/finance/bank-old ----
+
+export type OldTx = { date?: unknown; description?: unknown; ref?: unknown; debit?: unknown; credit?: unknown; balance?: unknown; comment?: unknown; category?: unknown; note?: unknown };
+
+export type OldAccount = { id?: unknown; gl_code?: unknown };
+
+// ---- lib/finance/bank-recon ----
+
+export type BankId = "hbl" | "hmb";
+
+export type Mode = keyof typeof MODES;
+
+export type StatementLine = {
+  id: string;
+  seq: number; // order within the statement file (ties on one date keep the bank's order)
+  account: BankId;
+  date: string;
+  description: string;
+  ref: string;
+  debit: number; // out
+  credit: number; // in
+  balance: number | null;
+  category: string;
+  note: string;
+};
+
+export type BookEntry = {
+  id: string;
+  seq: number;
+  account: BankId;
+  date: string;
+  mode: Mode;
+  type: string;
+  dept: string;
+  gl_code: string;
+  gl_name: string;
+  amount: number;
+  ref: string;
+  note: string;
+  by: string;
+  by_name: string;
+  at: string;
+  void: boolean;
+  void_reason?: string;
+  void_by?: string;
+  void_by_name?: string;
+  void_at?: string;
+  replaces?: string;
+  replaced_by?: string;
+};
+
+export type GtechTxn = {
+  id: string; // voucher no (or entry no); a journal line adds #p/#s and a line number, because one JV has many lines
+  account: BankId;
+  date: string;
+  side: Mode; // in = bank debited (receipt, or a purchase-journal line), out = bank credited (payment, or a sales-journal line)
+  amount: number;
+  party: string; // customer code (receipts) or supplier code (payments)
+  party_name: string;
+  gl_code: string; // the account on the other side (receipt CreditAccount); blank for payments
+  ref: string; // cheque / instrument no, or the direct-bill number for a journal line
+};
+
+export type DirectBillRow = {
+  voucher: string;
+  bill: string;
+  date: string;
+  bank: string;
+  amount: unknown;
+  gl: string;
+  party: string;
+  note: string;
+  n: number;
+  book: string;
+};
+
+export type ShopRecord = {
+  id: string;
+  store: string;
+  store_name: string;
+  type: "deposit" | "card_settlement";
+  date: string;
+  amount: number;
+  bank: string; // the bank the shop typed ('hbl' / 'hmb' / free text), blank when not given
+  ref: string;
+};
+
+export type Opening = { date: string; amount: number; source?: string };
+
+export type StatementCols = { date: number; description: number; ref: number; debit: number; credit: number; balance: number; amount: number; type: number; comment: number };
+
+export type ParsedRow = { date: string; description: string; ref: string; debit: number; credit: number; balance: number | null; comment: string };
+
+export type LineStatus = "matched" | "amount_mismatch" | "date_mismatch" | "missing_in_gtech";
+
+export type LineMatch = {
+  line: StatementLine;
+  status: LineStatus;
+  gtech: GtechTxn | null; // the voucher it was paired with (null when missing)
+  gap_days: number | null;
+  gap_amount: number | null; // statement minus GTech, for an amount mismatch
+  shop: ShopMatch | null; // credits only
+  book: BookEntry | null;
+  party_store_conflict: boolean; // the GTech customer is a shop, and the shop record found is a different shop
+};
+
+export type ShopMatch = { records: ShopRecord[]; how: string; fee: number | null };
+
+export type Recon = {
+  lines: LineMatch[];
+  extra_in_gtech: GtechTxn[];
+  unmatched_shop: ShopRecord[];
+  counts: Record<LineStatus | "extra_in_gtech" | "unmatched_deposits" | "unmatched_settlements" | "credits_with_shop", number>;
+  span: { account: BankId; from: string; to: string }[];
+};
+
+export type CashFlow = {
+  account: BankId | "all";
+  from: string;
+  to: string;
+  opening: number | null;
+  opening_source: string;
+  inflows: { label: string; amount: number; lines: number }[];
+  outflows: { label: string; amount: number; lines: number }[];
+  total_in: number;
+  total_out: number;
+  closing: number | null;
+  statement_closing: number | null; // the running balance on the last line, when the statement has one
+  difference: number | null; // closing - statement_closing
+};
+
+export type BankSide = "statement" | "book" | "gtech";
+
+// ---- lib/finance/cash-recon ----
+
+export type CashReconRaw = {
+  loc: unknown;
+  name: unknown;
+  cash_collected: unknown;
+  deposited: unknown;
+  to_ho: unknown;
+  to_agency: unknown;
+  expenses: unknown;
+  days_reported: unknown;
+  last_day: unknown;
+  float_now: unknown;
+};
+
+export type CashReconFlag = "low_volume" | "investigate" | "watch" | "ok";
+
+export type CashReconShop = {
+  code: string;
+  name: string;
+  cash_collected: number;
+  deposited: number;
+  to_ho: number;
+  to_agency: number;
+  expenses: number;
+  banked: number;
+  unbanked: number;
+  deposit_pct: number;
+  float_now: number;
+  days_reported: number;
+  last_day: string;
+  flag: CashReconFlag;
+};
+
+export type CashReconTotals = {
+  cash_collected: number;
+  banked: number;
+  expenses: number;
+  unbanked: number;
+  deposit_pct: number;
+  float_now: number;
+  stores_reporting: number;
+  stores_investigate: number;
+};
+
+// ---- lib/finance/controls-config ----
+
+export type FinanceControls = {
+  unbanked: { amber_deposit_pct: number; red_deposit_pct: number };
+  card_slips: { amber_missing_days: number; red_missing_days: number };
+  transfers: { amber_oldest_days: number; red_oldest_days: number };
+  trajectory: { from_day: number; amber_pct: number; red_pct: number };
+  giftkarte: { amber_days_after_month: number; red_days_after_month: number };
+  policy_conflicts: { open: number; items: string[] };
+  escalation_pkr: number;
+};
+
+// ---- lib/finance/controls ----
+
+export type CardStatus = "red" | "amber" | "green" | "grey";
+
+export type ControlCard = {
+  key: string;
+  title: string;
+  status: CardStatus;
+  value: string;
+  rule: string;
+  owner: string;
+  href: string;
+};
+
+export type ControlInputs = {
+  cash: { cash_collected: number; banked: number; unbanked: number; deposit_pct: number; float_now: number; stores_reporting: number } | null;
+  cardDays: { days: number; amount: number } | null;
+  transfers: { count: number; pieces: number; oldest: number } | null;
+  targets: {
+    days_elapsed: number;
+    retail_target: number;
+    retail_mtd: number;
+    retail_proj: number;
+    ecom: { target: number; mtd: number; proj: number };
+  } | null;
+  giftkarte: { outstanding: number; recorded: number; openMonths: number; worst: "red" | "amber" | "open" | "none" } | null;
+};
+
+// ---- lib/finance/courier-recon ----
+
+export type Flag = (typeof COURIER_FLAGS)[number];
+
+export type CourierCat = "delivered" | "returned" | "in_transit" | "cancelled" | "other";
+
+export type Shipment = { dc: string; date: string; order: string; cn: string; courier: string; cancelled: boolean; ret_dc: string; ret_date: string; net: number | null };
+
+export type FileRow = { cn: string; status: string; order: string; date: string };
+
+export type RunLine = {
+  i: number; cn: string; status: string; cat: CourierCat; order: string; date: string; flag: Flag; how: string;
+  dc: string; gtech_date: string; gtech_courier: string; days: number | null; ret_dc: string; ret_date: string; courier_mismatch: boolean;
+};
+
+export type RunSummary = { rows: number; found: number; matched: number; red: number; amber: number; other: number; counts: Record<string, number>; window: { from: string; to: string } };
+
+export type RunResult = { lines: RunLine[]; gtech_only: Pick<Shipment, "dc" | "date" | "order" | "cn" | "courier" | "ret_dc">[]; courier_blank: Pick<Shipment, "dc" | "date" | "order" | "cn" | "ret_dc">[] };
+
+export type RunMeta = { id: number; courier: string; label: string; file_name: string; at: string; recheck_of: number | null; removed: boolean };
+
+export type Clear = { by: string; name: string; at: string; reason: string; problem: string; amount: number | null; awaiting?: boolean; approved?: { by: string; at: string } };
+
+export type ItemStatus = "pending" | "resolved" | "clean";
+
+export type PendingItem = {
+  key: string; cn: string; order: string; courier: string; run: number; run_label: string; date: string; cat: CourierCat;
+  orig: Flag; now: Flag; problem: Flag | ""; status: ItemStatus; how: string; amount: number | null; gtech_dc: string;
+  cleared: boolean; awaiting: boolean; live: boolean;
+};
+
+export type RunStatus = { current: number; clean: number; pending: number; pending_amt: number; no_amount: number; resolved: number };
+
+export type CourierCols = { cn: number; status: number; order: number; date: number };
+
+export type OldRun = {
+  id?: unknown; courier?: unknown; label?: unknown; file_name?: unknown; by?: unknown; by_name?: unknown; at?: unknown; recheck_of?: unknown;
+  removed?: { by?: string; name?: string; at?: string; reason?: string } | null;
+  summary?: { window?: { from: string; to: string } };
+  result?: { lines?: Partial<RunLine>[]; gtech_only?: RunResult["gtech_only"]; courier_blank?: RunResult["courier_blank"]; window?: { from: string; to: string } };
+};
+
+// ---- lib/finance/giftkarte ----
+
+export type GiftkarteMonth = { month: string; bills: number; net_pkr: number; gift_pkr: number };
+
+export type GiftkarteSettlement = {
+  month: string;
+  statement_pkr: number | null;
+  paid_pkr: number | null;
+  paid_date: string;
+  reference: string;
+  note: string;
+};
+
+export type GiftkarteRules = { amber_days_after_month: number; red_days_after_month: number };
+
+export type GiftkarteLevel = "paid" | "running" | "open" | "amber" | "red";
+
+export type GiftkarteRow = GiftkarteMonth & {
+  settlement: GiftkarteSettlement | null;
+  paid: number;
+  open: number;
+  age: number;
+  level: GiftkarteLevel;
+  status: string;
+};
+
+export type GiftkarteErrorCode = keyof typeof GIFTKARTE_ERRORS;
+
+// ---- lib/finance/inventory ----
+
+export type InvCategoryRaw = { category: unknown; skus: unknown; units: unknown; value: unknown };
+
+export type InvCogsRaw = { category: unknown; cogs30: unknown; cogs90: unknown };
+
+export type InvLocationRaw = { code: unknown; name: unknown; skus: unknown; units: unknown; value: unknown };
+
+export type InvCategory = {
+  category: string;
+  skus: number;
+  units: number;
+  value: number;
+  share_pct: number;
+  cogs30: number;
+  cogs90_per_month: number;
+  cover30: number | null;
+  cover90: number | null;
+  over_policy: boolean;
+  no_sales: boolean;
+};
+
+export type InvLocation = { code: string; name: string; skus: number; units: number; value: number; share_pct: number };
+
+export type Inventory = {
+  total: { skus: number; units: number; value: number; cogs30: number; cogs90_per_month: number; cover30: number | null; cover90: number | null };
+  categories: InvCategory[];
+  locations: InvLocation[];
+  locations_total: number;
+};
+
+// ---- lib/finance/periods ----
+
+export type PeriodKey = (typeof PERIOD_KEYS)[number];
+
+export type Period = { key: PeriodKey; label: string; start: string; end: string; empty: boolean };
+
+// ---- lib/finance/questions ----
+
+export type QuestionDoc = {
+  id: number | string;
+  to_name?: string;
+  to_email?: string;
+  asked_by?: string;
+  topic?: string;
+  text?: string;
+  context?: string;
+  status?: string;
+  sent_at?: string;
+  send_after?: string;
+  answer?: string;
+  answered_at?: string;
+  answered_by?: string;
+  failed_reason?: string;
+  blocked_reason?: string;
+  withdrawn_at?: string;
+  [key: string]: unknown;
+};
+
+export type QuestionErrorCode = keyof typeof QUESTION_ERRORS;
+
+// ---- lib/finance/sales-shape ----
+
+export type StoreRaw = {
+  location: unknown;
+  name: unknown;
+  bills: unknown;
+  units: unknown;
+  sales: unknown;
+  ex_gst: unknown;
+  cogs: unknown;
+  units_unmatched: unknown;
+};
+
+export type CategoryRaw = {
+  category: unknown;
+  bills: unknown;
+  units: unknown;
+  sales: unknown;
+  retail_sales: unknown;
+  retail_ex_gst: unknown;
+  retail_cogs: unknown;
+};
+
+export type StoreRow = {
+  location: string;
+  name: string;
+  channel: "retail" | "ecom";
+  bills: number;
+  units: number;
+  sales: number;
+  share_pct: number;
+  atv: number;
+  asp: number;
+  upt: number;
+  /** Ex-GST sales; null for e-commerce (no GST split in the order table). */
+  ex_gst: number | null;
+  cogs: number;
+  gp: number | null;
+  gm_pct: number | null;
+};
+
+export type CategoryRow = {
+  category: string;
+  bills: number;
+  units: number;
+  sales: number;
+  share_pct: number;
+  cumulative_share_pct: number;
+  asp: number;
+  tier: "Core" | "Supporting" | "Long tail";
+  /** Shop part of the sales, with its ex-GST value, cost and margin. E-commerce is in `sales` only. */
+  retail_sales: number;
+  retail_ex_gst: number;
+  retail_cogs: number;
+  retail_gp: number;
+  retail_gm_pct: number | null;
+};
+
+export type SalesTotals = {
+  sales: number;
+  bills: number;
+  units: number;
+  retail_sales: number;
+  retail_ex_gst: number;
+  retail_cogs: number;
+  retail_gp: number;
+  retail_gm_pct: number | null;
+  ecom_sales: number;
+  /** Share of units whose barcode was found in MasterData (cost known). */
+  match_pct: number;
+};
+
+// ---- lib/finance/shop-ledger ----
+
+export type LedgerAccount = {
+  gtech: string; // GTech customer code as finance knows it, e.g. 60015
+  client: string; // the code in GTech's client master, e.g. 0060015
+  gtechName: string;
+  name: string; // dashboard name
+  kind: "shop" | "ecom";
+  location?: string; // SalesBI / POS location of a shop
+  sector: string; // GL sector the customer posts to
+};
+
+/** One side's figures for a day. Sales and returns are both positive amounts. */
+export type DaySales = { sales: number; returns: number; cash?: number; card?: number; bills?: number };
+
+export type DayLedger = { debit: number; credit: number };
+
+export type Status = "matched" | "mismatch" | "missing" | "additional" | "none";
+
+export type ReconRow = {
+  day: string;
+  key: string; // shop location, or "ecom"
+  sales: number;
+  returns: number;
+  net: number; // what the ledger should hold
+  ledger: number; // what it holds: debit - credit
+  debit: number;
+  credit: number;
+  difference: number; // ledger - net
+  status: Status;
+  cash?: number;
+  card?: number;
+  bills?: number;
+};
+
+/** One side of a shop-day. `difference` is the sales module minus finance (A − B, or C − D). */
+export type Side = { module: number; finance: number; difference: number; status: Status };
+
+export type LedgerShopDay = {
+  day: string;
+  key: string; // shop location
+  sale: Side;
+  ret: Side;
+};
+
+// ---- lib/finance/today ----
+
+export type TodayDates = { today: string; yesterday: string; first: string; dayN: number; lmFrom: string; lmTo: string };
+
+export type DailyRow = { d: string; ch: "retail" | "ecom"; bills: number; sales: number };
+
+export type SalesSum = { total: number; retail: number; ecom: number; bills: number };
+
+export type ShopDayFlag = "not filed" | "nothing banked" | "no card settlement";
+
+export type ShopDayRow = { code: string; name: string; net: number; cash: number; card: number; banked: number; settled: number; flags: ShopDayFlag[] };
+
+// ---- lib/finance/transport ----
+
+export type BillForTotals = {
+  id: string;
+  month: string;
+  vendor: string;
+  no: string;
+  status: string;
+  total: number;
+  payable: number;
+  paidOn: string;
+  paidAmount: number | null;
+  paidRef: string;
+};
+
+export type Totals = {
+  bills: number;
+  billed: number;
+  /** what the trip check accepts, over every bill */
+  payable: number;
+  /** draft or disputed: not yet accepted by finance (billed amounts) */
+  toCheck: number;
+  toCheckBills: number;
+  /** verified and not paid: the payable figure finance owes */
+  owed: number;
+  owedBills: number;
+  /** recorded payments */
+  paid: number;
+  paidBills: number;
+  /** paid bills marked before payments were recorded */
+  paidNoAmount: number;
+};
+
+export type MonthTotals = Totals & { month: string; logged: number };
+
+export type VendorTotals = Totals & { vendor: string };
+
+export type BankDebit = { id: string; date: string; description: string; debit: number; account: string };
+
+export type BankMatch =
+  | { state: "matched"; line: BankDebit }
+  | { state: "not-found" }
+  | { state: "no-payment" };
+
+// ---- lib/hr/payroll-file ----
+
+export type Kind = "text" | "money" | "count" | "date";
+
+export type Column = { key: keyof PayrollRow; label: string; kind: Kind; required?: boolean; aliases: string[] };
+
+export type PayrollRow = {
+  id: string;
+  name: string;
+  designation: string;
+  branch: string;
+  department: string;
+  category: string;
+  doj: string | null;
+  gross: number;
+  net: number;
+  penalty: number;
+  advance: number;
+  loan: number;
+  ot_hours: number;
+  ot_amount: number;
+  absent_days: number;
+  leave_balance: number | null;
+  leave_entitlement: number | null;
+  att_days_late: number;
+  att_total_late_mins: number;
+  bank_name: string;
+  bank_account: string;
+  bank_acc_title: string;
+};
+
+export type PayrollRead =
+  | { ok: true; rows: PayrollRow[]; found: string[]; ignored: string[]; dropped: string[]; hasBank: boolean; notes: string[] }
+  | { ok: false; problems: string[] };
+
+// ---- lib/live/addon-reports-feed ----
+
+export type AddonFeed = {
+  generated: string;
+  today: string;
+  fy_start: string;
+  win: { d28: string; d90: string; mtd: string; fy: string };
+  age_bands: string[];
+  stock_as_of: string;
+  clearance_name: string;
+  clearance_designs: number;
+  note: string;
+  locs: [string, string, string][];
+  designs: (string | number)[][];
+  items: (string | number)[][];
+  rows: (string | number)[][];
+  /** last year, same month, units per shop per category - the basis for the segment targets */
+  ly: Record<string, Record<string, number>>;
+};
+
+// ---- lib/live/admin-desk ----
+
+export type DeskAccess = {
+  /** may assign, finish and decline */
+  owner: boolean;
+  /** null: the whole book; a list: only these shop codes (offices are not shops, so they drop out) */
+  codes: string[] | null;
+  /** true: only the requests this login raised */
+  ownOnly: boolean;
+  /** the locations this login may raise a request for */
+  raisePlaces: { code: string; name: string }[];
+};
+
+// ---- lib/live/app-config-keys ----
+
+export type ConfigKey = (typeof CONFIG_KEYS)[number]["key"];
+
+// ---- lib/live/assistant ----
+
+export type AskDept = (typeof ASK_DEPTS)[number];
+
+// ---- lib/live/audit ----
+
+export type AuditLoc = { code: string; name: string; units: number; skus: number; negative: number; prime: number };
+
+export type AuditCard = { design: string; colour: string; size: string; units: number; prime: number; price: number };
+
+export type AuditMove = { no: string; date: string; from: string; to: string; units: number };
+
+// ---- lib/live/bank-old-import ----
+
+export type OldStatement = { file: string; account: BankId | null; rows: (ParsedRow & { note: string })[]; skipped: number; from: string; to: string; fresh: number; duplicates: number };
+
+export type OldBankPlan = {
+  files: string[];
+  statements: OldStatement[];
+  book: { total: number; add: BookEntry[]; update: BookEntry[]; conflicts: { old: BookEntry; here: BookEntry }[]; same: number } | null;
+};
+
+// ---- lib/live/bounty-plan ----
+
+export type BountyDoc = {
+  updated?: string | null;
+  paying?: boolean;
+  effective_from?: string | null;
+  rules?: Partial<BountyRules>;
+  classes?: Record<string, string>;
+  designs?: Record<string, { pct?: number; desc?: string; category?: string; note?: string; by?: string; at?: string }>;
+  history?: { at: string; by: string; n: number; what: string }[];
+};
+
+export type BountyFilter = "act" | "live" | "soon" | "all";
+
+export type BountyRow = {
+  design: string;
+  desc: string;
+  cat: string;
+  cls: string;
+  held: number;
+  sellable: number;
+  value: number;
+  age: number | null;
+  band: string;
+  offer: string;
+  livePct: number | null;
+  status: LiveStatus;
+  reco: number;
+  why: string;
+  needs: boolean;
+  soon: boolean; // ageing towards the first tier, and the class can qualify
+};
+
+export type BountyView = {
+  error: string;
+  generated: string;
+  canEdit: boolean;
+  paying: boolean;
+  effectiveFrom: string | null;
+  rules: BountyRules;
+  rows: BountyRow[];
+  counts: Record<BountyFilter, number>;
+  kpi: { live5: number; live3: number; needs: number; exposure: number; units5: number; value5: number; units3: number; value3: number };
+};
+
+export type BountyChanges = { designs: Record<string, number>; classes: Record<string, string> };
+
+// ---- lib/live/card-entries ----
+
+export type EntryKind = "charge" | "topup";
+
+export type CardEntry = {
+  id: string;
+  d: string; // YYYY-MM-DD
+  kind: EntryKind;
+  desc: string; // charges: the merchant as it shows on the card; top-ups: who it was bought through is NOT kept, so "" or a short note
+  usd: number; // dollars charged, or dollars received on a top-up
+  pkr: number | null; // top-ups only: rupees paid, commission included
+  note: string;
+  by: string;
+  at: string;
+  edited_by?: string;
+  edited_at?: string;
+  reviewed_by?: string;
+  reviewed_at?: string;
+  query?: string; // finance's open question; cleared when the entry is edited or reviewed
+  query_by?: string;
+  deleted_by?: string;
+  deleted_at?: string;
+};
+
+export type ReviewAction = "review" | "reopen" | "query";
+
+// ---- lib/live/card-ledger ----
+
+export type CardVerdict = "business" | "not_business";
+
+export type ChargeStored = { d: string; t: "c"; raw: string; k: string; usd: number };
+
+export type TopupStored = { d: string; t: "u"; usd: number; pkr: number | null };
+
+export type Store = {
+  schema: 1;
+  rows: (ChargeStored | TopupStored)[];
+  answers: Record<string, CardVerdict>;
+  seen: Record<string, { by: string; at: string }>;
+  balance_usd: number | null;
+  /** how the balance was reached, in words */
+  balance_note: string;
+  uploads: { at: string; by: string; rows: number; last_date: string }[];
+  /** rows that came from the last sheet upload (the first `sheet_count` of `rows`) */
+  sheet_count: number;
+  /** e-com entries counted on top of the sheet, and those on or before the sheet's last date (not counted) */
+  entries: { counted: CardEntry[]; covered: CardEntry[]; all: CardEntry[] };
+};
+
+export type IncomingRow = { d: string; desc?: string; dr?: number; cr?: number; pkr?: number | null };
+
+export type MonthLine = { key: string; label: string; group: string; n: number; usd: number; pkr: number; uncosted_usd: number };
+
+export type CardMonthSummary = {
+  month: string;
+  usd: number;
+  pkr: number;
+  uncosted_usd: number;
+  topups: { n: number; usd: number; pkr: number; cost_per_usd: number | null };
+  lines: MonthLine[];
+};
+
+export type Summary = {
+  rows: number;
+  first_date: string | null;
+  last_date: string | null;
+  balance_usd: number | null;
+  last_upload: Store["uploads"][number] | null;
+  months: CardMonthSummary[];
+  unknown: { raw: string; n: number; usd: number; last: string }[];
+  doubles: { id: string; label: string; usd: number; first: string; second: string }[];
+  cost_note: string;
+};
+
+// ---- lib/live/card-sheet ----
+
+export type ChargeRow = { d: string; desc: string; dr: number };
+
+export type TopupRow = { d: string; cr: number; pkr: number | null };
+
+export type SheetResult = {
+  ok: boolean;
+  rows: (ChargeRow | TopupRow)[];
+  balance: number | null;
+  problems: string[];
+  stats: { rows: number; charges: number; topups: number; first: string | null; last: string | null; date_carried_forward: number; charged_usd: number; topped_usd: number };
+};
+
+// ---- lib/live/cat-sales-feed ----
+
+export type CatSalesRow = {
+  cat: string;
+  retail: { u30: number; u90: number; u365: number; net90: number };
+  ecom: { u30: number; u90: number; u365: number };
+  months: Record<string, number>;
+  per_mo: number;
+};
+
+export type CatSales = {
+  generated: string;
+  note: string;
+  totals: { retail_u90: number; ecom_u90: number; retail_u30: number; ecom_u30: number; per_mo: number };
+  categories: CatSalesRow[];
+};
+
+// ---- lib/live/catalog-publish ----
+
+export type CatalogCheck = {
+  handle: string;
+  id: string | null;
+  title: string;
+  product_type: string;
+  status: string;
+  images: number;
+  alt_missing: number;
+  central_units: number;
+  published_online: boolean;
+  blockers: string[];
+  notes: string[];
+  can_publish: boolean;
+  // exactly what a publish would write, shown as a preview before the confirm box
+  plan: { set_active: boolean; publish_online: boolean; alt_text: string | null; pictures_to_label: number };
+};
+
+// ---- lib/live/catalog-triage ----
+
+export type Triage = {
+  refreshed_at: string;
+  note: string;
+  unpublished_active: number;
+  with_central_stock: number;
+  photo_ready_central: number;
+  est_central_value_rs: number;
+  est_ecom_value_rs: number;
+  est_photoready_value_rs: number;
+  est_network_value_rs: number;
+  match: { variants: number; with_barcode: number; matched: number; match_rate_pct: number };
+  by_category: { cat: string; products: number; units_central: number; units_network: number; est_value_central: number }[];
+  top: { title: string; handle: string; cat: string; price: number; units_central: number; units_ecom: number; units_network: number; est_value_central: number; has_img: boolean; created: string }[];
+};
+
+// ---- lib/live/ceo ----
+
+export type CeoNote = { at: string; question: string; answer: string };
+
+// ---- lib/live/claude-check ----
+
+export type ClaudeJson<T> = { ok: true; value: T } | { ok: false; error: string };
+
+// ---- lib/live/commission-feed ----
+
+export type CommissionBountyRules = { tiers?: unknown; basis?: string; exclude_classes?: string[] };
+
+export type CommissionStaff = Record<string, unknown> & { code: string; name: string; store_code: string; head_office: number; till_cash: number };
+
+export type CommissionManager = { code: string; name: string; store: string; store_code: string; source: string; band: string | null; shop_net: number; shop_target: number; shop_achievement: number | null; manager_pay: number };
+
+export type TillLedgerRow = {
+  dt: string;
+  bill: string;
+  bills: string[];
+  split: boolean;
+  loc: string;
+  shop: string;
+  code: string;
+  name: string;
+  shared: boolean;
+  sellers: { code: string; name: string; net: number; pct: number; rs: number }[];
+  customer: string;
+  bill_net: number;
+  cash: number;
+  card: number;
+  reward: number;
+  paid_base: number;
+  redeem: number;
+  flags: string[];
+  max_gap_min: number;
+};
+
+export type BountyLedgerRow = { dt: string; bill: string; loc: string; shop: string; code: string; name: string; dn: string; desc: string; net: number; pct: number; bounty: number };
+
+export type CommissionFeed = {
+  generated: string;
+  month: string;
+  model: string;
+  preview: boolean;
+  commission_locked: boolean;
+  as_of: string;
+  elapsed_days: number;
+  days_in_month: number;
+  note: string;
+  rewards: Record<string, unknown>;
+  totals: { head_office: number; bounty: number; manager_pay: number; till_cash: number; staff: number; managers: number };
+  staff: CommissionStaff[];
+  managers: CommissionManager[];
+  roster_warnings: { shop: string; shop_code: string; kind: string; who: string; code: string; note: string }[];
+  regions: Record<string, unknown> | null;
+};
+
+// ---- lib/live/consultant ----
+
+export type LeakRow = { name: string; discount: number; returns: number };
+
+export type DeadRow = { shop: string; design: string; colour: string; units: number; prime: number };
+
+export type WorkRow = { kind: string; title: string; since: string };
+
+// ---- lib/live/contribution-margin ----
+
+export type MarginRow = {
+  channel: string;
+  units: number;
+  net_sale: number;
+  discount: number;
+  returns: number;
+  cogs: number;
+  contribution: number;
+  margin_pct: number | null;
+  discount_pct: number | null;
+};
+
+export type ContributionMargin = {
+  refreshed_at: string;
+  window_days: number;
+  period_start: string;
+  period_end: string;
+  match_pct: number;
+  by_channel: MarginRow[];
+  ecom_margin_pct: number | null;
+  caveat: string;
+};
+
+// ---- lib/live/courier-recon ----
+
+export type RunRow = { id: number; courier: string; label: string; file_name: string; by_email: string; by_name: string; at: string; recheck_of: number | null; removed: { by: string; at: string; reason: string } | null; summary: RunSummary };
+
+export type RunListItem = RunRow & { rechecked_as: number | null };
+
+export type OldRunPlan = { id: number; courier: string; label: string; file_name: string; at: string; rows: number; state: "new" | "here" | "conflict"; removed: boolean; recheck_of: number | null };
+
+// ---- lib/live/creative-feed-build ----
+
+export type CategoryTargetsFeed = {
+  categories?: { category: string; gtech_cat?: string; target?: number; pace_pct?: number | null; stock_flag?: string }[];
+};
+
+export type CalendarFeed = { annual_moments?: { date: string; label?: string; end?: string | null; offer?: string | null; cancelled?: boolean }[] };
+
+export type FeedInputs = {
+  stock: StockExplorer;
+  offers: Record<string, { offer?: string | null }>;
+  newArrivals: Record<string, NewArrival>;
+  images: ImageIndex;
+  shopNames: Record<string, string>;
+  bountyPct: Record<string, number>;
+  meta: MetaTree | null;
+  categoryTargets: CategoryTargetsFeed | null;
+  calendar: CalendarFeed | null;
+  note: string;
+  now: Date;
+};
+
+// ---- lib/live/creative-feed-sources ----
+
+export type NewArrival = { age_days: number; first_sale: string };
+
+export type ImageIndex = {
+  synced_at: string;
+  by_barcode: Record<string, string>;
+  by_sku: Record<string, string>;
+  barcode_product: Record<string, string>;
+  products: number;
+  variants_truncated: number;
+};
+
+export type MetaAd = {
+  id: string;
+  name: string;
+  status: string;
+  metrics: { spend: number; roas: number; ctr: number; freq: number };
+};
+
+// same shape the legacy builder read from data/marketing/perf_report.json (campaign > ad set > ad, last 7 days)
+export type MetaTree = {
+  campaign: { name: string; since: string | null; until: string | null };
+  adsets: { id: string; name: string; end: string | null; ads: MetaAd[] }[];
+}[];
+
+// ---- lib/live/creative-jobs ----
+
+export type JobStatus = (typeof CREATIVE_STATUSES)[number];
+
+export type CreativeJob = {
+  id: string;
+  week: string;
+  source: string;
+  candidate_id: string | null;
+  signal: string;
+  score: number | null;
+  design: string | null;
+  desc: string;
+  title: string | null;
+  cat: string | null;
+  format: string;
+  format_options?: string[];
+  channel: string;
+  message: string;
+  why: string;
+  needs_shoot: boolean;
+  status: JobStatus;
+  order: number;
+  due: string | null;
+  due_by?: string | null;
+  item_base?: string | null;
+  adset?: { id: string | null; name: string; campaign?: string } | null;
+  offer_text?: string | null;
+  ads_at_request?: string[] | null;
+  links: string[];
+  notes: { by: string; at: string; text: string }[];
+  added_by: string;
+  added_at: string;
+  status_by?: string;
+  status_at?: string;
+  shot_at?: string;
+  made_at?: string;
+  posted_at?: string;
+  edited_by?: string;
+  edited_at?: string;
+  dropped?: boolean;
+};
+
+export type LiveStock = {
+  units: number;
+  online: number;
+  shops_units: number;
+  ticket: number | null;
+  now_price: number | null;
+  offer: string | null;
+  /** how many Shopify photos the design has */
+  images: number;
+  /** the first Shopify product photo, shown beside the job as in the legacy app; null when the design has none */
+  image: string | null;
+  out_of_stock: boolean;
+  low_stock: boolean;
+  missing: boolean;
+};
+
+export type WentLive = { name: string; spend_7d: number; roas: number | null; ctr: number | null };
+
+export type WeekJob = CreativeJob & { live: LiveStock | null; went_live: WentLive[] | null };
+
+export type WeekDoc = { week: string; built_at?: string; built_from?: string | null; jobs: CreativeJob[] };
+
+export type Doc = {
+  updated: string | null;
+  settings: { brand_notes: string; week_jobs: number };
+  weeks: Record<string, WeekDoc>;
+};
+
+export type WeekView = {
+  week: string;
+  jobs: WeekJob[];
+  todayTop: WeekJob[];
+  openCount: number;
+  done: WeekJob[];
+  settings: Doc["settings"];
+  feed: CreativePlan;
+  candidates: CreativeCandidate[];
+  /** designs that have a shot, made or posted job in any week (drives the shoot list) */
+  shotDesigns: string[];
+};
+
+// ---- lib/live/creative-plan ----
+
+export type CreativeCandidate = {
+  id: string;
+  signal: string;
+  rank: number;
+  score: number;
+  design: string;
+  desc: string;
+  cat?: string;
+  item_base?: string;
+  format?: string;
+  format_options?: string[];
+  channel?: string;
+  colours?: string[];
+  message?: string;
+  why?: string;
+  needs_shoot?: boolean;
+  brief?: Record<string, string>;
+  adset?: { id: string; name: string; campaign?: string } | null;
+  ref_ad?: string | null;
+  ad_numbers?: unknown;
+  url?: string | null;
+  due_by?: string | null;
+  offer_text?: string | null;
+  offer_pending?: boolean;
+  campaign_dates?: unknown;
+  title?: string | null;
+};
+
+export type CreativeShootItem = {
+  design: string;
+  desc: string;
+  cat: string;
+  units: number;
+  online: number;
+  offer: string | null;
+  bonus_pct: number;
+  score: number;
+  colours: number;
+};
+
+export type CreativeRules = {
+  week_jobs: number;
+  mix: Record<string, number>;
+  max_share_one_category?: number;
+  no_repeat_days?: number;
+  low_stock_units?: number;
+  ad_need?: { cooldown_days?: number };
+  // the plain-words reason for each signal, shown on the Rules tab
+  formulas?: Record<string, string>;
+};
+
+export type CreativeCategoryRow = {
+  cat: string;
+  units: number;
+  s30: number;
+  designs: number;
+  cover_months: number | null;
+};
+
+export type CreativePlan = {
+  generated: string;
+  stock_as_of: string;
+  images_synced: string;
+  note: string;
+  totals: Record<string, number>;
+  rules: CreativeRules;
+  categories?: CreativeCategoryRow[];
+  candidates: CreativeCandidate[];
+  shoot_list: CreativeShootItem[];
+  ad_sets?: Record<
+    string,
+    {
+      name?: string;
+      campaign?: string;
+      campaign_since?: string | null;
+      campaign_until?: string | null;
+      adset_end?: string | null;
+      ads?: { id: string; name?: string; spend_7d?: number; roas?: number | null; ctr?: number | null }[];
+    }
+  >;
+  designs?: Record<string, CreativeDesignStock>;
+};
+
+// Per-design stock and price from the feed (units and public prices only).
+export type CreativeDesignStock = {
+  units: number;
+  online: number;
+  shops_units: number;
+  ticket: number | null;
+  now_price: number | null;
+  offer: string | null;
+  /** Shopify product photo URLs for the design (at most six), first one is the hero */
+  images: string[];
+};
+
+// ---- lib/live/creative ----
+
+export type Shot = {
+  design: string;
+  colour: string;
+  sold: number;
+  onHand: number;
+  price: number;
+  offer: boolean;
+  photo: string;
+};
+
+// ---- lib/live/customers ----
+
+export type Segment = { key: string; label: string; size: number; avg: number; vip: number };
+
+export type Band = { label: string; size: number };
+
+export type StoreCount = { name: string; customers: number };
+
+export type CustomersView = {
+  customers: number;
+  repeat: number;
+  captured: number;
+  segments: Segment[];
+  bands: Band[];
+  stores: StoreCount[];
+  ecomCustomers: number;
+  ecomRepeat: number;
+  ecomCaptured: number;
+  ecomAlsoRetail: number;
+  ecomSegments: Segment[];
+};
+
+// ---- lib/live/discount-feed ----
+
+export type RawRecord = Record<string, unknown>;
+
+export type DiscountOffer = {
+  offer: string;
+  type: string;
+  entry_no: string;
+  barcodes?: number;
+  colours?: number;
+  sizes?: number;
+  stores?: number;
+  price_from?: number;
+  price_to?: number;
+};
+
+export type ActivePromo = {
+  entry_no: string;
+  name: string;
+  type: string;
+  starts: string;
+  ends: string;
+  days_left: number;
+  designs: number;
+  locations: number;
+  is_b2g1: boolean;
+};
+
+export type DiscountLive = {
+  refreshed_at: string;
+  source: string;
+  one_campaign_at_a_time: boolean;
+  active_promos: ActivePromo[];
+  b2g1: {
+    live_designs: number;
+    assessable: number;
+    keep: number;
+    remove: number;
+    review: number;
+    stock_units_on_promo: number;
+    stock_value_on_promo_pkr: number;
+    designs: RawRecord[];
+  };
+  offers: Record<string, DiscountOffer>;
+  offers_note: string;
+  promo_locations: Record<string, RawRecord[]>;
+  conditional_promos: { type: string; name: string; designs: number }[];
+  add_candidates: { count: number; stock_value_pkr: number; designs: RawRecord[] };
+  note: string;
+};
+
+export type DiscountReco = {
+  refreshed_at: string;
+  campaign: { name: string; code: string; goal: string; effective_discount_pct: number; note: string };
+  source: string;
+  summary: {
+    designs_scored: number;
+    reco_b2g1: number;
+    reco_full: number;
+    reco_clear: number;
+    b2g1_stock_value_pkr: number;
+    clear_stock_value_pkr: number;
+  };
+  recommend_b2g1: RawRecord[];
+  keep_full_price: RawRecord[];
+  clear_deep: RawRecord[];
+  promo_calendar: { window_days: number; active_now: number; one_day_entries: number; promos: RawRecord[]; note: string };
+};
+
+export type DiscountAssignments = { generated: string; note: string; b2g1: string[]; clear: string[] };
+
+// ---- lib/live/ecom-board ----
+
+export type CardKey = (typeof CARDS)[number][0];
+
+// ---------- GTech dispatches and returns ----------
+export type Ship = { dc: string; date: string; order: string; courier: string; cn: string; retDc: string; retDate: string };
+
+// ---------- the board ----------
+export type Clock = { step: string; who: string; due: string; left_h: number };
+
+export type BoardRow = {
+  n: string;
+  placed: string; // PKT "YYYY-MM-DD HH:MM"
+  age_h: number;
+  tot: number;
+  pay: string; // COD / Prepaid
+  fin: string;
+  city: string;
+  customer: string;
+  contact: string; // delivery name
+  phone: string; // delivery phone
+  items: string;
+  stage: string;
+  courier: string;
+  cn: string;
+  courierStatus: string;
+  booked: string;
+  daysOnRoad: number | null;
+  gtech: string; // dispatch challan + date
+  gtechReturn: string;
+  attempt: string; // last failed attempt: when + reason
+  lastStep: string; // PostEx last step
+  paid: string; // PostEx settlement
+  cod: number | null;
+  flags: string[];
+  outcome: EcomDeskOutcome | "";
+  noStock: string[];
+  clock: Clock | null;
+  owner: string;
+  dispatchLagH?: number;
+};
+
+export type CardOut = { key: CardKey; title: string; help: string; owner: string; n: number; late: number; soon: number; timed: boolean; partial: boolean; rows: BoardRow[] };
+
+/** `contact` and `phone`: the delivery name and phone of the Shopify order (blank when the order is outside the 60-day pull). */
+export type CourierShip = Ship & { status: string; state: CourierState; days: number; amount: number | null; shopify: string; contact: string; phone: string };
+
+export type CourierState = "delivered" | "returned" | "coming_back" | "not_posted" | "in_transit" | "missing";
+
+export type CourierCard = {
+  courier: string;
+  dispatched: number;
+  delivered: number;
+  returned: number;
+  coming_back: number;
+  not_posted: number;
+  in_transit: number;
+  missing: number;
+  missing_value: number;
+  return_rate: number | null;
+  first: string;
+  last: string;
+  source: string;
+};
+
+export type PostexMoney = {
+  parcels: number;
+  statuses: { st: string; n: number }[];
+  unsettled: { n: number; cod: number; net: number; over7: number; over7_net: number };
+  settled: { n: number; net: number };
+  unknown: number; // delivered, payment state not read yet
+  charges: { delivered: number; returns: number; per_delivered: number | null };
+  returns: { n: number; rate_pct: number | null };
+  receipts: { cpr: string; date: string; n: number; net: number }[];
+};
+
+export type Board = {
+  built: string;
+  ordersInWindow: number;
+  sources: { shopify: string; postex: string; gtech: string; stock: string; postexLive: boolean };
+  progress: ReturnType<typeof detailProgress> | null;
+  kpi: { within24Pct: number | null; p50h: number | null; dispatched: number; late: BoardRow[] };
+  cards: CardOut[];
+  couriers: CourierCard[];
+  courierShips: CourierShip[];
+  postex: PostexMoney | null;
+  window: { board: string; couriers: string; from: string };
+};
+
+// ---- lib/live/ecom-campaigns ----
+
+export type MetaCampaignSnap = {
+  id: string;
+  name: string;
+  objective: string;
+  effective_status: string;
+  account?: string;
+  account_name: string;
+  since?: string | null;
+  daily_budget_pkr: number | null;
+  spend_pkr: number;
+  purchases: number;
+  revenue_pkr: number;
+  roas: number;
+  frequency: number;
+  impressions: number;
+  ctr_pct: number;
+  cpc_pkr: number;
+};
+
+export type MetaCampaignsFile = {
+  refreshed_at: string;
+  data_source: string;
+  data_source_note: string;
+  ad_accounts: { id: string; name: string; error?: string }[];
+  period_options: { key: string; label: string; is_default?: boolean }[];
+  periods: Record<
+    string,
+    {
+      date_range?: string;
+      summary: { active_campaigns: number; total_spend_pkr: number; total_purchases: number; estimated_revenue_pkr: number; blended_roas: number };
+      campaigns: MetaCampaignSnap[];
+    }
+  >;
+};
+
+// Google, Snapchat and TikTok share one shape in the feeds: a summary and a campaign list per window.
+export type OtherChannelFile = {
+  as_of: string;
+  source: string;
+  account: string;
+  currency: string;
+  connected?: boolean;
+  active?: boolean;
+  note?: string;
+  attribution_note?: string;
+  periods: Record<
+    string,
+    {
+      summary: { spend_pkr: number; roas: number; value_pkr?: number; conversions?: number; purchases?: number; clicks?: number; impressions?: number };
+      campaigns: { name: string; spend_pkr: number; roas?: number; conversions?: number; value_pkr?: number }[];
+    }
+  >;
+};
+
+// Curated MENDEEZ -> agency priorities. No source in this app yet, so the report always carries directives: null.
+export type CuratedDirectives = {
+  updated: string;
+  title: string;
+  note: string;
+  actions: { priority: number; tag: string; added?: string; text: string }[];
+};
+
+export type PerfReport = {
+  generated: string;
+  available: boolean;
+  latest_day: string;
+  window: string;
+  note: string;
+  tree: {
+    campaign: {
+      id: string;
+      name: string;
+      status: string;
+      objective: string;
+      since: string | null;
+      budget: number | null;
+      metrics: { spend: number; purchases: number; revenue: number; roas: number; frequency?: number };
+    };
+    adsets: {
+      id: string;
+      name: string;
+      status: string;
+      optimization: string;
+      learning?: string | null;
+      start?: string | null;
+      end?: string | null;
+      budget: number | null;
+      metrics: { spend: number; purchases: number; revenue: number; roas: number };
+    }[];
+  }[];
+  budget_pacing: { id: string; name: string; status: string; daily_budget: number | null; spend_yesterday: number | null; util_pct: number | null }[];
+  change_log: { at: string; actor: string; type: string; label: string; object_name: string; old?: unknown; new?: unknown }[];
+  directives?: CuratedDirectives | null;
+};
+
+export type ThinkActions = {
+  generated: string;
+  available: boolean;
+  window: { from: string; to: string; data_dates: number };
+  summary: { calls_actionable: number; compliance_pct: number | null; judged_calls: number; median_hours_to_act: number | null; agency_changes_7d: number; meta_auto_changes_7d: number };
+  calls: {
+    data_date: string;
+    campaign: string;
+    action: string;
+    label: string;
+    status: string;
+    what: string;
+    issued_at_pkt: string;
+    acted_at_pkt: string | null;
+    hours_to_act: number | null;
+    spend_7d: number | null;
+  }[];
+  open_items: { data_date: string; campaign: string; action: string; status: string; spend_7d: number | null; hours_open: number | null; reason: string }[];
+  note: string;
+};
+
+export type StockAdsGuard = StockAdsGuardFeed;
+
+// Daily engine: the campaign judgement built from the live Meta pull (lib/live/meta-ads-daily.ts).
+export type AdsDailyFile = {
+  data_date?: string;
+  generated?: string;
+  totals?: {
+    yesterday?: { spend: number; roas: number | null; purchases: number };
+    last_7d?: { spend: number; roas: number | null; purchases: number };
+    prev_7d?: { spend: number; roas: number | null; purchases: number };
+  };
+  campaigns?: { name: string; action?: string | null; label?: string | null; reason?: string | null }[];
+  portfolio_findings?: (string | { text?: string; label?: string })[];
+};
+
+// Ad-level creative board, built from the live Meta ad-level pull (lib/live/meta-ads.ts).
+export type AdCreativesFile = {
+  refreshed_at?: string;
+  window?: string;
+  source?: string;
+  note?: string;
+  count?: number;
+  top: {
+    name: string;
+    campaign: string;
+    status?: string;
+    account?: string;
+    spend: number;
+    revenue?: number;
+    roas: number;
+    purchases?: number;
+    cpa?: number | null;
+    ctr: number;
+    freq: number;
+    tag: string;
+  }[];
+};
+
+// Mergn retention journeys (email / SMS). Fields as the legacy renderMergn reads them.
+export type MergnFile = {
+  as_of?: string;
+  window?: string;
+  headline?: { attributed_revenue_pkr: number; conversions: number; journeys_share_pct: number | null };
+  channels?: { channel: string; conv: number; revenue_pkr: number; roi_pct: number | null }[];
+  journeys?: { name: string; status: string; ctr: number | null; conv: number; revenue_pkr: number }[];
+  flags?: string[];
+};
+
+// ---- lib/live/ecom-cockpit ----
+
+export type CockpitMove = { src: string; text: string } | string;
+
+export type PerfCockpit = {
+  refreshed_at: string;
+  month: string;
+  mode: string;
+  mode_why: string;
+  pace: {
+    sales_target_booked: number;
+    booked_mtd: number;
+    projected_eom: number;
+    gap_to_target: number;
+    pace_pct: number;
+    required_per_day: number;
+    run_rate_per_day: number;
+    days_elapsed: number;
+    days_left: number;
+    delivered_sales_if_hit: number;
+    delivered_factor: number;
+  };
+  spend: { spend_target: number; spend_30d_rate: number; spend_pace_pct: number; booked_mer_actual: number; booked_mer_target: number };
+  profit: { delivered_poas: number; delivered_roas: number; breakeven_roas: number; target_delivered_poas: number };
+  category_priority: { cat: string; cover_days: number | null; stock_flag: string; per_mo_ecom: number; lost_ecom_per_mo: number; demand: number; score: number }[];
+  push_list: string[];
+  restock_risk: { cat: string; cover_days: number | null; stock_flag: string; sellable_units: number }[];
+  channel_headroom: { bucket: string; spend_pkr: number; roas: number; target_roas: number; headroom_pct: number }[];
+  guards: {
+    creative: { live_winners: number; fatiguing: number; live_total: number; pipeline_last_updated: string; pipeline_stale: boolean; basis: string };
+    live_sale: { label: string; end: string; days_left: number; why: string } | null;
+    next_moment: { label: string; date: string; in_days: number; why: string } | null;
+  };
+  moves: CockpitMove[];
+  note: string;
+};
+
+export type PerfTargets = {
+  refreshed_at: string;
+  month: string;
+  targets: { sales_target_booked: number; spend_target: number; booked_mer_target: number };
+  pace: { booked_mtd: number; projected_eom: number; gap_to_target: number; required_per_day: number; status: string; days_left: number };
+  spend_30d_rate: number;
+  spend_pace_pct: number;
+  focus_categories: string[];
+  restock_risk_categories: string[];
+  roas_targets: { gate: number; scale: number; floor: number };
+  mode: string;
+  mode_note: string;
+  moves: string[];
+  creative_live_winners: number;
+  creative_fatiguing: number;
+  live_sale: { label: string; end: string; days_left: number } | null;
+  note: string;
+};
+
+export type Scoreboard = {
+  generated: string;
+  available: boolean;
+  month: string;
+  in_sale: boolean;
+  sale: { label: string; start: string; end: string } | null;
+  days_elapsed: number;
+  days_in_month: number;
+  thresholds: { basis: string; blended_rto_pct: number; rto_window: string; roas_floor: number; roas_gate: number; roas_scale: number; step_pct: number; sample_floor_spend_30d_pkr: number };
+  margin: { ecom_margin_pct: number; breakeven_roas: number; delivered_factor: number };
+  plan: { month_total: number; plan_to_date: number; this_week: { start: string; end: string; total: number; per_day: number } | null };
+  deployment: { plan_per_day_this_week: number; actual_7d_per_day: number; deployed_pct: number; gap_per_day: number; actual_mtd: number; plan_to_date: number };
+  headline: string;
+  mode: string;
+  platforms: {
+    key: string;
+    label: string;
+    status_label: string;
+    reason_short: string;
+    rule_roas: number | null;
+    returns_adjusted_roas_30d: number | null;
+    plan_per_day_this_week: number | null;
+    spend_7d_per_day: number | null;
+    deployed_pct_yesterday: number | null;
+    deployed_pct: number | null;
+    spend_mtd: number | null;
+    plan_to_date: number | null;
+    suggested_delta_pct: number | null;
+    suggested_next_week_per_day: number | null;
+    status: string;
+    reason: string;
+  }[];
+  notes: string[];
+};
+
+export type PoasTrend = {
+  generated: string;
+  available: boolean;
+  window: string;
+  margin_pct: number;
+  delivered_factor: number;
+  breakeven_roas: number;
+  target_floor_poas: number;
+  series: {
+    date: string;
+    spend: number;
+    shop_net: number;
+    mer: number | null;
+    delivered_mer: number | null;
+    delivered_poas: number | null;
+    delivered_poas_7d: number | null;
+  }[];
+  latest: { date: string; delivered_poas: number | null; delivered_poas_7d: number | null; prior_7d: number | null; change_7d_pct: number | null } | null;
+  flags: { decaying: boolean; below_target: boolean; in_sale: boolean };
+  note: string;
+};
+
+export type CategoryTargets = {
+  generated: string;
+  available: boolean;
+  month: string;
+  days_in_month: number;
+  days_elapsed: number;
+  days_left: number;
+  categories: {
+    category: string;
+    share_pct: number;
+    target: number;
+    mtd: number;
+    pace_pct: number | null;
+    status: string;
+    required_per_day: number | null;
+    stock_flag: string;
+    cover_days: number | null;
+    sellable_units: number | null;
+    push: boolean;
+  }[];
+  totals: { target: number; mtd: number; pace_pct: number; required_per_day: number; run_rate_per_day: number; status: string };
+  note: string;
+};
+
+// ---- lib/live/ecom-intake ----
+
+export type IntakeDay = { day: string; orders: number; value: number; cod: number };
+
+export type Intake = {
+  from: string;
+  to: string;
+  days: IntakeDay[];
+  orders: number;
+  value: number;
+  codShare: number | null;
+  generated: string;
+};
+
+// ---- lib/live/ecom-ops ----
+
+export type OpsOrder = {
+  name: string;
+  at: string;
+  ageHours: number;
+  city: string;
+  /** delivery name and phone from the Shopify order, for the desk that calls the customer */
+  contact: string;
+  phone: string;
+  total: number;
+  cod: boolean;
+  fulfillment: string;
+  financial: string;
+  items: string;
+  qty: number;
+  flags: string[];
+  outcome: EcomDeskOutcome | "";
+};
+
+// ---- lib/live/ecom-plan ----
+
+export type PlanWeek = { dates: string; theme: string; message: string; lead_with: string[]; why: string };
+
+export type PlanMonth = {
+  month: string;
+  chapter: string;
+  runs: string;
+  state: string;
+  state_note?: string;
+  next_chapter?: string;
+  idea: string;
+  ecom: { target: string; ads_budget: string; sms_budget: string; steer_by: string; last_year?: string };
+  rules: string[];
+  weeks: PlanWeek[];
+  creative: { title: string; each_week: string[]; once: string[]; do_not: string[] };
+  ads: { title: string; split: string[]; tests: string[]; land_on: string; report_weekly: string[]; data_gap?: string };
+  stock: { title: string; as_of: string; note: string; cols: string[]; rows: (string | number)[][]; warning?: string };
+  open: string[];
+};
+
+export type CampaignPlan = { updated: string; scope: string; months: PlanMonth[] };
+
+export type PlanNote = {
+  id: number;
+  month: string;
+  text: string;
+  by: string;
+  at: string;
+  done: boolean;
+  done_by: string | null;
+  mine: boolean;
+};
+
+// ---- lib/live/ecom-postex-desk ----
+
+export type DeskParcel = {
+  cn: string;
+  ref: string; // Shopify order name (MND-123456) or "" for manual slips
+  st: string; // PostEx transactionStatus
+  at: string; // booking time, PKT "YYYY-MM-DDTHH:MM:SS"
+  cod: number;
+  fee: number; // PostEx fee + tax
+  rfee: number; // return (reversal) fee + tax
+};
+
+export type PxEvent = { c: string; m: string; at: string };
+
+export type PxHistory = {
+  last: PxEvent | null;
+  attempts: number;
+  att_at: string;
+  att_reason: string;
+  ret_at: string;
+  events: PxEvent[];
+};
+
+export type PxPay = { settle: boolean; sdate: string; cpr: string };
+
+export type DeskPostexRead = { live: true; at: string; from: string; parcels: DeskParcel[] } | { live: false; reason: string };
+
+// ---- lib/live/ecom-report-snapshot ----
+
+export type SalesQuality = { orders: number; gross: number; discounts: number; returns: number; net: number; total: number; aov: number; returns_pct_of_gross: number };
+
+export type FunnelStage = { sessions: number; carts: number; reached_checkout: number; completed: number; cart_pct: number; checkout_pct: number; completed_pct: number };
+
+export type EcomPeriod = { orders: number; revenue: number; discount?: number; aov: number; month?: string };
+
+export type EcomDailyRow = { d: string; orders: number; revenue: number; aov: number; sessions: number | null; conversion_pct: number | null };
+
+export type EcomFunnel = {
+  available: boolean;
+  conversion_7d_pct: number | null;
+  conversion_30d_pct: number | null;
+  conversion_90d_pct: number | null;
+  stages: { last_7d?: FunnelStage; last_30d?: FunnelStage; last_90d?: FunnelStage; mtd?: FunnelStage; note?: string };
+  note: string;
+  sessions_7d?: number;
+  sessions_30d?: number;
+  sessions_90d?: number;
+  daily?: { d: string; sessions: number; conversion_pct: number | null }[];
+  by_source_30d?: { source: string; sessions: number; pct: number }[] | null;
+  top_landing_30d?: { path: string; sessions: number }[] | null;
+};
+
+export type EcomSnapshot = {
+  refreshed_at: string;
+  source: string;
+  today_pkt: string;
+  baseline: { note: string; orders_per_day: number; revenue_per_day: number; aov: number };
+  periods: Record<string, EcomPeriod>;
+  today?: { date: string; orders: number; revenue: number; aov: number; partial?: boolean };
+  yesterday?: { date: string; orders: number; revenue: number; aov: number };
+  daily: EcomDailyRow[];
+  payments_30d: { cod_orders: number; cod_revenue: number; prepaid_orders: number; prepaid_revenue: number; cod_share_pct: number };
+  cities_30d: { city: string; orders: number; revenue: number }[];
+  /** Orders by Shopify sourceName (where the order was placed) per Pakistan day, last 30 days, cancelled orders left out. */
+  source_daily_30d?: { d: string; source: string; orders: number; revenue: number }[];
+  customers_30d?: { active?: number; new?: number; returning?: number; new_pct?: number; repeat_pct?: number; note: string };
+  pii_access?: boolean;
+  orders_120d?: number;
+  cancelled_120d?: number;
+  passA_pages?: number;
+  passB_pages?: number | null;
+  units_30d?: number | null;
+  top_products_30d?: { title?: string; name?: string; units: number; revenue: number }[] | null;
+  by_category_mtd?: { category: string; units: number; revenue: number }[] | null;
+  by_category_30d?: { category: string; units: number; revenue: number }[] | null;
+  the_edit_30d?: { orders: number; units: number; revenue: number; by_look: { look: string; units: number; revenue: number }[]; note: string } | null;
+  sales_quality: { last_7d: SalesQuality | null; last_30d: SalesQuality | null; last_90d: SalesQuality | null; mtd: SalesQuality | null; note: string };
+  funnel: EcomFunnel;
+  revenue_by_channel_30d: { channel: string; orders: number; total: number; net: number }[] | null;
+  revenue_by_channel_mtd?: { channel: string; orders: number; total: number; net: number }[] | null;
+  catalog: { active: number; published: number; unpublished: number; note?: string } | null;
+  recon_gtech: { shopify_30d: number; gtech_30d: number; diff: number; diff_pct: number; gtech_as_of?: string; note: string } | null;
+};
+
+export type EcomDaily = {
+  generated: string;
+  daily: { d: string; orders: number; revenue: number }[];
+  source_daily_30d: { d: string; source: string; orders: number; revenue: number }[];
+};
+
+// ---- lib/live/ecom-report ----
+
+export type EcomDay = { day: string; orders: number; revenue: number; aov: number };
+
+export type EcomReport = {
+  generated: string;
+  today: EcomDay;
+  yesterday: EcomDay;
+  last7: EcomDay;
+  last30: EcomDay;
+  mtd: EcomDay;
+  codOrders: number;
+  prepaidOrders: number;
+  codShare: number;
+  cities: { city: string; orders: number; revenue: number }[];
+  products: { title: string; units: number; revenue: number }[];
+  catalog: { active: number; published: number; unpublished: number } | null;
+  customersNote: string | null;
+  /** Set when paging stopped before the last order, so the totals are short. */
+  pagingNote?: string | null;
+  newCustomers: number | null;
+  returningCustomers: number | null;
+  categories: { category: string; units: number; revenue: number }[];
+  quality: { gross: number; discounts: number; returns: number; net: number; returnsPct: number } | null;
+  funnel: { sessions: number; carts: number; checkout: number; completed: number; cartPct: number; checkoutPct: number; completedPct: number } | null;
+  channels: { channel: string; orders: number; total: number; net: number }[];
+  analyticsNote: string | null;
+  recent: EcomDay[];
+  codRevenue: number;
+  prepaidRevenue: number;
+  cancelled: number;
+  units: number;
+  editOrders: number;
+  editRevenue: number;
+  site: { label: string; status: number; ms: number; ok: boolean }[];
+};
+
+// ---- lib/live/ecom-returns ----
+
+export type RtoCut = { label: string; note?: string; rows: { label: string; n: number; ret: number; rto_pct: number | null; share_pct: number | null; avg_order: number | null; low_n?: boolean }[] };
+
+export type RtoReport = {
+  generated: string;
+  as_of: string;
+  available: boolean;
+  reason: string | null;
+  window: { universe: string; settled_cut: string; joined_n: number; coverage_pct: number; recent_30d: string };
+  headline: {
+    rto_pct: number;
+    universe_rto_pct: number;
+    settled_window: string;
+    latest_settled: { ym: string; rto_pct: number; n: number } | null;
+    prior_settled: { ym: string; rto_pct: number; n: number } | null;
+    returns_last_30d_n: number;
+    returns_last_30d_cost_pkr: number;
+    cost_per_return_pkr: number;
+    cost_basis: string;
+    prepaid_share_30d_pct: number | null;
+    cod_share_30d_pct?: number | null;
+    orders_30d_n?: number;
+    cancelled_30d_pct?: number | null;
+    cancelled_30d_n?: number;
+  };
+  trend: { ym: string; n: number; ret: number; rto_pct: number; settled: boolean }[];
+  cuts: Record<string, RtoCut>;
+  combos: { label: string; n: number; ret: number; rto_pct: number | null; avg_order: number | null }[];
+  levers: {
+    rank: number;
+    title: string;
+    action: string;
+    owner?: string;
+    segment: string;
+    rto_pct: number | null;
+    reference: string;
+    reference_pct: number | null;
+    orders_per_month: number;
+    avoidable_returns_per_month: number | null;
+    rs_per_month_upper: number;
+    low_n?: boolean;
+    method: string;
+  }[];
+  levers_no_signal: string[];
+  levers_note: string;
+  observations: { title: string; text: string }[];
+  data_age_warning: string;
+  scope_note: string;
+  cuts_note: string;
+  honesty: string[];
+  other: {
+    free_shipping: { threshold_pkr: number; band_pkr: number; orders_n: number; orders_30d_n: number; share_pct: number; avg_gap_pkr: number; upside_if_half_cross_pkr: number; note: string };
+    discounts: {
+      orders_with_code_pct: number | null;
+      orders_discounted_pct: number | null;
+      discount_rate_pct: number | null;
+      discount_pkr: number;
+      auto_only_n: number;
+      top_codes: { code: string; n: number; disc_pkr: number }[];
+      note: string;
+    };
+    prepaid_by_month: { ym: string; n: number; prepaid_pct: number | null }[];
+    repeat_by_month: { ym: string; n: number; repeat_pct: number | null }[];
+    aov: { cod: number; prepaid: number; first_order: number; repeat: number; all: number };
+    cancellations: { by_month: { ym: string; n: number; cancelled: number; pct: number | null }[]; reasons_90d: { reason: string; n: number }[]; note: string };
+  };
+};
+
+export type RtoByChannel = {
+  generated: string;
+  as_of?: string;
+  available: boolean;
+  reason: string | null;
+  settled_cut: string;
+  universe_window: string;
+  universe_n: number;
+  known_channel_n?: number;
+  open_n?: number;
+  coverage_pct: number;
+  min_channel_n: number;
+  by_channel: { channel: string; n: number; ret: number; rto_pct: number | null; share_pct: number | null; low_n: boolean }[];
+  by_channel_courier: { channel: string; courier: string; n: number; ret: number; rto_pct: number | null }[];
+  unattributed: {
+    share_pct: number;
+    no_journey?: { n: number; ret: number; rto_pct: number | null; meaning: string };
+    not_in_pull?: { n: number; ret: number; rto_pct: number | null; meaning: string };
+  };
+  reconciliation?: {
+    join_universe: string;
+    join_blended_rto_pct: number | null;
+    join_n: number;
+    headline_rto_pct: number | null;
+    headline_window: string | null;
+    gap_points: number | null;
+    explanation: string;
+  };
+  channel_rule: string;
+  caveat: string;
+};
+
+export type CourierSummary = {
+  generated: string;
+  from: string;
+  to: string;
+  recent_months: string[];
+  couriers: {
+    courier: string;
+    first: string;
+    last: string;
+    dispatched: number;
+    delivered: number;
+    returned: number;
+    return_rate: number | null;
+    recent_return_rate: number | null;
+    // null = not read (the GTech reconciliation or the PostEx payment status is not live); shown as "not read", never as 0
+    returns_not_posted: number | null;
+    missing: number | null;
+    missing_value: number | null;
+    cod_collected: number;
+    paid: number | null;
+    paid_known: boolean;
+    still_owed: number | null;
+    still_owed_parcels: number | null;
+    owed_basis: string;
+  }[];
+};
+
+export type RtoMetrics = {
+  as_of: string;
+  source: string;
+  delivered_factor: number;
+  rto_pct: number;
+  delivered_pct: number;
+  note: string;
+  resolve_lag_days?: number;
+  return_lag_days?: { p50: number | null; p90: number | null; p95: number | null };
+  settled_window?: string;
+  sample_n?: number;
+  cancelled_n?: number;
+  by_month?: { ym: string; n: number; ret: number; delivered: number; rto_pct: number | null; settled: boolean }[];
+  maturing_months?: string[];
+  by_courier?: { courier: string; n: number; ret: number; delivered: number; rto_pct: number | null }[];
+};
+
+// ---- lib/live/ecom-spend ----
+
+export type BillingActual = { amount_pkr: number; source: "typed" | "card"; note?: string | null; by?: string; at?: string };
+
+export type BillingItem = {
+  id: number;
+  department: string;
+  platform: string;
+  category: string;
+  amount: number | null;
+  currency: string;
+  billing_cycle: string;
+  status: string;
+  notes: string | null;
+  budget_pkr?: number | null;
+  actuals?: Record<string, BillingActual>;
+};
+
+// ---- lib/live/feed-health-live ----
+
+export type FeedHealth = { checks: FeedCheck[]; at: string; pushed: string[] };
+
+// ---- lib/live/finance-cash-recon ----
+
+export type CashRecon = {
+  generated: string;
+  window_days: number;
+  shops: CashReconShop[];
+  totals: CashReconTotals;
+};
+
+// ---- lib/live/finance-controls ----
+
+export type FinanceControlState = {
+  cards: ControlCard[];
+  controls: FinanceControls;
+  source: "saved" | "defaults";
+  /** The sources the cards were built from, for screens that show them too. Null when a source failed. */
+  cash: CashRecon | null;
+  shopCash: ShopCashFeed | null;
+  targets: TargetProgress | null;
+};
+
+// ---- lib/live/finance-giftkarte ----
+
+export type GiftkarteFeed = { generated: string; since: string; bills: number; months: GiftkarteMonth[] };
+
+// ---- lib/live/finance-inventory ----
+
+export type FinanceInventory = Inventory & { generated: string };
+
+// ---- lib/live/finance-sales ----
+
+export type FinanceSales = {
+  generated: string;
+  period: { key: PeriodKey; label: string; start: string; end: string };
+  totals: SalesTotals;
+  stores: StoreRow[];
+  categories: CategoryRow[];
+};
+
+// ---- lib/live/finance-today ----
+
+export type FinanceToday = {
+  generated: string;
+  daily: DailyRow[];
+  cod: { in_transit_pkr: number; in_transit_orders: number; last_30d_pkr: number; last_30d_orders: number; prepaid_orders_30d: number; cod_share_pct: number | null };
+  couriers: { courier: string; parcels: number; cod_value: number }[];
+};
+
+// ---- lib/live/finance-transport ----
+
+export type FinanceTransport = {
+  bills: CheckedBill[];
+  byMonth: ReturnType<typeof transportByMonth>;
+  byVendor: ReturnType<typeof transportByVendor>;
+  bank: Map<string, BankMatch>;
+  bankError: string;
+  generated: string;
+  error: string;
+};
+
+// ---- lib/live/gtech-demand ----
+
+export type StockSummaryRow = { loc: string; skus: number; inStock: number; qty: number };
+
+export type StockHit = {
+  barcode: string;
+  balanceQty: number;
+  locCode: string;
+  locationName: string;
+  locationShort: string;
+  ord: number;
+  productName: string;
+  size: string;
+};
+
+/** One line of the demand list. Built by the server, kept in the browser, sent back with each add. */
+export type DemandLine = {
+  barcode: string;
+  productName: string;
+  size: string;
+  locCode: string;
+  locationName: string;
+  locationShort: string;
+  ord: number;
+  balanceQty: number;
+  demandQty: number;
+};
+
+export type DemandResult = { ok: boolean; message: string; list: DemandLine[] };
+
+export type InventoryHit = {
+  loc: string;
+  ord: number;
+  barcode: string;
+  name: string;
+  size: string;
+  price: number;
+  balanceQty: number;
+};
+
+// ---- lib/live/hr-bank ----
+
+/** What the payroll table shows: never the whole account number. */
+export type HrBankMasked = { bank_name: string; last4: string; has_account: boolean };
+
+export type HrBankReveal = { ok: true; account: string; title: string } | { ok: false; error: string };
+
+export type HrBankRevealLog = { revealed_at: string; revealed_by: string; revealed_by_name: string; employee_id: string; employee_name: string };
+
+// ---- lib/live/hr ----
+
+export type HrEmployee = {
+  id: string;
+  name: string;
+  designation: string;
+  branch: string;
+  department: string;
+  doj: string | null;
+  tenure_years: number | null;
+  gross: number;
+  net: number;
+  penalty: number;
+  loan: number;
+  advance: number;
+  ot_hours: number;
+  ot_amount: number;
+  absent_days: number;
+  leave_balance: number | null;
+  leave_entitlement: number | null;
+  att_days_late: number;
+  att_total_late_mins: number;
+  category: string;
+};
+
+export type HrSnapshot = {
+  meta: {
+    generated_at?: string;
+    latest_period?: string;
+    company?: string;
+    scope?: string;
+    /** "upload" for a cycle uploaded on /hr/upload; absent for the cycle imported from the old page */
+    source?: string;
+    file?: string;
+    uploaded_by?: string;
+  };
+  kpi: {
+    active_headcount?: number;
+    headcount_delta?: number;
+    monthly_gross_pkr?: number;
+    monthly_net_pkr?: number;
+    ytd_exits?: number;
+    ytd_fnf_paid_pkr?: number;
+    red_flag_count?: number;
+    critical_flags?: number;
+  };
+  monthly_trend: { period: string; headcount: number; gross: number; net: number; ot_hours: number; ot_amount: number; penalty: number; loan: number; advance: number; absent_days: number }[];
+  branch_monthly: { period: string; branch: string; headcount: number; gross: number }[];
+  department_monthly: { period: string; department: string; cost: number }[];
+  employees: HrEmployee[];
+  fnf_monthly: { period: string; exits: number; total_paid: number }[];
+  fnf_recent: { period: string; employee_id: string; name: string; designation: string; location: string | null; doj: string | null; dol: string | null; salary: number; net_pay: number }[];
+  red_flags: { flag_id: number; flag_name: string; employee_id: string | null; name: string; branch: string | null; evidence: string; severity: string; recommended_action: string }[];
+  salary_outliers: { employee_id: string; name: string; designation: string; branch: string; their_salary: number; peer_median: number; gap_pct: number; peer_count: number }[];
+  automation_roadmap: { task: string; v1: string; v2: string; v3: string }[];
+};
+
+export type HrRead =
+  | { ok: true; period: string; source: string; importedAt: string; data: HrSnapshot }
+  | { ok: false; reason: string };
+
+// ---- lib/live/marketing-extras ----
+
+export type SpendLine = {
+  key: string;
+  label: string;
+  group: string;
+  budget: number | null;
+  spent: number;
+  basis: string;
+  basis_note: string;
+  fresh_to: string | null;
+  left: number | null;
+  used_pct: number | null;
+  sends?: { date: string; name: string; recipients: number; cost: number }[];
+};
+
+export type SpendLedger = {
+  generated: string;
+  month: string;
+  days_elapsed: number;
+  days_in_month: number;
+  month_elapsed_pct: number;
+  lines: SpendLine[];
+  totals: {
+    ads: { budget: number | null; spent: number; left: number | null; used_pct: number | null };
+    sms: { budget: number | null; spent: number; left: number | null; used_pct: number | null };
+    all: { budget: number | null; spent: number; left: number | null; used_pct: number | null; partial_budget?: boolean };
+  };
+  next_month: { month: string; ads_budget: number; sms_budget: number; total: number; note: string };
+  notes: string[];
+};
+
+// Where each marketing file gets its numbers today. No file here has a live loader yet: every key or table
+// named in "needs" is missing from mendeez-live/.env.local (checked by name), or the file is typed in by people.
+// "snapshot" = read from data/marketing/ as built by the legacy tools; "authored" = typed in by people.
+export type MarketingSource = { file: string; mode: "snapshot" | "authored"; needs: string };
+
+// ---- lib/live/marketing-influencers ----
+
+export type InfluencerRecord = {
+  id: number;
+  name: string;
+  handle: string | null;
+  type: string;
+  niche: string | null;
+  city: string | null;
+  followers: number | null;
+  fee_pkr: number | null;
+  notes: string | null;
+  active?: boolean;
+  created_at?: string;
+  created_by?: string;
+  updated_at?: string;
+  updated_by?: string;
+};
+
+export type PostRecord = {
+  id: number;
+  influencer_id: number;
+  date: string;
+  format: string;
+  content_url?: string | null;
+  topic: string | null;
+  engagement: { likes?: number; comments?: number; saves?: number; shares?: number } | null;
+  estimated_reach: number | null;
+  notes?: string | null;
+  created_at?: string;
+  created_by?: string;
+};
+
+export type InfluencerDoc = {
+  influencers: InfluencerRecord[];
+  posts: PostRecord[];
+};
+
+// Raw form strings, as typed. Parsing happens here so the server action stays thin.
+export type InfluencerInput = {
+  name: string;
+  handle: string;
+  type: string;
+  niche: string;
+  city: string;
+  followers: string;
+  fee_pkr: string;
+  notes: string;
+};
+
+export type PostInput = {
+  date: string;
+  format: string;
+  content_url: string;
+  topic: string;
+  likes: string;
+  comments: string;
+  saves: string;
+  shares: string;
+  estimated_reach: string;
+  notes: string;
+};
+
+// ---- lib/live/marketing-policies ----
+
+export type PolicyGap = { index: number; field: string; prompt: string; answered: boolean };
+
+export type MarketingPolicy = {
+  id: string;
+  title: string;
+  status: string;
+  version: number;
+  rule: string;
+  detail: string[];
+  edited: string;
+  gaps: PolicyGap[];
+};
+
+// ---- lib/live/marketing-spend ----
+
+export type SpendItem = {
+  id: number;
+  platform: string;
+  category: string;
+  amount: number | null;
+  currency: string;
+  billing_cycle: string;
+  card_label: string | null;
+  status: string;
+  next_charge_date: string | null;
+  notes: string | null;
+  entered_by?: string;
+  entered_at?: string;
+  updated_at?: string;
+  updated_by?: string;
+};
+
+export type SpendDoc = {
+  items: SpendItem[];
+};
+
+export type SpendInput = {
+  platform: string;
+  category: string;
+  status: string;
+  amount: string;
+  currency: string;
+  billing_cycle: string;
+  card_label: string;
+  next_charge_date: string;
+  notes: string;
+};
+
+// ---- lib/live/meta-campaigns ----
+
+export type MetaCampaignInfo = {
+  name: string;
+  objective: string;
+  status: string;
+  since: string | null;
+  until: string | null;
+  daily_budget_pkr: number | null;
+};
+
+export type MetaDailyRow = {
+  date: string;
+  campaign_id: string;
+  name: string;
+  account: string;
+  account_name: string;
+  effective_status: string;
+  spend_pkr: number;
+  purchases: number;
+  revenue_pkr: number;
+  impressions: number;
+  clicks: number;
+  ctr_pct: number;
+  cpc_pkr: number;
+  frequency: number;
+  reach: number;
+};
+
+export type MetaCore = {
+  file: MetaCampaignsFile;
+  daily: MetaDailyRow[];
+  info: Map<string, MetaCampaignInfo>;
+  accounts: { id: string; name: string }[];
+  yesterday: string;
+};
+
+// ---- lib/live/new-customers ----
+
+export type ChannelRow = {
+  key: string;
+  label: string;
+  paid: boolean;
+  orders: number;
+  new: number;
+  new_pct: number | null;
+  new_value_avg: number | null;
+  spend: number | null;
+  spend_basis: string | null;
+  spend_estimated: boolean;
+  cost_per_new: number | null;
+  return_pct_used: number | null;
+  return_basis: string | null;
+  delivered_new_est: number | null;
+  cost_per_delivered_new: number | null;
+  status: string | null;
+  note?: string;
+};
+
+export type CampaignRow = {
+  id: string;
+  name: string;
+  account: string | null;
+  effective_status: string | null;
+  spend: number | null;
+  orders: number;
+  new: number;
+  new_pct: number | null;
+  cost_per_new: number | null;
+  delivered_new_est: number | null;
+  cost_per_delivered_new: number | null;
+  status: string | null;
+};
+
+export type NewCustomersFeed = {
+  generated: string;
+  as_of: string;
+  available: boolean;
+  reason: string | null;
+  month: string;
+  range: { from: string; to: string };
+  days_elapsed: number;
+  days_in_month: number;
+  days_left: number;
+  in_sale: boolean;
+  sale: { label: string; start: string; end: string } | null;
+  totals: {
+    orders: number;
+    new: number;
+    new_pct: number | null;
+    new_per_day: number | null;
+    new_per_day_7d: number | null;
+    new_7d: number;
+    projection: { at_month_pace: number | null; low: number | null; high: number | null; basis: string };
+    target: number | null;
+    target_status: string | null;
+    pct_of_target: number | null;
+    needed_per_day: number | null;
+    ad_spend: number | null;
+    ad_spend_missing: string[];
+    cost_per_new: number | null;
+    delivered_new_est: number | null;
+    cost_per_delivered_new: number | null;
+    status: string | null;
+  };
+  ceiling: {
+    first_order_value_avg: number | null;
+    breakeven_roas: number | null;
+    breakeven_cost_per_delivered_new: number | null;
+    watch_up_to: number | null;
+    basis: string;
+  };
+  first_order_return: {
+    available: boolean;
+    blended_pct: number | null;
+    n: number;
+    settled_cut: string | null;
+    by_channel: Record<string, unknown>;
+    basis: string;
+  };
+  last_month: {
+    month: string;
+    orders: number;
+    new: number;
+    new_pct: number | null;
+    new_per_day: number | null;
+    meta_orders: number;
+    meta_new: number;
+    meta_spend: number | null;
+    meta_cost_per_new: number | null;
+    meta_cost_per_delivered_new: number | null;
+    other_spend: number | null;
+    other_spend_note: string;
+  };
+  by_channel: ChannelRow[];
+  by_campaign: CampaignRow[];
+  daily: { date: string; orders: number; new: number }[];
+  flags: string[];
+  caveat: string;
+  source: string;
+};
+
+// ---- lib/live/outlet-audit ----
+
+export type CountCard = {
+  id: string;
+  design: string;
+  desc: string;
+  colour: string;
+  category: string;
+  counted: number | null;
+  expected: number | null;
+  diff: number | null;
+  status: string;
+  sizes: string;
+  tag: number | null;
+};
+
+export type CountDay = { date: string; status: string; planned: number; matched: number; submitted: string };
+
+// ---- lib/live/outlet-bonus ----
+
+export type BonusView = (typeof OUTLET_BONUS_VIEWS)[number];
+
+export type BonusRow = {
+  design: string;
+  name: string;
+  cat: string;
+  img: string;
+  mine: number;
+  mineHidden: boolean;
+  warehouse: number;
+  ecom: number;
+  other: number;
+  total: number;
+  warehouseSizes: { name: string; qty: number }[];
+};
+
+// ---- lib/live/outlet-cash ----
+
+/** One live (not void) entry of the cash book, with what the pages show of it. */
+export type SlimEntry = {
+  id: string;
+  type: string;
+  date: string;
+  at: string;
+  amount: number;
+  target: string;
+  drawer: number;
+  petty: number;
+  category: string;
+  categoryName: string;
+  what: string;
+  purchaseDate: string;
+  ref: string;
+  bank: string;
+  source: string;
+  batch: string;
+  by: string;
+  note: string;
+  /** a slip picture stored in this app (app_cash_slips) */
+  slipId: string;
+  /** pictures the old app stored in its own file store; they are not served from here */
+  oldPhotos: number;
+  /** a staff till reward: the bills of the purchase it pays */
+  bills: string[];
+  /** a reward review: the reward entry it is about, and the verdict */
+  ofId: string;
+  ok: boolean | null;
+};
+
+export type CashDay = {
+  date: string;
+  bills: number;
+  net: number;
+  loyalty: number;
+  cash: number;
+  refund: number;
+  topups: number;
+  /** petty-box expenses dated this day, staff till rewards included (paid from the box, so not deducted from the deposit) */
+  expenses: number;
+  expected: number;
+  deposited: number;
+  still: number;
+  card: number;
+  settled: number;
+  settledHere: boolean;
+  filed: boolean;
+  dsrDeposit: number | null;
+  /** expenses on the shop's Daily Sales Report for the day (null when it was not punched) */
+  dsrExpenses: number | null;
+  /** staff till rewards earned on the day (commission ledger) */
+  rewards: { n: number; amt: number };
+  depositMissing: boolean;
+  drawer: number | null;
+  petty: number | null;
+};
+
+// ---- lib/live/outlet-complaints ----
+
+export type ComplaintRow = {
+  id: string;
+  serial: number;
+  raised: string;
+  bill: string;
+  byHand: boolean;
+  products: string;
+  problem: string;
+  customer: string;
+  status: string;
+  called: string;
+  note: string;
+};
+
+// ---- lib/live/outlet-demand ----
+
+export type OutletDemandLine = { size?: string; qty?: number };
+
+export type Item = { design?: string; colour?: string; name?: string; lines?: OutletDemandLine[]; image?: string; qty?: number };
+
+export type OutletDemandRaw = {
+  id?: number;
+  version?: number;
+  kind?: string;
+  store_code?: string;
+  status?: string;
+  priority?: string;
+  created_at?: string;
+  note?: string;
+  item?: string;
+  category?: string;
+  qty?: number;
+  unit?: string;
+  design?: string;
+  colour?: string;
+  name?: string;
+  lines?: OutletDemandLine[];
+  image?: string;
+  items?: Item[];
+  decision?: { note?: string };
+  dispatch?: { ref?: string };
+};
+
+export type DemandRow = {
+  id: number;
+  version: number;
+  kind: string;
+  status: string;
+  urgent: boolean;
+  created: string;
+  title: string;
+  detail: string;
+  asked: number;
+  note: string;
+  warehouse: string;
+  transfer: string;
+  open: boolean;
+};
+
+export type DemandBook = { at: number; rows: OutletDemandRaw[]; source: "live" };
+
+// ---- lib/live/outlet-find ----
+
+export type FindHit = {
+  design: string;
+  name: string;
+  cat: string;
+  barcodes: string[];
+  total: number;
+  places: { code: string; name: string; mine: boolean; hidden: boolean; pieces: number; sizes: { name: string; qty: number }[]; colours: { name: string; qty: number }[] }[];
+};
+
+// ---- lib/live/outlet-inventory-feed ----
+
+export type InventorySize = { s: string; q: number };
+
+export type InventoryRow = {
+  d: string;
+  nm: string;
+  cat: string;
+  bc: string;
+  price: number | null;
+  now: number | null;
+  off: number;
+  disc: "sale" | "b2g1" | "full";
+  oh: number;
+  s30: number;
+  s90: number;
+  dss: number | null;
+  dis: number | null;
+  arr: number | null;
+  larr: number | null;
+  stage: string;
+  sz: InventorySize[];
+  csz: { c: string; sz: InventorySize[] }[];
+};
+
+export type OutletInventoryFeed = {
+  generated: string;
+  source: string;
+  outlets: { code: string; name: string; designs: number; units_on_hand: number; fast: number; slow: number; dead: number; restock: number }[];
+  items: Record<string, InventoryRow[]>;
+};
+
+// ---- lib/live/outlet-inventory ----
+
+export type InventoryOffer = (typeof OFFERS)[number];
+
+export type InventoryStage = (typeof OUTLET_INVENTORY_STAGES)[number];
+
+// ---- lib/live/outlet-report-calc ----
+
+export type HourlySlot = { slot: number; reached: boolean; target: number | null; actual: number; gain: number; diff: number | null };
+
+export type DayTotals = { s: number; b: number; pu: number; fu: number };
+
+// ---- lib/live/outlet-report-feed ----
+
+export type FeedDay = { d: string; s: number; ret: number; b: number; disc: number; pu: number; fu: number };
+
+export type FeedHour = { d: string; h: number; s: number; b: number; pu: number };
+
+export type FeedCat = { d: string; cat: number; qty: number; sales: number };
+
+export type OutletReportFeed = {
+  generated: string;
+  as_of: string;
+  days: FeedDay[];
+  hours: FeedHour[];
+  cats: FeedCat[];
+  categories: string[];
+  groups: Record<string, string>;
+  billers: Record<string, number>;
+  staff_names: Record<string, string>;
+};
+
+// ---- lib/live/outlet-reports ----
+
+export type OutletReportView = (typeof OUTLET_VIEWS)[number];
+
+export type OutletReport = {
+  code: string;
+  name: string;
+  query: ReportQuery;
+  saved: string;
+  asOf: string;
+  manager: string;
+  error: string;
+  score: {
+    sales: number;
+    compared: number;
+    bills: number;
+    paid: number;
+    free: number;
+    atv: number | null;
+    upt: number | null;
+    asp: number | null;
+    discountPct: number | null;
+    target: number;
+    covered: number;
+    days: number;
+    ach: number | null;
+    variance: number | null;
+  } | null;
+  hourly: {
+    date: string;
+    today: boolean;
+    single: boolean;
+    dayTarget: number | null;
+    curveDays: number;
+    slots: HourlySlot[];
+    ach: number | null;
+    remaining: number | null;
+  } | null;
+  day: { now: ReturnType<typeof dayMetrics>; then: ReturnType<typeof dayMetrics> } | null;
+  categories: { cat: string; group: string; nowQty: number; nowSales: number; thenQty: number; thenSales: number }[];
+  catTotal: { nowQty: number; nowSales: number; thenQty: number; thenSales: number } | null;
+  weeks: { month: string; through: string; rows: ReturnType<typeof kpi>[]; flagged: boolean } | null;
+  months: { year: number; rows: ReturnType<typeof kpi>[]; flagged: boolean } | null;
+  targets: { year: number; rows: { label: string; detail: string; current: boolean; future: boolean; target: number | null; mtd: number | null; sales: number; ach: number | null; mtdAch: number | null; remaining: number | null; perDayRequired: number | null; perDayGoing: number | null }[] } | null;
+};
+
+// ---- lib/live/outlet-shop ----
+
+export type ShopWindow = {
+  from: string;
+  to: string;
+  net: number;
+  bills: number;
+  units: number;
+  returns: number;
+  days: number;
+};
+
+export type ShopPerson = {
+  code: string;
+  name: string;
+  target: number | null;
+  sold: number;
+  achievement: number | null;
+  projected: number | null;
+  bills: number;
+  units: number;
+  capture: number | null;
+  extra: boolean;
+};
+
+export type OutletShop = {
+  code: string;
+  name: string;
+  month: string;
+  label: string;
+  saved: string;
+  through: string;
+  historyThrough: string;
+  elapsed: number;
+  days: number;
+  pacePct: number;
+  target: number;
+  sold: number;
+  projected: number;
+  achieved: number;
+  projectedPct: number;
+  gap: number;
+  left: number;
+  perDayNeeded: number;
+  perDaySoFar: number;
+  bills: number;
+  units: number;
+  capture: number | null;
+  latestDay: string;
+  latestNet: number | null;
+  compare: { label: string; when: string; now: ShopWindow; then: ShopWindow }[];
+  team: ShopPerson[];
+  /** Set when the targets on the board are an earlier month's because nobody has set this month's yet. */
+  staleMonth: string;
+  error: string;
+};
+
+// ---- lib/live/outlet-stock ----
+
+export type OutletStockView = (typeof OUTLET_STOCK_VIEWS)[number];
+
+export type OutletStockWin = (typeof OUTLET_STOCK_WINS)[number];
+
+export type OutletStockQuery = {
+  shop: string;
+  view: OutletStockView;
+  win: OutletStockWin;
+  cat: string;
+  status: string;
+  q: string;
+  n: number;
+  by: "cat" | "art";
+};
+
+export type DesignLine = {
+  no: string;
+  name: string;
+  cat: string;
+  discontinued: boolean;
+  first: string;
+  last: string;
+  on: number;
+  sold: number;
+  life: number;
+  u28: number;
+  sales: number;
+  value: number;
+  ages: number[];
+  status: string;
+  tone: string;
+  weekly: number;
+  cover: number | null;
+  sellThrough: number | null;
+};
+
+// ---- lib/live/outlet-team ----
+
+export type TeamRow = {
+  id: string;
+  name: string;
+  bills: number;
+  units: number;
+  sales: number;
+  average: number;
+  capture: number | null;
+  target: number | null;
+  achievement: number | null;
+  projected: number | null;
+};
+
+// ---- lib/live/outlet-walk ----
+
+// The ASM visit for the day (head office only sees it). `stations` are the visit's pictures, with the ASM's review.
+export type VisitView = {
+  status: "none" | "open" | "done";
+  stations: (OutletWalkStation & { review: { ok: boolean; note: string } | null })[];
+  form: Visit | null;
+};
+
+export type WalkDay = { date: string; status: "done" | "open" | "none"; condition: number | null; compliance: number | null; done: number; of: number; finished: string };
+
+export type OutletWalkStation = { key: string; label: string; status: string; retakes: number; forced: boolean; skip: string; photo: string };
+
+export type WalkIssue = { station: string; severity: string; text: string };
+
+export type WalkDefect = { id: string; station: string; severity: string; category: string; text: string; status: string; opened: string; age: number; seen: number; red: boolean };
+
+// ---- lib/live/outlet ----
+
+export type OutletStock = {
+  design: string;
+  name: string;
+  category: string;
+  units: number;
+  price: number;
+  barcode: string;
+  image: string | null;
+};
+
+export type OutletPerson = {
+  code: string;
+  name: string;
+  bills: number;
+  units: number;
+  returns: number;
+  net: number;
+  target: number | null;
+};
+
+export type OutletView = {
+  code: string;
+  name: string;
+  month: string;
+  through: string;
+  generated: string;
+  todayNet: number;
+  todayBills: number;
+  monthNet: number;
+  monthBills: number;
+  monthUnits: number;
+  monthReturns: number;
+  target: number | null;
+  targetSource: string;
+  staffTargets: StaffTarget[];
+  team: OutletPerson[];
+  stockUnits: number;
+  stockDesigns: number;
+  stock: OutletStock[];
+};
+
+// ---- lib/live/pagespeed-feed ----
+
+export type SiteSpeed = {
+  refreshed_at: string;
+  url: string;
+  source: string;
+  mobile?: Record<string, unknown> & { error?: string };
+  desktop?: Record<string, unknown> & { error?: string };
+};
+
+// ---- lib/live/planning-command ----
+
+export type PlanningCommandCat = {
+  category: string;
+  cls: string;
+  designs: number;
+  pieces: number;
+  need: number | null;
+  cover: number | null;
+  gap: number | null;
+  central: number;
+  shops: number;
+  ecom: number;
+  onOrder: number;
+  fresh: number;
+  unsold: number;
+  status: string;
+  perMonth: number;
+};
+
+export type PlanningCommandMonth = { month: string; received: number; sold: number; shops: number; online: number; closing: number; basis: string; gap: boolean };
+
+export type Place = { location: string; returned: number; central: number; still: number; sold: number; dead: number };
+
+export type CommandPack = {
+  error: "";
+  generated: string;
+  q: string;
+  sellable: number;
+  cover: number | null;
+  perMonth: number;
+  excess: number;
+  short: number;
+  onOrder: number;
+  onOrderMonths: number | null;
+  oldOrders: number;
+  buy: number;
+  hold: number;
+  over: number;
+  unsold: number;
+  lostMonth: string;
+  lost: number;
+  lostFixable: number;
+  flowNet: number;
+  flowIn: number;
+  flowOut: number;
+  policy: { fashion: number; basics: number; accessories: number; perfume: number };
+  classes: { sellable: number; exhausted: number; waiting: number; waitingDesigns: number; packaging: number; bGrade: number; defect: number; samples: number; consignment: number };
+  closed: { returned: number; still: number; dead: number };
+  buyNames: string[]; // first 8 for the screen; the screen says "and N more"
+  overNames: string[];
+  buyAll: string[]; // every category below its cover, for the assistant
+  overAll: string[]; // every category over policy, for the assistant
+  gapNote: string;
+  months: PlanningCommandMonth[];
+  places: Place[];
+  rows: PlanningCommandCat[];
+};
+
+export type CommandFail = { error: string };
+
+// ---- lib/live/planning-cutting ----
+
+export type PlanningCuttingLine = { colour: string; size: string; sold: number; share: number; pieces: number };
+
+export type PlanningCuttingDesign = { id: string; name: string; brand: string; category: string; merged: number; demand: number; produce: number; lines: PlanningCuttingLine[] };
+
+export type CuttingPack = {
+  error: "";
+  refreshed: string;
+  q: string;
+  designs: PlanningCuttingDesign[];
+  picked: PlanningCuttingDesign | null;
+  produce: number;
+  count: number;
+  sized: number;
+};
+
+export type CuttingFail = { error: string };
+
+// ---- lib/live/planning-daily ----
+
+export type PlanningDailyRow = { date: string; weekday: string; units: number; lastWeek: number | null; change: number | null };
+
+export type DailyPack = {
+  error: "";
+  refreshed: string;
+  win: string;
+  rows: PlanningDailyRow[];
+  days: number;
+  count: number;
+  units: number;
+  average: number;
+  latest: PlanningDailyRow;
+  best: PlanningDailyRow;
+  quiet: PlanningDailyRow;
+  change: number | null;
+  first: string;
+};
+
+export type DailyFail = { error: string };
+
+// ---- lib/live/planning-lists-feed ----
+
+export type PlanningStateRow = {
+  loc: string;
+  barcode: string;
+  current_stock: number;
+  units_30d: number;
+  units_60d: number;
+  revenue_30d: number;
+  design_no: string;
+  design_desc: string;
+  category: string;
+  item_name: string;
+  color: string;
+  size: string;
+  prime_cost: number;
+};
+
+export type RestockRow = {
+  barcode: string;
+  design_no: string;
+  design_desc: string;
+  category: string;
+  network_stock: number;
+  network_units_30d: number;
+  days_of_supply: number;
+  shop_count: number;
+};
+
+export type SlowRow = {
+  barcode: string;
+  design_no: string;
+  design_desc: string;
+  category: string;
+  network_stock: number;
+  network_units_30d: number;
+  stock_value_pkr: number;
+  shop_count: number;
+};
+
+export type TransferRow = {
+  issue_no: string;
+  issue_date: string;
+  from_name: string;
+  to_name: string;
+  category: string;
+  design_no: string;
+  barcode: string;
+  qty: number;
+};
+
+export type PlanningLists = {
+  generated: string;
+  state: PlanningStateRow[];
+  restock: RestockRow[];
+  slow: SlowRow[];
+  transfers: TransferRow[];
+};
+
+// ---- lib/live/planning-move-feed ----
+
+export type MoveLine = {
+  seq: number;
+  stage: string;
+  stage_order: number;
+  from_loc: string;
+  from_name: string;
+  to_loc: string;
+  to_name: string;
+  barcode: string;
+  design_no: string;
+  design_desc: string;
+  category: string;
+  item_name: string;
+  colour: string;
+  size: string;
+  units: number;
+  value_pkr: number;
+  days_at_source: number;
+  why: string;
+  note: string;
+};
+
+export type TransferRec = {
+  barcode: string;
+  design_no: string;
+  design_desc: string;
+  category: string;
+  size: string;
+  item_name: string;
+  from_loc: string;
+  from_stock: number;
+  from_units_30d: number;
+  donor_type: string;
+  days_at_from: number;
+  to_loc: string;
+  to_stock: number;
+  to_units_30d: number;
+  to_bc_per_mo: number;
+  to_bc_cover_after: number;
+  transfer_units: number;
+  value_unlocked_pkr: number;
+  recovered_sales_pkr: number;
+  online_units_30d: number;
+  move_type: "replenish" | "destock";
+  basis: string;
+};
+
+export type ShopRefill = {
+  loc: string;
+  send_units: number;
+  floor_units: number;
+  room: number;
+  in_transit_units: number;
+  pull_first_units: number;
+  basics_units: number;
+  allocated_units: number;
+  unallocated_units: number;
+  items: {
+    design_no: string;
+    design_desc: string;
+    category: string;
+    send_units: number;
+    floor_units: number;
+    allocated_units: number;
+    unallocated_units: number;
+    size_note: string;
+    size_lines: { barcode: string; size: string; colour: string; units: number; from_loc: string; was_gap: boolean; shop_stock: number }[];
+  }[];
+};
+
+export type ShopOvercap = {
+  loc: string;
+  name: string;
+  on_hand: number;
+  capacity: number;
+  over_by: number;
+  residual_over: number;
+  pull_back_units: number;
+  items: { barcode: string; design_no: string; pull_units: number; cw_sizes: number; cw_stock: number; disposition: string; dest_name: string }[];
+};
+
+export type GapRow = {
+  barcode: string;
+  design_no: string;
+  design_desc: string;
+  colour: string;
+  size: string;
+  category: string;
+  item_name: string;
+  central_held: number;
+  central_left: number;
+  shops_short: number;
+  shops: string[];
+  demand_12mo: number;
+  reason: string;
+};
+
+export type MoveFeed = {
+  refreshed_at: string;
+  source: string;
+  totals: RawRecord;
+  locations: Record<string, { name: string; type: string }>;
+  movement_plan: MoveLine[];
+  movement_plan_summary: RawRecord;
+  before_after: RawRecord[];
+  before_after_totals: RawRecord;
+  unfulfilled_sizes: GapRow[];
+  transfer_recs: TransferRec[];
+  shop_rebalance: RawRecord[];
+  shop_overcap: ShopOvercap[];
+  shop_refill: ShopRefill[];
+  plan_ceiling_fit: string[];
+  self_audit: { passed: boolean; issues: string[]; notes: string[] };
+  dead_stock: RawRecord[];
+};
+
+// ---- lib/live/planning-moves ----
+
+export type PlanningMovesLine = {
+  seq: number;
+  stage: string;
+  from: string;
+  fromCode: string;
+  to: string;
+  toCode: string;
+  days: number | null;
+  design: string;
+  name: string;
+  colour: string;
+  size: string;
+  barcode: string;
+  units: number;
+  why: string;
+  star: boolean;
+};
+
+export type Shop = { name: string; inbound: number; outbound: number; before: number; after: number; ceiling: number; deadBefore: number; deadAfter: number; gapsBefore: number; gapsAfter: number; completeBefore: number; completeAfter: number };
+
+export type Gap = { design: string; name: string; colour: string; size: string; category: string; shops: number; demand: number; central: number; action: string };
+
+export type PlanningMovesPack = {
+  at: number;
+  refreshed: string;
+  lines: PlanningMovesLine[];
+  dropped: number;
+  audit: boolean;
+  emptySize: number;
+  basicsUnmet: number;
+  basicsKept: number;
+  totals: { before: number; after: number; deadBefore: number; deadAfter: number; test: number; gapsBefore: number; gapsAfter: number; colours: number; completeBefore: number; completeAfter: number; overBefore: number; overAfter: number };
+  shops: Shop[];
+  gaps: Gap[];
+  gapBuy: number;
+  gapShort: number;
+};
+
+export type MovesPack = {
+  error: "";
+  refreshed: string;
+  stage: string;
+  shop: string;
+  q: string;
+  lines: number;
+  units: number;
+  byStage: Record<string, number>;
+  shops: { code: string; name: string }[];
+  audit: boolean;
+  dropped: number;
+  emptySize: number;
+  basicsUnmet: number;
+  basicsKept: number;
+  totals: PlanningMovesPack["totals"];
+  floors: Shop[];
+  gapBuy: number;
+  gapShort: number;
+  gaps: Gap[];
+  rows: PlanningMovesLine[];
+};
+
+export type MovesFail = { error: string };
+
+// ---- lib/live/planning-plan-feed ----
+
+export type InLineLine = {
+  po_no: string;
+  po_date: string;
+  age_days: number;
+  supplier: string;
+  design_no: string;
+  design_desc: string;
+  cobrand: string;
+  category: string;
+  colors: number;
+  pcs: number;
+  received: number;
+  remaining: number;
+  amount_pkr: number;
+};
+
+export type PlanFeedRow = {
+  design_no: string;
+  design_desc: string;
+  family_key: string;
+  merged_codes: number;
+  cobrand: string;
+  category: string;
+  peak_month: number;
+  demand_monthly: number;
+  monthly_velocity: number;
+  raw_90d_monthly: number;
+  trend_pct: number | null;
+  months_in_stock: number;
+  on_hand: number;
+  on_order: number;
+  cover_months: number;
+  target_cover_months: number;
+  order_tier: string;
+  demand_cv: number;
+  months_in_stock_12: number;
+  qty_capped: boolean;
+  cap_best_quarter: number;
+  suggested_flat_5mo: number;
+  suggested_produce: number;
+  asp_pkr: number;
+  lost_units_12: number;
+  lost_sales_pkr_12: number;
+  margin_pct: number;
+  gross_profit_potential_pkr: number;
+};
+
+export type CuttingDesign = {
+  design_desc: string;
+  family_key: string;
+  merged_codes: number;
+  cobrand: string;
+  category: string;
+  demand_monthly: number;
+  suggested_produce: number;
+  skus: { color: string; size: string; units_24mo: number; share_pct: number; qty: number }[];
+};
+
+export type PlanPack = {
+  generated: string;
+  window_days: number;
+  in_line_production: InLineLine[];
+  lost: { months: Record<string, { units: number; by_cat: { cat: string; units: number }[] }>; fixable_share_pct: number | null };
+  production_plan: PlanFeedRow[];
+  cutting: { refreshed_at: string; source: string; designs: Record<string, CuttingDesign> };
+  dead_stock: { design_no: string; design_desc: string; cobrand: string; category: string; units: number; value_pkr: number; dead_skus: number }[];
+  dead_value_pkr: number;
+  dead_units: number;
+  dead_floor_pkr: number;
+  dead_off_floor_pkr: number;
+  core_lines: { family: string; design_desc: string; category: string; cobrand: string; designs: number; on_hand: number; sold_90d: number; per_mo: number; cover_months: number }[];
+  supplier_categories: { supplier: string; category: string; qty: number; last_receipt: string }[];
+};
+
+// ---- lib/live/planning-po ----
+
+export type PlanningPoRow = {
+  id: string;
+  name: string;
+  brand: string;
+  category: string;
+  merged: number;
+  demand: number;
+  recent: number;
+  trend: number | null;
+  cover: number | null;
+  produce: number;
+  capped: number;
+  when: string;
+  bucket: string;
+  bucketLabel: string;
+  sort: number;
+  why: string;
+  leadWeeks: number;
+  sheetLead: boolean;
+};
+
+export type PlanningPoMonth = { id: string; label: string; sort: number; count: number; pieces: number };
+
+export type PoPlanPack = {
+  error: "";
+  refreshed: string;
+  q: string;
+  when: string;
+  months: PlanningPoMonth[];
+  rows: PlanningPoRow[];
+  count: number;
+  pieces: number;
+  now: number;
+  nowPieces: number;
+};
+
+export type PoPlanFail = { error: string };
+
+// ---- lib/live/planning-reports-feed ----
+
+export type SellThroughRow = { cobrand: string; category: string; sold_90d: number; on_hand: number; sell_through_pct: number; net_sales_90d: number };
+
+export type DailySalesRow = { date: string; units: number; net_sales: number; discount_pkr: number; discount_pct: number };
+
+export type BestSellerRow = { cobrand: string; category: string; design_desc: string; units: number; revenue: number };
+
+// ---- lib/live/planning-reports ----
+
+export type Tile = { label: string; value: number; kind: "pcs" | "rs" | "pct"; note: string };
+
+export type Ceiling = {
+  loc: string;
+  name: string;
+  onHand: number;
+  capacity: number;
+  over: number;
+  residual: number;
+  room: number;
+  inTransit: number;
+  pullBack: number;
+  pullFirst: number;
+  send: number;
+  basics: number;
+};
+
+export type Lane = { from: string; to: string; type: string; pieces: number; unlocked: number; recovered: number };
+
+export type Dead = { brand: string; category: string; designs: number; units: number; value: number };
+
+export type PlanningReportsPack = {
+  refreshed: string;
+  tiles: Tile[];
+  ceilings: Ceiling[];
+  held: string[];
+  lanes: Lane[];
+  laneCount: number;
+  lanePieces: number;
+  laneUnlocked: number;
+  laneRecovered: number;
+  lanesShown: number;
+  dead: Dead[];
+  deadDesigns: number;
+  deadUnits: number;
+  deadValue: number;
+};
+
+export type ReportPack = PlanningReportsPack & { error: "" };
+
+export type ReportFail = { error: string };
+
+// ---- lib/live/planning-restock ----
+
+export type PlanningRestockRow = { barcode: string; design: string; name: string; category: string; stock: number; sold: number; days: number | null; places: number };
+
+export type RestockPack = {
+  error: "";
+  refreshed: string;
+  q: string;
+  rows: PlanningRestockRow[];
+  count: number;
+  stock: number;
+  sold: number;
+  shortest: number | null;
+};
+
+export type RestockFail = { error: string };
+
+// ---- lib/live/planning-sellthrough ----
+
+export type PlanningSellthroughRow = { brand: string; category: string; sold: number; onHand: number; through: number };
+
+export type ThroughPack = {
+  error: "";
+  refreshed: string;
+  band: string;
+  q: string;
+  rows: PlanningSellthroughRow[];
+  count: number;
+  sold: number;
+  onHand: number;
+  through: number;
+};
+
+export type ThroughFail = { error: string };
+
+// ---- lib/live/planning-slow ----
+
+export type PlanningSlowRow = { barcode: string; design: string; name: string; category: string; stock: number; sold: number; places: number };
+
+export type SlowPack = {
+  error: "";
+  refreshed: string;
+  q: string;
+  rows: PlanningSlowRow[];
+  count: number;
+  stock: number;
+  sold: number;
+};
+
+export type SlowFail = { error: string };
+
+// ---- lib/live/planning-transfers ----
+
+export type PlanningTransfersRow = { date: string; issue: string; from: string; to: string; category: string; design: string; barcode: string; pieces: number };
+
+export type TransfersPack = {
+  error: "";
+  refreshed: string;
+  q: string;
+  rows: PlanningTransfersRow[];
+  pieces: number;
+  from: string;
+  to: string;
+};
+
+export type TransfersFail = { error: string };
+
+// ---- lib/live/planning ----
+
+export type Move = { design: string; colour: string; from: string; to: string; units: number; why: string };
+
+export type Restock = { design: string; category: string; onHand: number; sold30: number; gap: number };
+
+export type Slow = { shop: string; design: string; colour: string; units: number; category: string };
+
+export type SizeGap = { shop: string; design: string; missing: string };
+
+export type PlanningIssue = { no: string; date: string; from: string; to: string; units: number };
+
+export type PlanningView = {
+  generated: string;
+  moves: Move[];
+  restock: Restock[];
+  slow: Slow[];
+  sizes: SizeGap[];
+  recent: PlanningIssue[];
+};
+
+// ---- lib/live/po-accuracy-feed ----
+
+export type PoAccuracyLine = {
+  design_no: string;
+  item: string;
+  category: string;
+  received: number;
+  sold_180: number;
+  sell_through: number;
+  onhand_now: number;
+  stuck_value_pkr: number;
+  first_rec: string;
+  /** Its 180 days touch the months GTech is missing online orders, so sold_180 leaves those online sales out. */
+  online_gap?: boolean;
+};
+
+export type PoAccuracy = {
+  generated: string;
+  note: string;
+  window_start: string;
+  designs: number;
+  totals: {
+    ordered_pcs: number;
+    received_pcs: number;
+    sold_180_pcs: number;
+    sold_pct: number;
+    still_onhand_pcs: number;
+    still_onhand_value_pkr: number;
+  };
+  /** Designs judged whose 180 days touch the online-order gap. Missing on copies saved before this field existed. */
+  gap_designs?: number;
+  gap_label?: string;
+  buckets: Record<string, { label: string; designs: number; received: number; sold: number; stuck_value_pkr: number }>;
+  worst_over: PoAccuracyLine[];
+  top_under: PoAccuracyLine[];
+};
+
+// ---- lib/live/policies ----
+
+export type PolicyDoc = {
+  id: string;
+  title: string;
+  status: string;
+  rule: string;
+  detail: string[];
+  gaps: number;
+  edited: string;
+};
+
+export type PolicyCheck = { shop: string; returnsOver: boolean; till: number; bgrade: number; perfumeLow: number };
+
+// ---- lib/live/postex-rto ----
+
+export type PostexParcel = { cn: string; ref: string; st: string; date: string; cod: number };
+
+export type PostexRow = {
+  first: string;
+  last: string;
+  dispatched: number;
+  delivered: number;
+  returned: number;
+  return_rate: number | null;
+  recent_return_rate: number | null;
+  cod_collected: number;
+};
+
+export type PostexRead =
+  | { live: true; at: string; from: string; to: string; recent_months: string[]; row: PostexRow; parcels: PostexParcel[] }
+  | { live: false; reason: string };
+
+// ---- lib/live/product-uploader ----
+
+export type UploaderRules = { block: string[]; approve: string[]; warn: string[] };
+
+export type ProductStatus = "ready" | "blocked" | "draft" | "live" | "failed";
+
+export type AiCheck = { verdict: "pass" | "fix" | "block" | "unavailable"; reasons: string[]; fix: string; description: string; seo_description: string };
+
+export type UploadProduct = {
+  key: string;
+  design: string;
+  colour: string;
+  title: string;
+  product_type: string;
+  price: number;
+  compare_at: number | null;
+  tags: string[];
+  fabric: string;
+  factory: boolean;
+  description_in: string;
+  sizes: { size: string; barcode: string }[];
+  on_hand: number;
+  gtech_name: string;
+  rules: UploaderRules;
+  ai?: AiCheck | null;
+  status: ProductStatus;
+  shopify_id?: string;
+  handle?: string;
+  note?: string;
+  live_at?: string;
+  error?: string;
+};
+
+export type Batch = {
+  id: number;
+  label: string;
+  by: string;
+  at: string;
+  status: "checked" | "drafts" | "live";
+  stock_at: string | null;
+  products: UploadProduct[];
+  drafted_at?: string;
+  drafted_by?: string;
+  approval?: { by: string; at: string };
+};
+
+// ---- lib/live/production-cards ----
+
+export type ProductionCardLine = {
+  kind: "production";
+  po_no: string;
+  po_date: string;
+  age_days: number;
+  supplier: string;
+  design_no: string;
+  design_desc: string;
+  category: string;
+  cobrand: string;
+  colour: string;
+  colname: string;
+  pcs: number;
+  received: number;
+  remaining: number;
+  first_receipt: string;
+  last_receipt: string;
+  wop_no: string;
+  wop_date: string;
+};
+
+export type CardPack = {
+  generated: string;
+  window: number;
+  cards: ProductionCardLine[];
+  totals: { cards: number; required: number; received: number; open_cards: number; remaining: number };
+};
+
+// ---- lib/live/production-extra ----
+
+export type StageRow = {
+  po: string;
+  date: string;
+  supplier: string;
+  pieces: number;
+  received: number;
+  by: string;
+  first: string;
+  second: string;
+  finalized: boolean;
+  stage: string;
+  status: string;
+};
+
+export type MatPo = {
+  po: string;
+  date: string;
+  supplier: string;
+  eta: string;
+  ordered: number;
+  received: number;
+  remaining: number;
+  unit: string;
+  items: string;
+  status: string;
+  overdue: boolean;
+  approval: string;
+  decision: string;
+};
+
+export type ProductionCardRow = { card: string; date: string; age: number; unit: string; design: string; colour: string; required: number; received: number; remaining: number };
+
+export type FabricRow = { name: string; colour: string; grade: string; onHand: number; received: number; issued: number };
+
+export type TrimRow = { code: string; name: string; group: string; unit: string; onHand: number; received: number; issued: number; toProduction: number; toOther: number };
+
+// ---- lib/live/production-orders ----
+
+export type SizeQty = { size: string; qty: number };
+
+export type OrderColour = {
+  color: string;
+  color_name: string;
+  style: string;
+  pcs: number;
+  received: number;
+  remaining: number;
+  sizes: SizeQty[];
+  comment: string;
+};
+
+export type OrderDesign = {
+  design_no: string;
+  design_desc: string;
+  category: string;
+  cobrand: string;
+  pcs: number;
+  received: number;
+  colours: OrderColour[];
+};
+
+export type OrderStamp = { done: boolean; date: string; user: string };
+
+export type PurchaseOrder = {
+  po_no: string;
+  po_date: string;
+  supplier: string;
+  eta: string;
+  etd: string;
+  description: string;
+  generated_by: string;
+  status: string;
+  overdue: boolean;
+  finalized: boolean;
+  finalize_date: string;
+  closed: boolean;
+  closed_date: string;
+  cancel: boolean;
+  cancel_remarks: string;
+  approval: string;
+  first_approval: OrderStamp;
+  second_approval: OrderStamp;
+  approved_by: string;
+  ordered: number;
+  received: number;
+  remaining: number;
+  last_receipt: string;
+  designs: OrderDesign[];
+};
+
+export type OrderSummary = {
+  open_pos: number;
+  open_qty: number;
+  overdue_pos: number;
+  overdue_qty: number;
+  upcoming_this_month: number;
+  delivered_this_month: number;
+  delivered_last_month: number;
+  delivered_this_month_receipts: number;
+  delivered_this_month_production: number;
+  awaiting_first_approval: number;
+  awaiting_second_approval: number;
+  approved: number;
+  cancelled: number;
+  closed: number;
+};
+
+export type OrdersPack = {
+  generated: string;
+  window: number;
+  month: string;
+  month_end: string;
+  summary: OrderSummary;
+  delivered_this_month_by_supplier: { supplier: string; qty: number; receipts: number }[];
+  pos: PurchaseOrder[];
+};
+
+// ---- lib/live/production-purchase ----
+
+export type PurchaseKind = "fabric" | "trims";
+
+// ---- lib/live/production ----
+
+export type PoColour = { colour: string; pcs: number; received: number; sizes: string };
+
+export type OpenPo = {
+  po: string;
+  date: string;
+  supplier: string;
+  eta: string;
+  overdue: boolean;
+  ordered: number;
+  received: number;
+  remaining: number;
+  status: string;
+  articles: string;
+  remarks: string;
+  colours: PoColour[];
+};
+
+export type ReceiptRow = { supplier: string; pieces: number; receipts: number };
+
+export type StockCat = { category: string; designs: number; units: number; central: number; shops: number; ecom: number };
+
+export type ProductionView = {
+  generated: string;
+  through: string;
+  openCount: number;
+  toCome: number;
+  overdue: number;
+  delivered: number;
+  orders: OpenPo[];
+  receipts: ReceiptRow[];
+  stock: StockCat[];
+};
+
+// ---- lib/live/projection-live ----
+
+export type LiveProjection = {
+  value: StoredProjection & Record<string, unknown>;
+  /** set when this computation froze next month into the log; 'saved' false when the write was refused */
+  froze: { month: string; saved: boolean } | null;
+};
+
+// ---- lib/live/purchase-orders ----
+
+export type PurchaseLine = {
+  code: string;
+  name: string;
+  type: string;
+  style: string;
+  colour: string;
+  size: string;
+  uom: string;
+  qty: number;
+  received: number;
+  balance: number;
+};
+
+export type GtechStamp = { done: boolean; user: string; date: string };
+
+export type LivePurchaseOrder = {
+  po_no: string;
+  po_date: string;
+  supplier: string;
+  supplier_code: string;
+  department: string;
+  currency: string;
+  eta: string;
+  etd: string;
+  description: string;
+  generated_by: string;
+  po_type: string;
+  gtech: {
+    finalized: boolean;
+    first: GtechStamp;
+    second: GtechStamp;
+    closed: boolean;
+    closed_date: string;
+    cancel: boolean;
+    cancel_remarks: string;
+  };
+  gtech_approval: string;
+  ordered: number;
+  received: number;
+  remaining: number;
+  units: string[];
+  last_receipt: string;
+  status: string;
+  overdue: boolean;
+  lines: PurchaseLine[];
+};
+
+export type PurchasePack = {
+  generated: string;
+  window: number;
+  fabric: LivePurchaseOrder[];
+  trims: LivePurchaseOrder[];
+};
+
+// ---- lib/live/push-plan ----
+
+export type PushPlanLine = {
+  shop: string; barcode: string; design: string; desc: string; item: string; cat: string; colour: string; size: string;
+  units: number; pct: number; offer: string; why: string;
+};
+
+export type StoredPlan = {
+  id: string;
+  status: "locked" | "done" | "cancelled" | "expired";
+  by: string;
+  at: string;
+  created_utc: string;
+  expires_at: string;
+  note: string;
+  tol: number;
+  stock_as_of: string | null;
+  requests: Record<string, number>;
+  summary: {
+    shops: Record<string, { name: string; requested: number; allocated: number; on_hand: number; incoming: number; projected: number; working_ceiling: number | null; physical_max: number | null; warn?: string }>;
+    total_units: number; lines: number; bonus_units: number; sale_units: number;
+  };
+  lines: PushPlanLine[];
+  status_by?: string;
+  status_at?: string;
+};
+
+export type PushDoc = { updated?: string | null; plans: StoredPlan[]; history: { at: string; by: string; what: string }[] };
+
+export type Feeds = { model: Model; stockAsOf: string | null; redOverMax: boolean; capacity: Capacity; errors: string[] };
+
+export type PushInput = { requests: Record<string, number>; pools: Pools; tol: number };
+
+export type Built = { result: AllocResult; redOnly: boolean; overMax: boolean; input: PushInput };
+
+export type LockResult = { ok: true; plan: StoredPlan; warnings: string[] } | { ok: false; error: string };
+
+// ---- lib/live/red-november-tables ----
+
+export type TableItem = {
+  design: string;
+  name: string;
+  category: string;
+  price: number;
+  ticket: number;
+  img: string | null;
+  coming: number;
+  coming_status: string | null;
+};
+
+export type TableGroup = { offer: string; label: string; items: TableItem[]; coming: number };
+
+export type ShopTables = {
+  generated: string;
+  launch: string;
+  groups: TableGroup[];
+  designs: number;
+  coming: number;
+};
+
+// ---- lib/live/retail-audit ----
+
+export type Feed = { generated: string; cards: number; units: number };
+
+export type RoundView = { no: number; pct: number; counted: number; of: number; areas: number | null; areasDone: number | null };
+
+export type AuditShop = {
+  code: string;
+  name: string;
+  feed: Feed | null;
+  today: string;
+  onTime: number;
+  late: number;
+  missed: number;
+  incomplete: number;
+  due: number;
+  compliance: number | null;
+  accuracy: number | null;
+  cardsCounted: number;
+  minutes: number | null;
+  round: RoundView | null;
+  open: number;
+  unresolved: number;
+  short: number;
+  over: number;
+  net: number;
+  tag: number | null;
+};
+
+export type AuditDay = { date: string; status: string; submitted: string; planned: number; matched: number; variances: number; name: string };
+
+export type AuditVariance = {
+  id: string;
+  design: string;
+  desc: string;
+  colour: string;
+  category: string;
+  image: string;
+  kind: string;
+  date: string;
+  opened: string;
+  name: string;
+  expected: number;
+  counted: number;
+  diff: number;
+  recountDate: string;
+  recountDiff: number | null;
+  sizes: string;
+  reason: string;
+  note: string;
+  status: string;
+  unresolved: boolean;
+  age: number;
+  closedHow: string;
+  tag: number | null;
+  repeat: boolean;
+  sold: number;
+  photo: "none" | "seen" | "missing" | "unchecked";
+};
+
+export type AuditCategory = { category: string; count: number; net: number; tag: number | null };
+
+export type AuditRepeat = { desc: string; colour: string; times: number; found: number; dates: string[] };
+
+export type AuditMix = { date: string; card: string; sizes: string };
+
+export type AuditDetail = {
+  code: string;
+  name: string;
+  feed: Feed | null;
+  days: AuditDay[];
+  onTime: number;
+  late: number;
+  missed: number;
+  incomplete: number;
+  due: number;
+  compliance: number | null;
+  accuracy: number | null;
+  cardsCounted: number;
+  minutes: number | null;
+  round: RoundView | null;
+  short: number;
+  over: number;
+  net: number;
+  tag: number | null;
+  unpriced: number;
+  spots: string[];
+  variances: AuditVariance[];
+  categories: AuditCategory[];
+  repeats: AuditRepeat[];
+  mixes: AuditMix[];
+};
+
+export type RetailAudit = {
+  today: string;
+  month: string;
+  workingToday: boolean;
+  config: { start: string; cards: number; deadline: string; friday: string; unresolved: number };
+  shops: AuditShop[];
+};
+
+// ---- lib/live/retail-customers ----
+
+export type CustomerPeriod = (typeof CUSTOMER_PERIODS)[number];
+
+export type CustomerShop = {
+  loc: string;
+  name: string;
+  bills: number;
+  captured: number;
+  sales: number;
+  redeem: number;
+  redeemBills: number;
+  fresh: number;
+  returning: number;
+};
+
+export type CustomerPerson = {
+  loc: string;
+  shop: string;
+  code: string;
+  name: string;
+  bills: number;
+  captured: number;
+  redeem: number;
+  redeemBills: number;
+};
+
+export type RetailCustomers = {
+  from: string;
+  to: string;
+  members: number;
+  rupeesPerPoint: number;
+  shops: CustomerShop[];
+  people: CustomerPerson[];
+};
+
+// ---- lib/live/retail-daily ----
+
+export type DailyShopRow = {
+  d: string;
+  loc: string;
+  b: number;
+  u: number;
+  s: number;
+  disc: number;
+  ret: number;
+  rtb: number;
+  rtu: number;
+  cap: number;
+  rv: number;
+  rb: number;
+  nc: number;
+  rc: number;
+};
+
+export type DailyStaffRow = {
+  d: string;
+  sp: string;
+  loc: string;
+  b: number;
+  u: number;
+  s: number;
+  disc: number;
+  ret: number;
+  cap: number;
+  rv: number;
+  rb: number;
+};
+
+export type RetailDaily = {
+  generated: string;
+  max_date: string;
+  shop_day: DailyShopRow[];
+  staff_day: DailyStaffRow[];
+  staff_names: Record<string, string>;
+  note: string;
+};
+
+// ---- lib/live/retail-discount ----
+
+export type DiscountPeriod = (typeof DISCOUNT_PERIODS)[number];
+
+export type TypeStatus = "approved" | "markdown" | "review" | "flag";
+
+export type DiscountType = {
+  type: string;
+  label: string;
+  chip: string;
+  status: TypeStatus;
+  what: string;
+  bills: number;
+  discount: number;
+  barcode: number;
+};
+
+export type CouponUse = { type: string; chip: string; status: TypeStatus; bills: number; discount: number; barcode: number };
+
+export type DiscountShop = {
+  loc: string;
+  name: string;
+  bills: number;
+  net: number;
+  returns: number;
+  discount: number;
+  barcode: number;
+  loyalty: number;
+  giftBills: number;
+  giftNet: number;
+  coupons: CouponUse[];
+};
+
+export type RetailDiscount = {
+  from: string;
+  to: string;
+  bills: number;
+  net: number;
+  returns: number;
+  discount: number;
+  barcode: number;
+  loyalty: number;
+  giftBills: number;
+  giftNet: number;
+  types: DiscountType[];
+  shops: DiscountShop[];
+};
+
+// ---- lib/live/retail-month-person ----
+
+export type MonthPerson = {
+  code: string;
+  name: string;
+  shopCode: string;
+  shop: string;
+  offRoster: boolean;
+  target: number;
+  net: number;
+  bills: number;
+  units: number;
+  achievement: number | null;
+  upt: number | null;
+  atv: number | null;
+  asp: number | null;
+  bigBills: number;
+  bigNet: number;
+  remaining: number | null;
+  projNet: number | null;
+  projAchievement: number | null;
+  share: number | null;
+};
+
+export type SalesMonth = {
+  month: string;
+  label: string;
+  generated: string;
+  from: string;
+  to: string;
+  elapsed: number;
+  days: number;
+  staleHours: number | null;
+  rungs: number[];
+  bigBill: number | null;
+  people: MonthPerson[];
+  error: string;
+};
+
+// ---- lib/live/retail-month ----
+
+export type MonthShop = {
+  loc: string;
+  name: string;
+  bills: number;
+  units: number;
+  gross: number;
+  discount: number;
+  barcode: number;
+  till: number;
+  returns: number;
+  net: number;
+};
+
+export type MonthStaff = {
+  code: string;
+  name: string;
+  loc: string;
+  shop: string;
+  bills: number;
+  units: number;
+  discount: number;
+  returns: number;
+  net: number;
+};
+
+export type RetailMonth = {
+  month: string;
+  through: string;
+  generated: string;
+  shops: MonthShop[];
+  staff: MonthStaff[];
+  net: number;
+  bills: number;
+  units: number;
+  discount: number;
+  till: number;
+  returns: number;
+};
+
+// ---- lib/live/retail-moves ----
+
+export type MoveFlag = "stuck" | "watch" | "transit";
+
+export type AirMove = {
+  issue: string;
+  date: string;
+  age: number;
+  fromCode: string;
+  from: string;
+  toCode: string;
+  to: string;
+  units: number;
+  flag: MoveFlag;
+};
+
+export type ShopMove = {
+  date: string;
+  issue: string;
+  dir: "in" | "out";
+  otherCode: string;
+  other: string;
+  units: number;
+};
+
+export type MoveShop = {
+  code: string;
+  name: string;
+  received: number;
+  issued: number;
+  transfers: number;
+};
+
+export type RetailMoves = {
+  live: boolean;
+  airSaved: string;
+  ledgerSaved: string;
+  air: AirMove[];
+  counts: { stis: number; units: number; stuck: number; watch: number; transit: number; oldest: number };
+  shops: MoveShop[];
+  ledger: Record<string, ShopMove[]>;
+  error: string;
+};
+
+// ---- lib/live/retail-ops ----
+
+export type OpsCheck = (typeof OPS_CHECKS)[number];
+
+export type Mark = { st: "pass" | "late" | "fail" | "pending" | "na"; at?: string; note?: string };
+
+export type Score = { pct: number | null; got: number; due: number };
+
+export type OpsDay = { date: string; checks: Record<OpsCheck, Mark>; score: Score };
+
+export type OpsShop = {
+  code: string;
+  name: string;
+  days: OpsDay[];
+  week: number | null;
+  month: number | null;
+  range: number | null;
+  byCheck: Record<OpsCheck, number | null>;
+};
+
+export type RetailOps = {
+  today: string;
+  from: string;
+  to: string;
+  custom: boolean;
+  weekStart: string;
+  feedTo: string;
+  shops: OpsShop[];
+  network: { week: number | null; month: number | null; range: number | null };
+};
+
+// ---- lib/live/retail-people-feed ----
+
+export type RetailPerson = {
+  code: string;
+  name: string;
+  bills: number;
+  net: number;
+  last_sold: string | null;
+  active: number;
+  home: string;
+  designation: string;
+};
+
+export type RetailPeopleFeed = {
+  generated: string;
+  window_days: number;
+  people: RetailPerson[];
+};
+
+// ---- lib/live/retail-period ----
+
+export type RetailPeriodKey = (typeof PERIODS)[number];
+
+export type PeriodShop = {
+  loc: string;
+  name: string;
+  bills: number;
+  units: number;
+  gross: number;
+  discount: number;
+  barcode: number;
+  till: number;
+  returns: number;
+  net: number;
+};
+
+export type PeriodStaff = {
+  code: string;
+  name: string;
+  loc: string;
+  shop: string;
+  bills: number;
+  units: number;
+  discount: number;
+  returns: number;
+  net: number;
+};
+
+export type RetailPeriod = {
+  period: RetailPeriodKey;
+  label: string;
+  from: string;
+  to: string;
+  shops: PeriodShop[];
+  staff: PeriodStaff[];
+  net: number;
+  bills: number;
+  units: number;
+  discount: number;
+  till: number;
+  returns: number;
+};
+
+export type CompareShop = {
+  loc: string;
+  name: string;
+  month: number;
+  lastMonth: number;
+  lastYear: number;
+  week: number;
+  priorWeek: number;
+  inMonth: boolean;
+  inWeek: boolean;
+};
+
+export type RetailCompare = {
+  shops: CompareShop[];
+  likeMonth: { now: number; last: number; year: number; shops: number };
+  likeWeek: { now: number; last: number; shops: number };
+  all: { month: number; lastMonth: number; lastYear: number; week: number; priorWeek: number };
+};
+
+export type RetailShopDay = { day: string; bills: number; units: number; net: number; discount: number; returns: number };
+
+// ---- lib/live/retail-reports ----
+
+export type ReportView = (typeof REPORT_VIEWS)[number];
+
+export type ReportPeriod = (typeof REPORT_PERIODS)[number];
+
+export type ReportCmp = (typeof REPORT_CMPS)[number];
+
+export type ScoreRow = {
+  name: string;
+  manager: string;
+  target: number;
+  hasTarget: boolean;
+  sales: number;
+  ach: number | null;
+  variance: number | null;
+  share: number | null;
+  bills: number;
+  qty: number;
+  atv: number | null;
+  upt: number | null;
+  asp: number | null;
+  discountPct: number | null;
+  compared: number;
+  total: boolean;
+};
+
+export type HourlyRow = { name: string; dayTarget: number | null; curveDays: number; slots: HourlySlot[]; ach: number | null; remaining: number | null; total: boolean };
+
+export type DayMetrics = { sales: number; bills: number; paid: number; atv: number | null; upt: number | null; uptFree: number | null };
+
+export type DayShop = { name: string; now: DayMetrics; then: DayMetrics; total: boolean };
+
+export type CatRow = { cat: string; group: string; nowQty: number; nowSales: number; thenQty: number; thenSales: number };
+
+export type KpiRow = {
+  label: string;
+  detail: string;
+  empty: string;
+  paid: number;
+  free: number;
+  sales: number;
+  bills: number;
+  atv: number | null;
+  upt: number | null;
+  asp: number | null;
+  staff: number | null;
+  flagged: boolean;
+  perDay: number | null;
+  perStaff: number | null;
+};
+
+export type TargetRow = {
+  label: string;
+  detail: string;
+  current: boolean;
+  future: boolean;
+  target: number | null;
+  mtd: number | null;
+  sales: number;
+  ach: number | null;
+  mtdAch: number | null;
+  remaining: number | null;
+  perDayRequired: number | null;
+  perDayGoing: number | null;
+};
+
+export type SpaceRow = {
+  name: string;
+  sqft: number;
+  frontage: number | null;
+  staff: number | null;
+  sales: number;
+  perSqft: number | null;
+  targetPerSqft: number | null;
+  perStaff: number | null;
+  rent: number;
+  cam: number;
+  occPerSqft: number | null;
+  occPct: number | null;
+  total: boolean;
+};
+
+export type ReportQuery = {
+  view: ReportView;
+  period: ReportPeriod;
+  cmp: ReportCmp;
+  shop: string;
+  /** The shops this report covers when no single shop is picked. Null means every shop. */
+  within: string[] | null;
+  today: string;
+  label: string;
+  from: string;
+  to: string;
+  cfrom: string;
+  cto: string;
+  clabel: string;
+  len: number;
+  beforeData: boolean;
+};
+
+// ---- lib/live/retail-requests ----
+
+export type RequestRow = {
+  id: string;
+  source: string;
+  code: string;
+  shop: string;
+  category: string;
+  categoryLabel: string;
+  item: string;
+  description: string;
+  qty: number | null;
+  priority: string;
+  status: string;
+  statusLabel: string;
+  opened: string;
+  raisedBy: string;
+  assignee: string;
+  due: string;
+  closed: string;
+  age: number;
+  overdue: boolean;
+  backlog: boolean;
+  looksFixed: boolean;
+  reopened: boolean;
+  cameBack: boolean;
+  walkSeen: number;
+  walkLast: string;
+  walkClosed: boolean;
+  photos: number;
+  vendor: string;
+  estimate: number | null;
+  cost: number | null;
+  approval: string;
+  approvalNote: string;
+  reject: string;
+  history: { at: string; name: string; action: string; note: string }[];
+};
+
+export type RequestPlace = { code: string; name: string; open: number; overdue: number; urgent: number; done: number; spend: number };
+
+export type RetailRequests = {
+  today: string;
+  counts: { open: number; fresh: number; assigned: number; overdue: number; urgent: number; backlog: number; fixed: number; approvals: number; done: number; spend: number };
+  places: RequestPlace[];
+  rows: RequestRow[];
+};
+
+// ---- lib/live/retail-roster ----
+
+export type RosterPerson = {
+  code: string;
+  name: string;
+  manager: boolean;
+  suggested: boolean;
+  bills: number;
+  designation: string;
+  home: string;
+  active: boolean | null;
+  noSales: boolean;
+};
+
+export type RetailRosterShop = {
+  code: string;
+  name: string;
+  target: number | null;
+  sellers: RosterPerson[];
+  manager: RosterPerson | null;
+  split: number | null;
+  warning: "" | "suggested" | "two" | "none";
+  titled: string[];
+};
+
+export type RetailRoster = {
+  month: string;
+  label: string;
+  months: string[];
+  saved: boolean;
+  savedAt: string;
+  peopleSaved: string;
+  windowDays: number;
+  pending: boolean;
+  note: string;
+  shops: RetailRosterShop[];
+  unassigned: RosterPerson[];
+  duplicate: boolean;
+  error: string;
+};
+
+// ---- lib/live/retail-sale ----
+
+export type SaleDay = { day: string; net: number; target: number | null; bills: number };
+
+export type SaleZones = { red: number; b2g1: number; full: number; other: number } | null;
+
+export type SaleShop = {
+  code: string;
+  name: string;
+  territory: string | null;
+  rank: number | null;
+  today: { net: number; target: number | null; pct: number | null; bills: number; atv: number | null; upt: number | null };
+  yesterday: { net: number; target: number | null; pct: number | null; bills: number };
+  month: { net: number; target: number | null; pct: number | null; pace: number | null; need: number | null; bills: number };
+  zones: SaleZones;
+  redSold: number;
+  redLeft: number;
+  sellThrough: number | null;
+};
+
+export type SaleDesign = { design: string; name: string; price: number | null; sold: number; onhand: number };
+
+export type SaleVisit = { area: string; days: string[] };
+
+export type RetailSale = {
+  name: string;
+  today: string;
+  from: string;
+  launch: string;
+  to: string;
+  preview: boolean;
+  closed: boolean;
+  daysToLaunch: number;
+  daysLeft: number | null;
+  network: {
+    todayNet: number;
+    todayTarget: number | null;
+    todayPct: number | null;
+    bills: number;
+    atv: number | null;
+    upt: number | null;
+    monthNet: number;
+    monthTarget: number | null;
+    monthPct: number | null;
+    pace: number | null;
+    need: number | null;
+    onlineNet: number;
+    onlineOrders: number;
+    onlineTarget: number | null;
+    onlinePace: number | null;
+    totalNet: number;
+    totalTarget: number | null;
+  };
+  territories: { key: string; label: string; shops: number; monthNet: number; monthTarget: number | null; pace: number | null }[];
+  shops: SaleShop[];
+  days: SaleDay[];
+  top: SaleDesign[];
+  slow: SaleDesign[];
+  redCentral: number;
+  redEcom: number;
+  visits: SaleVisit[];
+  /** True when the board covers only the shops this person may see (see getRetailSale). */
+  scoped: boolean;
+};
+
+// ---- lib/live/retail-shelf ----
+
+export type ShelfOffer = { code: string; label: string; short: string };
+
+export type ShelfShop = {
+  code: string;
+  name: string;
+  territory: string | null;
+  pieces: number[];
+  redPieces: number;
+  redDesigns: number;
+  lastPieces: number;
+  b2g1: number;
+  oldWinter: number;
+};
+
+export type ShelfProblem = { design: string; name: string; list: string; till: string; status: "missing" | "wrong" | "full" | "noTicket"; pieces: number; entry: string | null };
+
+export type ShelfItem = { design: string; name: string; category: string; offer: string; label: string; pieces: number; sizes: string; last: boolean };
+
+export type ShelfPromo = { entry: string; name: string; type: string; ends: string; designs: number };
+
+export type RetailShelf = {
+  checkDay: string;
+  launch: string;
+  offers: ShelfOffer[];
+  shops: ShelfShop[];
+  territories: { key: string; label: string }[];
+  central: number[];
+  counts: { ok: number; missing: number; wrong: number; full: number; noTicket: number };
+  problems: ShelfProblem[];
+  promos: ShelfPromo[];
+  items: ShelfItem[];
+};
+
+// ---- lib/live/retail-stock ----
+
+export type StockView = (typeof STOCK_VIEWS)[number];
+
+export type StockWin = (typeof STOCK_WINS)[number];
+
+export type RetailStockQuery = { view: StockView; win: StockWin; scope: string; cat: string; status: string; q: string; n: number; by: "cat" | "art" };
+
+export type Design = {
+  design: string;
+  desc: string;
+  cat: string;
+  article: string;
+  segment: string;
+  season: string;
+  first: string;
+  on: number;
+  value: number;
+  age: number[];
+  uL: number;
+  vL: number;
+  u28: number;
+  wu: number;
+  wv: number;
+  last: string;
+  disc: boolean;
+  clearance: boolean;
+  vly: number;
+};
+
+// ---- lib/live/retail-today ----
+
+export type ShopRow = {
+  loc: string;
+  name: string;
+  bills: number;
+  units: number;
+  gross: number;
+  returns: number;
+  net: number;
+};
+
+export type RetailToday = {
+  day: string;
+  generated: string;
+  shops: ShopRow[];
+  net: number;
+  bills: number;
+  units: number;
+  returns: number;
+};
+
+// ---- lib/live/retail-visits ----
+
+export type VisitMark = { date: string; state: "done" | "started" | "none"; gps: boolean };
+
+export type VisitShop = {
+  code: string;
+  name: string;
+  need: number;
+  due: boolean;
+  lastVisit: string | null;
+  daysSince: number | null;
+  why: string;
+  week: VisitMark[];
+  walked: number;
+  onTime: number;
+  condition: number | null;
+  critical: number;
+  visitDate: string | null;
+  visitCondition: number | null;
+  visitCritical: number;
+  footfall: string;
+  staff: string;
+  blocker: string;
+  found: string;
+  gap: string;
+};
+
+export type VisitDefect = {
+  id: string;
+  shop: string;
+  code: string;
+  station: string;
+  severity: string;
+  category: string;
+  text: string;
+  status: string;
+  opened: string;
+  age: number;
+  seen: number;
+  red: boolean;
+  group: "evidence" | "red" | "claimed" | "open" | "closed";
+};
+
+export type RetailVisits = {
+  today: string;
+  visited: number;
+  shops: VisitShop[];
+  defects: VisitDefect[];
+};
+
+// ---- lib/live/roster-sync ----
+
+export type RosterSync = { ok: true; months: MonthDiff[]; old: Record<string, SyncMonth> } | { ok: false; error: string };
+
+// ---- lib/live/rto-builder ----
+
+export type Journey = {
+  name: string;
+  created: string; // PKT calendar day
+  channel: string;
+  has_journey: boolean;
+  source_type: string | null;
+  idx: number | null; // 1 = that customer's first order
+  pay: string; // cod | prepaid | unknown
+  codes: string[];
+  total: number | null;
+  sub: number | null; // merchandise after discounts
+  disc: number | null;
+  city: string | null;
+  cancelled: boolean;
+  cancel_reason: string | null;
+  units: number;
+  types: string[];
+};
+
+export type ReturnsFeeds = {
+  report: RtoReport | null;
+  byChannel: RtoByChannel | null;
+  couriers: CourierSummary | null;
+};
+
+// ---- lib/live/search-console-feed ----
+
+export type SeoGsc = {
+  as_of: string;
+  window: string;
+  source: string;
+  note: string;
+  totals: { clicks: number; impressions: number; ctr_pct: number; position: number };
+  top_queries?: { q: string; clicks: number; impressions: number; ctr_pct: number; position: number }[];
+  top_pages?: { path: string; clicks: number; impressions: number; ctr_pct: number; position: number }[];
+};
+
+// ---- lib/live/self-audit-count ----
+
+export type MonthDoc = { store: string; month: string; days: Record<string, Day> };
+
+export type Loaded = { store: string; today: string; monthYm: string; rules: SelfAuditRules; book: Book | null; round: RoundDoc; month: MonthDoc; roundBefore: string; monthBefore: string };
+
+export type CountRow = { id: string; design: string; desc: string; colour: string; sizesRequired: boolean; sizes: { bc: string; size: string }[] };
+
+export type CountView = {
+  store: string;
+  date: string;
+  workingToday: boolean;
+  /** open | recount | explain | closed | rest | nofeed */
+  status: string;
+  /** Rows the shop types in now: the whole plan when open, the cards that are off when recounting. Never the book quantities. */
+  rows: CountRow[];
+  code: string | null;
+  area: string | null;
+  deadline: string;
+  startedAt: string | null;
+  submittedAt: string | null;
+  onTime: boolean | null;
+  unexplained: number;
+};
+
+// ---- lib/live/self-audit-feed ----
+
+export type AuditCardSize = { bc: string; size: string; qty: number; adj: number };
+
+export type SelfAuditCard = {
+  id: string;
+  design: string;
+  desc: string;
+  category: string;
+  item: string;
+  colour: string;
+  img: string | null;
+  cost: number;
+  price: number;
+  b: boolean;
+  sizes: AuditCardSize[];
+  total: number;
+  s30: number;
+  s90: number;
+};
+
+export type AuditShopCards = {
+  generated: string;
+  as_of: string;
+  loc: string;
+  name: string;
+  totals: { cards: number; units: number; sold_today: number; out_today: number };
+  cards: SelfAuditCard[];
+  sold_today: Record<string, number>;
+  out_today: Record<string, number>;
+  in_today: Record<string, number>;
+};
+
+export type AuditIndexRow = { loc: string; name: string; cards: number; units: number; sold_today: number; out_today: number };
+
+// ---- lib/live/shop-cash-feed ----
+
+export type ShopCashCardTerminal = { card: number; bills: number };
+
+export type ShopCashPos = {
+  bills: number;
+  net: number;
+  cash: number;
+  card: number;
+  loyalty: number;
+  onacct: number;
+  gift: number;
+  gift_bills: number;
+  refund_cash: number;
+  return_bills: number;
+  card_by_terminal: Record<string, ShopCashCardTerminal>;
+};
+
+export type ShopCashExpense = { code: string; name: string; what: string; amt: number };
+
+export type ShopCashTerminal = { t: string; gtech: number; settle: number; batch: string };
+
+export type ShopCashBank = { type: string; ref: string; amt: number; fund: string };
+
+export type ShopCashDsr = {
+  filed: boolean;
+  cash?: number;
+  card?: number;
+  open?: number;
+  exp?: number;
+  dep?: number;
+  to_ho?: number;
+  agency?: number;
+  net_avail?: number;
+  petty_open?: number;
+  petty_recv?: number;
+  petty_close?: number;
+  closed?: boolean;
+  voucher?: string;
+  remarks?: string;
+  expenses?: ShopCashExpense[];
+  terminals?: ShopCashTerminal[];
+  bank?: ShopCashBank[];
+};
+
+export type ShopCashDay = { d: string; pos: ShopCashPos; dsr: ShopCashDsr; rewards: { n: number; amt: number } };
+
+export type ShopCashToday = {
+  d: string;
+  as_of: string;
+  bills: number;
+  net: number;
+  cash: number;
+  card: number;
+  card_by_terminal: Record<string, ShopCashCardTerminal>;
+};
+
+export type ShopCashLegacy = {
+  last_filed: string | null;
+  open_cash: number | null;
+  net_avail: number | null;
+  petty_close: number | null;
+  never_filed?: boolean;
+};
+
+export type ShopCashShop = { code: string; name: string; legacy: ShopCashLegacy; today: ShopCashToday; days: ShopCashDay[] };
+
+export type ShopCashFeed = {
+  generated: string;
+  from: string;
+  to: string;
+  active_month: string;
+  note: string;
+  expense_categories_seen: { code: string; name: string }[];
+  terminals: { code: string; name: string }[];
+  shops: ShopCashShop[];
+};
+
+// ---- lib/live/shop-ledger ----
+
+export type EcomPartyDay = { day: string; client: string; sales: number; returns: number; docs: number };
+
+export type ShopLedger = {
+  from: string;
+  to: string;
+  generated: string;
+  shops: (LedgerShopDay & { name: string; gtech: string })[];
+  ecom: ReconRow[];
+  ecomParties: EcomPartyDay[];
+  failedDays: string[];
+  /** Set when the e-commerce ledger could not be read. Shop rows are still filled. */
+  ecomError: string | null;
+};
+
+// ---- lib/live/shopify-publish ----
+
+export type PublishLogEntry =
+  | { kind: "uploader_drafts"; batch: number; by: string; ok: number; failed: number }
+  | { kind: "uploader_publish"; batch: number; product?: string; handle?: string; title: string; by: string }
+  | { kind: "catalog_publish"; handle: string; product: string; title: string; by: string; central_units: number };
+
+export type ImageMedia = { id: string; alt: string | null; mediaContentType: string };
+
+// ---- lib/live/site-health-snapshot ----
+
+export type SiteHealthCheck = {
+  label: string;
+  path: string;
+  status: number;
+  ok: boolean;
+  ms: number;
+  kb: number | null;
+  has_brand?: boolean;
+  error?: string;
+};
+
+export type SiteHealth = {
+  refreshed_at: string;
+  base: string;
+  source: string;
+  up: number;
+  total: number;
+  all_ok: boolean;
+  avg_ms: number;
+  checks: SiteHealthCheck[];
+};
+
+export type OmniSync = {
+  refreshed_at: string;
+  source: string;
+  online_node: string;
+  variants_checked: number;
+  matched: number;
+  unmatched: number;
+  match_rate_pct: number;
+  aggregation_basis?: { verdict?: string };
+  totals: { online: number; network: number; sellable_after_buffer: number; ecom: number; central: number; shops: number; online_vs_sellable_pct: number; online_vs_network_pct: number };
+  health: { in_sync: number; real_under_push: number; real_under_push_units: number; real_under_push_pct_of_matched: number; thin_buffered: number; oversell: number; both_zero: number };
+  retail_only?: { count: number; hidden_beyond_buffer: number; hidden_units: number };
+};
+
+export type TheEdit = {
+  orders: number;
+  units: number;
+  revenue: number;
+  by_look: { look: string; units: number; revenue: number }[];
+  note: string;
+};
+
+export type ReconGtech = { shopify_30d: number; gtech_30d: number; diff: number; diff_pct: number; gtech_as_of?: string; note: string };
+
+// App bill: the e-com billing ledger (app_config row billing_ecom). Amounts stay null until someone enters the plan price.
+export type AppBillItem = {
+  id: number;
+  platform: string;
+  amount: number | null;
+  currency: string;
+  billing_cycle: "monthly" | "annual" | "usage" | "one_time" | string;
+  status: string;
+  notes?: string | null;
+};
+
+// ---- lib/live/sti-closed-feed ----
+
+export type StiClosedLine = { barcode: string; design: string; item: string; colour: string; size: string; sent: number; got: number };
+
+export type StiClosed = {
+  issue_no: string;
+  issue_date: string;
+  from_code: string;
+  from_name: string;
+  to_code: string;
+  to_name: string;
+  issued_by: string;
+  receive_no: string;
+  receive_date: string;
+  receipts: number;
+  days: number | null;
+  remarks: string;
+  issued: number;
+  received: number;
+  lines: StiClosedLine[];
+};
+
+export type StiClosedFeed = { refreshed_at: string; lookback_days: number; items: StiClosed[] };
+
+// ---- lib/live/stock-ads-guard ----
+
+export type WeakAd = { name: string; campaign: string | null; landing: string; spend_7d: number; status: string | null };
+
+export type LandingRow = {
+  landing: string;
+  kind: "shoppable" | "weak" | "unverified" | "other";
+  ads: number;
+  spend_7d: number;
+  purchases_7d: number;
+  revenue_7d: number;
+  roas_7d: number | null;
+  cvr_pct: number | null;
+};
+
+export type StockAdsGuardFeed = {
+  generated: string;
+  available: boolean;
+  reason: string | null;
+  publish_gap: { products: number; with_stock: number; photo_ready: number; est_value_rs: number } | null;
+  oversell: { count: number; online_live_pct: number | null } | null;
+  weak_landings: {
+    spend_7d: number;
+    count: number;
+    ads: WeakAd[];
+    unverified_count: number;
+    unverified_spend_7d: number;
+    window: string | null;
+  } | null;
+  landing_table: LandingRow[] | null;
+  note: string;
+};
+
+// ---- lib/live/stock-explorer-feed ----
+
+export type StockExplorer = {
+  generated: string;
+  scope: string;
+  note: string;
+  cols: readonly string[];
+  dims: {
+    loc_code: string[];
+    loc_name: string[];
+    loc_type: string[];
+    loc_city: string[];
+    design: string[];
+    design_desc: string[];
+    cat: string[];
+    dept: string[];
+    cobrand: string[];
+    colour: string[];
+    size: string[];
+    item: string[];
+    season: string[];
+  };
+  totals: { rows: number; units: number; value_cost: number; value_retail: number; locations: number; designs: number; skipped_no_master: number; skipped_units: number; unnamed_locations: string[] };
+  rows: (string | number)[][];
+};
+
+// ---- lib/live/stock-lookup-feed ----
+
+export type LookupSlot = { q: number; sz: Record<string, number>; col?: Record<string, number> };
+
+export type LookupDesign = { d: string; nm: string; cat: string; bcs: string[]; loc: Record<string, LookupSlot> };
+
+export type LookupVariant = { key: string; d: string; col: string; nm: string; cat: string; bcs: string[]; sizes: Record<string, string>; loc: Record<string, { q: number; sz: Record<string, number> }> };
+
+export type StockLookup = {
+  refreshed_at: string;
+  source: string;
+  note: string;
+  locations: Record<string, string>;
+  designs: LookupDesign[];
+  variants: LookupVariant[];
+};
+
+// ---- lib/live/stock-picture-feed ----
+
+export type Num = number;
+
+export type StockPicture = {
+  generated: string;
+  policy_updated: string | null;
+  cover_policy: Record<string, number>;
+  winter_rule: string;
+  note: string;
+  summary: RawRecord;
+  buckets: Record<string, { units: Num; cost: Num }>;
+  categories: RawRecord[];
+  exhausted: { rule: RawRecord; totals: Record<string, RawRecord>; list: RawRecord[]; comeback: RawRecord[] };
+  pipeline: RawRecord;
+  flow: RawRecord;
+  cohort: RawRecord | null;
+  accuracy: RawRecord;
+  supplier_map: RawRecord;
+  data_gaps: RawRecord[];
+};
+
+// ---- lib/live/target-progress ----
+
+export type StoreStaff = {
+  code: string;
+  name: string;
+  target: number;
+  mtd_here: number;
+  mtd_total: number;
+  proj_total: number;
+  achievement: number;
+  rate_pct: number;
+  commission_mtd: number;
+  bonus_mtd: number;
+  big_bills: number;
+  payout_mtd: number;
+  returns_mtd: number;
+  returns_pct: number;
+  review_flag: boolean;
+  proj_achievement: number;
+  proj_rate: number;
+  proj_commission: number;
+  proj_bonus: number;
+  proj_payout: number;
+};
+
+export type TargetProgress = {
+  generated: string;
+  month: string;
+  month_label: string;
+  days_in_month: number;
+  days_elapsed: number;
+  pct_month_elapsed: number;
+  basis: { from: string; to: string; full_days: number; includes_today: boolean; note: string };
+  retail_target: number;
+  retail_mtd: number;
+  retail_proj: number;
+  ecom: { target: number; mtd: number; proj: number; orders_mtd: number; achievement_pct: number | null; basis: string; caveat: string };
+  commission: { comm_mtd: number; bonus_mtd: number; payout_mtd: number; payout_proj: number; review_flags: number; review_flag_pct: number };
+  stores: {
+    code: string;
+    name: string;
+    target: number;
+    mtd: number;
+    bills: number;
+    units: number;
+    proj: number;
+    staff: StoreStaff[];
+    extras: { code: string; mtd_here: number }[];
+  }[];
+  note: string;
+  active_month: string;
+  is_current_month: boolean;
+  stale_target_warning?: string;
+};
+
+// ---- lib/live/transport-moves-feed ----
+
+export type TransportSti = {
+  issue_no: string;
+  issue_date: string;
+  from: string;
+  to: string;
+  units: number;
+  expected: string;
+  received: string;
+  receive_no: string;
+  cancelled: boolean;
+  status: string;
+};
+
+export type TransportMove = {
+  gp_no: string;
+  date: string;
+  type: string;
+  gptype: string;
+  kind: string;
+  carrier: string;
+  carrier_code: string;
+  vehicle: string;
+  driver: string;
+  remarks: string;
+  client_code: string;
+  client_name: string;
+  destination: string;
+  description: string;
+  pcs: number;
+  cartons: number;
+  units: number;
+  stis: TransportSti[];
+  status: string;
+  received_on: string;
+  days: number;
+  expected: string;
+  by: string;
+};
+
+export type TransportLoose = { issue_no: string; issue_date: string; from: string; to: string; units: number; received: string; vehicle: string; driver: string };
+
+export type TransportFeed = { generated: string; window_days: number; moves: TransportMove[]; stis_without_gatepass: TransportLoose[] };
+
+// ---- lib/live/warehouse-merges ----
+
+export type MergeRow = {
+  design: string;
+  name: string;
+  barcode: string;
+  category: string;
+  fromCode: string;
+  from: string;
+  fromStock: number;
+  fromSold: number;
+  warehouse: boolean;
+  toCode: string;
+  to: string;
+  toStock: number;
+  toSold: number;
+  units: number;
+  kind: string;
+};
+
+// ---- lib/live/warehouse-transport ----
+
+export type WarehouseTransportLine = { n: number; date: string; destination: string; amount: number; ref: string; note: string; status: string; how: string; trip: string; gps: string[]; entries: number[]; expected: number | null; from: string; hint: string };
+
+export type Bill = { id: string; month: string; vendor: string; no: string; date: string; total: number; note: string; status: string; lines: number; linesTotal: number; ties: boolean; matched: number; issues: number; pending: number; payable: number; logged: number; results: WarehouseTransportLine[]; waiting: { date: string; destination: string; refs: string }[]; paidOn: string; paidAmount: number | null; paidRef: string; statusBy: string; statusAt: string; statusNote: string };
+
+export type CheckedBill = Bill;
+
+// ---- lib/live/warehouse ----
+
+export type FlowDay = { day: string; inn: number; out: number };
+
+export type LocStock = { code: string; name: string; units: number; skus: number; note: string };
+
+export type AirSti = {
+  issue: string;
+  date: string;
+  age: number;
+  from: string;
+  to: string;
+  units: number;
+  flag: "transit" | "watch" | "stuck";
+  note: string;
+};
+
+export type WarehouseView = {
+  generated: string;
+  through: string;
+  inToday: number;
+  outToday: number;
+  in14: number;
+  out14: number;
+  days: FlowDay[];
+  locations: LocStock[];
+  airUnits: number;
+  airCount: number;
+  stuck: number;
+  air: AirSti[];
+};
+
+// ---- lib/marketing/briefing-rules ----
+
+export type BriefingEntry = {
+  generated_at: string;
+  text: string;
+  numbers: { yesterday_revenue: number; yesterday_orders: number; day_vs_7d_pct: number | null };
+};
+
+export type BriefingDoc = { days: Record<string, BriefingEntry> };
+
+export type MetaSnapshot = {
+  period: string;
+  campaigns: { name: string; status: string; spend: number; purchases: number; roas: number }[];
+} | null;
+
+export type Block = { kind: "h1" | "h2" | "li" | "p"; text: string };
+
+// ---- lib/marketing/monthly-rules ----
+
+export type MonthBounds = { month: string; first: string; last: string; days: number; label: string };
+
+export type DayRow = { d: string; orders: number; revenue: number };
+
+export type MarketingMonthSummary = { month: string; days: number; orders: number; revenue: number; aov: number | null };
+
+export type MonthlyReport = { generated_at: string; month: string; label: string; text: string; numbers: { orders: number; revenue: number; aov: number | null } };
+
+export type MonthlyDoc = { reports: Record<string, MonthlyReport> };
+
+export type ReportBlock =
+  | { kind: "h1" | "h2" | "h3" | "li" | "p"; text: string }
+  | { kind: "table"; header: string[]; rows: string[][] };
+
+// ---- lib/marketing/pulse-rules ----
+
+export type Span = { days: number; orders: number; revenue: number; aov: number };
+
+export type Pulse = {
+  today: string;
+  yesterday: Span;
+  weekAvgRevenue: number;
+  weekAvgOrders: number;
+  deltaPct: number | null;
+};
+
+export type SourceRow = { d: string; source: string; orders: number; revenue: number };
+
+export type ChannelShare = { source: string; label: string; orders: number; revenue: number; aov: number; sharePct: number; ordersPct: number };
+
+export type ChannelMix = { from: string; to: string; orders: number; revenue: number; channels: ChannelShare[] };
+
+// ---- lib/petty-cash-rules ----
+
+export type PettyType = (typeof PETTY_TYPES)[number]["id"];
+
+/** One row of the petty book. The same shape the old JSON file used, plus the shop code. */
+export type PettyEntry = {
+  id: number | string;
+  type: PettyType;
+  amount_pkr: number;
+  delta_pkr: number;
+  description: string;
+  invoice_no: string;
+  at: string;
+  by: string;
+  by_name: string;
+  shop_code: string;
+};
+
+// ---- lib/photo-walk/defs ----
+
+export type StationBase = { label: string; hint: string; rubric: string };
+
+export type GpsFlag = "missing" | "ok" | "grey" | "far" | "far_provisional" | "pinned_now";
+
+// ---- lib/photo-walk/verdict ----
+
+export type WalkVerdict = {
+  subject_ok: boolean;
+  subject_seen: string;
+  usable: boolean;
+  live: boolean;
+  scores: { cleanliness: number | null; lighting: number | null; presentation: number | null; order: number | null };
+  issues: { severity: "critical" | "high" | "medium" | "low"; category: string | null; text: string }[];
+  rechecks: { n: number; present: boolean | null }[];
+  text_read: string;
+  faces: boolean;
+  vs_reference: "better" | "same" | "worse" | null;
+  changes: string[];
+  confidence: number | null;
+  notes: string;
+};
+
+export type ScoreStation = { key: string; status: string; forced?: boolean; attempts?: { dup?: unknown }[]; final?: { verdict?: WalkVerdict | null; source?: string } | null };
+
+export type ScoreWalk = {
+  date: string;
+  finished_at?: string;
+  plan: string[];
+  stations: Record<string, ScoreStation>;
+  gps?: { flag?: string };
+  resumes?: { gps?: { flag?: string } }[];
+  remarks?: { opening?: { on_time?: boolean | null } } | null;
+};
+
+export type Remarks = {
+  opening: { on_time: boolean | null; time: string | null; note: string };
+  pos: { ok: boolean | null; note: string };
+  deposit: { status: "sealed" | "not_sealed" | "no_deposit" | null; note: string };
+  staff: { present: number | null; rostered: number | null; note: string };
+  replenishment: { ok: boolean | null; note: string };
+  nontrading: { ok: boolean | null; note: string };
+};
+
+// ---- lib/photo-walk/vision ----
+
+export type VisionImage = { data: string; mediaType: "image/jpeg" };
+
+// ---- lib/projection/engine ----
+
+// ---------------------------------------------------------------------------------------------
+// Eid windows
+export type EidWindow = [key: string, from: string, to: string];
+
+// ---------------------------------------------------------------------------------------------
+// Inputs and outputs
+export type ProjectionLogSnapshot = {
+  taken_on: string;
+  stores: Record<string, { name: string; rec: number; low: number; high: number; A: number | null; B: number | null }>;
+  network: { rec: number; low: number; high: number };
+  ecom?: { rec: number; low: number; high: number };
+  revised_on?: string;
+  revised_by?: string;
+  revised_note?: string;
+  engine_original?: { network: unknown; ecom?: unknown };
+};
+
+export type ProjectionLog = { note: string; snapshots: Record<string, ProjectionLogSnapshot> };
+
+export type Scenario = { id: string; label: string; kind: "close" | "open"; code?: string; from: string; monthly_pkr?: number };
+
+export type ProjectionInput = {
+  /** PKT date the run is for (the last day of the retail feed, which is partial today). */
+  asOf: string;
+  /** PKT stamp of the run, copied into the output. */
+  generated: string;
+  /** targets.store_map: GTech location code -> shop name. */
+  storeMap: Record<string, string>;
+  /** targets.months: the approved monthly targets (for the already-approved line on the proposal). */
+  targetMonths: Record<string, { approved?: boolean; approved_by?: string; retail?: { total?: number }; ecom?: { target?: number } } | undefined>;
+  /** Per-day retail rows: s gross sales, ret returns, u units, rtu returned units. */
+  shopDay: { d: string; loc: string; s: number; ret: number; u: number; rtu: number }[];
+  /** Outlet stock by shop, from the live stock feed (stage, on hand, price). Null when unavailable. */
+  stock: { generated: string | null; items: Record<string, { oh: number; price: number | null; stage: string }[]> } | null;
+  /** E-com booked revenue per day (GTech). */
+  ecomDaily: { d: string; revenue: number }[];
+  /** E-com booked revenue per month from the history before the GTech daily feed, if any. */
+  ecomMonthly: { month: string; booked: number; partial?: boolean }[] | null;
+  /** Month-to-date progress for the current month. Null when unavailable. */
+  progress: { month: string; days_elapsed: number; ecom: { mtd: number } } | null;
+  scenarios: Scenario[];
+  log: ProjectionLog;
+};
+
+export type ProjectionOutput = Record<string, unknown> & {
+  proposal: Record<string, unknown> | null;
+  log_months: string[];
+  frozen_now: boolean;
+};
+
+export type ComputeResult = { out: ProjectionOutput; log: ProjectionLog };
+
+// ---- lib/projection/plan ----
+
+export type PlanTier = (typeof TIERS)[number];
+
+export type PlanInput = {
+  period: string; // YYYY-MM, must be the projection's proposal month
+  tier: string;
+  stores: Record<string, string>; // code -> the decided target, as typed
+  ecom: string | null; // decided e-com target, or null to leave e-com as it is
+};
+
+export type PlanRecs = {
+  period: string; // the projection's proposal month
+  stores: Record<string, number | null>; // recommended per shop, from the projection's chosen tier
+  ecom: number | null;
+};
+
+export type PlanRow = { recommended: number | null; decided: number };
+
+export type ValidPlan = { period: string; tier: PlanTier; stores: Record<string, PlanRow>; ecom: { recommended: number | null; decided: number } | null };
+
+export type TargetsDoc = Record<string, unknown> & {
+  store_map?: Record<string, string>;
+  months?: Record<string, Record<string, unknown>>;
+};
+
+export type CeoDecision = {
+  id: string;
+  kind: "plan";
+  period: string;
+  subject: "ALL";
+  recommended: number | null;
+  decided: number;
+  tier: PlanTier;
+  stores: Record<string, PlanRow>;
+  ecom: ValidPlan["ecom"];
+  delta_pct: number | null;
+  status: "approved";
+  note: string | null;
+  by: string;
+  at: string;
+  superseded_at?: string;
+};
+
+// ---- lib/projection/push ----
+
+export type PushTier = { network: number; ecom?: number; stores: Record<string, number> };
+
+export type Proposal = {
+  label: string;
+  frozen: boolean;
+  taken_on: string;
+  tiers: { low: PushTier; rec: PushTier; high: PushTier };
+  already_approved: { retail_total?: number; by?: string } | null;
+};
+
+export type ProjectionDoc = { proposal: Proposal | null; stores: { code: string; name: string }[] };
+
+// ---- lib/projection/stored ----
+
+// The shape of the 'projection' document as the nightly run stores it (app_config). Only the parts the approval uses.
+export type TierNumbers = { network: number; stores: Record<string, number>; ecom?: number | null };
+
+export type StoredProjection = {
+  generated: string;
+  as_of: string;
+  proposal: {
+    month: string;
+    label: string;
+    frozen: boolean;
+    taken_on: string;
+    tiers: { low: TierNumbers; rec: TierNumbers; high: TierNumbers };
+    already_approved: { retail_total?: number; ecom?: number; by?: string } | null;
+  } | null;
+  stores: { code: string; name: string }[];
+};
+
+// ---- lib/push-allocator ----
+
+export type Pools = { rn: boolean; b5: boolean; b3: boolean; sale: boolean; b2g1: boolean };
+
+export type Capacity = { names: Record<string, string>; working_ceiling: Record<string, number>; physical_max: Record<string, number> };
+
+export type Colourway = {
+  key: string; design: string; colour: string; cat: string; item: string; desc: string;
+  pct: number; offer: string; depth: number; age: number; oneSize: boolean; nSizes: number;
+  sizes: Record<string, { bc: string; avail: number }>;
+};
+
+export type Agg = { s30: number; s90: number; oh: number };
+
+export type ShopProfile = {
+  code: string; name: string; onhand: number; incoming: number; wc: number | null; pmax: number | null;
+  cat: Record<string, Agg>; design: Record<string, Agg>; catSize: Record<string, number>;
+};
+
+export type Model = { shops: Record<string, ShopProfile>; cw: Colourway[]; netDesign: Record<string, number>; netCatSize: Record<string, number>; generated: string };
+
+export type Line = {
+  shop: string; shop_name: string; barcode: string; design: string; desc: string; item: string; cat: string; colour: string; size: string;
+  units: number; pct: number; offer: string; pass: number | string; why: string;
+};
+
+export type ShopResult = {
+  code: string; name: string; requested: number; allocated: number; lo: number; hi: number; sets: number; colourways: number; categories: number;
+  bonus_units: number; sale_units: number; on_hand: number; incoming: number; projected: number; working_ceiling: number | null; physical_max: number | null;
+  status: "ok" | "capped" | "over-max" | "over-ceiling"; shortfall: string; by_cat: Record<string, number>;
+};
+
+export type AllocResult = {
+  lines: Line[]; shops: ShopResult[]; totals: { units: number; bonus_units: number; sale_units: number; lines: number; requested: number };
+  tol: number; generated: string; ledger: Record<string, number>; truncated: boolean; red?: boolean; over_max?: boolean;
+};
+
+// ---- lib/push-params ----
+
+export type ParsedPush = {
+  requests: Record<string, number>;
+  pools: Pools;
+  tol: number;
+  note: string;
+  expect: number | null;
+};
+
+// ---- lib/records/aisha ----
+
+export type Stored = {
+  id: string;
+  to: string;
+  name: string;
+  last4: string;
+  text: string;
+  at: string;
+  direction: "in" | "out";
+  flag: (typeof AISHA_FLAGS)[number];
+};
+
+export type AishaCard = Omit<Stored, "to">;
+
+// ---- lib/records/approvals ----
+
+export type ApprovalType = (typeof APPROVAL_TYPES)[number]["id"];
+
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "cancelled";
+
+export type Approval = {
+  id: string;
+  type: ApprovalType;
+  title: string;
+  amount: number | null;
+  note: string;
+  status: ApprovalStatus;
+  raisedBy: string;
+  raisedAt: string;
+  decidedBy: string;
+  decidedAt: string;
+  decisionNote: string;
+};
+
+// ---- lib/records/complaints ----
+
+export type Complaint = {
+  id: number;
+  shop: string;
+  shopName: string;
+  item: string;
+  note: string;
+  verdict: "" | "justified" | "not_justified";
+  status: "open" | "closed";
+  created_at: string;
+  updated_at: string;
+  updated_by: string;
+};
+
+// ---- lib/records/control-reviews ----
+
+export type CardReview = { reviewed_at: string; reviewed_by: string; reviewed_by_name?: string; note?: string };
+
+export type Escalation = { at: string; by: string; by_name?: string; card: string; title: string; value: string; note?: string; task_id?: string };
+
+export type ControlReviewDoc = Record<string, unknown> & { cards?: Record<string, CardReview>; escalations?: Escalation[] };
+
+// ---- lib/records/cost-overrides ----
+
+export type StoredCost = { id: string; doc: CostDoc; version: number };
+
+// ---- lib/records/demands ----
+
+export type StoredDemand = { id: number; version: number; doc: DemandDoc };
+
+// ---- lib/records/ecom-desk ----
+
+export type EcomDeskOutcome = "confirmed" | "no_answer" | "call_back" | "cancel" | "fake";
+
+export type EcomDeskIssue = { id: number; order: string; type: string; note: string; at: string; by: string; open: boolean };
+
+// ---- lib/records/finance-inputs ----
+
+export type FinanceInputs = { inputGst: number | null; adjustment: number | null; note: string };
+
+// ---- lib/records/giftkarte ----
+
+export type GiftkarteRecord = { id: string; doc: GiftkarteSettlement; version: number; updated_at: string; updated_by: string | null };
+
+// ---- lib/records/looks ----
+
+export type Look = { id: string; title: string; pieces: string; note: string; status: "planned" | "shot" | "posted"; at: string };
+
+// ---- lib/records/outlet-targets ----
+
+export type StaffTarget = { code: string; name: string; target: number };
+
+// ---- lib/records/petty-cash ----
+
+export type PettyStore = {
+  store_name?: string;
+  float_pkr: number;
+  float_set_by?: string | null;
+  float_set_at?: string | null;
+  last_topup_request_at?: string | null;
+  next_entry_id?: number;
+};
+
+export type PettyConfig = {
+  schema_version?: number | null;
+  trigger_pct?: number | null;
+  topup_reminder_hours?: number | null;
+  stores: Record<string, PettyStore>;
+};
+
+// ---- lib/records/photo-defects ----
+
+export type Defect = {
+  id: string;
+  store: string;
+  date: string;
+  walk_id: string | null;
+  source: "ai" | "manager" | "asm" | "reanalyse";
+  station: string | null;
+  severity: string;
+  category: string;
+  text: string;
+  photo: string | null;
+  status: "open" | "fixed_claimed" | "evidence" | "closed";
+  opened_at: string;
+  opened_by: string;
+  last_seen: string;
+  seen_count: number;
+  seen: { date: string; walk_id: string | null; photo: string | null; role: string }[];
+  evidence?: { date: string; walk_id: string | null; photo: string | null; by: string; role: string };
+  fixed_at?: string;
+  fixed_by?: string;
+  claim_contradicted?: string;
+  reopened?: string;
+  reopen_note?: string;
+  recurrence_of: string | null;
+  recurrences: number;
+  recurred?: string;
+  closed_at?: string;
+  closed_by?: string;
+  close_note?: string;
+  closed_on_evidence?: boolean;
+  category_by?: string;
+  [key: string]: unknown;
+};
+
+export type Finding = {
+  station: string | null;
+  photo: string | null;
+  rechecks: { id: string | null; present: boolean | null }[];
+  issues: { severity: string; category?: string | null; text: string }[];
+  manual?: boolean;
+};
+
+// ---- lib/records/photo-visit ----
+
+export type ShelfTarget = { barcode: string; design: string; name: string; sold_30d: number; found: boolean | null };
+
+export type ComplaintCount = { open: number; awaiting_verdict: number };
+
+export type Visit = {
+  cash: { drawer_counted: number; petty_counted: number | null; drawer_book: number | null; petty_book: number | null; drawer_diff: number | null; petty_diff: number | null; note: string } | null;
+  obs: { staff_present: string[]; staff_expected: number | null; footfall: "quiet" | "normal" | "busy" | null; blocker: string; customer: string; targets_known: boolean | null } | null;
+  shelf: ShelfTarget[];
+  rewards_reviewed: number;
+  checks: { attendance_working: boolean; attendance_records: boolean; attendance_note: string; repairs_note: string; grooming_note: string } | null;
+  // The register's counts are re-read when the form is submitted; the ASM ticks that he has read them.
+  complaints: { open: number; awaiting_verdict: number; reviewed: boolean; note: string | null };
+  submitted_at: string | null;
+  by: string | null;
+};
+
+// ---- lib/records/photo-walk ----
+
+export type Attempt = {
+  at: string;
+  by: string;
+  photo_id: string;
+  bytes: number;
+  hash: string;
+  verdict: WalkVerdict | null;
+  ai_error: string | null;
+  dup: { date: string; station: string; bits: number } | null;
+  retake_reason: string | null;
+  reference: { photo_id: string; date: string } | null;
+  rechecks: { id: string | null; present: boolean | null }[];
+};
+
+export type WalkStation = {
+  key: string;
+  status: "open" | "received" | "retake" | "skipped" | "done";
+  attempts: Attempt[];
+  final?: Attempt | null;
+  forced?: boolean;
+  retakes?: number;
+  done_at?: string;
+  skip_reason?: string;
+  skipped_at?: string;
+  optional?: boolean;
+  // The ASM's OK / not OK on an accepted picture (visit only).
+  review?: { by: string; ok: boolean; note: string; at: string } | null;
+};
+
+export type WalkDoc = {
+  id: string;
+  // "manager" is the shop's own daily walk (PW-…). "asm" is head office's visit to the shop (PWA-…).
+  role: "manager" | "asm";
+  visit?: Visit;
+  store: string;
+  store_name: string;
+  date: string;
+  by: string;
+  by_name: string;
+  started_at: string;
+  gps: { lat: number | null; lng: number | null; acc: number | null; dist_m: number | null; flag: string };
+  plan: string[];
+  stations: Record<string, WalkStation>;
+  status: "open" | "done";
+  updated_at?: string;
+  form?: { category: string; note: string; at: string };
+  remarks?: Remarks | null;
+  finished_at?: string;
+  scores?: ReturnType<typeof scoreWalk>;
+};
+
+export type PinDoc = { lat: number; lng: number; acc: number | null; set_by: string; set_at: string; provisional: boolean; confirmed_by?: string; confirmed_at?: string };
+
+// ---- lib/records/photo-walks ----
+
+/** One walk as the app wrote it (the same shape as the old monthly file's entries). */
+export type PhotoWalksWalkDoc = Record<string, unknown> & { store?: string; date?: string };
+
+export type PhotoWalksPinDoc =Record<string, unknown> & { provisional?: boolean; set_at?: string; confirmed_at?: string };
+
+// ---- lib/records/po-decisions ----
+
+export type PoDecision = { status: "approved" | "rejected" | "on_hold"; at: string; by: string; note: string };
+
+// ---- lib/records/questions ----
+
+export type QuestionRow = { id: string; status: string; doc: QuestionDoc; version: number; updated_at: string };
+
+// ---- lib/records/roster ----
+
+export type RosterShopDoc = { manager: string | null; staff: string[]; manager_pending?: { name?: string } | boolean; no_manager?: boolean };
+
+export type RosterLogEntry = { at: string; by: string; month: string; first_save: boolean; after_lock_day: boolean; changes: unknown[] };
+
+export type RosterMonthDoc = { at: string; shops: Record<string, RosterShopDoc>; log?: RosterLogEntry[] };
+
+// ---- lib/records/shop-cash ----
+
+export type CashDoc = Record<string, unknown> & { id: string; store: string; type: string; date: string; void?: boolean };
+
+// ---- lib/records/shop-requests ----
+
+export type ShopRequestDoc = Record<string, unknown> & { id: string; store_code?: string; status?: string };
+
+// ---- lib/records/tasks ----
+
+export type Task = {
+  id: string;
+  title: string;
+  team: (typeof TEAMS)[number];
+  owner: string;
+  due: string;
+  priority: "low" | "medium" | "high";
+  status: (typeof TASK_STATUSES)[number];
+  at: string;
+};
+
+// ---- lib/records/transport-bills ----
+
+export type BillHistory = { from: string; to: string; by: string; at: string; note: string };
+
+export type BillDoc = Record<string, unknown> & {
+  id: string;
+  month: string;
+  vendor: string;
+  bill_no: string;
+  bill_date: string;
+  total: number;
+  note: string;
+  lines: Record<string, unknown>[];
+  status: string;
+  by: string;
+  at: string;
+  history?: BillHistory[];
+};
+
+// ---- lib/records/transport ----
+
+export type TripDoc = Record<string, unknown> & { id: number; date: string; deleted?: { by: string; at: string; reason: string } };
+
+// ---- lib/rm-pay-form ----
+
+export type RmTier = { min_achievement_pct: number; amount: number };
+
+export type RmPayDoc = {
+  _what?: string;
+  from: string;
+  tiers: RmTier[];
+  gate?: string;
+  [key: string]: unknown;
+};
+
+export type RmPayResult = { ok: true; value: RmPayDoc } | { ok: false; error: string };
+
+// ---- lib/roster-placement ----
+
+export type RosterShop = { manager?: string | null; staff?: unknown[] };
+
+export type PlacedStaff = { code: string; name?: string; t100?: number };
+
+export type PlacedStore = { code: string; name: string; target?: number; staff?: PlacedStaff[] };
+
+// ---- lib/roster-rules ----
+
+export type RosterPowers = { canEdit: boolean; headOffice: boolean; admin: boolean };
+
+export type ShopPlacement = { manager: string | null; staff: string[] };
+
+export type RosterChange = { shop: string; manager_from?: string | null; manager_to?: string | null; added?: string[]; removed?: string[] };
+
+// ---- lib/roster-sync-rules ----
+
+export type SyncShop = { manager?: unknown; staff?: unknown; manager_pending?: unknown; no_manager?: unknown } & Record<string, unknown>;
+
+export type SyncMonth = { at?: unknown; by?: unknown; shops?: Record<string, SyncShop> };
+
+export type MonthStatus = "same" | "new" | "changed" | "only_here";
+
+export type PersonChange = { code: string; from: string; to: string; fromManager: boolean; toManager: boolean };
+
+export type ShopFlagChange = { shop: string; text: string };
+
+export type MonthDiff = {
+  month: string;
+  status: MonthStatus;
+  oldAt: string;
+  oldBy: string;
+  liveAt: string;
+  /** mendeez-live saved this month after the old app last did: syncing would overwrite that edit. */
+  editedHere: boolean;
+  people: PersonChange[];
+  flags: ShopFlagChange[];
+  /** Fingerprint of the old app's month as compared, so a save only applies what was previewed. */
+  stamp: string;
+};
+
+// ---- lib/self-audit-rules ----
+
+export type Reason = { key: string; label: string };
+
+export type CalendarArea = { key: string; label: string; cats: string[]; split?: { cat: string; of: number; part: number } };
+
+export type SelfAuditRules = {
+  start_date: string;
+  cards_per_day: number;
+  block_slack: number;
+  mixup_recount_pieces: number;
+  block_tolerance_cap: number;
+  mixup_value_cap_pkr: number;
+  working_days: number[];
+  holidays: string[];
+  deadline: string;
+  deadline_friday: string;
+  size_check_pct: number;
+  a_class_per_day: number;
+  a_class_top_pct: number;
+  new_arrival_days: number;
+  new_arrivals_per_day: number;
+  tolerance: { min_system: number; pieces: number };
+  repeat_found_days: number;
+  unresolved_after_days: number;
+  continuous_rounds: boolean;
+  photo_code: boolean;
+  exclude_categories: string[];
+  category_order: string[];
+  reasons: Reason[];
+  calendar: CalendarArea[];
+  calendar_start: string;
+};
+
+// ---- records (the shapes the finance dashboard wrote, kept as they were) ----
+export type PlanEntry = { id: string; kind: string; sizes_required: boolean; var_id: string | null; sizes: { bc: string; size: string }[] };
+
+export type SizeRow = { bc: string; size: string; expected: number; counted: number };
+
+export type Compared = { expected: number; counted: number; diff: number; status: string; sizes: SizeRow[] | null };
+
+export type Result = Compared & {
+  final: string | null;
+  var_id: string | null;
+  sold_today: number;
+  out_today: number;
+  in_today: number;
+  kind: string;
+  cat: string | null;
+  cost: number;
+  recount: (Compared & { at: string }) | null;
+  block?: string;
+  var_diff?: number;
+};
+
+export type BlockJudge = {
+  cat: string;
+  cards: number;
+  ids: string[];
+  system: number;
+  counted: number;
+  net: number;
+  value_net: number;
+  tol: number;
+  off: string[];
+  status: string;
+  phase: string;
+  mix_ups: { id: string; diff: number }[];
+  recount: string[];
+  variances: Record<string, number>;
+};
+
+export type Day = {
+  date: string;
+  store: string;
+  status: string;
+  code: string | null;
+  round_no: number | null;
+  created_at: string;
+  created_by: string;
+  started_at: string | null;
+  submitted_at: string | null;
+  closed_at: string | null;
+  by: string | null;
+  by_name: string | null;
+  plan: PlanEntry[];
+  block: { key: string; label: string } | null;
+  counts: Record<string, { n: number; sizes: Record<string, number> | null; at: string }>;
+  results: Record<string, Result>;
+  pending: string[];
+  unexplained: string[];
+  blocks?: Record<string, BlockJudge>;
+  stock_generated: string | null;
+  on_time: boolean | null;
+  time_min: number | null;
+};
+
+export type Round = {
+  no: number;
+  started: string;
+  order?: string[];
+  counted: Record<string, string>;
+  completed: string | null;
+  mode?: string;
+  blocks?: Record<string, { label: string; cats: string[]; ids: string[] }>;
+  block_order?: string[];
+  blocks_done?: Record<string, string>;
+  ended?: string;
+};
+
+export type Variance = {
+  id: string;
+  store: string;
+  date: string;
+  card: string;
+  status: string;
+  diff: number;
+  expected: number;
+  counted: number;
+  opened_at: string;
+  closed_at?: string;
+  closed_how?: string;
+  repeat_found?: boolean;
+  recount?: { date: string; counted: number; expected: number; diff: number; status: string; sizes: SizeRow[] | null } | null;
+  recount_confirmed?: boolean;
+  [key: string]: unknown;
+};
+
+export type RoundDoc = { store: string | null; rounds: Round[]; variances: Variance[]; next_var: number; found_history: Record<string, string[]> };
+
+/** The shop's cards as the stock feed gives them, indexed by card id ("design|colour"). */
+export type Book = {
+  generated: string | null;
+  cards: SelfAuditCard[];
+  byId: Record<string, SelfAuditCard>;
+  sold_today: Record<string, number>;
+  out_today: Record<string, number>;
+  in_today: Record<string, number>;
+};
+
+// ---- the actions ----
+/** Counts typed in the form: a total per card, or one number per size. null = not typed. */
+export type Counts = Record<string, { n: number | null; sizes: Record<string, number | null> | null }>;
+
+export type VarUpdate = { var_id: string; cmp: Compared; date: string; ts: string };
+
+export type SelfAuditOutcome = { ok: true; counted: string[]; varUpdates: VarUpdate[] } | { ok: false; code: string; left?: number };
+
+// ---- lib/services/cache ----
+
+export type CacheOptions = {
+  /**
+   * Seconds past the TTL during which the old value is still returned at once, while one
+   * rebuild runs behind the page. Unset means the caller waits for the rebuild, which is
+   * what anything that must not be late needs (the users table, an access token).
+   *
+   * Only a page's own read takes the old value. A feed read from inside another feed's
+   * build always waits for a current one, so a rebuild is never made from late inputs and
+   * a feed's "saved at" stamp stays true.
+   */
+  staleSeconds?: number;
+  /**
+   * Also keep a copy in the feed store (lib/services/feed-store.ts, Supabase), so a server that has just started reads
+   * it instead of building the feed. For the heavy GTech feeds only: a feed that reads Supabase gains nothing.
+   */
+  persist?: boolean;
+};
+
+export type RebuildResult = { status: "done" | "running" | "recent" | "failed" | "none" };
+
+// ---- lib/services/email-code ----
+
+/** "recent" means Supabase already emailed this address a code in the last minute, so it did not send another. */
+export type SendResult = "ok" | "recent" | "rate" | "config" | "send";
+
+// ---- lib/services/login-log ----
+
+export type LoginMethod = "code" | "password";
+
+export type LoginRow = {
+  email: string;
+  method: string;
+  signed_in_at: string;
+  last_seen_at: string;
+  signed_out_at: string | null;
+  ip: string | null;
+  user_agent: string | null;
+};
+
+// ---- lib/services/timing ----
+
+export type TimingKind = "sql" | "supabase" | "gl" | "cache";
+
+// ---- lib/shop-cash-rules ----
+
+export type CashType = (typeof CASH_TYPES)[number]["id"];
+
+// ---- lib/stock-request-rules ----
+
+/** The part of a lookup variant this module reads. */
+export type StockVariant = {
+  key: string;
+  d: string;
+  col: string;
+  nm: string;
+  cat: string;
+  bcs: string[];
+  sizes: Record<string, string>;
+  loc: Record<string, { q: number; sz: Record<string, number> }>;
+};
+
+export type StockSelection = { key: string; lines: { size: string; qty: number }[] };
+
+export type StockRaise = { shop: { code: string; name: string }; by: { email: string; name: string }; at: string; note: string; priority: string };
+
+// ---- lib/transport-rules ----
+
+export type RateRow = { destination: string; rate: string };
+
+export type CleanRate = { destination: string; rate: number };
+
+export type BillLineRow = { date: string; ref: string; destination: string; amount: string; note: string };
+
+export type BillInput = { month: string; vendor: string; bill_no: string; bill_date: string; total: string; note: string; lines: BillLineRow[] };
+
+export type CleanBillLine = { date: string; ref: string; destination: string; amount: number; note: string };
+
+export type CleanBill = { month: string; vendor: string; bill_no: string; bill_date: string; total: number; note: string; lines: CleanBillLine[] };
+
+export type BillActor = { canPay: boolean; canDispute: boolean };
+
+export type PaymentInput = { paid_on: string; amount: string; ref: string };
+
+export type CleanPayment = { paid_on: string; amount: number; ref: string };
+
+// ---- lib/treasury-form ----
+
+export type TreasuryItem = Record<string, string | number>;
+
+export type TreasuryDoc = Record<string, unknown> & {
+  cheques?: TreasuryItem[];
+  payables?: TreasuryItem[];
+  receivables?: TreasuryItem[];
+  notes?: string;
+  drive_folder_url?: string;
+  assumptions?: Record<string, unknown> & { cash_collection_pct?: number };
+};
+
+export type TreasuryFormFieldDef = { name: string; label: string; kind: "text" | "int" | "date" | "enum"; required?: boolean; options?: string[] };
+
+export type TreasuryResult = { ok: true; value: TreasuryDoc } | { ok: false; error: string };

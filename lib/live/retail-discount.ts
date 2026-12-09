@@ -1,69 +1,12 @@
+import { DISCOUNT_LABEL, DISCOUNT_PERIODS, SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { DiscountPeriod, DiscountShop, DiscountType, RetailDiscount, TypeStatus } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { cached } from "@/lib/services/cache";
+import { shopByCode } from "@/lib/shops";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 
 const FRESH_MS = 60_000;
 const SHOP_IN = SHOPS.map((shop) => `'${shop.code}'`).join(",");
-
-export const DISCOUNT_PERIODS = ["today", "yest", "7d", "30d", "60d", "90d", "mtd", "lm", "custom"] as const;
-export type DiscountPeriod = (typeof DISCOUNT_PERIODS)[number];
-
-export const DISCOUNT_LABEL: Record<DiscountPeriod, string> = {
-  today: "Today",
-  yest: "Yesterday",
-  "7d": "Last 7 days",
-  "30d": "Last 30 days",
-  "60d": "Last 60 days",
-  "90d": "Last 90 days",
-  mtd: "This month",
-  lm: "Last month",
-  custom: "Custom dates",
-};
-
-export type TypeStatus = "approved" | "markdown" | "review" | "flag";
-
-export type DiscountType = {
-  type: string;
-  label: string;
-  chip: string;
-  status: TypeStatus;
-  what: string;
-  bills: number;
-  discount: number;
-  barcode: number;
-};
-
-export type CouponUse = { type: string; chip: string; status: TypeStatus; bills: number; discount: number; barcode: number };
-
-export type DiscountShop = {
-  loc: string;
-  name: string;
-  bills: number;
-  net: number;
-  returns: number;
-  discount: number;
-  barcode: number;
-  loyalty: number;
-  giftBills: number;
-  giftNet: number;
-  coupons: CouponUse[];
-};
-
-export type RetailDiscount = {
-  from: string;
-  to: string;
-  bills: number;
-  net: number;
-  returns: number;
-  discount: number;
-  barcode: number;
-  loyalty: number;
-  giftBills: number;
-  giftNet: number;
-  types: DiscountType[];
-  shops: DiscountShop[];
-};
 
 type TypeRaw = { loc: string; dtype: string; bills: number; net: number; disc: number; barcode: number; loyalty: number };
 type LocRaw = { loc: string; ret?: number; bills?: number; net?: number };

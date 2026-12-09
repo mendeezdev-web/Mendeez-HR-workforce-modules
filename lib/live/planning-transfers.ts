@@ -1,19 +1,10 @@
+import type { PlanningTransfersRow, TransfersFail, TransfersPack } from "@/lib/types";
 import { getRecentTransfers as getTransferFeed } from "@/lib/live/planning-lists-feed";
 
 const FRESH_MS = 60_000;
 
-type Row = { date: string; issue: string; from: string; to: string; category: string; design: string; barcode: string; pieces: number };
-type Pack = { at: number; refreshed: string; rows: Row[] };
-export type TransfersPack = {
-  error: "";
-  refreshed: string;
-  q: string;
-  rows: Row[];
-  pieces: number;
-  from: string;
-  to: string;
-};
-export type TransfersFail = { error: string };
+type Pack = { at: number; refreshed: string; rows: PlanningTransfersRow[] };
+
 let cache: Pack | null = null;
 
 function text(value: unknown, max = 80) {

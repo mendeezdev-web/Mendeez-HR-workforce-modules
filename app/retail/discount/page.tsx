@@ -1,3 +1,5 @@
+import { DISCOUNT_LABEL, DISCOUNT_PERIODS, SHOPS } from "@/lib/constants";
+import type { DiscountShop, DiscountType, RetailDiscount, TypeStatus } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -6,19 +8,8 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
-import {
-  DISCOUNT_LABEL,
-  DISCOUNT_PERIODS,
-  discountWindow,
-  focusDiscount,
-  getRetailDiscount,
-  readDiscountPeriod,
-  type DiscountShop,
-  type DiscountType,
-  type RetailDiscount,
-  type TypeStatus,
-} from "@/lib/live/retail-discount";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { discountWindow, focusDiscount, getRetailDiscount, readDiscountPeriod } from "@/lib/live/retail-discount";
+import { shopByCode } from "@/lib/shops";
 import { retailShop } from "@/lib/access-shops";
 import { requireModule } from "@/lib/access";
 

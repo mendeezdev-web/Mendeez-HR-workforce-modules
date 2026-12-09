@@ -1,18 +1,8 @@
-import type { CreativeCandidate, CreativePlan, CreativeDesignStock } from "@/lib/live/creative-plan";
+import { AD_NEED, CHANNELS, CREATIVE_FEED_BUILD_FORMATS, RULES } from "@/lib/constants";
+import type { CalendarFeed, CategoryTargetsFeed, CreativeCandidate, CreativeDesignStock, CreativePlan, FeedInputs, MetaTree } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
-import {
-  getDiscountLive,
-  getStockExplorer,
-  loadMetaTree,
-  loadNewArrivals,
-  loadShopifyImages,
-  metaTokenSet,
-  type ImageIndex,
-  type MetaTree,
-  type NewArrival,
-} from "@/lib/live/creative-feed-sources";
-import type { StockExplorer } from "@/lib/live/stock-explorer-feed";
+import { getDiscountLive, getStockExplorer, loadMetaTree, loadNewArrivals, loadShopifyImages, metaTokenSet } from "@/lib/live/creative-feed-sources";
 
 // Port of finance-dashboard/tools/build_creative_plan.mjs. The rules, thresholds, formulas, mix and caps below
 // are copied from that builder (RULES block, lines 22-62). Inputs come from the live readers in
@@ -25,78 +15,6 @@ const SZ: Record<string, number> = { XXS: 0, XS: 1, S: 2, M: 3, L: 4, XL: 5, XXL
 const SIGNALS = ["clear_it", "ride_it", "new_arrival", "category_push"] as const;
 const META_OFF_NOTE =
   "Meta data is off until META_ACCESS_TOKEN is set: ad sets, ad-need jobs, went-live data and campaign dates are not shown.";
-
-// ---- rules (copied from the builder) ----------------------------------------------------------------
-const MIX: Record<string, number> = { ad_need: 0.4286, new_arrival: 0.1905, ride_it: 0.0477, clear_it: 0.0477, story: 0.2858 };
-const AD_NEED = {
-  min_adset_spend_7d: 8000,
-  one_ad_share: 0.7,
-  min_live_ads: 3,
-  fatigue_freq: 2.5,
-  max_per_adset: 2,
-  category_pace_pct: 80,
-  max_categories: 3,
-  moment_days: 10,
-  cooldown_days: 14,
-};
-const FORMATS: Record<string, string[]> = {
-  clear_it: ["grid post", "carousel ad"],
-  ride_it: ["reel", "grid post"],
-  new_arrival: ["reel", "grid post"],
-  category_push: ["carousel ad", "grid post"],
-  refresh_it: ["reel", "static ad", "carousel ad"],
-  push_it: ["carousel ad", "grid post", "reel"],
-  flight_prep: ["reel", "carousel ad", "static ad"],
-};
-const CHANNELS: Record<string, string> = {
-  clear_it: "IG + FB organic, then Meta ad via agency",
-  ride_it: "IG + FB organic (reel first)",
-  new_arrival: "IG + FB post. Usman can pick it up as an ad",
-  category_push: "Meta ad via agency + grid row",
-  refresh_it: "Meta ad via agency",
-  push_it: "Meta ad via agency + grid row",
-  flight_prep: "Meta ad via agency",
-};
-const FORMULAS: Record<string, string> = {
-  clear_it:
-    "offer depth (50%=50, 60%=60, 70%=70, B2G1=33) x customer-available units (online + shops) scaled to the biggest pile; +10 if also on the staff bonus list",
-  ride_it: "units sold in 30 days x depth left (units left / units sold), needs 40+ units left and 20+ sold in 30 days",
-  new_arrival:
-    "first sold in the last 45 days AND online in three or more sizes: 100 at day 0 falling to 40 at day 45. Not online yet = not a post (a customer cannot buy it); those wait on the shoot list.",
-  ad_need:
-    "read from the live ad sets, last 7 days, biggest spend first: one ad taking 70%+ of an ad set (make two new versions), an ad set with no video (make one), fewer than 3 live ads (fill it), an ad shown 2.5+ times to the same people (refresh it); a category under 80% of its sales pace with stock (a video of its best seller); a sale or event inside 10 days (the offer creatives)",
-  story:
-    "one a day: new arrivals first, then best sellers with stock, then offers. Online, in three or more sizes, with a photo. Links to the product page.",
-  category_push:
-    "the category's months of cover (units / 30-day sales) capped at 40 months, applied to its top designs by units",
-  refresh_it:
-    "winning ad creatives from the account -> make MORE of the strong ones (scaling / high click-through, video first) and refresh the tiring ones (fatigue flag). From the ad account; no ad numbers enter the feed.",
-  push_it:
-    "the e-com cockpit's priority categories to move now -> their best in-stock sellers get ad + organic creative",
-  flight_prep:
-    "the next calendar moment within 21 days -> prep the hero looks + offer before the ads need them",
-  shoot: "no product image anywhere: units x offer depth (a 50% design with 700 units beats a full-price one)",
-};
-
-export const RULES = {
-  week_jobs: 21,
-  mix: MIX,
-  ad_need: AD_NEED,
-  // organic posts and stories are for what a customer can buy online today, in season; accessories that do not sell are left out
-  organic_skip_categories: "keychain|belt|wallet|ring|glasses|bracelet|chain|pendant|gift|sticker",
-  winter_only: "hoodie|sweat|jacket|sweater|beanie|upper",
-  summer_only: "shorts|tank",
-  max_share_one_category: 0.35, // no more than 35% of a week's jobs from one category
-  no_repeat_days: 10, // a design does not get a second job within 10 days
-  hero_days: 30,
-  ride_it_min_units: 40,
-  ride_it_min_s30: 20,
-  low_stock_units: 10, // a job whose design drops under this is flagged on the page
-  new_days: 45,
-  formats: FORMATS,
-  channels: CHANNELS,
-  formulas: FORMULAS,
-};
 
 // ---- types ------------------------------------------------------------------------------------------
 type Signals = Record<"clear_it" | "ride_it" | "new_arrival" | "category_push" | "shoot", number>;
@@ -160,25 +78,6 @@ type Acc = {
 
 // a candidate as built here; cast to CreativeCandidate[] at the end (the feed type has no `image`)
 type Cand = Record<string, unknown> & { id: string; signal: string; score: number; design: string | null; desc: string; cat: string | null };
-
-type CategoryTargetsFeed = {
-  categories?: { category: string; gtech_cat?: string; target?: number; pace_pct?: number | null; stock_flag?: string }[];
-};
-type CalendarFeed = { annual_moments?: { date: string; label?: string; end?: string | null; offer?: string | null; cancelled?: boolean }[] };
-
-export type FeedInputs = {
-  stock: StockExplorer;
-  offers: Record<string, { offer?: string | null }>;
-  newArrivals: Record<string, NewArrival>;
-  images: ImageIndex;
-  shopNames: Record<string, string>;
-  bountyPct: Record<string, number>;
-  meta: MetaTree | null;
-  categoryTargets: CategoryTargetsFeed | null;
-  calendar: CalendarFeed | null;
-  note: string;
-  now: Date;
-};
 
 // ---- helpers ----------------------------------------------------------------------------------------
 const num = (v: unknown) => {
@@ -486,7 +385,7 @@ export function buildCreativePlanFeed(input: FeedInputs): CreativePlan {
       .sort((a, b) => b.signals[sig] - a.signals[sig] || b.units - a.units)
       .slice(0, 40);
     ranked.forEach((x, i) => {
-      const format = FORMATS[sig][i % FORMATS[sig].length]; // vary the format down the ranking: not twelve reels
+      const format = CREATIVE_FEED_BUILD_FORMATS[sig][i % CREATIVE_FEED_BUILD_FORMATS[sig].length]; // vary the format down the ranking: not twelve reels
       candidates.push({
         id: `${sig}:${x.design}`,
         signal: sig,
@@ -497,7 +396,7 @@ export function buildCreativePlanFeed(input: FeedInputs): CreativePlan {
         cat: x.cat,
         item_base: baseName(x.desc),
         format,
-        format_options: FORMATS[sig],
+        format_options: CREATIVE_FEED_BUILD_FORMATS[sig],
         channel: CHANNELS[sig],
         colours: x.colours_list,
         message: message(x, sig),

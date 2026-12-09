@@ -1,10 +1,12 @@
+import { CARD } from "@/lib/constants";
+import type { InventoryHit } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
-import { outletOf, searchGtechInventory, type InventoryHit } from "@/lib/live/gtech-demand";
-import { CARD, Notice } from "./tabs";
+import { outletOf, searchGtechInventory } from "@/lib/live/gtech-demand";
+import { Notice } from "./tabs";
 
 const num = new Intl.NumberFormat("en-PK");
 

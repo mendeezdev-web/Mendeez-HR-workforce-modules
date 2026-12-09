@@ -1,5 +1,6 @@
+import type { CardEntry, CardMonthSummary, CardVerdict, ChargeStored, IncomingRow, MonthLine, Store, Summary, TopupStored } from "@/lib/types";
 import { DbError, dbDelete, dbInsert, dbSelect, dbUpdate, dbUpsert, eq } from "@/lib/api/db";
-import { live, readEntries, type CardEntry } from "@/lib/live/card-entries";
+import { live, readEntries } from "@/lib/live/card-entries";
 
 // The dollar card that pays ad platforms and subscriptions (port of finance-dashboard/api/spend/card.js).
 // WHO: the finance module only (the /finance layout gates it). WHAT IT HOLDS: one row per charge or top-up: date, merchant
@@ -13,25 +14,6 @@ import { live, readEntries, type CardEntry } from "@/lib/live/card-entries";
 const MAX_ROWS = 6000;
 const PAGE = 1000;
 const CHUNK = 1000;
-
-export type Verdict = "business" | "not_business";
-export type ChargeStored = { d: string; t: "c"; raw: string; k: string; usd: number };
-export type TopupStored = { d: string; t: "u"; usd: number; pkr: number | null };
-export type Store = {
-  schema: 1;
-  rows: (ChargeStored | TopupStored)[];
-  answers: Record<string, Verdict>;
-  seen: Record<string, { by: string; at: string }>;
-  balance_usd: number | null;
-  /** how the balance was reached, in words */
-  balance_note: string;
-  uploads: { at: string; by: string; rows: number; last_date: string }[];
-  /** rows that came from the last sheet upload (the first `sheet_count` of `rows`) */
-  sheet_count: number;
-  /** e-com entries counted on top of the sheet, and those on or before the sheet's last date (not counted) */
-  entries: { counted: CardEntry[]; covered: CardEntry[]; all: CardEntry[] };
-};
-export type IncomingRow = { d: string; desc?: string; dr?: number; cr?: number; pkr?: number | null };
 
 // Merchant text on the card -> a line. Order matters: the first match wins.
 const MERCHANTS: { key: string; label: string; group: "ads" | "tools"; re: RegExp }[] = [
@@ -102,27 +84,6 @@ export function cleanRows(input: unknown): (ChargeStored | TopupStored)[] {
   return out;
 }
 
-export type MonthLine = { key: string; label: string; group: string; n: number; usd: number; pkr: number; uncosted_usd: number };
-export type MonthSummary = {
-  month: string;
-  usd: number;
-  pkr: number;
-  uncosted_usd: number;
-  topups: { n: number; usd: number; pkr: number; cost_per_usd: number | null };
-  lines: MonthLine[];
-};
-export type Summary = {
-  rows: number;
-  first_date: string | null;
-  last_date: string | null;
-  balance_usd: number | null;
-  last_upload: Store["uploads"][number] | null;
-  months: MonthSummary[];
-  unknown: { raw: string; n: number; usd: number; last: string }[];
-  doubles: { id: string; label: string; usd: number; first: string; second: string }[];
-  cost_note: string;
-};
-
 // Stored rows -> what the screen shows. Rupee cost of a charge = dollars x what the last top-up really cost per dollar
 // (rupees paid / dollars received, commission included). No market rate is guessed.
 export function summarize(store: Store): Summary {
@@ -180,7 +141,7 @@ export function summarize(store: Store): Summary {
     }
   }
 
-  const list: MonthSummary[] = Object.values(months)
+  const list: CardMonthSummary[] = Object.values(months)
     .sort((a, b) => (a.month < b.month ? 1 : -1))
     .map((m) => ({
       month: m.month,
@@ -210,7 +171,7 @@ export function summarize(store: Store): Summary {
 // ---- store -------------------------------------------------------------------------------------------------------------------
 type UploadRow = { id: number; at: string; by: string; row_count: number; last_date: string; balance_usd: number | null; complete: boolean };
 type CardRow = { d: string; kind: "charge" | "topup"; merchant_raw: string | null; merchant_key: string | null; usd: number; pkr: number | null };
-type AnswerRow = { merchant: string; verdict: Verdict };
+type AnswerRow = { merchant: string; verdict: CardVerdict };
 type SeenRow = { pair_id: string; by: string; at: string };
 
 function fromUpload(u: UploadRow): Store["uploads"][number] {
@@ -331,7 +292,7 @@ export async function uploadRows(rowsIn: unknown, balance: number | null, by: st
   return summarize(next);
 }
 
-export async function answerMerchant(rawIn: string, verdict: Verdict): Promise<Summary> {
+export async function answerMerchant(rawIn: string, verdict: CardVerdict): Promise<Summary> {
   const raw = merchantText(rawIn);
   if (!raw || !["business", "not_business"].includes(verdict)) throw new Error("answer needs a merchant and a verdict of business or not_business");
   const cur = await readStore();

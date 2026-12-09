@@ -1,9 +1,11 @@
 "use client";
 
+import { BANKS } from "@/lib/constants";
+import type { BankId, StatementCols } from "@/lib/types";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { readSheet } from "@/lib/finance/sheet-file";
-import { BANKS, guessBank, money, statementCsv, statementFromRows, type BankId, type StatementCols } from "@/lib/finance/bank-recon";
+import { guessBank, money, statementCsv, statementFromRows } from "@/lib/finance/bank-recon";
 
 // The bank's statement file (.xlsx, .csv, or the HTML ".xls" some portals give), read HERE in the browser. Finance checks
 // the columns found (and can change them, as on the old screen), sees what will be saved, then saves. Only the usable

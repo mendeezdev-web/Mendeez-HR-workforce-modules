@@ -1,10 +1,11 @@
 "use client";
 
+import type { PayrollCheck, PayrollRow } from "@/lib/types";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
-import { checkPayrollUpload, savePayrollUpload, type PayrollCheck } from "@/lib/actions/hr-upload";
-import { readPayrollCsv, type PayrollRow } from "@/lib/hr/payroll-file";
+import { checkPayrollUpload, savePayrollUpload } from "@/lib/actions/hr-upload";
+import { readPayrollCsv } from "@/lib/hr/payroll-file";
 
 const num = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const BOX = "rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10";

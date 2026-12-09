@@ -1,16 +1,7 @@
 // The 15th-of-the-month push: next month's three network tiers (Low / Recommended / High) and the top shops, to the CEO's
 // phone. Pure: takes the stored projection document and returns what to send, or null when there is no proposal.
+import type { ProjectionDoc } from "@/lib/types";
 import { fmtM } from "@/lib/projection/engine";
-
-type Tier = { network: number; ecom?: number; stores: Record<string, number> };
-type Proposal = {
-  label: string;
-  frozen: boolean;
-  taken_on: string;
-  tiers: { low: Tier; rec: Tier; high: Tier };
-  already_approved: { retail_total?: number; by?: string } | null;
-};
-export type ProjectionDoc = { proposal: Proposal | null; stores: { code: string; name: string }[] };
 
 export function fifteenthPush(doc: ProjectionDoc): { title: string; body: string } | null {
   const p = doc.proposal;

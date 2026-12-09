@@ -1,26 +1,11 @@
 // What kinds of trip the warehouse can log. Plain data, shared by the form and the server action.
 
-export const TRIP_KINDS = [
-  { id: "shop", label: "To a shop" },
-  { id: "production", label: "To a CMT unit" },
-  { id: "manual", label: "Manual trip" },
-  { id: "other", label: "Other" },
-] as const;
+import type { BillActor, BillInput, CleanBill, CleanBillLine, CleanPayment, CleanRate, PaymentInput, RateRow } from "@/lib/types";
 
 // The rate card and vendor bills typed in the warehouse form. Pure: the form rows come in as text, and each rule returns
 // either the clean value or the first error, in words the warehouse team can act on.
 
-export const RATE_ROWS = 15;
-export const BILL_LINE_ROWS = 20;
 const MAX_RUPEES = 1_000_000;
-
-export type RateRow = { destination: string; rate: string };
-export type CleanRate = { destination: string; rate: number };
-
-export type BillLineRow = { date: string; ref: string; destination: string; amount: string; note: string };
-export type BillInput = { month: string; vendor: string; bill_no: string; bill_date: string; total: string; note: string; lines: BillLineRow[] };
-export type CleanBillLine = { date: string; ref: string; destination: string; amount: number; note: string };
-export type CleanBill = { month: string; vendor: string; bill_no: string; bill_date: string; total: number; note: string; lines: CleanBillLine[] };
 
 /** Plain text from a form: no angle brackets, trimmed, capped. */
 export function cleanText(value: string, max: number): string {
@@ -95,8 +80,6 @@ export function cleanBill(input: BillInput): { ok: true; bill: CleanBill } | { o
 
 // ---- Bill review: verify, dispute, paid, edit ----
 
-export type BillActor = { canPay: boolean; canDispute: boolean };
-
 /** Why a status change is refused, or null when it is allowed. Finance (canPay) verifies and pays; the warehouse or finance can dispute. */
 export function billStatusError(current: string, target: string, note: string, actor: BillActor): string | null {
   if (target !== "verified" && target !== "disputed" && target !== "paid") return "Pick verified, disputed or paid.";
@@ -118,9 +101,6 @@ export function canEditBill(status: string): boolean {
 }
 
 // ---- Payment: what finance types when it marks a bill paid ----
-
-export type PaymentInput = { paid_on: string; amount: string; ref: string };
-export type CleanPayment = { paid_on: string; amount: number; ref: string };
 
 /**
  * The payment of a bill for `month` (YYYY-MM), checked against `today` (PKT). The date is needed so the bank statement

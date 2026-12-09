@@ -1,3 +1,4 @@
+import type { CountCard, CountDay } from "@/lib/types";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
 import { monthKey, roundKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
 import { shopByCode } from "@/lib/shops";
@@ -9,21 +10,6 @@ const FRESH_MS = 60_000;
 type Cfg = { start: string; cards: number; deadline: string; friday: string; unresolved: number; working: number[]; holidays: string[] };
 type Card = { design: string; desc: string; colour: string; category: string; price: number };
 type DayFile = Record<string, unknown>;
-
-export type CountCard = {
-  id: string;
-  design: string;
-  desc: string;
-  colour: string;
-  category: string;
-  counted: number | null;
-  expected: number | null;
-  diff: number | null;
-  status: string;
-  sizes: string;
-  tag: number | null;
-};
-export type CountDay = { date: string; status: string; planned: number; matched: number; submitted: string };
 
 let cache: { at: number; cfg: Cfg } | null = null;
 

@@ -1,22 +1,12 @@
+import type { CuttingFail, CuttingPack, PlanningCuttingDesign } from "@/lib/types";
 import { getPlanningPlan } from "@/lib/live/planning-plan-feed";
 
 const FRESH_MS = 60_000;
 
 type Raw = Record<string, unknown>;
-type Line = { colour: string; size: string; sold: number; share: number; pieces: number };
-type Design = { id: string; name: string; brand: string; category: string; merged: number; demand: number; produce: number; lines: Line[] };
-type Pack = { at: number; refreshed: string; designs: Design[] };
-export type CuttingPack = {
-  error: "";
-  refreshed: string;
-  q: string;
-  designs: Design[];
-  picked: Design | null;
-  produce: number;
-  count: number;
-  sized: number;
-};
-export type CuttingFail = { error: string };
+
+type Pack = { at: number; refreshed: string; designs: PlanningCuttingDesign[] };
+
 let cache: Pack | null = null;
 
 function text(value: unknown, max = 80) {

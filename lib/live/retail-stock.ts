@@ -1,11 +1,13 @@
+import { SERVE_STALE, SHOPS, STOCK_VIEWS, STOCK_WINS, WIN_LABEL } from "@/lib/constants";
+import type { Design, RetailStockQuery, StockView, StockWin } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { shopTarget } from "@/lib/records/outlet-targets";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { shopByCode } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
 const CLEARANCE_KEY = "retail-stock-clearance";
@@ -17,31 +19,6 @@ const LOCS = [...SHOPS.map((shop) => shop.code), CENTRAL, ECOM];
 const LOC_IN = LOCS.map((code) => `'${code}'`).join(",");
 const SEGS = ["Fashion", "Basic", "Accessories", "Footwear & Personal Care"] as const;
 const AGE = ["0-60", "61-120", "121-180", "181-365", "365+", "Age not known"] as const;
-
-export const STOCK_VIEWS = ["stock", "design", "top", "size", "options", "ageing", "segment", "newdisc", "season", "cover"] as const;
-export const STOCK_WINS = ["d28", "d90", "mtd", "fy"] as const;
-export type StockView = (typeof STOCK_VIEWS)[number];
-export type StockWin = (typeof STOCK_WINS)[number];
-
-export const STOCK_LABEL: Record<StockView, string> = {
-  stock: "Stock on hand",
-  design: "Design performance",
-  top: "Top and bottom designs",
-  size: "Sizes",
-  options: "Options by category",
-  ageing: "Stock age by design",
-  segment: "Segments",
-  newdisc: "New vs discounted",
-  season: "Seasons",
-  cover: "Cover",
-};
-
-export const WIN_LABEL: Record<StockWin, string> = {
-  d28: "Last 28 days",
-  d90: "Last 90 days",
-  mtd: "Month to date",
-  fy: "Financial year",
-};
 
 const MASTER = `(
   SELECT Barcode bc,
@@ -494,9 +471,7 @@ async function buildFeed(): Promise<Feed> {
   return feed;
 }
 
-export type StockQuery = { view: StockView; win: StockWin; scope: string; cat: string; status: string; q: string; n: number; by: "cat" | "art" };
-
-export function readStockQuery(q: { view?: string; win?: string; scope?: string; cat?: string; status?: string; q?: string; n?: string; by?: string }): StockQuery {
+export function readStockQuery(q: { view?: string; win?: string; scope?: string; cat?: string; status?: string; q?: string; n?: string; by?: string }): RetailStockQuery {
   const view = (STOCK_VIEWS as readonly string[]).includes(q.view || "") ? (q.view as StockView) : "stock";
   const win = (STOCK_WINS as readonly string[]).includes(q.win || "") ? (q.win as StockWin) : "d28";
   const scope = q.scope === "company" || q.scope === "central" || q.scope === "ecom" || shopByCode(q.scope || "") ? String(q.scope) : "shops";
@@ -540,28 +515,6 @@ function colourWindow(row: ColourCell, win: StockWin) {
   if (win === "fy") return row.uf;
   return row.u28;
 }
-
-type Design = {
-  design: string;
-  desc: string;
-  cat: string;
-  article: string;
-  segment: string;
-  season: string;
-  first: string;
-  on: number;
-  value: number;
-  age: number[];
-  uL: number;
-  vL: number;
-  u28: number;
-  wu: number;
-  wv: number;
-  last: string;
-  disc: boolean;
-  clearance: boolean;
-  vly: number;
-};
 
 function designs(feed: Feed, locs: string[], win: StockWin) {
   const picked = new Set(locs);
@@ -630,7 +583,7 @@ function family(size: string): [string, number] {
   return ["One size", 0];
 }
 
-export async function getRetailStock(q: StockQuery) {
+export async function getRetailStock(q: RetailStockQuery) {
   const feed = await loadFeed();
   const locs = scopeLocs(q.scope);
   const picked = new Set(locs);
@@ -680,7 +633,7 @@ export function designCover(row: Design) {
   return { week, cover: week > 0 ? row.on / week : null, sell: row.uL + row.on > 0 ? (Math.max(0, row.uL) / (row.uL + row.on)) * 100 : null };
 }
 
-export async function segmentTable(data: Awaited<ReturnType<typeof getRetailStock>>, q: StockQuery) {
+export async function segmentTable(data: Awaited<ReturnType<typeof getRetailStock>>, q: RetailStockQuery) {
   if (!("designs" in data)) return { rows: [], hasTarget: false, shops: 0, withTarget: 0, lastYear: "" };
   const order = ["Fashion", "Basic", "Accessories", "Footwear & Personal Care", "Other"];
   const by = new Map<string, { segment: string; sold: number; sales: number; on: number; value: number; ly: number }>();
@@ -782,4 +735,3 @@ export function optionRows(rows: ColourCell[], win: StockWin) {
   })).filter((row) => row.options).sort((a, b) => b.options - a.options);
 }
 
-export type { Design };

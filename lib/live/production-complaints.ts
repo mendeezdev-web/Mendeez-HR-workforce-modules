@@ -1,16 +1,6 @@
+import { PRODUCTION_COMPLAINTS_SHOWS, SHOPS } from "@/lib/constants";
 import { readAppConfig } from "@/lib/live/app-config";
-import { SHOPS, shopByCode } from "@/lib/shops";
-
-const SHOWS = ["all", "open", "verdict", "call", "closed"] as const;
-
-export const COMPLAINT_SHOWS = SHOWS;
-export const COMPLAINT_SHOW_LABEL: Record<(typeof SHOWS)[number], string> = {
-  all: "All",
-  open: "Open",
-  verdict: "Waiting for a verdict",
-  call: "Waiting for a call",
-  closed: "Closed",
-};
+import { shopByCode } from "@/lib/shops";
 
 type Raw = Record<string, unknown>;
 type Row = { id: string; raised: string; shop: string; shopCode: string; bill: string; products: string; problem: string; verdict: string; care: string; status: string; note: string };
@@ -66,7 +56,7 @@ export function complaintShowHref(next: { show?: string; shop?: string }) {
 }
 
 export async function getProductionComplaints(raw: { show?: string; shop?: string }) {
-  const show = (SHOWS as readonly string[]).includes(raw.show || "") ? raw.show as (typeof SHOWS)[number] : "all";
+  const show = (PRODUCTION_COMPLAINTS_SHOWS as readonly string[]).includes(raw.show || "") ? raw.show as (typeof PRODUCTION_COMPLAINTS_SHOWS)[number] : "all";
   const shop = shopByCode(String(raw.shop || "")) ? String(raw.shop) : "";
   const rows = (await load()).map(slim).filter((row) => !shop || row.shopCode === shop);
   const open = rows.filter((row) => row.status !== "Closed");

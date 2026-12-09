@@ -1,3 +1,5 @@
+import { CREATIVE_FORMATS, CREATIVE_STATUSES, SIGNAL_LABEL } from "@/lib/constants";
+import type { CreativePlan, WeekJob, WeekView } from "@/lib/types";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { FallbackNote } from "@/components/fallback-note";
 import { Shell } from "@/components/shell";
@@ -6,8 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { addFreestyleJob, addFromEngineJob, addRequestJob, editJobAction, markShootDoneAction, saveSettingsAction, setJobStatus } from "@/lib/actions/creative-plan";
-import { FORMATS, STATUSES, getCreativeWeek, type WeekJob, type WeekView } from "@/lib/live/creative-jobs";
-import { SIGNAL_LABEL, type CreativePlan } from "@/lib/live/creative-plan";
+import { getCreativeWeek } from "@/lib/live/creative-jobs";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { isApprover } from "@/lib/live/shopify-publish";
 import { LinkTabs } from "@/components/link-tabs";
@@ -67,7 +68,7 @@ function Mark({ job, tab }: { job: WeekJob; tab: PlanTab }) {
       <input type="hidden" name="id" value={job.id} />
       <TabField tab={tab} />
       <select name="status" defaultValue={job.status} className={FIELD}>
-        {STATUSES.map((s) => (
+        {CREATIVE_STATUSES.map((s) => (
           <option key={s} value={s}>{STATUS_LABEL[s]}</option>
         ))}
       </select>
@@ -268,7 +269,7 @@ function WeekTab({ week, editor }: { week: WeekView; editor: boolean }) {
             </select>
             <div className="flex flex-wrap gap-2">
               <select name="format" defaultValue="grid post" className={FIELD}>
-                {FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
+                {CREATIVE_FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
               </select>
               <Input name="due" type="date" className="h-9 w-44" />
             </div>
@@ -297,7 +298,7 @@ function WeekTab({ week, editor }: { week: WeekView; editor: boolean }) {
           <Input name="title" required placeholder="What is it?" />
           <div className="flex flex-wrap gap-2">
             <select name="format" defaultValue="grid post" className={FIELD}>
-              {FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
+              {CREATIVE_FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
             </select>
             <Input name="due" type="date" className="h-9 w-44" />
           </div>
@@ -314,7 +315,7 @@ function WeekTab({ week, editor }: { week: WeekView; editor: boolean }) {
           <Input name="offer" placeholder="Offer, if any (optional)" />
           <div className="flex flex-wrap gap-2">
             <select name="format" defaultValue="static ad" className={FIELD}>
-              {FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
+              {CREATIVE_FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
             </select>
             <Input name="due" type="date" className="h-9 w-44" />
           </div>

@@ -1,3 +1,5 @@
+import { SHOPS } from "@/lib/constants";
+import type { OutletView } from "@/lib/types";
 import { Suspense } from "react";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
@@ -10,12 +12,12 @@ import { canSetMonthTargets } from "@/lib/month-targets";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { dbConfigured } from "@/lib/api/gtech";
-import { getOutlet, type OutletView } from "@/lib/live/outlet";
+import { getOutlet } from "@/lib/live/outlet";
 import { getOutletShop } from "@/lib/live/outlet-shop";
 import { canOpen, person, requireModule, shopLock } from "@/lib/access";
 import { scopeFor } from "@/lib/access-shops";
 import { inScope } from "@/lib/access-scope";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 

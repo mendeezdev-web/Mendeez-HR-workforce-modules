@@ -1,8 +1,10 @@
+import { SERVE_STALE, TTL } from "@/lib/constants";
+import type { OutletView } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
-import { shopTarget, type StaffTarget } from "@/lib/records/outlet-targets";
+import { shopTarget } from "@/lib/records/outlet-targets";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { shopByCode } from "@/lib/shops";
-import { cached, invalidate, SERVE_STALE, TTL } from "@/lib/services/cache";
+import { cached, invalidate } from "@/lib/services/cache";
 const GIFT =
   " AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
 const SELL = `
@@ -15,47 +17,6 @@ const SELL = `
   AND ISNULL(m.DesignDesc,'') NOT LIKE '%reject%'
   AND ISNULL(m.DesignDesc,'') NOT LIKE '%-B'
   AND ISNULL(m.DesignDesc,'') NOT LIKE '% B'`;
-
-export type OutletStock = {
-  design: string;
-  name: string;
-  category: string;
-  units: number;
-  price: number;
-  barcode: string;
-  image: string | null;
-};
-
-export type OutletPerson = {
-  code: string;
-  name: string;
-  bills: number;
-  units: number;
-  returns: number;
-  net: number;
-  target: number | null;
-};
-
-export type OutletView = {
-  code: string;
-  name: string;
-  month: string;
-  through: string;
-  generated: string;
-  todayNet: number;
-  todayBills: number;
-  monthNet: number;
-  monthBills: number;
-  monthUnits: number;
-  monthReturns: number;
-  target: number | null;
-  targetSource: string;
-  staffTargets: StaffTarget[];
-  team: OutletPerson[];
-  stockUnits: number;
-  stockDesigns: number;
-  stock: OutletStock[];
-};
 
 function n(v: unknown) {
   const x = Number(v);

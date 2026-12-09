@@ -8,7 +8,9 @@
 //   - publish gap / oversell: null when their live sources both fail.
 //   - weak landings: needs META_ACCESS_TOKEN. Without it the section is null.
 // Aggregates only: units, links and spend. No cost or margin.
-import { cached, SERVE_STALE, TTL } from "@/lib/services/cache";
+import { SERVE_STALE, TTL } from "@/lib/constants";
+import type { LandingRow, StockAdsGuardFeed, WeakAd } from "@/lib/types";
+import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getCatalogTriage } from "@/lib/live/catalog-triage";
 import { getOmniSync } from "@/lib/live/site-health-snapshot";
@@ -22,37 +24,6 @@ const WINDOW_DAYS = 7;
 const PURCH = ["purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase"];
 
 // ---- output shape (the same shape the legacy builder wrote to data/marketing/stock_ads_guard.json) ----------------------
-
-export type WeakAd = { name: string; campaign: string | null; landing: string; spend_7d: number; status: string | null };
-
-export type LandingRow = {
-  landing: string;
-  kind: "shoppable" | "weak" | "unverified" | "other";
-  ads: number;
-  spend_7d: number;
-  purchases_7d: number;
-  revenue_7d: number;
-  roas_7d: number | null;
-  cvr_pct: number | null;
-};
-
-export type StockAdsGuardFeed = {
-  generated: string;
-  available: boolean;
-  reason: string | null;
-  publish_gap: { products: number; with_stock: number; photo_ready: number; est_value_rs: number } | null;
-  oversell: { count: number; online_live_pct: number | null } | null;
-  weak_landings: {
-    spend_7d: number;
-    count: number;
-    ads: WeakAd[];
-    unverified_count: number;
-    unverified_spend_7d: number;
-    window: string | null;
-  } | null;
-  landing_table: LandingRow[] | null;
-  note: string;
-};
 
 // ---- helpers ------------------------------------------------------------------------------------------------------------
 

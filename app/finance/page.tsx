@@ -1,3 +1,5 @@
+import { COD_WINDOW_DAYS } from "@/lib/constants";
+import type { CardStatus, FinanceToday } from "@/lib/types";
 import Link from "next/link";
 import { AskPanel } from "@/components/ask-panel";
 import { Shell } from "@/components/shell";
@@ -5,11 +7,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { requireModule } from "@/lib/access";
 import { Suspense } from "react";
 import { FeedStrip } from "@/components/feed-strip";
-import type { CardStatus } from "@/lib/finance/controls";
 import { pktToday } from "@/lib/finance/periods";
 import { isSunday, paceAgainstTarget, salesSummary, shopsYesterday, todayDates } from "@/lib/finance/today";
 import { loadFinanceControls } from "@/lib/live/finance-controls";
-import { COD_WINDOW_DAYS, getFinanceToday, type FinanceToday } from "@/lib/live/finance-today";
+import { getFinanceToday } from "@/lib/live/finance-today";
 import { FinanceNav } from "./_nav";
 
 export const dynamic = "force-dynamic";

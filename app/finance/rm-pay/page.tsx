@@ -1,3 +1,5 @@
+import { MAX_TIERS } from "@/lib/constants";
+import type { RmPayDoc } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
@@ -7,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { requireModule } from "@/lib/access";
 import { saveRmPay } from "@/lib/actions/rm-pay";
 import { readAppConfigRow } from "@/lib/live/app-config";
-import { MAX_TIERS, rmPayError, type RmPayDoc } from "@/lib/rm-pay-form";
+import { rmPayError } from "@/lib/rm-pay-form";
 
 export const dynamic = "force-dynamic";
 

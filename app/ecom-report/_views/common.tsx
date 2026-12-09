@@ -1,9 +1,7 @@
+import { CARD, ECOM_REPORT_TABLE_WRAP } from "@/lib/constants";
+import type { Col, Tone } from "@/lib/types";
 import type { ReactNode } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-
-export const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
-export const TABLE_WRAP = "mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10";
-export const SECTION_TITLE = "mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground";
 
 export const pkrFmt = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 export const num = new Intl.NumberFormat("en-PK");
@@ -33,8 +31,6 @@ export function x(n: number | null | undefined, digits = 2) {
 export function int(n: number | null | undefined) {
   return n == null || !Number.isFinite(n) ? "—" : num.format(Math.round(n));
 }
-
-export type Tone = "good" | "warn" | "bad" | "info" | "dim" | "";
 
 export function toneText(t: Tone) {
   switch (t) {
@@ -104,12 +100,10 @@ export function KvTable({ rows }: { rows: [string, string][] }) {
   );
 }
 
-export type Col = { label: string; right?: boolean };
-
 // One table style for the whole report. Each row is a list of cells, in the same order as the columns.
 export function DataTable({ cols, rows, empty = "Nothing to show." }: { cols: Col[]; rows: ReactNode[][]; empty?: string }) {
   return (
-    <div className={TABLE_WRAP}>
+    <div className={ECOM_REPORT_TABLE_WRAP}>
       <Table>
         <TableHeader>
           <TableRow>

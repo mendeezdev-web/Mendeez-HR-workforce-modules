@@ -1,12 +1,12 @@
+import type { MonthPerson } from "@/lib/types";
 import Link from "next/link";
 import { PeopleCombobox } from "@/components/people-combobox";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
-import { getSalesMonth, scopedSalesMonth, type MonthPerson } from "@/lib/live/retail-month-person";
+import { getSalesMonth, scopedSalesMonth } from "@/lib/live/retail-month-person";
 import { scopedCodes } from "@/lib/access-shops";
 import { requireModule } from "@/lib/access";
-
 
 export const dynamic = "force-dynamic";
 

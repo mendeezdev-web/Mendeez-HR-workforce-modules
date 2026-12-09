@@ -1,7 +1,8 @@
 // The Pulse, read when the page opens. The daily orders come from Shopify's placed orders (getEcomDaily, cached 15 minutes). Null when
 // that pull did not answer, so the screen can say so instead of showing zeros.
+import type { ChannelMix, Pulse } from "@/lib/types";
 import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
-import { pulseChannelMix, pulseFor, type ChannelMix, type Pulse } from "@/lib/marketing/pulse-rules";
+import { pulseChannelMix, pulseFor } from "@/lib/marketing/pulse-rules";
 
 export async function getMarketingPulse(today: string): Promise<Pulse | null> {
   const snapshot = await getEcomDaily();

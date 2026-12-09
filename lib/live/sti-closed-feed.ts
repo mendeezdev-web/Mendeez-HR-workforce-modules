@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { StiClosed, StiClosedFeed } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { loadShopNames } from "@/lib/live/retail-scope";
 
 /**
@@ -12,29 +14,7 @@ import { loadShopNames } from "@/lib/live/retail-scope";
 const LOOKBACK = 90;
 const FRESH_MS = 5 * 60_000;
 
-export type StiClosedLine = { barcode: string; design: string; item: string; colour: string; size: string; sent: number; got: number };
-export type StiClosed = {
-  issue_no: string;
-  issue_date: string;
-  from_code: string;
-  from_name: string;
-  to_code: string;
-  to_name: string;
-  issued_by: string;
-  receive_no: string;
-  receive_date: string;
-  receipts: number;
-  days: number | null;
-  remarks: string;
-  issued: number;
-  received: number;
-  lines: StiClosedLine[];
-};
-
-export type StiClosedFeed = { refreshed_at: string; lookback_days: number; items: StiClosed[] };
-
 type Raw = Record<string, unknown>;
-
 
 function text(value: unknown, max = 200) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);

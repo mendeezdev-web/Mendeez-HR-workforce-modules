@@ -1,17 +1,11 @@
 // The old dashboard's bank files, read from its GitHub repository, and what importing them would add here.
 // Read-only on the old dashboard. Saving goes through lib/actions/bank.ts importOldBankAction, after finance has seen
 // this preview.
+import type { BookEntry, OldAccount, OldBankPlan, OldStatement, OldTx } from "@/lib/types";
 import { oldJson, oldList } from "@/lib/live/old-dashboard";
 import { listBook, previewStatementRows } from "@/lib/records/bank";
-import { oldAccountBank, oldTxRows, planBook, type OldAccount, type OldTx } from "@/lib/finance/bank-old";
-import { bankOf, type BankId, type BookEntry, type ParsedRow } from "@/lib/finance/bank-recon";
-
-export type OldStatement = { file: string; account: BankId | null; rows: (ParsedRow & { note: string })[]; skipped: number; from: string; to: string; fresh: number; duplicates: number };
-export type OldBankPlan = {
-  files: string[];
-  statements: OldStatement[];
-  book: { total: number; add: BookEntry[]; update: BookEntry[]; conflicts: { old: BookEntry; here: BookEntry }[]; same: number } | null;
-};
+import { oldAccountBank, oldTxRows, planBook } from "@/lib/finance/bank-old";
+import { bankOf } from "@/lib/finance/bank-recon";
 
 export async function oldBankPlan(): Promise<OldBankPlan> {
   const files = (await oldList("data/app/bank")).map((f) => f.name);

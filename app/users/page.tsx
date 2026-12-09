@@ -1,7 +1,8 @@
+import { ROLES } from "@/lib/constants";
+import type { LoginRow } from "@/lib/types";
 import { Shell } from "@/components/shell";
 import { directory, requireModule } from "@/lib/access";
-import { ROLES } from "@/lib/access-roles";
-import { loginsSince, type LoginRow } from "@/lib/services/login-log";
+import { loginsSince } from "@/lib/services/login-log";
 
 export const dynamic = "force-dynamic";
 

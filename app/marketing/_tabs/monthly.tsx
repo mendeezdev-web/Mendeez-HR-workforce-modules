@@ -1,3 +1,4 @@
+import { CARD, MARKETING_TABLE_WRAP, SECTION } from "@/lib/constants";
 import Link from "next/link";
 import { runMonthlyReport } from "@/lib/actions/marketing-monthly";
 import { anthropicConfigured } from "@/lib/api/anthropic";
@@ -7,7 +8,6 @@ import { monthOf, previousMonth, reportBlocks } from "@/lib/marketing/monthly-ru
 import { readMonthlyDoc } from "@/lib/live/marketing-monthly";
 import { pktToday } from "@/lib/services/dates";
 import { Button } from "@/components/ui/button";
-import { CARD, SECTION, TABLE_WRAP } from "./ui";
 
 const ERRORS: Record<string, string> = {
   "missing-key": "Add ANTHROPIC_API_KEY to mendeez-live/.env.local, then restart. Nothing is written without it.",
@@ -87,7 +87,7 @@ export async function MonthlyTab({ email, m, ok, error }: { email: string; m?: s
               if (block.kind === "li") return <p key={i} className="pl-4"><span aria-hidden>• </span><Inline text={block.text} /></p>;
               if (block.kind === "table")
                 return (
-                  <div key={i} className={TABLE_WRAP}>
+                  <div key={i} className={MARKETING_TABLE_WRAP}>
                     <table className="w-full text-sm">
                       <thead>
                         <tr>{block.header.map((h, j) => <th key={j} className="px-3 py-2 text-left font-medium">{h}</th>)}</tr>

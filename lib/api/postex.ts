@@ -7,10 +7,11 @@
 // The order list is therefore always read in pieces of at most LIST_CHUNK_DAYS days, each with a long timeout. The
 // returns reader used to ask for a whole month with a 20 s timeout, so every month timed out and the courier card
 // never loaded.
+import { LIST_CHUNK_DAYS } from "@/lib/constants";
 import { after } from "next/server";
 
 const PX_BASE = "https://api.postex.pk/services/integration/api/order/v1";
-export const LIST_CHUNK_DAYS = 10;
+
 const LIST_TIMEOUT_MS = 60_000;
 const DETAIL_TIMEOUT_MS = 20_000;
 const TRIES = 3;

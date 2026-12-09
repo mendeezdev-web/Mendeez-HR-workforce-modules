@@ -4,45 +4,8 @@
 // The whole request is kept in `doc`, in the shape the outlet and warehouse screens already read. The columns are copied
 // from it so the table can be searched and so the status rules can be checked in the database.
 
-export const DEMAND_STATUSES = ["requested", "approved", "declined", "on_way", "received", "cancelled"] as const;
-export type DemandStatus = (typeof DEMAND_STATUSES)[number];
-
-/** Which status may follow which. Anything not listed is refused. */
-export const DEMAND_MOVES: Record<DemandStatus, DemandStatus[]> = {
-  requested: ["approved", "declined", "cancelled"],
-  approved: ["on_way", "declined"],
-  on_way: ["received"],
-  declined: [],
-  received: [],
-  cancelled: [],
-};
-
-/** Requests raised from the new form are shop supplies only. Stock requests (designs with size lines) stay on the current dashboard. */
-export const RAISE_KIND = "supply";
-export const DEMAND_PRIORITIES = ["normal", "urgent"] as const;
-
-export type DemandHistory = { at: string; by: string; action: string; status: string; note?: string };
-
-export type DemandDoc = Record<string, unknown> & {
-  id: number;
-  kind: string;
-  store_code: string;
-  store_name: string;
-  item?: string;
-  category?: string;
-  qty?: number;
-  unit?: string;
-  priority: string;
-  note: string;
-  status: DemandStatus;
-  raised_by: string;
-  raised_name: string;
-  created_at: string;
-  updated_at: string;
-  history: DemandHistory[];
-  decision?: { note: string };
-  dispatch?: { ref: string };
-};
+import { DEMAND_MOVES, DEMAND_PRIORITIES, RAISE_KIND } from "@/lib/constants";
+import type { DemandDoc, DemandStatus, MoveInput, RaiseInput } from "@/lib/types";
 
 /** PKT time in the format the demand screens already show: "2026-12-04 14:05". */
 export function pktStamp(at = new Date()): string {
@@ -52,8 +15,6 @@ export function pktStamp(at = new Date()): string {
 export function canMove(from: DemandStatus, to: DemandStatus): boolean {
   return DEMAND_MOVES[from]?.includes(to) ?? false;
 }
-
-export type RaiseInput = { kind: string; item: string; qty: number; unit: string; priority: string; note: string };
 
 /** Checks a new request from the outlet form. Returns the clean values, or the name of the field that is wrong. */
 export function readRaiseInput(raw: { kind: string; item: string; qty: string; unit: string; priority: string; note: string }):
@@ -100,8 +61,6 @@ export function newDemandDoc(input: RaiseInput, shop: { code: string; name: stri
     history: [{ at, by: by.email, action: "raised", status: "requested" }],
   };
 }
-
-export type MoveInput = { to: DemandStatus; by: string; at: string; note?: string; ref?: string };
 
 /**
  * Moves a request to its next status. A decline needs a reason. A dispatch can carry a reference. Every move is added
@@ -153,17 +112,3 @@ export function demandColumns(doc: DemandDoc) {
   };
 }
 
-export const DEMAND_ERROR_TEXT: Record<string, string> = {
-  kind: "This form raises shop supplies only. Stock requests stay on the current dashboard.",
-  item: "Say what you need.",
-  qty: "The quantity must be a whole number, one or more.",
-  priority: "Choose normal or urgent.",
-  "bad-status": "That request cannot move to that status from where it is now.",
-  "need-reason": "A decline needs a reason.",
-  changed: "This request was changed by someone else after you opened it. Nothing was saved. Reload and try again.",
-  missing: "That request is no longer there.",
-  shop: "This shop is not one you can send requests for.",
-  save: "The save failed. Nothing was changed. Check that Supabase is reachable and try again.",
-  raised: "Request sent to the warehouse.",
-  moved: "Request updated.",
-};

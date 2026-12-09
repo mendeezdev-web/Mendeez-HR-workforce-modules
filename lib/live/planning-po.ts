@@ -1,3 +1,4 @@
+import type { PlanningPoRow, PoPlanFail, PoPlanPack } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getPlanningPlan } from "@/lib/live/planning-plan-feed";
 
@@ -7,41 +8,9 @@ const DAY = 86400000;
 const USUAL_LEAD_DAYS = 105;
 
 type Raw = Record<string, unknown>;
-type Row = {
-  id: string;
-  name: string;
-  brand: string;
-  category: string;
-  merged: number;
-  demand: number;
-  recent: number;
-  trend: number | null;
-  cover: number | null;
-  produce: number;
-  capped: number;
-  when: string;
-  bucket: string;
-  bucketLabel: string;
-  sort: number;
-  why: string;
-  leadWeeks: number;
-  sheetLead: boolean;
-};
-type Pack = { at: number; refreshed: string; rows: Row[] };
-type Month = { id: string; label: string; sort: number; count: number; pieces: number };
-export type PoPlanPack = {
-  error: "";
-  refreshed: string;
-  q: string;
-  when: string;
-  months: Month[];
-  rows: Row[];
-  count: number;
-  pieces: number;
-  now: number;
-  nowPieces: number;
-};
-export type PoPlanFail = { error: string };
+
+type Pack = { at: number; refreshed: string; rows: PlanningPoRow[] };
+
 let cache: Pack | null = null;
 
 function text(value: unknown, max = 80) {

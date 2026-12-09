@@ -1,9 +1,10 @@
+import { SESSION_COOKIE } from "@/lib/constants";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { canOpen } from "@/lib/access";
 import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
 import { getPlanById, planCsv } from "@/lib/live/push-plan";
-import { readSession, SESSION_COOKIE } from "@/lib/services/auth";
+import { readSession } from "@/lib/services/auth";
 
 export const dynamic = "force-dynamic";
 

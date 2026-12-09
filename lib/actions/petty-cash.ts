@@ -9,15 +9,17 @@
 //  - set the standard float (the low-balance reference, no money entry): finance, owner, tech master, senior manager,
 //    area manager, and a regional manager for the shops of their territory (lib/petty-cash-rules.ts maySetFloat)
 // Every action re-checks who is signed in and which shop it may touch. A shop login always gets its own shop.
+import { SHOPS } from "@/lib/constants";
+import type { PettyConfig, PettyStore } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { canOpen, person, shopLock } from "@/lib/access";
 import { canSeeShop } from "@/lib/access-shops";
 import { forgetOutletCash } from "@/lib/live/outlet-cash";
 import { maySetFloat, parseWhole } from "@/lib/petty-cash-rules";
-import { readPettyConfig, savePettyConfig, type PettyConfig, type PettyStore } from "@/lib/records/petty-cash";
+import { readPettyConfig, savePettyConfig } from "@/lib/records/petty-cash";
 import { saveCashEntry } from "@/lib/shop-cash-save";
 import { requireUser } from "@/lib/session";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { shopByCode } from "@/lib/shops";
 
 function text(value: FormDataEntryValue | null, max: number) {
   return String(value ?? "").replace(/[<>]/g, "").trim().slice(0, max);

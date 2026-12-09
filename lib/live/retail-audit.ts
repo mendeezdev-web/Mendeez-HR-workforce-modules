@@ -1,6 +1,7 @@
+import { SHOPS } from "@/lib/constants";
+import type { AuditCategory, AuditDetail, AuditMix, AuditRepeat, AuditShop, AuditVariance, Feed, RetailAudit, RoundView } from "@/lib/types";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
 import { keysFor, monthKey, roundKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
-import { SHOPS } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
 /** authored state (config + saved counts + variances) that lives in this repo, not a generated feed */
@@ -17,96 +18,6 @@ type Cfg = {
 };
 type Size = { bc: string; adj: number };
 type Card = { id: string; design: string; price: number; sizes: Size[] };
-type Feed = { generated: string; cards: number; units: number };
-type RoundView = { no: number; pct: number; counted: number; of: number; areas: number | null; areasDone: number | null };
-export type AuditShop = {
-  code: string;
-  name: string;
-  feed: Feed | null;
-  today: string;
-  onTime: number;
-  late: number;
-  missed: number;
-  incomplete: number;
-  due: number;
-  compliance: number | null;
-  accuracy: number | null;
-  cardsCounted: number;
-  minutes: number | null;
-  round: RoundView | null;
-  open: number;
-  unresolved: number;
-  short: number;
-  over: number;
-  net: number;
-  tag: number | null;
-};
-export type AuditDay = { date: string; status: string; submitted: string; planned: number; matched: number; variances: number; name: string };
-export type AuditVariance = {
-  id: string;
-  design: string;
-  desc: string;
-  colour: string;
-  category: string;
-  image: string;
-  kind: string;
-  date: string;
-  opened: string;
-  name: string;
-  expected: number;
-  counted: number;
-  diff: number;
-  recountDate: string;
-  recountDiff: number | null;
-  sizes: string;
-  reason: string;
-  note: string;
-  status: string;
-  unresolved: boolean;
-  age: number;
-  closedHow: string;
-  tag: number | null;
-  repeat: boolean;
-  sold: number;
-  photo: "none" | "seen" | "missing" | "unchecked";
-};
-export type AuditCategory = { category: string; count: number; net: number; tag: number | null };
-export type AuditRepeat = { desc: string; colour: string; times: number; found: number; dates: string[] };
-export type AuditMix = { date: string; card: string; sizes: string };
-export type AuditDetail = {
-  code: string;
-  name: string;
-  feed: Feed | null;
-  days: AuditDay[];
-  onTime: number;
-  late: number;
-  missed: number;
-  incomplete: number;
-  due: number;
-  compliance: number | null;
-  accuracy: number | null;
-  cardsCounted: number;
-  minutes: number | null;
-  round: RoundView | null;
-  short: number;
-  over: number;
-  net: number;
-  tag: number | null;
-  unpriced: number;
-  spots: string[];
-  variances: AuditVariance[];
-  categories: AuditCategory[];
-  repeats: AuditRepeat[];
-  mixes: AuditMix[];
-};
-export type RetailAudit = {
-  today: string;
-  month: string;
-  workingToday: boolean;
-  config: { start: string; cards: number; deadline: string; friday: string; unresolved: number };
-  shops: AuditShop[];
-};
-
 
 function weekday(date: string) {
   const day = new Date(date + "T00:00:00Z").getUTCDay();

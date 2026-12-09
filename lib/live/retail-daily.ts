@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { DailyShopRow, DailyStaffRow, RetailDaily } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 
 /**
@@ -32,46 +34,6 @@ const FRESH_MS = 5 * 60_000;
 /** the placeholder names the tills capture instead of a real customer (canonical list). */
 const JUNK_SQL =
   "LOWER(cust) NOT IN ('no','na','n/a','n0','nil','000','0','00','xxx','cash','-','.','x','walk','walkin','customer','guest','abc','test') AND LEN(cust)>=3";
-
-export type DailyShopRow = {
-  d: string;
-  loc: string;
-  b: number;
-  u: number;
-  s: number;
-  disc: number;
-  ret: number;
-  rtb: number;
-  rtu: number;
-  cap: number;
-  rv: number;
-  rb: number;
-  nc: number;
-  rc: number;
-};
-
-export type DailyStaffRow = {
-  d: string;
-  sp: string;
-  loc: string;
-  b: number;
-  u: number;
-  s: number;
-  disc: number;
-  ret: number;
-  cap: number;
-  rv: number;
-  rb: number;
-};
-
-export type RetailDaily = {
-  generated: string;
-  max_date: string;
-  shop_day: DailyShopRow[];
-  staff_day: DailyStaffRow[];
-  staff_names: Record<string, string>;
-  note: string;
-};
 
 type Raw = Record<string, unknown>;
 let namesCache: { at: number; data: Record<string, string> } | null = null;

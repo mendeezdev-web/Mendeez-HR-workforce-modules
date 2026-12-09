@@ -1,3 +1,4 @@
+import { SHOPS } from "@/lib/constants";
 import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
@@ -7,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { getOutletFind } from "@/lib/live/outlet-find";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 

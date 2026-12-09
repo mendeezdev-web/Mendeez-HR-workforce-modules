@@ -1,9 +1,11 @@
+import { TEMPLATE_COLUMNS, TEMPLATE_EXAMPLE } from "@/lib/constants";
+import type { UploadProduct } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { SheetField } from "@/components/sheet-field";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { checkSheetAction, createDraftsAction, publishBatchAction } from "@/lib/actions/uploader";
-import { getBatch, listBatches, TEMPLATE_COLUMNS, TEMPLATE_EXAMPLE, type UploadProduct } from "@/lib/live/product-uploader";
+import { getBatch, listBatches } from "@/lib/live/product-uploader";
 import { canPublish } from "@/lib/live/shopify-publish";
 import { requireModule } from "@/lib/access";
 

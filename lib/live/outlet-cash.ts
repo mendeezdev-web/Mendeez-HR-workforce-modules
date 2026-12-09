@@ -1,3 +1,4 @@
+import type { CashDay, SlimEntry } from "@/lib/types";
 import { canOpen, person, shopLock } from "@/lib/access";
 import { getShopCash } from "@/lib/live/shop-cash-feed";
 import { listCashStores } from "@/lib/records/shop-cash";
@@ -9,66 +10,9 @@ import { pktToday } from "@/lib/services/dates";
 const FRESH_MS = 60_000;
 const GOLIVE_FROM = "2026-09-15";
 
-/** One live (not void) entry of the cash book, with what the pages show of it. */
-export type SlimEntry = {
-  id: string;
-  type: string;
-  date: string;
-  at: string;
-  amount: number;
-  target: string;
-  drawer: number;
-  petty: number;
-  category: string;
-  categoryName: string;
-  what: string;
-  purchaseDate: string;
-  ref: string;
-  bank: string;
-  source: string;
-  batch: string;
-  by: string;
-  note: string;
-  /** a slip picture stored in this app (app_cash_slips) */
-  slipId: string;
-  /** pictures the old app stored in its own file store; they are not served from here */
-  oldPhotos: number;
-  /** a staff till reward: the bills of the purchase it pays */
-  bills: string[];
-  /** a reward review: the reward entry it is about, and the verdict */
-  ofId: string;
-  ok: boolean | null;
-};
 type FeedDay = { d: string; bills: number; net: number; cash: number; card: number; loyalty: number; refund: number; filed: boolean; dsrDep: number | null; dsrExp: number | null; settledGtech: number; rewards: { n: number; amt: number } };
 type ShopPack = { days: FeedDay[]; entries: SlimEntry[]; today: { d: string; asOf: string; bills: number; net: number; cash: number; card: number } | null; legacy: { lastFiled: string; net: number } | null };
 type Pack = { at: number; saved: string; from: string; to: string; shops: Record<string, ShopPack> };
-
-export type CashDay = {
-  date: string;
-  bills: number;
-  net: number;
-  loyalty: number;
-  cash: number;
-  refund: number;
-  topups: number;
-  /** petty-box expenses dated this day, staff till rewards included (paid from the box, so not deducted from the deposit) */
-  expenses: number;
-  expected: number;
-  deposited: number;
-  still: number;
-  card: number;
-  settled: number;
-  settledHere: boolean;
-  filed: boolean;
-  dsrDeposit: number | null;
-  /** expenses on the shop's Daily Sales Report for the day (null when it was not punched) */
-  dsrExpenses: number | null;
-  /** staff till rewards earned on the day (commission ledger) */
-  rewards: { n: number; amt: number };
-  depositMissing: boolean;
-  drawer: number | null;
-  petty: number | null;
-};
 
 let cache: Pack | null = null;
 

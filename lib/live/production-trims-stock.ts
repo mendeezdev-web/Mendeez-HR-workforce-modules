@@ -1,24 +1,8 @@
+import { PRODUCTION_TRIMS_STOCK_SHOWS, SECTIONS, SERVE_STALE } from "@/lib/constants";
 import { gtechBatch, gtechRows } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 
 const FRESH_MS = 60_000;
-const SECTIONS = ["", "Trims", "Packaging"] as const;
-const SHOWS = ["stock", "moving", "all", "neg"] as const;
-
-export const TRIM_SECTIONS = SECTIONS;
-export const TRIM_SECTION_LABEL: Record<(typeof SECTIONS)[number], string> = {
-  "": "Trims and packaging",
-  Trims: "Trims",
-  Packaging: "Packaging",
-};
-
-export const TRIM_SHOWS = SHOWS;
-export const TRIM_SHOW_LABEL: Record<(typeof SHOWS)[number], string> = {
-  stock: "With stock",
-  moving: "Issued in the last 90 days",
-  all: "All items",
-  neg: "Below zero",
-};
 
 // GTech view ProductBalance: per receipt (GRN, including opening stock) GRNQty in, AllocQty out.
 // Item groups 03 (Accessories = trims) and 04 (Packing Material); office equipment, machinery
@@ -293,7 +277,7 @@ export async function getTrimsStock(raw: { section?: string; grp?: string; show?
   }
   const rows = pack?.rows || [];
   const section = (SECTIONS as readonly string[]).includes(raw.section || "") ? String(raw.section || "") : "";
-  const show = (SHOWS as readonly string[]).includes(raw.show || "") ? (raw.show as (typeof SHOWS)[number]) : "stock";
+  const show = (PRODUCTION_TRIMS_STOCK_SHOWS as readonly string[]).includes(raw.show || "") ? (raw.show as (typeof PRODUCTION_TRIMS_STOCK_SHOWS)[number]) : "stock";
   const q = text(raw.q, 60).toLowerCase();
   const inSection = rows.filter((row) => !section || row.section === section);
   const groups = [...new Set(inSection.map((row) => row.group).filter(Boolean))].sort((a, b) => a.localeCompare(b));

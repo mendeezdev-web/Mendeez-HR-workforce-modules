@@ -1,6 +1,8 @@
+import { CASH_RECON_DAYS, SERVE_STALE } from "@/lib/constants";
+import type { CashRecon, CashReconRaw } from "@/lib/types";
 import { getPool, gtechRows } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
-import { shapeCashRecon, type CashReconRaw, type CashReconShop, type CashReconTotals } from "@/lib/finance/cash-recon";
+import { cached } from "@/lib/services/cache";
+import { shapeCashRecon } from "@/lib/finance/cash-recon";
 
 /**
  * Cash banking, last 30 days, from each shop's daily sales report (GTech tblDailyCashActivity).
@@ -8,15 +10,7 @@ import { shapeCashRecon, type CashReconRaw, type CashReconShop, type CashReconTo
  * lib/finance/cash-recon.ts.
  */
 
-export const CASH_RECON_DAYS = 30;
 const FRESH_S = 10 * 60;
-
-export type CashRecon = {
-  generated: string;
-  window_days: number;
-  shops: CashReconShop[];
-  totals: CashReconTotals;
-};
 
 async function build(): Promise<CashRecon> {
   await getPool();

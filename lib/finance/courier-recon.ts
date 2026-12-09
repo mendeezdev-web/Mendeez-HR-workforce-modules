@@ -10,45 +10,8 @@
 //   rows = matched (clean) + red + amber + other          (summarise() below; tested)
 // and per run, a CN is counted once, by its CURRENT state: clean, pending or resolved (runStatus()).
 
-export const STUCK_DAYS = 15;
-
-export const FLAGS = [
-  "return_not_posted", "delivered_but_return_posted", "not_in_gtech", "before_feed", "stuck", "cancelled_not_posted",
-  "duplicate_in_file", "status_unknown", "ok_delivered", "ok_returned", "ok_cancelled", "in_transit",
-] as const;
-export type Flag = (typeof FLAGS)[number];
-export const RED: Flag[] = ["return_not_posted", "delivered_but_return_posted", "not_in_gtech"];
-export const AMBER: Flag[] = ["stuck", "cancelled_not_posted", "duplicate_in_file"];
-export const CLEAN: Flag[] = ["ok_delivered", "ok_returned", "ok_cancelled", "in_transit"];
-export const OTHER: Flag[] = ["before_feed", "status_unknown"];
-// a problem that stays on the pending list until evidence or a written clear settles it
-export const PROBLEM = new Set<Flag>(["return_not_posted", "delivered_but_return_posted", "not_in_gtech", "stuck", "cancelled_not_posted"]);
-
-export const FLAG_LABEL: Record<Flag, string> = {
-  return_not_posted: "Courier returned it, no return in GTech",
-  delivered_but_return_posted: "Courier delivered it, GTech posted a return",
-  not_in_gtech: "CN not found in GTech",
-  before_feed: "Dated before the GTech window: not checked",
-  stuck: `In transit over ${STUCK_DAYS} days`,
-  cancelled_not_posted: "Cancelled by courier, nothing in GTech",
-  duplicate_in_file: "Same CN twice in the file",
-  status_unknown: "Status wording not recognised",
-  ok_delivered: "Delivered, nothing posted: fine",
-  ok_returned: "Returned and posted: fine",
-  ok_cancelled: "Cancelled on both sides: fine",
-  in_transit: "In transit, within time",
-};
-
-export type Cat = "delivered" | "returned" | "in_transit" | "cancelled" | "other";
-
-export type Shipment = { dc: string; date: string; order: string; cn: string; courier: string; cancelled: boolean; ret_dc: string; ret_date: string; net: number | null };
-export type FileRow = { cn: string; status: string; order: string; date: string };
-export type RunLine = {
-  i: number; cn: string; status: string; cat: Cat; order: string; date: string; flag: Flag; how: string;
-  dc: string; gtech_date: string; gtech_courier: string; days: number | null; ret_dc: string; ret_date: string; courier_mismatch: boolean;
-};
-export type RunSummary = { rows: number; found: number; matched: number; red: number; amber: number; other: number; counts: Record<string, number>; window: { from: string; to: string } };
-export type RunResult = { lines: RunLine[]; gtech_only: Pick<Shipment, "dc" | "date" | "order" | "cn" | "courier" | "ret_dc">[]; courier_blank: Pick<Shipment, "dc" | "date" | "order" | "cn" | "ret_dc">[] };
+import { AMBER, APPROVAL_OVER, APPROVAL_PROBLEM, CLEAN, COURIER_FLAGS, OTHER, PROBLEM, RED, STUCK_DAYS } from "@/lib/constants";
+import type { Clear, CourierCat, CourierCols, FileRow, Flag, ItemStatus, OldRun, PendingItem, RunLine, RunMeta, RunResult, RunStatus, RunSummary, Shipment } from "@/lib/types";
 
 const s = (v: unknown, max = 120) => String(v ?? "").trim().slice(0, max);
 const isDay = (v: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) && !Number.isNaN(Date.parse(String(v)));
@@ -68,11 +31,10 @@ export function courierKey(name: unknown) {
   for (const a of Object.keys(COURIER_ALIAS)) if (k.includes(a)) return COURIER_ALIAS[a];
   return k;
 }
-export const COURIERS = ["M&P Courier", "blueEX", "PostEX", "TCS", "Leopards", "Trax", "Other"];
 
 // The courier's own words -> a category. Order matters: "returned to shipper", "un-delivered" and "cancelled" all
 // contain another category's words.
-export function statusCat(raw: unknown): Cat {
+export function statusCat(raw: unknown): CourierCat {
   const t = String(raw ?? "").toLowerCase().trim();
   if (!t) return "other";
   if (/cancel|unbooked|not booked|void/.test(t)) return "cancelled";
@@ -107,7 +69,7 @@ function find(F: Feed, cn: string, order: string): [Shipment | null, string] {
 }
 
 /** One line's flag against GTech. Same rules for a new run and for the live re-judging of the pending list. */
-export function judgeLine(cat: Cat, sh: Shipment | null, date: string, feedFrom: string, today: string): Flag {
+export function judgeLine(cat: CourierCat, sh: Shipment | null, date: string, feedFrom: string, today: string): Flag {
   if (!sh) return date && feedFrom && date < feedFrom ? "before_feed" : "not_in_gtech";
   if (cat === "delivered") return sh.ret_dc ? "delivered_but_return_posted" : "ok_delivered";
   if (cat === "returned") return sh.ret_dc ? "ok_returned" : "return_not_posted";
@@ -179,15 +141,6 @@ export function reconcileFile(rows: FileRow[], courier: string, shipments: Shipm
 
 // ---------------------------------------------------------------- the pending list
 
-export type RunMeta = { id: number; courier: string; label: string; file_name: string; at: string; recheck_of: number | null; removed: boolean };
-export type Clear = { by: string; name: string; at: string; reason: string; problem: string; amount: number | null; awaiting?: boolean; approved?: { by: string; at: string } };
-export type ItemStatus = "pending" | "resolved" | "clean";
-export type PendingItem = {
-  key: string; cn: string; order: string; courier: string; run: number; run_label: string; date: string; cat: Cat;
-  orig: Flag; now: Flag; problem: Flag | ""; status: ItemStatus; how: string; amount: number | null; gtech_dc: string;
-  cleared: boolean; awaiting: boolean; live: boolean;
-};
-
 /**
  * Every CN any kept run mentions, by its CURRENT state. The latest run that mentions a CN is the courier's current word
  * (a run that was re-checked is replaced by its re-check). Removed runs stay: their problems are not dropped silently.
@@ -235,7 +188,6 @@ export function judgeAll(runs: { meta: RunMeta; lines: Pick<RunLine, "cn" | "ord
   return out;
 }
 
-export type RunStatus = { current: number; clean: number; pending: number; pending_amt: number; no_amount: number; resolved: number };
 /** Per run: the CNs this run is the current word on, each counted once by its current state. */
 export function runStatus(items: PendingItem[]): Map<number, RunStatus> {
   const t = new Map<number, RunStatus>();
@@ -250,16 +202,10 @@ export function runStatus(items: PendingItem[]): Map<number, RunStatus> {
   return t;
 }
 
-// A hand clear of "courier delivered it, GTech posted a return" over Rs 10,000 in total (or with a parcel of unknown
-// value) waits for the finance head's approval (Ata 2026-12-03). Everything else: a written reason.
-export const APPROVAL_PROBLEM: Flag = "delivered_but_return_posted";
-export const APPROVAL_OVER = 10_000;
 export function needsApproval(items: Pick<PendingItem, "now" | "amount">[]) {
   const big = items.filter((it) => it.now === APPROVAL_PROBLEM);
   return big.length > 0 && (big.some((it) => it.amount == null) || big.reduce((a, it) => a + (it.amount || 0), 0) > APPROVAL_OVER);
 }
-
-export type CourierCols = { cn: number; status: number; order: number; date: number };
 
 /** The courier file's columns from its header row (the old upload screen's guesses). -1 = not present. */
 export function guessCourierCols(header: string[]): CourierCols {
@@ -330,13 +276,6 @@ export function courierCsv(rows: FileRow[]): string {
 
 // ---------------------------------------------------------------- runs saved by the old dashboard
 
-export type OldRun = {
-  id?: unknown; courier?: unknown; label?: unknown; file_name?: unknown; by?: unknown; by_name?: unknown; at?: unknown; recheck_of?: unknown;
-  removed?: { by?: string; name?: string; at?: string; reason?: string } | null;
-  summary?: { window?: { from: string; to: string } };
-  result?: { lines?: Partial<RunLine>[]; gtech_only?: RunResult["gtech_only"]; courier_blank?: RunResult["courier_blank"]; window?: { from: string; to: string } };
-};
-
 /**
  * An old run as it is kept here. The lines are the old judgement, unchanged; the summary is counted again with
  * summarise(), so "matched" means clean rows only (the old file counted every row found in GTech as matched, which is
@@ -344,8 +283,8 @@ export type OldRun = {
  */
 export function fromOldRun(o: OldRun): { summary: RunSummary; result: RunResult } {
   const lines: RunLine[] = (o.result?.lines || []).map((l, i) => ({
-    i: Number(l.i) || i + 1, cn: s(l.cn, 40), status: s(l.status, 80), cat: (["delivered", "returned", "in_transit", "cancelled", "other"].includes(String(l.cat)) ? l.cat : statusCat(l.status)) as Cat,
-    order: s(l.order, 40), date: isDay(l.date) ? String(l.date) : "", flag: (FLAGS as readonly string[]).includes(String(l.flag)) ? (l.flag as Flag) : "status_unknown", how: s(l.how, 40),
+    i: Number(l.i) || i + 1, cn: s(l.cn, 40), status: s(l.status, 80), cat: (["delivered", "returned", "in_transit", "cancelled", "other"].includes(String(l.cat)) ? l.cat : statusCat(l.status)) as CourierCat,
+    order: s(l.order, 40), date: isDay(l.date) ? String(l.date) : "", flag: (COURIER_FLAGS as readonly string[]).includes(String(l.flag)) ? (l.flag as Flag) : "status_unknown", how: s(l.how, 40),
     dc: s(l.dc, 40), gtech_date: s(l.gtech_date, 10), gtech_courier: s(l.gtech_courier, 60), days: l.days == null ? null : Number(l.days) || 0,
     ret_dc: s(l.ret_dc, 40), ret_date: s(l.ret_date, 10), courier_mismatch: !!l.courier_mismatch,
   }));

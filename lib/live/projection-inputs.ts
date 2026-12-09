@@ -1,12 +1,12 @@
 // Gathers the projection engine's inputs from the live feeds and app_config. Server-only. Any feed that cannot be read
 // becomes null (the engine handles that: no stock check, no current-month figure), except the retail feed, which the
 // projection cannot run without.
+import type { ProjectionInput, ProjectionLog, Scenario } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
 import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
 import { getRetailDailyWindow } from "@/lib/live/retail-daily";
 import { getTargetProgress } from "@/lib/live/target-progress";
-import type { ProjectionInput, ProjectionLog, Scenario } from "@/lib/projection/engine";
 
 // From April 2025 to today: the 2025 Eid windows, plus 12 complete months and the 364-day look-back. 660 days covers it.
 const RETAIL_DAYS = 660;

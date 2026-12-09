@@ -1,7 +1,8 @@
+import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { AuditIndexRow, AuditShopCards, SelfAuditCard } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
-import { SHOPS } from "@/lib/shops";
 
 /**
  * Live self-audit cards - the port of finance-dashboard/tools/refresh_self_audit.ps1, which wrote
@@ -18,38 +19,6 @@ const FRESH_MS = 5 * 60_000;
 const MEND =
   "ISNULL(m.NotforSale,0)=0 AND ISNULL(m.CoBrandName,'')<>'Shopping Bags' AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Papper Bags') AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')";
 const OH = "b.OpQty+b.PurQty+b.StockIn+b.Adjustment-b.NetSales-b.StockOut-b.Hold";
-
-export type AuditCardSize = { bc: string; size: string; qty: number; adj: number };
-export type AuditCard = {
-  id: string;
-  design: string;
-  desc: string;
-  category: string;
-  item: string;
-  colour: string;
-  img: string | null;
-  cost: number;
-  price: number;
-  b: boolean;
-  sizes: AuditCardSize[];
-  total: number;
-  s30: number;
-  s90: number;
-};
-
-export type AuditShopCards = {
-  generated: string;
-  as_of: string;
-  loc: string;
-  name: string;
-  totals: { cards: number; units: number; sold_today: number; out_today: number };
-  cards: AuditCard[];
-  sold_today: Record<string, number>;
-  out_today: Record<string, number>;
-  in_today: Record<string, number>;
-};
-
-export type AuditIndexRow = { loc: string; name: string; cards: number; units: number; sold_today: number; out_today: number };
 
 type Raw = Record<string, unknown>;
 type Pack = { at: number; generated: string; as_of: string; shops: Map<string, AuditShopCards> };
@@ -185,7 +154,7 @@ GROUP BY s.Location, s.Barcode;
   const velocity = new Map<string, { s30: number; s90: number }>();
   for (const row of vel || []) velocity.set(key(text(row.loc), text(row.bc)), { s30: num(row.s30), s90: num(row.s90) });
 
-  type Draft = Omit<AuditCard, "img"> & { firstBc: string };
+  type Draft = Omit<SelfAuditCard, "img"> & { firstBc: string };
   const books = new Map<string, Map<string, Draft>>();
   const pics = await imageMap();
   for (const row of stock || []) {
@@ -255,7 +224,7 @@ GROUP BY s.Location, s.Barcode;
   const shops = new Map<string, AuditShopCards>();
   for (const shop of SHOPS) {
     const book = books.get(shop.code) || new Map<string, Draft>();
-    const cards: AuditCard[] = [...book.values()]
+    const cards: SelfAuditCard[] = [...book.values()]
       .sort((a, b) => a.category.localeCompare(b.category) || a.design.localeCompare(b.design) || a.colour.localeCompare(b.colour))
       .map(({ firstBc, ...card }) => ({
         ...card,

@@ -11,118 +11,11 @@
 // Highlights per line: matched, amount mismatch, date mismatch, missing in GTech; per GTech voucher: extra in GTech;
 // per shop record: unmatched cash deposit / card settlement. Nothing is estimated: a missing side shows blank.
 
-export type BankId = "hbl" | "hmb";
-export const BANKS: { id: BankId; label: string; short: string; gl_code: string }[] = [
-  { id: "hbl", label: "Habib Bank - PKR", short: "HBL", gl_code: "01020110020002" },
-  { id: "hmb", label: "HMB Philips Chowrangi 4012-1238", short: "HMB", gl_code: "01020110020005" },
-];
+import { AMOUNT_TOLERANCE, BANKS, DATE_WINDOW, DEPTS, GTECH_PARTY_STORE, MODES, TYPES } from "@/lib/constants";
+import type { BankId, BankSide, BookEntry, CashFlow, DirectBillRow, GtechTxn, LineMatch, LineStatus, Mode, Opening, ParsedRow, Recon, ShopMatch, ShopRecord, StatementCols, StatementLine } from "@/lib/types";
+
 export const bankOf = (id: string) => BANKS.find((b) => b.id === id) || null;
 export const bankByGl = (code: string) => BANKS.find((b) => b.gl_code === code) || null;
-
-export const MODES = { in: "Incoming Receipt", out: "Outgoing Payment" } as const;
-export type Mode = keyof typeof MODES;
-// the mode a type implies (null = either): a cash deposit can only come in, a bank charge can only go out
-export const TYPES: Record<string, { label: string; mode: Mode | null }> = {
-  cash_deposit: { label: "Cash Deposit", mode: "in" },
-  card_settlement: { label: "Card Settlement", mode: "in" },
-  online_deposit: { label: "Online Deposit", mode: "in" },
-  cheque_payment: { label: "Cheque Payment", mode: "out" },
-  bank_charges: { label: "Bank Charges", mode: "out" },
-  wht_tax: { label: "WHT Tax", mode: "out" },
-  others: { label: "Others", mode: null },
-};
-// Asher's department list; a shop department carries its store code so a deposit ties to the shop's own record.
-export const DEPTS: Record<string, { label: string; store: string | null }> = {
-  dolmen: { label: "Dolmen Mall", store: "00100010023" },
-  luckyone: { label: "Lucky One", store: "00100010009" },
-  tariq: { label: "Tariq Road", store: "00100010008" },
-  ho: { label: "Head Office", store: null },
-  ecommerce: { label: "Ecommerce", store: null },
-  atrium: { label: "Atrium Mall", store: "00100010004" },
-  khadda: { label: "Khadda Market (DHA)", store: "00100010001" },
-  malir: { label: "Malir Cantt", store: "00100010018" },
-  ocean: { label: "Ocean Mall", store: "00100010003" },
-  squareone: { label: "Square One", store: "00100010017" },
-  badar: { label: "Badar Commercial", store: "00100010002" },
-  advance: { label: "Advance Customer", store: null },
-  staff: { label: "Staff Sales", store: null },
-};
-// GTech customer codes (tblClientMaster.ClientCode, the Party on a receipt voucher) -> the dashboard's shop code.
-// Read from tblClientMaster on 2026-12-08; a code not listed here is shown by its GTech name only.
-export const GTECH_PARTY_STORE: Record<string, string> = {
-  "0060015": "00100010023", // Dolmen Mall Tariq Road
-  "0060004": "00100010009", // Lucky One Kiosk
-  "0060007": "00100010008", // Tariq Road Shop
-  "0060001": "00100010004", // Atrium Mall Shop
-  "0060016": "00100010003", // Ocean Mall - Shop
-  "0060006": "00100010003", // Ocean Mall Kiosk
-  "0060013": "00100010017", // Squar One
-  "0060014": "00100010018", // SAFA Mall Kiosk - Malir Cant
-  "0060002": "00100010002", // Badar Commercial
-  "0060003": "00100010001", // Khadda Market (Shop-1)
-};
-
-export type StatementLine = {
-  id: string;
-  seq: number; // order within the statement file (ties on one date keep the bank's order)
-  account: BankId;
-  date: string;
-  description: string;
-  ref: string;
-  debit: number; // out
-  credit: number; // in
-  balance: number | null;
-  category: string;
-  note: string;
-};
-export type BookEntry = {
-  id: string;
-  seq: number;
-  account: BankId;
-  date: string;
-  mode: Mode;
-  type: string;
-  dept: string;
-  gl_code: string;
-  gl_name: string;
-  amount: number;
-  ref: string;
-  note: string;
-  by: string;
-  by_name: string;
-  at: string;
-  void: boolean;
-  void_reason?: string;
-  void_by?: string;
-  void_by_name?: string;
-  void_at?: string;
-  replaces?: string;
-  replaced_by?: string;
-};
-export type GtechTxn = {
-  id: string; // voucher no (or entry no); a journal line adds #p/#s and a line number, because one JV has many lines
-  account: BankId;
-  date: string;
-  side: Mode; // in = bank debited (receipt, or a purchase-journal line), out = bank credited (payment, or a sales-journal line)
-  amount: number;
-  party: string; // customer code (receipts) or supplier code (payments)
-  party_name: string;
-  gl_code: string; // the account on the other side (receipt CreditAccount); blank for payments
-  ref: string; // cheque / instrument no, or the direct-bill number for a journal line
-};
-
-export type DirectBillRow = {
-  voucher: string;
-  bill: string;
-  date: string;
-  bank: string;
-  amount: unknown;
-  gl: string;
-  party: string;
-  note: string;
-  n: number;
-  book: string;
-};
 
 /**
  * Journal lines that post a bank GL. A purchase direct-bill detail debits the bank (money in). A sales direct-bill
@@ -149,17 +42,6 @@ export function directBillTxns(rows: DirectBillRow[]): GtechTxn[] {
   }
   return out;
 }
-export type ShopRecord = {
-  id: string;
-  store: string;
-  store_name: string;
-  type: "deposit" | "card_settlement";
-  date: string;
-  amount: number;
-  bank: string; // the bank the shop typed ('hbl' / 'hmb' / free text), blank when not given
-  ref: string;
-};
-export type Opening = { date: string; amount: number; source?: string };
 
 export const money = (v: unknown): number => {
   if (typeof v === "number") return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
@@ -237,7 +119,6 @@ export function toIsoDate(v: string, mdy = false): string {
   return "";
 }
 
-export type StatementCols = { date: number; description: number; ref: number; debit: number; credit: number; balance: number; amount: number; type: number; comment: number };
 /** Guesses the columns from the header row, the way the old import screen did. -1 = not present. */
 export function guessCols(header: string[]): StatementCols {
   const h = header.map((x) => String(x || "").toLowerCase().trim());
@@ -255,8 +136,6 @@ export function guessCols(header: string[]): StatementCols {
     comment: find([/comment|note|category|where/]),
   };
 }
-
-export type ParsedRow = { date: string; description: string; ref: string; debit: number; credit: number; balance: number | null; comment: string };
 
 /** The header row of a statement: the first row with 3+ filled cells, one of them naming a date. -1 when none. */
 export function findStatementHeader(all: string[][]): number {
@@ -391,22 +270,6 @@ export function bookBalances(entries: BookEntry[], opening: Partial<Record<BankI
 
 // ---------------------------------------------------------------- matching
 
-export type LineStatus = "matched" | "amount_mismatch" | "date_mismatch" | "missing_in_gtech";
-export type LineMatch = {
-  line: StatementLine;
-  status: LineStatus;
-  gtech: GtechTxn | null; // the voucher it was paired with (null when missing)
-  gap_days: number | null;
-  gap_amount: number | null; // statement minus GTech, for an amount mismatch
-  shop: ShopMatch | null; // credits only
-  book: BookEntry | null;
-  party_store_conflict: boolean; // the GTech customer is a shop, and the shop record found is a different shop
-};
-export type ShopMatch = { records: ShopRecord[]; how: string; fee: number | null };
-
-export const DATE_WINDOW = 3; // a statement line and a voucher up to this many days apart = date mismatch
-export const AMOUNT_TOLERANCE = 0.02; // same day, same side, within 2% (and Rs 5,000) = amount mismatch
-
 /**
  * Pairs statement lines with GTech vouchers, one to one, in three passes over the same bank and direction:
  *   1. same date and same amount (matched)
@@ -520,14 +383,6 @@ export function matchBook(entries: BookEntry[], lines: StatementLine[]) {
   return byLine;
 }
 
-export type Recon = {
-  lines: LineMatch[];
-  extra_in_gtech: GtechTxn[];
-  unmatched_shop: ShopRecord[];
-  counts: Record<LineStatus | "extra_in_gtech" | "unmatched_deposits" | "unmatched_settlements" | "credits_with_shop", number>;
-  span: { account: BankId; from: string; to: string }[];
-};
-
 /** The whole reconciliation for a set of statement lines (already filtered to the banks and dates wanted). */
 export function reconcile(lines: StatementLine[], gtech: GtechTxn[], shop: ShopRecord[], book: BookEntry[]): Recon {
   const { pair, extra, span } = matchGtech(lines, gtech);
@@ -570,21 +425,6 @@ export function reconcile(lines: StatementLine[], gtech: GtechTxn[], shop: ShopR
 }
 
 // ---------------------------------------------------------------- cash flow report
-
-export type CashFlow = {
-  account: BankId | "all";
-  from: string;
-  to: string;
-  opening: number | null;
-  opening_source: string;
-  inflows: { label: string; amount: number; lines: number }[];
-  outflows: { label: string; amount: number; lines: number }[];
-  total_in: number;
-  total_out: number;
-  closing: number | null;
-  statement_closing: number | null; // the running balance on the last line, when the statement has one
-  difference: number | null; // closing - statement_closing
-};
 
 /**
  * Cash flow for [from, to] from the statement lines (the bank's own record of every rupee):
@@ -674,13 +514,6 @@ export function balanceBreaks(lines: StatementLine[]) {
 // back, and says so: first to finance's bank book (entries typed from the bank's portal, each with the GL on the other
 // side and a note), then to GTech's bank ledger vouchers. Each source is turned into statement-shaped lines so the same
 // matching and cash flow run on it; balance is blank (only a statement carries the bank's running balance).
-
-export type BankSide = "statement" | "book" | "gtech";
-export const SIDE_LABEL: Record<BankSide, string> = {
-  statement: "bank statement",
-  book: "bank book (finance's entries; no statement for these dates)",
-  gtech: "GTech bank ledger vouchers (no statement or bank book for these dates)",
-};
 
 /** Live bank book entries as statement-shaped lines (id = the BB number). */
 export function bookLines(entries: BookEntry[]): StatementLine[] {

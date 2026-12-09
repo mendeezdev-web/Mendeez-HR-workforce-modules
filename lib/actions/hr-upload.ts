@@ -6,23 +6,13 @@
 //
 // Who: the people who may see per-person pay on /hr (hr, owner, techmaster: hrFullAccess). Bank name, account and title
 // are saved only when the uploader has the HR role (hrBankAccess); for anyone else they are dropped here, unsaved.
+import { PAYROLL_PERIOD } from "@/lib/constants";
+import type { PayrollCheck, PayrollSave } from "@/lib/types";
 import { person, requireModule } from "@/lib/access";
 import { dbDelete, dbInsert, dbUpsert, eq } from "@/lib/api/db";
-import { PAYROLL_PERIOD, buildPayrollSnapshot, checkPayrollRows, payrollBankRows, payrollSummary } from "@/lib/hr/payroll-file";
+import { buildPayrollSnapshot, checkPayrollRows, payrollBankRows, payrollSummary } from "@/lib/hr/payroll-file";
 import { forgetHr, hrCycleBefore, hrFullAccess, listHrCycles } from "@/lib/live/hr";
 import { hrBankAccess } from "@/lib/live/hr-bank";
-
-export type PayrollCheck =
-  | {
-      ok: true;
-      summary: ReturnType<typeof payrollSummary>;
-      replaces: boolean;
-      latest: string;
-      bank: "save" | "not-hr" | "none";
-    }
-  | { ok: false; error: string };
-
-export type PayrollSave = { ok: true; period: string; bankSaved: number | null } | { ok: false; error: string };
 
 async function gate(): Promise<{ email: string } | { error: string }> {
   const email = await requireModule("hr");

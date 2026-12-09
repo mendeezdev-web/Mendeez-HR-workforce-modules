@@ -1,10 +1,11 @@
+import type { AuditVariance } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { auditMonths, getRetailAudit, getRetailAuditShop, monthLabel, type AuditVariance } from "@/lib/live/retail-audit";
+import { auditMonths, getRetailAudit, getRetailAuditShop, monthLabel } from "@/lib/live/retail-audit";
 import { shopByCode } from "@/lib/shops";
 import { retailShop } from "@/lib/access-shops";
 import { requireModule } from "@/lib/access";

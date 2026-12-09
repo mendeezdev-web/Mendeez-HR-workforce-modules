@@ -1,7 +1,8 @@
 "use server";
 
+import type { Task } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { addTask, setTask, type Task } from "@/lib/records/tasks";
+import { addTask, setTask } from "@/lib/records/tasks";
 import { requireModule } from "@/lib/access";
 
 export async function createTask(formData: FormData) {

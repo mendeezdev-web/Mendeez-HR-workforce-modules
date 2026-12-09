@@ -1,13 +1,13 @@
+import type { MoveFlag } from "@/lib/types";
 import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getRetailMoves, scopedMoves, type MoveFlag } from "@/lib/live/retail-moves";
+import { getRetailMoves, scopedMoves } from "@/lib/live/retail-moves";
 import { shopByCode } from "@/lib/shops";
 import { scopedCodes } from "@/lib/access-shops";
 import { requireModule } from "@/lib/access";
-
 
 export const dynamic = "force-dynamic";
 

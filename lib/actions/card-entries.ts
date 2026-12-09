@@ -1,13 +1,12 @@
 "use server";
 
+import type { ReviewAction } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { person } from "@/lib/access";
 import { requireUser } from "@/lib/session";
 import { invalidate } from "@/lib/services/cache";
 import { pktToday } from "@/lib/services/dates";
-import {
-  addEntry, canEnterCard, canReviewCard, checkInput, deleteEntry, editEntry, reviewEntry, type ReviewAction,
-} from "@/lib/live/card-entries";
+import { addEntry, canEnterCard, canReviewCard, checkInput, deleteEntry, editEntry, reviewEntry } from "@/lib/live/card-entries";
 
 // Where to go back to: only the two pages that show the entries, so a form can never redirect elsewhere.
 function backOf(formData: FormData) {

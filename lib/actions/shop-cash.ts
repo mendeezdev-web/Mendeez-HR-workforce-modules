@@ -1,12 +1,13 @@
 "use server";
 
+import { SHOPS } from "@/lib/constants";
+import type { CashDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { person, requireModule, shopLock } from "@/lib/access";
 import { canSeeShop } from "@/lib/access-shops";
 import { canReviewRewards, forgetOutletCash } from "@/lib/live/outlet-cash";
-import { getCashDoc, insertCashDoc, nextCashId, replaceCashDoc, type CashDoc } from "@/lib/records/shop-cash";
+import { getCashDoc, insertCashDoc, nextCashId, replaceCashDoc } from "@/lib/records/shop-cash";
 import { cashText, pktStamp, saveCashEntry } from "@/lib/shop-cash-save";
-import { SHOPS } from "@/lib/shops";
 
 function text(value: FormDataEntryValue | null, max: number) {
   return cashText(value, max);

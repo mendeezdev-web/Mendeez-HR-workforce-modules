@@ -1,12 +1,13 @@
+import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { DeadRow, LeakRow, WorkRow } from "@/lib/types";
 import { pktToday } from "@/lib/services/dates";
 import { listApprovals } from "@/lib/records/approvals";
 import { listComplaints } from "@/lib/records/complaints";
 import { listDemands } from "@/lib/records/demands";
 import { listTasks } from "@/lib/records/tasks";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
-import { SHOPS } from "@/lib/shops";
 
 const FRESH_MS = 60_000;
 const LIST = SHOPS.map((s) => `'${s.code}'`).join(",");
@@ -16,10 +17,6 @@ const SELL = `
   AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Hangers','Packaging','Papper Bags','Fixture','Fixtures','Mannequin','Display','Carry Bag','Stationery')
   AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')
   AND m.DesignNo NOT LIKE '%REJ%' AND m.DesignNo NOT LIKE '%[0-9]B'`;
-
-export type LeakRow = { name: string; discount: number; returns: number };
-export type DeadRow = { shop: string; design: string; colour: string; units: number; prime: number };
-export type WorkRow = { kind: string; title: string; since: string };
 
 function n(v: unknown) {
   const x = Number(v);

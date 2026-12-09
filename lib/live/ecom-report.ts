@@ -1,3 +1,4 @@
+import type { EcomDay, EcomReport } from "@/lib/types";
 import { shopifyGraph, shopifyQl } from "@/lib/api/shopify";
 
 const FRESH_MS = 60_000;
@@ -5,40 +6,6 @@ const FRESH_MS = 60_000;
 // if one is reached the report says its figures are short instead of showing a partial total as the whole.
 const MAX_ORDER_PAGES = 250;
 const MAX_LINE_PAGES = 600;
-
-export type EcomDay = { day: string; orders: number; revenue: number; aov: number };
-export type EcomReport = {
-  generated: string;
-  today: EcomDay;
-  yesterday: EcomDay;
-  last7: EcomDay;
-  last30: EcomDay;
-  mtd: EcomDay;
-  codOrders: number;
-  prepaidOrders: number;
-  codShare: number;
-  cities: { city: string; orders: number; revenue: number }[];
-  products: { title: string; units: number; revenue: number }[];
-  catalog: { active: number; published: number; unpublished: number } | null;
-  customersNote: string | null;
-  /** Set when paging stopped before the last order, so the totals are short. */
-  pagingNote?: string | null;
-  newCustomers: number | null;
-  returningCustomers: number | null;
-  categories: { category: string; units: number; revenue: number }[];
-  quality: { gross: number; discounts: number; returns: number; net: number; returnsPct: number } | null;
-  funnel: { sessions: number; carts: number; checkout: number; completed: number; cartPct: number; checkoutPct: number; completedPct: number } | null;
-  channels: { channel: string; orders: number; total: number; net: number }[];
-  analyticsNote: string | null;
-  recent: EcomDay[];
-  codRevenue: number;
-  prepaidRevenue: number;
-  cancelled: number;
-  units: number;
-  editOrders: number;
-  editRevenue: number;
-  site: { label: string; status: number; ms: number; ok: boolean }[];
-};
 
 type OrderNode = {
   createdAt: string;

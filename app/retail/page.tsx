@@ -1,3 +1,5 @@
+import { PERIODS, PERIOD_LABEL } from "@/lib/constants";
+import type { PeriodShop, PeriodStaff, RetailSale, RetailVisits } from "@/lib/types";
 import { BlockLoading } from "@/components/block-loading";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -6,23 +8,14 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
-import {
-  PERIODS,
-  PERIOD_LABEL,
-  getRetailCompare,
-  getRetailDays,
-  getRetailPeriod,
-  readPeriod,
-  type PeriodShop,
-  type PeriodStaff,
-} from "@/lib/live/retail-period";
+import { getRetailCompare, getRetailDays, getRetailPeriod, readPeriod } from "@/lib/live/retail-period";
 import { shopByCode } from "@/lib/shops";
 import { retailShop, scopedCodes } from "@/lib/access-shops";
 import { ReadMore } from "@/components/read-more";
 import { RetailTodayBoard, ShopChecks, WhereToGo } from "@/components/retail-today";
 import { person, shopLock, requireModule } from "@/lib/access";
-import { getRetailSale, type RetailSale } from "@/lib/live/retail-sale";
-import { getRetailVisits, type RetailVisits } from "@/lib/live/retail-visits";
+import { getRetailSale } from "@/lib/live/retail-sale";
+import { getRetailVisits } from "@/lib/live/retail-visits";
 
 export const dynamic = "force-dynamic";
 
@@ -136,7 +129,6 @@ export default async function RetailPage({ searchParams }: { searchParams: Promi
     </Shell>
   );
 }
-
 
 async function VisitsBlock({ got, visibleShops }: { got: Promise<Got<RetailVisits>>; visibleShops: VisibleShops }) {
   const { value: visits, error } = await got;

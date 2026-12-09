@@ -1,14 +1,12 @@
+import type { EcomDeskIssue, EcomDeskOutcome } from "@/lib/types";
 import { DbError, dbInsert, dbSelect, dbUpdate, dbUpsert, eq } from "@/lib/api/db";
 
-export type Outcome = "confirmed" | "no_answer" | "call_back" | "cancel" | "fake";
-export type Issue = { id: number; order: string; type: string; note: string; at: string; by: string; open: boolean };
-
-type OutcomeRow = { order_ref: string; status: Outcome; at: string; by: string };
+type OutcomeRow = { order_ref: string; status: EcomDeskOutcome; at: string; by: string };
 type IssueRow = { id: number; order_ref: string; type: string; note: string; at: string; by: string; open: boolean };
 
 const TYPES = ["late", "wrong", "quality", "size", "refund", "rider", "other"];
 
-function issueFromRow(r: IssueRow): Issue {
+function issueFromRow(r: IssueRow): EcomDeskIssue {
   return { id: r.id, order: r.order_ref, type: r.type, note: r.note, at: r.at, by: r.by, open: r.open };
 }
 
@@ -16,17 +14,17 @@ function pkt() {
   return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ");
 }
 
-export async function deskState(): Promise<{ outcomes: Record<string, { s: Outcome; at: string; by: string }>; issues: Issue[] }> {
+export async function deskState(): Promise<{ outcomes: Record<string, { s: EcomDeskOutcome; at: string; by: string }>; issues: EcomDeskIssue[] }> {
   const [outcomeRows, issueRows] = await Promise.all([
     dbSelect<OutcomeRow>("app_ecom_outcomes"),
     dbSelect<IssueRow>("app_ecom_issues", "select=*&order=id.asc"),
   ]);
-  const outcomes: Record<string, { s: Outcome; at: string; by: string }> = {};
+  const outcomes: Record<string, { s: EcomDeskOutcome; at: string; by: string }> = {};
   for (const r of outcomeRows) outcomes[r.order_ref] = { s: r.status, at: r.at, by: r.by };
   return { outcomes, issues: issueRows.map(issueFromRow) };
 }
 
-export async function saveOutcome(order: string, outcome: Outcome, email: string) {
+export async function saveOutcome(order: string, outcome: EcomDeskOutcome, email: string) {
   const name = order.trim().toUpperCase();
   if (!/^#?\d{3,8}$/.test(name.replace("#", "")) && !/^MND-\d+$/.test(name) && !/^#\d+$/.test(order.trim())) {
     if (!/#?\d+/.test(order)) throw new Error("bad-order");

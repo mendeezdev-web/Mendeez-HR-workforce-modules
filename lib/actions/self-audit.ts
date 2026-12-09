@@ -1,5 +1,6 @@
 "use server";
 
+import type { Counts } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { person, requireModule } from "@/lib/access";
 import { countShopFor } from "@/lib/live/self-audit-access";
@@ -15,8 +16,8 @@ function numField(value: FormDataEntryValue | null): number | null {
   return Math.round(n);
 }
 
-function countsFrom(formData: FormData, cards: { id: string; sizes: { bc: string }[]; sizes_required: boolean; kind?: string }[]): R.Counts {
-  const out: R.Counts = {};
+function countsFrom(formData: FormData, cards: { id: string; sizes: { bc: string }[]; sizes_required: boolean; kind?: string }[]): Counts {
+  const out: Counts = {};
   for (const card of cards) {
     const n = numField(formData.get(`n|${card.id}`));
     const sizes: Record<string, number | null> = {};

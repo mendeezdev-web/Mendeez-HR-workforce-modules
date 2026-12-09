@@ -5,6 +5,7 @@
 //
 // Caveat carried over from the legacy: e-com contribution leaves out courier cost on returns, COD fees and
 // overhead, so it is an upper bound. Only the e-com report may import this file; retail staff must not see margin.
+import type { ContributionMargin, MarginRow } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "./fallback-state";
@@ -15,29 +16,6 @@ const TTL_S = 6 * 3600; // the GTech query is heavy: a page load reads the cache
 const QUERY_TIMEOUT_MS = 180_000; // the legacy script used 180 seconds for this query
 const ECOM_LOCATION = "00100010019";
 const INTERNAL_BRANCHES = ["TWH INVENTORY", "SAMPLING", "PHOTOSHOOT", "EXHIBITION", "FACTORY", "DEFECT STOCK"];
-
-export type MarginRow = {
-  channel: string;
-  units: number;
-  net_sale: number;
-  discount: number;
-  returns: number;
-  cogs: number;
-  contribution: number;
-  margin_pct: number | null;
-  discount_pct: number | null;
-};
-
-export type ContributionMargin = {
-  refreshed_at: string;
-  window_days: number;
-  period_start: string;
-  period_end: string;
-  match_pct: number;
-  by_channel: MarginRow[];
-  ecom_margin_pct: number | null;
-  caveat: string;
-};
 
 // Pakistan date (UTC+5) `offsetDays` from today.
 function pktDate(offsetDays: number): string {

@@ -8,11 +8,7 @@
 //  - An outlet role without a shop sees nothing.
 //  - Everyone else (ASM, finance, senior manager, ...) sees all shops.
 
-export type Territories = Record<string, { label?: string; shops?: string[] }>;
-
-export type ScopeInput = { role: string; shop: string; territory?: string | null };
-
-export type Scope = { all: boolean; shops: string[] };
+import type { Scope, ScopeInput, Territories } from "@/lib/types";
 
 export function shopScope(person: ScopeInput, allShops: string[], territories: Territories | null): Scope {
   if (person.shop) return { all: false, shops: [person.shop] };

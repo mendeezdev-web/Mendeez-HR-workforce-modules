@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { BountyLedgerRow, CommissionBountyRules, CommissionFeed, CommissionManager, CommissionStaff, TillLedgerRow } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getRetailPeople } from "@/lib/live/retail-people-feed";
@@ -96,51 +98,6 @@ type Purchase = {
   shared: boolean;
 };
 
-export type BountyRules = { tiers?: unknown; basis?: string; exclude_classes?: string[] };
-
-export type CommissionStaff = Record<string, unknown> & { code: string; name: string; store_code: string; head_office: number; till_cash: number };
-export type CommissionManager = { code: string; name: string; store: string; store_code: string; source: string; band: string | null; shop_net: number; shop_target: number; shop_achievement: number | null; manager_pay: number };
-export type TillLedgerRow = {
-  dt: string;
-  bill: string;
-  bills: string[];
-  split: boolean;
-  loc: string;
-  shop: string;
-  code: string;
-  name: string;
-  shared: boolean;
-  sellers: { code: string; name: string; net: number; pct: number; rs: number }[];
-  customer: string;
-  bill_net: number;
-  cash: number;
-  card: number;
-  reward: number;
-  paid_base: number;
-  redeem: number;
-  flags: string[];
-  max_gap_min: number;
-};
-export type BountyLedgerRow = { dt: string; bill: string; loc: string; shop: string; code: string; name: string; dn: string; desc: string; net: number; pct: number; bounty: number };
-
-export type CommissionFeed = {
-  generated: string;
-  month: string;
-  model: string;
-  preview: boolean;
-  commission_locked: boolean;
-  as_of: string;
-  elapsed_days: number;
-  days_in_month: number;
-  note: string;
-  rewards: Record<string, unknown>;
-  totals: { head_office: number; bounty: number; manager_pay: number; till_cash: number; staff: number; managers: number };
-  staff: CommissionStaff[];
-  managers: CommissionManager[];
-  roster_warnings: { shop: string; shop_code: string; kind: string; who: string; code: string; note: string }[];
-  regions: Record<string, unknown> | null;
-};
-
 type Pack = { at: number; feed: CommissionFeed; ledger: { generated: string; month: string; as_of: string; till_total: number; bounty_total: number; till: TillLedgerRow[]; bounty: BountyLedgerRow[] } };
 /* ---------------------------------------------------------------- helpers */
 
@@ -189,7 +146,6 @@ function realName(value: string) {
 function validPhone(value: string) {
   return /^03\d{9}$/.test(value);
 }
-
 
 /* ------------------------------------------------------------------ model */
 
@@ -563,13 +519,13 @@ async function build(): Promise<Pack> {
   let bountyPaying = false;
   let bountyFrom: string | null = null;
   let bountyTo: string | null = null;
-  let bountyRules: BountyRules | null = null;
+  let bountyRules: CommissionBountyRules | null = null;
   let bountyUpdated: string | null = null;
   try {
     bountyPaying = plan.paying === true;
     bountyFrom = plan.effective_from ? text(plan.effective_from) : null;
     bountyTo = plan.effective_to ? text(plan.effective_to) : null;
-    bountyRules = (plan.rules || null) as BountyRules | null;
+    bountyRules = (plan.rules || null) as CommissionBountyRules | null;
     bountyUpdated = plan.updated ? text(plan.updated) : null;
     const designs = (plan.designs || {}) as Record<string, { pct?: number; desc?: string }>;
     for (const [design, row] of Object.entries(designs)) {

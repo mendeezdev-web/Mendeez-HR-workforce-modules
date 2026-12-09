@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { GtechStamp, LivePurchaseOrder, PurchaseLine, PurchasePack } from "@/lib/types";
 import { gtechBatch, gtechRows } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 
 /**
  * Live equivalent of finance-dashboard/tools/refresh_purchase_orders.ps1.
@@ -14,60 +16,6 @@ import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 const WINDOW_DAYS = 400;
 const FRESH_MS = 60_000;
-
-export type PurchaseLine = {
-  code: string;
-  name: string;
-  type: string;
-  style: string;
-  colour: string;
-  size: string;
-  uom: string;
-  qty: number;
-  received: number;
-  balance: number;
-};
-
-export type GtechStamp = { done: boolean; user: string; date: string };
-
-export type LivePurchaseOrder = {
-  po_no: string;
-  po_date: string;
-  supplier: string;
-  supplier_code: string;
-  department: string;
-  currency: string;
-  eta: string;
-  etd: string;
-  description: string;
-  generated_by: string;
-  po_type: string;
-  gtech: {
-    finalized: boolean;
-    first: GtechStamp;
-    second: GtechStamp;
-    closed: boolean;
-    closed_date: string;
-    cancel: boolean;
-    cancel_remarks: string;
-  };
-  gtech_approval: string;
-  ordered: number;
-  received: number;
-  remaining: number;
-  units: string[];
-  last_receipt: string;
-  status: string;
-  overdue: boolean;
-  lines: PurchaseLine[];
-};
-
-export type PurchasePack = {
-  generated: string;
-  window: number;
-  fabric: LivePurchaseOrder[];
-  trims: LivePurchaseOrder[];
-};
 
 type Raw = Record<string, unknown>;
 

@@ -1,12 +1,11 @@
 // Outlet demands in Supabase: one row per request in app_demands. The whole request is in `doc`; the columns are copied
 // from it (demandColumns) so they can be searched and checked. Moves are compare-and-set on `version`: a move applies
 // only if nobody changed the request since the screen was opened. Server-only. Throws when Supabase cannot be read.
+import type { DemandDoc, MoveInput, StoredDemand } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-import { applyMove, demandColumns, type DemandDoc, type MoveInput } from "@/lib/demand-rules";
+import { applyMove, demandColumns } from "@/lib/demand-rules";
 
 const TABLE = "app_demands";
-
-export type StoredDemand = { id: number; version: number; doc: DemandDoc };
 
 /** Every request, newest first. The id is the row id: the doc does not carry it. */
 export async function listDemandRows(): Promise<StoredDemand[]> {

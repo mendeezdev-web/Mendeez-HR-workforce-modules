@@ -1,7 +1,8 @@
+import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { Shot } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
-import { SHOPS } from "@/lib/shops";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 
 const FRESH_MS = 60_000;
@@ -13,16 +14,6 @@ const SELL = `
   AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Hangers','Packaging','Papper Bags','Fixture','Fixtures','Mannequin','Display','Carry Bag','Stationery')
   AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')
   AND m.DesignNo NOT LIKE '%REJ%' AND m.DesignNo NOT LIKE '%[0-9]B'`;
-
-export type Shot = {
-  design: string;
-  colour: string;
-  sold: number;
-  onHand: number;
-  price: number;
-  offer: boolean;
-  photo: string;
-};
 
 function n(v: unknown) {
   const x = Number(v);

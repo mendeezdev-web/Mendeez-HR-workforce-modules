@@ -1,10 +1,11 @@
+import { SHOPS } from "@/lib/constants";
+import type { RosterPerson } from "@/lib/types";
 import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { RosterForm, RosterNotice } from "@/components/roster-form";
-import { getRetailRoster, monthLabel, scopedRoster, type RosterPerson } from "@/lib/live/retail-roster";
-import { SHOPS } from "@/lib/shops";
+import { getRetailRoster, monthLabel, scopedRoster } from "@/lib/live/retail-roster";
 import { requireUser } from "@/lib/session";
 import { scopedCodes } from "@/lib/access-shops";
 import { canOpen, person } from "@/lib/access";

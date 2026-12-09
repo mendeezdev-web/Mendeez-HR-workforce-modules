@@ -1,8 +1,8 @@
 // The treasury register in Supabase: one row, id 'treasury', in app_treasury (the document in `doc`).
 // Saves are compare-and-set on `version`: an update applies only if nobody saved since the form was opened.
 // Server-only. Throws when Supabase cannot be read.
+import type { TreasuryDoc } from "@/lib/types";
 import { dbSelect, dbUpdate, eq } from "@/lib/api/db";
-import type { TreasuryDoc } from "@/lib/treasury-form";
 
 const TABLE = "app_treasury";
 const ID = "treasury";

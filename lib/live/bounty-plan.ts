@@ -1,45 +1,14 @@
+import { BOUNTY_KEY, BOUNTY_PCTS, CLASS_LABEL, DEFAULT_RULES } from "@/lib/constants";
+import type { BountyChanges, BountyDoc, BountyFilter, BountyRow, BountyView, StockExplorer } from "@/lib/types";
 import { person } from "@/lib/access";
-import {
-  BOUNTY_PCTS,
-  CLASS_LABEL,
-  DEFAULT_RULES,
-  bandLabel,
-  judge,
-  minAge,
-  needsDecision,
-  rulesFrom,
-  isExcluded,
-  statusOf,
-  validDesignCode,
-  type BountyRules,
-  type LiveStatus,
-} from "@/lib/bounty-rules";
+import { bandLabel, judge, minAge, needsDecision, rulesFrom, isExcluded, statusOf, validDesignCode } from "@/lib/bounty-rules";
 import { getDiscountLive } from "@/lib/live/discount-feed";
 import { readAppConfig, writeAppConfig } from "@/lib/live/app-config";
-import { getStockExplorer, type StockExplorer } from "@/lib/live/stock-explorer-feed";
+import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
 
-export const BOUNTY_KEY = "bounty_plan";
 const EDIT_ROLES = ["planning", "area_manager", "techmaster", "owner"];
 const SHOP_TYPES = new Set(["retail", "central", "ecom"]);
 const SOON_DAYS = 30;
-
-export type BountyDoc = {
-  updated?: string | null;
-  paying?: boolean;
-  effective_from?: string | null;
-  rules?: Partial<BountyRules>;
-  classes?: Record<string, string>;
-  designs?: Record<string, { pct?: number; desc?: string; category?: string; note?: string; by?: string; at?: string }>;
-  history?: { at: string; by: string; n: number; what: string }[];
-};
-
-export type BountyFilter = "act" | "live" | "soon" | "all";
-export const BOUNTY_FILTERS: { id: BountyFilter; label: string }[] = [
-  { id: "act", label: "Needs a decision" },
-  { id: "live", label: "Live now" },
-  { id: "soon", label: "Ageing soon" },
-  { id: "all", label: "Everything aged" },
-];
 
 /** Planning, the ASM and an admin may change the list. Everyone else may read it. */
 export function canEditBounty(email: string) {
@@ -77,37 +46,6 @@ export function agedByDesign(se: StockExplorer): Map<string, Aged> {
   }
   return out;
 }
-
-export type BountyRow = {
-  design: string;
-  desc: string;
-  cat: string;
-  cls: string;
-  held: number;
-  sellable: number;
-  value: number;
-  age: number | null;
-  band: string;
-  offer: string;
-  livePct: number | null;
-  status: LiveStatus;
-  reco: number;
-  why: string;
-  needs: boolean;
-  soon: boolean; // ageing towards the first tier, and the class can qualify
-};
-
-export type BountyView = {
-  error: string;
-  generated: string;
-  canEdit: boolean;
-  paying: boolean;
-  effectiveFrom: string | null;
-  rules: BountyRules;
-  rows: BountyRow[];
-  counts: Record<BountyFilter, number>;
-  kpi: { live5: number; live3: number; needs: number; exposure: number; units5: number; value5: number; units3: number; value3: number };
-};
 
 function emptyView(error: string, canEdit: boolean): BountyView {
   return {
@@ -217,8 +155,6 @@ export function filterRows(rows: BountyRow[], filter: BountyFilter, q: string) {
     return true;
   });
 }
-
-export type BountyChanges = { designs: Record<string, number>; classes: Record<string, string> };
 
 /**
  * Saves only the differences from the stored list. Reads the list fresh first, so a save never writes over a list it

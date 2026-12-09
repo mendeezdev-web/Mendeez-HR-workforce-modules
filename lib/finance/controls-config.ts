@@ -2,27 +2,8 @@
 // `finance_controls` (imported from the old data/app/finance_controls.json, edited on /config). The defaults below are
 // the old file's values, used only for a key the document does not set. Pure functions.
 
-export type FinanceControls = {
-  unbanked: { amber_deposit_pct: number; red_deposit_pct: number };
-  card_slips: { amber_missing_days: number; red_missing_days: number };
-  transfers: { amber_oldest_days: number; red_oldest_days: number };
-  trajectory: { from_day: number; amber_pct: number; red_pct: number };
-  giftkarte: { amber_days_after_month: number; red_days_after_month: number };
-  policy_conflicts: { open: number; items: string[] };
-  escalation_pkr: number;
-};
-
-export const FINANCE_CONTROLS_KEY = "finance_controls";
-
-export const DEFAULT_FINANCE_CONTROLS: FinanceControls = {
-  unbanked: { amber_deposit_pct: 85, red_deposit_pct: 60 },
-  card_slips: { amber_missing_days: 1, red_missing_days: 3 },
-  transfers: { amber_oldest_days: 4, red_oldest_days: 10 },
-  trajectory: { from_day: 10, amber_pct: 95, red_pct: 90 },
-  giftkarte: { amber_days_after_month: 30, red_days_after_month: 60 },
-  policy_conflicts: { open: 0, items: [] },
-  escalation_pkr: 50000,
-};
+import { DEFAULT_FINANCE_CONTROLS } from "@/lib/constants";
+import type { FinanceControls } from "@/lib/types";
 
 function n(value: unknown, fallback: number) {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;

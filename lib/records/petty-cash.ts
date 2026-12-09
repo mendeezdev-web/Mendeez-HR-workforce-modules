@@ -1,28 +1,10 @@
 // Petty cash book in Supabase. Each entry is one row in app_petty_cash (id PC-<shop>-<entry no>, the document in `doc`).
 // The float and each shop's settings are in app_config under key "petty_cash" (imported once from the old app).
 // Server-only. Every call throws when Supabase cannot be read or written.
+import { DEFAULT_REMINDER_HOURS, DEFAULT_TRIGGER_PCT, PETTY_CONFIG_KEY, PETTY_TABLE } from "@/lib/constants";
+import type { PettyConfig, PettyEntry } from "@/lib/types";
 import { dbDelete, dbInsert, dbSelect, eq } from "@/lib/api/db";
 import { readAppConfig, writeAppConfig } from "@/lib/live/app-config";
-import { DEFAULT_REMINDER_HOURS, DEFAULT_TRIGGER_PCT, type PettyEntry } from "@/lib/petty-cash-rules";
-
-export const PETTY_TABLE = "app_petty_cash";
-export const PETTY_CONFIG_KEY = "petty_cash";
-
-export type PettyStore = {
-  store_name?: string;
-  float_pkr: number;
-  float_set_by?: string | null;
-  float_set_at?: string | null;
-  last_topup_request_at?: string | null;
-  next_entry_id?: number;
-};
-
-export type PettyConfig = {
-  schema_version?: number | null;
-  trigger_pct?: number | null;
-  topup_reminder_hours?: number | null;
-  stores: Record<string, PettyStore>;
-};
 
 /** The petty settings. `fresh` reads now, for a read-modify-write. Missing config reads as an empty book. */
 export async function readPettyConfig(fresh = false): Promise<PettyConfig> {

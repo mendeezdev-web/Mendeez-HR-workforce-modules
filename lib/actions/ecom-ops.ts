@@ -1,7 +1,8 @@
 "use server";
 
+import type { EcomDeskOutcome } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { addIssue, closeIssue, saveOutcome, type Outcome } from "@/lib/records/ecom-desk";
+import { addIssue, closeIssue, saveOutcome } from "@/lib/records/ecom-desk";
 import { clearEcomOps } from "@/lib/live/ecom-ops";
 import { invalidatePrefix } from "@/lib/services/cache";
 import { requireModule } from "@/lib/access";
@@ -22,7 +23,7 @@ export async function recordOutcome(formData: FormData) {
   const outcome = String(formData.get("outcome") || "");
   const allowed = ["confirmed", "no_answer", "call_back", "cancel", "fake"];
   if (!allowed.includes(outcome)) back();
-  await saveOutcome(String(formData.get("order") || ""), outcome as Outcome, email);
+  await saveOutcome(String(formData.get("order") || ""), outcome as EcomDeskOutcome, email);
   clearEcomOps();
   invalidatePrefix("ecom:");
   backTo(formData, String(formData.get("view") || ""));

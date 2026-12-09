@@ -1,6 +1,7 @@
+import { REQUEST_CATEGORIES } from "@/lib/constants";
 import { requireModule } from "@/lib/access";
 import { csvResponse } from "@/lib/services/csv";
-import { REQUEST_CATEGORIES, getRetailRequests, requestMatch, requestPlaces } from "@/lib/live/retail-requests";
+import { getRetailRequests, requestMatch, requestPlaces } from "@/lib/live/retail-requests";
 
 export const dynamic = "force-dynamic";
 

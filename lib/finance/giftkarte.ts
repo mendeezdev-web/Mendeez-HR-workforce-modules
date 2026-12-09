@@ -6,30 +6,8 @@
 // gift part; red when the statement differs from the till by more than Rs 1; otherwise open, amber after
 // `amber_days_after_month` days past the month end and red after `red_days_after_month`.
 
-export type GiftkarteMonth = { month: string; bills: number; net_pkr: number; gift_pkr: number };
-
-export type GiftkarteSettlement = {
-  month: string;
-  statement_pkr: number | null;
-  paid_pkr: number | null;
-  paid_date: string;
-  reference: string;
-  note: string;
-};
-
-export type GiftkarteRules = { amber_days_after_month: number; red_days_after_month: number };
-export const GIFTKARTE_DEFAULT_RULES: GiftkarteRules = { amber_days_after_month: 30, red_days_after_month: 60 };
-
-export type GiftkarteLevel = "paid" | "running" | "open" | "amber" | "red";
-
-export type GiftkarteRow = GiftkarteMonth & {
-  settlement: GiftkarteSettlement | null;
-  paid: number;
-  open: number;
-  age: number;
-  level: GiftkarteLevel;
-  status: string;
-};
+import { GIFTKARTE_DEFAULT_RULES } from "@/lib/constants";
+import type { GiftkarteErrorCode, GiftkarteLevel, GiftkarteMonth, GiftkarteRow, GiftkarteRules, GiftkarteSettlement } from "@/lib/types";
 
 /** First day of the month after `month` (YYYY-MM). */
 function nextMonthStart(month: string) {
@@ -81,17 +59,6 @@ export function giftkarteRows(
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-
-export const GIFTKARTE_ERRORS = {
-  month: "Choose a month of redemptions.",
-  statement: "The statement amount must be a whole number of rupees, or blank.",
-  paid: "The amount paid must be a whole number of rupees, or blank.",
-  date: "The payment date must be a date, and is needed when an amount was paid.",
-  empty: "Enter at least the statement amount or the amount paid.",
-  changed: "Someone saved this month after you opened the page. Nothing was saved; check the figures and try again.",
-  save: "The database did not answer. Nothing was saved.",
-} as const;
-export type GiftkarteErrorCode = keyof typeof GIFTKARTE_ERRORS;
 
 function amount(raw: string): number | null | "bad" {
   const t = raw.replace(/[,\s]/g, "");

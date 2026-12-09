@@ -1,11 +1,13 @@
+import { SHOPS } from "@/lib/constants";
+import type { RetailShelf, ShelfProblem, ShelfShop } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
-import { getRetailShelf, type RetailShelf, type ShelfProblem, type ShelfShop } from "@/lib/live/retail-shelf";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { getRetailShelf } from "@/lib/live/retail-shelf";
+import { shopByCode } from "@/lib/shops";
 import { retailShop } from "@/lib/access-shops";
 import { requireModule } from "@/lib/access";
 

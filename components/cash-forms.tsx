@@ -1,11 +1,12 @@
 "use client";
 
+import { CASH_TYPES, EXPENSE_CATEGORIES, REWARD_CATEGORY, SLIP_TYPES } from "@/lib/constants";
+import type { CashType } from "@/lib/types";
 import { useState, type ChangeEvent } from "react";
 import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { CASH_TYPES, EXPENSE_CATEGORIES, REWARD_CATEGORY, SLIP_TYPES, type CashType } from "@/lib/shop-cash-rules";
 
 const MAX_SIDE = 1600;   // px. The phone shrinks the picture so it fits in the save form (the server takes up to 900 KB).
 const MAX_BYTES = 880 * 1024;

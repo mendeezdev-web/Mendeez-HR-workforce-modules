@@ -1,3 +1,4 @@
+import { SHOPS } from "@/lib/constants";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -11,7 +12,7 @@ import { countShopFor } from "@/lib/live/self-audit-access";
 import { countView, loadCountDay } from "@/lib/live/self-audit-count";
 import { getOutletAudit } from "@/lib/live/outlet-audit";
 import { pktToday } from "@/lib/services/dates";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 

@@ -1,11 +1,12 @@
 "use server";
 
+import type { BankId } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireModule, person } from "@/lib/access";
 import { addBookEntry, DuplicateEntry, importBookEntries, importStatementRows, readOpening, setLineNote, voidBookEntry } from "@/lib/records/bank";
 import { oldBankPlan } from "@/lib/live/bank-old-import";
 import { glAccountList } from "@/lib/live/bank-recon";
-import { bankOf, checkEntry, parseStatement, type BankId } from "@/lib/finance/bank-recon";
+import { bankOf, checkEntry, parseStatement } from "@/lib/finance/bank-recon";
 import { pktToday } from "@/lib/services/dates";
 
 const BACK = "/finance/bank";

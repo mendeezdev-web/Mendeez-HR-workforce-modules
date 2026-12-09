@@ -1,31 +1,11 @@
+import { RANGES } from "@/lib/constants";
+import type { TeamRow } from "@/lib/types";
 import { getTargetProgress } from "@/lib/live/target-progress";
 import { getRetailDaily } from "@/lib/live/retail-daily";
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
 
 const FRESH_MS = 60_000;
-const RANGES = ["mtd", "last", "d7", "d30"] as const;
-
-export const TEAM_RANGES = RANGES;
-export const TEAM_RANGE_LABEL: Record<(typeof RANGES)[number], string> = {
-  mtd: "This month",
-  last: "Last month",
-  d7: "Last 7 days",
-  d30: "Last 30 days",
-};
-
-export type TeamRow = {
-  id: string;
-  name: string;
-  bills: number;
-  units: number;
-  sales: number;
-  average: number;
-  capture: number | null;
-  target: number | null;
-  achievement: number | null;
-  projected: number | null;
-};
 
 type Day = { d: string; sp: string; b: number; u: number; s: number; ret: number; cap: number };
 type Target = { name: string; target: number; achievement: number | null; projected: number | null };

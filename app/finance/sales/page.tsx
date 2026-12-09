@@ -1,9 +1,11 @@
+import { PERIOD_KEYS, PERIOD_LABELS } from "@/lib/constants";
+import type { FinanceSales, PeriodKey } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule } from "@/lib/access";
-import { isPeriodKey, PERIOD_KEYS, PERIOD_LABELS, type PeriodKey } from "@/lib/finance/periods";
-import { getFinanceSales, type FinanceSales } from "@/lib/live/finance-sales";
+import { isPeriodKey } from "@/lib/finance/periods";
+import { getFinanceSales } from "@/lib/live/finance-sales";
 import { FinanceNav } from "../_nav";
 
 export const dynamic = "force-dynamic";

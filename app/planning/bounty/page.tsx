@@ -1,3 +1,5 @@
+import { BOUNTY_FILTERS, CLASS_LABEL } from "@/lib/constants";
+import type { BountyFilter, LiveStatus } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -7,8 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule } from "@/lib/access";
 import { saveBountyPlan } from "@/lib/actions/bounty";
-import { CLASS_LABEL, type LiveStatus } from "@/lib/bounty-rules";
-import { BOUNTY_FILTERS, filterRows, getBountyView, type BountyFilter } from "@/lib/live/bounty-plan";
+import { filterRows, getBountyView } from "@/lib/live/bounty-plan";
 
 export const dynamic = "force-dynamic";
 

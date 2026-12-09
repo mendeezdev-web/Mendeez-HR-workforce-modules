@@ -1,3 +1,4 @@
+import { APPROVAL_TYPES } from "@/lib/constants";
 import { FieldSelect } from "@/components/field-select";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { SubmitMenu } from "@/components/submit-menu";
@@ -6,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { decide, raise } from "@/lib/actions/approvals";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
-import { APPROVAL_TYPES, listApprovals } from "@/lib/records/approvals";
+import { listApprovals } from "@/lib/records/approvals";
 import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";

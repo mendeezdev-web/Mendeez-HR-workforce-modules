@@ -1,92 +1,10 @@
+import { CREATIVE_FORMATS, CREATIVE_STATUSES } from "@/lib/constants";
+import type { CreativeCandidate, CreativeJob, CreativePlan, Doc, JobStatus, LiveStock, WeekDoc, WeekJob, WeekView, WentLive } from "@/lib/types";
 import { DbError, dbDelete, dbInsert, dbSelect, dbUpsert, eq } from "@/lib/api/db";
 import { invalidatePrefix } from "@/lib/services/cache";
-import { getCreativePlan, type CreativeCandidate, type CreativePlan } from "@/lib/live/creative-plan";
+import { getCreativePlan } from "@/lib/live/creative-plan";
 
-// Creative engine weekly plans. Port of api/creative/jobs.js from the legacy app. The plan is stored in the app tables
-// app_creative_* instead of GitHub. Never holds cost, margin or revenue.
-export const STATUSES = ["todo", "shot", "made", "posted", "skipped"] as const;
-export const FORMATS = ["reel", "story", "grid post", "carousel ad", "static ad", "video ad", "other"] as const;
 const LINK_HOSTS = /^(www\.)?(instagram\.com|facebook\.com|business\.facebook\.com|m\.facebook\.com|fb\.watch|threads\.net|tiktok\.com|youtube\.com|youtu\.be|drive\.google\.com|docs\.google\.com|canva\.com|dropbox\.com|wetransfer\.com|we\.tl)$/i;
-
-export type JobStatus = (typeof STATUSES)[number];
-
-export type CreativeJob = {
-  id: string;
-  week: string;
-  source: string;
-  candidate_id: string | null;
-  signal: string;
-  score: number | null;
-  design: string | null;
-  desc: string;
-  title: string | null;
-  cat: string | null;
-  format: string;
-  format_options?: string[];
-  channel: string;
-  message: string;
-  why: string;
-  needs_shoot: boolean;
-  status: JobStatus;
-  order: number;
-  due: string | null;
-  due_by?: string | null;
-  item_base?: string | null;
-  adset?: { id: string | null; name: string; campaign?: string } | null;
-  offer_text?: string | null;
-  ads_at_request?: string[] | null;
-  links: string[];
-  notes: { by: string; at: string; text: string }[];
-  added_by: string;
-  added_at: string;
-  status_by?: string;
-  status_at?: string;
-  shot_at?: string;
-  made_at?: string;
-  posted_at?: string;
-  edited_by?: string;
-  edited_at?: string;
-  dropped?: boolean;
-};
-
-export type LiveStock = {
-  units: number;
-  online: number;
-  shops_units: number;
-  ticket: number | null;
-  now_price: number | null;
-  offer: string | null;
-  /** how many Shopify photos the design has */
-  images: number;
-  /** the first Shopify product photo, shown beside the job as in the legacy app; null when the design has none */
-  image: string | null;
-  out_of_stock: boolean;
-  low_stock: boolean;
-  missing: boolean;
-};
-
-export type WentLive = { name: string; spend_7d: number; roas: number | null; ctr: number | null };
-export type WeekJob = CreativeJob & { live: LiveStock | null; went_live: WentLive[] | null };
-
-type WeekDoc = { week: string; built_at?: string; built_from?: string | null; jobs: CreativeJob[] };
-type Doc = {
-  updated: string | null;
-  settings: { brand_notes: string; week_jobs: number };
-  weeks: Record<string, WeekDoc>;
-};
-
-export type WeekView = {
-  week: string;
-  jobs: WeekJob[];
-  todayTop: WeekJob[];
-  openCount: number;
-  done: WeekJob[];
-  settings: Doc["settings"];
-  feed: CreativePlan;
-  candidates: CreativeCandidate[];
-  /** designs that have a shot, made or posted job in any week (drives the shoot list) */
-  shotDesigns: string[];
-};
 
 // ---- dates (Pakistan time) -------------------------------------------------------------------------
 const pktDate = () => new Date(Date.now() + 5 * 3600e3);
@@ -637,7 +555,7 @@ function findJob(doc: Doc, id: string) {
 
 export async function markJob(input: { id: string; status: string; link?: string; note?: string; by: string; admin: boolean }) {
   const status = String(input.status || "");
-  if (!(STATUSES as readonly string[]).includes(status)) throw new Error(`status must be one of ${STATUSES.join(" / ")}`);
+  if (!(CREATIVE_STATUSES as readonly string[]).includes(status)) throw new Error(`status must be one of ${CREATIVE_STATUSES.join(" / ")}`);
   const id = clean(input.id, 60);
   if (!id) throw new Error("Pick a job first");
   let link = clean(input.link, 300);
@@ -722,7 +640,7 @@ export async function markDesignShot(input: { design: string; by: string }) {
 
 function checkFormat(raw: string | undefined, fallback: string) {
   const f = clean(raw, 20).toLowerCase() || fallback;
-  if (!(FORMATS as readonly string[]).includes(f)) throw new Error(`Format must be one of ${FORMATS.join(", ")}`);
+  if (!(CREATIVE_FORMATS as readonly string[]).includes(f)) throw new Error(`Format must be one of ${CREATIVE_FORMATS.join(", ")}`);
   return f;
 }
 

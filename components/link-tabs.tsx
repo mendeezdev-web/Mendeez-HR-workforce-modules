@@ -4,11 +4,10 @@
 // server builds only the open tab, Back works and a tab can be shared as a link. The tab being opened shows a spinner
 // until its page arrives.
 
+import type { LinkTab } from "@/lib/types";
 import Link, { useLinkStatus } from "next/link";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "cn";
-
-export type LinkTab = { href: string; label: string; current?: boolean };
 
 function Opening() {
   const { pending } = useLinkStatus();

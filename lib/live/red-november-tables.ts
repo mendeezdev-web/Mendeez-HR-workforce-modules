@@ -1,3 +1,4 @@
+import type { ShopTables, TableGroup, TableItem } from "@/lib/types";
 import { dbConfigured, getPool } from "@/lib/api/gtech";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { readAppConfig } from "@/lib/live/app-config";
@@ -33,27 +34,6 @@ const OFFER_RE = /^[A-Z][A-Z0-9]{1,8}$/;
 const DESIGN_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$/;
 const SHOP_RE = /^\d{11}$/;
 const BARCODE_RE = /^[0-9A-Za-z-]{3,30}$/;
-
-export type TableItem = {
-  design: string;
-  name: string;
-  category: string;
-  price: number;
-  ticket: number;
-  img: string | null;
-  coming: number;
-  coming_status: string | null;
-};
-
-export type TableGroup = { offer: string; label: string; items: TableItem[]; coming: number };
-
-export type ShopTables = {
-  generated: string;
-  launch: string;
-  groups: TableGroup[];
-  designs: number;
-  coming: number;
-};
 
 type Row = {
   design: string;

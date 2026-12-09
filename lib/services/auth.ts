@@ -1,7 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { assertAuthSecret, getConfig } from "@/lib/config";
 
-export const SESSION_COOKIE = "mendeez_session";
 const SESSION_MS = 12 * 60 * 60 * 1000;
 
 /**

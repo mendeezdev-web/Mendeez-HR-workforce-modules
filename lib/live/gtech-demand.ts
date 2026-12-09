@@ -1,68 +1,18 @@
+import { GT_OUTLETS, TTL } from "@/lib/constants";
+import type { DemandLine, DemandResult, InventoryHit, StockHit, StockSummaryRow } from "@/lib/types";
 import sql from "mssql";
 import { getPool } from "@/lib/api/gtech";
-import { cached, TTL } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 
 // G-Tech Data & Demand (port of the G-TECH DATA & DEMAND panel in finance-dashboard/ecom/index.html).
 // WHO: the e-com module (the /ecom layout gates it). WHAT IT READS: GTech FinishGoodsStockBalance and MasterData, read
 // only. Units and public sale prices only: no cost (PrimeCost) is selected anywhere in this file.
 // The legacy page called a Cloudflare worker per outlet; here one query covers all outlets.
 
-/** The ten outlets of the legacy tab, in its order. Codes are GTech location codes. */
-export const GT_OUTLETS = [
-  { id: "dha", name: "DHA Cricket Stadium", short: "DHA", loc: "00100010001" },
-  { id: "warehouse", name: "The Warehouse (Badar)", short: "Badar", loc: "00100010002" },
-  { id: "ocean", name: "Ocean Mall", short: "Ocean", loc: "00100010003" },
-  { id: "atrium", name: "Mendeez Atrium Mall", short: "Atrium", loc: "00100010004" },
-  { id: "tariq", name: "Tariq Road", short: "Tariq", loc: "00100010008" },
-  { id: "lucky", name: "Lucky One Mall", short: "Lucky", loc: "00100010009" },
-  { id: "squareone", name: "Square One Mall", short: "Sq.One", loc: "00100010017" },
-  { id: "factory", name: "Factory", short: "Factory", loc: "00100020001" },
-  { id: "ecommerce", name: "E-Commerce", short: "E-Com", loc: "00100010019" },
-  { id: "dolmen", name: "Mendeez Dolmen Mall T.Road", short: "Dolmen", loc: "00100010023" },
-] as const;
-
 const LOCS_IN = GT_OUTLETS.map((o) => `'${o.loc}'`).join(",");
 // On hand, the same formula the rest of this app uses for FinishGoodsStockBalance.
 const ON_HAND = "OpQty+PurQty+StockIn+Adjustment-NetSales-StockOut-Hold";
 const TIMEOUT_MS = 90_000;
-
-export type StockSummaryRow = { loc: string; skus: number; inStock: number; qty: number };
-
-export type StockHit = {
-  barcode: string;
-  balanceQty: number;
-  locCode: string;
-  locationName: string;
-  locationShort: string;
-  ord: number;
-  productName: string;
-  size: string;
-};
-
-/** One line of the demand list. Built by the server, kept in the browser, sent back with each add. */
-export type DemandLine = {
-  barcode: string;
-  productName: string;
-  size: string;
-  locCode: string;
-  locationName: string;
-  locationShort: string;
-  ord: number;
-  balanceQty: number;
-  demandQty: number;
-};
-
-export type DemandResult = { ok: boolean; message: string; list: DemandLine[] };
-
-export type InventoryHit = {
-  loc: string;
-  ord: number;
-  barcode: string;
-  name: string;
-  size: string;
-  price: number;
-  balanceQty: number;
-};
 
 export function outletOf(loc: string) {
   return GT_OUTLETS.find((o) => o.loc === loc) || null;

@@ -1,3 +1,5 @@
+import { SHOPS } from "@/lib/constants";
+import type { RetailSale, SaleShop } from "@/lib/types";
 import { NavMenu } from "@/components/nav-menu";
 import { FallbackNote } from "@/components/fallback-note";
 import { ReadMore } from "@/components/read-more";
@@ -7,9 +9,9 @@ import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { dbConfigured } from "@/lib/api/gtech";
 import { fallbackFor } from "@/lib/live/fallback-state";
-import { getRetailSale, type RetailSale, type SaleShop } from "@/lib/live/retail-sale";
+import { getRetailSale } from "@/lib/live/retail-sale";
 import { getShopTables } from "@/lib/live/red-november-tables";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 

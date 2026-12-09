@@ -1,10 +1,12 @@
+import { CARD, COCKPIT_FALLBACK_KEYS } from "@/lib/constants";
+import type { CockpitMove } from "@/lib/types";
 import { metaConfigured } from "@/lib/api/meta";
-import { COCKPIT_FALLBACK_KEYS, loadCockpit, type CockpitMove } from "@/lib/live/ecom-cockpit";
+import { loadCockpit } from "@/lib/live/ecom-cockpit";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { getNewCustomers } from "@/lib/live/new-customers";
 import { getStockAdsGuard } from "@/lib/live/stock-ads-guard";
 import { ReadMore } from "@/components/read-more";
-import { Banner, CARD, DataTable, Kpi, Panel, int, money, pct, rsC, x } from "./common";
+import { Banner, DataTable, Kpi, Panel, int, money, pct, rsC, x } from "./common";
 import { PoasTrendChart } from "./poas-trend-chart";
 
 // A card whose live source is not connected. The reason is recorded by the loader that found it missing.

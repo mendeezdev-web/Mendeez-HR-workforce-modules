@@ -5,9 +5,8 @@
 // so on the 1st it is the whole of last month. "Last month, same days" is the same number of days from the 1st of the
 // month before, cut at that month's end.
 
+import type { DailyRow, SalesSum, ShopDayFlag, ShopDayRow, TodayDates } from "@/lib/types";
 import { addDays } from "./periods";
-
-export type TodayDates = { today: string; yesterday: string; first: string; dayN: number; lmFrom: string; lmTo: string };
 
 export function todayDates(today: string): TodayDates {
   const yesterday = addDays(today, -1);
@@ -18,9 +17,6 @@ export function todayDates(today: string): TodayDates {
   const lmTo = [addDays(lmFrom, dayN - 1), lmEnd].sort()[0];
   return { today, yesterday, first, dayN, lmFrom, lmTo };
 }
-
-export type DailyRow = { d: string; ch: "retail" | "ecom"; bills: number; sales: number };
-export type SalesSum = { total: number; retail: number; ecom: number; bills: number };
 
 function sum(rows: DailyRow[], from: string, to: string): SalesSum {
   const out = { total: 0, retail: 0, ecom: 0, bills: 0 };
@@ -47,10 +43,6 @@ export function paceAgainstTarget(mtd: number, target: number, daysElapsed: numb
   const proRata = (target * daysElapsed) / daysInMonth;
   return { pct: Math.round((100 * mtd) / proRata), proRata: Math.round(proRata) };
 }
-
-export type ShopDayFlag = "not filed" | "nothing banked" | "no card settlement";
-
-export type ShopDayRow = { code: string; name: string; net: number; cash: number; card: number; banked: number; settled: number; flags: ShopDayFlag[] };
 
 type ShopIn = {
   code: string;

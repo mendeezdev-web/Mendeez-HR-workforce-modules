@@ -1,3 +1,4 @@
+import type { FindHit } from "@/lib/types";
 import { monthKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
@@ -9,7 +10,6 @@ const MAX_HITS = 60;
 type Slot = { q?: number; sz?: Record<string, number>; col?: Record<string, number>; locked?: boolean };
 type Design = { d?: string; nm?: string; cat?: string; bcs?: string[]; loc?: Record<string, Slot> };
 type Feed = { refreshed_at?: string; note?: string; locations?: Record<string, string>; designs?: Design[] };
-
 
 function pktNow() {
   const stamp = new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace("T", " ");
@@ -99,11 +99,3 @@ export async function getOutletFind(code: string, raw: { q?: string; hideOwn?: b
   };
 }
 
-export type FindHit = {
-  design: string;
-  name: string;
-  cat: string;
-  barcodes: string[];
-  total: number;
-  places: { code: string; name: string; mine: boolean; hidden: boolean; pieces: number; sizes: { name: string; qty: number }[]; colours: { name: string; qty: number }[] }[];
-};

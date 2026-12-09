@@ -1,3 +1,5 @@
+import { OFFERS, OUTLET_INVENTORY_STAGES } from "@/lib/constants";
+import type { InventoryOffer, InventoryStage } from "@/lib/types";
 import { monthKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
 import { shopByCode } from "@/lib/shops";
@@ -5,29 +7,8 @@ import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
 
 /** authored state (config + saved counts) that lives in this repo, not a generated feed */
 const FRESH_MS = 60_000;
-const OFFERS = ["all", "b2g1", "sale", "full", "new"] as const;
-const STAGES = ["all", "fast", "medium", "slow", "dead", "new"] as const;
-const STAGE_RANK: Record<string, number> = { new: 0, fast: 1, medium: 2, slow: 3, dead: 4 };
 
-export type InventoryOffer = (typeof OFFERS)[number];
-export type InventoryStage = (typeof STAGES)[number];
-export const INVENTORY_OFFERS = OFFERS;
-export const INVENTORY_STAGES = STAGES;
-export const OFFER_LABEL: Record<InventoryOffer, string> = {
-  all: "All stock",
-  b2g1: "Buy 2 Get 1",
-  sale: "Sale",
-  full: "Full price",
-  new: "New arrival",
-};
-export const STAGE_LABEL: Record<string, string> = {
-  all: "All",
-  fast: "Fast seller",
-  medium: "Medium",
-  slow: "Slow seller",
-  dead: "Dead · no sale in 90 days",
-  new: "New arrival",
-};
+const STAGE_RANK: Record<string, number> = { new: 0, fast: 1, medium: 2, slow: 3, dead: 4 };
 
 type Size = { s: string; q: number };
 type Item = {
@@ -50,7 +31,6 @@ type Item = {
 
 type Pack = { at: number; saved: string; shops: Record<string, Item[]> };
 let cache: Pack | null = null;
-
 
 function pktNow() {
   const stamp = new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace("T", " ");
@@ -127,7 +107,7 @@ export async function getOutletInventory(code: string, raw: { offer?: string; st
   const shop = shopByCode(code);
   const { today, hm } = pktNow();
   const offer = (OFFERS as readonly string[]).includes(raw.offer || "") ? (raw.offer as InventoryOffer) : "all";
-  const stage = (STAGES as readonly string[]).includes(raw.stage || "") ? (raw.stage as InventoryStage) : "all";
+  const stage = (OUTLET_INVENTORY_STAGES as readonly string[]).includes(raw.stage || "") ? (raw.stage as InventoryStage) : "all";
   const sort = ["oh", "s30", "s90", "price", "stage"].includes(raw.sort || "") ? String(raw.sort) : "oh";
   const q = String(raw.q || "").trim().slice(0, 80);
   const base = { code, name: shop?.name || code, saved: "", locked: false, error: "", offer, stage, cat: "", q, sort, pieces: 0, designs: 0, offers: {} as Record<string, { designs: number; pieces: number }>, stages: {} as Record<string, { designs: number; pieces: number }>, categories: [] as { name: string; n: number }[], rows: [] as Item[] };

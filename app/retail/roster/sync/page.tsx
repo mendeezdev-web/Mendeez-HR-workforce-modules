@@ -1,3 +1,5 @@
+import { SHOPS } from "@/lib/constants";
+import type { MonthDiff, PersonChange } from "@/lib/types";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Shell } from "@/components/shell";
@@ -8,8 +10,6 @@ import { requireModule } from "@/lib/access";
 import { scopedCodes } from "@/lib/access-shops";
 import { getRetailRoster, monthLabel } from "@/lib/live/retail-roster";
 import { getRosterSync } from "@/lib/live/roster-sync";
-import type { MonthDiff, PersonChange } from "@/lib/roster-sync-rules";
-import { SHOPS } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 

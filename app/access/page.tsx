@@ -1,3 +1,4 @@
+import { MODULES, ROLES, SHOPS } from "@/lib/constants";
 import Link from "next/link";
 import { FieldSelect } from "@/components/field-select";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -5,10 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { saveUserAction, setActiveAction } from "@/lib/actions/access";
 import { Shell } from "@/components/shell";
-import { MODULES, directory, requireModule } from "@/lib/access";
-import { ROLES } from "@/lib/access-roles";
+import { directory, requireModule } from "@/lib/access";
 import { ASSIGNABLE_ROLES } from "@/lib/access-store";
-import { SHOPS } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 

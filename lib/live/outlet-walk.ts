@@ -1,5 +1,5 @@
+import type { OutletWalkStation, Visit, VisitView, WalkDay, WalkDefect, WalkIssue } from "@/lib/types";
 import { defectDocsOfShop, pinsByStore, walksOfShop } from "@/lib/records/photo-walks";
-import type { Visit } from "@/lib/records/photo-visit";
 import { shopByCode } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
@@ -53,13 +53,6 @@ type Walk = {
   stations?: Record<string, { status?: string; retakes?: number; attempts?: { photo_id?: string }[]; final?: { photo_id?: string } | null; forced?: boolean; skip_reason?: string; review?: { by?: string; ok?: boolean; note?: string } | null }>;
 };
 
-// The ASM visit for the day (head office only sees it). `stations` are the visit's pictures, with the ASM's review.
-export type VisitView = {
-  status: "none" | "open" | "done";
-  stations: (WalkStation & { review: { ok: boolean; note: string } | null })[];
-  form: Visit | null;
-};
-
 type Defect = {
   id?: string;
   store?: string;
@@ -73,11 +66,6 @@ type Defect = {
   seen_count?: number;
   closed_at?: string;
 };
-
-export type WalkDay = { date: string; status: "done" | "open" | "none"; condition: number | null; compliance: number | null; done: number; of: number; finished: string };
-export type WalkStation = { key: string; label: string; status: string; retakes: number; forced: boolean; skip: string; photo: string };
-export type WalkIssue = { station: string; severity: string; text: string };
-export type WalkDefect = { id: string; station: string; severity: string; category: string; text: string; status: string; opened: string; age: number; seen: number; red: boolean };
 
 type Pack = { walks: Walk[]; defects: Defect[]; pins: Record<string, { provisional?: boolean; set_at?: string; confirmed_at?: string }> };
 
@@ -136,7 +124,7 @@ export async function getOutletWalk(code: string, rawDate?: string) {
       reported: string;
       note: string;
       remarks: { label: string; ok: boolean | null; detail: string }[];
-      stations: WalkStation[];
+      stations: OutletWalkStation[];
       issues: WalkIssue[];
     },
     week: [] as WalkDay[],

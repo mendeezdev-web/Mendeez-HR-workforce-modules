@@ -1,6 +1,8 @@
 // Campaign plan for the next two months, and its questions and ideas. Port of finance-dashboard/api/marketing/plan.js.
 // The plan is the app_config row `campaign_plan`: written on Ata's side and read-only here. Notes are the app_config
 // row `campaign_plan_notes` (same schema as the legacy handler, so both dashboards see the same notes).
+import { NOTES_FALLBACK, PLAN_FALLBACK } from "@/lib/constants";
+import type { CampaignPlan, PlanNote } from "@/lib/types";
 import { canOpen } from "@/lib/access";
 import { readAppConfig, writeAppConfig } from "./app-config";
 import { clearFallback, markFallback } from "./fallback-state";
@@ -9,41 +11,6 @@ const PLAN_KEY = "campaign_plan";
 const NOTES_KEY = "campaign_plan_notes";
 const AUTHOR = "xsatta-commits";
 const MONTH = /^20[0-9][0-9]-(0[1-9]|1[0-2])$/;
-
-export const PLAN_FALLBACK = "ecom-plan:campaign";
-export const NOTES_FALLBACK = "ecom-plan:notes";
-
-export type PlanWeek = { dates: string; theme: string; message: string; lead_with: string[]; why: string };
-
-export type PlanMonth = {
-  month: string;
-  chapter: string;
-  runs: string;
-  state: string;
-  state_note?: string;
-  next_chapter?: string;
-  idea: string;
-  ecom: { target: string; ads_budget: string; sms_budget: string; steer_by: string; last_year?: string };
-  rules: string[];
-  weeks: PlanWeek[];
-  creative: { title: string; each_week: string[]; once: string[]; do_not: string[] };
-  ads: { title: string; split: string[]; tests: string[]; land_on: string; report_weekly: string[]; data_gap?: string };
-  stock: { title: string; as_of: string; note: string; cols: string[]; rows: (string | number)[][]; warning?: string };
-  open: string[];
-};
-
-export type CampaignPlan = { updated: string; scope: string; months: PlanMonth[] };
-
-export type PlanNote = {
-  id: number;
-  month: string;
-  text: string;
-  by: string;
-  at: string;
-  done: boolean;
-  done_by: string | null;
-  mine: boolean;
-};
 
 type RawNote = {
   id: number;

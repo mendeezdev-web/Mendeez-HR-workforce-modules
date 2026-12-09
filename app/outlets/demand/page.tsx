@@ -1,3 +1,4 @@
+import { DEMAND_ERROR_TEXT, DEMAND_KINDS, DEMAND_KIND_LABEL, DEMAND_STATUS, DEMAND_VIEWS, DEMAND_VIEW_LABEL, RAISE_KIND, SHOPS } from "@/lib/constants";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -11,9 +12,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { cancelDemand, markDemandReceived, raiseDemand } from "@/lib/actions/outlet-demand";
-import { DEMAND_ERROR_TEXT, RAISE_KIND } from "@/lib/demand-rules";
-import { DEMAND_KIND_LABEL, DEMAND_KINDS, DEMAND_STATUS, DEMAND_VIEW_LABEL, DEMAND_VIEWS, demandHref, getOutletDemand } from "@/lib/live/outlet-demand";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { demandHref, getOutletDemand } from "@/lib/live/outlet-demand";
+import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 

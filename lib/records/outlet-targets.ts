@@ -1,6 +1,5 @@
+import type { StaffTarget } from "@/lib/types";
 import { dbSelect, dbUpsert, eq } from "@/lib/api/db";
-
-export type StaffTarget = { code: string; name: string; target: number };
 
 /** Throws when the database cannot be read. It does not return an empty answer. */
 export async function shopTarget(month: string, code: string) {

@@ -4,52 +4,17 @@
 //
 // The checks are synchronous and read the snapshot the store keeps. Pages reach them after requireUser(), which
 // refreshes the snapshot first.
+import { MODULES, SHOPS } from "@/lib/constants";
+import type { Person, Scope, Territories } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { modulesOf } from "@/lib/access-roles";
-import { shopScope, type Scope, type Territories } from "@/lib/access-scope";
+import { shopScope } from "@/lib/access-scope";
 import { isSignInAllowed, refreshAccess, usersSnapshot } from "@/lib/access-store";
 import { getConfig } from "@/lib/config";
-import { SHOPS } from "@/lib/shops";
-
-export const MODULES = [
-  { id: "today", title: "Retail today", href: "/" },
-  { id: "retail", title: "Retail month", href: "/retail" },
-  { id: "outlets", title: "My Outlet", href: "/outlets" },
-  { id: "warehouse", title: "Warehouse", href: "/warehouse" },
-  { id: "production", title: "Production", href: "/production" },
-  { id: "planning", title: "Planning", href: "/planning" },
-  { id: "audit", title: "Audit", href: "/audit" },
-  { id: "approvals", title: "Approvals", href: "/approvals" },
-  { id: "consultant", title: "Consultant", href: "/consultant" },
-  { id: "ceo", title: "CEO", href: "/ceo" },
-  { id: "marketing", title: "Marketing", href: "/marketing" },
-  { id: "creative", title: "Creative", href: "/creative" },
-  { id: "customers", title: "Customers", href: "/customers" },
-  { id: "hr", title: "HR", href: "/hr" },
-  { id: "admin-desk", title: "Admin", href: "/admin-desk" },
-  { id: "tasks", title: "Tasks", href: "/tasks" },
-  { id: "policy", title: "Policies", href: "/policy" },
-  { id: "ecom", title: "E-commerce", href: "/ecom" },
-  { id: "ecom-ops", title: "E-com Ops", href: "/ecom-ops" },
-  { id: "finance", title: "Finance", href: "/finance" },
-  { id: "access", title: "Access", href: "/access" },
-  { id: "users", title: "Users", href: "/users" },
-  { id: "aisha", title: "Aisha", href: "/aisha" },
-] as const;
 
 /** Screens a shop-locked login may never open, whatever its role says. */
 const SENSITIVE = new Set(["today", "retail", "finance", "ceo", "hr", "audit", "consultant", "marketing", "customers", "aisha"]);
-
-export type Person = {
-  email: string;
-  name: string;
-  role: string;
-  modules: string[];
-  shop: string;
-  territory: string | null;
-  active: boolean;
-};
 
 function owner(): Person | null {
   const email = getConfig().ownerEmail;

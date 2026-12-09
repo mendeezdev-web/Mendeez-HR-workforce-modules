@@ -1,6 +1,7 @@
+import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { Move, PlanningView, SizeGap, Slow } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
-import { SHOPS } from "@/lib/shops";
+import { cached } from "@/lib/services/cache";
 
 const FRESH_MS = 60_000;
 const CENTRAL = "00100020001";
@@ -15,21 +16,6 @@ const SELL = `
   AND m.DesignNo NOT LIKE '%REJ%' AND m.DesignNo NOT LIKE '%[0-9]B'
   AND ISNULL(m.DesignDesc,'') NOT LIKE '%reject%' AND ISNULL(m.DesignDesc,'') NOT LIKE '%-B'`;
 const GIFT = " AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
-
-export type Move = { design: string; colour: string; from: string; to: string; units: number; why: string };
-export type Restock = { design: string; category: string; onHand: number; sold30: number; gap: number };
-export type Slow = { shop: string; design: string; colour: string; units: number; category: string };
-export type SizeGap = { shop: string; design: string; missing: string };
-export type Issue = { no: string; date: string; from: string; to: string; units: number };
-
-export type PlanningView = {
-  generated: string;
-  moves: Move[];
-  restock: Restock[];
-  slow: Slow[];
-  sizes: SizeGap[];
-  recent: Issue[];
-};
 
 function n(v: unknown) {
   const x = Number(v);

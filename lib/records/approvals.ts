@@ -1,28 +1,6 @@
+import { APPROVAL_TYPES } from "@/lib/constants";
+import type { Approval, ApprovalStatus, ApprovalType } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-
-export const APPROVAL_TYPES = [
-  { id: "foc", label: "FOC / free product" },
-  { id: "po", label: "Purchase order" },
-  { id: "petty", label: "Petty cash top-up" },
-  { id: "refund", label: "Product refund" },
-] as const;
-
-export type ApprovalType = (typeof APPROVAL_TYPES)[number]["id"];
-export type ApprovalStatus = "pending" | "approved" | "rejected" | "cancelled";
-
-export type Approval = {
-  id: string;
-  type: ApprovalType;
-  title: string;
-  amount: number | null;
-  note: string;
-  status: ApprovalStatus;
-  raisedBy: string;
-  raisedAt: string;
-  decidedBy: string;
-  decidedAt: string;
-  decisionNote: string;
-};
 
 type ApprovalRow = {
   id: string;

@@ -1,11 +1,12 @@
 "use client";
 
+import { NAV_CHILDREN, NAV_GROUPS } from "@/lib/constants";
 import { useState } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight, Circle, LogOut } from "lucide-react";
 import { logout } from "@/lib/actions/login";
-import { NAV_CHILDREN, NAV_GROUPS, NAV_ICONS } from "@/components/nav-icons";
+import { NAV_ICONS } from "@/components/nav-icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {

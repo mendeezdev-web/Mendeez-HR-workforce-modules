@@ -1,10 +1,10 @@
 "use client";
 
+import type { WalkResult } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { WalkResult } from "@/lib/actions/photo-walk";
 
 // Head office's OK / not OK on one accepted picture of the visit.
 export function ReviewPicture({

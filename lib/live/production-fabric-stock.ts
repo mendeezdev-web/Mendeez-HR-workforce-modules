@@ -1,15 +1,8 @@
+import { PRODUCTION_FABRIC_STOCK_SHOWS, SERVE_STALE } from "@/lib/constants";
 import { gtechBatch, gtechRows } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 
 const FRESH_MS = 60_000;
-const SHOWS = ["stock", "all", "neg"] as const;
-
-export const FABRIC_STOCK_SHOWS = SHOWS;
-export const FABRIC_STOCK_SHOW_LABEL: Record<(typeof SHOWS)[number], string> = {
-  stock: "With stock",
-  all: "All, including used up",
-  neg: "Below zero",
-};
 
 // GTech view FabricAllocateBalance is the ledger GTech's own Fabric Stock Report reads:
 // RecQty in, AllocQty out, BalQty left. Not tblGRNFabricDtl.AvailableQty, which GTech
@@ -349,7 +342,7 @@ export async function getFabricStock(raw: { loc?: string; show?: string; q?: str
   }
   const places = pack?.places || [];
   const loc = places.some((place) => place.code === raw.loc) ? String(raw.loc) : places[0]?.code || "";
-  const show = (SHOWS as readonly string[]).includes(raw.show || "") ? (raw.show as (typeof SHOWS)[number]) : "stock";
+  const show = (PRODUCTION_FABRIC_STOCK_SHOWS as readonly string[]).includes(raw.show || "") ? (raw.show as (typeof PRODUCTION_FABRIC_STOCK_SHOWS)[number]) : "stock";
   const q = text(raw.q, 60).toLowerCase();
   const place = places.find((item) => item.code === loc);
   const rows = (pack?.rows || [])

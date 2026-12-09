@@ -1,9 +1,9 @@
+import type { CashRecon, CashReconFlag } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule } from "@/lib/access";
-import type { CashReconFlag } from "@/lib/finance/cash-recon";
-import { getCashRecon, type CashRecon } from "@/lib/live/finance-cash-recon";
+import { getCashRecon } from "@/lib/live/finance-cash-recon";
 import { readFinanceControls } from "@/lib/live/finance-controls-config";
 import { FinanceNav } from "../_nav";
 

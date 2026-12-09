@@ -1,18 +1,6 @@
+import type { Complaint } from "@/lib/types";
 import { DbError, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { shopByCode } from "@/lib/shops";
-
-export type Complaint = {
-  id: number;
-  shop: string;
-  shopName: string;
-  item: string;
-  note: string;
-  verdict: "" | "justified" | "not_justified";
-  status: "open" | "closed";
-  created_at: string;
-  updated_at: string;
-  updated_by: string;
-};
 
 type ComplaintRow = {
   id: number;

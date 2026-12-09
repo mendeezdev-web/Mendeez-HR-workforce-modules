@@ -1,27 +1,18 @@
-import { CMP_LABEL, PERIOD_LABEL, readReportQuery, type ReportCmp, type ReportPeriod, type ReportQuery } from "@/lib/live/retail-reports";
+import { CMP_LABEL, OUTLET_VIEWS, REPORT_PERIOD_LABEL, SHOPS } from "@/lib/constants";
+import type { OutletReport, OutletReportView, ReportCmp, ReportPeriod, ReportQuery } from "@/lib/types";
+import { readReportQuery } from "@/lib/live/retail-reports";
 import { getOutletReportFeed } from "@/lib/live/outlet-report-feed";
 import { listRosterMonths } from "@/lib/records/roster";
 import { readTargetsConfig } from "@/lib/live/targets-config";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { shopByCode } from "@/lib/shops";
 import { shopTarget } from "@/lib/records/outlet-targets";
 import { addDays } from "@/lib/services/dates";
-import { dayMetrics, dayTargetFor, hourlySlots, perStaffPerDay, reachedHour, slotCurve, type HourlySlot } from "@/lib/live/outlet-report-calc";
+import { dayMetrics, dayTargetFor, hourlySlots, perStaffPerDay, reachedHour, slotCurve } from "@/lib/live/outlet-report-calc";
 
 /** the numbers come from the live outlet feed; the saved roster placements come from Supabase */
 const FRESH_MS = 60_000;
 const EQUAL = [0, 1, 2, 3, 4, 5, 6].map(() => +(1 / 7).toFixed(4));
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-export const OUTLET_VIEWS = ["score", "hourly", "day", "cat", "week", "month", "target"] as const;
-export type OutletView = (typeof OUTLET_VIEWS)[number];
-export const OUTLET_VIEW_LABEL: Record<OutletView, string> = {
-  score: "Scorecard",
-  hourly: "Hourly",
-  day: "Day-wise",
-  cat: "Category",
-  week: "Week",
-  month: "Month",
-  target: "Month target",
-};
 
 type Day = { s: number; b: number; disc: number; pu: number; fu: number };
 type Hour = { h: number; s: number; b: number; pu: number };
@@ -205,7 +196,7 @@ function staffCount(pack: Pack, code: string, month: string) {
   return billed ? { n: billed, flagged: true } : { n: null, flagged: false };
 }
 
-function kpi(label: string, detail: string, row: ReturnType<typeof sumRange>, staff: { n: number | null; flagged: boolean }, empty = "") {
+export function kpi(label: string, detail: string, row: ReturnType<typeof sumRange>, staff: { n: number | null; flagged: boolean }, empty = "") {
   return {
     label,
     detail,
@@ -224,50 +215,8 @@ function kpi(label: string, detail: string, row: ReturnType<typeof sumRange>, st
   };
 }
 
-export type OutletReport = {
-  code: string;
-  name: string;
-  query: ReportQuery;
-  saved: string;
-  asOf: string;
-  manager: string;
-  error: string;
-  score: {
-    sales: number;
-    compared: number;
-    bills: number;
-    paid: number;
-    free: number;
-    atv: number | null;
-    upt: number | null;
-    asp: number | null;
-    discountPct: number | null;
-    target: number;
-    covered: number;
-    days: number;
-    ach: number | null;
-    variance: number | null;
-  } | null;
-  hourly: {
-    date: string;
-    today: boolean;
-    single: boolean;
-    dayTarget: number | null;
-    curveDays: number;
-    slots: HourlySlot[];
-    ach: number | null;
-    remaining: number | null;
-  } | null;
-  day: { now: ReturnType<typeof dayMetrics>; then: ReturnType<typeof dayMetrics> } | null;
-  categories: { cat: string; group: string; nowQty: number; nowSales: number; thenQty: number; thenSales: number }[];
-  catTotal: { nowQty: number; nowSales: number; thenQty: number; thenSales: number } | null;
-  weeks: { month: string; through: string; rows: ReturnType<typeof kpi>[]; flagged: boolean } | null;
-  months: { year: number; rows: ReturnType<typeof kpi>[]; flagged: boolean } | null;
-  targets: { year: number; rows: { label: string; detail: string; current: boolean; future: boolean; target: number | null; mtd: number | null; sales: number; ach: number | null; mtdAch: number | null; remaining: number | null; perDayRequired: number | null; perDayGoing: number | null }[] } | null;
-};
-
-export function outletReportHref(q: ReportQuery, next: { view?: OutletView; period?: ReportPeriod; cmp?: ReportCmp }) {
-  const view = next.view || (OUTLET_VIEWS.includes(q.view as OutletView) ? (q.view as OutletView) : "score");
+export function outletReportHref(q: ReportQuery, next: { view?: OutletReportView; period?: ReportPeriod; cmp?: ReportCmp }) {
+  const view = next.view || (OUTLET_VIEWS.includes(q.view as OutletReportView) ? (q.view as OutletReportView) : "score");
   const period = next.period || q.period;
   const cmp = next.cmp || q.cmp;
   const params = new URLSearchParams();
@@ -310,7 +259,7 @@ export async function getOutletReport(code: string, raw: { view?: string; period
     return empty("This shop's reports are not on this server.");
   }
   const days = pack.days.get(shop.code) || new Map<string, Day>();
-  const view = (OUTLET_VIEWS as readonly string[]).includes(query.view) ? (query.view as OutletView) : "score";
+  const view = (OUTLET_VIEWS as readonly string[]).includes(query.view) ? (query.view as OutletReportView) : "score";
   const weights = weightsFor(days, query.today);
   const month = query.to.slice(0, 7);
   const base: OutletReport = {
@@ -477,4 +426,4 @@ export async function getOutletReport(code: string, raw: { view?: string; period
   return base;
 }
 
-export { CMP_LABEL, PERIOD_LABEL, SHOPS };
+export { CMP_LABEL, REPORT_PERIOD_LABEL, SHOPS };

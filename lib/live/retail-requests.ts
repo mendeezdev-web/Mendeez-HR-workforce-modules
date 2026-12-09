@@ -1,7 +1,8 @@
+import { REQUEST_CATEGORIES, REQUEST_STATUS, SHOPS } from "@/lib/constants";
+import type { RequestRow, RetailRequests } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { defectDocs } from "@/lib/records/photo-walks";
 import { listShopRequestDocs } from "@/lib/records/shop-requests";
-import { SHOPS } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
 /** the request book and its SLA config are authored state written by this app, not a generated feed */
@@ -15,69 +16,6 @@ const WALK_CAT: Record<string, string> = { maintenance: "store", it_pos: "it", s
 const WALK_OPEN = ["open", "fixed_claimed", "evidence"];
 const PRIORITY: Record<string, string> = { critical: "urgent", high: "normal", medium: "normal", low: "low" };
 const OPEN = ["new", "assigned"];
-export const REQUEST_CATEGORIES: Record<string, [string, string]> = {
-  electrical: ["Electrical / lights", "maintenance"],
-  plumbing: ["Plumbing / water", "maintenance"],
-  ac: ["AC & cooling", "maintenance"],
-  civil: ["Civil work / paint / doors", "maintenance"],
-  furniture: ["Furniture & fixtures", "maintenance"],
-  generator: ["Generator / UPS", "maintenance"],
-  it: ["Internet / IT / POS", "maintenance"],
-  equipment: ["Store equipment", "maintenance"],
-  safety: ["Safety", "maintenance"],
-  store: ["Store maintenance (other)", "maintenance"],
-  stationery: ["Stationery & office supplies", "admin"],
-  packaging: ["Shopping bags / packaging", "admin"],
-  rolls: ["Printer / barcode rolls", "admin"],
-  cleaning: ["Cleaning supplies", "admin"],
-  uniform: ["Uniforms", "admin"],
-  other: ["Other", "admin"],
-};
-export const REQUEST_STATUS: Record<string, string> = { new: "New", assigned: "Assigned", done: "Done", rejected: "Not approved", cancelled: "Cancelled" };
-
-export type RequestRow = {
-  id: string;
-  source: string;
-  code: string;
-  shop: string;
-  category: string;
-  categoryLabel: string;
-  item: string;
-  description: string;
-  qty: number | null;
-  priority: string;
-  status: string;
-  statusLabel: string;
-  opened: string;
-  raisedBy: string;
-  assignee: string;
-  due: string;
-  closed: string;
-  age: number;
-  overdue: boolean;
-  backlog: boolean;
-  looksFixed: boolean;
-  reopened: boolean;
-  cameBack: boolean;
-  walkSeen: number;
-  walkLast: string;
-  walkClosed: boolean;
-  photos: number;
-  vendor: string;
-  estimate: number | null;
-  cost: number | null;
-  approval: string;
-  approvalNote: string;
-  reject: string;
-  history: { at: string; name: string; action: string; note: string }[];
-};
-export type RequestPlace = { code: string; name: string; open: number; overdue: number; urgent: number; done: number; spend: number };
-export type RetailRequests = {
-  today: string;
-  counts: { open: number; fresh: number; assigned: number; overdue: number; urgent: number; backlog: number; fixed: number; approvals: number; done: number; spend: number };
-  places: RequestPlace[];
-  rows: RequestRow[];
-};
 
 function placeName(code: string, fallback = "") {
   return PLACES.find((place) => place.code === code)?.name || fallback || code;
@@ -253,20 +191,6 @@ export async function getRetailRequests(all = false, codes: string[] | null = nu
 export function requestPlaces() {
   return PLACES;
 }
-
-export const REQUEST_FILTERS = [
-  { id: "", label: "All" },
-  { id: "open", label: "Open" },
-  { id: "new", label: "New, nobody on it" },
-  { id: "assigned", label: "Assigned" },
-  { id: "overdue", label: "Overdue" },
-  { id: "urgent", label: "Urgent" },
-  { id: "backlog", label: "Backlog to sort" },
-  { id: "fixed", label: "Looks fixed" },
-  { id: "approval", label: "Cost to approve" },
-  { id: "done", label: "Done" },
-  { id: "rejected", label: "Not approved" },
-] as const;
 
 export function requestMatch(row: RequestRow, filter: { status?: string; shop?: string; cat?: string; src?: string; q?: string }) {
   const live = OPEN.includes(row.status);

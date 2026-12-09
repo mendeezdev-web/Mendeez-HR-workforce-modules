@@ -1,9 +1,11 @@
 "use server";
 
+import { DEMAND_STATUSES } from "@/lib/constants";
+import type { DemandStatus } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { clearDemandCache } from "@/lib/live/outlet-demand";
-import { DEMAND_STATUSES, pktStamp, type DemandStatus } from "@/lib/demand-rules";
+import { pktStamp } from "@/lib/demand-rules";
 import { moveDemandRow } from "@/lib/records/demands";
 import { invalidatePrefix } from "@/lib/services/cache";
 

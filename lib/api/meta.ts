@@ -1,18 +1,8 @@
+import { META_TOKEN_MISSING } from "@/lib/constants";
+import type { MetaPeriod } from "@/lib/types";
+
 const FRESH_MS = 10 * 60_000; // shared across all visitors: Meta is called at most once per 10 minutes
 const GRAPH = "https://graph.facebook.com/v23.0";
-
-/** The reason a live Meta card shows when the token is missing. Every Meta read checks this first. */
-export const META_TOKEN_MISSING = "META_ACCESS_TOKEN is not set";
-
-export type MetaCampaign = {
-  name: string;
-  status: string;
-  spend: number;
-  purchases: number;
-  revenue: number;
-  roas: number;
-};
-export type MetaPeriod = { spend: number; purchases: number; revenue: number; roas: number; campaigns: MetaCampaign[] };
 
 let cache: { at: number; month: MetaPeriod; week: MetaPeriod } | null = null;
 

@@ -8,9 +8,10 @@
  * To add a feed: add its getter here, in the tier that matches how fast its numbers change.
  */
 
+import { PERIODS, PERIOD_KEYS, SHOPS } from "@/lib/constants";
+import type { FeedTier } from "@/lib/types";
 import { getBillSales } from "@/lib/api/bill-sales";
 import { getGlMonth, glConfigured } from "@/lib/api/gl";
-import { PERIOD_KEYS } from "@/lib/finance/periods";
 import { getAddonReports } from "@/lib/live/addon-reports-feed";
 import { getAuditStart } from "@/lib/live/audit";
 import { getCatSales } from "@/lib/live/cat-sales-feed";
@@ -64,7 +65,7 @@ import { getRetailDaily } from "@/lib/live/retail-daily";
 import { getRetailMonth } from "@/lib/live/retail-month";
 import { getRetailMoves } from "@/lib/live/retail-moves";
 import { getRetailPeople } from "@/lib/live/retail-people-feed";
-import { PERIODS, getRetailCompare, getRetailPeriod } from "@/lib/live/retail-period";
+import { getRetailCompare, getRetailPeriod } from "@/lib/live/retail-period";
 import { getRetailSale } from "@/lib/live/retail-sale";
 import { getRetailShelf } from "@/lib/live/retail-shelf";
 import { getRetailToday } from "@/lib/live/retail-today";
@@ -76,9 +77,6 @@ import { getTargetProgress } from "@/lib/live/target-progress";
 import { getTransportFeed } from "@/lib/live/transport-moves-feed";
 import { getWarehouse } from "@/lib/live/warehouse";
 import { getAirRows } from "@/lib/live/warehouse-air";
-import { SHOPS } from "@/lib/shops";
-
-export type Tier = "today" | "stock" | "slow";
 
 type Job = { name: string; run: () => Promise<unknown> };
 
@@ -95,7 +93,7 @@ function discountDefault() {
   return "from" in w && w.from && w.end ? { from: w.from, end: w.end } : null;
 }
 
-export const TIERS: Record<Tier, { minAgeMinutes: number; jobs: () => Job[] }> = {
+export const TIERS: Record<FeedTier, { minAgeMinutes: number; jobs: () => Job[] }> = {
   // Sales of the day: shop boards, retail, finance today. Schedule every 5 minutes in shop hours.
   today: {
     minAgeMinutes: 4,
@@ -202,6 +200,6 @@ export const TIERS: Record<Tier, { minAgeMinutes: number; jobs: () => Job[] }> =
   },
 };
 
-export function isTier(value: string | null): value is Tier {
+export function isTier(value: string | null): value is FeedTier {
   return value === "today" || value === "stock" || value === "slow";
 }

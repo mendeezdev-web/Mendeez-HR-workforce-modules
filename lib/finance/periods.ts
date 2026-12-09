@@ -2,19 +2,8 @@
 // Same windows as the old finance page (finance-dashboard/tools/refresh_extended.ps1): every period ends yesterday,
 // except "last month", which is the whole previous calendar month. Pure functions.
 
-export const PERIOD_KEYS = ["yesterday", "last7", "last30", "last90", "mtd", "lm"] as const;
-export type PeriodKey = (typeof PERIOD_KEYS)[number];
-
-export const PERIOD_LABELS: Record<PeriodKey, string> = {
-  yesterday: "Yesterday",
-  last7: "Last 7 days",
-  last30: "Last 30 days",
-  last90: "Last 90 days",
-  mtd: "Month to date",
-  lm: "Last month",
-};
-
-export type Period = { key: PeriodKey; label: string; start: string; end: string; empty: boolean };
+import { PERIOD_KEYS, PERIOD_LABELS } from "@/lib/constants";
+import type { Period, PeriodKey } from "@/lib/types";
 
 export function isPeriodKey(value: unknown): value is PeriodKey {
   return typeof value === "string" && (PERIOD_KEYS as readonly string[]).includes(value);

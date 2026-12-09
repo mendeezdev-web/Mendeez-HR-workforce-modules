@@ -1,6 +1,8 @@
+import { ONLINE_GAP, SERVE_STALE } from "@/lib/constants";
+import type { PoAccuracy, PoAccuracyLine } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
-import { ONLINE_GAP, windowTouchesOnlineGap } from "@/lib/online-gap";
+import { cached } from "@/lib/services/cache";
+import { windowTouchesOnlineGap } from "@/lib/online-gap";
 
 /**
  * PO accuracy back-test - the port of the [phase3b] slice of
@@ -18,41 +20,6 @@ const FRESH_MS = 10 * 60_000;
 const WINDOW_START = "2025-01-01";
 
 type Raw = Record<string, unknown>;
-
-export type PoAccuracyLine = {
-  design_no: string;
-  item: string;
-  category: string;
-  received: number;
-  sold_180: number;
-  sell_through: number;
-  onhand_now: number;
-  stuck_value_pkr: number;
-  first_rec: string;
-  /** Its 180 days touch the months GTech is missing online orders, so sold_180 leaves those online sales out. */
-  online_gap?: boolean;
-};
-
-export type PoAccuracy = {
-  generated: string;
-  note: string;
-  window_start: string;
-  designs: number;
-  totals: {
-    ordered_pcs: number;
-    received_pcs: number;
-    sold_180_pcs: number;
-    sold_pct: number;
-    still_onhand_pcs: number;
-    still_onhand_value_pkr: number;
-  };
-  /** Designs judged whose 180 days touch the online-order gap. Missing on copies saved before this field existed. */
-  gap_designs?: number;
-  gap_label?: string;
-  buckets: Record<string, { label: string; designs: number; received: number; sold: number; stuck_value_pkr: number }>;
-  worst_over: PoAccuracyLine[];
-  top_under: PoAccuracyLine[];
-};
 
 function num(value: unknown) {
   const n = Number(value);

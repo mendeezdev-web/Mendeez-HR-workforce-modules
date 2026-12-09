@@ -1,9 +1,10 @@
 "use server";
 
+import type { EcomTargets } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { readAppConfigRow, writeAppConfig } from "@/lib/live/app-config";
-import { readEcomTargetsForm, type EcomTargets } from "@/lib/ecom-targets-form";
+import { readEcomTargetsForm } from "@/lib/ecom-targets-form";
 
 const KEY = "ecom_targets";
 const PAGE = "/config/ecom-targets";

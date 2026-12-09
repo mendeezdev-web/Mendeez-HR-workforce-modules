@@ -1,3 +1,4 @@
+import type { CreativePlan } from "@/lib/types";
 import { after } from "next/server";
 import { buildLiveCreativePlan } from "@/lib/live/creative-feed-build";
 
@@ -9,101 +10,6 @@ const RETRY_AFTER_FAILURE_MS = 3 * 60_000;
 const WAIT_FOR_BUILD_MS = 45_000;
 /** past the TTL, the last feed is still shown at once for this long while one rebuild runs behind the page */
 const STALE_MS = 60 * 60_000;
-
-export type CreativeCandidate = {
-  id: string;
-  signal: string;
-  rank: number;
-  score: number;
-  design: string;
-  desc: string;
-  cat?: string;
-  item_base?: string;
-  format?: string;
-  format_options?: string[];
-  channel?: string;
-  colours?: string[];
-  message?: string;
-  why?: string;
-  needs_shoot?: boolean;
-  brief?: Record<string, string>;
-  adset?: { id: string; name: string; campaign?: string } | null;
-  ref_ad?: string | null;
-  ad_numbers?: unknown;
-  url?: string | null;
-  due_by?: string | null;
-  offer_text?: string | null;
-  offer_pending?: boolean;
-  campaign_dates?: unknown;
-  title?: string | null;
-};
-
-export type CreativeShootItem = {
-  design: string;
-  desc: string;
-  cat: string;
-  units: number;
-  online: number;
-  offer: string | null;
-  bonus_pct: number;
-  score: number;
-  colours: number;
-};
-
-export type CreativeRules = {
-  week_jobs: number;
-  mix: Record<string, number>;
-  max_share_one_category?: number;
-  no_repeat_days?: number;
-  low_stock_units?: number;
-  ad_need?: { cooldown_days?: number };
-  // the plain-words reason for each signal, shown on the Rules tab
-  formulas?: Record<string, string>;
-};
-
-export type CreativeCategoryRow = {
-  cat: string;
-  units: number;
-  s30: number;
-  designs: number;
-  cover_months: number | null;
-};
-
-export type CreativePlan = {
-  generated: string;
-  stock_as_of: string;
-  images_synced: string;
-  note: string;
-  totals: Record<string, number>;
-  rules: CreativeRules;
-  categories?: CreativeCategoryRow[];
-  candidates: CreativeCandidate[];
-  shoot_list: CreativeShootItem[];
-  ad_sets?: Record<
-    string,
-    {
-      name?: string;
-      campaign?: string;
-      campaign_since?: string | null;
-      campaign_until?: string | null;
-      adset_end?: string | null;
-      ads?: { id: string; name?: string; spend_7d?: number; roas?: number | null; ctr?: number | null }[];
-    }
-  >;
-  designs?: Record<string, CreativeDesignStock>;
-};
-
-// Per-design stock and price from the feed (units and public prices only).
-export type CreativeDesignStock = {
-  units: number;
-  online: number;
-  shops_units: number;
-  ticket: number | null;
-  now_price: number | null;
-  offer: string | null;
-  /** Shopify product photo URLs for the design (at most six), first one is the hero */
-  images: string[];
-};
 
 // ---- live build cache ------------------------------------------------------------------------------
 let built: { at: number; feed: CreativePlan } | null = null;
@@ -171,14 +77,3 @@ export async function getCreativePlan(): Promise<CreativePlan | null> {
   return null;
 }
 
-export const SIGNAL_LABEL: Record<string, string> = {
-  ad_need: "Ad need",
-  new_arrival: "New arrival",
-  ride_it: "Ride it",
-  clear_it: "Clear it",
-  category_push: "Category push",
-  story: "Story",
-  agency_request: "Agency request",
-  freestyle: "Own idea",
-  manual: "Added",
-};

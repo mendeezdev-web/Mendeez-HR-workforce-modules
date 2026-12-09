@@ -1,34 +1,13 @@
+import { SHOPS, SUPPLY_KINDS, WAREHOUSE_INBOX_VIEWS } from "@/lib/constants";
 import { loadDemandBook } from "@/lib/live/outlet-demand";
 import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { shopByCode } from "@/lib/shops";
 
 /** the demand book is read from app_demands (see outlet-demand); stock and outlets are live feeds */
 const FRESH_MS = 60_000;
 const CENTRAL: Record<string, string> = { "00100020001": "Factory", "00100010019": "E-commerce", "00100010005": "TWH inventory" };
 const OPEN = ["requested", "approved", "on_way"];
-const VIEWS = ["open", "requested", "approved", "on_way", "closed", "all"] as const;
-const KINDS = ["all", "stock", "supply"] as const;
-
-export const INBOX_VIEWS = VIEWS;
-export const INBOX_KINDS = KINDS;
-export const INBOX_VIEW_LABEL: Record<(typeof VIEWS)[number], string> = {
-  open: "Open",
-  requested: "Pending verification",
-  approved: "Verified",
-  on_way: "On the way",
-  closed: "Closed",
-  all: "All",
-};
-export const INBOX_KIND_LABEL: Record<(typeof KINDS)[number], string> = { all: "Stock and supplies", stock: "Stock", supply: "Supplies" };
-export const INBOX_STATUS: Record<string, string> = {
-  requested: "Pending verification",
-  approved: "Verified",
-  declined: "Not approved",
-  on_way: "Processing · on the way",
-  received: "Completed",
-  cancelled: "Cancelled",
-};
 
 type Raw = Record<string, unknown>;
 type Line = { size: string; qty: number; here: number; central: number; shops: number };
@@ -208,8 +187,8 @@ export function inboxHref(next: { view?: string; kind?: string; shop?: string })
 }
 
 export async function getWarehouseInbox(raw: { view?: string; kind?: string; shop?: string; q?: string }) {
-  const view = (VIEWS as readonly string[]).includes(raw.view || "") ? raw.view as (typeof VIEWS)[number] : "open";
-  const kind = (KINDS as readonly string[]).includes(raw.kind || "") ? raw.kind as (typeof KINDS)[number] : "all";
+  const view = (WAREHOUSE_INBOX_VIEWS as readonly string[]).includes(raw.view || "") ? raw.view as (typeof WAREHOUSE_INBOX_VIEWS)[number] : "open";
+  const kind = (SUPPLY_KINDS as readonly string[]).includes(raw.kind || "") ? raw.kind as (typeof SUPPLY_KINDS)[number] : "all";
   const shop = shopByCode(String(raw.shop || "")) ? String(raw.shop) : "";
   const q = text(raw.q, 80).toLowerCase();
   const empty = { view, kind, shop, q, stockAt: "", error: "", pending: 0, verified: 0, moving: 0, done: 0, rows: [] as Row[] };

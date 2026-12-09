@@ -1,37 +1,11 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { AirSti, FlowDay, WarehouseView } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 
 const FRESH_MS = 60_000;
 const ECOM = "00100010019";
 const CENTRAL = "00100020001";
-
-export type FlowDay = { day: string; inn: number; out: number };
-export type LocStock = { code: string; name: string; units: number; skus: number; note: string };
-export type AirSti = {
-  issue: string;
-  date: string;
-  age: number;
-  from: string;
-  to: string;
-  units: number;
-  flag: "transit" | "watch" | "stuck";
-  note: string;
-};
-
-export type WarehouseView = {
-  generated: string;
-  through: string;
-  inToday: number;
-  outToday: number;
-  in14: number;
-  out14: number;
-  days: FlowDay[];
-  locations: LocStock[];
-  airUnits: number;
-  airCount: number;
-  stuck: number;
-  air: AirSti[];
-};
 
 function n(v: unknown) {
   const x = Number(v);

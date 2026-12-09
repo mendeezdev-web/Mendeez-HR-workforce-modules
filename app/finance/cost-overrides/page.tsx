@@ -1,3 +1,4 @@
+import { MAX_RESULTS, MAX_SEARCH_LENGTH } from "@/lib/constants";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
@@ -6,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule } from "@/lib/access";
 import { addCostRow, saveCostRows } from "@/lib/actions/cost-overrides";
-import { costErrorText, MAX_RESULTS, MAX_SEARCH_LENGTH, normaliseBarcode } from "@/lib/cost-overrides-form";
+import { costErrorText, normaliseBarcode } from "@/lib/cost-overrides-form";
 import { searchCosts } from "@/lib/records/cost-overrides";
 
 export const dynamic = "force-dynamic";

@@ -1,10 +1,11 @@
 // Server-side helpers that apply the outlet scope (lib/access-scope.ts) to a signed-in person. They load the regional
 // territories from the targets document. If that config cannot be read, the scope is empty (fails closed).
+import { SHOPS } from "@/lib/constants";
+import type { Scope } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { shopScopeOf } from "@/lib/access";
-import { SHOPS } from "@/lib/shops";
 
-import { inScope, type Scope } from "@/lib/access-scope";
+import { inScope } from "@/lib/access-scope";
 import { readTerritories } from "@/lib/live/targets-config";
 
 type Shop = (typeof SHOPS)[number];

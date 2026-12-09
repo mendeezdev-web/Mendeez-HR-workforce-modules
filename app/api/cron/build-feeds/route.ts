@@ -1,6 +1,7 @@
+import type { FeedTier } from "@/lib/types";
 import { after } from "next/server";
 import { cronAuthorized } from "@/lib/cron/auth";
-import { TIERS, isTier, type Tier } from "@/lib/cron/feed-schedule";
+import { TIERS, isTier } from "@/lib/cron/feed-schedule";
 import { rebuildFeeds } from "@/lib/services/cache";
 import { kickFromSchedule } from "@/lib/cron/deploy-kick";
 import { loadSaved, saveFeed } from "@/lib/services/feed-store";
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
  * Add ?wait=1 to wait and get each job's time and result (for a manual check). A tier already running on this server
  * is not started a second time.
  */
-const runningTiers = new Set<Tier>();
+const runningTiers = new Set<FeedTier>();
 
 type Outcome = { name: string; ms: number; ok: boolean; error?: string };
 
@@ -25,9 +26,9 @@ type Outcome = { name: string; ms: number; ok: boolean; error?: string };
  * stopped; the next run of the tier starts there and goes round the list.
  */
 const BUDGET_MS = 200_000;
-const cursorKey = (tier: Tier) => `build-feeds:cursor:${tier}`;
+const cursorKey = (tier: FeedTier) => `build-feeds:cursor:${tier}`;
 
-async function runTier(tier: Tier): Promise<Outcome[]> {
+async function runTier(tier: FeedTier): Promise<Outcome[]> {
   const { minAgeMinutes, jobs } = TIERS[tier];
   const list = jobs();
   const out: Outcome[] = [];

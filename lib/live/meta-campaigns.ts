@@ -4,60 +4,13 @@
 // Shape: MetaCampaignsFile in ./ecom-campaigns.
 // Each account is read on its own. A failing primary account fails the pull; a failing other account is left out and
 // named in ad_accounts[].error.
-import { cached, SERVE_STALE, TTL } from "@/lib/services/cache";
+import { CAMPAIGN_PERIODS, INSIGHT_FIELDS, SERVE_STALE, TTL } from "@/lib/constants";
+import type { MetaCampaignInfo, MetaCampaignSnap, MetaCampaignsFile, MetaCore, MetaDailyRow } from "@/lib/types";
+import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { graphRows, metaAccounts, metaGate, purchases, scrubMeta } from "@/lib/api/meta";
-import type { MetaCampaignSnap, MetaCampaignsFile } from "./ecom-campaigns";
 
 type Row = Record<string, unknown>;
-
-export const CAMPAIGN_PERIODS = [
-  { key: "today", label: "Today" },
-  { key: "yesterday", label: "Yesterday" },
-  { key: "last_7d", label: "Last 7 days" },
-  { key: "last_14d", label: "Last 14 days" },
-  { key: "last_30d", label: "Last 30 days" },
-  { key: "this_month", label: "This month" },
-  { key: "last_month", label: "Last month" },
-] as const;
-
-export const INSIGHT_FIELDS =
-  "campaign_id,campaign_name,date_start,date_stop,spend,impressions,clicks,ctr,cpc,frequency,reach,inline_link_clicks,actions,action_values";
-
-export type MetaCampaignInfo = {
-  name: string;
-  objective: string;
-  status: string;
-  since: string | null;
-  until: string | null;
-  daily_budget_pkr: number | null;
-};
-
-export type MetaDailyRow = {
-  date: string;
-  campaign_id: string;
-  name: string;
-  account: string;
-  account_name: string;
-  effective_status: string;
-  spend_pkr: number;
-  purchases: number;
-  revenue_pkr: number;
-  impressions: number;
-  clicks: number;
-  ctr_pct: number;
-  cpc_pkr: number;
-  frequency: number;
-  reach: number;
-};
-
-export type MetaCore = {
-  file: MetaCampaignsFile;
-  daily: MetaDailyRow[];
-  info: Map<string, MetaCampaignInfo>;
-  accounts: { id: string; name: string }[];
-  yesterday: string;
-};
 
 export const r2 = (x: number) => Math.round(x * 100) / 100;
 export const num = (v: unknown) => {

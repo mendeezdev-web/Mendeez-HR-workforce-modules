@@ -1,3 +1,5 @@
+import { WAREHOUSE_TRANSPORT_KINDS, WAREHOUSE_TRANSPORT_STATUSES, WAREHOUSE_TRANSPORT_VIEWS } from "@/lib/constants";
+import type { Bill, WarehouseTransportLine } from "@/lib/types";
 import { readAppConfigRow } from "@/lib/live/app-config";
 import { getTransportFeed } from "@/lib/live/transport-moves-feed";
 import { listTransportTrips } from "@/lib/records/transport";
@@ -7,23 +9,11 @@ import { pktToday } from "@/lib/services/dates";
 /** The logged trips, the rate card and the vendor bills come from Supabase; the gate passes are live. A read that fails is
  *  named on the page. It is never shown as an empty list. */
 const FRESH_MS = 60_000;
-const VIEWS = ["track", "logged", "bill"] as const;
-const STATUSES = ["", "in transit", "partly received", "received", "dispatched"] as const;
-const KINDS = ["", "shop", "production", "manual"] as const;
 
 /** Drops the cached pack so the next read shows a trip saved or removed just now. */
 export function forgetTransport() {
   cache = null;
 }
-
-export const TRANSPORT_VIEWS = VIEWS;
-export const TRANSPORT_STATUSES = STATUSES;
-export const TRANSPORT_KINDS = KINDS;
-export const TRANSPORT_VIEW_LABEL: Record<(typeof VIEWS)[number], string> = { track: "Gate passes", logged: "Logged trips", bill: "Bill check" };
-export const TRANSPORT_STATUS_LABEL: Record<(typeof STATUSES)[number], string> = { "": "All statuses", "in transit": "In transit", "partly received": "Partly received", received: "Received", dispatched: "Dispatched" };
-export const TRANSPORT_KIND_LABEL: Record<string, string> = { "": "All loads", shop: "To a shop", production: "CMT unit", manual: "Manual", other: "Other", sti: "STI only" };
-export const TRANSPORT_LINE_LABEL: Record<string, string> = { matched: "Matched", "rate-diff": "Above the logged charge", duplicate: "Duplicate", unknown: "No trip found" };
-export const TRANSPORT_BILL_LABEL: Record<string, string> = { draft: "Draft", verified: "Verified", disputed: "Disputed", paid: "Paid" };
 
 type Raw = Record<string, unknown>;
 type Sti = { issue: string; date: string; from: string; to: string; units: number; received: string; receipt: string; status: string };
@@ -36,11 +26,9 @@ type Loose = { issue: string; date: string; from: string; to: string; units: num
 type Entry = { id: number; date: string; pickup: string; destination: string; goods: string; kind: string; gp: string; charges: number; vehicle: string; remarks: string; by: string };
 type Rate = { destination: string; rate: number };
 type Trip = { id: string; date: string; destination: string; keys: string[]; groupKeys: string[]; gps: string[]; entries: number[]; stis: string[]; origins: string[]; pcs: number; charges: number; kinds: string[]; billed: { bill: string; amount: number; status: string }[] };
-type Line = { n: number; date: string; destination: string; amount: number; ref: string; note: string; status: string; how: string; trip: string; gps: string[]; entries: number[]; expected: number | null; from: string; hint: string };
-type Bill = { id: string; month: string; vendor: string; no: string; date: string; total: number; note: string; status: string; lines: number; linesTotal: number; ties: boolean; matched: number; issues: number; pending: number; payable: number; logged: number; results: Line[]; waiting: { date: string; destination: string; refs: string }[]; paidOn: string; paidAmount: number | null; paidRef: string; statusBy: string; statusAt: string; statusNote: string };
+
 type Pack = { at: number; generated: string; window: number; moves: Move[]; loose: Loose[]; entries: Entry[]; rates: Rate[]; rateAt: string; bills: Raw[]; storeErrors: string[] };
 let cache: Pack | null = null;
-
 
 function text(value: unknown, max = 120) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -332,7 +320,7 @@ function checkBill(bill: Raw, trips: Trip[], rates: Rate[]): Bill {
     } else line.hint = "The date is missing.";
     return line;
   });
-  const sum = (rows: Line[]) => rows.reduce((total, row) => total + row.amount, 0);
+  const sum = (rows: WarehouseTransportLine[]) => rows.reduce((total, row) => total + row.amount, 0);
   const matched = lines.filter((row) => row.status === "matched");
   const dups = lines.filter((row) => row.status === "duplicate");
   const unknown = lines.filter((row) => row.status === "unknown");
@@ -383,9 +371,9 @@ export function transportHref(next: { month?: string; view?: string; status?: st
 export async function getWarehouseTransport(raw: { month?: string; view?: string; status?: string; kind?: string; q?: string }) {
   const today = pktToday();
   const current = today.slice(0, 7);
-  const view = (VIEWS as readonly string[]).includes(raw.view || "") ? raw.view as (typeof VIEWS)[number] : "track";
-  const status = (STATUSES as readonly string[]).includes(raw.status || "") ? String(raw.status || "") : "";
-  const kind = (KINDS as readonly string[]).includes(raw.kind || "") ? String(raw.kind || "") : "";
+  const view = (WAREHOUSE_TRANSPORT_VIEWS as readonly string[]).includes(raw.view || "") ? raw.view as (typeof WAREHOUSE_TRANSPORT_VIEWS)[number] : "track";
+  const status = (WAREHOUSE_TRANSPORT_STATUSES as readonly string[]).includes(raw.status || "") ? String(raw.status || "") : "";
+  const kind = (WAREHOUSE_TRANSPORT_KINDS as readonly string[]).includes(raw.kind || "") ? String(raw.kind || "") : "";
   const q = text(raw.q, 80).toLowerCase();
   const empty = { view, month: current, status, kind, q, today, generated: "", window: 120, error: "", passes30: 0, trips30: 0, shops30: 0, units30: 0, pieces30: 0, transit: 0, transitPieces: 0, late: 0, received30: 0, avgDays: 0, months: [current], monthPasses: 0, monthOpen: 0, monthPieces: 0, moves: [] as Move[], loose: [] as Loose[], entries: [] as Entry[], trips: [] as Trip[], bills: [] as Bill[], rates: [] as Rate[], rateAt: "", loggedCharges: 0 };
   const pack = await load();
@@ -443,8 +431,6 @@ export async function getWarehouseTransport(raw: { month?: string; view?: string
     loggedCharges: pack.entries.filter((row) => row.date.slice(0, 7) === month).reduce((sum, row) => sum + row.charges, 0),
   };
 }
-
-export type CheckedBill = Bill;
 
 /**
  * Every vendor bill, each checked against the trips of its own month, plus the logged trip charges per month that has a

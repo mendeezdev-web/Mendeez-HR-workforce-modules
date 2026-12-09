@@ -1,11 +1,10 @@
 // Barcode costs in Supabase: app_cost_overrides (id = sku = barcode, the document in `doc`, `version` for saves).
 // Server-only. Throws when Supabase cannot be read or written.
+import { MAX_RESULTS } from "@/lib/constants";
+import type { CostDoc, StoredCost } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-import { MAX_RESULTS, type CostDoc } from "@/lib/cost-overrides-form";
 
 const TABLE = "app_cost_overrides";
-
-export type StoredCost = { id: string; doc: CostDoc; version: number };
 
 /** Barcodes that start with `prefix` (digits only), up to MAX_RESULTS. `capped` means there may be more: refine the search. */
 export async function searchCosts(prefix: string): Promise<{ rows: StoredCost[]; capped: boolean }> {

@@ -1,3 +1,4 @@
+import { DEMAND_ERROR_TEXT, INBOX_KINDS, INBOX_KIND_LABEL, INBOX_STATUS, INBOX_VIEWS, INBOX_VIEW_LABEL } from "@/lib/constants";
 import { NavMenu } from "@/components/nav-menu";
 import { ReadMore } from "@/components/read-more";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -6,9 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { canOpen } from "@/lib/access";
 import { decideDemand } from "@/lib/actions/warehouse";
-import { DEMAND_ERROR_TEXT } from "@/lib/demand-rules";
 import { requireUser } from "@/lib/session";
-import { INBOX_KIND_LABEL, INBOX_KINDS, INBOX_STATUS, INBOX_VIEW_LABEL, INBOX_VIEWS, getWarehouseInbox, inboxHref, inboxShops } from "@/lib/live/warehouse-inbox";
+import { getWarehouseInbox, inboxHref, inboxShops } from "@/lib/live/warehouse-inbox";
 
 export const dynamic = "force-dynamic";
 

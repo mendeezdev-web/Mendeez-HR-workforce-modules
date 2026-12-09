@@ -1,3 +1,4 @@
+import { SESSION_COOKIE } from "@/lib/constants";
 import type { Metadata } from "next";
 import { Arimo } from "next/font/google";
 import { cookies } from "next/headers";
@@ -7,7 +8,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { navFor } from "@/lib/access";
 import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
-import { readSession, SESSION_COOKIE } from "@/lib/services/auth";
+import { readSession } from "@/lib/services/auth";
 import "./globals.css";
 
 const arimo = Arimo({

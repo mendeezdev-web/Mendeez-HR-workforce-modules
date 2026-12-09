@@ -1,14 +1,7 @@
+import { PRODUCTION_STOCK_GROUPS } from "@/lib/constants";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
 
 const FRESH_MS = 60_000;
-const GROUPS = ["all", "apparel", "accessories"] as const;
-
-export const STOCK_GROUPS = GROUPS;
-export const STOCK_GROUP_LABEL: Record<(typeof GROUPS)[number], string> = {
-  all: "All",
-  apparel: "Apparel",
-  accessories: "Accessories",
-};
 
 type Raw = Record<string, unknown>;
 type Row = {
@@ -81,7 +74,7 @@ export function stockHref(next: { group?: string; q?: string }) {
 }
 
 export async function getProductionStock(raw: { group?: string; q?: string }) {
-  const group = (GROUPS as readonly string[]).includes(raw.group || "") ? raw.group as (typeof GROUPS)[number] : "all";
+  const group = (PRODUCTION_STOCK_GROUPS as readonly string[]).includes(raw.group || "") ? raw.group as (typeof PRODUCTION_STOCK_GROUPS)[number] : "all";
   const q = text(raw.q, 80).toLowerCase();
   const empty = { group, q, generated: "", error: "", apparel: 0, apparelCats: 0, accessories: 0, accessoryCats: 0, central: 0, shops: 0, coming: 0, rows: [] as Row[] };
   const pack = await load();

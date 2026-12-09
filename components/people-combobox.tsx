@@ -1,5 +1,6 @@
 "use client";
 
+import type { ComboboxOption } from "@/lib/types";
 import * as React from "react";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { cn } from "cn";
@@ -13,13 +14,6 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-
-export type ComboboxOption = {
-  value: string;
-  label: string;
-  /** Options with the same group are listed under one heading. */
-  group?: string;
-};
 
 /**
  * A searchable dropdown (shadcn Command inside a Popover). The chosen value is sent with the surrounding form

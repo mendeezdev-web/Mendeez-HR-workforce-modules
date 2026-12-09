@@ -1,3 +1,4 @@
+import type { RetailSale, SaleShop } from "@/lib/types";
 import { requireModule } from "@/lib/access";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
@@ -6,7 +7,7 @@ import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
-import { getRetailSale, type RetailSale, type SaleShop } from "@/lib/live/retail-sale";
+import { getRetailSale } from "@/lib/live/retail-sale";
 import { scopedCodes } from "@/lib/access-shops";
 
 export const dynamic = "force-dynamic";

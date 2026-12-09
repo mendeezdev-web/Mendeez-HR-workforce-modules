@@ -1,27 +1,7 @@
 // Compares the old app's saved roster (roster_overrides.json) with mendeez-live's roster months, month by month.
 // Pure: the reader in lib/live/roster-sync.ts fetches both sides and the page shows what this returns.
 
-export type SyncShop = { manager?: unknown; staff?: unknown; manager_pending?: unknown; no_manager?: unknown } & Record<string, unknown>;
-export type SyncMonth = { at?: unknown; by?: unknown; shops?: Record<string, SyncShop> };
-
-export type MonthStatus = "same" | "new" | "changed" | "only_here";
-
-export type PersonChange = { code: string; from: string; to: string; fromManager: boolean; toManager: boolean };
-export type ShopFlagChange = { shop: string; text: string };
-
-export type MonthDiff = {
-  month: string;
-  status: MonthStatus;
-  oldAt: string;
-  oldBy: string;
-  liveAt: string;
-  /** mendeez-live saved this month after the old app last did: syncing would overwrite that edit. */
-  editedHere: boolean;
-  people: PersonChange[];
-  flags: ShopFlagChange[];
-  /** Fingerprint of the old app's month as compared, so a save only applies what was previewed. */
-  stamp: string;
-};
+import type { MonthDiff, MonthStatus, PersonChange, ShopFlagChange, SyncMonth, SyncShop } from "@/lib/types";
 
 type Norm = { manager: string; staff: string[]; pending: string; none: boolean };
 

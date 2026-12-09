@@ -1,6 +1,8 @@
+import { CUSTOMER_LABEL, CUSTOMER_PERIODS, SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { CustomerPeriod, CustomerPerson, CustomerShop, RetailCustomers } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { cached } from "@/lib/services/cache";
+import { shopByCode } from "@/lib/shops";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 
 const FRESH_MS = 60_000;
@@ -9,53 +11,6 @@ function junk(column: string) {
   return `LOWER(${column}) NOT IN ('no','na','n/a','n0','nil','000','0','00','xxx','cash','-','.','x','walk','walkin','customer','guest','abc','test') AND LEN(${column})>=3`;
 }
 const GIFT = "BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
-
-export const CUSTOMER_PERIODS = ["today", "yest", "7d", "30d", "60d", "90d", "mtd", "lm", "custom"] as const;
-export type CustomerPeriod = (typeof CUSTOMER_PERIODS)[number];
-
-export const CUSTOMER_LABEL: Record<CustomerPeriod, string> = {
-  today: "Today",
-  yest: "Yesterday",
-  "7d": "Last 7 days",
-  "30d": "Last 30 days",
-  "60d": "Last 60 days",
-  "90d": "Last 90 days",
-  mtd: "This month",
-  lm: "Last month",
-  custom: "Custom dates",
-};
-
-export type CustomerShop = {
-  loc: string;
-  name: string;
-  bills: number;
-  captured: number;
-  sales: number;
-  redeem: number;
-  redeemBills: number;
-  fresh: number;
-  returning: number;
-};
-
-export type CustomerPerson = {
-  loc: string;
-  shop: string;
-  code: string;
-  name: string;
-  bills: number;
-  captured: number;
-  redeem: number;
-  redeemBills: number;
-};
-
-export type RetailCustomers = {
-  from: string;
-  to: string;
-  members: number;
-  rupeesPerPoint: number;
-  shops: CustomerShop[];
-  people: CustomerPerson[];
-};
 
 function n(value: unknown) {
   const x = Number(value);

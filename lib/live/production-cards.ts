@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { CardPack, ProductionCardLine } from "@/lib/types";
 import { gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 
 /**
  * Live equivalent of the production-card half of finance-dashboard/tools/refresh_open_orders.ps1.
@@ -16,34 +18,6 @@ import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 const WINDOW_DAYS = 400;
 const FRESH_MS = 60_000;
-
-export type ProductionCardLine = {
-  kind: "production";
-  po_no: string;
-  po_date: string;
-  age_days: number;
-  supplier: string;
-  design_no: string;
-  design_desc: string;
-  category: string;
-  cobrand: string;
-  colour: string;
-  colname: string;
-  pcs: number;
-  received: number;
-  remaining: number;
-  first_receipt: string;
-  last_receipt: string;
-  wop_no: string;
-  wop_date: string;
-};
-
-export type CardPack = {
-  generated: string;
-  window: number;
-  cards: ProductionCardLine[];
-  totals: { cards: number; required: number; received: number; open_cards: number; remaining: number };
-};
 
 type Raw = Record<string, unknown>;
 

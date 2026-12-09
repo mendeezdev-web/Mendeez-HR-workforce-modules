@@ -1,12 +1,12 @@
 "use client";
 
+import { CARD } from "@/lib/constants";
+import type { DemandLine } from "@/lib/types";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { DemandLine } from "@/lib/live/gtech-demand";
 import { addDemandLine } from "./actions";
-import { CARD } from "./tabs";
 
 const num = new Intl.NumberFormat("en-PK");
 

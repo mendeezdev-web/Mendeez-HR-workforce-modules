@@ -1,36 +1,14 @@
+import { TTL } from "@/lib/constants";
+import type { ImageIndex, MetaAd, MetaTree, NewArrival } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
 import { shopifyGraph } from "@/lib/api/shopify";
-import { cached, TTL } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { getDiscountLive } from "@/lib/live/discount-feed";
 import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
 
 // Live inputs for the creative feed (port of the reads in finance-dashboard/tools/build_creative_plan.mjs).
 // READ ONLY: nothing here writes to Shopify, Meta or GTech. Costs are read by the stock explorer but never
 // leave it into the creative feed (the builder refuses to write them).
-
-export type NewArrival = { age_days: number; first_sale: string };
-
-export type ImageIndex = {
-  synced_at: string;
-  by_barcode: Record<string, string>;
-  by_sku: Record<string, string>;
-  barcode_product: Record<string, string>;
-  products: number;
-  variants_truncated: number;
-};
-
-export type MetaAd = {
-  id: string;
-  name: string;
-  status: string;
-  metrics: { spend: number; roas: number; ctr: number; freq: number };
-};
-
-// same shape the legacy builder read from data/marketing/perf_report.json (campaign > ad set > ad, last 7 days)
-export type MetaTree = {
-  campaign: { name: string; since: string | null; until: string | null };
-  adsets: { id: string; name: string; end: string | null; ads: MetaAd[] }[];
-}[];
 
 // ---- helpers ----------------------------------------------------------------------------------------
 function num(v: unknown) {

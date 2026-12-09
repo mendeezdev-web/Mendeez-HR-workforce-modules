@@ -3,41 +3,10 @@
 // lib/live/self-audit-count.ts loads the records and calls these; lib/actions/self-audit.ts saves the result.
 //
 // NOT PORTED YET: the reason + photo step ("explain"), the GTech adjustment settle, and the vision check.
-import type { AuditCard } from "@/lib/live/self-audit-feed";
+import { MIX_UP } from "@/lib/constants";
+import type { BlockJudge, Book, CalendarArea, Compared, Counts, Day, PlanEntry, Reason, Result, Round, RoundDoc, SelfAuditCard, SelfAuditOutcome, SelfAuditRules, SizeRow, VarUpdate } from "@/lib/types";
 
-export const MIX_UP = "mix_up";
-
-export type Reason = { key: string; label: string };
-export type CalendarArea = { key: string; label: string; cats: string[]; split?: { cat: string; of: number; part: number } };
-export type Rules = {
-  start_date: string;
-  cards_per_day: number;
-  block_slack: number;
-  mixup_recount_pieces: number;
-  block_tolerance_cap: number;
-  mixup_value_cap_pkr: number;
-  working_days: number[];
-  holidays: string[];
-  deadline: string;
-  deadline_friday: string;
-  size_check_pct: number;
-  a_class_per_day: number;
-  a_class_top_pct: number;
-  new_arrival_days: number;
-  new_arrivals_per_day: number;
-  tolerance: { min_system: number; pieces: number };
-  repeat_found_days: number;
-  unresolved_after_days: number;
-  continuous_rounds: boolean;
-  photo_code: boolean;
-  exclude_categories: string[];
-  category_order: string[];
-  reasons: Reason[];
-  calendar: CalendarArea[];
-  calendar_start: string;
-};
-
-const DEFAULTS: Rules = {
+const DEFAULTS: SelfAuditRules = {
   start_date: "2026-10-05", cards_per_day: 25, block_slack: 8, mixup_recount_pieces: 3, block_tolerance_cap: 2, mixup_value_cap_pkr: 1500,
   working_days: [1, 2, 3, 4, 5], holidays: [], deadline: "16:00", deadline_friday: "20:00",
   size_check_pct: 10, a_class_per_day: 2, a_class_top_pct: 20, new_arrival_days: 14, new_arrivals_per_day: 3,
@@ -48,12 +17,12 @@ const DEFAULTS: Rules = {
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 
 /** The shop-wide rules from the saved config, with the same defaults the finance dashboard uses. */
-export function rulesFrom(raw: Record<string, unknown>): Rules {
-  const tol = raw.tolerance && typeof raw.tolerance === "object" ? (raw.tolerance as Partial<Rules["tolerance"]>) : {};
+export function rulesFrom(raw: Record<string, unknown>): SelfAuditRules {
+  const tol = raw.tolerance && typeof raw.tolerance === "object" ? (raw.tolerance as Partial<SelfAuditRules["tolerance"]>) : {};
   const working = Array.isArray(raw.working_days) && raw.working_days.length ? raw.working_days.map(Number) : DEFAULTS.working_days;
   return {
     ...DEFAULTS,
-    ...(raw as Partial<Rules>),
+    ...(raw as Partial<SelfAuditRules>),
     working_days: working,
     holidays: strings(raw.holidays),
     exclude_categories: strings(raw.exclude_categories),
@@ -65,112 +34,14 @@ export function rulesFrom(raw: Record<string, unknown>): Rules {
   };
 }
 
-// ---- records (the shapes the finance dashboard wrote, kept as they were) ----
-export type PlanEntry = { id: string; kind: string; sizes_required: boolean; var_id: string | null; sizes: { bc: string; size: string }[] };
-export type SizeRow = { bc: string; size: string; expected: number; counted: number };
-export type Compared = { expected: number; counted: number; diff: number; status: string; sizes: SizeRow[] | null };
-export type Result = Compared & {
-  final: string | null;
-  var_id: string | null;
-  sold_today: number;
-  out_today: number;
-  in_today: number;
-  kind: string;
-  cat: string | null;
-  cost: number;
-  recount: (Compared & { at: string }) | null;
-  block?: string;
-  var_diff?: number;
-};
-export type BlockJudge = {
-  cat: string;
-  cards: number;
-  ids: string[];
-  system: number;
-  counted: number;
-  net: number;
-  value_net: number;
-  tol: number;
-  off: string[];
-  status: string;
-  phase: string;
-  mix_ups: { id: string; diff: number }[];
-  recount: string[];
-  variances: Record<string, number>;
-};
-export type Day = {
-  date: string;
-  store: string;
-  status: string;
-  code: string | null;
-  round_no: number | null;
-  created_at: string;
-  created_by: string;
-  started_at: string | null;
-  submitted_at: string | null;
-  closed_at: string | null;
-  by: string | null;
-  by_name: string | null;
-  plan: PlanEntry[];
-  block: { key: string; label: string } | null;
-  counts: Record<string, { n: number; sizes: Record<string, number> | null; at: string }>;
-  results: Record<string, Result>;
-  pending: string[];
-  unexplained: string[];
-  blocks?: Record<string, BlockJudge>;
-  stock_generated: string | null;
-  on_time: boolean | null;
-  time_min: number | null;
-};
-export type Round = {
-  no: number;
-  started: string;
-  order?: string[];
-  counted: Record<string, string>;
-  completed: string | null;
-  mode?: string;
-  blocks?: Record<string, { label: string; cats: string[]; ids: string[] }>;
-  block_order?: string[];
-  blocks_done?: Record<string, string>;
-  ended?: string;
-};
-export type Variance = {
-  id: string;
-  store: string;
-  date: string;
-  card: string;
-  status: string;
-  diff: number;
-  expected: number;
-  counted: number;
-  opened_at: string;
-  closed_at?: string;
-  closed_how?: string;
-  repeat_found?: boolean;
-  recount?: { date: string; counted: number; expected: number; diff: number; status: string; sizes: SizeRow[] | null } | null;
-  recount_confirmed?: boolean;
-  [key: string]: unknown;
-};
-export type RoundDoc = { store: string | null; rounds: Round[]; variances: Variance[]; next_var: number; found_history: Record<string, string[]> };
-
-/** The shop's cards as the stock feed gives them, indexed by card id ("design|colour"). */
-export type Book = {
-  generated: string | null;
-  cards: AuditCard[];
-  byId: Record<string, AuditCard>;
-  sold_today: Record<string, number>;
-  out_today: Record<string, number>;
-  in_today: Record<string, number>;
-};
-
 export function makeBook(feed: {
   generated: string;
-  cards: AuditCard[];
+  cards: SelfAuditCard[];
   sold_today: Record<string, number>;
   out_today: Record<string, number>;
   in_today: Record<string, number>;
 }): Book {
-  const byId: Record<string, AuditCard> = {};
+  const byId: Record<string, SelfAuditCard> = {};
   for (const c of feed.cards) byId[c.id] = c;
   return { generated: feed.generated || null, cards: feed.cards, byId, sold_today: feed.sold_today || {}, out_today: feed.out_today || {}, in_today: feed.in_today || {} };
 }
@@ -187,10 +58,10 @@ export function weekday(date: string) {
   return d === 0 ? 7 : d;
 }
 /** The count's cut-off for a date (Friday has its own, later one). "HH:MM". */
-export function deadlineFor(date: string, r: Rules) {
+export function deadlineFor(date: string, r: SelfAuditRules) {
   return weekday(date.slice(0, 10)) === 5 && r.deadline_friday ? r.deadline_friday : r.deadline;
 }
-export function isWorkingDay(date: string, r: Rules) {
+export function isWorkingDay(date: string, r: SelfAuditRules) {
   return date >= r.start_date && r.working_days.includes(weekday(date)) && !r.holidays.includes(date);
 }
 
@@ -227,7 +98,7 @@ function push<T>(map: Record<string, T[]>, key: string, value: T) {
 export const currentRound = (doc: RoundDoc) => [...doc.rounds].reverse().find((r) => !r.completed) || null;
 
 // ---- the round queue: every card the shop holds, in category order ----
-export function roundOrder(cards: AuditCard[], r: Rules): string[] {
+export function roundOrder(cards: SelfAuditCard[], r: SelfAuditRules): string[] {
   const rank: Record<string, number> = {};
   r.category_order.forEach((c, i) => {
     rank[lc(c)] = i;
@@ -235,7 +106,7 @@ export function roundOrder(cards: AuditCard[], r: Rules): string[] {
   const ex = new Set(r.exclude_categories.map(lc));
   const sizeByCat: Record<string, number> = {};
   for (const c of cards) sizeByCat[c.category] = (sizeByCat[c.category] || 0) + (Number(c.total) || 0);
-  const key = (c: AuditCard) => {
+  const key = (c: SelfAuditCard) => {
     const k = rank[lc(c.category)];
     return k === undefined ? 1000 + Math.max(0, 100000 - (sizeByCat[c.category] || 0)) : k;
   };
@@ -246,11 +117,11 @@ export function roundOrder(cards: AuditCard[], r: Rules): string[] {
 }
 
 // ---- category calendar: from calendar_start, each working day counts ONE area ----
-export const calendarOn = (r: Rules, date: string) => r.calendar.length > 0 && !!r.calendar_start && date >= r.calendar_start;
-const byDesignColour = (a: AuditCard, b: AuditCard) => a.design.localeCompare(b.design) || a.colour.localeCompare(b.colour);
+export const calendarOn = (r: SelfAuditRules, date: string) => r.calendar.length > 0 && !!r.calendar_start && date >= r.calendar_start;
+const byDesignColour = (a: SelfAuditCard, b: SelfAuditCard) => a.design.localeCompare(b.design) || a.colour.localeCompare(b.colour);
 
 /** A category's cards split into `of` parts of whole designs; returns the ids of part `part` (1-based). */
-export function splitPart(list: AuditCard[], part: number, of: number): string[] {
+export function splitPart(list: SelfAuditCard[], part: number, of: number): string[] {
   const sorted = list.slice().sort(byDesignColour);
   const total = sorted.length;
   if (!total || of <= 1) return sorted.map((c) => c.id);
@@ -273,10 +144,10 @@ export function splitPart(list: AuditCard[], part: number, of: number): string[]
   return out;
 }
 
-export function calendarBlocks(cards: AuditCard[], r: Rules) {
+export function calendarBlocks(cards: SelfAuditCard[], r: SelfAuditRules) {
   const ex = new Set(r.exclude_categories.map(lc));
   const list = cards.filter((c) => !ex.has(lc(c.category)));
-  const byCat: Record<string, AuditCard[]> = {};
+  const byCat: Record<string, SelfAuditCard[]> = {};
   for (const c of list) push(byCat, lc(c.category), c);
   const taken = new Set<string>();
   const blocks = r.calendar.map((e) => {
@@ -299,7 +170,7 @@ export function calendarBlocks(cards: AuditCard[], r: Rules) {
     return { key: e.key, label: e.label, cats: (e.cats || []).slice(), ids };
   });
   // every card the calendar did not place goes to the lightest area, biggest category first
-  const left: Record<string, AuditCard[]> = {};
+  const left: Record<string, SelfAuditCard[]> = {};
   for (const c of list) if (!taken.has(c.id)) push(left, lc(c.category), c);
   for (const k of Object.keys(left).sort((a, b) => left[b].length - left[a].length)) {
     const live = blocks.filter((b) => b.ids.length);
@@ -312,7 +183,7 @@ export function calendarBlocks(cards: AuditCard[], r: Rules) {
   return blocks.filter((b) => b.ids.length);
 }
 
-function newCalendarRound(store: string, cards: AuditCard[], r: Rules, date: string, no: number): Round {
+function newCalendarRound(store: string, cards: SelfAuditCard[], r: SelfAuditRules, date: string, no: number): Round {
   const blocks = calendarBlocks(cards, r);
   const rng = seeded(store + "|calendar|" + no);
   const keys = blocks.map((b) => b.key);
@@ -330,7 +201,7 @@ export function todayBlock(r: Round | null): string | null {
 }
 
 /** Opens the first round, adds cards that appeared since it started, and completes a round when nothing is left. */
-export function ensureRound(doc: RoundDoc, cards: Book, r: Rules, date: string): Round {
+export function ensureRound(doc: RoundDoc, cards: Book, r: SelfAuditRules, date: string): Round {
   const store = doc.store || "";
   const maxNo = doc.rounds.reduce((m, x) => Math.max(m, Number(x.no) || 0), 0);
   let cur = currentRound(doc);
@@ -385,7 +256,7 @@ export function ensureRound(doc: RoundDoc, cards: Book, r: Rules, date: string):
 }
 
 // ---- the day's plan ----
-export function buildPlan(p: { store: string; date: string; cards: Book; doc: RoundDoc; rules: Rules; arrivals: Set<string> }) {
+export function buildPlan(p: { store: string; date: string; cards: Book; doc: RoundDoc; rules: SelfAuditRules; arrivals: Set<string> }) {
   const { store, date, cards, doc, rules: r, arrivals } = p;
   const round = ensureRound(doc, cards, r, date);
   const rng = seeded(store + "|" + date + "|" + round.no);
@@ -484,7 +355,7 @@ export function buildPlan(p: { store: string; date: string; cards: Book; doc: Ro
 }
 
 // ---- comparing a count with the system ----
-export function compareCard(card: AuditCard | null, n: number | null, sizes: Record<string, number> | null, r: Rules, planSizes: { bc: string; size: string }[]): Compared {
+export function compareCard(card: SelfAuditCard | null, n: number | null, sizes: Record<string, number> | null, r: SelfAuditRules, planSizes: { bc: string; size: string }[]): Compared {
   const expected = card ? Number(card.total) || 0 : 0;
   const tol = card && expected >= r.tolerance.min_system ? r.tolerance.pieces : 0;
   let sizeRows: SizeRow[] | null = null;
@@ -501,13 +372,13 @@ export function compareCard(card: AuditCard | null, n: number | null, sizes: Rec
   return { expected, counted, diff, status, sizes: sizeRows };
 }
 export const matched = (st: string) => st === "match" || st === "tolerance" || st === "size_mix";
-const sumFor = (map: Record<string, number>, card: AuditCard | null) => (card ? card.sizes.reduce((a, z) => a + (Number(map[z.bc]) || 0), 0) : 0);
-export const soldToday = (b: Book, card: AuditCard | null) => sumFor(b.sold_today, card);
-export const outToday = (b: Book, card: AuditCard | null) => sumFor(b.out_today, card);
-export const inToday = (b: Book, card: AuditCard | null) => sumFor(b.in_today, card);
+const sumFor = (map: Record<string, number>, card: SelfAuditCard | null) => (card ? card.sizes.reduce((a, z) => a + (Number(map[z.bc]) || 0), 0) : 0);
+export const soldToday = (b: Book, card: SelfAuditCard | null) => sumFor(b.sold_today, card);
+export const outToday = (b: Book, card: SelfAuditCard | null) => sumFor(b.out_today, card);
+export const inToday = (b: Book, card: SelfAuditCard | null) => sumFor(b.in_today, card);
 
 // ---- category blocks: the day's cards are judged per category, not one by one ----
-export function judgeBlocks(day: Day, cards: Book, r: Rules): Record<string, BlockJudge> {
+export function judgeBlocks(day: Day, cards: Book, r: SelfAuditRules): Record<string, BlockJudge> {
   const cap = r.block_tolerance_cap == null ? 2 : Number(r.block_tolerance_cap);
   const big = r.mixup_recount_pieces == null ? 3 : Number(r.mixup_recount_pieces);
   const vcap = r.mixup_value_cap_pkr == null ? 1500 : Number(r.mixup_value_cap_pkr);
@@ -575,17 +446,11 @@ export function judgeBlocks(day: Day, cards: Book, r: Rules): Record<string, Blo
   return blocks;
 }
 
-// ---- the actions ----
-/** Counts typed in the form: a total per card, or one number per size. null = not typed. */
-export type Counts = Record<string, { n: number | null; sizes: Record<string, number | null> | null }>;
-export type VarUpdate = { var_id: string; cmp: Compared; date: string; ts: string };
-export type Outcome = { ok: true; counted: string[]; varUpdates: VarUpdate[] } | { ok: false; code: string; left?: number };
-
 const elapsedMin = (from: string | null, to: string) =>
   from ? Math.max(0, Math.round((Date.parse(to.replace(" ", "T") + "Z") - Date.parse(String(from).replace(" ", "T") + "Z")) / 60000)) : null;
 
 /** Submit: every card of the plan in one go. Mutates the day. Off cards go to a size recount; the rest close. */
-export function applySubmit(day: Day, counts: Counts, book: Book, r: Rules, ts: string, who: { email: string; name: string }): Outcome {
+export function applySubmit(day: Day, counts: Counts, book: Book, r: SelfAuditRules, ts: string, who: { email: string; name: string }): SelfAuditOutcome {
   if (day.status !== "open") return { ok: false, code: day.status === "closed" ? "closed" : "already" };
   const missing: string[] = [];
   const badSizes: string[] = [];
@@ -668,7 +533,7 @@ export function applySubmit(day: Day, counts: Counts, book: Book, r: Rules, ts: 
 }
 
 /** Moves the round queue after a submit: counted cards, the finished area, and yesterday's variances. */
-export function applyQueue(doc: RoundDoc, day: Day, counted: string[], varUpdates: VarUpdate[], r: Rules) {
+export function applyQueue(doc: RoundDoc, day: Day, counted: string[], varUpdates: VarUpdate[], r: SelfAuditRules) {
   const ts = day.submitted_at || pktStamp();
   const cur = currentRound(doc);
   if (cur) for (const id of counted) if (!cur.counted[id]) cur.counted[id] = day.date;
@@ -696,7 +561,7 @@ export function applyQueue(doc: RoundDoc, day: Day, counted: string[], varUpdate
 }
 
 /** Recount: the size counts of the cards that were off. Mutates the day. */
-export function applyRecount(day: Day, counts: Counts, book: Book, r: Rules, ts: string): Outcome {
+export function applyRecount(day: Day, counts: Counts, book: Book, r: SelfAuditRules, ts: string): SelfAuditOutcome {
   if (day.status !== "recount") return { ok: false, code: day.status === "open" ? "open" : "none" };
   const ids = Object.keys(counts).filter((id) => day.pending.includes(id));
   if (!ids.length) return { ok: false, code: "none" };

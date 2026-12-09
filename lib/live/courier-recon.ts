@@ -3,16 +3,15 @@
 // them (SalesReturn = 1), read-only, the same way lib/live/ecom-returns.ts and the old tools/refresh_courier.ps1 read
 // them. The order value shown on a pending item is the challan's NetSales in GTech (the old page used the Shopify
 // order value from its CN index, which this app does not have).
+import { FEED_FROM } from "@/lib/constants";
+import type { Clear, CourierCat, FileRow, Flag, OldRun, OldRunPlan, PendingItem, RunLine, RunListItem, RunMeta, RunResult, RunRow, Shipment } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
 import { dbInsert, dbSelect, dbUpdate, dbUpsert, dbDelete, eq } from "@/lib/api/db";
 import { cached, invalidatePrefix } from "@/lib/services/cache";
 import { pktToday } from "@/lib/services/dates";
 import { oldJson } from "@/lib/live/old-dashboard";
-import {
-  fromOldRun, judgeAll, normCn, reconcileFile, type OldRun, type Cat, type Clear, type FileRow, type Flag, type PendingItem, type RunLine, type RunMeta, type RunResult, type RunSummary, type Shipment,
-} from "@/lib/finance/courier-recon";
+import { fromOldRun, judgeAll, normCn, reconcileFile } from "@/lib/finance/courier-recon";
 
-export const FEED_FROM = "2024-12-01"; // the oldest courier file finance reconciles is Jan 2025 (blueEX)
 const FRESH_S = 15 * 60;
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
 
@@ -47,9 +46,6 @@ ORDER BY r.Dated, r.DCNo;`, 120_000);
 
 /** The oldest challan date the feed holds. */
 export const feedStart = (shipments: Shipment[]) => shipments.reduce((m, sh) => (sh.date && (!m || sh.date < m) ? sh.date : m), "") || FEED_FROM;
-
-type RunRow = { id: number; courier: string; label: string; file_name: string; by_email: string; by_name: string; at: string; recheck_of: number | null; removed: { by: string; at: string; reason: string } | null; summary: RunSummary };
-export type RunListItem = RunRow & { rechecked_as: number | null };
 
 export async function listRuns(): Promise<RunListItem[]> {
   const rows = await dbSelect<RunRow>("app_courier_runs", "select=id,courier,label,file_name,by_email,by_name,at,recheck_of,removed,summary&order=id.desc&limit=1000");
@@ -105,7 +101,7 @@ export async function deleteClear(key: string) {
   invalidatePrefix("courier:pending");
 }
 
-type CompactRow = { id: number; courier: string; label: string; file_name: string; at: string; recheck_of: number | null; removed: unknown; compact: [string, string, Cat, string, Flag][] };
+type CompactRow = { id: number; courier: string; label: string; file_name: string; at: string; recheck_of: number | null; removed: unknown; compact: [string, string, CourierCat, string, Flag][] };
 
 /** The pending list now. `live` false when GTech could not be read: the flags saved with each run are used instead. */
 export async function pendingItems(): Promise<{ items: PendingItem[]; live: boolean; error: string }> {
@@ -129,8 +125,6 @@ export async function pendingItems(): Promise<{ items: PendingItem[]; live: bool
 }
 
 // ---------------------------------------------------------------- runs saved by the old dashboard
-
-export type OldRunPlan = { id: number; courier: string; label: string; file_name: string; at: string; rows: number; state: "new" | "here" | "conflict"; removed: boolean; recheck_of: number | null };
 
 /** The old dashboard's courier runs (data/app/courier_recon/index.json) against the runs kept here, by run number. */
 export async function oldCourierPlan(): Promise<OldRunPlan[]> {

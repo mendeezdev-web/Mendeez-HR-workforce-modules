@@ -1,3 +1,4 @@
+import { DIRS, OUTLET_TRANSFERS_PERIODS } from "@/lib/constants";
 import { shopByCode } from "@/lib/shops";
 import { getStiClosed } from "@/lib/live/sti-closed-feed";
 import { getAirRows } from "@/lib/live/warehouse-air";
@@ -5,13 +6,6 @@ import { pktToday } from "@/lib/services/dates";
 
 /** both sides of the STI story now come from GTech: the in-air feed and the closed-receipt feed */
 const FRESH_MS = 60_000;
-const DIRS = ["both", "in", "out"] as const;
-const PERIODS = ["this", "last", "90"] as const;
-
-export const TRANSFER_DIRS = DIRS;
-export const TRANSFER_PERIODS = PERIODS;
-export const DIR_LABEL: Record<(typeof DIRS)[number], string> = { both: "Both", in: "Coming in", out: "Sent out" };
-export const PERIOD_LABEL: Record<(typeof PERIODS)[number], string> = { this: "This month", last: "Last month", "90": "Last 90 days" };
 
 type Air = { issue: string; date: string; age: number; from: string; to: string; fromCode: string; toCode: string; units: number; flag: "stuck" | "watch" | "transit"; dir: "in" | "out" };
 type Line = { design: string; name: string; colour: string; size: string; sent: number; got: number };
@@ -77,7 +71,7 @@ async function load(): Promise<Pack | null> {
   return cache;
 }
 
-function range(period: (typeof PERIODS)[number], today: string) {
+function range(period: (typeof OUTLET_TRANSFERS_PERIODS)[number], today: string) {
   const [year, month] = today.split("-").map(Number);
   if (period === "last") {
     const from = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10);
@@ -101,7 +95,7 @@ export function transferHref(code: string, next: { dir?: string; period?: string
 
 export async function getOutletTransfers(code: string, raw: { dir?: string; period?: string }) {
   const dir = (DIRS as readonly string[]).includes(raw.dir || "") ? raw.dir as (typeof DIRS)[number] : "both";
-  const period = (PERIODS as readonly string[]).includes(raw.period || "") ? raw.period as (typeof PERIODS)[number] : "this";
+  const period = (OUTLET_TRANSFERS_PERIODS as readonly string[]).includes(raw.period || "") ? raw.period as (typeof OUTLET_TRANSFERS_PERIODS)[number] : "this";
   const today = pktToday();
   const empty = { dir, period, from: "", to: "", today, airSaved: "", closedSaved: "", lookback: 90, error: "", air: [] as Air[], closed: [] as Closed[], airPieces: 0, stuck: 0, watch: 0, issued: 0, received: 0, short: 0, over: 0, avgDays: 0, longest: 0 };
   const pack = await load();

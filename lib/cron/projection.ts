@@ -1,10 +1,11 @@
 // The projection job: compute the one projection from the live feeds and save it. On or after the 15th the first run
 // also freezes next month into the log (inside the engine). The 15th push sends the stored proposal to the CEO's phone.
+import type { ProjectionDoc, ProjectionLog } from "@/lib/types";
 import { notify } from "@/lib/cron/notify";
 import { readAppConfig, writeAppConfig } from "@/lib/live/app-config";
 import { gatherProjectionInput } from "@/lib/live/projection-inputs";
-import { buildProjection, type ProjectionLog } from "@/lib/projection/engine";
-import { fifteenthPush, type ProjectionDoc } from "@/lib/projection/push";
+import { buildProjection } from "@/lib/projection/engine";
+import { fifteenthPush } from "@/lib/projection/push";
 
 function pktStamp(): string {
   return new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 16).replace("T", " ");

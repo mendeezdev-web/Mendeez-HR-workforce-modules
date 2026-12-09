@@ -1,8 +1,6 @@
 // The saved roster (app_roster_months) placed over a month's targets document. Pure, so it can be tested.
 
-export type RosterShop = { manager?: string | null; staff?: unknown[] };
-export type PlacedStaff = { code: string; name?: string; t100?: number };
-export type PlacedStore = { code: string; name: string; target?: number; staff?: PlacedStaff[] };
+import type { PlacedStore, RosterShop } from "@/lib/types";
 
 function code(value: unknown) {
   return String(value ?? "").trim().slice(0, 40);

@@ -1,3 +1,4 @@
+import { COMPLAINT_LABEL, COMPLAINT_VIEWS, SHOPS } from "@/lib/constants";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
@@ -5,8 +6,8 @@ import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
-import { COMPLAINT_LABEL, COMPLAINT_VIEWS, complaintHref, getOutletComplaints } from "@/lib/live/outlet-complaints";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { complaintHref, getOutletComplaints } from "@/lib/live/outlet-complaints";
+import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 

@@ -1,13 +1,13 @@
 // Feed health: the live GTech reads (retail and e-commerce) still answer, and their latest day is recent. Pushes to the
 // CEO's phone only when something is wrong, plus a test ping on request. Replaces the old health check, which watched the
 // old app's GitHub commits; the live app has no nightly commits to watch.
+import { FEED_PROBLEM_HINT } from "@/lib/constants";
+import type { FeedCheck, FeedHealthResult } from "@/lib/types";
 import { notify } from "@/lib/cron/notify";
 import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
 import { getRetailDaily } from "@/lib/live/retail-daily";
 import { addDays, pktToday } from "@/lib/services/dates";
 import { feedStoreOn, savedFeedTimes } from "@/lib/services/feed-store";
-
-export type FeedCheck = { name: string; ok: boolean; detail: string };
 
 /**
  * Pure judgement. A feed is fine when it answered and its latest day is today or yesterday (PKT): today is partial
@@ -72,8 +72,6 @@ export function isMondayMorningPkt(now: Date): boolean {
   return pkt.getUTCDay() === 1 && pkt.getUTCHours() < 12;
 }
 
-export type FeedHealthResult = { ok: true; healthy: boolean; sent: boolean; heartbeat: boolean; checks: FeedCheck[] };
-
 /** Reads both feeds and judges them. Never throws: a feed that fails becomes a failing check. */
 export async function gatherChecks(): Promise<FeedCheck[]> {
   let retailMax: string | null = null;
@@ -103,8 +101,6 @@ export async function gatherChecks(): Promise<FeedCheck[]> {
   }
   return checks;
 }
-
-export const FEED_PROBLEM_HINT = "The dashboards show the last numbers they had until the feed answers again. Check the GTech connection and the feed's query.";
 
 /**
  * Which failing feeds still need a push today, and the alerts document to save first. Pure. The document keeps only

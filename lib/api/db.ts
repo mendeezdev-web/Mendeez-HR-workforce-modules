@@ -3,6 +3,7 @@
 // Server-only. Uses the service key through lib/live/app-config.ts (shared retry and timeout rules).
 // Every call THROWS on failure. Nothing here returns an empty list when the database cannot be read,
 // so a page shows an error instead of looking empty, and a save never writes over data it could not see.
+import { DB_PAGE_ROWS } from "@/lib/constants";
 import { supabaseConfigured } from "@/lib/api/supabase";
 import { supabaseBase, supabaseRequest, supabaseServiceAuth } from "@/lib/live/app-config";
 
@@ -25,9 +26,6 @@ async function failed(res: Response, what: string): Promise<never> {
   }
   throw new DbError(`${what} failed (${res.status})${detail ? `: ${detail}` : ""}`);
 }
-
-/** Supabase returns at most this many rows per request, whatever `limit` asks for. */
-export const DB_PAGE_ROWS = 1000;
 
 /**
  * How a query is read: in one request, or in pages. A query that pages itself (has `offset`) or asks for at most one

@@ -8,25 +8,13 @@
 // (LOGIN_EMAIL) gets in: the failure closes access rather than opening it.
 //
 // Server-only: uses the service key through lib/live/app-config.ts.
+import { ROLE_IDS, SHOPS } from "@/lib/constants";
+import type { UserInput, UserRow } from "@/lib/types";
 import { getConfig } from "@/lib/config";
 import { cached, invalidate } from "@/lib/services/cache";
-import { isRole, ROLE_IDS } from "@/lib/access-roles";
+import { isRole } from "@/lib/access-roles";
 import { supabaseConfigured } from "@/lib/api/supabase";
 import { supabaseBase, supabaseRequest, supabaseServiceAuth } from "@/lib/live/app-config";
-import { SHOPS } from "@/lib/shops";
-
-export type UserRow = {
-  email: string;
-  full_name: string;
-  role: string;
-  shop_code: string;
-  // Added to the database later. Not read yet (see COLUMNS): add it to COLUMNS only
-  // after the migration has run, or every access read fails and only the owner can sign in.
-  territory?: string | null;
-  active: boolean;
-  updated_by: string | null;
-  updated_at: string;
-};
 
 const KEY = "access:users";
 const TTL_S = 60;
@@ -70,8 +58,6 @@ export async function refreshAccess(): Promise<void> {
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export type UserInput = { email: string; name: string; role: string; shop: string; active: boolean };
 
 /** Checks one person's details. Throws with a plain reason when the details are not allowed. */
 export function validateUser(input: UserInput) {

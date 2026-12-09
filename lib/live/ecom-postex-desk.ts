@@ -13,6 +13,7 @@
 // READ-ONLY: GET requests only. POSTEX_API_TOKEN stays on the server and is never logged. Customer names, phones and
 // addresses in PostEx answers are dropped; event messages keep no long digit runs.
 // The calls themselves (10-day pieces, retries on timeouts and 5xx) are in lib/api/postex.ts.
+import type { DeskParcel, DeskPostexRead, PxEvent, PxHistory, PxPay } from "@/lib/types";
 import { keepRunning, postexConfigured, postexGet, postexOrders, postexWhy } from "@/lib/api/postex";
 
 const LIST_TTL_MS = 5 * 60_000;
@@ -22,28 +23,6 @@ const PAY_RECHECK_MS = 3 * 3600e3;
 const STALE_OK_MS = 30 * 60_000;
 const LIST_CONCURRENCY = 3;
 const DETAIL_CONCURRENCY = 8;
-
-export type DeskParcel = {
-  cn: string;
-  ref: string; // Shopify order name (MND-123456) or "" for manual slips
-  st: string; // PostEx transactionStatus
-  at: string; // booking time, PKT "YYYY-MM-DDTHH:MM:SS"
-  cod: number;
-  fee: number; // PostEx fee + tax
-  rfee: number; // return (reversal) fee + tax
-};
-export type PxEvent = { c: string; m: string; at: string };
-export type PxHistory = {
-  last: PxEvent | null;
-  attempts: number;
-  att_at: string;
-  att_reason: string;
-  ret_at: string;
-  events: PxEvent[];
-};
-export type PxPay = { settle: boolean; sdate: string; cpr: string };
-
-export type DeskPostexRead = { live: true; at: string; from: string; parcels: DeskParcel[] } | { live: false; reason: string };
 
 let list: { at: number; ttl: number; from: string; data: DeskPostexRead } | null = null;
 let listInflight: Promise<DeskPostexRead> | null = null;
@@ -126,9 +105,6 @@ export function readDeskPostex(from: string): Promise<DeskPostexRead> {
   }
   return listInflight;
 }
-
-// Statuses whose step history matters to the team (refresh_ecom_ops.mjs ACTIVE list).
-export const PX_ACTIVE = /In Stock|Transferred|Delivery En-Route|Attempted|Picked|Under Verification|Return In-Transit/;
 
 async function readHistory(cn: string): Promise<PxHistory> {
   const r = await postexGet("/track-order/" + encodeURIComponent(cn));

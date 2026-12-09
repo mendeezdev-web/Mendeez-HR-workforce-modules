@@ -1,46 +1,10 @@
+import type { MonthPerson, SalesMonth } from "@/lib/types";
 import { getCommissionV2 } from "@/lib/live/commission-feed";
 import { shopByCode } from "@/lib/shops";
 import { addDays } from "@/lib/services/dates";
 
 const FRESH_MS = 60_000;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-export type MonthPerson = {
-  code: string;
-  name: string;
-  shopCode: string;
-  shop: string;
-  offRoster: boolean;
-  target: number;
-  net: number;
-  bills: number;
-  units: number;
-  achievement: number | null;
-  upt: number | null;
-  atv: number | null;
-  asp: number | null;
-  bigBills: number;
-  bigNet: number;
-  remaining: number | null;
-  projNet: number | null;
-  projAchievement: number | null;
-  share: number | null;
-};
-
-export type SalesMonth = {
-  month: string;
-  label: string;
-  generated: string;
-  from: string;
-  to: string;
-  elapsed: number;
-  days: number;
-  staleHours: number | null;
-  rungs: number[];
-  bigBill: number | null;
-  people: MonthPerson[];
-  error: string;
-};
 
 let cache: { at: number; data: SalesMonth } | null = null;
 

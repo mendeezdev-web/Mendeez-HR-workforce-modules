@@ -1,3 +1,5 @@
+import { PERIODS, PERIOD_LABEL, SHOPS } from "@/lib/constants";
+import type { CompareShop, PeriodStaff } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -5,8 +7,8 @@ import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
-import { PERIODS, PERIOD_LABEL, getRetailCompare, getRetailPeriod, readPeriod, type CompareShop, type PeriodStaff } from "@/lib/live/retail-period";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { getRetailCompare, getRetailPeriod, readPeriod } from "@/lib/live/retail-period";
+import { shopByCode } from "@/lib/shops";
 import { retailShop } from "@/lib/access-shops";
 import { requireModule } from "@/lib/access";
 

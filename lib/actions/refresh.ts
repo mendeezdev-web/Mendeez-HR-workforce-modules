@@ -1,7 +1,8 @@
 "use server";
 
+import type { RebuildResult } from "@/lib/types";
 import { requireUser } from "@/lib/session";
-import { rebuildNow, type RebuildResult } from "@/lib/services/cache";
+import { rebuildNow } from "@/lib/services/cache";
 
 /** A feed rebuilt this recently is not rebuilt again, however often the button is pressed. */
 const COOLDOWN_MS = 60_000;

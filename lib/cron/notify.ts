@@ -1,4 +1,4 @@
-export type NotifyOptions = { priority?: "default" | "high"; tags?: string };
+import type { NotifyOptions } from "@/lib/types";
 
 // HTTP headers are Latin-1 only, so the title is reduced to printable ASCII. The body is sent as UTF-8.
 export function asciiHeader(text: string): string {

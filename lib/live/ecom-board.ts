@@ -12,23 +12,14 @@
 //   - The desk's own call outcomes (app_ecom_outcomes).
 // Read-only everywhere. The delivery name and phone are read for the desk that calls the customer (no address); the
 // saved copy of the board (app_feed_cache) is readable only with the service key.
+import { CARDS, CFG, PX_ACTIVE } from "@/lib/constants";
+import type { Board, BoardRow, CardKey, CardOut, Clock, CourierCard, CourierShip, CourierState, DeskParcel, PostexMoney, PxHistory, Ship } from "@/lib/types";
 import { gtechBatch, dbConfigured } from "@/lib/api/gtech";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { cached } from "@/lib/services/cache";
-import { deskState, type Outcome } from "@/lib/records/ecom-desk";
+import { deskState } from "@/lib/records/ecom-desk";
 import { getStockLookup } from "./stock-lookup-feed";
-import {
-  detailProgress,
-  historyOf,
-  payOf,
-  postexDeskConfigured,
-  pxTime,
-  PX_ACTIVE,
-  readDeskPostex,
-  refreshDetails,
-  type DeskParcel,
-  type PxHistory,
-} from "./ecom-postex-desk";
+import { detailProgress, historyOf, payOf, postexDeskConfigured, pxTime, readDeskPostex, refreshDetails } from "./ecom-postex-desk";
 
 const DAY = 864e5;
 const HOUR = 3600e3;
@@ -40,44 +31,6 @@ const STORE_REFRESH_MS = 2 * 60_000;
 // build goes on behind it.
 const DETAIL_WAIT_MS = 60_000;
 
-// Thresholds and clocks: DEFAULT_CONFIG of the old desk (Ata 2026-11-25 and 2026-12-02).
-export const CFG = {
-  confirm_window_days: 7,
-  late_dispatch_hours: 24,
-  stuck_transit_days: 5,
-  return_not_posted_days: 15,
-  cod_owed_days: 5,
-  big_order_rs: 10000,
-  big_order_qty: 5,
-  high_return_cities: ["Hyderabad", "Peshawar", "Quetta", "Sukkur", "Larkana", "Mardan", "Dera Ghazi Khan", "Rahim Yar Khan"],
-  paid_social: /facebook|instagram|\bfb\b|\big\b|meta|tiktok|snapchat/i,
-  confirm_hours: 12,
-  book_hours: 24,
-  pickup_hours: 24,
-  rescue_call_hours: 2,
-  failed_call_hours: 24,
-  hub_call_hours: 24,
-  return_back_days: 5,
-  return_post_hours: 48,
-};
-
-export const CARDS = [
-  ["to_confirm", "To confirm (cash on delivery)", "Call or WhatsApp before XStak dispatches. First orders, ad orders and high-return cities first."],
-  ["to_book", "Confirmed - book with PostEx", "Confirmed (or paid online) and not booked yet. Book within 24 hours of the order: late bookings come back far more often."],
-  ["cancel_not_done", "Customer cancelled - stop it in XStak", "Marked cancel / do not ship here but still open in Shopify. Cancel it in XStak before it ships."],
-  ["no_stock", "Open orders with an item out of stock", "The network shows zero for at least one item. Offer another size or colour, or cancel."],
-  ["late_dispatch", "Not dispatched after 24 hours", "Chase XStak or the picking shop."],
-  ["not_handed", "PostEx slip made, parcel not picked up", "Booked in PostEx over a day ago but PostEx has not collected it. Check the shop or rider pickup."],
-  ["rescue", "Rescue now: delivery failed, return not started", "PostEx tried once and will send it back within hours. Call the customer now, then ask PostEx to re-attempt."],
-  ["out_today", "Out for delivery today", "On the van or waiting at the city hub. Call risky customers (first order, ad orders, high-return cities) before the rider arrives."],
-  ["hub_wait", "Waiting at the city hub over 24 hours", "PostEx has not taken it out for delivery. Call the customer to confirm, chase PostEx."],
-  ["failed", "Failed delivery attempt (PostEx: Attempted)", "Call the customer today, then ask PostEx to re-attempt or return."],
-  ["stuck", "In transit more than 5 days", "Track on PostEx; call the customer."],
-  ["returning", "Coming back (PostEx: return in transit)", "On the way back to us. Post the return in GTech when the parcel arrives."],
-  ["return_not_posted", "Returned by PostEx, not posted in GTech", "PostEx shows the parcel returned but GTech has no sales return. The warehouse checks it in and posts the return."],
-  ["cod_owed", "Delivered, PostEx has not paid yet", "Delivered and booked 5+ days ago, no PostEx settlement yet. For finance: follow up with PostEx."],
-] as const;
-export type CardKey = (typeof CARDS)[number][0];
 export const CARD_KEYS = CARDS.map((c) => c[0]) as CardKey[];
 
 // The step each card is timed on, and who does it (CLOCK_STEPS of the old desk).
@@ -221,8 +174,6 @@ async function readOrders(): Promise<Map<string, Ord>> {
   return storeInflight;
 }
 
-// ---------- GTech dispatches and returns ----------
-export type Ship = { dc: string; date: string; order: string; courier: string; cn: string; retDc: string; retDate: string };
 const str = (v: unknown) => (v == null ? "" : String(v).replace(/\s+/g, " ").trim());
 const cnKey = (v: unknown) => {
   const c = String(v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -268,81 +219,6 @@ WHERE r.Dated >= '${from}' AND ISNULL(r.SalesReturn,0) = 1 AND r.DCNo LIKE 'ONV%
 function getShipments() {
   return cached("ecom-board-gtech", 300, readShipments, { staleSeconds: 1_800, persist: true });
 }
-
-// ---------- the board ----------
-export type Clock = { step: string; who: string; due: string; left_h: number };
-export type BoardRow = {
-  n: string;
-  placed: string; // PKT "YYYY-MM-DD HH:MM"
-  age_h: number;
-  tot: number;
-  pay: string; // COD / Prepaid
-  fin: string;
-  city: string;
-  customer: string;
-  contact: string; // delivery name
-  phone: string; // delivery phone
-  items: string;
-  stage: string;
-  courier: string;
-  cn: string;
-  courierStatus: string;
-  booked: string;
-  daysOnRoad: number | null;
-  gtech: string; // dispatch challan + date
-  gtechReturn: string;
-  attempt: string; // last failed attempt: when + reason
-  lastStep: string; // PostEx last step
-  paid: string; // PostEx settlement
-  cod: number | null;
-  flags: string[];
-  outcome: Outcome | "";
-  noStock: string[];
-  clock: Clock | null;
-  owner: string;
-  dispatchLagH?: number;
-};
-export type CardOut = { key: CardKey; title: string; help: string; owner: string; n: number; late: number; soon: number; timed: boolean; partial: boolean; rows: BoardRow[] };
-/** `contact` and `phone`: the delivery name and phone of the Shopify order (blank when the order is outside the 60-day pull). */
-export type CourierShip = Ship & { status: string; state: CourierState; days: number; amount: number | null; shopify: string; contact: string; phone: string };
-export type CourierState = "delivered" | "returned" | "coming_back" | "not_posted" | "in_transit" | "missing";
-export type CourierCard = {
-  courier: string;
-  dispatched: number;
-  delivered: number;
-  returned: number;
-  coming_back: number;
-  not_posted: number;
-  in_transit: number;
-  missing: number;
-  missing_value: number;
-  return_rate: number | null;
-  first: string;
-  last: string;
-  source: string;
-};
-export type PostexMoney = {
-  parcels: number;
-  statuses: { st: string; n: number }[];
-  unsettled: { n: number; cod: number; net: number; over7: number; over7_net: number };
-  settled: { n: number; net: number };
-  unknown: number; // delivered, payment state not read yet
-  charges: { delivered: number; returns: number; per_delivered: number | null };
-  returns: { n: number; rate_pct: number | null };
-  receipts: { cpr: string; date: string; n: number; net: number }[];
-};
-export type Board = {
-  built: string;
-  ordersInWindow: number;
-  sources: { shopify: string; postex: string; gtech: string; stock: string; postexLive: boolean };
-  progress: ReturnType<typeof detailProgress> | null;
-  kpi: { within24Pct: number | null; p50h: number | null; dispatched: number; late: BoardRow[] };
-  cards: CardOut[];
-  couriers: CourierCard[];
-  courierShips: CourierShip[];
-  postex: PostexMoney | null;
-  window: { board: string; couriers: string; from: string };
-};
 
 const pktText = (ms: number) => new Date(ms + 5 * HOUR).toISOString().slice(0, 16).replace("T", " ");
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -713,15 +589,6 @@ export function getBoard(): Promise<Board> {
   return cached("ecom:board", 120, buildBoard, { staleSeconds: 900, persist: true });
 }
 
-export const COURIER_STATES: { key: CourierState; label: string }[] = [
-  { key: "delivered", label: "Delivered" },
-  { key: "in_transit", label: "On the road" },
-  { key: "coming_back", label: "Coming back" },
-  { key: "returned", label: "Returned, posted in GTech" },
-  { key: "not_posted", label: "Returned, not posted in GTech" },
-  { key: "missing", label: "Missing (30+ days, not delivered or returned)" },
-];
-
 export function isCardKey(v: unknown): v is CardKey {
   return typeof v === "string" && (CARD_KEYS as string[]).includes(v);
 }
@@ -745,11 +612,6 @@ export function courierRows(board: Board, courier: string, state?: string) {
     .sort((a, b) => b.days - a.days);
 }
 
-export const BOARD_CSV_HEAD = [
-  "order", "placed_pkt", "age_hours", "customer", "name", "phone", "city", "payment", "total_rs", "items", "stage", "courier", "cn", "courier_status", "booked",
-  "days_on_road", "gtech_dispatch", "gtech_return", "last_failed_attempt", "postex_last_step", "postex_payment", "cod_rs", "flags", "desk_outcome",
-  "clock_step", "clock_due_pkt", "hours_left", "owner",
-];
 export function boardCsvRow(r: BoardRow) {
   return [
     r.n, r.placed, r.age_h, r.customer, r.contact, r.phone, r.city, r.pay, r.tot, r.items, r.stage, r.courier, r.cn, r.courierStatus, r.booked, r.daysOnRoad ?? "",

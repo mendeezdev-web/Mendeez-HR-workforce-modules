@@ -1,6 +1,5 @@
+import type { Look } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-
-export type Look = { id: string; title: string; pieces: string; note: string; status: "planned" | "shot" | "posted"; at: string };
 
 type LookRow = {
   id: string;

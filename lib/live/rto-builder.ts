@@ -22,13 +22,14 @@
 //
 // No snapshot fallback. A feed that cannot be read live is null and marks itself with markFallback() (the reason shows as
 // a banner) until a live read works. BlueEx and M&P have no live feed, so they are not on the courier card.
+import { PX_FROM, SERVE_STALE, TTL } from "@/lib/constants";
+import type { CourierSummary, Journey, PostexParcel, PostexRead, ReturnsFeeds, RtoByChannel, RtoCut, RtoMetrics, RtoReport } from "@/lib/types";
 import { gtechBatch } from "@/lib/api/gtech";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
-import { cached, SERVE_STALE, TTL } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "./app-config";
 import { clearFallback, markFallback } from "./fallback-state";
-import { PX_FROM, readPostex, type PostexParcel, type PostexRead } from "./postex-rto";
-import type { CourierSummary, RtoByChannel, RtoCut, RtoMetrics, RtoReport } from "./ecom-returns";
+import { readPostex } from "./postex-rto";
 
 const KEY_BY_CHANNEL = "rto_by_channel.json";
 const KEY_REPORT = "rto_report.json";
@@ -119,25 +120,6 @@ const ORDERS_QUERY = `query($q:String!,$n:Int!,$after:String){ orders(first:$n, 
       lastVisit{ source sourceType utmParameters{ source } } }
     lineItems(first:8){ edges{ node{ quantity product{ productType } } } } } }
   pageInfo{ hasNextPage endCursor } } }`;
-
-export type Journey = {
-  name: string;
-  created: string; // PKT calendar day
-  channel: string;
-  has_journey: boolean;
-  source_type: string | null;
-  idx: number | null; // 1 = that customer's first order
-  pay: string; // cod | prepaid | unknown
-  codes: string[];
-  total: number | null;
-  sub: number | null; // merchandise after discounts
-  disc: number | null;
-  city: string | null;
-  cancelled: boolean;
-  cancel_reason: string | null;
-  units: number;
-  types: string[];
-};
 
 type JourneyStore = { windowFrom: string; newest: string; byName: Map<string, Journey>; pulled: string; pages: number; fetched: number };
 let journeyStore: JourneyStore | null = null;
@@ -947,12 +929,6 @@ async function settle<T>(what: string, p: Promise<T>): Promise<Got<T>> {
     clearTimeout(timer);
   }
 }
-
-export type ReturnsFeeds = {
-  report: RtoReport | null;
-  byChannel: RtoByChannel | null;
-  couriers: CourierSummary | null;
-};
 
 export async function loadReturnsFeeds(metricsP: Promise<RtoMetrics | null>): Promise<ReturnsFeeds> {
   const today = pktDay(Date.now());

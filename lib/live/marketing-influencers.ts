@@ -1,72 +1,10 @@
+import { INFLUENCER_TYPES, POST_FORMATS } from "@/lib/constants";
+import type { InfluencerDoc, InfluencerInput, InfluencerRecord, PostInput, PostRecord } from "@/lib/types";
 import { dbDelete, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 
 // Influencer CRM for the Marketing tab. Influencers and their posts are stored in the app tables app_influencers and
 // app_influencer_posts. No legacy snapshot is read: with no rows the list is
 // empty. The legacy dashboard keeps its own copy on GitHub; this app does not write there.
-
-export const INFLUENCER_TYPES = ["human", "ai_persona"] as const;
-export const POST_FORMATS = ["still", "reel", "video", "story", "carousel"] as const;
-
-export type InfluencerRecord = {
-  id: number;
-  name: string;
-  handle: string | null;
-  type: string;
-  niche: string | null;
-  city: string | null;
-  followers: number | null;
-  fee_pkr: number | null;
-  notes: string | null;
-  active?: boolean;
-  created_at?: string;
-  created_by?: string;
-  updated_at?: string;
-  updated_by?: string;
-};
-
-export type PostRecord = {
-  id: number;
-  influencer_id: number;
-  date: string;
-  format: string;
-  content_url?: string | null;
-  topic: string | null;
-  engagement: { likes?: number; comments?: number; saves?: number; shares?: number } | null;
-  estimated_reach: number | null;
-  notes?: string | null;
-  created_at?: string;
-  created_by?: string;
-};
-
-export type InfluencerDoc = {
-  influencers: InfluencerRecord[];
-  posts: PostRecord[];
-};
-
-// Raw form strings, as typed. Parsing happens here so the server action stays thin.
-export type InfluencerInput = {
-  name: string;
-  handle: string;
-  type: string;
-  niche: string;
-  city: string;
-  followers: string;
-  fee_pkr: string;
-  notes: string;
-};
-
-export type PostInput = {
-  date: string;
-  format: string;
-  content_url: string;
-  topic: string;
-  likes: string;
-  comments: string;
-  saves: string;
-  shares: string;
-  estimated_reach: string;
-  notes: string;
-};
 
 type InfluencerRow = {
   id: number;

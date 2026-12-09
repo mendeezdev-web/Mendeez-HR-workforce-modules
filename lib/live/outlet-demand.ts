@@ -1,3 +1,5 @@
+import { OUTLET_DEMAND_VIEWS, SUPPLY_KINDS } from "@/lib/constants";
+import type { DemandBook, DemandRow, Item, OutletDemandLine, OutletDemandRaw } from "@/lib/types";
 import { listDemandRows } from "@/lib/records/demands";
 import { clearFallback, fallbackFor, markFallback } from "@/lib/live/fallback-state";
 
@@ -10,64 +12,7 @@ import { clearFallback, fallbackFor, markFallback } from "@/lib/live/fallback-st
 const FALLBACK_KEY = "outlet-demand";
 const FRESH_MS = 60_000;
 const OPEN = ["requested", "approved", "on_way"] as const;
-const VIEWS = ["open", "closed", "all"] as const;
-const KINDS = ["all", "stock", "supply"] as const;
 
-export const DEMAND_VIEWS = VIEWS;
-export const DEMAND_KINDS = KINDS;
-export const DEMAND_VIEW_LABEL: Record<(typeof VIEWS)[number], string> = { open: "Open", closed: "Closed", all: "All" };
-export const DEMAND_KIND_LABEL: Record<(typeof KINDS)[number], string> = { all: "All", stock: "Stock", supply: "Shop supplies" };
-export const DEMAND_STATUS: Record<string, string> = {
-  requested: "Requested",
-  approved: "Approved",
-  declined: "Not approved",
-  on_way: "On the way",
-  received: "Received",
-  cancelled: "Cancelled",
-};
-
-type Line = { size?: string; qty?: number };
-type Item = { design?: string; colour?: string; name?: string; lines?: Line[]; image?: string; qty?: number };
-type Raw = {
-  id?: number;
-  version?: number;
-  kind?: string;
-  store_code?: string;
-  status?: string;
-  priority?: string;
-  created_at?: string;
-  note?: string;
-  item?: string;
-  category?: string;
-  qty?: number;
-  unit?: string;
-  design?: string;
-  colour?: string;
-  name?: string;
-  lines?: Line[];
-  image?: string;
-  items?: Item[];
-  decision?: { note?: string };
-  dispatch?: { ref?: string };
-};
-
-export type DemandRow = {
-  id: number;
-  version: number;
-  kind: string;
-  status: string;
-  urgent: boolean;
-  created: string;
-  title: string;
-  detail: string;
-  asked: number;
-  note: string;
-  warehouse: string;
-  transfer: string;
-  open: boolean;
-};
-
-export type DemandBook = { at: number; rows: Raw[]; source: "live" };
 let cache: DemandBook | null = null;
 
 /** Forget the cached list. Call after any change to a request, so the next read is from the table. */
@@ -93,17 +38,17 @@ function text(value: unknown, max = 200) {
   return String(value || "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
-function itemsOf(row: Raw): Item[] {
+function itemsOf(row: OutletDemandRaw): Item[] {
   if (Array.isArray(row.items) && row.items.length) return row.items;
   if (row.design) return [{ design: row.design, colour: row.colour, name: row.name, lines: row.lines, image: row.image, qty: row.qty }];
   return [];
 }
 
-function linesText(lines: Line[] | undefined) {
+function linesText(lines: OutletDemandLine[] | undefined) {
   return (lines || []).filter((line) => (Number(line.qty) || 0) > 0).map((line) => `${line.size || "pcs"} × ${Number(line.qty) || 0}`).join(", ");
 }
 
-function slim(row: Raw): DemandRow {
+function slim(row: OutletDemandRaw): DemandRow {
   const items = itemsOf(row);
   const stock = row.kind === "stock";
   const asked = stock
@@ -142,8 +87,8 @@ export function demandHref(code: string, next: { view?: string; kind?: string })
 }
 
 export async function getOutletDemand(code: string, raw: { view?: string; kind?: string }) {
-  const view = (VIEWS as readonly string[]).includes(raw.view || "") ? raw.view as (typeof VIEWS)[number] : "open";
-  const kind = (KINDS as readonly string[]).includes(raw.kind || "") ? raw.kind as (typeof KINDS)[number] : "all";
+  const view = (OUTLET_DEMAND_VIEWS as readonly string[]).includes(raw.view || "") ? raw.view as (typeof OUTLET_DEMAND_VIEWS)[number] : "open";
+  const kind = (SUPPLY_KINDS as readonly string[]).includes(raw.kind || "") ? raw.kind as (typeof SUPPLY_KINDS)[number] : "all";
   const empty = { view, kind, error: "", open: 0, closed: 0, requested: 0, approved: 0, onWay: 0, rows: [] as DemandRow[] };
   const book = await loadDemandBook();
   const unavailable = fallbackFor(FALLBACK_KEY);

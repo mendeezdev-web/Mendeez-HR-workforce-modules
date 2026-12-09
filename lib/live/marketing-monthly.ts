@@ -1,22 +1,12 @@
 // The monthly performance report, written on demand for a finished month. Stored in app_config under MONTHLY_KEY (the
 // newest 12 months). Nothing is scheduled: the report is written when someone asks for it.
+import { MONTHLY_KEY, MONTHLY_PROMPT } from "@/lib/constants";
+import type { MonthlyDoc, MonthlyReport } from "@/lib/types";
 import { anthropicConfigured, anthropicText } from "@/lib/api/anthropic";
 import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
-import { MONTHLY_PROMPT } from "@/lib/marketing/monthly-prompt";
-import {
-  buildMonthlyContext,
-  keepLatestReports,
-  monthBounds,
-  monthOf,
-  previousMonth,
-  summarizeMonth,
-  type MonthlyDoc,
-  type MonthlyReport,
-} from "@/lib/marketing/monthly-rules";
+import { buildMonthlyContext, keepLatestReports, monthBounds, monthOf, previousMonth, summarizeMonth } from "@/lib/marketing/monthly-rules";
 import { pktToday } from "@/lib/services/dates";
-
-export const MONTHLY_KEY = "marketing_monthly_reports";
 
 export async function readMonthlyDoc(): Promise<MonthlyDoc> {
   const row = await readAppConfigRow<MonthlyDoc>(MONTHLY_KEY);

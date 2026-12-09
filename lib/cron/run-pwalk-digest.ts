@@ -1,9 +1,10 @@
+import type { Digest, WalkDoc } from "@/lib/types";
 import { dbSelect } from "@/lib/api/db";
 import { notify } from "@/lib/cron/notify";
-import { buildDigest, type Digest } from "@/lib/cron/pwalk-digest";
+import { buildDigest } from "@/lib/cron/pwalk-digest";
 import { readAppConfig, writeAppConfig } from "@/lib/live/app-config";
 import { allDefects } from "@/lib/records/photo-defects";
-import { pktStamp, type WalkDoc } from "@/lib/records/photo-walk";
+import { pktStamp } from "@/lib/records/photo-walk";
 import { pktToday } from "@/lib/services/dates";
 
 const KEY = "photo_walk_digest";

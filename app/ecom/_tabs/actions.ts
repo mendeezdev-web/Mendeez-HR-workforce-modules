@@ -1,12 +1,8 @@
 "use server";
 
+import type { DemandResult } from "@/lib/types";
 import { dbConfigured } from "@/lib/api/gtech";
-import {
-  allocateDemand,
-  getBarcodeStockLive,
-  sanitizeDemandList,
-  type DemandResult,
-} from "@/lib/live/gtech-demand";
+import { allocateDemand, getBarcodeStockLive, sanitizeDemandList } from "@/lib/live/gtech-demand";
 import { requireModule } from "@/lib/access";
 
 // Read-only: looks one barcode up in GTech and adds it to the demand list the browser holds. Nothing is written

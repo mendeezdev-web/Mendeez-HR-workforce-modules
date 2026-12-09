@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { GlGroup, GlMonth, GlTrialRow } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
-import { SERVE_STALE, cached } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { timed } from "@/lib/services/timing";
 
 const FRESH_MS = 60_000;
@@ -20,28 +22,8 @@ const SECTIONS: Record<number, { label: string; stmt: "BS" | "PL"; kind: "asset"
   2200: { label: "Taxation", stmt: "PL", kind: "expense" },
 };
 
-export type GlLine = { label: string; amount: number };
-
-export type GlMonth = {
-  from: string;
-  to: string;
-  generated: string;
-  pl: GlLine[];
-  income: number;
-  expense: number;
-  net: number;
-  assets: number;
-  liabilities: number;
-  equity: number;
-  resultOnPl: number;
-  imbalance: number;
-  unclassified: number;
-  rows: number;
-};
-
 type Account = { sort?: number; c2?: string; desc?: string };
 type TrialRow = { AccountCode?: string | number; ActBal?: number; ClosingBal?: number };
-
 
 function pad(code: unknown) {
   const c = String(code ?? "").trim();
@@ -113,8 +95,6 @@ export async function glAccountTotals(codes: string[], from: string, to: string)
   }
   return out;
 }
-
-export type GlTrialRow = { AccountCode: string; AccountName: string; SectorName: string; LocationName: string; ActBalDebit: number; ActBalCredit: number };
 
 /** The trial balance rows over [from, to] (YYYY-MM-DD, inclusive), one per account and sector, account codes padded. */
 export async function glTrialRows(from: string, to: string): Promise<GlTrialRow[]> {
@@ -201,8 +181,6 @@ async function buildGlMonth(): Promise<GlMonth> {
   };
   return data;
 }
-
-export type GlGroup = { group: string; close: number; accounts: number; top: { name: string; close: number }[] };
 
 /**
  * Closing balances (this month to date) summed by the classification's second level (c2), for the groups asked.

@@ -1,3 +1,4 @@
+import { DIR_LABEL, SHOPS, TRANSFER_DIRS, TRANSFER_PERIODS, TRANSFER_PERIOD_LABEL } from "@/lib/constants";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
@@ -5,8 +6,8 @@ import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
-import { DIR_LABEL, PERIOD_LABEL, TRANSFER_DIRS, TRANSFER_PERIODS, getOutletTransfers, transferHref } from "@/lib/live/outlet-transfers";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { getOutletTransfers, transferHref } from "@/lib/live/outlet-transfers";
+import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 
@@ -81,7 +82,7 @@ export default async function OutletTransfersPage({
 
       <h2 className="mt-8 text-base font-medium">Closed</h2>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <NavMenu label="Period" items={TRANSFER_PERIODS.map((period) => ({ href: transferHref(shop.code, { dir: data.dir, period }), label: PERIOD_LABEL[period], current: data.period === period }))} />
+        <NavMenu label="Period" items={TRANSFER_PERIODS.map((period) => ({ href: transferHref(shop.code, { dir: data.dir, period }), label: TRANSFER_PERIOD_LABEL[period], current: data.period === period }))} />
       </div>
       <ReadMore text={`${when(data.from)} – ${when(data.to)}. Received minus issued is the difference. A short delivery should be raised with the sender.`} lines={2} className="mt-3 text-sm text-muted-foreground" />
       <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

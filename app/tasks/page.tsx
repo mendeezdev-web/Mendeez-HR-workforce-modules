@@ -1,3 +1,4 @@
+import { TASK_STATUSES, TEAMS } from "@/lib/constants";
 import { FieldSelect } from "@/components/field-select";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { SubmitMenu } from "@/components/submit-menu";
@@ -5,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createTask, moveTask } from "@/lib/actions/tasks";
 import { Shell } from "@/components/shell";
-import { STATUSES, TEAMS, listTasks } from "@/lib/records/tasks";
+import { listTasks } from "@/lib/records/tasks";
 import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +38,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             <p className="text-muted-foreground mt-1">{t.team} · {t.priority} · {t.status}{t.owner ? ` · ${t.owner}` : ""}{t.due ? ` · due ${t.due}` : ""}</p>
             <form id={`task-${t.id}`} action={moveTask} className="mt-3">
               <input type="hidden" name="id" value={t.id} />
-              <SubmitMenu form={`task-${t.id}`} label="Move" name="status" items={STATUSES.filter((s) => s !== t.status).map((s) => ({ value: s, label: s }))} />
+              <SubmitMenu form={`task-${t.id}`} label="Move" name="status" items={TASK_STATUSES.filter((s) => s !== t.status).map((s) => ({ value: s, label: s }))} />
             </form>
           </li>
         ))}

@@ -1,153 +1,25 @@
+import { DATA_FROM, PACK, REPORT_CMPS, REPORT_PERIODS, REPORT_VIEWS, SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { CatRow, DayMetrics, DayShop, HourlyRow, KpiRow, ReportCmp, ReportPeriod, ReportQuery, ReportView, ScoreRow, SpaceRow, TargetRow } from "@/lib/types";
 import { dbSelect } from "@/lib/api/db";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { getCommissionV2 } from "@/lib/live/commission-feed";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { shopTarget } from "@/lib/records/outlet-targets";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { shopByCode } from "@/lib/shops";
 import { addDays, isDay, pktToday } from "@/lib/services/dates";
 import { joinSets, pastDays } from "@/lib/services/history";
 
 const FRESH_MS = 60_000;
-export const DATA_FROM = "2025-05-15";
+
 const SLOTS = [14, 16, 18, 20, 24] as const;
 const EQUAL = [0, 1, 2, 3, 4, 5, 6].map(() => +(1 / 7).toFixed(4));
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-export const REPORT_VIEWS = ["score", "hourly", "day", "cat", "week", "month", "target", "space"] as const;
-export const REPORT_PERIODS = ["today", "yest", "week", "mtd", "lm", "l30", "ytd", "custom"] as const;
-export const REPORT_CMPS = ["wday", "date", "lym", "prev"] as const;
-
-export type ReportView = (typeof REPORT_VIEWS)[number];
-export type ReportPeriod = (typeof REPORT_PERIODS)[number];
-export type ReportCmp = (typeof REPORT_CMPS)[number];
-
-export const VIEW_LABEL: Record<ReportView, string> = {
-  score: "Store scorecard",
-  hourly: "Hourly",
-  day: "Day-wise",
-  cat: "Category",
-  week: "Week-wise",
-  month: "Month-wise KPIs",
-  target: "Month-wise target",
-  space: "Store space",
-};
-
-export const PERIOD_LABEL: Record<ReportPeriod, string> = {
-  today: "Today",
-  yest: "Yesterday",
-  week: "This week",
-  mtd: "Month to date",
-  lm: "Last month",
-  l30: "Last 30 days",
-  ytd: "Financial year",
-  custom: "Custom dates",
-};
-
-export const CMP_LABEL: Record<ReportCmp, string> = {
-  wday: "Same weekdays last year",
-  date: "Same dates last year",
-  lym: "Full month last year",
-  prev: "Previous period",
-};
-
 type Cell = { s: number; b: number; pu: number; fu: number; d: number };
 type ShopMonth = { target: number; staff: number };
 type Space = { sqft: number; frontage: number | null; rent: number; cam: number };
-
-export type ScoreRow = {
-  name: string;
-  manager: string;
-  target: number;
-  hasTarget: boolean;
-  sales: number;
-  ach: number | null;
-  variance: number | null;
-  share: number | null;
-  bills: number;
-  qty: number;
-  atv: number | null;
-  upt: number | null;
-  asp: number | null;
-  discountPct: number | null;
-  compared: number;
-  total: boolean;
-};
-
-export type HourlySlot = { slot: number; reached: boolean; target: number | null; actual: number; gain: number; diff: number | null };
-export type HourlyRow = { name: string; dayTarget: number | null; curveDays: number; slots: HourlySlot[]; ach: number | null; remaining: number | null; total: boolean };
-
-export type DayMetrics = { sales: number; bills: number; paid: number; atv: number | null; upt: number | null; uptFree: number | null };
-export type DayShop = { name: string; now: DayMetrics; then: DayMetrics; total: boolean };
-
-export type CatRow = { cat: string; group: string; nowQty: number; nowSales: number; thenQty: number; thenSales: number };
-
-export type KpiRow = {
-  label: string;
-  detail: string;
-  empty: string;
-  paid: number;
-  free: number;
-  sales: number;
-  bills: number;
-  atv: number | null;
-  upt: number | null;
-  asp: number | null;
-  staff: number | null;
-  flagged: boolean;
-  perDay: number | null;
-  perStaff: number | null;
-};
-
-export type TargetRow = {
-  label: string;
-  detail: string;
-  current: boolean;
-  future: boolean;
-  target: number | null;
-  mtd: number | null;
-  sales: number;
-  ach: number | null;
-  mtdAch: number | null;
-  remaining: number | null;
-  perDayRequired: number | null;
-  perDayGoing: number | null;
-};
-
-export type SpaceRow = {
-  name: string;
-  sqft: number;
-  frontage: number | null;
-  staff: number | null;
-  sales: number;
-  perSqft: number | null;
-  targetPerSqft: number | null;
-  perStaff: number | null;
-  rent: number;
-  cam: number;
-  occPerSqft: number | null;
-  occPct: number | null;
-  total: boolean;
-};
-
-export type ReportQuery = {
-  view: ReportView;
-  period: ReportPeriod;
-  cmp: ReportCmp;
-  shop: string;
-  /** The shops this report covers when no single shop is picked. Null means every shop. */
-  within: string[] | null;
-  today: string;
-  label: string;
-  from: string;
-  to: string;
-  cfrom: string;
-  cto: string;
-  clabel: string;
-  len: number;
-  beforeData: boolean;
-};
 
 type Feed = {
   index: Map<string, Map<string, Cell>>;
@@ -296,16 +168,6 @@ function compareWindow(cmp: ReportCmp, from: string, to: string, len: number) {
   }
   return { from: addDays(from, -364), to: addDays(to, -364), label: "same weekdays last year" };
 }
-
-export const PACK = `NOT (
-  ISNULL(m.CategoryName,'') IN ('Hanger','Papper Bags')
-  OR ISNULL(m.CoBrandName,'') = 'Shopping Bags'
-  OR ISNULL(m.CategoryName,'') LIKE '%packag%'
-  OR ISNULL(m.ItemName,'') LIKE '%hanger%'
-  OR ISNULL(m.ItemName,'') LIKE '%paper bag%'
-  OR ISNULL(m.ItemName,'') LIKE '%papper bag%'
-  OR ISNULL(m.ItemName,'') LIKE '%poly bag%'
-)`;
 
 const LOC_IN = SHOPS.map((shop) => `'${shop.code}'`).join(",");
 

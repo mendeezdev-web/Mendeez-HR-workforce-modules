@@ -1,62 +1,18 @@
+import { SERVE_STALE, TTL } from "@/lib/constants";
+import type { AppBillItem, OmniSync, SiteHealth, SiteHealthCheck, StockLookup } from "@/lib/types";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
-import { cached, SERVE_STALE, TTL } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getEcomSnapshot } from "@/lib/live/ecom-report-snapshot";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
-import { getStockLookup, type StockLookup } from "@/lib/live/stock-lookup-feed";
+import { getStockLookup } from "@/lib/live/stock-lookup-feed";
 
 // Site Health & Audits. Site health, speed, SEO, omni sync and the e-com extras are live only: they return null when the
 // live check fails (no snapshot fallback). Speed and SEO live in their own feeds and are re-exported from here.
 export { getSiteSpeed } from "@/lib/live/pagespeed-feed";
-export type { SiteSpeed } from "@/lib/live/pagespeed-feed";
+export type { SiteSpeed } from "@/lib/types";
 export { getSeoGsc } from "@/lib/live/search-console-feed";
-export type { SeoGsc } from "@/lib/live/search-console-feed";
-
-export type SiteHealthCheck = {
-  label: string;
-  path: string;
-  status: number;
-  ok: boolean;
-  ms: number;
-  kb: number | null;
-  has_brand?: boolean;
-  error?: string;
-};
-
-export type SiteHealth = {
-  refreshed_at: string;
-  base: string;
-  source: string;
-  up: number;
-  total: number;
-  all_ok: boolean;
-  avg_ms: number;
-  checks: SiteHealthCheck[];
-};
-
-export type OmniSync = {
-  refreshed_at: string;
-  source: string;
-  online_node: string;
-  variants_checked: number;
-  matched: number;
-  unmatched: number;
-  match_rate_pct: number;
-  aggregation_basis?: { verdict?: string };
-  totals: { online: number; network: number; sellable_after_buffer: number; ecom: number; central: number; shops: number; online_vs_sellable_pct: number; online_vs_network_pct: number };
-  health: { in_sync: number; real_under_push: number; real_under_push_units: number; real_under_push_pct_of_matched: number; thin_buffered: number; oversell: number; both_zero: number };
-  retail_only?: { count: number; hidden_beyond_buffer: number; hidden_units: number };
-};
-
-export type TheEdit = {
-  orders: number;
-  units: number;
-  revenue: number;
-  by_look: { look: string; units: number; revenue: number }[];
-  note: string;
-};
-
-export type ReconGtech = { shopify_30d: number; gtech_30d: number; diff: number; diff_pct: number; gtech_as_of?: string; note: string };
+export type { SeoGsc } from "@/lib/types";
 
 // ---- site health: live -----------------------------------------------------------------------------------------------
 // Port of finance-dashboard/tools/pull_site_health.mjs. Read-only: plain GET requests to the public storefront, no auth.
@@ -412,17 +368,6 @@ export async function getOmniSync(): Promise<OmniSync | null> {
 }
 
 // ---- App bill ----------------------------------------------------------------------------------------------------------
-
-// App bill: the e-com billing ledger (app_config row billing_ecom). Amounts stay null until someone enters the plan price.
-export type AppBillItem = {
-  id: number;
-  platform: string;
-  amount: number | null;
-  currency: string;
-  billing_cycle: "monthly" | "annual" | "usage" | "one_time" | string;
-  status: string;
-  notes?: string | null;
-};
 
 /**
  * Same read as the e-com report's Spend & budgets: the saved app_config row billing_ecom. Read-only here.

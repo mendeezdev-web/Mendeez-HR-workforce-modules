@@ -1,24 +1,15 @@
+import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { PolicyCheck, PolicyDoc } from "@/lib/types";
 import { pktToday } from "@/lib/services/dates";
 import { dbSelect, dbUpsert } from "@/lib/api/db";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
-import { SHOPS } from "@/lib/shops";
 
 const LIST = SHOPS.map((s) => `'${s.code}'`).join(",");
 /** One app_config row per area: `policy_<area>` (see lib/live/app-config-keys.ts). */
 const AREAS = ["ecom", "factory", "finance", "hr", "marketing", "outlets", "planning", "retail", "warehouse"] as const;
-
-export type PolicyDoc = {
-  id: string;
-  title: string;
-  status: string;
-  rule: string;
-  detail: string[];
-  gaps: number;
-  edited: string;
-};
 
 type RawPolicy = { id?: string; title?: string; status?: string; rule?: string; detail?: unknown; gaps?: { answer?: unknown }[] };
 type RawFile = { dept?: string; name?: string; policies?: RawPolicy[] };
@@ -68,8 +59,6 @@ export async function savePolicyRule(id: string, rule: string) {
   if (!text) throw new Error("empty");
   await dbUpsert("app_policy_edits", [{ id, rule: text, at: new Date().toISOString() }], "id");
 }
-
-export type PolicyCheck = { shop: string; returnsOver: boolean; till: number; bgrade: number; perfumeLow: number };
 
 function n(v: unknown) {
   const x = Number(v);

@@ -4,14 +4,12 @@
 //
 // Server-only. Uses SUPABASE_PUBLISHABLE_KEY (the public key) and falls back to the service key if it is not set. The
 // service key also creates the Auth account the first time an allowed person signs in, since public signups are off.
+import type { SendResult } from "@/lib/types";
 import { supabaseBase, supabaseRequest, supabaseServiceAuth } from "@/lib/live/app-config";
 
 function apiKey() {
   return (process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_SERVICE_KEY || "").trim();
 }
-
-/** "recent" means Supabase already emailed this address a code in the last minute, so it did not send another. */
-export type SendResult = "ok" | "recent" | "rate" | "config" | "send";
 
 type AuthError = { msg?: string; error_description?: string; message?: string; error_code?: string };
 

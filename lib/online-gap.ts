@@ -1,12 +1,7 @@
 // GTech is missing most online (e-commerce) orders from October 2025 to March 2026. Business rule: any figure
 // that leans on online sales in those months must say they are missing. Never estimate or fill them in.
 
-export const ONLINE_GAP = {
-  from: "2025-10-01",
-  /** First day after the gap. */
-  until: "2026-04-01",
-  label: "October 2025 to March 2026",
-} as const;
+import { ONLINE_GAP } from "@/lib/constants";
 
 /** True when the window [from, from + days) touches the gap. `from` is a yyyy-mm-dd date. */
 export function windowTouchesOnlineGap(from: string, days: number): boolean {

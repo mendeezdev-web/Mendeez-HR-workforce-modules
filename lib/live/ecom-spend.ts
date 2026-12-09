@@ -3,34 +3,19 @@
 // - Tools and subscriptions: the e-commerce billing ledger, saved in the app as the app_config row `billing_ecom`.
 //   Read live; a save writes the whole ledger back with the same schema the legacy billing routes used.
 // - Card: what was actually paid, read-only summary from the card ledger. Upload stays on the Finance card page.
+import { BILLING_FALLBACK } from "@/lib/constants";
+import type { BillingActual, BillingItem, SpendLedger, Summary } from "@/lib/types";
 import { canOpen } from "@/lib/access";
 import { invalidate } from "@/lib/services/cache";
-import type { SpendLedger } from "./marketing-extras";
-import { currentSummary, type Summary } from "./card-ledger";
+import { currentSummary } from "./card-ledger";
 import { readAppConfig, writeAppConfig } from "./app-config";
 import { clearFallback, markFallback } from "./fallback-state";
 
 const BILLING_KEY = "billing_ecom";
 const AUTHOR = "xsatta-commits";
-export const BILLING_FALLBACK = "ecom-spend:billing";
+
 const DEPT = "ecom";
 const MONTH = /^20[0-9][0-9]-(0[1-9]|1[0-2])$/;
-
-export type BillingActual = { amount_pkr: number; source: "typed" | "card"; note?: string | null; by?: string; at?: string };
-
-export type BillingItem = {
-  id: number;
-  department: string;
-  platform: string;
-  category: string;
-  amount: number | null;
-  currency: string;
-  billing_cycle: string;
-  status: string;
-  notes: string | null;
-  budget_pkr?: number | null;
-  actuals?: Record<string, BillingActual>;
-};
 
 type BillingDoc = { schema_version: number; department: string; next_id: number; items: BillingItem[] };
 

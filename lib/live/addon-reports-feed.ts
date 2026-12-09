@@ -1,10 +1,11 @@
+import { EXPLORER_COLS, SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { AddonFeed } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
-import { EXPLORER_COLS, getStockExplorer } from "@/lib/live/stock-explorer-feed";
+import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
-import { SHOPS } from "@/lib/shops";
 import { addDays } from "@/lib/services/dates";
 
 const CLEARANCE_KEY = "addon-reports-clearance";
@@ -37,24 +38,6 @@ const FOOT = new Set(["shoes", "slides", "perfume"]);
 const SHOP_IN = SHOPS.map((shop) => `'${shop.code}'`).join(",");
 
 type Raw = Record<string, unknown>;
-
-export type AddonFeed = {
-  generated: string;
-  today: string;
-  fy_start: string;
-  win: { d28: string; d90: string; mtd: string; fy: string };
-  age_bands: string[];
-  stock_as_of: string;
-  clearance_name: string;
-  clearance_designs: number;
-  note: string;
-  locs: [string, string, string][];
-  designs: (string | number)[][];
-  items: (string | number)[][];
-  rows: (string | number)[][];
-  /** last year, same month, units per shop per category - the basis for the segment targets */
-  ly: Record<string, Record<string, number>>;
-};
 
 type Master = {
   dn: string;

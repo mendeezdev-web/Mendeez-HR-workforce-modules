@@ -1,54 +1,14 @@
+import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { AirMove, MoveFlag, RetailMoves, ShopMove } from "@/lib/types";
 import { pktToday } from "@/lib/services/dates";
 import { dbConfigured, getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { cached } from "@/lib/services/cache";
+import { shopByCode } from "@/lib/shops";
 
 const FRESH_MS = 60_000;
 const LOOKBACK_DAYS = 365;
 const LEDGER_DAYS = 120;
 const LEDGER_CAP = 200;
-
-export type MoveFlag = "stuck" | "watch" | "transit";
-
-export type AirMove = {
-  issue: string;
-  date: string;
-  age: number;
-  fromCode: string;
-  from: string;
-  toCode: string;
-  to: string;
-  units: number;
-  flag: MoveFlag;
-};
-
-export type ShopMove = {
-  date: string;
-  issue: string;
-  dir: "in" | "out";
-  otherCode: string;
-  other: string;
-  units: number;
-};
-
-export type MoveShop = {
-  code: string;
-  name: string;
-  received: number;
-  issued: number;
-  transfers: number;
-};
-
-export type RetailMoves = {
-  live: boolean;
-  airSaved: string;
-  ledgerSaved: string;
-  air: AirMove[];
-  counts: { stis: number; units: number; stuck: number; watch: number; transit: number; oldest: number };
-  shops: MoveShop[];
-  ledger: Record<string, ShopMove[]>;
-  error: string;
-};
 
 function n(value: unknown) {
   const x = Number(value);

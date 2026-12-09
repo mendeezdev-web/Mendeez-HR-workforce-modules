@@ -1,15 +1,7 @@
+import { PRODUCTION_APPROVAL_STAGES, RECEIPTS } from "@/lib/constants";
 import { getProductionOrders } from "@/lib/live/production-orders";
 
 const FRESH_MS = 60_000;
-const STAGES = ["", "awaiting first approval", "awaiting second approval", "approved"] as const;
-
-export const APPROVAL_STAGES = STAGES;
-export const APPROVAL_STAGE_LABEL: Record<(typeof STAGES)[number], string> = {
-  "": "All stages",
-  "awaiting first approval": "Awaiting first approval",
-  "awaiting second approval": "Awaiting second approval",
-  approved: "Approved",
-};
 
 type Stamp = { done: boolean; date: string; who: string };
 type Row = {
@@ -96,7 +88,7 @@ export function approvalHref(stage: string) {
 
 export async function getProductionApproval(raw: { stage?: string }) {
   const pack = await load();
-  const stage = (STAGES as readonly string[]).includes(raw.stage || "") ? String(raw.stage || "") : "";
+  const stage = (PRODUCTION_APPROVAL_STAGES as readonly string[]).includes(raw.stage || "") ? String(raw.stage || "") : "";
   const rows = pack?.rows || [];
   return {
     error: pack ? "" : "GTech did not answer for the purchase orders.",
@@ -109,18 +101,6 @@ export async function getProductionApproval(raw: { stage?: string }) {
     rows: stage ? rows.filter((row) => row.stage === stage) : rows,
   };
 }
-
-const RECEIPTS = ["", "received", "partly received", "open", "closed", "overdue"] as const;
-
-export const APPROVED_RECEIPTS = RECEIPTS;
-export const APPROVED_RECEIPT_LABEL: Record<(typeof RECEIPTS)[number], string> = {
-  "": "All",
-  received: "Received",
-  "partly received": "Partly received",
-  open: "Still open",
-  closed: "Closed",
-  overdue: "Overdue",
-};
 
 export function approvedHref(receipt: string) {
   const params = new URLSearchParams();

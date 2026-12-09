@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { PlanningLists, PlanningStateRow, RestockRow, SlowRow, TransferRow } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 
 /**
  * Live planning lists - the per-SKU half of finance-dashboard/tools/refresh_planning.ps1 (stages
@@ -14,64 +16,6 @@ import { cached, SERVE_STALE } from "@/lib/services/cache";
 const FRESH_MS = 5 * 60_000;
 
 type Raw = Record<string, unknown>;
-
-export type PlanningStateRow = {
-  loc: string;
-  barcode: string;
-  current_stock: number;
-  units_30d: number;
-  units_60d: number;
-  revenue_30d: number;
-  design_no: string;
-  design_desc: string;
-  category: string;
-  item_name: string;
-  color: string;
-  size: string;
-  prime_cost: number;
-};
-
-export type RestockRow = {
-  barcode: string;
-  design_no: string;
-  design_desc: string;
-  category: string;
-  network_stock: number;
-  network_units_30d: number;
-  days_of_supply: number;
-  shop_count: number;
-};
-
-export type SlowRow = {
-  barcode: string;
-  design_no: string;
-  design_desc: string;
-  category: string;
-  network_stock: number;
-  network_units_30d: number;
-  stock_value_pkr: number;
-  shop_count: number;
-};
-
-export type TransferRow = {
-  issue_no: string;
-  issue_date: string;
-  from_name: string;
-  to_name: string;
-  category: string;
-  design_no: string;
-  barcode: string;
-  qty: number;
-};
-
-export type PlanningLists = {
-  generated: string;
-  state: PlanningStateRow[];
-  restock: RestockRow[];
-  slow: SlowRow[];
-  transfers: TransferRow[];
-};
-
 
 function text(value: unknown, max = 200) {
   if (value == null) return "";

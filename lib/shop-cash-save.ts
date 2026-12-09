@@ -1,10 +1,12 @@
 // Saves one entry in a shop's cash book. Shared by the Cash page and the Petty cash page, so both check the same rules.
 // Server-only, and deliberately not a "use server" file: only the actions that call it are endpoints.
+import { CASH_TYPES, EXPENSE_CATEGORIES, MAX_CASH_AMOUNT, REWARD_CATEGORY, SLIP_TYPES } from "@/lib/constants";
+import type { CashDoc } from "@/lib/types";
 import { person } from "@/lib/access";
 import { checkSlip, saveCashSlip } from "@/lib/records/cash-slips";
 import { getBillsRecent } from "@/lib/live/commission-feed";
-import { insertCashDoc, listCashDay, listCashOfType, nextCashId, type CashDoc } from "@/lib/records/shop-cash";
-import { CASH_TYPES, EXPENSE_CATEGORIES, isDuplicateEntry, MAX_CASH_AMOUNT, REWARD_CATEGORY, rewardDue, SLIP_TYPES } from "@/lib/shop-cash-rules";
+import { insertCashDoc, listCashDay, listCashOfType, nextCashId } from "@/lib/records/shop-cash";
+import { isDuplicateEntry, rewardDue } from "@/lib/shop-cash-rules";
 import { pktToday } from "@/lib/services/dates";
 
 export function cashText(value: FormDataEntryValue | null, max: number) {

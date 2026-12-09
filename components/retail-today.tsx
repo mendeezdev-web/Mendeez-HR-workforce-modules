@@ -2,11 +2,10 @@
 // pace by territory, each shop today with its zone split, the red-table best sellers, and where the ASM goes today.
 // Server component. The numbers come from the sale board (lib/live/retail-sale.ts) and the store visits
 // (lib/live/retail-visits.ts); the full views stay on /retail/sale and /retail/visits.
+import type { RetailSale, SaleShop, VisitShop } from "@/lib/types";
 import Link from "next/link";
 import { ReadMore } from "@/components/read-more";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { RetailSale, SaleShop } from "@/lib/live/retail-sale";
-import type { VisitShop } from "@/lib/live/retail-visits";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const num = new Intl.NumberFormat("en-PK");

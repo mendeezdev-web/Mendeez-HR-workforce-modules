@@ -5,13 +5,9 @@
 // and the table is never read for them. The page gets the bank name and the last four digits only; the whole number
 // and the account title come one at a time from revealBank, which first writes who asked to app_hr_bank_reveals.
 // If that log line cannot be written, the number is not given.
+import type { HrBankMasked, HrBankReveal, HrBankRevealLog } from "@/lib/types";
 import { person } from "@/lib/access";
 import { dbInsert, dbSelect } from "@/lib/api/db";
-
-/** What the payroll table shows: never the whole account number. */
-export type HrBankMasked = { bank_name: string; last4: string; has_account: boolean };
-export type HrBankReveal = { ok: true; account: string; title: string } | { ok: false; error: string };
-export type HrBankRevealLog = { revealed_at: string; revealed_by: string; revealed_by_name: string; employee_id: string; employee_name: string };
 
 type Row = { employee_id: string; bank_name: string; bank_account: string; bank_acc_title: string };
 

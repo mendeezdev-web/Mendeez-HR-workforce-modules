@@ -1,9 +1,9 @@
+import { MORNING_KEY } from "@/lib/constants";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ask } from "@/lib/actions/ceo";
 import { writeMorningBrief } from "@/lib/actions/ceo-brief";
-import { MORNING_KEY } from "@/lib/cron/morning-watch";
 import { readAppConfig } from "@/lib/live/app-config";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

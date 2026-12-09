@@ -2,16 +2,15 @@
 
 // Photo walk actions for the outlets page: start the day's walk, skip a station, confirm a shop's location.
 // Each one checks the sign-in, the outlets module and the shop scope before it writes.
+import type { Defect, WalkResult } from "@/lib/types";
 import { revalidatePath } from "next/cache";
 import { person, requireModule, shopLock } from "@/lib/access";
 import { inScope } from "@/lib/access-scope";
 import { scopeFor } from "@/lib/access-shops";
-import { defectAction, type Defect } from "@/lib/records/photo-defects";
+import { defectAction } from "@/lib/records/photo-defects";
 import { complaintCount, confirmPin, finishWalk, PhotoWalkError, reviewStation, saveVisit, shelfLinesFor, skipStation, startWalk } from "@/lib/records/photo-walk";
 import { forgetRetailVisits } from "@/lib/live/retail-visits";
 import { pktToday } from "@/lib/services/dates";
-
-export type WalkResult = { ok: true } | { ok: false; error: string };
 
 // A shop login walks only its own shop. Anyone else walks the shops in their scope. `headOffice` is true when the scope
 // covers every shop (head office and the area manager); only they can confirm a shop's location.

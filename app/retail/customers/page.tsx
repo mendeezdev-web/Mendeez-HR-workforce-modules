@@ -1,3 +1,5 @@
+import { CUSTOMER_LABEL, CUSTOMER_PERIODS, SHOPS } from "@/lib/constants";
+import type { CustomerPerson, CustomerShop, RetailCustomers } from "@/lib/types";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
@@ -7,17 +9,8 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
-import {
-  CUSTOMER_LABEL,
-  CUSTOMER_PERIODS,
-  customerWindow,
-  getRetailCustomers,
-  readCustomerPeriod,
-  type CustomerPerson,
-  type CustomerShop,
-  type RetailCustomers,
-} from "@/lib/live/retail-customers";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { customerWindow, getRetailCustomers, readCustomerPeriod } from "@/lib/live/retail-customers";
+import { shopByCode } from "@/lib/shops";
 import { retailShop } from "@/lib/access-shops";
 import { requireModule } from "@/lib/access";
 

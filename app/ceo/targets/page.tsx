@@ -1,3 +1,4 @@
+import type { CeoDecision, LiveProjection } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
@@ -11,8 +12,7 @@ import { requireModule } from "@/lib/access";
 import { approvePlan, withdrawPlan } from "@/lib/actions/ceo-targets";
 import { readAppConfigRow } from "@/lib/live/app-config";
 import { fmtM, monthLabel } from "@/lib/projection/engine";
-import type { CeoDecision } from "@/lib/projection/plan";
-import { getLiveProjection, type LiveProjection } from "@/lib/live/projection-live";
+import { getLiveProjection } from "@/lib/live/projection-live";
 
 export const dynamic = "force-dynamic";
 

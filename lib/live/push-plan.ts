@@ -1,61 +1,13 @@
+import { FACTORY, PUSH_KEY, PUSH_LIMITS, SHOP_ORDER } from "@/lib/constants";
+import type { BountyDoc, Built, Capacity, Feeds, LockResult, Model, PushDoc, PushInput, StoredPlan } from "@/lib/types";
 import { person } from "@/lib/access";
 import { readAppConfig, writeAppConfig } from "@/lib/live/app-config";
 import { getAirRows } from "@/lib/live/warehouse-air";
 import { getDiscountLive } from "@/lib/live/discount-feed";
 import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
-import type { BountyDoc } from "@/lib/live/bounty-plan";
-import {
-  FACTORY,
-  SHOP_ORDER,
-  allocate,
-  allocateRed,
-  buildModel,
-  inPool,
-  type AllocResult,
-  type Capacity,
-  type Model,
-  type Pools,
-} from "@/lib/push-allocator";
+import { allocate, allocateRed, buildModel, inPool } from "@/lib/push-allocator";
 
-export const PUSH_KEY = "push_plan";
 const EDIT_ROLES = ["planning", "techmaster", "owner"];
-
-export const PUSH_LIMITS = {
-  maxRequestPerShop: 1000,
-  maxTotalUnits: 5000,
-  maxUnitsPerLine: 200,
-  tolMin: 0.05,
-  tolMax: 0.2,
-  expiryDays: 7,
-  keepPlans: 20,
-};
-
-export type PushPlanLine = {
-  shop: string; barcode: string; design: string; desc: string; item: string; cat: string; colour: string; size: string;
-  units: number; pct: number; offer: string; why: string;
-};
-
-export type StoredPlan = {
-  id: string;
-  status: "locked" | "done" | "cancelled" | "expired";
-  by: string;
-  at: string;
-  created_utc: string;
-  expires_at: string;
-  note: string;
-  tol: number;
-  stock_as_of: string | null;
-  requests: Record<string, number>;
-  summary: {
-    shops: Record<string, { name: string; requested: number; allocated: number; on_hand: number; incoming: number; projected: number; working_ceiling: number | null; physical_max: number | null; warn?: string }>;
-    total_units: number; lines: number; bonus_units: number; sale_units: number;
-  };
-  lines: PushPlanLine[];
-  status_by?: string;
-  status_at?: string;
-};
-
-export type PushDoc = { updated?: string | null; plans: StoredPlan[]; history: { at: string; by: string; what: string }[] };
 
 type RedDoc = { designs?: Record<string, { o?: string; p?: number }>; fill?: { allow_over_max?: boolean; share?: Record<string, number> } };
 
@@ -63,8 +15,6 @@ export function canEditPush(email: string) {
   const p = person(email);
   return !!p && p.active && EDIT_ROLES.includes(p.role);
 }
-
-export type Feeds = { model: Model; stockAsOf: string | null; redOverMax: boolean; capacity: Capacity; errors: string[] };
 
 /** The Factory pool and every shop's position, from the live feeds. Throws only when the stock itself cannot be read. */
 export async function loadFeeds(): Promise<Feeds> {
@@ -126,8 +76,6 @@ export async function loadFeeds(): Promise<Feeds> {
   };
 }
 
-export type PushInput = { requests: Record<string, number>; pools: Pools; tol: number };
-
 /** Checks a request before it is built or locked: shop codes, per-shop and total limits, a pool, and the tolerance. */
 export function checkPushInput(input: PushInput): { ok: true; value: PushInput } | { ok: false; error: string } {
   const requests: Record<string, number> = {};
@@ -145,8 +93,6 @@ export function checkPushInput(input: PushInput): { ok: true; value: PushInput }
   const tol = Math.min(PUSH_LIMITS.tolMax, Math.max(PUSH_LIMITS.tolMin, Number(input.tol) || 0.1));
   return { ok: true, value: { requests, pools, tol } };
 }
-
-export type Built = { result: AllocResult; redOnly: boolean; overMax: boolean; input: PushInput };
 
 /** Runs the allocator the same way the Planning screen did: Red November alone uses the red-table fill. */
 export function runAllocator(model: Model, redOverMax: boolean, input: PushInput): Built {
@@ -196,8 +142,6 @@ export async function getPushView(email: string) {
     plans,
   };
 }
-
-export type LockResult = { ok: true; plan: StoredPlan; warnings: string[] } | { ok: false; error: string };
 
 /**
  * Locks a plan. It re-runs the allocator on the server's own feeds, not on anything the browser sent, and refuses when

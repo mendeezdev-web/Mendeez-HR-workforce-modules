@@ -2,8 +2,8 @@
 // the same windows (yesterday, last 3 and 7 days, the 7 days before yesterday), the same rule order, the same
 // portfolio findings. Thresholds are POLICY below, copied from finance-dashboard/data/app/ads_policy.json.
 // Not ported: the WhatsApp queue, the once-a-day repeat suppression (it needs saved state), and the opening verdict text.
-import type { AdsDailyFile } from "./ecom-campaigns";
-import { r2, type MetaCore, type MetaDailyRow } from "./meta-campaigns";
+import type { AdsDailyFile, MetaCore, MetaDailyRow } from "@/lib/types";
+import { r2 } from "./meta-campaigns";
 
 const POLICY = {
   roas_floor: 3.0,

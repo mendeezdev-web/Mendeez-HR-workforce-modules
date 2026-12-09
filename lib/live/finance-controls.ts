@@ -1,28 +1,18 @@
 // Loads everything the finance control cards need and builds them. Shared by the Control cards and Today screens.
 // Each source is read on its own: one that fails turns its card grey instead of failing the page.
-import { controlCards, unsettledCardDays, type ControlCard, type ControlInputs } from "@/lib/finance/controls";
-import type { FinanceControls } from "@/lib/finance/controls-config";
+import type { ControlInputs, FinanceControlState } from "@/lib/types";
+import { controlCards, unsettledCardDays } from "@/lib/finance/controls";
 import { giftkarteRows } from "@/lib/finance/giftkarte";
 import { addDays, pktToday } from "@/lib/finance/periods";
-import { getCashRecon, type CashRecon } from "@/lib/live/finance-cash-recon";
+import { getCashRecon } from "@/lib/live/finance-cash-recon";
 import { readFinanceControls } from "@/lib/live/finance-controls-config";
 import { getGiftkarte } from "@/lib/live/finance-giftkarte";
-import { getShopCash, type ShopCashFeed } from "@/lib/live/shop-cash-feed";
-import { getTargetProgress, type TargetProgress } from "@/lib/live/target-progress";
+import { getShopCash } from "@/lib/live/shop-cash-feed";
+import { getTargetProgress } from "@/lib/live/target-progress";
 import { getWarehouseAir } from "@/lib/live/warehouse-air";
 import { listGiftkarteSettlements } from "@/lib/records/giftkarte";
 
 const settle = <T,>(p: Promise<T>) => p.then((v) => v, () => null);
-
-export type FinanceControlState = {
-  cards: ControlCard[];
-  controls: FinanceControls;
-  source: "saved" | "defaults";
-  /** The sources the cards were built from, for screens that show them too. Null when a source failed. */
-  cash: CashRecon | null;
-  shopCash: ShopCashFeed | null;
-  targets: TargetProgress | null;
-};
 
 export async function loadFinanceControls(): Promise<FinanceControlState> {
   const today = pktToday();

@@ -1,12 +1,13 @@
 "use server";
 
+import { REQUEST_CATEGORIES, SHOPS } from "@/lib/constants";
+import type { ShopRequestDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { person, requireModule, shopLock } from "@/lib/access";
 import { canSeeShop } from "@/lib/access-shops";
 import { readAppConfig } from "@/lib/live/app-config";
-import { REQUEST_CATEGORIES, forgetRequests } from "@/lib/live/retail-requests";
-import { listShopRequestDocs, nextShopRequestId, saveShopRequest, type ShopRequestDoc } from "@/lib/records/shop-requests";
-import { SHOPS } from "@/lib/shops";
+import { forgetRequests } from "@/lib/live/retail-requests";
+import { listShopRequestDocs, nextShopRequestId, saveShopRequest } from "@/lib/records/shop-requests";
 
 const PRIORITIES = ["urgent", "normal", "low"] as const;
 const OWNER_ACTIONS = ["assign", "done", "reject", "cancel"] as const;

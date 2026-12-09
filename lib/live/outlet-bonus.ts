@@ -1,18 +1,11 @@
+import { OUTLET_BONUS_VIEWS } from "@/lib/constants";
+import type { BonusRow, BonusView } from "@/lib/types";
 import { monthKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
 
 /** authored state (config + saved counts) that lives in this repo, not a generated feed */
 const FRESH_MS = 60_000;
-const VIEWS = ["all", "wh", "mine"] as const;
-
-export type BonusView = (typeof VIEWS)[number];
-export const BONUS_VIEWS = VIEWS;
-export const BONUS_LABEL: Record<BonusView, string> = {
-  all: "All",
-  wh: "At the warehouse",
-  mine: "In my shop",
-};
 
 type Slot = { q?: number; sz?: Record<string, number>; locked?: boolean };
 type Design = { d?: string; nm?: string; cat?: string; loc?: Record<string, Slot>; img?: string | null };
@@ -29,23 +22,8 @@ type Feed = {
   designs?: Design[];
 };
 
-export type BonusRow = {
-  design: string;
-  name: string;
-  cat: string;
-  img: string;
-  mine: number;
-  mineHidden: boolean;
-  warehouse: number;
-  ecom: number;
-  other: number;
-  total: number;
-  warehouseSizes: { name: string; qty: number }[];
-};
-
 type Pack = { at: number; feed: Feed };
 let cache: Pack | null = null;
-
 
 function pktNow() {
   const stamp = new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace("T", " ");
@@ -95,7 +73,7 @@ export function bonusHref(code: string, next: { view?: string; q?: string }) {
 }
 
 export async function getOutletBonus(code: string, raw: { view?: string; q?: string; hideOwn?: boolean }) {
-  const view = (VIEWS as readonly string[]).includes(raw.view || "") ? (raw.view as BonusView) : "all";
+  const view = (OUTLET_BONUS_VIEWS as readonly string[]).includes(raw.view || "") ? (raw.view as BonusView) : "all";
   const q = String(raw.q || "").trim().slice(0, 80);
   const empty = { code, view, q, saved: "", stockAsOf: "", ended: false, endedOn: "", listed: null as number | null, withStock: null as number | null, locked: false, error: "", mine: 0, warehouse: 0, ecom: 0, other: 0, rows: [] as BonusRow[] };
   const feed = await load();

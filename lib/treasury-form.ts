@@ -7,62 +7,8 @@
 // Only the fields on this form change. Other keys in the document (the weekly operating-cost figures, the schema
 // version, the audit stamps) are kept exactly as they are.
 
-export type TreasuryItem = Record<string, string | number>;
-export type TreasuryDoc = Record<string, unknown> & {
-  cheques?: TreasuryItem[];
-  payables?: TreasuryItem[];
-  receivables?: TreasuryItem[];
-  notes?: string;
-  drive_folder_url?: string;
-  assumptions?: Record<string, unknown> & { cash_collection_pct?: number };
-};
-
-type FieldDef = { name: string; label: string; kind: "text" | "int" | "date" | "enum"; required?: boolean; options?: string[] };
-
-export const LISTS: Record<"cheques" | "payables" | "receivables", { title: string; fields: FieldDef[] }> = {
-  cheques: {
-    title: "Cheques",
-    fields: [
-      { name: "no", label: "Cheque no.", kind: "text", required: true },
-      { name: "bank", label: "Bank", kind: "text" },
-      { name: "party", label: "Payee or customer", kind: "text", required: true },
-      { name: "date", label: "Cheque date", kind: "date", required: true },
-      { name: "amount_pkr", label: "Amount (PKR)", kind: "int", required: true },
-      { name: "status", label: "Status", kind: "enum", required: true, options: ["issued", "cleared", "bounced", "cancelled"] },
-      { name: "note", label: "Note", kind: "text" },
-    ],
-  },
-  payables: {
-    title: "Payables (what we owe)",
-    fields: [
-      { name: "supplier", label: "Supplier", kind: "text", required: true },
-      { name: "invoice_no", label: "Invoice no.", kind: "text" },
-      { name: "due_date", label: "Due date", kind: "date", required: true },
-      { name: "amount_pkr", label: "Amount (PKR)", kind: "int", required: true },
-      { name: "status", label: "Status", kind: "enum", required: true, options: ["open", "paid"] },
-      { name: "note", label: "Note", kind: "text" },
-    ],
-  },
-  receivables: {
-    title: "Receivables (what is owed to us)",
-    fields: [
-      { name: "party", label: "Customer or agency", kind: "text", required: true },
-      { name: "invoice_no", label: "Invoice no.", kind: "text" },
-      { name: "due_date", label: "Due date", kind: "date", required: true },
-      { name: "amount_pkr", label: "Amount (PKR)", kind: "int", required: true },
-      { name: "status", label: "Status", kind: "enum", required: true, options: ["open", "received"] },
-      { name: "note", label: "Note", kind: "text" },
-    ],
-  },
-};
-
-export const MAX_TREASURY_ROWS = 100;
-export const TREASURY_ERROR_TEXT = {
-  changed: "Someone saved the treasury register after you opened the form. Nothing was saved. Reload the page and apply your change again.",
-  save: "The save failed. Nothing was changed. Check that Supabase is reachable and try again.",
-};
-
-export type TreasuryResult = { ok: true; value: TreasuryDoc } | { ok: false; error: string };
+import { LISTS, MAX_TREASURY_ROWS, TREASURY_ERROR_TEXT } from "@/lib/constants";
+import type { TreasuryDoc, TreasuryItem, TreasuryResult } from "@/lib/types";
 
 function validDate(s: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + "T00:00:00Z"));

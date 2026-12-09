@@ -1,6 +1,7 @@
+import { SESSION_COOKIE } from "@/lib/constants";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { readSession, readSessionId, SESSION_COOKIE } from "@/lib/services/auth";
+import { readSession, readSessionId } from "@/lib/services/auth";
 import { touchLogin } from "@/lib/services/login-log";
 import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
 

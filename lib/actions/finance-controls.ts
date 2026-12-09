@@ -1,9 +1,11 @@
 "use server";
 
+import { TEAMS } from "@/lib/constants";
+import type { ControlReviewDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { directory, person, requireModule } from "@/lib/access";
-import { readControlReviews, saveControlReviews, type ControlReviewDoc } from "@/lib/records/control-reviews";
-import { addTask, TEAMS } from "@/lib/records/tasks";
+import { readControlReviews, saveControlReviews } from "@/lib/records/control-reviews";
+import { addTask } from "@/lib/records/tasks";
 
 const PAGE = "/finance/controls";
 const KEY = /^[a-z]{2,20}$/;

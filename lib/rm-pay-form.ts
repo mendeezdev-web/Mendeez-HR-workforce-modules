@@ -3,19 +3,8 @@
 //
 // Access: finance only (the finance module). Shop logins never reach this, and the amounts are not shown anywhere else.
 
-export type RmTier = { min_achievement_pct: number; amount: number };
-
-export type RmPayDoc = {
-  _what?: string;
-  from: string;
-  tiers: RmTier[];
-  gate?: string;
-  [key: string]: unknown;
-};
-
-export const MAX_TIERS = 10;
-
-export type RmPayResult = { ok: true; value: RmPayDoc } | { ok: false; error: string };
+import { MAX_TIERS, RM_PAY_ERRORS } from "@/lib/constants";
+import type { RmPayDoc, RmPayResult, RmTier } from "@/lib/types";
 
 /**
  * Reads the submitted tier rows into a new document. `mins` and `amounts` are the rows in order; a row with both boxes
@@ -51,15 +40,6 @@ export function readRmPayForm(input: { mins: string[]; amounts: string[]; from: 
   rows.sort((a, b) => b.min_achievement_pct - a.min_achievement_pct);
   return { ok: true, value: { ...structuredClone(current), from, tiers: rows } };
 }
-
-export const RM_PAY_ERRORS: Record<string, string> = {
-  none: "Add at least one tier.",
-  dup: "Two tiers have the same achievement. Each tier needs its own percentage.",
-  from: "The start date must be a real date, written as YYYY-MM-DD.",
-  "too-many": `At most ${MAX_TIERS} tiers.`,
-  changed: "Someone saved the pay tiers after you opened the form. Nothing was saved. Reload the page and apply your change again.",
-  save: "The save failed. Nothing was changed. Check that Supabase is reachable and try again.",
-};
 
 export function rmPayError(code: string | undefined): string {
   if (!code) return "";

@@ -1,7 +1,7 @@
+import type { CardEntry } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { addCardEntryAction, deleteCardEntryAction, editCardEntryAction, reviewCardEntryAction } from "@/lib/actions/card-entries";
-import type { CardEntry } from "@/lib/live/card-entries";
 import { pktToday } from "@/lib/services/dates";
 
 // The e-commerce team's dollar-card top-ups and spends, with finance's review. Shown on E-com > Card Balances (where

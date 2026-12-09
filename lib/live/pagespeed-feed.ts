@@ -1,3 +1,4 @@
+import type { SiteSpeed } from "@/lib/types";
 import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 
@@ -11,14 +12,6 @@ const STRATEGIES = ["mobile", "desktop"] as const;
 const CACHE_TTL_S = 6 * 3600;
 const RETRY_MS = 10 * 60_000;
 const CALL_TIMEOUT_MS = 90_000; // PageSpeed runs a full page test, which can take well over 20 seconds
-
-export type SiteSpeed = {
-  refreshed_at: string;
-  url: string;
-  source: string;
-  mobile?: Record<string, unknown> & { error?: string };
-  desktop?: Record<string, unknown> & { error?: string };
-};
 
 type SpeedRow = Record<string, unknown> & { error?: string };
 type Strategy = (typeof STRATEGIES)[number];

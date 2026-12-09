@@ -1,9 +1,10 @@
+import { COVER_POLICY_MONTHS } from "@/lib/constants";
+import type { FinanceInventory } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule } from "@/lib/access";
-import { COVER_POLICY_MONTHS } from "@/lib/finance/inventory";
-import { getFinanceInventory, type FinanceInventory } from "@/lib/live/finance-inventory";
+import { getFinanceInventory } from "@/lib/live/finance-inventory";
 import { FinanceNav } from "../_nav";
 
 export const dynamic = "force-dynamic";

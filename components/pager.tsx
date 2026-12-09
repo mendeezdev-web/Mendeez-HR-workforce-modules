@@ -1,8 +1,7 @@
+import { PAGE_SIZE } from "@/lib/constants";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-
-export const PAGE_SIZE = 25;
 
 export function readPage(value?: string) {
   const n = Number(value);

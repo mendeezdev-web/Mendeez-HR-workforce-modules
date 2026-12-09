@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { CustomersView, Segment } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 
 const FRESH_MS = 60_000;
 const EX = "'00100020001','00100010019','00100010005','00100020005','00100010010','00100010007','00100010006'";
@@ -7,24 +9,6 @@ const NORM = (col: string) => {
   const cl = `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(ISNULL(${col},''),'-',''),' ',''),'+',''),'.',''),'(',''),')',''),'/','')`;
   const dig = `${cl} NOT LIKE '%[^0-9]%'`;
   return `CASE WHEN ${dig} AND LEN(${cl})=11 AND LEFT(${cl},2)='03' THEN ${cl} WHEN ${dig} AND LEN(${cl})=10 AND LEFT(${cl},1)='3' THEN '0'+${cl} WHEN ${dig} AND LEN(${cl})=12 AND LEFT(${cl},3)='923' THEN '0'+RIGHT(${cl},10) END`;
-};
-
-export type Segment = { key: string; label: string; size: number; avg: number; vip: number };
-export type Band = { label: string; size: number };
-export type StoreCount = { name: string; customers: number };
-
-export type CustomersView = {
-  customers: number;
-  repeat: number;
-  captured: number;
-  segments: Segment[];
-  bands: Band[];
-  stores: StoreCount[];
-  ecomCustomers: number;
-  ecomRepeat: number;
-  ecomCaptured: number;
-  ecomAlsoRetail: number;
-  ecomSegments: Segment[];
 };
 
 const LABELS: Record<string, string> = {

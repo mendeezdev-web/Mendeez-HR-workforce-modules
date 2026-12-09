@@ -1,17 +1,11 @@
+import { CFG, COURIER_STATES } from "@/lib/constants";
+import type { Board, BoardRow, CardOut } from "@/lib/types";
 import Link from "next/link";
 import { Pager, pageHref, slicePage } from "@/components/pager";
 import { SubmitMenu } from "@/components/submit-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { recordOutcome } from "@/lib/actions/ecom-ops";
-import {
-  CFG,
-  COURIER_STATES,
-  cardRows,
-  courierRows,
-  type Board,
-  type BoardRow,
-  type CardOut,
-} from "@/lib/live/ecom-board";
+import { cardRows, courierRows } from "@/lib/live/ecom-board";
 
 const BOX = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });

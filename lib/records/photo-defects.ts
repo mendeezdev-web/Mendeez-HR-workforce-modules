@@ -1,54 +1,13 @@
 // The defect book (app_photo_walk_defects, doc = the defect). One row per problem. Server-only.
 // A finding from a finished walk either re-checks an old defect (still there, or gone = evidence), adds to an open one
 // (seen again), reopens a closed one (recurrence), or opens a new one. Writes are compare-and-set on each row's version.
+import type { Defect, Finding } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { categorise, norm, similar } from "@/lib/photo-walk/verdict";
 import { PhotoWalkError } from "@/lib/records/photo-errors";
 
 const TABLE = "app_photo_walk_defects";
 const PAGE = 1000;
-
-export type Defect = {
-  id: string;
-  store: string;
-  date: string;
-  walk_id: string | null;
-  source: "ai" | "manager" | "asm" | "reanalyse";
-  station: string | null;
-  severity: string;
-  category: string;
-  text: string;
-  photo: string | null;
-  status: "open" | "fixed_claimed" | "evidence" | "closed";
-  opened_at: string;
-  opened_by: string;
-  last_seen: string;
-  seen_count: number;
-  seen: { date: string; walk_id: string | null; photo: string | null; role: string }[];
-  evidence?: { date: string; walk_id: string | null; photo: string | null; by: string; role: string };
-  fixed_at?: string;
-  fixed_by?: string;
-  claim_contradicted?: string;
-  reopened?: string;
-  reopen_note?: string;
-  recurrence_of: string | null;
-  recurrences: number;
-  recurred?: string;
-  closed_at?: string;
-  closed_by?: string;
-  close_note?: string;
-  closed_on_evidence?: boolean;
-  category_by?: string;
-  [key: string]: unknown;
-};
-
-export type Finding = {
-  station: string | null;
-  photo: string | null;
-  rechecks: { id: string | null; present: boolean | null }[];
-  issues: { severity: string; category?: string | null; text: string }[];
-  manual?: boolean;
-};
 
 type Row = { id: string; doc: Defect; version: number };
 

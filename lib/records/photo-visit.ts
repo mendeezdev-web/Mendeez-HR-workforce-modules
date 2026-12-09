@@ -1,20 +1,7 @@
 // The ASM visit's own rules, as pure functions: the shelf check list, the visit form, and what must be done before the
 // visit can finish. Port of the visit parts of finance-dashboard/api/pwalk/walk.js. No database access here.
+import type { ComplaintCount, ShelfTarget, Visit } from "@/lib/types";
 import { PhotoWalkError } from "@/lib/records/photo-errors";
-
-export type ShelfTarget = { barcode: string; design: string; name: string; sold_30d: number; found: boolean | null };
-export type ComplaintCount = { open: number; awaiting_verdict: number };
-export type Visit = {
-  cash: { drawer_counted: number; petty_counted: number | null; drawer_book: number | null; petty_book: number | null; drawer_diff: number | null; petty_diff: number | null; note: string } | null;
-  obs: { staff_present: string[]; staff_expected: number | null; footfall: "quiet" | "normal" | "busy" | null; blocker: string; customer: string; targets_known: boolean | null } | null;
-  shelf: ShelfTarget[];
-  rewards_reviewed: number;
-  checks: { attendance_working: boolean; attendance_records: boolean; attendance_note: string; repairs_note: string; grooming_note: string } | null;
-  // The register's counts are re-read when the form is submitted; the ASM ticks that he has read them.
-  complaints: { open: number; awaiting_verdict: number; reviewed: boolean; note: string | null };
-  submitted_at: string | null;
-  by: string | null;
-};
 
 type StockLine = { oh: number; s30: number; bc: string; d: string; nm: string };
 

@@ -2,64 +2,13 @@
 // critical issues, open defects, and the pictures the AI could not read. Pure: the cron reads the walks and defects and
 // pushes the line. Port of finance-dashboard/api/cron/pwalk-digest.js. Not ported: the ASM visit lines (ASM walks are not
 // in the new app yet) and the self-audit compliance strip (its records are still in the old app).
-import { SHOPS } from "@/lib/shops";
+import { RED_SEEN, RULE_DAYS, SHOPS } from "@/lib/constants";
+import type { Defect, Digest, DigestShop, WalkDoc } from "@/lib/types";
 import { dueByFor } from "@/lib/photo-walk/defs";
 import { scoreWalk } from "@/lib/photo-walk/verdict";
-import type { Defect } from "@/lib/records/photo-defects";
-import type { WalkDoc } from "@/lib/records/photo-walk";
-
-export const RULE_DAYS = 7;
-export const RED_SEEN = 3;
 
 const shortName = (n: string) => n.replace("The Warehouse (Badar)", "Badar").replace(/ Mall.*$/, "").replace(" Cricket Stadium", "").replace(" Cantt", "");
 const daysBack = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") - n * 864e5).toISOString().slice(0, 10);
-
-export type DigestShop = {
-  code: string;
-  name: string;
-  status: "none" | "open" | "done";
-  started_at: string | null;
-  finished_at: string | null;
-  late: boolean;
-  condition: number | null;
-  compliance: number | null;
-  remarks: { opened_late: boolean; pos_issue: boolean; deposit_not_sealed: boolean; staff_present: number | null } | null;
-  flags: string[];
-  critical: string[];
-  issues: number;
-  open_defects: number;
-  red_defects: number;
-  defects_over_7d: number;
-  evidence_waiting: number;
-  // Head office's visit (ASM walk)
-  asm_walk: "none" | "open" | "done";
-  asm_visited_today: boolean;
-  last_visit: string | null;
-  visit_due: boolean;
-};
-
-export type Digest = {
-  date: string;
-  at: string;
-  shops: DigestShop[];
-  summary: {
-    walked: number;
-    in_progress: number;
-    not_walked: number;
-    late: number;
-    critical: number;
-    open_defects: number;
-    ai_photos: number;
-    ai_unread: number;
-    ai_reason: string | null;
-    red_defects: number;
-    defects_over_7d: number;
-    evidence_waiting: number;
-    asm_visited: string[];
-    visit_due: string[];
-  };
-  line: string;
-};
 
 /** `walks` is every walk from the week before `date` through `date`; `defects` is the whole defect book. */
 export function buildDigest(date: string, walks: WalkDoc[], defects: Defect[], at: string): Digest {

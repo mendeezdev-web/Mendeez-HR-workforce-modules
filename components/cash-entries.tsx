@@ -1,6 +1,7 @@
+import { ENTRY_LABELS } from "@/lib/constants";
+import type { SlimEntry } from "@/lib/types";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { SlimEntry } from "@/lib/live/outlet-cash";
-import { ENTRY_LABELS, isReward } from "@/lib/shop-cash-rules";
+import { isReward } from "@/lib/shop-cash-rules";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 

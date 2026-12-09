@@ -2,24 +2,8 @@
 // the projection's tiers, with per-shop edits allowed. Pure. Port of applyPlan and the plan checks in
 // finance-dashboard/api/ceo/decision.js. The shops' recommended numbers come from the stored projection, never from the form.
 
-export const TIERS = ["low", "rec", "high", "custom"] as const;
-export type Tier = (typeof TIERS)[number];
-
-export type PlanInput = {
-  period: string; // YYYY-MM, must be the projection's proposal month
-  tier: string;
-  stores: Record<string, string>; // code -> the decided target, as typed
-  ecom: string | null; // decided e-com target, or null to leave e-com as it is
-};
-
-export type PlanRecs = {
-  period: string; // the projection's proposal month
-  stores: Record<string, number | null>; // recommended per shop, from the projection's chosen tier
-  ecom: number | null;
-};
-
-export type PlanRow = { recommended: number | null; decided: number };
-export type ValidPlan = { period: string; tier: Tier; stores: Record<string, PlanRow>; ecom: { recommended: number | null; decided: number } | null };
+import { TIERS } from "@/lib/constants";
+import type { CeoDecision, PlanInput, PlanRecs, PlanRow, PlanTier, TargetsDoc, ValidPlan } from "@/lib/types";
 
 const MONTH = /^\d{4}-\d{2}$/;
 const whole = (text: string): number | null => {
@@ -34,7 +18,7 @@ export function validatePlan(
   storeMap: Record<string, string>,
 ): { ok: true; value: ValidPlan } | { ok: false; error: string } {
   if (!MONTH.test(input.period) || input.period !== recs.period) return { ok: false, error: "period" };
-  const tier = input.tier as Tier;
+  const tier = input.tier as PlanTier;
   if (!(TIERS as readonly string[]).includes(tier)) return { ok: false, error: "tier" };
   const codes = Object.keys(input.stores);
   if (codes.length === 0) return { ok: false, error: "empty" };
@@ -57,11 +41,6 @@ export function validatePlan(
 export function planRetailTotal(plan: ValidPlan): number {
   return Object.values(plan.stores).reduce((a, s) => a + s.decided, 0);
 }
-
-export type TargetsDoc = Record<string, unknown> & {
-  store_map?: Record<string, string>;
-  months?: Record<string, Record<string, unknown>>;
-};
 
 /**
  * Writes an approved month into the targets document. A future month is stored as 'proposed' (the promote-month job
@@ -164,24 +143,6 @@ export function applyPlan(
   }
   return t;
 }
-
-export type CeoDecision = {
-  id: string;
-  kind: "plan";
-  period: string;
-  subject: "ALL";
-  recommended: number | null;
-  decided: number;
-  tier: Tier;
-  stores: Record<string, PlanRow>;
-  ecom: ValidPlan["ecom"];
-  delta_pct: number | null;
-  status: "approved";
-  note: string | null;
-  by: string;
-  at: string;
-  superseded_at?: string;
-};
 
 /** The record of intent: the number chosen next to the number suggested. An earlier decision for the same month is kept, marked. */
 export function decisionRecord(plan: ValidPlan, recommendedTotal: number | null, opts: { by: string; at: string; note: string }) {

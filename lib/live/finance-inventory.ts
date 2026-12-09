@@ -1,7 +1,8 @@
+import { INTERNAL, SERVE_STALE, XSALES } from "@/lib/constants";
+import type { FinanceInventory, InvCategoryRaw, InvCogsRaw, InvLocationRaw } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
-import { shapeInventory, type InvCategoryRaw, type InvCogsRaw, type InvLocationRaw, type Inventory } from "@/lib/finance/inventory";
-import { INTERNAL, XSALES } from "@/lib/live/finance-sales";
+import { cached } from "@/lib/services/cache";
+import { shapeInventory } from "@/lib/finance/inventory";
 
 /**
  * Inventory at cost and months of cover for finance. Finance module only (carries cost).
@@ -13,8 +14,6 @@ import { INTERNAL, XSALES } from "@/lib/live/finance-sales";
 
 const FRESH_S = 30 * 60;
 const CAT = "ISNULL(m.CategoryName, '(unmapped)')";
-
-export type FinanceInventory = Inventory & { generated: string };
 
 async function build(): Promise<FinanceInventory> {
   await getPool();

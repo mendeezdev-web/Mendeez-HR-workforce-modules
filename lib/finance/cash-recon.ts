@@ -5,48 +5,7 @@
 //   flag     = low_volume under Rs 50,000 collected, investigate under 50% banked, watch under 80%, else ok
 // A gap is cash not yet banked to reconcile against bank statements. It is not proof of loss.
 
-export type CashReconRaw = {
-  loc: unknown;
-  name: unknown;
-  cash_collected: unknown;
-  deposited: unknown;
-  to_ho: unknown;
-  to_agency: unknown;
-  expenses: unknown;
-  days_reported: unknown;
-  last_day: unknown;
-  float_now: unknown;
-};
-
-export type CashReconFlag = "low_volume" | "investigate" | "watch" | "ok";
-
-export type CashReconShop = {
-  code: string;
-  name: string;
-  cash_collected: number;
-  deposited: number;
-  to_ho: number;
-  to_agency: number;
-  expenses: number;
-  banked: number;
-  unbanked: number;
-  deposit_pct: number;
-  float_now: number;
-  days_reported: number;
-  last_day: string;
-  flag: CashReconFlag;
-};
-
-export type CashReconTotals = {
-  cash_collected: number;
-  banked: number;
-  expenses: number;
-  unbanked: number;
-  deposit_pct: number;
-  float_now: number;
-  stores_reporting: number;
-  stores_investigate: number;
-};
+import type { CashReconFlag, CashReconRaw, CashReconShop, CashReconTotals } from "@/lib/types";
 
 function num(value: unknown) {
   const n = Number(value);

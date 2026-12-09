@@ -1,20 +1,11 @@
-import { cached, TTL } from "@/lib/services/cache";
+import { NON_RETAIL, TTL } from "@/lib/constants";
+import { cached } from "@/lib/services/cache";
 
 type Queryable = {
   request: () => {
     query: (sql: string) => Promise<{ recordset?: { code?: unknown; name?: unknown }[] }>;
   };
 };
-
-export const NON_RETAIL = new Set([
-  "TWH INVENTORY",
-  "SAMPLING",
-  "PHOTOSHOOT",
-  "EXHIBITION",
-  "FACTORY",
-  "DEFECT STOCK",
-  "E-COMMERCE",
-]);
 
 /** shop codes and names change rarely, so one read per hour is plenty (a config-class TTL) */
 export async function loadShopNames(db: Queryable): Promise<Record<string, string>> {

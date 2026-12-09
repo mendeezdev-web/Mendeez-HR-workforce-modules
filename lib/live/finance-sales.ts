@@ -1,7 +1,9 @@
+import { INTERNAL, SERVE_STALE, XSALES } from "@/lib/constants";
+import type { CategoryRaw, FinanceSales, PeriodKey, StoreRaw } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
-import { periodRange, type PeriodKey } from "@/lib/finance/periods";
-import { ECOM_LOCATION, shapeCategories, shapeStores, type CategoryRaw, type CategoryRow, type SalesTotals, type StoreRaw, type StoreRow } from "@/lib/finance/sales-shape";
+import { cached } from "@/lib/services/cache";
+import { periodRange } from "@/lib/finance/periods";
+import { shapeCategories, shapeStores } from "@/lib/finance/sales-shape";
 
 /**
  * Finance sales by store and by category, with cost and ex-GST margin. Finance module only (carries cost).
@@ -16,24 +18,6 @@ import { ECOM_LOCATION, shapeCategories, shapeStores, type CategoryRaw, type Cat
  */
 
 const FRESH_S = 10 * 60;
-export const INTERNAL = "('TWH INVENTORY','SAMPLING','PHOTOSHOOT','EXHIBITION','FACTORY','DEFECT STOCK')";
-
-export const XSALES = `(
-  SELECT CAST(BillNo AS varchar(60)) AS BillNo, BillDate, Location, Barcode, Qty, NetSale, ExclusiveGst AS Ex, 1 AS retail
-  FROM SalesBI
-  UNION ALL
-  SELECT 'E' + CAST(order_id AS varchar(58)) AS BillNo, BookingDate AS BillDate, '${ECOM_LOCATION}' AS Location, SKU AS Barcode, Qty,
-    ISNULL(ItemNetSale, 0) AS NetSale, CAST(NULL AS float) AS Ex, 0 AS retail
-  FROM tbl_oe_orders WHERE BookingDate IS NOT NULL
-)`;
-
-export type FinanceSales = {
-  generated: string;
-  period: { key: PeriodKey; label: string; start: string; end: string };
-  totals: SalesTotals;
-  stores: StoreRow[];
-  categories: CategoryRow[];
-};
 
 function sqlDate(day: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error("bad date");

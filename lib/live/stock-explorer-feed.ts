@@ -1,5 +1,7 @@
+import { EXPLORER_COLS, SERVE_STALE } from "@/lib/constants";
+import type { StockExplorer } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 
 /**
  * Stock explorer - the port of finance-dashboard/tools/refresh_stock_explorer.ps1, which wrote
@@ -25,32 +27,6 @@ const CENTRAL = ["00100020001"];
 const DEFECT = ["00100020005"];
 const ALLOC = ["00100010006", "00100010007"];
 const THIRD = ["00100010012", "00100010014"];
-
-export const EXPLORER_COLS = ["loc", "design", "cat", "dept", "cobrand", "colour", "size", "item", "season", "qty", "age", "s30", "s90", "cost", "price", "transit", "bgrade", "sellable", "barcode"] as const;
-
-export type StockExplorer = {
-  generated: string;
-  scope: string;
-  note: string;
-  cols: readonly string[];
-  dims: {
-    loc_code: string[];
-    loc_name: string[];
-    loc_type: string[];
-    loc_city: string[];
-    design: string[];
-    design_desc: string[];
-    cat: string[];
-    dept: string[];
-    cobrand: string[];
-    colour: string[];
-    size: string[];
-    item: string[];
-    season: string[];
-  };
-  totals: { rows: number; units: number; value_cost: number; value_retail: number; locations: number; designs: number; skipped_no_master: number; skipped_units: number; unnamed_locations: string[] };
-  rows: (string | number)[][];
-};
 
 type Raw = Record<string, unknown>;
 

@@ -1,10 +1,12 @@
+import { OPS_CHECKS, OPS_LABEL, OPS_MAX_DAYS } from "@/lib/constants";
+import type { OpsCheck, OpsShop } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { OPS_CHECKS, OPS_LABEL, OPS_MAX_DAYS, getRetailOps, quickOps, readOpsRange, type OpsCheck, type OpsShop } from "@/lib/live/retail-ops";
+import { getRetailOps, quickOps, readOpsRange } from "@/lib/live/retail-ops";
 import { pktToday } from "@/lib/services/dates";
 import { shopByCode } from "@/lib/shops";
 import { retailShop } from "@/lib/access-shops";

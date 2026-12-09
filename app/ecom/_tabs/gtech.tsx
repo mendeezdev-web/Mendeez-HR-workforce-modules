@@ -1,9 +1,11 @@
+import { CARD, GT_OUTLETS } from "@/lib/constants";
+import type { StockSummaryRow } from "@/lib/types";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
-import { GT_OUTLETS, getGtechStockSummary, type StockSummaryRow } from "@/lib/live/gtech-demand";
-import { CARD, Notice } from "./tabs";
+import { getGtechStockSummary } from "@/lib/live/gtech-demand";
+import { Notice } from "./tabs";
 import { DemandPanel } from "./demand-panel";
 
 const num = new Intl.NumberFormat("en-PK");

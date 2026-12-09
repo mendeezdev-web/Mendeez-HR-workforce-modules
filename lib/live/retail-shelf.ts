@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { RetailShelf, ShelfItem, ShelfProblem, ShelfShop } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { shopByCode } from "@/lib/shops";
@@ -16,34 +18,6 @@ type Offer = { code: string; label: string; red: boolean };
 type Design = { offer: string; price: number; ticket: number; name: string; category: string };
 type Promo = { entry: string; type: string; name: string; start: string; end: string; per: number; amount: number; flat: number };
 type Till = { kind: "B2G1" | "PRICE"; price: number; label: string; entry: string; rank: number };
-
-export type ShelfOffer = { code: string; label: string; short: string };
-export type ShelfShop = {
-  code: string;
-  name: string;
-  territory: string | null;
-  pieces: number[];
-  redPieces: number;
-  redDesigns: number;
-  lastPieces: number;
-  b2g1: number;
-  oldWinter: number;
-};
-export type ShelfProblem = { design: string; name: string; list: string; till: string; status: "missing" | "wrong" | "full" | "noTicket"; pieces: number; entry: string | null };
-export type ShelfItem = { design: string; name: string; category: string; offer: string; label: string; pieces: number; sizes: string; last: boolean };
-export type ShelfPromo = { entry: string; name: string; type: string; ends: string; designs: number };
-export type RetailShelf = {
-  checkDay: string;
-  launch: string;
-  offers: ShelfOffer[];
-  shops: ShelfShop[];
-  territories: { key: string; label: string }[];
-  central: number[];
-  counts: { ok: number; missing: number; wrong: number; full: number; noTicket: number };
-  problems: ShelfProblem[];
-  promos: ShelfPromo[];
-  items: ShelfItem[];
-};
 
 type Built = Omit<RetailShelf, "items"> & { byShop: Map<string, ShelfItem[]> };
 

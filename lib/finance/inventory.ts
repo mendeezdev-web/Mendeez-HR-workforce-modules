@@ -8,34 +8,8 @@
 // Added: cover is shown on two bases, the last 30 days' cost and the last 90 days' cost per month (smoother across a
 // sale or a slow week). A category with stock and no sales has no cover figure; it is flagged, not estimated.
 
-export const COVER_POLICY_MONTHS = 3;
-
-export type InvCategoryRaw = { category: unknown; skus: unknown; units: unknown; value: unknown };
-export type InvCogsRaw = { category: unknown; cogs30: unknown; cogs90: unknown };
-export type InvLocationRaw = { code: unknown; name: unknown; skus: unknown; units: unknown; value: unknown };
-
-export type InvCategory = {
-  category: string;
-  skus: number;
-  units: number;
-  value: number;
-  share_pct: number;
-  cogs30: number;
-  cogs90_per_month: number;
-  cover30: number | null;
-  cover90: number | null;
-  over_policy: boolean;
-  no_sales: boolean;
-};
-
-export type InvLocation = { code: string; name: string; skus: number; units: number; value: number; share_pct: number };
-
-export type Inventory = {
-  total: { skus: number; units: number; value: number; cogs30: number; cogs90_per_month: number; cover30: number | null; cover90: number | null };
-  categories: InvCategory[];
-  locations: InvLocation[];
-  locations_total: number;
-};
+import { COVER_POLICY_MONTHS } from "@/lib/constants";
+import type { InvCategoryRaw, InvCogsRaw, InvLocationRaw, Inventory } from "@/lib/types";
 
 function num(v: unknown) {
   const n = Number(v);

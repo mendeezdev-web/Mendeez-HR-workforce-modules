@@ -1,15 +1,6 @@
+import { CARD, ECOM_TABS } from "@/lib/constants";
+import type { EcomTab } from "@/lib/types";
 import { LinkTabs } from "@/components/link-tabs";
-
-export const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
-
-export const ECOM_TABS = [
-  { key: "overview", label: "Overview" },
-  { key: "gtech", label: "G-Tech Data & Demand" },
-  { key: "gtechinv", label: "G-Tech Inventory" },
-  { key: "cards", label: "Card Balances" },
-] as const;
-
-export type EcomTab = (typeof ECOM_TABS)[number]["key"];
 
 export function ecomTab(value?: string): EcomTab {
   return ECOM_TABS.some((t) => t.key === value) ? (value as EcomTab) : "overview";

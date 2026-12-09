@@ -14,6 +14,7 @@
  * line goes through noEmails, whatever the SQL text, Supabase filter or cache key held.
  */
 
+import type { TimingKind } from "@/lib/types";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 const feedScope = new AsyncLocalStorage<string>();
@@ -26,8 +27,6 @@ function slowMs() {
   const n = Number(process.env.TIMING_SLOW_MS);
   return Number.isFinite(n) && n > 0 ? n : 1000;
 }
-
-export type TimingKind = "sql" | "supabase" | "gl" | "cache";
 
 // An email address, plain or URL-encoded (@ as %40, as in a Supabase filter such as email=eq.a%40b.com).
 const EMAIL = /[\w.+%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+/gi;

@@ -1,47 +1,12 @@
-import { getShopCash, type ShopCashFeed } from "@/lib/live/shop-cash-feed";
+import { MAX_DAYS, OPS_CHECKS, SHOPS } from "@/lib/constants";
+import type { Mark, OpsCheck, OpsDay, OpsShop, RetailOps, Score, ShopCashFeed } from "@/lib/types";
+import { getShopCash } from "@/lib/live/shop-cash-feed";
 import { listCashStores } from "@/lib/records/shop-cash";
 import { walksBetween } from "@/lib/records/photo-walks";
 import { keysFor, monthKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
-import { SHOPS } from "@/lib/shops";
 import { addDays } from "@/lib/services/dates";
 
-const MAX_DAYS = 31;
 const EXP_TOLERANCE = 100;
-
-export const OPS_CHECKS = ["walk", "count", "dsr", "deposit", "card", "expenses", "rewards"] as const;
-export type OpsCheck = (typeof OPS_CHECKS)[number];
-export const OPS_LABEL: Record<OpsCheck, string> = {
-  walk: "Daily walk",
-  count: "Stock count",
-  dsr: "Sales report",
-  deposit: "Cash deposit",
-  card: "Card settlement",
-  expenses: "Expenses recorded",
-  rewards: "Till rewards recorded",
-};
-
-type Mark = { st: "pass" | "late" | "fail" | "pending" | "na"; at?: string; note?: string };
-type Score = { pct: number | null; got: number; due: number };
-export type OpsDay = { date: string; checks: Record<OpsCheck, Mark>; score: Score };
-export type OpsShop = {
-  code: string;
-  name: string;
-  days: OpsDay[];
-  week: number | null;
-  month: number | null;
-  range: number | null;
-  byCheck: Record<OpsCheck, number | null>;
-};
-export type RetailOps = {
-  today: string;
-  from: string;
-  to: string;
-  custom: boolean;
-  weekStart: string;
-  feedTo: string;
-  shops: OpsShop[];
-  network: { week: number | null; month: number | null; range: number | null };
-};
 
 function pktNow() {
   const iso = new Date(Date.now() + 5 * 3600 * 1000).toISOString();
@@ -342,4 +307,3 @@ export async function getRetailOps(from: string, to: string, custom: boolean) {
   return data;
 }
 
-export const OPS_MAX_DAYS = MAX_DAYS;

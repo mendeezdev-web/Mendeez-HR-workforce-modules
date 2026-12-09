@@ -1,3 +1,4 @@
+import type { CatalogCheck, Triage } from "@/lib/types";
 import Link from "next/link";
 import { FallbackNote } from "@/components/fallback-note";
 import { Shell } from "@/components/shell";
@@ -5,9 +6,9 @@ import { ReadMore } from "@/components/read-more";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { publishCatalogAction } from "@/lib/actions/catalog";
-import { checkCatalogProduct, type CatalogCheck } from "@/lib/live/catalog-publish";
+import { checkCatalogProduct } from "@/lib/live/catalog-publish";
 import { canPublish } from "@/lib/live/shopify-publish";
-import { getCatalogTriage, type Triage } from "@/lib/live/catalog-triage";
+import { getCatalogTriage } from "@/lib/live/catalog-triage";
 import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";

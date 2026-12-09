@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { ActivePromo, DiscountAssignments, DiscountLive, DiscountOffer, DiscountReco, RawRecord } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 
 /**
  * Live discount plan - the port of finance-dashboard/tools/refresh_discount.ps1, which wrote
@@ -26,8 +28,6 @@ const SALESU =
 const SHELF = ["Buy 2 Get 1 Free", "Sale", "Flat Discount", "Discount"];
 const ECOM = "00100010019";
 
-type Raw = Record<string, unknown>;
-
 type Scored = {
   design_no: string;
   bc: string;
@@ -43,73 +43,6 @@ type Scored = {
   reco: string;
   reason: string;
 };
-
-export type DiscountOffer = {
-  offer: string;
-  type: string;
-  entry_no: string;
-  barcodes?: number;
-  colours?: number;
-  sizes?: number;
-  stores?: number;
-  price_from?: number;
-  price_to?: number;
-};
-
-export type ActivePromo = {
-  entry_no: string;
-  name: string;
-  type: string;
-  starts: string;
-  ends: string;
-  days_left: number;
-  designs: number;
-  locations: number;
-  is_b2g1: boolean;
-};
-
-export type DiscountLive = {
-  refreshed_at: string;
-  source: string;
-  one_campaign_at_a_time: boolean;
-  active_promos: ActivePromo[];
-  b2g1: {
-    live_designs: number;
-    assessable: number;
-    keep: number;
-    remove: number;
-    review: number;
-    stock_units_on_promo: number;
-    stock_value_on_promo_pkr: number;
-    designs: Raw[];
-  };
-  offers: Record<string, DiscountOffer>;
-  offers_note: string;
-  promo_locations: Record<string, Raw[]>;
-  conditional_promos: { type: string; name: string; designs: number }[];
-  add_candidates: { count: number; stock_value_pkr: number; designs: Raw[] };
-  note: string;
-};
-
-export type DiscountReco = {
-  refreshed_at: string;
-  campaign: { name: string; code: string; goal: string; effective_discount_pct: number; note: string };
-  source: string;
-  summary: {
-    designs_scored: number;
-    reco_b2g1: number;
-    reco_full: number;
-    reco_clear: number;
-    b2g1_stock_value_pkr: number;
-    clear_stock_value_pkr: number;
-  };
-  recommend_b2g1: Raw[];
-  keep_full_price: Raw[];
-  clear_deep: Raw[];
-  promo_calendar: { window_days: number; active_now: number; one_day_entries: number; promos: Raw[]; note: string };
-};
-
-export type DiscountAssignments = { generated: string; note: string; b2g1: string[]; clear: string[] };
 
 type Pack = { at: number; rows: Scored[]; live: DiscountLive; reco: DiscountReco; assignments: DiscountAssignments };
 
@@ -265,14 +198,14 @@ WHERE CAST(GETDATE() AS DATE) BETWEEN CAST(m.StartDate AS DATE) AND CAST(m.EndDa
 
   // ---- the reco rows: velocity + margin + days of supply per design
   const stockMap = new Map<string, { oh: number; ohval: number; bc: string }>();
-  for (const raw of (stock || []) as Raw[]) {
+  for (const raw of (stock || []) as RawRecord[]) {
     const dn = text(raw.dn, 40);
     if (!dn) continue;
     stockMap.set(dn, { oh: whole(raw.oh), ohval: whole(raw.ohval), bc: text(raw.bc, 40) });
   }
 
   const rows: Scored[] = [];
-  for (const raw of (sales || []) as Raw[]) {
+  for (const raw of (sales || []) as RawRecord[]) {
     const dn = text(raw.dn, 40);
     if (!dn) continue;
     const units90 = whole(raw.units90);
@@ -334,7 +267,7 @@ WHERE CAST(GETDATE() AS DATE) BETWEEN CAST(m.StartDate AS DATE) AND CAST(m.EndDa
   const clear = rows.filter((row) => row.reco === "clear").sort(byValue);
 
   // ---- promo calendar (descriptive, not lift)
-  const promos = ((promoRows || []) as Raw[]).map((raw) => ({
+  const promos = ((promoRows || []) as RawRecord[]).map((raw) => ({
     name: text(raw.name, 60),
     type: text(raw.ptype, 40),
     start: text(raw.sd, 10),
@@ -360,7 +293,7 @@ WHERE CAST(GETDATE() AS DATE) BETWEEN CAST(m.StartDate AS DATE) AND CAST(m.EndDa
   // ---- live shelf offers per design, deepest wins
   const offers = new Map<string, DiscountOffer & { rank: number }>();
   const condByType = new Map<string, { type: string; name: string; designs: number }>();
-  for (const raw of (liveTermRows || []) as Raw[]) {
+  for (const raw of (liveTermRows || []) as RawRecord[]) {
     const dn = text(raw.dn, 40);
     if (!dn) continue;
     const ptype = text(raw.ptype, 40);
@@ -387,13 +320,13 @@ WHERE CAST(GETDATE() AS DATE) BETWEEN CAST(m.StartDate AS DATE) AND CAST(m.EndDa
 
   // ---- barcode-level rows: GTech's own views where they cover the code
   const trading = new Map<string, number>();
-  for (const raw of (tradeRows || []) as Raw[]) trading.set(text(raw.loc, 20), whole(raw.units));
+  for (const raw of (tradeRows || []) as RawRecord[]) trading.set(text(raw.loc, 20), whole(raw.units));
   const locName = new Map<string, string>();
-  for (const raw of (locNameRows || []) as Raw[]) locName.set(text(raw.loc, 20), text(raw.name, 60));
+  for (const raw of (locNameRows || []) as RawRecord[]) locName.set(text(raw.loc, 20), text(raw.name, 60));
 
   type BcAgg = { code: string; offer: string; barcodes: number; colours: Set<string>; sizes: Set<string>; min: number; max: number; locs: number };
   const bcByDesign = new Map<string, BcAgg>();
-  for (const raw of (bcRows || []) as Raw[]) {
+  for (const raw of (bcRows || []) as RawRecord[]) {
     const dn = text(raw.dn, 40);
     if (!dn) continue;
     const kind = text(raw.kind, 8);
@@ -449,8 +382,8 @@ WHERE CAST(GETDATE() AS DATE) BETWEEN CAST(m.StartDate AS DATE) AND CAST(m.EndDa
   }
 
   // ---- promo locations, flagged by whether the place actually trades
-  const locsByCode = new Map<string, Raw[]>();
-  for (const raw of (promoLocRows || []) as Raw[]) {
+  const locsByCode = new Map<string, RawRecord[]>();
+  for (const raw of (promoLocRows || []) as RawRecord[]) {
     const code = text(raw.code, 20);
     const loc = text(raw.loc, 20);
     if (!code || !loc) continue;
@@ -470,13 +403,13 @@ WHERE CAST(GETDATE() AS DATE) BETWEEN CAST(m.StartDate AS DATE) AND CAST(m.EndDa
     });
     locsByCode.set(code, list);
   }
-  const promoLocations: Record<string, Raw[]> = {};
+  const promoLocations: Record<string, RawRecord[]> = {};
   for (const [code, list] of locsByCode) promoLocations[code] = list;
 
   // ---- verdicts on the live B2G1 set
-  const liveB2 = new Set(((liveB2Rows || []) as Raw[]).map((raw) => text(raw.dn, 40)).filter(Boolean));
+  const liveB2 = new Set(((liveB2Rows || []) as RawRecord[]).map((raw) => text(raw.dn, 40)).filter(Boolean));
   const byDesign = new Map(rows.map((row) => [row.design_no, row]));
-  const onPromo: Raw[] = [];
+  const onPromo: RawRecord[] = [];
   for (const dn of liveB2) {
     const row = byDesign.get(dn);
     if (row) {
@@ -513,7 +446,7 @@ WHERE CAST(GETDATE() AS DATE) BETWEEN CAST(m.StartDate AS DATE) AND CAST(m.EndDa
   const remove = onPromo.filter((row) => row.verdict === "remove").length;
   const review = onPromo.filter((row) => row.verdict === "review").length;
 
-  const activeOut: ActivePromo[] = ((activePromos || []) as Raw[]).map((raw) => {
+  const activeOut: ActivePromo[] = ((activePromos || []) as RawRecord[]).map((raw) => {
     const type = text(raw.ptype, 40);
     return {
       entry_no: text(raw.entry, 20),

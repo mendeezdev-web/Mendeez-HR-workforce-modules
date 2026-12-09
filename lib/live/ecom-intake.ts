@@ -1,3 +1,4 @@
+import type { Intake, IntakeDay } from "@/lib/types";
 import { supabaseSelectAll } from "@/lib/api/supabase";
 
 // Order intake from Supabase (oms_orders). That table records orders as they arrive; status
@@ -6,18 +7,6 @@ import { supabaseSelectAll } from "@/lib/api/supabase";
 const FRESH_MS = 60_000;
 
 type Row = { created_at: string; total: number | string | null; payment_method: string | null };
-
-export type IntakeDay = { day: string; orders: number; value: number; cod: number };
-
-export type Intake = {
-  from: string;
-  to: string;
-  days: IntakeDay[];
-  orders: number;
-  value: number;
-  codShare: number | null;
-  generated: string;
-};
 
 let cache: { at: number; days: number; data: Intake } | null = null;
 

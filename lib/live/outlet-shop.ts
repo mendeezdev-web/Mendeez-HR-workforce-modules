@@ -1,65 +1,10 @@
+import type { OutletShop, ShopPerson, ShopWindow, TargetProgress } from "@/lib/types";
 import { getRetailDaily } from "@/lib/live/retail-daily";
 import { getTargetProgress } from "@/lib/live/target-progress";
-import type { TargetProgress } from "@/lib/live/target-progress";
 import { shopByCode } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
 const FRESH_MS = 60_000;
-
-export type ShopWindow = {
-  from: string;
-  to: string;
-  net: number;
-  bills: number;
-  units: number;
-  returns: number;
-  days: number;
-};
-
-export type ShopPerson = {
-  code: string;
-  name: string;
-  target: number | null;
-  sold: number;
-  achievement: number | null;
-  projected: number | null;
-  bills: number;
-  units: number;
-  capture: number | null;
-  extra: boolean;
-};
-
-export type OutletShop = {
-  code: string;
-  name: string;
-  month: string;
-  label: string;
-  saved: string;
-  through: string;
-  historyThrough: string;
-  elapsed: number;
-  days: number;
-  pacePct: number;
-  target: number;
-  sold: number;
-  projected: number;
-  achieved: number;
-  projectedPct: number;
-  gap: number;
-  left: number;
-  perDayNeeded: number;
-  perDaySoFar: number;
-  bills: number;
-  units: number;
-  capture: number | null;
-  latestDay: string;
-  latestNet: number | null;
-  compare: { label: string; when: string; now: ShopWindow; then: ShopWindow }[];
-  team: ShopPerson[];
-  /** Set when the targets on the board are an earlier month's because nobody has set this month's yet. */
-  staleMonth: string;
-  error: string;
-};
 
 type Day = { d: string; loc: string; b: number; u: number; s: number; ret: number; nc: number; rc: number };
 type PersonDay = { d: string; sp: string; loc: string; b: number; u: number; s: number; ret: number; cap: number };

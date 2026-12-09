@@ -1,8 +1,9 @@
 "use server";
 
+import type { BountyChanges } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
-import { canEditBounty, saveBountyChanges, type BountyChanges } from "@/lib/live/bounty-plan";
+import { canEditBounty, saveBountyChanges } from "@/lib/live/bounty-plan";
 
 const BACK = "/planning/bounty";
 

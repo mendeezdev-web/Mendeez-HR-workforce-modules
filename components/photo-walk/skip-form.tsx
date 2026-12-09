@@ -1,10 +1,10 @@
 "use client";
 
+import type { WalkResult } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { WalkResult } from "@/lib/actions/photo-walk";
 
 // Skips one station with a reason. The server decides whether the reason is enough.
 export function SkipForm({

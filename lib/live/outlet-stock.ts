@@ -1,4 +1,6 @@
-import { getAddonReports, type AddonFeed } from "@/lib/live/addon-reports-feed";
+import { OUTLET_STOCK_VIEWS, OUTLET_STOCK_WINS, OUTLET_WIN_LABEL } from "@/lib/constants";
+import type { AddonFeed, DesignLine, OutletStockQuery, OutletStockView, OutletStockWin } from "@/lib/types";
+import { getAddonReports } from "@/lib/live/addon-reports-feed";
 import { readAppConfig } from "@/lib/live/app-config";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { shopByCode } from "@/lib/shops";
@@ -11,43 +13,7 @@ const LETTER = ["XS", "S", "S/M", "M", "L", "L/XL", "XL", "XXL", "XXXL", "3XL"];
 const FAMILIES = ["Clothing sizes", "Waist sizes", "Shoe sizes", "Ring / small sizes", "One size"];
 const WIN_AT: Record<OutletStockWin, [number, number]> = { d28: [11, 12], d90: [13, 14], mtd: [15, 16], fy: [17, 18] };
 
-export const OUTLET_STOCK_VIEWS = ["stock", "design", "top", "size", "options", "ageing", "segment", "newdisc", "season", "cover"] as const;
-export const OUTLET_STOCK_WINS = ["d28", "d90", "mtd", "fy"] as const;
-export type OutletStockView = (typeof OUTLET_STOCK_VIEWS)[number];
-export type OutletStockWin = (typeof OUTLET_STOCK_WINS)[number];
-
-export const OUTLET_STOCK_LABEL: Record<OutletStockView, string> = {
-  stock: "Stock on hand",
-  design: "Design performance",
-  top: "Top and bottom",
-  size: "Sizes",
-  options: "Options",
-  ageing: "Stock age",
-  segment: "Segments",
-  newdisc: "New vs discounted",
-  season: "Seasons",
-  cover: "Cover",
-};
-
-export const OUTLET_WIN_LABEL: Record<OutletStockWin, string> = {
-  d28: "Last 28 days",
-  d90: "Last 90 days",
-  mtd: "Month to date",
-  fy: "Financial year",
-};
-
 const STATUSES = ["Fast", "Normal", "Slow", "Dead", "New", "Sold out"] as const;
-
-export type StockQuery = {
-  shop: string;
-  view: OutletStockView;
-  win: OutletStockWin;
-  cat: string;
-  status: string;
-  q: string;
-  n: number;
-  by: "cat" | "art";
-};
 
 type Design = [string, string, string, string, string, string, number, string, string, number];
 type Item = [number, string, string, number, number];
@@ -69,27 +35,6 @@ type Pack = {
   at: number;
   feed: Feed | null;
   targets: Record<string, { month: string; lyMonth: string; basis: string; by: Record<string, SegTarget> } | null>;
-};
-
-export type DesignLine = {
-  no: string;
-  name: string;
-  cat: string;
-  discontinued: boolean;
-  first: string;
-  last: string;
-  on: number;
-  sold: number;
-  life: number;
-  u28: number;
-  sales: number;
-  value: number;
-  ages: number[];
-  status: string;
-  tone: string;
-  weekly: number;
-  cover: number | null;
-  sellThrough: number | null;
 };
 
 let cache: Pack | null = null;
@@ -176,7 +121,7 @@ async function load(): Promise<Pack> {
   return cache;
 }
 
-export function readOutletStockQuery(code: string, raw: { view?: string; win?: string; cat?: string; status?: string; q?: string; n?: string; by?: string }): StockQuery {
+export function readOutletStockQuery(code: string, raw: { view?: string; win?: string; cat?: string; status?: string; q?: string; n?: string; by?: string }): OutletStockQuery {
   const view = (OUTLET_STOCK_VIEWS as readonly string[]).includes(raw.view || "") ? (raw.view as OutletStockView) : "stock";
   const win = (OUTLET_STOCK_WINS as readonly string[]).includes(raw.win || "") ? (raw.win as OutletStockWin) : "d28";
   const n = [10, 20, 50].includes(Number(raw.n)) ? Number(raw.n) : 10;
@@ -184,7 +129,7 @@ export function readOutletStockQuery(code: string, raw: { view?: string; win?: s
   return { shop: code, view, win, cat: text(raw.cat), status, q: text(raw.q).trim().slice(0, 80), n, by: raw.by === "art" ? "art" : "cat" };
 }
 
-export function outletStockHref(q: StockQuery, next: Partial<StockQuery> = {}) {
+export function outletStockHref(q: OutletStockQuery, next: Partial<OutletStockQuery> = {}) {
   const view = next.view || q.view;
   const win = next.win || q.win;
   const cat = next.cat !== undefined ? next.cat : q.cat;

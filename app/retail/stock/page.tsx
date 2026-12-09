@@ -1,3 +1,5 @@
+import { SHOPS, STOCK_LABEL, STOCK_VIEWS, STOCK_WINS, WIN_LABEL } from "@/lib/constants";
+import type { Design, RetailStockQuery, StockWin } from "@/lib/types";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
@@ -7,23 +9,7 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
-import {
-  STOCK_LABEL,
-  STOCK_VIEWS,
-  STOCK_WINS,
-  WIN_LABEL,
-  designCover,
-  designStatus,
-  getRetailStock,
-  optionRows,
-  readStockQuery,
-  segmentTable,
-  sizeTables,
-  type Design,
-  type StockQuery,
-  type StockWin,
-} from "@/lib/live/retail-stock";
-import { SHOPS } from "@/lib/shops";
+import { designCover, designStatus, getRetailStock, optionRows, readStockQuery, segmentTable, sizeTables } from "@/lib/live/retail-stock";
 import { scopedCodes } from "@/lib/access-shops";
 import { requireModule } from "@/lib/access";
 
@@ -62,7 +48,7 @@ function toneClass(tone: string) {
   return "";
 }
 
-function href(q: StockQuery, next: Partial<StockQuery>) {
+function href(q: RetailStockQuery, next: Partial<RetailStockQuery>) {
   const view = next.view || q.view;
   const win = next.win || q.win;
   const scope = next.scope !== undefined ? next.scope : q.scope;
@@ -84,7 +70,7 @@ function href(q: StockQuery, next: Partial<StockQuery>) {
   return query ? `/retail/stock?${query}` : "/retail/stock";
 }
 
-function keep(q: StockQuery) {
+function keep(q: RetailStockQuery) {
   return {
     view: q.view === "stock" ? undefined : q.view,
     win: q.win === "d28" ? undefined : q.win,
@@ -200,7 +186,7 @@ function StockTable({
   );
 }
 
-function Filters({ q, categories, statusCounts }: { q: StockQuery; categories: string[]; statusCounts?: Record<string, number> }) {
+function Filters({ q, categories, statusCounts }: { q: RetailStockQuery; categories: string[]; statusCounts?: Record<string, number> }) {
   return (
     <div className="mt-4 flex flex-wrap items-center gap-3">
       <NavMenu
@@ -248,7 +234,7 @@ function Filters({ q, categories, statusCounts }: { q: StockQuery; categories: s
   );
 }
 
-function DesignTable({ data, q, page }: { data: { designs: Design[]; today: string; categories: string[]; winLabel: string }; q: StockQuery; page: number }) {
+function DesignTable({ data, q, page }: { data: { designs: Design[]; today: string; categories: string[]; winLabel: string }; q: RetailStockQuery; page: number }) {
   const counts: Record<string, number> = {};
   for (const row of data.designs) {
     const [name] = designStatus(data.today, row);
@@ -299,7 +285,7 @@ function DesignTable({ data, q, page }: { data: { designs: Design[]; today: stri
   );
 }
 
-function TopTable({ data, q }: { data: { designs: Design[]; all: Design[]; today: string; categories: string[]; winLabel: string }; q: StockQuery }) {
+function TopTable({ data, q }: { data: { designs: Design[]; all: Design[]; today: string; categories: string[]; winLabel: string }; q: RetailStockQuery }) {
   const total = data.all.reduce((sum, row) => sum + row.wv, 0);
   const top = data.designs.filter((row) => row.wv > 0).sort((a, b) => b.wv - a.wv).slice(0, q.n);
   const pool = data.designs.filter((row) => row.on > 0 && !(row.first && daysBetween(row.first, data.today) <= 28)).sort((a, b) => a.u28 - b.u28 || b.value - a.value);
@@ -369,7 +355,7 @@ function daysBetween(from: string, to: string) {
   return Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86400000);
 }
 
-function SizeTable({ data, q }: { data: { sizes: { loc: string; cat: string; article: string; size: string; on: number; u28: number; u90: number; um: number; uf: number }[]; categories: string[]; winLabel: string }; q: StockQuery }) {
+function SizeTable({ data, q }: { data: { sizes: { loc: string; cat: string; article: string; size: string; on: number; u28: number; u90: number; um: number; uf: number }[]; categories: string[]; winLabel: string }; q: RetailStockQuery }) {
   const families = sizeTables(data.sizes, q.win, q.by);
   return (
     <>
@@ -458,7 +444,7 @@ function OptionsTable({
   );
 }
 
-function AgeTable({ data, q, page }: { data: { designs: Design[]; categories: string[]; ageBands: readonly string[] }; q: StockQuery; page: number }) {
+function AgeTable({ data, q, page }: { data: { designs: Design[]; categories: string[]; ageBands: readonly string[] }; q: RetailStockQuery; page: number }) {
   const ranked = data.designs.filter((row) => row.on > 0).map((row) => ({ row, old: row.age[2] + row.age[3] + row.age[4] })).sort((a, b) => b.old - a.old || b.row.on - a.row.on);
   const totals = ranked.reduce((sum, item) => ({ on: sum.on + item.row.on, age: sum.age.map((qty, index) => qty + item.row.age[index]) }), { on: 0, age: [0, 0, 0, 0, 0, 0] });
   const slice = slicePage(ranked, page);
@@ -502,7 +488,7 @@ function AgeTable({ data, q, page }: { data: { designs: Design[]; categories: st
   );
 }
 
-async function SegmentTable({ data, q }: { data: Parameters<typeof segmentTable>[0]; q: StockQuery }) {
+async function SegmentTable({ data, q }: { data: Parameters<typeof segmentTable>[0]; q: RetailStockQuery }) {
   const table = await segmentTable(data, q);
   const total = table.rows.reduce((sum, row) => ({ segment: "Total", sold: sum.sold + row.sold, sales: sum.sales + row.sales, on: sum.on + row.on, value: sum.value + row.value, ly: sum.ly + row.ly, share: null as number | null, target: (sum.target || 0) + (row.target || 0) }), { segment: "Total", sold: 0, sales: 0, on: 0, value: 0, ly: 0, share: null, target: 0 });
   return (

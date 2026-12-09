@@ -8,68 +8,10 @@
 // Per-person pay (names with gross, net, deductions, exits, red flags) is only for the people the legacy page was for:
 // the HR role (Navaid), the owner and the tech master (see hrFullAccess). Anyone else with the HR screen sees company
 // totals only.
+import type { HrEmployee, HrRead, HrSnapshot } from "@/lib/types";
 import { person } from "@/lib/access";
 import { DbError, dbSelect } from "@/lib/api/db";
 import { cached, invalidate } from "@/lib/services/cache";
-
-export type HrEmployee = {
-  id: string;
-  name: string;
-  designation: string;
-  branch: string;
-  department: string;
-  doj: string | null;
-  tenure_years: number | null;
-  gross: number;
-  net: number;
-  penalty: number;
-  loan: number;
-  advance: number;
-  ot_hours: number;
-  ot_amount: number;
-  absent_days: number;
-  leave_balance: number | null;
-  leave_entitlement: number | null;
-  att_days_late: number;
-  att_total_late_mins: number;
-  category: string;
-};
-
-export type HrSnapshot = {
-  meta: {
-    generated_at?: string;
-    latest_period?: string;
-    company?: string;
-    scope?: string;
-    /** "upload" for a cycle uploaded on /hr/upload; absent for the cycle imported from the old page */
-    source?: string;
-    file?: string;
-    uploaded_by?: string;
-  };
-  kpi: {
-    active_headcount?: number;
-    headcount_delta?: number;
-    monthly_gross_pkr?: number;
-    monthly_net_pkr?: number;
-    ytd_exits?: number;
-    ytd_fnf_paid_pkr?: number;
-    red_flag_count?: number;
-    critical_flags?: number;
-  };
-  monthly_trend: { period: string; headcount: number; gross: number; net: number; ot_hours: number; ot_amount: number; penalty: number; loan: number; advance: number; absent_days: number }[];
-  branch_monthly: { period: string; branch: string; headcount: number; gross: number }[];
-  department_monthly: { period: string; department: string; cost: number }[];
-  employees: HrEmployee[];
-  fnf_monthly: { period: string; exits: number; total_paid: number }[];
-  fnf_recent: { period: string; employee_id: string; name: string; designation: string; location: string | null; doj: string | null; dol: string | null; salary: number; net_pay: number }[];
-  red_flags: { flag_id: number; flag_name: string; employee_id: string | null; name: string; branch: string | null; evidence: string; severity: string; recommended_action: string }[];
-  salary_outliers: { employee_id: string; name: string; designation: string; branch: string; their_salary: number; peer_median: number; gap_pct: number; peer_count: number }[];
-  automation_roadmap: { task: string; v1: string; v2: string; v3: string }[];
-};
-
-export type HrRead =
-  | { ok: true; period: string; source: string; importedAt: string; data: HrSnapshot }
-  | { ok: false; reason: string };
 
 type Row = { period: string; doc: HrSnapshot; source: string; imported_at: string };
 

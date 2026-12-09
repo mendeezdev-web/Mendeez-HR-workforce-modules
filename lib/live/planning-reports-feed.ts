@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { BestSellerRow, DailySalesRow, SellThroughRow } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 
 /**
  * Live planning reports - the [phase1] stages of finance-dashboard/tools/refresh_planning.ps1
@@ -27,11 +29,6 @@ const EXCL = `(ISNULL(m.CoBrandName,'') <> 'Shopping Bags' AND ISNULL(m.NotforSa
   AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa'))`;
 
 type Raw = Record<string, unknown>;
-
-export type SellThroughRow = { cobrand: string; category: string; sold_90d: number; on_hand: number; sell_through_pct: number; net_sales_90d: number };
-export type DailySalesRow = { date: string; units: number; net_sales: number; discount_pkr: number; discount_pct: number };
-export type BestSellerRow = { cobrand: string; category: string; design_desc: string; units: number; revenue: number };
-
 
 function text(value: unknown) {
   return String(value ?? "").trim();

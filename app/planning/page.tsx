@@ -1,3 +1,5 @@
+import { BUY_RANKS, BUY_RANK_LABEL, DAILY_WINDOWS, DAILY_WINDOW_LABEL, EX_GROUPS, EX_GROUP_LABEL, MOVE_STAGES, MOVE_STAGE_LABEL, MOVE_STAGE_NOTE, PRICE_OFFER_LABEL, PRICE_SHOWS, PRICE_SHOW_LABEL, THROUGH_BANDS, THROUGH_BAND_LABEL } from "@/lib/constants";
+import type { PlanningView } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
 import Link from "next/link";
@@ -7,20 +9,20 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { dbConfigured } from "@/lib/api/gtech";
-import { BUY_RANK_LABEL, BUY_RANKS, buyHref, getBuyList } from "@/lib/live/planning-buy";
+import { buyHref, getBuyList } from "@/lib/live/planning-buy";
 import { getStockCommand } from "@/lib/live/planning-command";
 import { cuttingHref, getCuttingSheet } from "@/lib/live/planning-cutting";
 import { getPoPlan, poHref, trendLabel } from "@/lib/live/planning-po";
 import { getPoAccuracy } from "@/lib/live/planning-accuracy";
 import { getNetworkRestock } from "@/lib/live/planning-restock";
 import { getSlowMovers } from "@/lib/live/planning-slow";
-import { DAILY_WINDOWS, DAILY_WINDOW_LABEL, dailyHref, getDailySales } from "@/lib/live/planning-daily";
-import { THROUGH_BAND_LABEL, THROUGH_BANDS, getSellThrough, throughHref } from "@/lib/live/planning-sellthrough";
-import { EX_GROUP_LABEL, EX_GROUPS, channelLabel, exhaustedHref, getExhausted, statusLabel } from "@/lib/live/planning-exhausted";
-import { OFFER_LABEL, PRICE_SHOW_LABEL, PRICE_SHOWS, getPriceList, priceHref } from "@/lib/live/planning-prices";
-import { MOVE_STAGE_LABEL, MOVE_STAGE_NOTE, MOVE_STAGES, getMovementPlan, moveHref } from "@/lib/live/planning-moves";
+import { dailyHref, getDailySales } from "@/lib/live/planning-daily";
+import { getSellThrough, throughHref } from "@/lib/live/planning-sellthrough";
+import { channelLabel, exhaustedHref, getExhausted, statusLabel } from "@/lib/live/planning-exhausted";
+import { getPriceList, priceHref } from "@/lib/live/planning-prices";
+import { getMovementPlan, moveHref } from "@/lib/live/planning-moves";
 import { getRecentTransfers } from "@/lib/live/planning-transfers";
-import { getPlanning, type PlanningView } from "@/lib/live/planning";
+import { getPlanning } from "@/lib/live/planning";
 import { getProduction } from "@/lib/live/production";
 import { requireUser } from "@/lib/session";
 import { canOpen } from "@/lib/access";
@@ -380,7 +382,7 @@ async function Exhausted({ page, group, q }: { page: number; group?: string; q?:
 }
 
 function offer(value: string) {
-  return OFFER_LABEL[value] || value || "Full price";
+  return PRICE_OFFER_LABEL[value] || value || "Full price";
 }
 
 function cover(value: number | null) {

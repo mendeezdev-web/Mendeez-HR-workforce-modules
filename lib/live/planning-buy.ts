@@ -1,15 +1,7 @@
+import { RANKS } from "@/lib/constants";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
 
 const FRESH_MS = 60_000;
-const RANKS = ["", "BUY", "HOLD", "OVER"] as const;
-
-export const BUY_RANKS = RANKS;
-export const BUY_RANK_LABEL: Record<(typeof RANKS)[number], string> = {
-  "": "All",
-  BUY: "Buy",
-  HOLD: "Hold",
-  OVER: "Over policy",
-};
 
 type Raw = Record<string, unknown>;
 type Size = { size: string; pieces: number };

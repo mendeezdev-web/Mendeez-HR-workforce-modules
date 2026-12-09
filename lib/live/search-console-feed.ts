@@ -1,5 +1,7 @@
+import { TTL } from "@/lib/constants";
+import type { SeoGsc } from "@/lib/types";
 import { createSign } from "node:crypto";
-import { cached, TTL } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 
 // SEO: Google Search Console (searchanalytics.query), live. Read-only: the webmasters.readonly scope.
@@ -18,16 +20,6 @@ const WINDOW_DAYS = 28;
 const LAG_DAYS = 3; // Search Console data trails by a few days
 const DAY_MS = 86_400_000;
 const CALL_TIMEOUT_MS = 30_000;
-
-export type SeoGsc = {
-  as_of: string;
-  window: string;
-  source: string;
-  note: string;
-  totals: { clicks: number; impressions: number; ctr_pct: number; position: number };
-  top_queries?: { q: string; clicks: number; impressions: number; ctr_pct: number; position: number }[];
-  top_pages?: { path: string; clicks: number; impressions: number; ctr_pct: number; position: number }[];
-};
 
 type ServiceAccount = { client_email: string; private_key: string };
 type GscRow = { keys?: string[]; clicks: number; impressions: number; ctr: number; position: number };

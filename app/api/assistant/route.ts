@@ -1,9 +1,11 @@
+import { ASK_DEPTS, ASK_MAX_CHARS, SESSION_COOKIE } from "@/lib/constants";
+import type { AskDept } from "@/lib/types";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { canOpen } from "@/lib/access";
 import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
-import { readSession, SESSION_COOKIE } from "@/lib/services/auth";
-import { ASK_DEPTS, ASK_MAX_CHARS, askDept, type AskDept } from "@/lib/live/assistant";
+import { readSession } from "@/lib/services/auth";
+import { askDept } from "@/lib/live/assistant";
 
 export const dynamic = "force-dynamic";
 

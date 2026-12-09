@@ -6,13 +6,15 @@
 //   Shop records        : Cash Deposits and Card Settlements from My Outlet > Cash (app_shop_cash_entries), less voids.
 //   GL account list     : the chart of accounts saved in the app (app_config gl_classification), for the book form.
 // Each read reports its own failure, so one dead source leaves the others on the page.
+import { BANKS, SERVE_STALE } from "@/lib/constants";
+import type { GtechTxn, ShopRecord } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
 import { dbSelect } from "@/lib/api/db";
 import { glAccountTotals, glConfigured } from "@/lib/api/gl";
 import { readAppConfig } from "@/lib/live/app-config";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { shopByCode } from "@/lib/shops";
-import { BANKS, bankByGl, directBillTxns, isDay, money, type GtechTxn, type ShopRecord } from "@/lib/finance/bank-recon";
+import { bankByGl, directBillTxns, isDay, money } from "@/lib/finance/bank-recon";
 
 const FRESH_S = 10 * 60;
 const s = (v: unknown) => (v == null ? "" : String(v).trim());

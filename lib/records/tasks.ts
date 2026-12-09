@@ -1,18 +1,6 @@
+import { TASK_STATUSES, TEAMS } from "@/lib/constants";
+import type { Task } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-
-export const TEAMS = ["general", "retail", "warehouse", "planning", "ecom", "finance", "marketing", "hr"] as const;
-export const STATUSES = ["todo", "doing", "blocked", "done"] as const;
-
-export type Task = {
-  id: string;
-  title: string;
-  team: (typeof TEAMS)[number];
-  owner: string;
-  due: string;
-  priority: "low" | "medium" | "high";
-  status: (typeof STATUSES)[number];
-  at: string;
-};
 
 type TaskRow = {
   id: string;
@@ -66,7 +54,7 @@ export async function addTask(input: { title: string; team: string; owner: strin
 }
 
 export async function setTask(id: string, status: Task["status"]) {
-  if (!STATUSES.includes(status)) throw new Error("bad-status");
+  if (!TASK_STATUSES.includes(status)) throw new Error("bad-status");
   const rows = await dbUpdate<TaskRow>("app_tasks", `id=${eq(id)}`, { status });
   if (rows.length === 0) throw new Error("missing");
 }

@@ -1,13 +1,12 @@
 // The morning briefing, written on demand. The first view of a day writes it and stores it under that date in app_config
 // (marketing_briefings, the last 14 days). Later views read the stored text. "Write it again" overwrites that day.
+import { BRIEFING_KEY, BRIEFING_PROMPT } from "@/lib/constants";
+import type { BriefingDoc, BriefingEntry, MetaSnapshot } from "@/lib/types";
 import { anthropicConfigured, anthropicText } from "@/lib/api/anthropic";
 import { getMeta, metaConfigured } from "@/lib/api/meta";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { getMarketingPulse } from "@/lib/live/marketing-pulse";
-import { BRIEFING_PROMPT } from "@/lib/marketing/briefing-prompt";
-import { buildContext, keepLatest, type BriefingDoc, type BriefingEntry, type MetaSnapshot } from "@/lib/marketing/briefing-rules";
-
-export const BRIEFING_KEY = "marketing_briefings";
+import { buildContext, keepLatest } from "@/lib/marketing/briefing-rules";
 
 export async function readBriefingDays(): Promise<BriefingDoc["days"]> {
   const row = await readAppConfigRow<BriefingDoc>(BRIEFING_KEY);

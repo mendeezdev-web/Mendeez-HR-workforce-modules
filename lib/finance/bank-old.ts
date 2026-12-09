@@ -2,10 +2,9 @@
 //   data/app/bank/tx_<account>.json  { account_id, tx:[{ date, description, ref, debit, credit, balance, comment, category, note }] }
 //   data/app/bank/book.json          { opening, entries:[BookEntry] }   (the bank book, never edited: voided and re-entered)
 //   data/app/bank/accounts.json      { accounts:[{ id, gl_code }] }
-import { BANKS, money, isDay, type BankId, type BookEntry, type ParsedRow } from "./bank-recon";
-
-export type OldTx = { date?: unknown; description?: unknown; ref?: unknown; debit?: unknown; credit?: unknown; balance?: unknown; comment?: unknown; category?: unknown; note?: unknown };
-export type OldAccount = { id?: unknown; gl_code?: unknown };
+import { BANKS } from "@/lib/constants";
+import type { BankId, BookEntry, OldAccount, OldTx, ParsedRow } from "@/lib/types";
+import { money, isDay } from "./bank-recon";
 
 const str = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 

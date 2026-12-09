@@ -1,9 +1,11 @@
+import { FIELD_GROUPS } from "@/lib/constants";
+import type { EcomTargets, FieldDef } from "@/lib/types";
 import Link from "next/link";
 import { saveEcomTargets } from "@/lib/actions/ecom-targets";
 import { Shell } from "@/components/shell";
 import { requireModule } from "@/lib/access";
 import { readAppConfigRow } from "@/lib/live/app-config";
-import { ALL_FIELDS, FIELD_GROUPS, fieldName, valueAt, type EcomTargets, type FieldDef } from "@/lib/ecom-targets-form";
+import { ALL_FIELDS, fieldName, valueAt } from "@/lib/ecom-targets-form";
 
 export const dynamic = "force-dynamic";
 

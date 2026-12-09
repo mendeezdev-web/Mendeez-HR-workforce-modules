@@ -1,3 +1,4 @@
+import { BONUS_LABEL, BONUS_VIEWS, SHOPS } from "@/lib/constants";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -7,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
-import { BONUS_LABEL, BONUS_VIEWS, bonusHref, getOutletBonus } from "@/lib/live/outlet-bonus";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { bonusHref, getOutletBonus } from "@/lib/live/outlet-bonus";
+import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 

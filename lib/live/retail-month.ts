@@ -1,50 +1,13 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { RetailMonth } from "@/lib/types";
 import { pktToday } from "@/lib/services/dates";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 
 const FRESH_MS = 60_000;
 const MONTH =
   "s.BillDate>=DATEFROMPARTS(YEAR(GETDATE()),MONTH(GETDATE()),1) AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))";
-
-export type MonthShop = {
-  loc: string;
-  name: string;
-  bills: number;
-  units: number;
-  gross: number;
-  discount: number;
-  barcode: number;
-  till: number;
-  returns: number;
-  net: number;
-};
-
-export type MonthStaff = {
-  code: string;
-  name: string;
-  loc: string;
-  shop: string;
-  bills: number;
-  units: number;
-  discount: number;
-  returns: number;
-  net: number;
-};
-
-export type RetailMonth = {
-  month: string;
-  through: string;
-  generated: string;
-  shops: MonthShop[];
-  staff: MonthStaff[];
-  net: number;
-  bills: number;
-  units: number;
-  discount: number;
-  till: number;
-  returns: number;
-};
 
 type ShopRaw = { loc: string; b: number; u: number; s: number; disc: number; bcd: number; ret: number };
 type StaffRaw = { sp: string; loc: string; b: number; u: number; s: number; disc: number; ret: number };

@@ -5,11 +5,13 @@
 //    MENDEEZ ECOMM sector (GL API). A past day's trial balance is saved and kept 6 hours, today's 5 minutes.
 // Server-only.
 
+import { DEBTORS_GL, ECOM_SECTOR, LEDGER_ACCOUNTS } from "@/lib/constants";
+import type { DayLedger, DaySales, EcomPartyDay, ReconRow, ShopLedger } from "@/lib/types";
 import { gtechBatch } from "@/lib/api/gtech";
 import { glConfigured, glTrialRows } from "@/lib/api/gl";
 import { cached } from "@/lib/services/cache";
 import { addDays, pktToday } from "@/lib/services/dates";
-import { DEBTORS_GL, ECOM_SECTOR, LEDGER_ACCOUNTS, compareDay, compareShop, daysBetween, shopOpen, type DayLedger, type DaySales, type ReconRow, type ShopDay } from "@/lib/finance/shop-ledger";
+import { compareDay, compareShop, daysBetween, shopOpen } from "@/lib/finance/shop-ledger";
 
 const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -96,19 +98,6 @@ GROUP BY Client, CONVERT(varchar(10), Dated, 23), ISNULL(SalesReturn,0);`,
   }
   return { shop, invoice, srb, ecom };
 }
-
-export type EcomPartyDay = { day: string; client: string; sales: number; returns: number; docs: number };
-export type ShopLedger = {
-  from: string;
-  to: string;
-  generated: string;
-  shops: (ShopDay & { name: string; gtech: string })[];
-  ecom: ReconRow[];
-  ecomParties: EcomPartyDay[];
-  failedDays: string[];
-  /** Set when the e-commerce ledger could not be read. Shop rows are still filled. */
-  ecomError: string | null;
-};
 
 export async function getShopLedger(from: string, to: string): Promise<ShopLedger> {
   if (!isDay(from) || !isDay(to) || to < from) throw new Error("bad dates");

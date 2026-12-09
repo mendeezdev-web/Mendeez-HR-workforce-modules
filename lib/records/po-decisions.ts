@@ -1,6 +1,5 @@
+import type { PoDecision } from "@/lib/types";
 import { dbSelect, dbUpsert, eq } from "@/lib/api/db";
-
-export type PoDecision = { status: "approved" | "rejected" | "on_hold"; at: string; by: string; note: string };
 
 type DecisionRow = {
   kind: "fabric" | "trims";

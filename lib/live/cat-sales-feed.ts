@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { CatSales, CatSalesRow } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 
 /**
  * Category sales - the port of finance-dashboard/tools/refresh_cat_sales.ps1, which wrote
@@ -13,21 +15,6 @@ const FRESH_MS = 10 * 60_000;
 const SHOPS = "('00100010023','00100010002','00100010003','00100010004','00100010018','00100010008','00100010017','00100010001','00100010009')";
 const MEND =
   "ISNULL(m.NotforSale,0)=0 AND ISNULL(m.CoBrandName,'')<>'Shopping Bags' AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Papper Bags') AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa') AND NOT (m.DesignNo LIKE '%[0-9]B') AND ISNULL(m.DesignDesc,'') NOT LIKE '%-B'";
-
-export type CatSalesRow = {
-  cat: string;
-  retail: { u30: number; u90: number; u365: number; net90: number };
-  ecom: { u30: number; u90: number; u365: number };
-  months: Record<string, number>;
-  per_mo: number;
-};
-
-export type CatSales = {
-  generated: string;
-  note: string;
-  totals: { retail_u90: number; ecom_u90: number; retail_u30: number; ecom_u30: number; per_mo: number };
-  categories: CatSalesRow[];
-};
 
 type Raw = Record<string, unknown>;
 

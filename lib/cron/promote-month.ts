@@ -4,24 +4,7 @@
 // close the previous active month. The commission feed reads the ACTIVE month, so a future month must never be activated
 // the moment it is approved. Idempotent: a month that is already active is left alone.
 
-export type MonthRow = {
-  status?: string;
-  approved?: boolean;
-  activated_at?: string;
-  retail?: { total?: number };
-  ecom?: { target?: number };
-  [key: string]: unknown;
-};
-
-export type Targets = {
-  months?: Record<string, MonthRow>;
-  updated?: string;
-  [key: string]: unknown;
-};
-
-export type PromotionPlan =
-  | { action: "none"; reason: string }
-  | { action: "activate"; month: string; closed: string[]; next: Targets; retail: number; ecom: number };
+import type { MonthRow, PromotionPlan, Targets } from "@/lib/types";
 
 const MONTH_KEY = /^\d{4}-\d{2}$/;
 

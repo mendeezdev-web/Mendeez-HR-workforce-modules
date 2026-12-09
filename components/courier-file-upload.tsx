@@ -1,9 +1,11 @@
 "use client";
 
+import { COURIERS } from "@/lib/constants";
+import type { CourierCat, CourierCols } from "@/lib/types";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { readSheet } from "@/lib/finance/sheet-file";
-import { COURIERS, courierCsv, guessCourier, parseCourierFile, statusCat, type Cat, type CourierCols } from "@/lib/finance/courier-recon";
+import { courierCsv, guessCourier, parseCourierFile, statusCat } from "@/lib/finance/courier-recon";
 
 // The courier's file (.xlsx or .csv from PostEx, blueEX, M&P...), read HERE in the browser. Finance checks the four
 // columns found (CN, status, order no, booking date; each can be changed, as on the old screen) and what the statuses
@@ -15,7 +17,7 @@ const FIELDS: { key: keyof CourierCols; label: string }[] = [
   { key: "order", label: "Order no column" },
   { key: "date", label: "Booking date column" },
 ];
-const CAT_LABEL: Record<Cat, string> = { delivered: "delivered", returned: "returned", in_transit: "in transit", cancelled: "cancelled", other: "status not recognised" };
+const CAT_LABEL: Record<CourierCat, string> = { delivered: "delivered", returned: "returned", in_transit: "in transit", cancelled: "cancelled", other: "status not recognised" };
 const LIMIT = 950_000;
 const MAX_ROWS = 10_000;
 
@@ -48,7 +50,7 @@ export function CourierFileUpload({ action }: { action: (formData: FormData) => 
   const parsed = useMemo(() => (raw ? parseCourierFile(raw, override) : null), [raw, override]);
   const rows = parsed?.rows || [];
   const csv = rows.length ? courierCsv(rows) : "";
-  const cats = new Map<Cat, number>();
+  const cats = new Map<CourierCat, number>();
   for (const r of rows) { const c = statusCat(r.status); cats.set(c, (cats.get(c) || 0) + 1); }
   const unknown = [...new Set(rows.filter((r) => statusCat(r.status) === "other").map((r) => r.status || "(blank)"))].slice(0, 6);
   const dates = rows.map((r) => r.date).filter(Boolean).sort();

@@ -1,3 +1,5 @@
+import { TEAMS } from "@/lib/constants";
+import type { CardStatus, ControlReviewDoc } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
@@ -5,11 +7,9 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { directory, requireModule } from "@/lib/access";
 import { assignCard, escalateCard, reviewCard } from "@/lib/actions/finance-controls";
-import type { CardStatus } from "@/lib/finance/controls";
 import { pktToday } from "@/lib/finance/periods";
 import { loadFinanceControls } from "@/lib/live/finance-controls";
-import { readControlReviews, type ControlReviewDoc } from "@/lib/records/control-reviews";
-import { TEAMS } from "@/lib/records/tasks";
+import { readControlReviews } from "@/lib/records/control-reviews";
 import { FinanceNav } from "../_nav";
 
 export const dynamic = "force-dynamic";

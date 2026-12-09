@@ -1,3 +1,5 @@
+import { OUTLET_VIEWS, OUTLET_VIEW_LABEL, REPORT_CMPS, REPORT_PERIODS, SHOPS } from "@/lib/constants";
+import type { OutletReportView, ReportCmp, ReportPeriod } from "@/lib/types";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
@@ -6,9 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { shopLock, requireModule } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
-import { CMP_LABEL, OUTLET_VIEWS, OUTLET_VIEW_LABEL, PERIOD_LABEL, getOutletReport, outletReportHref, type OutletView } from "@/lib/live/outlet-reports";
-import { REPORT_CMPS, REPORT_PERIODS, type ReportCmp, type ReportPeriod } from "@/lib/live/retail-reports";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { CMP_LABEL, REPORT_PERIOD_LABEL, getOutletReport, outletReportHref } from "@/lib/live/outlet-reports";
+import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 
@@ -70,15 +71,15 @@ export default async function OutletReportsPage({
   const shop = pickShop(shops, raw.shop);
   const data = await getOutletReport(shop.code, raw);
   const q = data.query;
-  const view = (OUTLET_VIEWS as readonly string[]).includes(q.view) ? (q.view as OutletView) : "score";
+  const view = (OUTLET_VIEWS as readonly string[]).includes(q.view) ? (q.view as OutletReportView) : "score";
   const cats = slicePage(data.categories, readPage(raw.page));
-  const href = (next: { view?: OutletView; period?: ReportPeriod; cmp?: ReportCmp }) => outletReportHref({ ...q, shop: shop.code }, next);
+  const href = (next: { view?: OutletReportView; period?: ReportPeriod; cmp?: ReportCmp }) => outletReportHref({ ...q, shop: shop.code }, next);
 
   return (
     <Shell title="Shop reports" email={email}>
       <div className="flex flex-wrap items-center gap-3">
         <NavMenu label="Report" items={OUTLET_VIEWS.map((id) => ({ href: href({ view: id }), label: OUTLET_VIEW_LABEL[id], current: id === view }))} />
-        <NavMenu label="Period" items={REPORT_PERIODS.map((id) => ({ href: href({ period: id }), label: PERIOD_LABEL[id], current: id === q.period }))} />
+        <NavMenu label="Period" items={REPORT_PERIODS.map((id) => ({ href: href({ period: id }), label: REPORT_PERIOD_LABEL[id], current: id === q.period }))} />
         <NavMenu label="Compare" items={REPORT_CMPS.map((id) => ({ href: href({ cmp: id }), label: CMP_LABEL[id], current: id === q.cmp }))} />
         {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/reports?shop=${item.code}${view === "score" ? "" : `&view=${view}`}`, label: item.name, current: item.code === shop.code }))} /> : null}
       </div>

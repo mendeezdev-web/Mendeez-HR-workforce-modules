@@ -2,9 +2,9 @@
 // Ports finance-dashboard/tools/build_ad_creatives.mjs (creatives board, same tags and thresholds) and
 // tools/build_perf_report.mjs with tools/refresh_ads_deep.mjs (tree, pacing, change log).
 // Not ported: the landing-page funnel and the curated MENDEEZ directives (no source for them in this app yet).
+import type { AdCreativesFile, MetaCore, PerfReport } from "@/lib/types";
 import { graphRows, metaAccounts, purchases, scrubMeta } from "@/lib/api/meta";
-import type { AdCreativesFile, PerfReport } from "./ecom-campaigns";
-import { loadMetaCore, metaCard, num, pktStamp, r2, type MetaCore } from "./meta-campaigns";
+import { loadMetaCore, metaCard, num, pktStamp, r2 } from "./meta-campaigns";
 
 type Row = Record<string, unknown>;
 

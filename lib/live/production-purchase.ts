@@ -1,29 +1,9 @@
-import { allDecisions, type PoDecision } from "@/lib/records/po-decisions";
-import { getPurchaseOrderPack, type LivePurchaseOrder } from "@/lib/live/purchase-orders";
+import { DECISIONS, STATES } from "@/lib/constants";
+import type { LivePurchaseOrder, PoDecision, PurchaseKind } from "@/lib/types";
+import { allDecisions } from "@/lib/records/po-decisions";
+import { getPurchaseOrderPack } from "@/lib/live/purchase-orders";
 
 const FRESH_MS = 60_000;
-const STATES = ["", "openish", "received", "overdue", "cancelled"] as const;
-const DECISIONS = ["", "none", "approved", "on_hold", "rejected"] as const;
-
-export const FABRIC_STATES = STATES;
-export const FABRIC_STATE_LABEL: Record<(typeof STATES)[number], string> = {
-  "": "All statuses",
-  openish: "Open and partly received",
-  received: "Received",
-  overdue: "Overdue",
-  cancelled: "Cancelled and closed",
-};
-
-export const FABRIC_DECISIONS = DECISIONS;
-export const FABRIC_DECISION_LABEL: Record<(typeof DECISIONS)[number], string> = {
-  "": "Any decision",
-  none: "Awaiting decision",
-  approved: "Approved",
-  on_hold: "On hold",
-  rejected: "Rejected",
-};
-
-export type PurchaseKind = "fabric" | "trims";
 
 type Line = { code: string; name: string; kind: string; colour: string; size: string; ordered: number; received: number; left: number; unit: string };
 type Decision = { status: string; at: string; note: string };

@@ -1,3 +1,5 @@
+import { DEFAULT_POOLS } from "@/lib/constants";
+import type { Pools, StoredPlan } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
@@ -5,9 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule } from "@/lib/access";
 import { lockPushPlan, setPushPlanStatus } from "@/lib/actions/push";
-import { checkPushInput, getPushView, runAllocator, type StoredPlan, withExpiry } from "@/lib/live/push-plan";
+import { checkPushInput, getPushView, runAllocator, withExpiry } from "@/lib/live/push-plan";
 import { entriesOf, parsePush } from "@/lib/push-params";
-import { DEFAULT_POOLS, type Pools } from "@/lib/push-allocator";
 
 export const dynamic = "force-dynamic";
 

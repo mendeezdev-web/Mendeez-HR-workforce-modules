@@ -1,3 +1,4 @@
+import { CONFIG_KEYS } from "@/lib/constants";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -5,7 +6,7 @@ import { saveConfig } from "@/lib/actions/config";
 import { Shell } from "@/components/shell";
 import { requireModule } from "@/lib/access";
 import { readAppConfigRow } from "@/lib/live/app-config";
-import { CONFIG_KEYS, isConfigKey } from "@/lib/live/app-config-keys";
+import { isConfigKey } from "@/lib/live/app-config-keys";
 
 export const dynamic = "force-dynamic";
 

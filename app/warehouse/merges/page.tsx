@@ -1,10 +1,11 @@
+import { MERGE_KINDS, MERGE_KIND_LABEL } from "@/lib/constants";
 import { requireModule } from "@/lib/access";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { MERGE_KIND_LABEL, MERGE_KINDS, getWarehouseMerges, mergeHref } from "@/lib/live/warehouse-merges";
+import { getWarehouseMerges, mergeHref } from "@/lib/live/warehouse-merges";
 
 export const dynamic = "force-dynamic";
 

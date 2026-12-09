@@ -1,18 +1,8 @@
-import { SERVE_STALE, cached } from "@/lib/services/cache";
+import { SERVE_STALE } from "@/lib/constants";
+import type { BillSales } from "@/lib/types";
+import { cached } from "@/lib/services/cache";
 
 const FRESH_MS = 60_000;
-
-export type SalesSlice = { name: string; amount: number; gift: boolean };
-
-export type BillSales = {
-  from: string;
-  to: string;
-  generated: string;
-  total: number;
-  gift: number;
-  slices: SalesSlice[];
-};
-
 
 function pkt() {
   const d = new Date(Date.now() + 5 * 3600 * 1000);

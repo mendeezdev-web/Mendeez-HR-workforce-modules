@@ -2,27 +2,8 @@
 // The rule itself lives in the saved plan (app_config "bounty_plan"). These defaults are only used when the saved plan
 // has no rules of its own, and they match the defaults the old API wrote.
 
-export const BOUNTY_PCTS = [0, 3, 5] as const;
-
-export type BountyTier = { min_age_days: number; pct: number };
-export type BountyRules = { tiers: BountyTier[]; exclude_classes: string[]; classes_allowed: string[] };
-
-export const DEFAULT_RULES: BountyRules = {
-  tiers: [
-    { min_age_days: 365, pct: 5 },
-    { min_age_days: 180, pct: 3 },
-  ],
-  exclude_classes: ["NOS", "New Arrival", "B-Category Not Available at Shops", "Rejection Not Available at Shops"],
-  classes_allowed: ["Old Stock", "NOS", "New Arrival", "B-Category Not Available at Shops", "Rejection Not Available at Shops"],
-};
-
-export const CLASS_LABEL: Record<string, string> = {
-  "Old Stock": "Old Stock",
-  NOS: "NOS",
-  "New Arrival": "New Arrival",
-  "B-Category Not Available at Shops": "B-grade",
-  "Rejection Not Available at Shops": "Rejection",
-};
+import { DEFAULT_RULES } from "@/lib/constants";
+import type { BountyRules, Judged, LiveStatus } from "@/lib/types";
 
 const DN_RE = /^[A-Za-z0-9][A-Za-z0-9._\-/ ]{1,40}$/;
 
@@ -73,14 +54,6 @@ export function isExcluded(cls: string, rules: BountyRules) {
   return !!cls && rules.exclude_classes.includes(cls);
 }
 
-export type Judged = {
-  onList: boolean; // the design is on the saved plan
-  cls: string; // "" when unclassified
-  age: number | null; // oldest unit still held in a shop, warehouse or e-com
-  held: number; // units held in those places
-  sellable: number; // units a shop can actually sell (sellable, not B-grade)
-};
-
 /** What the rule says for one design, and why. */
 export function judge(j: Judged, rules: BountyRules): { reco: number; why: string } {
   if (isExcluded(j.cls, rules)) return { reco: 0, why: `${j.cls} — never qualifies` };
@@ -92,8 +65,6 @@ export function judge(j: Judged, rules: BountyRules): { reco: number; why: strin
   }
   return { reco, why: reco ? `${bandLabel(j.age, rules)} old → ${reco}%` : `under ${minAge(rules)} days — not yet` };
 }
-
-export type LiveStatus = "live" | "nosell" | "zero" | "soldout" | "off";
 
 export function statusOf(livePct: number | null, held: number, sellable: number): LiveStatus {
   if (livePct != null && livePct > 0 && held > 0) return sellable === 0 ? "nosell" : "live";

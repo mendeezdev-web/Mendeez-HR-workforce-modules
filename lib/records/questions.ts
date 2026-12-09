@@ -1,11 +1,10 @@
 // The finance questions register in app_questions: one row per question (id = the question number, status, the
 // question in `doc`). Updates are compare-and-set on `version`. Server-only. Throws when Supabase cannot be read.
+import type { QuestionDoc, QuestionRow } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-import { nextQuestionId, type QuestionDoc } from "@/lib/finance/questions";
+import { nextQuestionId } from "@/lib/finance/questions";
 
 const TABLE = "app_questions";
-
-export type QuestionRow = { id: string; status: string; doc: QuestionDoc; version: number; updated_at: string };
 
 export async function listQuestions(): Promise<QuestionRow[]> {
   return dbSelect<QuestionRow>(TABLE, "select=id,status,doc,version,updated_at");

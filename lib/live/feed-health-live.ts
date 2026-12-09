@@ -4,16 +4,16 @@
 // once every five minutes. When a feed fails, the CEO's phone gets one push per feed per day: the feed's name is saved
 // in app_config 'feed_health_alerts' first, and the push goes out only if that save went through, so two servers that
 // find the same failure do not both push. Nothing is checked while nobody opens a page that shows the strip.
+import { FEED_PROBLEM_HINT } from "@/lib/constants";
+import type { FeedCheck, FeedHealth } from "@/lib/types";
 import { notify } from "@/lib/cron/notify";
-import { FEED_PROBLEM_HINT, gatherChecks, pendingAlerts, type FeedCheck } from "@/lib/cron/feed-health";
+import { gatherChecks, pendingAlerts } from "@/lib/cron/feed-health";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { cached } from "@/lib/services/cache";
 import { pktToday } from "@/lib/services/dates";
 
 const KEY = "feed_health_alerts";
 const TTL_S = 5 * 60;
-
-export type FeedHealth = { checks: FeedCheck[]; at: string; pushed: string[] };
 
 type AlertsDoc = { date: string; sent: string[] };
 

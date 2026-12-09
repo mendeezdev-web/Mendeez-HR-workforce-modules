@@ -1,14 +1,10 @@
+import { ASK_MAX_CHARS } from "@/lib/constants";
+import type { AskDept } from "@/lib/types";
 import { anthropicConfigured, anthropicText } from "@/lib/api/anthropic";
 import { getBillSales } from "@/lib/api/bill-sales";
 import { getGlMonth, glConfigured } from "@/lib/api/gl";
 import { inputsFor } from "@/lib/records/finance-inputs";
 import { getStockCommand } from "@/lib/live/planning-command";
-
-// Ask-AI for the screens that have a department. The answer is returned to the caller and not stored.
-export const ASK_DEPTS = ["finance", "planning"] as const;
-export type AskDept = (typeof ASK_DEPTS)[number];
-
-export const ASK_MAX_CHARS = 1500;
 
 const SYSTEM: Record<AskDept, string> = {
   finance:

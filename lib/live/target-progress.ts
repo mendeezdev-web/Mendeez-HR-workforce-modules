@@ -1,11 +1,13 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { RosterShop, StoreStaff, TargetProgress } from "@/lib/types";
 import { gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { sqlText } from "@/lib/services/sql";
 import { activeMonth, pakistanNow } from "@/lib/cron/promote-month";
 import { listRosterMonths } from "@/lib/records/roster";
 import { latestSavedBefore } from "@/lib/roster-placement";
-import { placeRoster, type RosterShop } from "@/lib/roster-placement";
+import { placeRoster } from "@/lib/roster-placement";
 
 /**
  * Live target progress - the port of finance-dashboard/tools/refresh_targets.ps1.
@@ -38,59 +40,6 @@ type Config = {
   commission?: { bands?: { min_achievement_pct: number; rate_pct: number }[]; big_bill_bonuses?: { min_bill: number; bonus: number }[] };
 };
 
-export type StoreStaff = {
-  code: string;
-  name: string;
-  target: number;
-  mtd_here: number;
-  mtd_total: number;
-  proj_total: number;
-  achievement: number;
-  rate_pct: number;
-  commission_mtd: number;
-  bonus_mtd: number;
-  big_bills: number;
-  payout_mtd: number;
-  returns_mtd: number;
-  returns_pct: number;
-  review_flag: boolean;
-  proj_achievement: number;
-  proj_rate: number;
-  proj_commission: number;
-  proj_bonus: number;
-  proj_payout: number;
-};
-
-export type TargetProgress = {
-  generated: string;
-  month: string;
-  month_label: string;
-  days_in_month: number;
-  days_elapsed: number;
-  pct_month_elapsed: number;
-  basis: { from: string; to: string; full_days: number; includes_today: boolean; note: string };
-  retail_target: number;
-  retail_mtd: number;
-  retail_proj: number;
-  ecom: { target: number; mtd: number; proj: number; orders_mtd: number; achievement_pct: number | null; basis: string; caveat: string };
-  commission: { comm_mtd: number; bonus_mtd: number; payout_mtd: number; payout_proj: number; review_flags: number; review_flag_pct: number };
-  stores: {
-    code: string;
-    name: string;
-    target: number;
-    mtd: number;
-    bills: number;
-    units: number;
-    proj: number;
-    staff: StoreStaff[];
-    extras: { code: string; mtd_here: number }[];
-  }[];
-  note: string;
-  active_month: string;
-  is_current_month: boolean;
-  stale_target_warning?: string;
-};
-
 type Raw = Record<string, unknown>;
 
 function text(value: unknown, max = 200) {
@@ -109,7 +58,6 @@ function int(value: unknown) {
 function one(value: unknown) {
   return Math.round(num(value) * 10) / 10;
 }
-
 
 /** Karachi clock, anchored to UTC so the stamp is right on any machine (a future stamp reads as fresh forever). */
 function pktNow() {

@@ -1,7 +1,8 @@
+import { DATA_FROM, PACK, SERVE_STALE } from "@/lib/constants";
+import type { FeedCat, FeedDay, FeedHour, OutletReportFeed } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
-import { DATA_FROM, PACK } from "@/lib/live/retail-reports";
 import { sqlText } from "@/lib/services/sql";
 import { addDays, pktToday } from "@/lib/services/dates";
 import { joinSets, pastDays } from "@/lib/services/history";
@@ -29,22 +30,6 @@ const HOURLY_DAYS = 70;
  * sale lines, so a cold build costs seconds and the page is read by one manager at a time.
  */
 const FRESH_MS = 5 * 60_000;
-
-export type FeedDay = { d: string; s: number; ret: number; b: number; disc: number; pu: number; fu: number };
-export type FeedHour = { d: string; h: number; s: number; b: number; pu: number };
-export type FeedCat = { d: string; cat: number; qty: number; sales: number };
-
-export type OutletReportFeed = {
-  generated: string;
-  as_of: string;
-  days: FeedDay[];
-  hours: FeedHour[];
-  cats: FeedCat[];
-  categories: string[];
-  groups: Record<string, string>;
-  billers: Record<string, number>;
-  staff_names: Record<string, string>;
-};
 
 type Raw = Record<string, unknown>;
 

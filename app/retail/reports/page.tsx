@@ -1,3 +1,5 @@
+import { CMP_LABEL, REPORT_CMPS, REPORT_PERIODS, REPORT_PERIOD_LABEL, REPORT_VIEWS, SHOPS, VIEW_LABEL } from "@/lib/constants";
+import type { CatRow, DayMetrics, DayShop, HourlyRow, KpiRow, ReportCmp, ReportPeriod, ReportQuery, ReportView, ScoreRow, SpaceRow, TargetRow } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -6,32 +8,9 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
-import {
-  CMP_LABEL,
-  PERIOD_LABEL,
-  REPORT_CMPS,
-  REPORT_PERIODS,
-  REPORT_VIEWS,
-  VIEW_LABEL,
-  getRetailReport,
-  readReportQuery,
-  type CatRow,
-  type DayMetrics,
-  type DayShop,
-  type HourlyRow,
-  type KpiRow,
-  type ReportCmp,
-  type ReportPeriod,
-  type ReportQuery,
-  type ReportView,
-  type ScoreRow,
-  type SpaceRow,
-  type TargetRow,
-} from "@/lib/live/retail-reports";
-import { SHOPS } from "@/lib/shops";
+import { getRetailReport, readReportQuery } from "@/lib/live/retail-reports";
 import { scopedCodes } from "@/lib/access-shops";
 import { requireModule } from "@/lib/access";
-
 
 export const dynamic = "force-dynamic";
 
@@ -138,7 +117,7 @@ export default async function RetailReportsPage({
     <Shell title="Retail reports" email={email}>
       <div className="flex flex-wrap items-center gap-3">
         <NavMenu label="Report" items={REPORT_VIEWS.map((id) => ({ href: link(q, { view: id }), label: VIEW_LABEL[id], current: id === q.view }))} />
-        <NavMenu label="Period" items={REPORT_PERIODS.map((id) => ({ href: link(q, { period: id }), label: PERIOD_LABEL[id], current: id === q.period }))} />
+        <NavMenu label="Period" items={REPORT_PERIODS.map((id) => ({ href: link(q, { period: id }), label: REPORT_PERIOD_LABEL[id], current: id === q.period }))} />
         <NavMenu label="Compare" items={REPORT_CMPS.map((id) => ({ href: link(q, { cmp: id }), label: CMP_LABEL[id], current: id === q.cmp }))} />
         <NavMenu
           label="Shop"

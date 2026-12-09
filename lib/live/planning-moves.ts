@@ -1,88 +1,10 @@
+import { PLANNING_MOVES_STAGES } from "@/lib/constants";
+import type { MovesFail, MovesPack, PlanningMovesPack } from "@/lib/types";
 import { getMoveFeed } from "@/lib/live/planning-move-feed";
 
 const ECOM = "00100010019";
-const STAGES = ["pull-back", "basics", "shortfall", "replenish", "refill", "launch", "destock", "rebalance"] as const;
-
-export const MOVE_STAGES = STAGES;
-export const MOVE_STAGE_LABEL: Record<(typeof STAGES)[number], string> = {
-  "pull-back": "Pull back",
-  basics: "Basics",
-  shortfall: "Shortfall",
-  replenish: "Replenish",
-  refill: "Refill",
-  launch: "Launch",
-  destock: "De-stock",
-  rebalance: "Rebalance",
-};
-export const MOVE_STAGE_NOTE: Record<(typeof STAGES)[number], string> = {
-  "pull-back": "A colour with no sale leaves the shop for the warehouse. Do these first.",
-  basics: "Core basics topped up to a month and a half of cover, by colour and size.",
-  shortfall: "A proven seller is empty here and the warehouse has none, so it comes from a shop that can spare it.",
-  replenish: "Warehouse to a shop that is short of a proven seller.",
-  refill: "A size the shop sells and currently has none of.",
-  launch: "A design no shop sells yet, sent as a small test.",
-  destock: "Stuck warehouse stock to a shop that has sold that product.",
-  rebalance: "A colour that is dead at one shop and selling at another. The whole colour moves.",
-};
 
 type Raw = Record<string, unknown>;
-type Line = {
-  seq: number;
-  stage: string;
-  from: string;
-  fromCode: string;
-  to: string;
-  toCode: string;
-  days: number | null;
-  design: string;
-  name: string;
-  colour: string;
-  size: string;
-  barcode: string;
-  units: number;
-  why: string;
-  star: boolean;
-};
-type Shop = { name: string; inbound: number; outbound: number; before: number; after: number; ceiling: number; deadBefore: number; deadAfter: number; gapsBefore: number; gapsAfter: number; completeBefore: number; completeAfter: number };
-type Gap = { design: string; name: string; colour: string; size: string; category: string; shops: number; demand: number; central: number; action: string };
-type Pack = {
-  at: number;
-  refreshed: string;
-  lines: Line[];
-  dropped: number;
-  audit: boolean;
-  emptySize: number;
-  basicsUnmet: number;
-  basicsKept: number;
-  totals: { before: number; after: number; deadBefore: number; deadAfter: number; test: number; gapsBefore: number; gapsAfter: number; colours: number; completeBefore: number; completeAfter: number; overBefore: number; overAfter: number };
-  shops: Shop[];
-  gaps: Gap[];
-  gapBuy: number;
-  gapShort: number;
-};
-export type MovesPack = {
-  error: "";
-  refreshed: string;
-  stage: string;
-  shop: string;
-  q: string;
-  lines: number;
-  units: number;
-  byStage: Record<string, number>;
-  shops: { code: string; name: string }[];
-  audit: boolean;
-  dropped: number;
-  emptySize: number;
-  basicsUnmet: number;
-  basicsKept: number;
-  totals: Pack["totals"];
-  floors: Shop[];
-  gapBuy: number;
-  gapShort: number;
-  gaps: Gap[];
-  rows: Line[];
-};
-export type MovesFail = { error: string };
 
 function text(value: unknown, max = 140) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -95,7 +17,7 @@ function num(value: unknown) {
   return Number.isFinite(n) ? Math.round(n) : 0;
 }
 
-async function load(): Promise<Pack | null> {
+async function load(): Promise<PlanningMovesPack | null> {
   try {
     const data = await getMoveFeed();
     const summary = data.movement_plan_summary && typeof data.movement_plan_summary === "object" ? data.movement_plan_summary as Raw : {};
@@ -200,7 +122,7 @@ export function moveHref(next: { stage?: string; shop?: string; q?: string }) {
 export async function getMovementPlan(raw: { stage?: string; shop?: string; q?: string }): Promise<MovesPack | MovesFail> {
   const pack = await load();
   if (!pack) return { error: "The movement plan could not be read." };
-  const stage = (STAGES as readonly string[]).includes(raw.stage || "") ? String(raw.stage) : "";
+  const stage = (PLANNING_MOVES_STAGES as readonly string[]).includes(raw.stage || "") ? String(raw.stage) : "";
   const shops = new Map<string, string>();
   for (const line of pack.lines) {
     if (line.fromCode) shops.set(line.fromCode, line.from);

@@ -1,3 +1,5 @@
+import { REQUEST_CATEGORIES, REQUEST_FILTERS } from "@/lib/constants";
+import type { RequestRow } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -5,7 +7,7 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { readAppConfig } from "@/lib/live/app-config";
-import { REQUEST_CATEGORIES, REQUEST_FILTERS, getRetailRequests, requestMatch, requestPlaces, type RequestRow } from "@/lib/live/retail-requests";
+import { getRetailRequests, requestMatch, requestPlaces } from "@/lib/live/retail-requests";
 import { scopedCodes } from "@/lib/access-shops";
 
 import { ReadMore } from "@/components/read-more";

@@ -2,12 +2,12 @@
 // and bankbook.js). Server-only. Every read throws when Supabase cannot be read, so a page shows an error, not zeros.
 // The columns ref / balance / note / seq and the table app_bank_book were added later: until they are
 // set up, the reads below fail with a message that says so.
+import { BANKS } from "@/lib/constants";
+import type { BankId, BookEntry, Opening, ParsedRow, StatementLine } from "@/lib/types";
 import { createHash } from "node:crypto";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { readAppConfig } from "@/lib/live/app-config";
-import {
-  BANKS, bankOf, categorise, duplicateOf, money, type BankId, type BookEntry, type Opening, type ParsedRow, type StatementLine,
-} from "@/lib/finance/bank-recon";
+import { bankOf, categorise, duplicateOf, money } from "@/lib/finance/bank-recon";
 
 type AccountRow = { id: string; bank: string; last4: string };
 type LineRow = {
@@ -198,7 +198,6 @@ export async function voidBookEntry(id: string, reason: string, by: string, byNa
     await dbUpdate("app_bank_book", `id=${eq(id)}`, { doc: { ...e, id, void: true, void_at: new Date().toISOString(), void_by: by, void_by_name: byName, void_reason: why } });
   });
 }
-
 
 /** Brings bank book entries across from the old dashboard with their own numbers (planBook decides which). */
 export async function importBookEntries(add: BookEntry[], update: BookEntry[]) {

@@ -1,11 +1,12 @@
 "use server";
 
+import type { LiveProjection, PlanRecs, TargetsDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { pakistanNow } from "@/lib/cron/promote-month";
-import { applyPlan, decisionRecord, supersede, validatePlan, withdrawDecision, type TargetsDoc, type PlanRecs } from "@/lib/projection/plan";
-import { getLiveProjection, type LiveProjection } from "@/lib/live/projection-live";
+import { applyPlan, decisionRecord, supersede, validatePlan, withdrawDecision } from "@/lib/projection/plan";
+import { getLiveProjection } from "@/lib/live/projection-live";
 
 const PAGE = "/ceo/targets";
 

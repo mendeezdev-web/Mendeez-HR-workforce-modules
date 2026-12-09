@@ -1,5 +1,6 @@
+import { SERVE_STALE, WAREHOUSE_AIR_FLAGS } from "@/lib/constants";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { loadShopNames } from "@/lib/live/retail-scope";
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
@@ -13,15 +14,6 @@ import { pktToday } from "@/lib/services/dates";
 const LOOKBACK = 365;
 const FRESH_MS = 60_000;
 const ECOM = "00100010019";
-const FLAGS = ["all", "stuck", "watch", "transit"] as const;
-
-export const AIR_FLAGS = FLAGS;
-export const AIR_FLAG_LABEL: Record<(typeof FLAGS)[number], string> = {
-  all: "All",
-  stuck: "Stuck, 15 days or more",
-  watch: "Watch, 4 to 14 days",
-  transit: "In transit, 3 days or less",
-};
 
 type Row = {
   issue: string;
@@ -132,7 +124,7 @@ export function airHref(next: { flag?: string; from?: string; to?: string; q?: s
 }
 
 export async function getWarehouseAir(raw: { flag?: string; from?: string; to?: string; q?: string }) {
-  const flag = (FLAGS as readonly string[]).includes(raw.flag || "") ? raw.flag as (typeof FLAGS)[number] : "all";
+  const flag = (WAREHOUSE_AIR_FLAGS as readonly string[]).includes(raw.flag || "") ? raw.flag as (typeof WAREHOUSE_AIR_FLAGS)[number] : "all";
   const q = text(raw.q, 80).toLowerCase();
   const today = pktToday();
   const empty = { flag, from: "", to: "", q, today, refreshed: "", lookback: 365, error: "", count: 0, pieces: 0, stuck: 0, watch: 0, transit: 0, oldest: 0, froms: [] as { code: string; name: string }[], tos: [] as { code: string; name: string }[], rows: [] as Row[] };

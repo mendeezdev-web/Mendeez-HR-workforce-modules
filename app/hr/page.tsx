@@ -1,13 +1,14 @@
+import type { HrBankMasked, HrBankRevealLog, HrEmployee, HrSnapshot } from "@/lib/types";
 import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getHr, hrFullAccess, type HrEmployee, type HrSnapshot } from "@/lib/live/hr";
+import { getHr, hrFullAccess } from "@/lib/live/hr";
 import { BankReveal } from "@/components/hr/bank-reveal";
 import { revealBankAction } from "@/lib/actions/hr-bank";
-import { getHrBank, recentBankReveals, type HrBankMasked, type HrBankRevealLog } from "@/lib/live/hr-bank";
+import { getHrBank, recentBankReveals } from "@/lib/live/hr-bank";
 import { requireModule } from "@/lib/access";
 import { LinkTabs } from "@/components/link-tabs";
 

@@ -1,9 +1,9 @@
+import { COD_WINDOW_DAYS, ECOM_LOCATION, INTERNAL, SERVE_STALE, XSALES } from "@/lib/constants";
+import type { FinanceToday } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
-import { ECOM_LOCATION } from "@/lib/finance/sales-shape";
+import { cached } from "@/lib/services/cache";
 import { pktToday } from "@/lib/finance/periods";
-import { todayDates, type DailyRow } from "@/lib/finance/today";
-import { INTERNAL, XSALES } from "@/lib/live/finance-sales";
+import { todayDates } from "@/lib/finance/today";
 
 /**
  * Data for the finance Today screen, read from GTech in one batch:
@@ -14,15 +14,7 @@ import { INTERNAL, XSALES } from "@/lib/live/finance-sales";
  *    marked Dispatched, booked in the last 21 days (the remittance window). Couriers = dispatched COD, 30 days.
  */
 
-export const COD_WINDOW_DAYS = 21;
 const FRESH_S = 5 * 60;
-
-export type FinanceToday = {
-  generated: string;
-  daily: DailyRow[];
-  cod: { in_transit_pkr: number; in_transit_orders: number; last_30d_pkr: number; last_30d_orders: number; prepaid_orders_30d: number; cod_share_pct: number | null };
-  couriers: { courier: string; parcels: number; cod_value: number }[];
-};
 
 function num(v: unknown) {
   const n = Number(v);

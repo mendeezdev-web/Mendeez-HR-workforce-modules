@@ -1,26 +1,12 @@
+import type { StockLookup, Triage } from "@/lib/types";
 import { shopifyGraph } from "@/lib/api/shopify";
-import { getStockLookup, type StockLookup } from "@/lib/live/stock-lookup-feed";
+import { getStockLookup } from "@/lib/live/stock-lookup-feed";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 
 // Catalog sorter triage: which ACTIVE-but-UNPUBLISHED Shopify products have real stock in the network?
 // XStak syncs stock only for PUBLISHED products, so Shopify reads 0 for them. Their real stock is in the GTech
 // feed, joined here by barcode. Port of finance-dashboard/tools/catalog_publish_triage.mjs.
 // READ ONLY: this module only sends Shopify queries, never mutations.
-
-export type Triage = {
-  refreshed_at: string;
-  note: string;
-  unpublished_active: number;
-  with_central_stock: number;
-  photo_ready_central: number;
-  est_central_value_rs: number;
-  est_ecom_value_rs: number;
-  est_photoready_value_rs: number;
-  est_network_value_rs: number;
-  match: { variants: number; with_barcode: number; matched: number; match_rate_pct: number };
-  by_category: { cat: string; products: number; units_central: number; units_network: number; est_value_central: number }[];
-  top: { title: string; handle: string; cat: string; price: number; units_central: number; units_ecom: number; units_network: number; est_value_central: number; has_img: boolean; created: string }[];
-};
 
 const CACHE_MS = 15 * 60_000;
 const FAIL_BACKOFF_MS = 2 * 60_000; // after a failed live build, wait before trying Shopify again

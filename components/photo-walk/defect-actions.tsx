@@ -1,9 +1,9 @@
 "use client";
 
+import type { Defect } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
-import type { Defect } from "@/lib/records/photo-defects";
 
 type Result = { ok: true; defect: Defect } | { ok: false; error: string };
 

@@ -1,3 +1,5 @@
+import { QUESTION_ERRORS, QUESTION_ORDER } from "@/lib/constants";
+import type { QuestionErrorCode, QuestionRow } from "@/lib/types";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -6,8 +8,8 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { directory, requireModule } from "@/lib/access";
 import { answerQuestion, askQuestion, withdrawQuestion } from "@/lib/actions/finance-questions";
-import { QUESTION_ERRORS, QUESTION_ORDER, questionView, type QuestionErrorCode } from "@/lib/finance/questions";
-import { listQuestions, type QuestionRow } from "@/lib/records/questions";
+import { questionView } from "@/lib/finance/questions";
+import { listQuestions } from "@/lib/records/questions";
 import { FinanceNav } from "../_nav";
 
 export const dynamic = "force-dynamic";

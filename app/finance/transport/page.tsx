@@ -1,11 +1,11 @@
+import { BANK_WINDOW, TRANSPORT_BILL_LABEL, TRANSPORT_LINE_LABEL } from "@/lib/constants";
+import type { BankMatch, FinanceTransport } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { BillActions, TransportNotice } from "@/components/transport-forms";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { canOpen, requireModule } from "@/lib/access";
-import { BANK_WINDOW, type BankMatch } from "@/lib/finance/transport";
-import { getFinanceTransport, type FinanceTransport } from "@/lib/live/finance-transport";
-import { TRANSPORT_BILL_LABEL, TRANSPORT_LINE_LABEL } from "@/lib/live/warehouse-transport";
+import { getFinanceTransport } from "@/lib/live/finance-transport";
 import { pktToday } from "@/lib/services/dates";
 import { FinanceNav } from "../_nav";
 

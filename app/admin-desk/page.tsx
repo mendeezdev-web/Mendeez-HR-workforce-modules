@@ -1,3 +1,5 @@
+import { REQUEST_CATEGORIES, REQUEST_FILTERS } from "@/lib/constants";
+import type { RequestRow, RetailRequests } from "@/lib/types";
 import Link from "next/link";
 import { FieldSelect } from "@/components/field-select";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -7,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createDeskRequest } from "@/lib/actions/admin-desk";
 import { deskAccess } from "@/lib/live/admin-desk";
-import { REQUEST_CATEGORIES, REQUEST_FILTERS, getRetailRequests, requestMatch, requestPlaces, type RequestRow, type RetailRequests } from "@/lib/live/retail-requests";
+import { getRetailRequests, requestMatch, requestPlaces } from "@/lib/live/retail-requests";
 import { listShopRequestDocs } from "@/lib/records/shop-requests";
 import { requireModule } from "@/lib/access";
 

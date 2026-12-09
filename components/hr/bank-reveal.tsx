@@ -1,7 +1,7 @@
 "use client";
 
+import type { HrBankMasked, HrBankReveal } from "@/lib/types";
 import { useState, useTransition } from "react";
-import type { HrBankMasked, HrBankReveal } from "@/lib/live/hr-bank";
 
 // One payroll row's bank cell: the bank name and the last four digits. "Show" asks the server for the whole number,
 // which logs who asked before it answers.

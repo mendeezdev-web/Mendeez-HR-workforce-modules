@@ -2,6 +2,7 @@
 //
 // Every call here fails soft: if the table is missing or Supabase is down, the sign-in still works and only the log
 // is missing. A warning is logged for the operator. Server-only: uses the service key through lib/live/app-config.ts.
+import type { LoginMethod, LoginRow } from "@/lib/types";
 import { after } from "next/server";
 import { supabaseBase, supabaseRequest, supabaseServiceAuth } from "@/lib/live/app-config";
 import { dbSelect } from "@/lib/api/db";
@@ -10,8 +11,6 @@ const TABLE = "login_sessions";
 /** How often a page load may refresh last_seen_at for one session. Keeps the log from writing on every click. */
 const TOUCH_EVERY_MS = 2 * 60 * 1000;
 const touched = new Map<string, number>();
-
-export type LoginMethod = "code" | "password";
 
 /** The client's address. Cloudflare's header first, then the first hop of x-forwarded-for, then x-real-ip. */
 export function clientIp(h: Headers): string {
@@ -78,16 +77,6 @@ async function patch(sid: string, body: Record<string, string>) {
     console.warn("[login-log] could not update session:", e instanceof Error ? e.message : "unknown error");
   }
 }
-
-export type LoginRow = {
-  email: string;
-  method: string;
-  signed_in_at: string;
-  last_seen_at: string;
-  signed_out_at: string | null;
-  ip: string | null;
-  user_agent: string | null;
-};
 
 /** Sign-ins since `since` (newest first), capped so one page load stays small. Empty when the log cannot be read. */
 export async function loginsSince(since: Date, limit = 5000): Promise<LoginRow[]> {

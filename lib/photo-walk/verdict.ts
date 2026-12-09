@@ -1,29 +1,10 @@
 // The photo check and the scores, as pure functions. Ported from finance-dashboard/api/_lib/pwalk_defs.js and
 // api/pwalk/walk.js. The prompt and the station wording come from defs-data.ts (generated from the old file).
-import { DEFS } from "@/lib/photo-walk/defs-data";
-import { KEY_STATIONS, OPTIONAL_STATIONS, dueByFor, stationDef } from "@/lib/photo-walk/defs";
+import { DEFECT_CATEGORIES, DEFS, KEY_STATIONS, OPTIONAL_STATIONS } from "@/lib/constants";
+import type { Remarks, ScoreWalk, WalkVerdict } from "@/lib/types";
+import { dueByFor, stationDef } from "@/lib/photo-walk/defs";
 
-export const SYSTEM_PROMPT: string = DEFS.SYSTEM_PROMPT;
-export const DEFECT_CATEGORIES: string[] = [...DEFS.DEFECT_CATEGORIES];
-export const RED_AFTER_SEEN: number = DEFS.RED_AFTER_SEEN;
-export const DUP_BITS: number = DEFS.DUP_BITS;
 const QUIET_STATIONS: string[] = [...DEFS.QUIET_STATIONS];
-
-export type Verdict = {
-  subject_ok: boolean;
-  subject_seen: string;
-  usable: boolean;
-  live: boolean;
-  scores: { cleanliness: number | null; lighting: number | null; presentation: number | null; order: number | null };
-  issues: { severity: "critical" | "high" | "medium" | "low"; category: string | null; text: string }[];
-  rechecks: { n: number; present: boolean | null }[];
-  text_read: string;
-  faces: boolean;
-  vs_reference: "better" | "same" | "worse" | null;
-  changes: string[];
-  confidence: number | null;
-  notes: string;
-};
 
 /** The prompt for one station. Image 1 is today's picture; image 2, when given, is the shop's reference picture. */
 export function rubricFor(key: string, date: string, profile: string, referenceDate: string | null, rechecks: string[]): string {
@@ -46,7 +27,7 @@ const clampScore = (v: unknown): number | null => {
 };
 
 /** The model's JSON answer, read leniently. Null when there is no readable object in the text. */
-export function parseVerdict(text: string | null | undefined): Verdict | null {
+export function parseVerdict(text: string | null | undefined): WalkVerdict | null {
   if (!text) return null;
   const s = String(text);
   const a = s.indexOf("{");
@@ -62,7 +43,7 @@ export function parseVerdict(text: string | null | undefined): Verdict | null {
   const sc = (j.scores && typeof j.scores === "object" ? j.scores : {}) as Record<string, unknown>;
   const sev = (x: unknown) => {
     const v = String(x || "").toLowerCase();
-    return (["critical", "high", "medium", "low"].includes(v) ? v : "medium") as Verdict["issues"][number]["severity"];
+    return (["critical", "high", "medium", "low"].includes(v) ? v : "medium") as WalkVerdict["issues"][number]["severity"];
   };
   const issues = (Array.isArray(j.issues) ? j.issues : []).slice(0, 4).map((x) => {
     const o = (x || {}) as Record<string, unknown>;
@@ -84,7 +65,7 @@ export function parseVerdict(text: string | null | undefined): Verdict | null {
     rechecks,
     text_read: String(j.text_read || "").slice(0, 120),
     faces: j.faces === true,
-    vs_reference: ["better", "same", "worse"].includes(vs) ? (vs as Verdict["vs_reference"]) : null,
+    vs_reference: ["better", "same", "worse"].includes(vs) ? (vs as WalkVerdict["vs_reference"]) : null,
     changes: (Array.isArray(j.changes) ? j.changes : []).slice(0, 3).map((x) => String(x || "").slice(0, 100)).filter(Boolean),
     confidence: Number.isFinite(Number(j.confidence)) ? Math.min(1, Math.max(0, Number(j.confidence))) : null,
     notes: String(j.notes || "").slice(0, 200),
@@ -92,7 +73,7 @@ export function parseVerdict(text: string | null | undefined): Verdict | null {
 }
 
 /** Accept or retake. A duplicate, a wrong subject, an unusable or a non-live photo asks for a retake. No verdict = accept and flag. */
-export function needsRetake(verdict: Verdict | null, dup: boolean): string | null {
+export function needsRetake(verdict: WalkVerdict | null, dup: boolean): string | null {
   if (dup) return "This looks like the same picture as an earlier day. Take a fresh one.";
   if (!verdict) return null;
   if (!verdict.subject_ok) {
@@ -104,22 +85,11 @@ export function needsRetake(verdict: Verdict | null, dup: boolean): string | nul
 }
 
 /** The average of the four scores, 1-5 turned into 20-100. */
-export function stationScore(verdict: Verdict | null): number | null {
+export function stationScore(verdict: WalkVerdict | null): number | null {
   if (!verdict) return null;
   const v = Object.values(verdict.scores).filter((x): x is number => x != null);
   return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 20) : null;
 }
-
-export type ScoreStation = { key: string; status: string; forced?: boolean; attempts?: { dup?: unknown }[]; final?: { verdict?: Verdict | null; source?: string } | null };
-export type ScoreWalk = {
-  date: string;
-  finished_at?: string;
-  plan: string[];
-  stations: Record<string, ScoreStation>;
-  gps?: { flag?: string };
-  resumes?: { gps?: { flag?: string } }[];
-  remarks?: { opening?: { on_time?: boolean | null } } | null;
-};
 
 /** Condition (what the pictures showed) and compliance (on time, on site, nothing skipped) are separate scores. */
 export function scoreWalk(walk: ScoreWalk) {
@@ -221,15 +191,6 @@ export function hamming(a: string, b: string): number | null {
 }
 
 // ---- the manager's finish remarks ------------------------------------------------------------------------------------------
-
-export type Remarks = {
-  opening: { on_time: boolean | null; time: string | null; note: string };
-  pos: { ok: boolean | null; note: string };
-  deposit: { status: "sealed" | "not_sealed" | "no_deposit" | null; note: string };
-  staff: { present: number | null; rostered: number | null; note: string };
-  replenishment: { ok: boolean | null; note: string };
-  nontrading: { ok: boolean | null; note: string };
-};
 
 const yn = (v: unknown): boolean | null => (v === true || v === "yes" || v === "true" ? true : v === false || v === "no" || v === "false" ? false : null);
 const txt = (v: unknown, n: number) => String(v == null ? "" : v).trim().slice(0, n);

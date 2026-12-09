@@ -1,12 +1,10 @@
 // Reads the old app's saved roster (data/app/roster_overrides.json in its GitHub repo) and compares it with
 // mendeez-live's roster months. Read-only on the old app: nothing here writes to GitHub.
 // Server-only. Uses GITHUB_PAT, GITHUB_REPO ("owner/name") and GITHUB_BRANCH.
+import { OLD_ROSTER_PATH } from "@/lib/constants";
+import type { RosterSync, SyncMonth } from "@/lib/types";
 import { listRosterMonths } from "@/lib/records/roster";
-import { diffRosters, type MonthDiff, type SyncMonth } from "@/lib/roster-sync-rules";
-
-export const OLD_ROSTER_PATH = "data/app/roster_overrides.json";
-
-export type RosterSync = { ok: true; months: MonthDiff[]; old: Record<string, SyncMonth> } | { ok: false; error: string };
+import { diffRosters } from "@/lib/roster-sync-rules";
 
 /** The old app's roster months, straight from GitHub. Throws with a plain message when it cannot be read. */
 export async function fetchOldRoster(): Promise<Record<string, SyncMonth>> {

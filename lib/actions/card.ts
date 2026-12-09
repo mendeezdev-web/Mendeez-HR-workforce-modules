@@ -1,8 +1,9 @@
 "use server";
 
+import type { CardVerdict } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
-import { answerMerchant, markSeen, NeedsAck, uploadRows, type Verdict } from "@/lib/live/card-ledger";
+import { answerMerchant, markSeen, NeedsAck, uploadRows } from "@/lib/live/card-ledger";
 
 const BACK = "/finance/card";
 const fail = (msg: string): never => redirect(`${BACK}?error=${encodeURIComponent(msg)}`);
@@ -30,7 +31,7 @@ export async function uploadCardSheetAction(formData: FormData) {
 
 export async function answerMerchantAction(formData: FormData) {
   await requireModule("finance");
-  const verdict = String(formData.get("verdict") || "") as Verdict;
+  const verdict = String(formData.get("verdict") || "") as CardVerdict;
   try {
     await answerMerchant(String(formData.get("raw") || ""), verdict);
   } catch (e) {

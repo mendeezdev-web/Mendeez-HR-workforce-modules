@@ -3,17 +3,9 @@
 // is sent: the card number, the tracking id and the name a top-up was bought from never leave the computer.
 // Port of finance-dashboard/lib/cardsheet.js.
 
-const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+import type { ChargeRow, SheetResult, TopupRow } from "@/lib/types";
 
-export type ChargeRow = { d: string; desc: string; dr: number };
-export type TopupRow = { d: string; cr: number; pkr: number | null };
-export type SheetResult = {
-  ok: boolean;
-  rows: (ChargeRow | TopupRow)[];
-  balance: number | null;
-  problems: string[];
-  stats: { rows: number; charges: number; topups: number; first: string | null; last: string | null; date_carried_forward: number; charged_usd: number; topped_usd: number };
-};
+const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];

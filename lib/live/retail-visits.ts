@@ -1,12 +1,12 @@
+import { SHOPS } from "@/lib/constants";
+import type { PhotoWalksWalkDoc, RetailVisits, VisitDefect, VisitShop } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
-import { defectSummaries, pinsByStore, walkSummariesBetween, type WalkDoc } from "@/lib/records/photo-walks";
-import { SHOPS } from "@/lib/shops";
+import { defectSummaries, pinsByStore, walkSummariesBetween } from "@/lib/records/photo-walks";
 import { addDays, pktToday } from "@/lib/services/dates";
 
 const RULE_DAYS = 7;
 const RED_AFTER = 3;
 const ESCALATE_DAYS = 7;
-const MAINT = ["maintenance", "it_pos", "safety"];
 
 type Issue = { station: string; severity: string; text: string };
 type Walk = {
@@ -35,51 +35,6 @@ type DefectRaw = {
   last_seen?: string;
   seen_count?: number;
   closed_at?: string;
-};
-
-export type VisitMark = { date: string; state: "done" | "started" | "none"; gps: boolean };
-export type VisitShop = {
-  code: string;
-  name: string;
-  need: number;
-  due: boolean;
-  lastVisit: string | null;
-  daysSince: number | null;
-  why: string;
-  week: VisitMark[];
-  walked: number;
-  onTime: number;
-  condition: number | null;
-  critical: number;
-  visitDate: string | null;
-  visitCondition: number | null;
-  visitCritical: number;
-  footfall: string;
-  staff: string;
-  blocker: string;
-  found: string;
-  gap: string;
-};
-export type VisitDefect = {
-  id: string;
-  shop: string;
-  code: string;
-  station: string;
-  severity: string;
-  category: string;
-  text: string;
-  status: string;
-  opened: string;
-  age: number;
-  seen: number;
-  red: boolean;
-  group: "evidence" | "red" | "claimed" | "open" | "closed";
-};
-export type RetailVisits = {
-  today: string;
-  visited: number;
-  shops: VisitShop[];
-  defects: VisitDefect[];
 };
 
 function dueBy(day: string) {
@@ -157,7 +112,7 @@ async function loadRetailVisits(): Promise<RetailVisits> {
     readAppConfig<{ complaints?: { store_code?: string; closed?: boolean }[] }>("complaints"),
     defectSummaries() as Promise<DefectRaw[]>,
   ]);
-  const walks: Walk[] = summaries.filter((walk: WalkDoc) => walk.store) as Walk[];
+  const walks: Walk[] = summaries.filter((walk: PhotoWalksWalkDoc) => walk.store) as Walk[];
   const complaints = new Map<string, number>();
   for (const row of Array.isArray(book?.complaints) ? book.complaints : []) {
     if (row.closed || !row.store_code) continue;
@@ -260,4 +215,3 @@ export function visitDays(today: string) {
   return Array.from({ length: 7 }, (_, index) => addDays(today, index - 6));
 }
 
-export const MAINT_CATEGORIES = MAINT;

@@ -4,67 +4,19 @@
 //
 // Phase C adds the photo check (verdict, retake rule, duplicate and reference pictures), finishing the walk, and the
 // findings that go to the defect book (lib/records/photo-defects.ts).
+import { GPS_OK_M, MAX_RETAKES, OPTIONAL_STATIONS } from "@/lib/constants";
+import type { Attempt, ComplaintCount, Finding, PinDoc, ShelfTarget, WalkDoc, WalkStation, WalkVerdict } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-import { enabledFor, GPS_OK_M, gpsFlag, haversine, MAX_RETAKES, OPTIONAL_STATIONS, profileFor, seededKeys, skipProblem, stationDef, visitPlan } from "@/lib/photo-walk/defs";
-import { cleanRemarks, photoComplaint, remarkFindings, scoreWalk, stationScore, type Remarks, type Verdict } from "@/lib/photo-walk/verdict";
+import { enabledFor, gpsFlag, haversine, profileFor, seededKeys, skipProblem, stationDef, visitPlan } from "@/lib/photo-walk/defs";
+import { cleanRemarks, photoComplaint, remarkFindings, scoreWalk, stationScore } from "@/lib/photo-walk/verdict";
 import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
 import { PhotoWalkError } from "@/lib/records/photo-errors";
-import { applyFindings, type Finding } from "@/lib/records/photo-defects";
-import { applyVisit, newVisit, shelfTargets, visitBlocker, type ComplaintCount, type ShelfTarget, type Visit } from "@/lib/records/photo-visit";
+import { applyFindings } from "@/lib/records/photo-defects";
+import { applyVisit, newVisit, shelfTargets, visitBlocker } from "@/lib/records/photo-visit";
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
 
 export { PhotoWalkError } from "@/lib/records/photo-errors";
-
-export type Attempt = {
-  at: string;
-  by: string;
-  photo_id: string;
-  bytes: number;
-  hash: string;
-  verdict: Verdict | null;
-  ai_error: string | null;
-  dup: { date: string; station: string; bits: number } | null;
-  retake_reason: string | null;
-  reference: { photo_id: string; date: string } | null;
-  rechecks: { id: string | null; present: boolean | null }[];
-};
-export type WalkStation = {
-  key: string;
-  status: "open" | "received" | "retake" | "skipped" | "done";
-  attempts: Attempt[];
-  final?: Attempt | null;
-  forced?: boolean;
-  retakes?: number;
-  done_at?: string;
-  skip_reason?: string;
-  skipped_at?: string;
-  optional?: boolean;
-  // The ASM's OK / not OK on an accepted picture (visit only).
-  review?: { by: string; ok: boolean; note: string; at: string } | null;
-};
-export type WalkDoc = {
-  id: string;
-  // "manager" is the shop's own daily walk (PW-…). "asm" is head office's visit to the shop (PWA-…).
-  role: "manager" | "asm";
-  visit?: Visit;
-  store: string;
-  store_name: string;
-  date: string;
-  by: string;
-  by_name: string;
-  started_at: string;
-  gps: { lat: number | null; lng: number | null; acc: number | null; dist_m: number | null; flag: string };
-  plan: string[];
-  stations: Record<string, WalkStation>;
-  status: "open" | "done";
-  updated_at?: string;
-  form?: { category: string; note: string; at: string };
-  remarks?: Remarks | null;
-  finished_at?: string;
-  scores?: ReturnType<typeof scoreWalk>;
-};
-export type PinDoc = { lat: number; lng: number; acc: number | null; set_by: string; set_at: string; provisional: boolean; confirmed_by?: string; confirmed_at?: string };
 
 const WALKS = "app_photo_walks";
 const PINS = "app_photo_walk_pins";
@@ -222,7 +174,7 @@ export async function recordAttempt(input: {
   bytes: number;
   hash: string;
   by: string;
-  verdict: Verdict | null;
+  verdict: WalkVerdict | null;
   aiError: string | null;
   dup: Attempt["dup"];
   retakeReason: string | null;

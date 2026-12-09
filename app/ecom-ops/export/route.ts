@@ -1,6 +1,7 @@
+import { BOARD_CSV_HEAD, COURIER_STATES } from "@/lib/constants";
 import { requireModule } from "@/lib/access";
 import { csvResponse } from "@/lib/services/csv";
-import { BOARD_CSV_HEAD, boardCsvRow, cardRows, COURIER_STATES, courierRows, getBoard } from "@/lib/live/ecom-board";
+import { boardCsvRow, cardRows, courierRows, getBoard } from "@/lib/live/ecom-board";
 
 export const dynamic = "force-dynamic";
 

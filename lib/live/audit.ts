@@ -1,6 +1,7 @@
+import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { AuditCard, AuditLoc, AuditMove } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
-import { SHOPS } from "@/lib/shops";
+import { cached } from "@/lib/services/cache";
 
 const FRESH_MS = 60_000;
 const EXTRA = [
@@ -15,10 +16,6 @@ const SELL = `
   AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Hangers','Packaging','Papper Bags','Fixture','Fixtures','Mannequin','Display','Carry Bag','Stationery')
   AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')
   AND m.DesignNo NOT LIKE '%REJ%' AND m.DesignNo NOT LIKE '%[0-9]B'`;
-
-export type AuditLoc = { code: string; name: string; units: number; skus: number; negative: number; prime: number };
-export type AuditCard = { design: string; colour: string; size: string; units: number; prime: number; price: number };
-export type AuditMove = { no: string; date: string; from: string; to: string; units: number };
 
 const names = Object.fromEntries([...SHOPS, ...EXTRA].map((s) => [s.code, s.name]));
 

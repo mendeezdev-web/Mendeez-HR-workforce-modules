@@ -1,16 +1,8 @@
+import { PRODUCTION_OPEN_STATUSES } from "@/lib/constants";
 import { getProductionOrders } from "@/lib/live/production-orders";
 import { pktToday } from "@/lib/services/dates";
 
 const FRESH_MS = 60_000;
-const STATUSES = ["", "open", "partly received", "overdue"] as const;
-
-export const OPEN_STATUSES = STATUSES;
-export const OPEN_STATUS_LABEL: Record<(typeof STATUSES)[number], string> = {
-  "": "Open and partly received",
-  open: "Nothing received",
-  "partly received": "Partly received",
-  overdue: "Overdue",
-};
 
 type Colour = { colour: string; ordered: number; received: number; left: number; sizes: string; note: string };
 type Row = {
@@ -103,7 +95,7 @@ export function openHref(next: { status?: string; vendor?: string; q?: string })
 }
 
 export async function getOpenOrders(raw: { status?: string; vendor?: string; q?: string }) {
-  const status = (STATUSES as readonly string[]).includes(raw.status || "") ? String(raw.status || "") : "";
+  const status = (PRODUCTION_OPEN_STATUSES as readonly string[]).includes(raw.status || "") ? String(raw.status || "") : "";
   const q = text(raw.q, 80).toLowerCase();
   const today = pktToday();
   const monthEnd = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).toISOString().slice(0, 10);

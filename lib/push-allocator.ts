@@ -2,52 +2,14 @@
 // Pure functions, no I/O. Given the Factory stock and each shop's own category sales, it sends each shop its number of
 // pieces in complete size runs, biggest share of the shop's own categories first.
 
-import type { StockExplorer } from "@/lib/live/stock-explorer-feed";
+import { FACTORY, MIN_SIZES, PILE_COVER_MO, SHOP_ORDER } from "@/lib/constants";
+import type { Agg, AllocResult, Capacity, Colourway, Line, Model, Pools, ShopProfile, ShopResult, StockExplorer } from "@/lib/types";
 
-export const FACTORY = "00100020001";
-// biggest shop first, so the result never depends on the order the numbers were typed in
-export const SHOP_ORDER = ["00100010023", "00100010003", "00100010002", "00100010018", "00100010004", "00100010001", "00100010008", "00100010017", "00100010009"];
 const SHOP_TYPES = new Set(["retail", "central", "ecom"]);
 const SZ: Record<string, number> = { XXS: 0, XS: 1, S: 2, SM: 3, M: 4, MD: 5, L: 6, LG: 7, XL: 8, XXL: 9, "2XL": 10, XXXL: 11, "3XL": 12, "4XL": 13 };
 const ONE_SIZE = /^(pcs|pc|pair|pairs|mix|free|free size|os|one size|std|standard|\(n\)|n\/a|-)?$/i;
-export const MIN_SIZES = 2; // an apparel run needs at least two sizes
-export const PILE_COVER_MO = 6; // a shop already holding 6+ months of a design, and 6+ units, gets none more
+
 const MAX_ITER = 60000;
-
-export type Pools = { rn: boolean; b5: boolean; b3: boolean; sale: boolean; b2g1: boolean };
-export const DEFAULT_POOLS: Pools = { rn: true, b5: false, b3: false, sale: false, b2g1: false };
-
-export type Capacity = { names: Record<string, string>; working_ceiling: Record<string, number>; physical_max: Record<string, number> };
-
-export type Colourway = {
-  key: string; design: string; colour: string; cat: string; item: string; desc: string;
-  pct: number; offer: string; depth: number; age: number; oneSize: boolean; nSizes: number;
-  sizes: Record<string, { bc: string; avail: number }>;
-};
-
-type Agg = { s30: number; s90: number; oh: number };
-export type ShopProfile = {
-  code: string; name: string; onhand: number; incoming: number; wc: number | null; pmax: number | null;
-  cat: Record<string, Agg>; design: Record<string, Agg>; catSize: Record<string, number>;
-};
-
-export type Model = { shops: Record<string, ShopProfile>; cw: Colourway[]; netDesign: Record<string, number>; netCatSize: Record<string, number>; generated: string };
-
-export type Line = {
-  shop: string; shop_name: string; barcode: string; design: string; desc: string; item: string; cat: string; colour: string; size: string;
-  units: number; pct: number; offer: string; pass: number | string; why: string;
-};
-
-export type ShopResult = {
-  code: string; name: string; requested: number; allocated: number; lo: number; hi: number; sets: number; colourways: number; categories: number;
-  bonus_units: number; sale_units: number; on_hand: number; incoming: number; projected: number; working_ceiling: number | null; physical_max: number | null;
-  status: "ok" | "capped" | "over-max" | "over-ceiling"; shortfall: string; by_cat: Record<string, number>;
-};
-
-export type AllocResult = {
-  lines: Line[]; shops: ShopResult[]; totals: { units: number; bonus_units: number; sale_units: number; lines: number; requested: number };
-  tol: number; generated: string; ledger: Record<string, number>; truncated: boolean; red?: boolean; over_max?: boolean;
-};
 
 const num = (v: unknown) => {
   const x = parseFloat(String(v));

@@ -1,84 +1,12 @@
+import { PERIODS, PERIOD_LABEL, SERVE_STALE } from "@/lib/constants";
+import type { CompareShop, RetailCompare, RetailPeriod, RetailPeriodKey, RetailShopDay } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 import { shopByCode } from "@/lib/shops";
 import { addDays, monthStart, pktToday } from "@/lib/services/dates";
 
 const FRESH_MS = 60_000;
-
-export const PERIODS = ["today", "yest", "7d", "30d", "90d", "mtd", "lm"] as const;
-export type Period = (typeof PERIODS)[number];
-
-export const PERIOD_LABEL: Record<Period, string> = {
-  today: "Today",
-  yest: "Yesterday",
-  "7d": "Last 7 days",
-  "30d": "Last 30 days",
-  "90d": "Last 90 days",
-  mtd: "This month",
-  lm: "Last month",
-};
-
-export type PeriodShop = {
-  loc: string;
-  name: string;
-  bills: number;
-  units: number;
-  gross: number;
-  discount: number;
-  barcode: number;
-  till: number;
-  returns: number;
-  net: number;
-};
-
-export type PeriodStaff = {
-  code: string;
-  name: string;
-  loc: string;
-  shop: string;
-  bills: number;
-  units: number;
-  discount: number;
-  returns: number;
-  net: number;
-};
-
-export type RetailPeriod = {
-  period: Period;
-  label: string;
-  from: string;
-  to: string;
-  shops: PeriodShop[];
-  staff: PeriodStaff[];
-  net: number;
-  bills: number;
-  units: number;
-  discount: number;
-  till: number;
-  returns: number;
-};
-
-export type CompareShop = {
-  loc: string;
-  name: string;
-  month: number;
-  lastMonth: number;
-  lastYear: number;
-  week: number;
-  priorWeek: number;
-  inMonth: boolean;
-  inWeek: boolean;
-};
-
-export type RetailCompare = {
-  shops: CompareShop[];
-  likeMonth: { now: number; last: number; year: number; shops: number };
-  likeWeek: { now: number; last: number; shops: number };
-  all: { month: number; lastMonth: number; lastYear: number; week: number; priorWeek: number };
-};
-
-export type ShopDay = { day: string; bills: number; units: number; net: number; discount: number; returns: number };
 
 type ShopRaw = { loc: string; b: number; u: number; s: number; disc: number; bcd: number; ret: number };
 type StaffRaw = { sp: string; loc: string; b: number; u: number; s: number; disc: number; ret: number };
@@ -88,11 +16,11 @@ function n(v: unknown) {
   return Number.isFinite(x) ? x : 0;
 }
 
-export function readPeriod(value?: string): Period {
-  return (PERIODS as readonly string[]).includes(value || "") ? (value as Period) : "mtd";
+export function readPeriod(value?: string): RetailPeriodKey {
+  return (PERIODS as readonly string[]).includes(value || "") ? (value as RetailPeriodKey) : "mtd";
 }
 
-export function periodRange(period: Period, today = pktToday()) {
+export function periodRange(period: RetailPeriodKey, today = pktToday()) {
   const tomorrow = addDays(today, 1);
   if (period === "today") return { from: today, to: tomorrow, label: PERIOD_LABEL.today };
   if (period === "yest") return { from: addDays(today, -1), to: today, label: PERIOD_LABEL.yest };
@@ -116,11 +44,11 @@ function locSql(loc: string) {
   return ` AND s.Location='${loc}'`;
 }
 
-export async function getRetailPeriod(period: Period): Promise<RetailPeriod> {
+export async function getRetailPeriod(period: RetailPeriodKey): Promise<RetailPeriod> {
   return cached(`retail-period:${period}:${pktToday()}`, FRESH_MS / 1000, () => buildPeriod(period), SERVE_STALE);
 }
 
-async function buildPeriod(period: Period): Promise<RetailPeriod> {
+async function buildPeriod(period: RetailPeriodKey): Promise<RetailPeriod> {
   const range = periodRange(period);
   const where = dateSql(range.from, range.to);
   const db = await getPool();
@@ -327,7 +255,7 @@ async function buildCompare(): Promise<RetailCompare> {
   return data;
 }
 
-export async function getRetailDays(period: Period, loc: string): Promise<ShopDay[]> {
+export async function getRetailDays(period: RetailPeriodKey, loc: string): Promise<RetailShopDay[]> {
   const range = periodRange(period);
   const where = dateSql(range.from, range.to) + locSql(loc);
   const db = await getPool();
@@ -346,7 +274,7 @@ export async function getRetailDays(period: Period, loc: string): Promise<ShopDa
     GROUP BY CONVERT(char(10), s.BillDate, 126);
   `);
   const sets = (batch.recordsets || []) as Record<string, unknown>[][];
-  const by = new Map<string, ShopDay>();
+  const by = new Map<string, RetailShopDay>();
   for (const r of sets[0] || []) {
     const day = String(r.d).slice(0, 10);
     by.set(day, { day, bills: n(r.b), units: n(r.u), net: n(r.snet), discount: n(r.disc), returns: 0 });

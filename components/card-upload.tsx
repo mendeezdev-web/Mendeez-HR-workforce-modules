@@ -1,7 +1,8 @@
 "use client";
 
+import type { SheetResult } from "@/lib/types";
 import { useState } from "react";
-import { readCardSheet, type SheetResult } from "@/lib/live/card-sheet";
+import { readCardSheet } from "@/lib/live/card-sheet";
 
 // The file is read HERE, in the browser. Only the cleaned rows (no card number, no tracking id, no top-up names) are sent.
 export function CardUpload({ action }: { action: (formData: FormData) => void | Promise<void> }) {

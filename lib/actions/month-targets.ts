@@ -1,5 +1,6 @@
 "use server";
 
+import type { TargetsDoc, ValidPlan } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { canOpen, person } from "@/lib/access";
 import { requireUser } from "@/lib/session";
@@ -7,7 +8,7 @@ import { scopedCodes } from "@/lib/access-shops";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { forgetRoster } from "@/lib/live/retail-roster";
 import { pakistanNow } from "@/lib/cron/promote-month";
-import { applyPlan, decisionRecord, supersede, type TargetsDoc, type ValidPlan } from "@/lib/projection/plan";
+import { applyPlan, decisionRecord, supersede } from "@/lib/projection/plan";
 import { invalidate, invalidatePrefix } from "@/lib/services/cache";
 import { canSetMonthTargets, monthTargetsWindow } from "@/lib/month-targets";
 

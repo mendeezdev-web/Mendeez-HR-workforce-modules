@@ -1,47 +1,10 @@
+import type { Ceiling, Dead, Lane, PlanningReportsPack, ReportFail, ReportPack, Tile } from "@/lib/types";
 import { getMoveFeed } from "@/lib/live/planning-move-feed";
 
 const LANES = 12;
 const DEAD = 12;
 
 type Raw = Record<string, unknown>;
-
-export type Tile = { label: string; value: number; kind: "pcs" | "rs" | "pct"; note: string };
-export type Ceiling = {
-  loc: string;
-  name: string;
-  onHand: number;
-  capacity: number;
-  over: number;
-  residual: number;
-  room: number;
-  inTransit: number;
-  pullBack: number;
-  pullFirst: number;
-  send: number;
-  basics: number;
-};
-export type Lane = { from: string; to: string; type: string; pieces: number; unlocked: number; recovered: number };
-export type Dead = { brand: string; category: string; designs: number; units: number; value: number };
-
-type Pack = {
-  refreshed: string;
-  tiles: Tile[];
-  ceilings: Ceiling[];
-  held: string[];
-  lanes: Lane[];
-  laneCount: number;
-  lanePieces: number;
-  laneUnlocked: number;
-  laneRecovered: number;
-  lanesShown: number;
-  dead: Dead[];
-  deadDesigns: number;
-  deadUnits: number;
-  deadValue: number;
-};
-
-export type ReportPack = Pack & { error: "" };
-export type ReportFail = { error: string };
 
 const int = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 
@@ -69,7 +32,7 @@ function name(list: Map<string, string>, loc: string) {
   return loc || "?";
 }
 
-async function load(): Promise<Pack | null> {
+async function load(): Promise<PlanningReportsPack | null> {
   try {
     const data = await getMoveFeed() as unknown as Raw;
     const totals = (data.totals || {}) as Raw;

@@ -8,11 +8,10 @@
 // The readers are synchronous, so each async entry point first calls warmSelfAudit(keys) with the keys it needs, and
 // then reads them with selfAuditDoc(key) / selfAuditConfig(). A document is refetched after 60 seconds.
 // Server-only. warmSelfAudit throws when Supabase cannot be read, so a page shows an error instead of an empty audit.
+import { SELF_AUDIT_CONFIG_KEY, SELF_AUDIT_TABLE } from "@/lib/constants";
 import { dbSelect, dbUpsert } from "@/lib/api/db";
 import { readAppConfig } from "@/lib/live/app-config";
 
-export const SELF_AUDIT_TABLE = "app_self_audit_docs";
-export const SELF_AUDIT_CONFIG_KEY = "self_audit_config";
 const FRESH_MS = 60_000;
 
 type Doc = Record<string, unknown>;

@@ -1,52 +1,15 @@
+import { SHOPS } from "@/lib/constants";
+import type { RetailRoster, RetailRosterShop, RosterPerson } from "@/lib/types";
 import { latestSavedBefore } from "@/lib/roster-placement";
 import { getRetailPeople } from "@/lib/live/retail-people-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { listRosterMonths } from "@/lib/records/roster";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
 
 const FRESH_MS = 60_000;
 const LOCK_DAY = 5;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-export type RosterPerson = {
-  code: string;
-  name: string;
-  manager: boolean;
-  suggested: boolean;
-  bills: number;
-  designation: string;
-  home: string;
-  active: boolean | null;
-  noSales: boolean;
-};
-
-export type RosterShop = {
-  code: string;
-  name: string;
-  target: number | null;
-  sellers: RosterPerson[];
-  manager: RosterPerson | null;
-  split: number | null;
-  warning: "" | "suggested" | "two" | "none";
-  titled: string[];
-};
-
-export type RetailRoster = {
-  month: string;
-  label: string;
-  months: string[];
-  saved: boolean;
-  savedAt: string;
-  peopleSaved: string;
-  windowDays: number;
-  pending: boolean;
-  note: string;
-  shops: RosterShop[];
-  unassigned: RosterPerson[];
-  duplicate: boolean;
-  error: string;
-};
 
 type RawPerson = {
   code: string;
@@ -184,11 +147,11 @@ function buildMonth(
     seen.set(row.code, row.shop);
   }
 
-  const shops: RosterShop[] = SHOPS.map((shop) => {
+  const shops: RetailRosterShop[] = SHOPS.map((shop) => {
     const store = stores.find((item) => item.code === shop.code);
     const placed = [...byCode.values()].filter((row) => row.shop === shop.code);
     const titled = placed.filter((row) => isManagerTitle(row.name, row.designation));
-    let warning: RosterShop["warning"] = "";
+    let warning: RetailRosterShop["warning"] = "";
     if (!placed.some((row) => row.manager)) {
       if (titled.length === 1) {
         titled[0].manager = true;

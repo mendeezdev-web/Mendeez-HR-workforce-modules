@@ -1,9 +1,9 @@
 // The photo-walk rules as pure functions: which pictures a shop takes on a day, the GPS flags, the cut-off times and the
 // skip rules. Ported from finance-dashboard/api/_lib/pwalk_defs.js. The data (rubrics, profiles, limits) is in defs-data.ts,
 // generated from the old file, so it is copied exactly.
-import { DEFS } from "@/lib/photo-walk/defs-data";
+import { DEFS, GPS_BLOCK_M, GPS_OK_M, KEY_STATIONS, OPTIONAL_STATIONS } from "@/lib/constants";
+import type { GpsFlag, StationBase } from "@/lib/types";
 
-export type StationBase = { label: string; hint: string; rubric: string };
 type ProfileDef = {
   fixed: string[];
   pool: string[];
@@ -17,11 +17,7 @@ const PROFILES = DEFS.PROFILES as unknown as Record<string, ProfileDef>;
 const SHOP_PROFILE = DEFS.SHOP_PROFILE as unknown as Record<string, string>;
 const WEEKLY_STATIONS = DEFS.WEEKLY_STATIONS as unknown as Record<string, number>;
 const STORE_EXCLUDE = DEFS.STORE_EXCLUDE as unknown as Record<string, string[]>;
-export const KEY_STATIONS: string[] = [...DEFS.KEY_STATIONS];
-export const OPTIONAL_STATIONS: string[] = [...DEFS.OPTIONAL_STATIONS];
-export const GPS_OK_M = DEFS.GPS_OK_M;
-export const GPS_BLOCK_M = DEFS.GPS_BLOCK_M;
-export const MAX_RETAKES = DEFS.MAX_RETAKES;
+
 const DUE_BY = DEFS.DUE_BY;
 const DUE_BY_FRIDAY = DEFS.DUE_BY_FRIDAY;
 
@@ -131,8 +127,6 @@ export function haversine(lat1: number, lng1: number, lat2: number, lng2: number
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-export type GpsFlag = "missing" | "ok" | "grey" | "far" | "far_provisional" | "pinned_now";
-
 /** How far the walker is from the shop's pin. A far walk is blocked unless the pin is still provisional. */
 export function gpsFlag(distance: number, provisional: boolean): GpsFlag {
   if (distance <= GPS_OK_M) return "ok";
@@ -159,8 +153,7 @@ const VISIT_PLAN: Record<string, string[]> = {
   kiosk: ["facade", "counter", "stockroom", "staff_grooming", "signage_front", "branding_inside"],
   store: ["washroom", "counter", "stockroom", ...VISIT_EXTRA],
 };
-/** Each shop gets a visit at least once every this many days (the digest flags a shop not visited in time). */
-export const VISIT_RULE_DAYS = 7;
+
 export function visitPlan(store: string) {
   return planFromKeys(store, VISIT_PLAN[profileFor(store)] || VISIT_PLAN.store);
 }

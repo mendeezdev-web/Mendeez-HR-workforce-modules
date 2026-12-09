@@ -1,3 +1,4 @@
+import { CARD } from "@/lib/constants";
 import { regenerateBriefing } from "@/lib/actions/marketing-briefing";
 import { anthropicConfigured } from "@/lib/api/anthropic";
 import { canOpen } from "@/lib/access";
@@ -6,7 +7,6 @@ import { briefingFor } from "@/lib/live/marketing-briefing";
 import { addDay } from "@/lib/marketing/pulse-rules";
 import { pktToday } from "@/lib/services/dates";
 import { Button } from "@/components/ui/button";
-import { CARD } from "./ui";
 
 const ERRORS: Record<string, string> = {
   key: "Add ANTHROPIC_API_KEY to mendeez-live/.env.local, then restart. Nothing is written without it.",

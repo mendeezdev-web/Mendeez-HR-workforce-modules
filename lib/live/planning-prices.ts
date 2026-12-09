@@ -1,3 +1,4 @@
+import { PLANNING_PRICES_SHOWS, PRICE_OFFER_LABEL } from "@/lib/constants";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getDiscountAssignments, getDiscountLive } from "@/lib/live/discount-feed";
 import { getPlanningPlan } from "@/lib/live/planning-plan-feed";
@@ -7,20 +8,6 @@ const FRESH_MS = 60_000;
 const RETAIL = ["00100010023", "00100010003", "00100010002", "00100010008", "00100010017", "00100010018", "00100010001", "00100010004", "00100010009"];
 const ECOM = "00100010019";
 const NOT_STOCK = ["00100020005", "00100010007", "00100010006", "00100020003"];
-const SHOWS = ["act", "watch", "onpromo", "drift", "all"] as const;
-
-export const PRICE_SHOWS = SHOWS;
-export const PRICE_SHOW_LABEL: Record<(typeof SHOWS)[number], string> = {
-  act: "Needs a decision",
-  watch: "Worth watching",
-  onpromo: "On discount now",
-  drift: "Till differs from the plan",
-  all: "Everything",
-};
-export const OFFER_LABEL: Record<string, string> = {
-  none: "Full price",
-  outlet: "Factory outlet",
-};
 
 type Raw = Record<string, unknown>;
 type Size = { offer: string; share: number };
@@ -82,7 +69,7 @@ function whole(value: unknown) {
 }
 
 function offerLabel(offer: string) {
-  return OFFER_LABEL[offer] || offer || "Full price";
+  return PRICE_OFFER_LABEL[offer] || offer || "Full price";
 }
 
 function monthsText(value: number | null) {
@@ -352,7 +339,7 @@ export function priceHref(next: { show?: string; q?: string }) {
 export async function getPriceList(raw: { show?: string; q?: string }) {
   const pack = await load();
   if ("error" in pack) return pack;
-  const show = (SHOWS as readonly string[]).includes(raw.show || "") ? String(raw.show || "act") : "act";
+  const show = (PLANNING_PRICES_SHOWS as readonly string[]).includes(raw.show || "") ? String(raw.show || "act") : "act";
   const q = clean(raw.q, 40).toLowerCase();
   const rows = pack.rows.filter((row) => {
     if (show === "act" && row.flag !== "act") return false;

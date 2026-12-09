@@ -1,20 +1,11 @@
 // Claude over plain fetch (no SDK). Used by the product uploader's checker. Model and guardrails are the same as the
 // old dashboard (finance-dashboard/api/_lib/anthropic.js and shopify_changes.js).
 
+import type { ClaudeJson } from "@/lib/types";
+
 export const CHECKER_MODEL = process.env.CHECKER_MODEL || "claude-opus-5-5";
 const API_URL = "https://api.anthropic.com/v1/messages";
 const API_VERSION = "2023-06-01";
-
-export const MENDEEZ_BRAND_GUARDRAILS = `### MENDEEZ BRAND GUARDRAILS (always observe)
-- Tagline: "For the modern-day man."
-- Tone: calm, confident, masculine, witty when it earns its place, never shouty, never desperate.
-- Three pillars: FIT · COMFORT · QUIET CONFIDENCE. Every output must serve one.
-- Ban list (never use): "amazing", "must-have", "limited time only", "huge sale", "exclusive deal", "fire", "drip", "latest trends", "trending now".
-- Roman Urdu allowed sparingly: 1-2 words max per piece, only where it lands naturally.
-- No emoji spam. Max 1 emoji per piece, only if it earns its place.
-- Mendeez does NOT do: discount-driven branding, women's/kids' segments, loud fashion, celebrity stunts.`;
-
-export type ClaudeJson<T> = { ok: true; value: T } | { ok: false; error: string };
 
 // One request, one JSON object back. Never throws: the caller gets { ok: false, error } and decides what to show.
 export async function askClaudeJson<T>(system: string, user: string, maxTokens = 3000): Promise<ClaudeJson<T>> {

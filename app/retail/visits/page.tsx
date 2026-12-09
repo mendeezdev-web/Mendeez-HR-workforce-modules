@@ -1,3 +1,5 @@
+import { MAINT_CATEGORIES, SHOPS } from "@/lib/constants";
+import type { RetailVisits, VisitDefect, VisitShop } from "@/lib/types";
 import { requireModule } from "@/lib/access";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
@@ -5,8 +7,8 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { MAINT_CATEGORIES, getRetailVisits, visitDays, type RetailVisits, type VisitDefect, type VisitShop } from "@/lib/live/retail-visits";
-import { SHOPS, shopByCode } from "@/lib/shops";
+import { getRetailVisits, visitDays } from "@/lib/live/retail-visits";
+import { shopByCode } from "@/lib/shops";
 import { retailShop } from "@/lib/access-shops";
 
 export const dynamic = "force-dynamic";

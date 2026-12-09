@@ -1,6 +1,7 @@
+import { MAINT_CATEGORIES } from "@/lib/constants";
 import { requireModule } from "@/lib/access";
 import { csvResponse } from "@/lib/services/csv";
-import { MAINT_CATEGORIES, getRetailVisits } from "@/lib/live/retail-visits";
+import { getRetailVisits } from "@/lib/live/retail-visits";
 import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";

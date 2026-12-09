@@ -1,8 +1,10 @@
+import { CARD } from "@/lib/constants";
+import type { MarketingPolicy } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { answerPolicyGapAction, proposePolicyChangeAction } from "@/lib/actions/marketing";
-import { marketingPolicies, type MarketingPolicy } from "@/lib/live/marketing-policies";
-import { CARD, Notice } from "./ui";
+import { marketingPolicies } from "@/lib/live/marketing-policies";
+import { Notice } from "./ui";
 
 export async function PoliciesTab({ ok, error }: { ok?: string; error?: string }) {
   const rows = await marketingPolicies();

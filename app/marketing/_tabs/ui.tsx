@@ -1,7 +1,4 @@
-export const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
-export const SELECT = "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-sm dark:bg-input/30";
-export const SECTION = "mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground";
-export const TABLE_WRAP = "mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto";
+
 
 export const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 

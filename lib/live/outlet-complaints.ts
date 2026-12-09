@@ -1,30 +1,6 @@
+import { OUTLET_COMPLAINTS_VIEWS } from "@/lib/constants";
+import type { ComplaintRow } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
-
-/** the complaint book is authored state, read from the app_config row `complaints` */
-const VIEWS = ["all", "open", "verdict", "call", "closed"] as const;
-
-export const COMPLAINT_VIEWS = VIEWS;
-export const COMPLAINT_LABEL: Record<(typeof VIEWS)[number], string> = {
-  all: "All",
-  open: "Open",
-  verdict: "Waiting for a verdict",
-  call: "Waiting for a call",
-  closed: "Closed",
-};
-
-export type ComplaintRow = {
-  id: string;
-  serial: number;
-  raised: string;
-  bill: string;
-  byHand: boolean;
-  products: string;
-  problem: string;
-  customer: string;
-  status: string;
-  called: string;
-  note: string;
-};
 
 type Raw = Record<string, unknown>;
 
@@ -93,7 +69,7 @@ export function complaintHref(code: string, view: string) {
 }
 
 export async function getOutletComplaints(code: string, raw: { view?: string }) {
-  const view = (VIEWS as readonly string[]).includes(raw.view || "") ? raw.view as (typeof VIEWS)[number] : "all";
+  const view = (OUTLET_COMPLAINTS_VIEWS as readonly string[]).includes(raw.view || "") ? raw.view as (typeof OUTLET_COMPLAINTS_VIEWS)[number] : "all";
   const mine = (await load()).filter((row) => text(row.store_code, 20) === code);
   const open = mine.filter((row) => !row.closed);
   const counts = {

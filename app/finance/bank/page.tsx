@@ -1,3 +1,5 @@
+import { BANKS, DEPTS, MODES, SIDE_LABEL, TYPES } from "@/lib/constants";
+import type { BankId, BankSide, BookEntry, GtechTxn, LineMatch, LineStatus, ShopRecord, StatementLine } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
 import Link from "next/link";
@@ -15,10 +17,7 @@ import { listBook, readOpening, statementLines } from "@/lib/records/bank";
 import { oldBankPlan } from "@/lib/live/bank-old-import";
 import { BankStatementUpload } from "@/components/bank-statement-upload";
 import { glAccountList, gtechBankTxns, gtechLedgerTotals, shopBankRecords } from "@/lib/live/bank-recon";
-import {
-  BANKS, DEPTS, MODES, SIDE_LABEL, TYPES, bankOf, bankSide, balanceBreaks, bookBalances, cashFlow, matchBook, pickSides,
-  type BankId, type BankSide, type BookEntry, type GtechTxn, type LineMatch, type LineStatus, type ShopRecord, type StatementLine,
-} from "@/lib/finance/bank-recon";
+import { bankOf, bankSide, balanceBreaks, bookBalances, cashFlow, matchBook, pickSides } from "@/lib/finance/bank-recon";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 import { LinkTabs } from "@/components/link-tabs";
 import { requireModule } from "@/lib/access";

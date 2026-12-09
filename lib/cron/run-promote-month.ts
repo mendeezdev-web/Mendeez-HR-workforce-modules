@@ -1,11 +1,8 @@
+import type { PromoteResult, Targets } from "@/lib/types";
 import { notify } from "@/lib/cron/notify";
-import { pakistanNow, planPromotion, type Targets } from "@/lib/cron/promote-month";
+import { pakistanNow, planPromotion } from "@/lib/cron/promote-month";
 import { readAppConfigRow, supabaseBase, supabaseRequest, supabaseServiceAuth } from "@/lib/live/app-config";
 import { invalidate } from "@/lib/services/cache";
-
-export type PromoteResult =
-  | { action: "none"; reason: string }
-  | { action: "activated"; month: string; retail_total: number; ecom: number; closed: string[]; pushed: boolean };
 
 // Reads the `targets` document, activates the month if it is approved, and writes it back only if nobody changed it
 // since the read. The old job did the same with a SHA lock on data/targets.json; here the lock is updated_at.

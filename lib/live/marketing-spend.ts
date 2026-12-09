@@ -1,49 +1,10 @@
+import { SPEND_CATEGORIES, SPEND_CURRENCIES, SPEND_CYCLES, SPEND_STATUSES, USD_TO_PKR } from "@/lib/constants";
+import type { SpendDoc, SpendInput, SpendItem } from "@/lib/types";
 import { dbDelete, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 
 // Marketing billing ledger (subscriptions, usage and ad-spend lines). This is the legacy Spend tab.
 // Lines are stored in the app table app_spend_items. No legacy snapshot is
 // read: with no lines the list is empty and the page says so.
-
-export const SPEND_CATEGORIES = ["ad_spend", "subscription", "usage", "fees", "one_time"] as const;
-export const SPEND_CYCLES = ["monthly", "annual", "usage", "one_time"] as const;
-export const SPEND_STATUSES = ["active", "upcoming", "forecast", "cancelled"] as const;
-export const SPEND_CURRENCIES = ["USD", "PKR"] as const;
-
-// Same FX assumption as the legacy billing rollup. Keep in step with that file.
-export const USD_TO_PKR = 278;
-
-export type SpendItem = {
-  id: number;
-  platform: string;
-  category: string;
-  amount: number | null;
-  currency: string;
-  billing_cycle: string;
-  card_label: string | null;
-  status: string;
-  next_charge_date: string | null;
-  notes: string | null;
-  entered_by?: string;
-  entered_at?: string;
-  updated_at?: string;
-  updated_by?: string;
-};
-
-export type SpendDoc = {
-  items: SpendItem[];
-};
-
-export type SpendInput = {
-  platform: string;
-  category: string;
-  status: string;
-  amount: string;
-  currency: string;
-  billing_cycle: string;
-  card_label: string;
-  next_charge_date: string;
-  notes: string;
-};
 
 type SpendRow = {
   id: number;

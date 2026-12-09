@@ -4,10 +4,8 @@
 // Rules: a barcode is 1 to 20 digits. Cost is required and is never estimated: a blank cost is refused. Retail may be
 // blank (the old file has no retail price for one barcode). Both are whole rupees, zero or more.
 
-export type CostDoc = { barcode: string; cost: number | null; retail: number | null };
-
-export const MAX_RESULTS = 50;
-export const MAX_SEARCH_LENGTH = 20;
+import { COST_ERROR_TEXT } from "@/lib/constants";
+import type { CostDoc, RowResult } from "@/lib/types";
 
 export function normaliseBarcode(text: string): string | null {
   const t = text.trim();
@@ -21,8 +19,6 @@ export function parseRupees(text: string): number | null | "invalid" {
   if (!/^\d{1,12}$/.test(t)) return "invalid";
   return Number(t);
 }
-
-export type RowResult = { ok: true; value: CostDoc } | { ok: false; error: string };
 
 /** Reads one row from the form. `cost` is required; `retail` may be blank. */
 export function readCostRow(input: { barcode: string; cost: string; retail: string }): RowResult {
@@ -51,15 +47,6 @@ export function changedRows(
   }
   return { changes };
 }
-
-export const COST_ERROR_TEXT: Record<string, string> = {
-  barcode: "A barcode is 1 to 20 digits, with no spaces or letters.",
-  changed: "This barcode was changed by someone else after you opened the list. Nothing was saved for it. Search again and check the new values.",
-  exists: "That barcode already has a cost. Edit it in the list instead.",
-  save: "The save failed. Nothing was changed for the rows that did not save. Check that Supabase is reachable and try again.",
-  nothing: "No row was changed.",
-  saved: "Saved.",
-};
 
 export function costErrorText(code: string | undefined): string {
   if (!code) return "";

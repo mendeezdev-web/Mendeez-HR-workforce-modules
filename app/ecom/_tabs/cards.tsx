@@ -1,3 +1,5 @@
+import { CARD } from "@/lib/constants";
+import type { Store } from "@/lib/types";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -5,8 +7,8 @@ import { ReadMore } from "@/components/read-more";
 import { CardEntriesPanel } from "@/components/card-entries-panel";
 import { canOpen, shopLock } from "@/lib/access";
 import { canEnterCard, canReviewCard } from "@/lib/live/card-entries";
-import { readStore, summarize, type Store } from "@/lib/live/card-ledger";
-import { CARD, Notice } from "./tabs";
+import { readStore, summarize } from "@/lib/live/card-ledger";
+import { Notice } from "./tabs";
 
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pkr = (n: number) => `PKR ${Math.round(n).toLocaleString("en-PK")}`;

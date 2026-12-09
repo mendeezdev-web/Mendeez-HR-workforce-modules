@@ -1,30 +1,12 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { RetailToday } from "@/lib/types";
 import { pktToday } from "@/lib/services/dates";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 
 const FRESH_MS = 60_000;
 const DAY = "s.BillDate>=CAST(GETDATE() AS DATE) AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))";
-
-export type ShopRow = {
-  loc: string;
-  name: string;
-  bills: number;
-  units: number;
-  gross: number;
-  returns: number;
-  net: number;
-};
-
-export type RetailToday = {
-  day: string;
-  generated: string;
-  shops: ShopRow[];
-  net: number;
-  bills: number;
-  units: number;
-  returns: number;
-};
 
 type Raw = { d: string; loc: string; b: number; u: number; s: number; ret: number };
 

@@ -1,3 +1,5 @@
+import { LEDGER_ACCOUNTS, TOLERANCE } from "@/lib/constants";
+import type { LedgerShopDay, ReconRow, ShopLedger, Side, Status } from "@/lib/types";
 import { requireModule } from "@/lib/access";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -8,8 +10,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { addDays, isDay, pktToday } from "@/lib/services/dates";
-import { LEDGER_ACCOUNTS, TOLERANCE, daysBetween, summariseShops, type ReconRow, type ShopDay, type Side, type Status } from "@/lib/finance/shop-ledger";
-import { getShopLedger, type ShopLedger } from "@/lib/live/shop-ledger";
+import { daysBetween, summariseShops } from "@/lib/finance/shop-ledger";
+import { getShopLedger } from "@/lib/live/shop-ledger";
 import { FinanceNav } from "../_nav";
 
 export const dynamic = "force-dynamic";
@@ -147,7 +149,7 @@ function SideCells({ side }: { side: Side }) {
   );
 }
 
-function Rows({ rows, empty }: { rows: (ShopDay & { name: string; gtech: string })[]; empty: string }) {
+function Rows({ rows, empty }: { rows: (LedgerShopDay & { name: string; gtech: string })[]; empty: string }) {
   if (!rows.length) return <p className="mt-2 text-sm text-muted-foreground">{empty}</p>;
   return (
     <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">

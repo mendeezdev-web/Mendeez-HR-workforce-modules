@@ -1,13 +1,9 @@
 // Deposit-slip pictures for the shop cash book, in the database (app_cash_slips, bytea).
 // Server-only. A picture is checked before it is stored with the same rule as the walk photos: JPEG, not empty, small enough.
+import { MAX_SLIP_BYTES, SLIP_TABLE } from "@/lib/constants";
 import { createHash } from "node:crypto";
 import { dbInsert, dbSelect, eq } from "@/lib/api/db";
 import { checkPhoto, fromBytea, toBytea } from "@/lib/records/photo-files";
-
-export const SLIP_TABLE = "app_cash_slips";
-
-/** A slip is sent inside the save form, so it must stay under the 1 MB form limit. The phone shrinks it first. */
-export const MAX_SLIP_BYTES = 900 * 1024;
 
 /** The reason a slip picture is refused, or null when it may be stored. */
 export function checkSlip(contentType: string, bytes: Buffer): string | null {

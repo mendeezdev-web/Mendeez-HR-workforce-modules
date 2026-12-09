@@ -1,15 +1,17 @@
 "use server";
 
+import { BILL_LINE_ROWS, RATE_ROWS, TRIP_KINDS } from "@/lib/constants";
+import type { BillDoc, BillHistory, BillLineRow, RateRow, TripDoc } from "@/lib/types";
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { canOpen, person, requireModule } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { forgetTransport } from "@/lib/live/warehouse-transport";
-import { getTrip, insertTrip, nextTripId, replaceTrip, type TripDoc } from "@/lib/records/transport";
-import { getTransportBill, insertTransportBill, replaceBillIf, type BillDoc, type BillHistory } from "@/lib/records/transport-bills";
+import { getTrip, insertTrip, nextTripId, replaceTrip } from "@/lib/records/transport";
+import { getTransportBill, insertTransportBill, replaceBillIf } from "@/lib/records/transport-bills";
 import { requireUser } from "@/lib/session";
 import { pktToday } from "@/lib/services/dates";
-import { BILL_LINE_ROWS, RATE_ROWS, TRIP_KINDS, billStatusError, canEditBill, cleanBill, cleanPayment, cleanRates, type BillLineRow, type RateRow } from "@/lib/transport-rules";
+import { billStatusError, canEditBill, cleanBill, cleanPayment, cleanRates } from "@/lib/transport-rules";
 
 function text(value: FormDataEntryValue | null, max: number) {
   return String(value ?? "").replace(/[<>]/g, "").trim().slice(0, max);

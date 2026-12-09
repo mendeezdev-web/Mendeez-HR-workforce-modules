@@ -1,7 +1,9 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { EcomDaily, EcomDailyRow, EcomFunnel, EcomPeriod, EcomSnapshot, FunnelStage, SalesQuality } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
 import { shopifyGraph } from "@/lib/api/shopify";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 
 // E-com report data, built live.
 // Live: Shopify Admin API (120d orders, 30d line items, catalog counts, ShopifyQL sales, sessions and channels) and a
@@ -32,58 +34,6 @@ const NO_PII_NOTE =
   "Unavailable — the app lacks protected-customer-data access (needed to read customer + city). Enable it on the custom app to populate new/repeat + cities.";
 const CUSTOMERS_NOTE =
   "From live Shopify, last 30d. New = customer whose lifetime order count is 1 (first & only order). Returning = has >=2 lifetime orders.";
-
-export type SalesQuality = { orders: number; gross: number; discounts: number; returns: number; net: number; total: number; aov: number; returns_pct_of_gross: number };
-export type FunnelStage = { sessions: number; carts: number; reached_checkout: number; completed: number; cart_pct: number; checkout_pct: number; completed_pct: number };
-export type EcomPeriod = { orders: number; revenue: number; discount?: number; aov: number; month?: string };
-export type EcomDailyRow = { d: string; orders: number; revenue: number; aov: number; sessions: number | null; conversion_pct: number | null };
-
-export type EcomFunnel = {
-  available: boolean;
-  conversion_7d_pct: number | null;
-  conversion_30d_pct: number | null;
-  conversion_90d_pct: number | null;
-  stages: { last_7d?: FunnelStage; last_30d?: FunnelStage; last_90d?: FunnelStage; mtd?: FunnelStage; note?: string };
-  note: string;
-  sessions_7d?: number;
-  sessions_30d?: number;
-  sessions_90d?: number;
-  daily?: { d: string; sessions: number; conversion_pct: number | null }[];
-  by_source_30d?: { source: string; sessions: number; pct: number }[] | null;
-  top_landing_30d?: { path: string; sessions: number }[] | null;
-};
-
-export type EcomSnapshot = {
-  refreshed_at: string;
-  source: string;
-  today_pkt: string;
-  baseline: { note: string; orders_per_day: number; revenue_per_day: number; aov: number };
-  periods: Record<string, EcomPeriod>;
-  today?: { date: string; orders: number; revenue: number; aov: number; partial?: boolean };
-  yesterday?: { date: string; orders: number; revenue: number; aov: number };
-  daily: EcomDailyRow[];
-  payments_30d: { cod_orders: number; cod_revenue: number; prepaid_orders: number; prepaid_revenue: number; cod_share_pct: number };
-  cities_30d: { city: string; orders: number; revenue: number }[];
-  /** Orders by Shopify sourceName (where the order was placed) per Pakistan day, last 30 days, cancelled orders left out. */
-  source_daily_30d?: { d: string; source: string; orders: number; revenue: number }[];
-  customers_30d?: { active?: number; new?: number; returning?: number; new_pct?: number; repeat_pct?: number; note: string };
-  pii_access?: boolean;
-  orders_120d?: number;
-  cancelled_120d?: number;
-  passA_pages?: number;
-  passB_pages?: number | null;
-  units_30d?: number | null;
-  top_products_30d?: { title?: string; name?: string; units: number; revenue: number }[] | null;
-  by_category_mtd?: { category: string; units: number; revenue: number }[] | null;
-  by_category_30d?: { category: string; units: number; revenue: number }[] | null;
-  the_edit_30d?: { orders: number; units: number; revenue: number; by_look: { look: string; units: number; revenue: number }[]; note: string } | null;
-  sales_quality: { last_7d: SalesQuality | null; last_30d: SalesQuality | null; last_90d: SalesQuality | null; mtd: SalesQuality | null; note: string };
-  funnel: EcomFunnel;
-  revenue_by_channel_30d: { channel: string; orders: number; total: number; net: number }[] | null;
-  revenue_by_channel_mtd?: { channel: string; orders: number; total: number; net: number }[] | null;
-  catalog: { active: number; published: number; unpublished: number; note?: string } | null;
-  recon_gtech: { shopify_30d: number; gtech_30d: number; diff: number; diff_pct: number; gtech_as_of?: string; note: string } | null;
-};
 
 type Money = { shopMoney: { amount: string } };
 type OrderA = {
@@ -540,12 +490,6 @@ async function ordersA(): Promise<OrdersA> {
   }
   return aInflight;
 }
-
-export type EcomDaily = {
-  generated: string;
-  daily: { d: string; orders: number; revenue: number }[];
-  source_daily_30d: { d: string; source: string; orders: number; revenue: number }[];
-};
 
 /** Daily placed orders (120 days) and order sources (30 days) from Shopify, without the rest of the report. Null when the pull fails. */
 export async function getEcomDaily(): Promise<EcomDaily | null> {

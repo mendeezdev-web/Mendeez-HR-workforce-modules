@@ -1,35 +1,13 @@
+import { WINDOWS } from "@/lib/constants";
+import type { DailyFail, DailyPack, PlanningDailyRow } from "@/lib/types";
 import { getDailySalesFeed } from "@/lib/live/planning-reports-feed";
 
 const FRESH_MS = 60_000;
-const WINDOWS = ["7", "15", "30", "60"] as const;
 
-export const DAILY_WINDOWS = WINDOWS;
-export const DAILY_WINDOW_LABEL: Record<(typeof WINDOWS)[number], string> = {
-  "7": "Last 7 days",
-  "15": "Last 15 days",
-  "30": "Last 30 days",
-  "60": "All 60 days",
-};
 const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-type Row = { date: string; weekday: string; units: number; lastWeek: number | null; change: number | null };
-type Pack = { at: number; refreshed: string; rows: Row[] };
-export type DailyPack = {
-  error: "";
-  refreshed: string;
-  win: string;
-  rows: Row[];
-  days: number;
-  count: number;
-  units: number;
-  average: number;
-  latest: Row;
-  best: Row;
-  quiet: Row;
-  change: number | null;
-  first: string;
-};
-export type DailyFail = { error: string };
+type Pack = { at: number; refreshed: string; rows: PlanningDailyRow[] };
+
 let cache: Pack | null = null;
 
 function text(value: unknown, max = 80) {
@@ -71,7 +49,7 @@ async function load(): Promise<Pack> {
     .map((row) => ({ date: only(row.date), units: num(row.units) }))
     .filter((row) => row.date);
   const byDate = new Map(kept.map((row) => [row.date, row.units]));
-  const rows: Row[] = kept
+  const rows: PlanningDailyRow[] = kept
     .sort((a, b) => b.date.localeCompare(a.date))
     .map((row) => {
       const lastWeek = byDate.has(shift(row.date, -7)) ? byDate.get(shift(row.date, -7)) as number : null;

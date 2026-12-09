@@ -1,15 +1,7 @@
 // The Pulse numbers: yesterday against the 7 days before it. Pure. The daily rows come from the e-com snapshot, which is
 // Shopify's placed orders by Pakistan date.
 
-export type DayRow = { d: string; orders: number; revenue: number };
-export type Span = { days: number; orders: number; revenue: number; aov: number };
-export type Pulse = {
-  today: string;
-  yesterday: Span;
-  weekAvgRevenue: number;
-  weekAvgOrders: number;
-  deltaPct: number | null;
-};
+import type { ChannelMix, DayRow, Pulse, SourceRow, Span } from "@/lib/types";
 
 /** The date `n` days from `iso` (YYYY-MM-DD). */
 export function addDay(iso: string, n: number): string {
@@ -44,10 +36,6 @@ export function pulseFor(rows: DayRow[], today: string): Pulse {
 }
 
 // ---- Channel mix: where the orders were placed (Shopify sourceName) ----
-
-export type SourceRow = { d: string; source: string; orders: number; revenue: number };
-export type ChannelShare = { source: string; label: string; orders: number; revenue: number; aov: number; sharePct: number; ordersPct: number };
-export type ChannelMix = { from: string; to: string; orders: number; revenue: number; channels: ChannelShare[] };
 
 // Shopify's documented source names. Anything else (a number is a sales-channel app's id) is shown as Shopify gives it.
 const SOURCE_LABEL: Record<string, string> = {

@@ -1,13 +1,11 @@
 // Shop cash records in Supabase (app_shop_cash_entries). The whole record is kept in `doc`, so the readers keep their shape.
 // Server-only. Every call throws when Supabase cannot be read or written, so a save never overwrites what it could not see.
+import { CASH_TABLE } from "@/lib/constants";
+import type { CashDoc } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-
-export const CASH_TABLE = "app_shop_cash_entries";
 
 const PAGE_ROWS = 1000;
 const MAX_PAGES = 200;
-
-export type CashDoc = Record<string, unknown> & { id: string; store: string; type: string; date: string; void?: boolean };
 
 /** Every stored record, grouped by shop code the way the cash reader expects: { stores: { code: { entries } } }. */
 export async function listCashStores(): Promise<{ stores: Record<string, { entries: CashDoc[] }> }> {

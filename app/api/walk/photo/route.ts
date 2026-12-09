@@ -1,13 +1,15 @@
+import { DUP_BITS, SESSION_COOKIE, SYSTEM_PROMPT } from "@/lib/constants";
+import type { Attempt } from "@/lib/types";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { canOpen } from "@/lib/access";
 import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
 import { scopeFor } from "@/lib/access-shops";
 import { inScope } from "@/lib/access-scope";
-import { readSession, SESSION_COOKIE } from "@/lib/services/auth";
+import { readSession } from "@/lib/services/auth";
 import { notify } from "@/lib/cron/notify";
 import { profileFor } from "@/lib/photo-walk/defs";
-import { DUP_BITS, hamming, needsRetake, parseVerdict, rubricFor, stationScore, SYSTEM_PROMPT } from "@/lib/photo-walk/verdict";
+import { hamming, needsRetake, parseVerdict, rubricFor, stationScore } from "@/lib/photo-walk/verdict";
 import { runVision } from "@/lib/photo-walk/vision";
 import {
   checkPhoto,
@@ -17,16 +19,7 @@ import {
   validStation,
   walkStore,
 } from "@/lib/records/photo-files";
-import {
-  assertCanAttach,
-  assertToday,
-  type Attempt,
-  getWalk,
-  PhotoWalkError,
-  recentHashes,
-  recordAttempt,
-  referencesFor,
-} from "@/lib/records/photo-walk";
+import { assertCanAttach, assertToday, getWalk, PhotoWalkError, recentHashes, recordAttempt, referencesFor } from "@/lib/records/photo-walk";
 import { openDefects } from "@/lib/records/photo-defects";
 
 export const dynamic = "force-dynamic";

@@ -11,36 +11,16 @@
 // sheet and not counted, so nothing is counted twice.
 // Server-only.
 
+import { CARD_ENTRIES_KEY } from "@/lib/constants";
+import type { CardEntry, ReviewAction } from "@/lib/types";
 import { canOpen, person, shopLock } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
-
-export const CARD_ENTRIES_KEY = "card_entries";
 
 /** The e-commerce team enters top-ups and spends. A shop-locked login never does, nor head office (read across, never enters). */
 export const canEnterCard = (email: string) => !shopLock(email) && canOpen(email, "ecom") && person(email)?.role !== "head_read";
 /** Finance reviews the entries. */
 export const canReviewCard = (email: string) => !shopLock(email) && canOpen(email, "finance");
 
-export type EntryKind = "charge" | "topup";
-export type CardEntry = {
-  id: string;
-  d: string; // YYYY-MM-DD
-  kind: EntryKind;
-  desc: string; // charges: the merchant as it shows on the card; top-ups: who it was bought through is NOT kept, so "" or a short note
-  usd: number; // dollars charged, or dollars received on a top-up
-  pkr: number | null; // top-ups only: rupees paid, commission included
-  note: string;
-  by: string;
-  at: string;
-  edited_by?: string;
-  edited_at?: string;
-  reviewed_by?: string;
-  reviewed_at?: string;
-  query?: string; // finance's open question; cleared when the entry is edited or reviewed
-  query_by?: string;
-  deleted_by?: string;
-  deleted_at?: string;
-};
 type Doc = { entries: CardEntry[] };
 
 export class EntryConflict extends Error {}
@@ -137,7 +117,6 @@ export async function deleteEntry(id: string, by: string): Promise<void> {
   });
 }
 
-export type ReviewAction = "review" | "reopen" | "query";
 export async function reviewEntry(ids: string[], action: ReviewAction, by: string, question = ""): Promise<number> {
   const want = new Set(ids);
   let n = 0;

@@ -1,8 +1,9 @@
+import type { Segment } from "@/lib/types";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
-import { getCustomers, type Segment } from "@/lib/live/customers";
+import { getCustomers } from "@/lib/live/customers";
 import { dbConfigured } from "@/lib/api/gtech";
 import { requireModule } from "@/lib/access";
 

@@ -1,5 +1,7 @@
+import { SERVE_STALE } from "@/lib/constants";
+import type { OrderDesign, OrderSummary, OrdersPack, PurchaseOrder, SizeQty } from "@/lib/types";
 import { gtechBatch } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 
 /**
  * Live equivalent of finance-dashboard/tools/refresh_production.ps1.
@@ -12,85 +14,6 @@ import { cached, SERVE_STALE } from "@/lib/services/cache";
 
 const WINDOW_DAYS = 400;
 const FRESH_MS = 60_000;
-
-export type SizeQty = { size: string; qty: number };
-
-export type OrderColour = {
-  color: string;
-  color_name: string;
-  style: string;
-  pcs: number;
-  received: number;
-  remaining: number;
-  sizes: SizeQty[];
-  comment: string;
-};
-
-export type OrderDesign = {
-  design_no: string;
-  design_desc: string;
-  category: string;
-  cobrand: string;
-  pcs: number;
-  received: number;
-  colours: OrderColour[];
-};
-
-export type OrderStamp = { done: boolean; date: string; user: string };
-
-export type PurchaseOrder = {
-  po_no: string;
-  po_date: string;
-  supplier: string;
-  eta: string;
-  etd: string;
-  description: string;
-  generated_by: string;
-  status: string;
-  overdue: boolean;
-  finalized: boolean;
-  finalize_date: string;
-  closed: boolean;
-  closed_date: string;
-  cancel: boolean;
-  cancel_remarks: string;
-  approval: string;
-  first_approval: OrderStamp;
-  second_approval: OrderStamp;
-  approved_by: string;
-  ordered: number;
-  received: number;
-  remaining: number;
-  last_receipt: string;
-  designs: OrderDesign[];
-};
-
-export type OrderSummary = {
-  open_pos: number;
-  open_qty: number;
-  overdue_pos: number;
-  overdue_qty: number;
-  upcoming_this_month: number;
-  delivered_this_month: number;
-  delivered_last_month: number;
-  delivered_this_month_receipts: number;
-  delivered_this_month_production: number;
-  awaiting_first_approval: number;
-  awaiting_second_approval: number;
-  approved: number;
-  cancelled: number;
-  closed: number;
-};
-
-export type OrdersPack = {
-  generated: string;
-  window: number;
-  month: string;
-  month_end: string;
-  summary: OrderSummary;
-  delivered_this_month_by_supplier: { supplier: string; qty: number; receipts: number }[];
-  pos: PurchaseOrder[];
-};
 
 type Raw = Record<string, unknown>;
 

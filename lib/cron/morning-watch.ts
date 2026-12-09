@@ -7,19 +7,17 @@
 // (lib/live/ecom-report-snapshot.ts, Shopify). Not ported yet: the cash-on-delivery float by week (the new e-com
 // snapshot only has a 30-day payment split), and the discount percentage (the retail feed's discount column has no
 // agreed definition here yet). Both are left out rather than guessed.
+import { MORNING_KEY, WATCHER_SYSTEM } from "@/lib/constants";
+import type { DailyShopRow, MorningWatchResult, Signals, WatchEcomDay } from "@/lib/types";
 import { notify } from "@/lib/cron/notify";
 import { anthropicText } from "@/lib/api/anthropic";
 import { readAppConfig, writeAppConfig } from "@/lib/live/app-config";
 import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
-import { getRetailDaily, type DailyShopRow } from "@/lib/live/retail-daily";
+import { getRetailDaily } from "@/lib/live/retail-daily";
 import { shopByCode } from "@/lib/shops";
-
-export const MORNING_KEY = "morning_watch";
 
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-export type EcomDay = { d: string; orders: number; revenue: number };
 
 // --- date helpers (PKT = UTC+5, no DST) ---
 const pktDate = (ms: number) => new Date(ms + 5 * 3600_000).toISOString().slice(0, 10);
@@ -32,10 +30,8 @@ function labelDate(day: string) {
 const r0 = (n: number) => Math.round(n || 0);
 const pctChg = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 1000) / 10 : null);
 
-export type Signals = Record<string, unknown> & { report_day: string | null; report_day_label: string | null };
-
 /** Turns the feeds into facts. Pure: no reads, no clock except `asOf`. */
-export function computeSignals({ shopDay, ecomDaily, asOf }: { shopDay: DailyShopRow[]; ecomDaily: EcomDay[]; asOf: number }): Signals {
+export function computeSignals({ shopDay, ecomDaily, asOf }: { shopDay: DailyShopRow[]; ecomDaily: WatchEcomDay[]; asOf: number }): Signals {
   const today = pktDate(asOf);
   const net = (r: { s: number; ret: number }) => (r.s || 0) - (r.ret || 0);
 
@@ -137,34 +133,9 @@ export function computeSignals({ shopDay, ecomDaily, asOf }: { shopDay: DailySho
   return signals;
 }
 
-export const WATCHER_SYSTEM = `You are the early-morning analyst for the CEO of Mendeez, a Pakistan menswear retailer (9 physical stores + one online store). Each morning you receive a JSON of FACTS already computed from yesterday's real sales versus what is normal. Tell the CEO only the things that actually matter, readable in under 90 seconds.
-
-HARD RULES:
-- Use ONLY numbers present in the FACTS. Never invent, infer, or add a figure that isn't there. If something isn't in the data, don't mention it.
-- The fair comparison is the SAME WEEKDAY (a Friday vs recent Fridays), provided as vs_same_weekday_pct. Prefer it over the 28-day average.
-- Keep retail and e-com figures apart. E-com is orders placed, not the retail net figure.
-- Lead with the single most important item. Maximum 3 bullets. Each bullet = the plain point + its key number + (only when genuinely useful) " -> <one short action>".
-- Calm, direct, plain English. No greeting, no sign-off, no hype, no emojis, no hedging about data quality, no USD.
-- If yesterday was an ordinary, in-line day, SAY SO in one line and stop. Do not manufacture concern.
-- Money format: "PKR 1.2M", "PKR 740k".
-
-OUTPUT exactly this shape:
-Line 1: "Yesterday (<report_day_label>): <verdict in 8 words or fewer>"
-Then up to 3 lines, each starting with "- ".`;
-
 export function buildUserPrompt(signals: Signals): string {
   return `Write the CEO morning brief from these computed FACTS, following your rules exactly.\n\nFACTS:\n${JSON.stringify(signals, null, 1)}`;
 }
-
-export type MorningWatchResult = {
-  report_day: string | null;
-  degraded: string | null;
-  brief: string;
-  pushed: boolean;
-  saved: boolean;
-  dryRun: boolean;
-  signals: Signals;
-};
 
 /**
  * Gathers, computes, writes the brief, pushes it to the phone (unless `push` is false), and saves it for the board.

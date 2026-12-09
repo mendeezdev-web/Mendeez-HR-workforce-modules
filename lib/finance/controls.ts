@@ -3,39 +3,12 @@
 // `finance_controls` config (lib/finance/controls-config.ts). A card whose source is not available, or not built on the
 // new app yet, is grey and says why. Nothing is estimated. Pure functions.
 
-import type { FinanceControls } from "./controls-config";
-
-export type CardStatus = "red" | "amber" | "green" | "grey";
-
-export type ControlCard = {
-  key: string;
-  title: string;
-  status: CardStatus;
-  value: string;
-  rule: string;
-  owner: string;
-  href: string;
-};
-
-export type ControlInputs = {
-  cash: { cash_collected: number; banked: number; unbanked: number; deposit_pct: number; float_now: number; stores_reporting: number } | null;
-  cardDays: { days: number; amount: number } | null;
-  transfers: { count: number; pieces: number; oldest: number } | null;
-  targets: {
-    days_elapsed: number;
-    retail_target: number;
-    retail_mtd: number;
-    retail_proj: number;
-    ecom: { target: number; mtd: number; proj: number };
-  } | null;
-  giftkarte: { outstanding: number; recorded: number; openMonths: number; worst: "red" | "amber" | "open" | "none" } | null;
-};
+import { STATUS_ORDER } from "@/lib/constants";
+import type { ControlCard, ControlInputs, FinanceControls } from "@/lib/types";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const rs = (n: number) => "Rs " + pkr.format(Math.round(n));
 const pct = (part: number, base: number) => (base > 0 ? Math.round((100 * part) / base) : null);
-
-export const STATUS_ORDER: Record<CardStatus, number> = { red: 0, amber: 1, green: 2, grey: 3 };
 
 export function controlCards(input: ControlInputs, c: FinanceControls): ControlCard[] {
   const cards: ControlCard[] = [];

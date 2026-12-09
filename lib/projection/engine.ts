@@ -21,32 +21,9 @@
 // never be rewritten by later data. The accuracy table compares frozen numbers (and backtests before the log existed)
 // with what the shops sold.
 
-export const CONFIG = {
-  horizon_end: "2027-06",
-  weights: { A: 0.5, B: 0.5 },
-  trend_cap: [0.8, 1.25] as [number, number],
-  band_k: [0.1, 0.2] as [number, number],
-  stock_flag_months: 1.5,
-  closed_locations: ["00100010024"],
-  // Eid dates (Pakistan, a day after Saudi Arabia). 2025 and 2026 read off the till; 2027 are estimates (+/- 1 day).
-  eid: {
-    fitr: { 2025: "2025-03-31", 2026: "2026-03-21", 2027: "2027-03-10" } as Record<string, string>,
-    adha: { 2025: "2025-06-07", 2026: "2026-05-27", 2027: "2027-05-17" } as Record<string, string>,
-    ramadan_start: { 2025: "2025-03-02", 2026: "2026-02-18", 2027: "2027-02-08" } as Record<string, string>,
-    fitr_peak_days: 15,
-    fitr_eid_days: 3,
-    ramadan_trough_days: 15,
-    adha_peak_days: 10,
-    adha_eid_days: 3,
-  },
-  // E-com leans on last year x trend (0.7) over pace x season (0.3): its seasonality is campaign-made.
-  ecom: { weights: { A: 0.7, B: 0.3 }, trend_cap: [0.6, 1.5] as [number, number], band_k: [0.1, 0.2] as [number, number], fitr_shift_share: 7 / 15 },
-  disagree_pct: 25,
-  smly_guard_pct: 30,
-  window_days: 90,
-};
+import { CONFIG, FIRST_DAY } from "@/lib/constants";
+import type { ComputeResult, EidWindow, ProjectionInput, ProjectionLog, ProjectionLogSnapshot, ProjectionOutput } from "@/lib/types";
 
-export const FIRST_DAY = "2025-04-01"; // the feed starts 2025-03-30 (Eid eve); March 2025 is not a month
 const EVENT_KEYS = ["fitr_peak", "fitr_eid", "ramadan_trough", "adha_peak", "adha_eid"] as const;
 const SHARED = ["fitr_eid", "adha_eid"]; // shut days are the same for every shop: they take the network figure
 
@@ -73,10 +50,6 @@ const round = (n: number, p = 0) => {
 };
 export const fmtM = (n: number) => "Rs " + (Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(2) + "M" : Math.round(n / 1e3) + "k");
 const expectedDays = (from: string, to: string) => Math.round((new Date(to + "T00:00:00Z").getTime() - new Date(from + "T00:00:00Z").getTime()) / 864e5) + 1;
-
-// ---------------------------------------------------------------------------------------------
-// Eid windows
-export type EidWindow = [key: string, from: string, to: string];
 
 /** The Eid windows of one year, as [key, from, to]. */
 export function windowsFor(y: string): EidWindow[] {
@@ -192,53 +165,6 @@ function eidEffect(ym: string, underlyingMonth: number, mult: Record<string, num
   }
   return { extra: round(extra), days };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Inputs and outputs
-export type ProjectionLogSnapshot = {
-  taken_on: string;
-  stores: Record<string, { name: string; rec: number; low: number; high: number; A: number | null; B: number | null }>;
-  network: { rec: number; low: number; high: number };
-  ecom?: { rec: number; low: number; high: number };
-  revised_on?: string;
-  revised_by?: string;
-  revised_note?: string;
-  engine_original?: { network: unknown; ecom?: unknown };
-};
-export type ProjectionLog = { note: string; snapshots: Record<string, ProjectionLogSnapshot> };
-
-export type Scenario = { id: string; label: string; kind: "close" | "open"; code?: string; from: string; monthly_pkr?: number };
-
-export type ProjectionInput = {
-  /** PKT date the run is for (the last day of the retail feed, which is partial today). */
-  asOf: string;
-  /** PKT stamp of the run, copied into the output. */
-  generated: string;
-  /** targets.store_map: GTech location code -> shop name. */
-  storeMap: Record<string, string>;
-  /** targets.months: the approved monthly targets (for the already-approved line on the proposal). */
-  targetMonths: Record<string, { approved?: boolean; approved_by?: string; retail?: { total?: number }; ecom?: { target?: number } } | undefined>;
-  /** Per-day retail rows: s gross sales, ret returns, u units, rtu returned units. */
-  shopDay: { d: string; loc: string; s: number; ret: number; u: number; rtu: number }[];
-  /** Outlet stock by shop, from the live stock feed (stage, on hand, price). Null when unavailable. */
-  stock: { generated: string | null; items: Record<string, { oh: number; price: number | null; stage: string }[]> } | null;
-  /** E-com booked revenue per day (GTech). */
-  ecomDaily: { d: string; revenue: number }[];
-  /** E-com booked revenue per month from the history before the GTech daily feed, if any. */
-  ecomMonthly: { month: string; booked: number; partial?: boolean }[] | null;
-  /** Month-to-date progress for the current month. Null when unavailable. */
-  progress: { month: string; days_elapsed: number; ecom: { mtd: number } } | null;
-  scenarios: Scenario[];
-  log: ProjectionLog;
-};
-
-export type ProjectionOutput = Record<string, unknown> & {
-  proposal: Record<string, unknown> | null;
-  log_months: string[];
-  frozen_now: boolean;
-};
-
-export type ComputeResult = { out: ProjectionOutput; log: ProjectionLog };
 
 // ---------------------------------------------------------------------------------------------
 // The run

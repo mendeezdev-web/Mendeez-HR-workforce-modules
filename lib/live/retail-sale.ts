@@ -1,8 +1,9 @@
+import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { RetailSale, SaleDesign, SaleShop } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
-import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
-import { SHOPS } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
 const FALLBACK_KEY = "retail-sale";
@@ -28,64 +29,6 @@ type Config = {
   names: Map<string, string>;
   /** the red-table price of each design (red_prices in the setup), Rs incl. GST */
   prices: Map<string, number>;
-};
-
-export type SaleDay = { day: string; net: number; target: number | null; bills: number };
-export type SaleZones = { red: number; b2g1: number; full: number; other: number } | null;
-export type SaleShop = {
-  code: string;
-  name: string;
-  territory: string | null;
-  rank: number | null;
-  today: { net: number; target: number | null; pct: number | null; bills: number; atv: number | null; upt: number | null };
-  yesterday: { net: number; target: number | null; pct: number | null; bills: number };
-  month: { net: number; target: number | null; pct: number | null; pace: number | null; need: number | null; bills: number };
-  zones: SaleZones;
-  redSold: number;
-  redLeft: number;
-  sellThrough: number | null;
-};
-export type SaleDesign = { design: string; name: string; price: number | null; sold: number; onhand: number };
-export type SaleVisit = { area: string; days: string[] };
-export type RetailSale = {
-  name: string;
-  today: string;
-  from: string;
-  launch: string;
-  to: string;
-  preview: boolean;
-  closed: boolean;
-  daysToLaunch: number;
-  daysLeft: number | null;
-  network: {
-    todayNet: number;
-    todayTarget: number | null;
-    todayPct: number | null;
-    bills: number;
-    atv: number | null;
-    upt: number | null;
-    monthNet: number;
-    monthTarget: number | null;
-    monthPct: number | null;
-    pace: number | null;
-    need: number | null;
-    onlineNet: number;
-    onlineOrders: number;
-    onlineTarget: number | null;
-    onlinePace: number | null;
-    totalNet: number;
-    totalTarget: number | null;
-  };
-  territories: { key: string; label: string; shops: number; monthNet: number; monthTarget: number | null; pace: number | null }[];
-  shops: SaleShop[];
-  days: SaleDay[];
-  top: SaleDesign[];
-  slow: SaleDesign[];
-  redCentral: number;
-  redEcom: number;
-  visits: SaleVisit[];
-  /** True when the board covers only the shops this person may see (see getRetailSale). */
-  scoped: boolean;
 };
 
 function n(value: unknown) {

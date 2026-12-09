@@ -1,10 +1,11 @@
+import type { AuditedMonth } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { saveFinanceInputs } from "@/lib/actions/finance";
 import { requireModule } from "@/lib/access";
-import { auditedFor, type AuditedMonth } from "@/lib/finance-audited";
+import { auditedFor } from "@/lib/finance-audited";
 import { readAuditedMonths } from "@/lib/live/finance-audited";
 import { inputsFor } from "@/lib/records/finance-inputs";
 import { pktToday } from "@/lib/services/dates";
