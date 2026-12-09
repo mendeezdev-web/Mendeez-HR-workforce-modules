@@ -30,7 +30,7 @@ async function shrink(file: File): Promise<File> {
  * Optional photo of the slip. The picture is shrunk on the phone and put back into the same file field, so it is sent
  * with the form. When it cannot be read the field is cleared and the shop is told, rather than saving a broken picture.
  */
-export function SlipField({ label }: { label: string }) {
+export function SlipField({ label, required = false }: { label: string; required?: boolean }) {
   const [state, setState] = useState<"" | "busy" | "ready" | "failed">("");
   async function pick(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -51,9 +51,10 @@ export function SlipField({ label }: { label: string }) {
   return (
     <label className="flex flex-col gap-1 text-sm">
       {label}
-      <Input name="slip" type="file" accept="image/*" onChange={pick} />
+      <Input name="slip" type="file" accept="image/*" required={required} onChange={pick} />
       {state === "busy" ? <span className="text-xs text-muted-foreground">Preparing the photo…</span> : null}
-      {state === "failed" ? <span className="text-xs text-red-700">That photo could not be read. Take it again, or save without it.</span> : null}
+      {state === "failed" ? <span className="text-xs text-red-700">That photo could not be read. Take it again{required ? "" : ", or save without it"}.</span> : null}
+      {required && state !== "ready" ? <span className="text-xs text-muted-foreground">A photo is required. The entry is not saved without it.</span> : null}
     </label>
   );
 }
@@ -88,6 +89,7 @@ export function CashNotice({ flag }: { flag: string | undefined }) {
     nobill: ["red", "That bill is not in this shop's till figures for this month. Check the number, or try after the next refresh. A bill from an earlier month is recorded by finance."],
     noreward: ["red", "That purchase is below the lowest reward slab, so it earns no till reward."],
     paid: ["red", "The reward on that purchase is already recorded in full."],
+    rewardphoto: ["red", "A staff till reward needs a photo of the bill. Attach the photo, then save again. Nothing was saved."],
     review: ["red", "Only finance and the area or regional managers review staff till rewards."],
     reviewnote: ["red", "Say in a few words why the reward is not right (at least 4 letters)."],
   };
@@ -265,7 +267,11 @@ export function CashEntryForm({
       ) : null}
 
       {SLIP_TYPES.has(type) ? (
-        <SlipField key={type} label={type === "deposit" ? "Photo of the deposit slip (optional)" : type === "expense" ? "Photo of the receipt (optional)" : "Photo of the batch slip (optional)"} />
+        reward ? (
+          <SlipField key="reward" required label="Photo of the bill (required)" />
+        ) : (
+          <SlipField key={type} label={type === "deposit" ? "Photo of the deposit slip (optional)" : type === "expense" ? "Photo of the receipt (optional)" : "Photo of the batch slip (optional)"} />
+        )
       ) : null}
 
       <label className="flex flex-col gap-1 text-sm sm:col-span-2 xl:col-span-3">

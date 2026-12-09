@@ -92,6 +92,7 @@ export default async function OutletWalkPage({
   // The ASM visit: head office at any shop, a regional manager at the shops of their territory (the shop list above).
   const visits = headOffice || (!locked && person(email)?.role === "regional_manager");
   const walkId = `PW-${shop.code}-${data.today}`;
+  const visitLeft = data.visit.stations.filter((s) => s.status !== "done" && s.status !== "skipped").length;
   const stations = slicePage(data.day?.stations || [], readPage(raw.station));
   const defects = slicePage(data.defects, readPage(raw.page));
   const query = { shop: shop.code, date: data.date === data.today ? undefined : data.date };
@@ -249,6 +250,7 @@ export default async function OutletWalkPage({
             <p className="mt-2 text-sm">This visit is finished.</p>
           ) : (
             <>
+              <VisitStatus left={visitLeft} formSaved={!!data.visit.form?.submitted_at} />
               <ul className="mt-3 space-y-3 text-sm">
                 {data.visit.stations
                   .filter((s) => s.status !== "done" && s.status !== "skipped")
@@ -299,11 +301,12 @@ export default async function OutletWalkPage({
                     initial={data.visit.form}
                     shelf={data.visit.form.shelf}
                     complaints={await complaintCount(shop.code)}
+                    picturesLeft={visitLeft}
                     run={saveVisitAction.bind(null, shop.code)}
                   />
                 </div>
               ) : null}
-              {data.visit.stations.every((s) => s.status === "done" || s.status === "skipped") && data.visit.form?.submitted_at ? (
+              {!visitLeft && data.visit.form?.submitted_at ? (
                 <div className="mt-4">
                   <FinishVisit run={finishVisitAction.bind(null, shop.code)} />
                 </div>
@@ -348,6 +351,21 @@ export default async function OutletWalkPage({
       </div>
       <Pager {...defects} href={(n) => pageHref("/outlets/walk", { ...query, station: stations.page > 1 ? String(stations.page) : undefined }, n)} />
     </Shell>
+  );
+}
+
+/** An open ASM visit counts as Pending everywhere until Finish visit is pressed. Saving the form alone does not finish it,
+ *  so this says what is still to do. */
+function VisitStatus({ left, formSaved }: { left: number; formSaved: boolean }) {
+  const steps = [
+    left ? `take or skip the ${left} picture${left === 1 ? "" : "s"} left` : "",
+    formSaved ? "" : "save the visit form",
+    "press Finish visit",
+  ].filter(Boolean);
+  return (
+    <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      Pending: this visit is not finished yet{formSaved ? " (the form is saved)" : ""}. To finish it, {steps.join(", then ")}. Until then it shows as started, not done, on Store visits.
+    </p>
   );
 }
 

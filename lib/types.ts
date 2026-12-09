@@ -2363,6 +2363,17 @@ export type PostexMoney = {
   receipts: { cpr: string; date: string; n: number; net: number }[];
 };
 
+/** A courier's GTech e-com totals since COURIER_HISTORY_FROM (lib/live/ecom-board.ts getCourierHistory). */
+export type CourierHistory = {
+  courier: string;
+  dispatched: number;
+  /** returns posted in GTech against the dispatch challan */
+  returned: number;
+  first: string;
+  last: string;
+  return_rate: number | null;
+};
+
 export type Board = {
   built: string;
   ordersInWindow: number;

@@ -38,7 +38,7 @@ function dayLabel(iso: string) {
 
 function mark(state: "done" | "started" | "none", gps: boolean) {
   if (state === "done") return <span className={gps ? "text-emerald-700" : "text-amber-700"}>✓</span>;
-  if (state === "started") return <span className="text-amber-700">◐</span>;
+  if (state === "started") return <span className="text-amber-700" title="Pending: started, Finish visit not pressed yet">◐</span>;
   return <span className="text-muted-foreground">·</span>;
 }
 
@@ -147,7 +147,7 @@ export default async function RetailVisitsPage({
       ) : null}
 
       <h2 className="mt-8 text-sm font-medium">Visits, last 7 days</h2>
-      <ReadMore text="A tick is a finished visit. Green means the phone was at the shop. A half mark was started and not finished." lines={2} className="mt-1 text-sm text-muted-foreground" />
+      <ReadMore text="A tick is a finished visit. Green means the phone was at the shop. A half mark is a visit that is still pending: started (pictures taken or the form saved) but Finish visit not pressed yet." lines={2} className="mt-1 text-sm text-muted-foreground" />
       <div className="mt-3 overflow-x-auto">
         <Table>
           <TableHeader>

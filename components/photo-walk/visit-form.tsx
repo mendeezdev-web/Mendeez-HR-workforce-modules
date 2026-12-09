@@ -23,11 +23,14 @@ export function VisitForm({
   initial,
   shelf,
   complaints,
+  picturesLeft = 0,
   run,
 }: {
   initial: Visit | null;
   shelf: ShelfTarget[];
   complaints: ComplaintCount;
+  /** visit pictures not yet taken or skipped: the visit cannot finish until this is 0 */
+  picturesLeft?: number;
   run: (raw: unknown) => Promise<WalkResult>;
 }) {
   const router = useRouter();
@@ -89,7 +92,11 @@ export function VisitForm({
     start(async () => {
       const result = await run(raw);
       if (result.ok) {
-        setMessage("Visit form saved.");
+        setMessage(
+          picturesLeft
+            ? `Form saved. The visit is still pending: take or skip the ${picturesLeft} picture${picturesLeft === 1 ? "" : "s"} left above, then press Finish visit.`
+            : "Form saved. The visit is still pending until you press Finish visit below.",
+        );
         router.refresh();
       } else {
         setMessage(result.error);

@@ -56,7 +56,7 @@ export function ExpenseForm({ code, today }: { code: string; today: string }) {
           </Field>
         </>
       )}
-      <SlipField label="Photo of the receipt (optional)" />
+      {reward ? <SlipField key="reward" required label="Photo of the bill (required)" /> : <SlipField key="other" label="Photo of the receipt (optional)" />}
       <div className="flex items-end">
         <SaveButton>Save expense</SaveButton>
       </div>

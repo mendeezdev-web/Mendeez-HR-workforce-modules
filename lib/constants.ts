@@ -2312,6 +2312,7 @@ export const ECOM_BOARD_DAY = 864e5;
 
 export const HOUR = 3600e3;
 
+export const COURIER_HISTORY_FROM = "2026-01-01"; // couriers no longer in use (blueEX, M&P): GTech totals from here
 export const STORE_DAYS = 60; // Shopify, PostEx and GTech window (courier cards)
 
 export const BOARD_DAYS = 35; // orders the work cards look at (old desk: 35 days)
@@ -4570,6 +4571,7 @@ export const PETTY_MESSAGES: Record<string, [tone: "red" | "emerald", text: stri
   nobill: ["red", "That bill is not in this shop's till figures for this month. Check the number, or try after the next refresh. A bill from an earlier month is recorded by finance."],
   noreward: ["red", "That purchase is below the lowest reward slab, so it earns no till reward."],
   paid: ["red", "The reward on that purchase is already recorded in full."],
+  rewardphoto: ["red", "A staff till reward needs a photo of the bill. Attach the photo, then save again. Nothing was saved."],
 };
 
 /**

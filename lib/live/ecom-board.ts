@@ -12,8 +12,8 @@
 //   - The desk's own call outcomes (app_ecom_outcomes).
 // Read-only everywhere. The delivery name and phone are read for the desk that calls the customer (no address); the
 // saved copy of the board (app_feed_cache) is readable only with the service key.
-import { BOARD_DAYS, CARDS, CFG, CLOCK_STEPS, DETAIL_WAIT_MS, ECOM_BOARD_DAY, ECOM_BOARD_QUERY, ECOM_BOARD_STAGES, HOUR, OWNER, PX_ACTIVE, STORE_DAYS, STORE_REFRESH_MS } from "@/lib/constants";
-import type { Board, BoardRow, CardKey, CardOut, Clock, CourierCard, CourierShip, CourierState, EcomBoardNode, Ff, Ord, Page, PostexMoney, Px, Ship } from "@/lib/types";
+import { BOARD_DAYS, CARDS, COURIER_HISTORY_FROM, CFG, CLOCK_STEPS, DETAIL_WAIT_MS, ECOM_BOARD_DAY, ECOM_BOARD_QUERY, ECOM_BOARD_STAGES, HOUR, OWNER, PX_ACTIVE, STORE_DAYS, STORE_REFRESH_MS } from "@/lib/constants";
+import type { Board, BoardRow, CardKey, CardOut, Clock, CourierCard, CourierHistory, CourierShip, CourierState, EcomBoardNode, Ff, Ord, Page, PostexMoney, Px, Ship } from "@/lib/types";
 import { gtechBatch, dbConfigured } from "@/lib/api/gtech";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { cached } from "@/lib/services/cache";
@@ -506,6 +506,40 @@ export function boardConfigured() {
 }
 
 /** The board, rebuilt at most every 2 minutes (older copy shown while a rebuild runs). Call outcomes clear it ("ecom:"). */
+// Couriers no longer used for e-com (blueEX up to Jul 2026, M&P up to Oct 2026) fall out of the 60-day cards. This reads
+// their GTech totals since COURIER_HISTORY_FROM so the Couriers tab still shows them: dispatched, returns posted against
+// the dispatch challan (RefInvNo), and the first and last dispatch day. GTech only: these couriers have no live feed.
+async function readCourierHistory(): Promise<CourierHistory[]> {
+  const [rows = []] = await gtechBatch(`
+SELECT ISNULL(d.CourierName,'') courier, COUNT(*) n, CONVERT(varchar(10), MIN(d.Dated), 23) first, CONVERT(varchar(10), MAX(d.Dated), 23) last, COUNT(r.dc) ret
+FROM tblGoodsDeliveryMst d
+LEFT JOIN (SELECT DISTINCT RefInvNo dc FROM tblGoodsDeliveryMst WHERE ISNULL(SalesReturn,0) = 1 AND DCNo LIKE 'ONV%' AND Dated >= '${COURIER_HISTORY_FROM}') r ON r.dc = d.DCNo
+WHERE d.Dated >= '${COURIER_HISTORY_FROM}' AND ISNULL(d.SalesReturn,0) = 0 AND d.DCNo LIKE 'ONV%' AND ISNULL(d.Cancel,0) = 0
+GROUP BY ISNULL(d.CourierName,'');`, 60_000);
+  const by = new Map<string, CourierHistory>();
+  for (const r of rows) {
+    const raw = str(r.courier);
+    // only real couriers: GTech's courier column also holds "Advance Customer", "Staff Sale", tests and typos
+    if (!/postex|blue|m ?& ?p|mnp|dex|leopard|tcs/i.test(raw)) continue;
+    const name = courierName(raw);
+    const c = by.get(name) ?? { courier: name, dispatched: 0, returned: 0, first: str(r.first), last: str(r.last), return_rate: null };
+    c.dispatched += Number(r.n) || 0;
+    c.returned += Number(r.ret) || 0;
+    if (str(r.first) < c.first) c.first = str(r.first);
+    if (str(r.last) > c.last) c.last = str(r.last);
+    by.set(name, c);
+  }
+  return [...by.values()]
+    .map((c) => ({ ...c, return_rate: c.dispatched ? Math.round((1000 * c.returned) / c.dispatched) / 10 : null }))
+    .sort((a, b) => b.last.localeCompare(a.last));
+}
+
+/** GTech e-com totals per courier since COURIER_HISTORY_FROM. Cached for 6 hours: it only moves for couriers in use. */
+export function getCourierHistory(): Promise<CourierHistory[]> {
+  if (!dbConfigured()) return Promise.resolve([]);
+  return cached("ecom-courier-history", 21_600, readCourierHistory, { staleSeconds: 86_400, persist: true });
+}
+
 export function getBoard(): Promise<Board> {
   return cached("ecom:board", 120, buildBoard, { staleSeconds: 900, persist: true });
 }
