@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { parseCsv, parseDate } from "@/lib/live/card-sheet";
 
-type Line = { d: string; desc: string; ref: string; debit: number; credit: number };
+type Line = { d: string; desc: string; ref: string; card4: string; debit: number; credit: number };
 type Read = { lines: Line[]; refused: number; first: string; last: string; debit: number; credit: number } | { error: string };
 
 const norm = (h: string) => String(h || "").toLowerCase().replace(/[^a-z#]/g, "");
@@ -40,6 +40,7 @@ function readStatement(text: string): Read {
   const cDate = col("date");
   const cDesc = col("description", "details", "narration", "merchant", "particulars");
   const cRef = col("trackingid", "tracking", "reference", "ref", "refno", "transactionid");
+  const cCard = col("card#", "card", "cardno", "cardnumber");
   const cDr = col("debit", "dr");
   const cCr = col("credit", "cr");
   const lines: Line[] = [];
@@ -50,8 +51,9 @@ function readStatement(text: string): Read {
     const debit = money(r[cDr]);
     const credit = money(r[cCr]);
     if (!d || (!debit && !credit) || (debit && credit)) { refused++; continue; }
-    // the card number column is never read, so it never leaves this computer
-    lines.push({ d, desc: cDesc >= 0 ? String(r[cDesc] ?? "").trim().slice(0, 80) : "", ref: cRef >= 0 ? String(r[cRef] ?? "").trim().slice(0, 40) : "", debit, credit });
+    // only the last 4 digits of the card number are kept, so the full number never leaves this computer
+    const card4 = cCard >= 0 ? String(r[cCard] ?? "").replace(/\D/g, "").slice(-4) : "";
+    lines.push({ d, desc: cDesc >= 0 ? String(r[cDesc] ?? "").trim().slice(0, 80) : "", ref: cRef >= 0 ? String(r[cRef] ?? "").trim().slice(0, 40) : "", card4, debit, credit });
   }
   if (!lines.length) return { error: `No line could be read${refused ? ` (${refused} refused: no date, or no amount)` : ""}.` };
   const ds = lines.map((l) => l.d).sort();
@@ -80,7 +82,7 @@ export function AedStatementUpload({ vendor, back, action }: { vendor: string; b
           <input type="hidden" name="lines" value={JSON.stringify(read.lines)} />
           <p className="text-muted-foreground">
             {read.lines.length} lines, {read.first} to {read.last}: debits {aed(read.debit)}, credits {aed(read.credit)}
-            {read.refused ? `. ${read.refused} lines could not be read and will be left out` : ""}. Check the dates look right. Lines already in the ledger are skipped. The card number is not sent.
+            {read.refused ? `. ${read.refused} lines could not be read and will be left out` : ""}. Check the dates look right. Lines already in the ledger are skipped. Only the last 4 digits of the card are sent.
           </p>
           <div><Button type="submit" size="sm">Add these lines</Button></div>
         </>

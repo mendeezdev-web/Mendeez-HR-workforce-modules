@@ -13,6 +13,7 @@ import { countView, loadCountDay } from "@/lib/live/self-audit-count";
 import { getOutletAudit } from "@/lib/live/outlet-audit";
 import { pktToday } from "@/lib/services/dates";
 import { shopByCode } from "@/lib/shops";
+import { AllShopsAudit } from "@/components/all-shops-boards";
 
 export const dynamic = "force-dynamic";
 
@@ -97,6 +98,7 @@ export default async function OutletAuditPage({
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
+      {shops.length > 1 ? <AllShopsAudit codes={shops.map((item) => item.code)} current={shop.code} /> : null}
       {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
       {countError ? <p className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{countError}</p> : null}
       {count ? <CountNotice flag={flag} left={raw.left} /> : null}

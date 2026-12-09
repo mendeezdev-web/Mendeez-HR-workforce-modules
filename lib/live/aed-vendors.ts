@@ -127,7 +127,7 @@ export async function addRow(vendor: string, fields: Pick<AedRow, "kind" | "d" |
     if (!liveVendor(doc, vendor)) return "That vendor is not there any more.";
     const twin = liveRows(doc.rows).find((r) => r.vendor === vendor && r.kind === fields.kind && r.d === fields.d && r.aed === fields.aed && (fields.ref ? r.ref === fields.ref : r.desc === fields.desc));
     if (twin && !confirmDouble) return `The same ${fields.kind === "credit" ? "top-up" : "spend"} (${fields.d}, AED ${fields.aed}) is already there as ${twin.id}. Tick "save anyway" only if it really is a second one.`;
-    return { ...doc, rows: [...doc.rows, { id, vendor, ...fields, src: "typed", by, at: now() }] };
+    return { ...doc, rows: [...doc.rows, { id, vendor, ...fields, card4: liveVendor(doc, vendor)?.card4 || "", src: "typed", by, at: now() }] };
   });
   return id;
 }
@@ -158,7 +158,7 @@ export async function setRate(vendor: string, d: string, rate: number, by: strin
   });
 }
 
-export type StatementLine = { d: string; desc: string; ref: string; debit: number; credit: number };
+export type StatementLine = { d: string; desc: string; ref: string; card4: string; debit: number; credit: number };
 
 /** Adds statement lines to a vendor. A line already there (same day, kind, amount and tracking id or description) is
  *  skipped, so the same statement can be uploaded again safely. Returns how many were added and skipped. */
@@ -180,7 +180,8 @@ export async function importStatement(vendor: string, lines: StatementLine[], by
       const key = `${l.d}|${kind}|${aed}|${ref || desc.toUpperCase()}`;
       if (have.has(key)) { skipped++; continue; }
       have.add(key);
-      fresh.push({ id: newId("AR"), vendor, d: l.d, kind, desc: desc || (kind === "credit" ? "Top-up" : "Spend"), aed, ref, pkr: null, src: "statement", note: "", by, at });
+      const card4 = String(l.card4 || "").replace(/\D/g, "").slice(-4);
+      fresh.push({ id: newId("AR"), vendor, d: l.d, kind, desc: desc || (kind === "credit" ? "Top-up" : "Spend"), aed, ref, card4, pkr: null, src: "statement", note: "", by, at });
       added++;
     }
     if (!fresh.length) return lines.length ? `Nothing new: ${skipped} line${skipped === 1 ? " was" : "s were"} already there${refused ? `, ${refused} could not be read` : ""}.` : "The statement had no lines.";
@@ -258,6 +259,7 @@ export function vendorSummary(doc: AedDoc, vendor: AedVendor, from: string, to: 
   const sumPkr = (ls: AedLine[]) => (ls.some((l) => l.pkr_value == null) ? null : ls.reduce((a, l) => a + (l.pkr_value ?? 0), 0));
   const month = today.slice(0, 7);
   const mtdLines = all.filter((l) => l.kind === "debit" && l.d.startsWith(month));
+  const mtdNet = r2(all.filter((l) => l.d.startsWith(month)).reduce((a, l) => a + (l.kind === "credit" ? l.aed : -l.aed), 0));
   const plat = new Map<string, AedPlatform>();
   for (const l of debits) {
     const label = platformOf(l.desc);
@@ -280,7 +282,7 @@ export function vendorSummary(doc: AedDoc, vendor: AedVendor, from: string, to: 
       n_paid: credits.filter((l) => l.pkr).length,
     },
     rate: last ? { rate: last.rate, d: last.d } : null,
-    mtd: { aed: r2(mtdLines.reduce((a, l) => a + l.aed, 0)), pkr: sumPkr(mtdLines), month },
+    mtd: { aed: r2(mtdLines.reduce((a, l) => a + l.aed, 0)), pkr: sumPkr(mtdLines), month, net: mtdNet },
     platforms: [...plat.values()].sort((a, b) => b.aed - a.aed),
     lines: inRange.reverse(),
     open: rows.filter((r) => !r.reviewed_at).length,

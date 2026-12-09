@@ -194,36 +194,44 @@ function Row({ r, card, back, withOutcome }: { r: BoardRow; card: string; back: 
   );
 }
 
-/** Couriers with no e-com dispatch in the 60-day window (blueEX since Jul 2026), from GTech's totals since January. */
-function OlderCouriers({ history, from }: { history: CourierHistory[]; from: string }) {
-  if (!history.length) return null;
+/** Every courier's GTech e-com totals for a chosen date range: blueEX and other couriers no longer in use included. */
+function CouriersByRange({ history, from, to, live }: { history: CourierHistory[]; from: string; to: string; live: string[] }) {
   return (
     <>
-      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Couriers not used since {from}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        No e-com dispatch in GTech in the last 60 days, so they have no card above. These are their GTech totals since {history.reduce((a, h) => (h.first < a ? h.first : a), history[0].first)}. GTech only: they have no live courier feed, and Shopify is read for 60 days only. Per-parcel checks against the courier&apos;s own file are in Finance &gt; Courier.
+      <h2 id="by-range" className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">All couriers by date range (GTech)</h2>
+      <form method="get" action="/ecom-ops" className="mt-2 flex flex-wrap items-end gap-2 text-sm">
+        <input type="hidden" name="view" value="couriers" />
+        <label className="grid gap-1 text-xs text-muted-foreground">From<input type="date" name="from" defaultValue={from} className="h-9 rounded-md bg-card px-2 text-sm text-foreground ring-1 ring-foreground/10" /></label>
+        <label className="grid gap-1 text-xs text-muted-foreground">To<input type="date" name="to" defaultValue={to} className="h-9 rounded-md bg-card px-2 text-sm text-foreground ring-1 ring-foreground/10" /></label>
+        <button type="submit" className="h-9 rounded-md bg-primary px-3 text-primary-foreground">Show</button>
+        <Link href="/ecom-ops?view=couriers#by-range" className="px-2 py-2 underline">Reset</Link>
+      </form>
+      <p className="mt-2 text-sm text-muted-foreground">
+        E-com dispatches in GTech from {from} to {to}, by courier, with the returns posted against them. GTech only, so any date works: blueEX (used up to July 2026) shows here. Delivered and missing need the courier&apos;s feed, which only PostEx has, so they are on the cards above for the last 60 days. Per-parcel checks against a courier&apos;s own file are in Finance &gt; Courier.
       </p>
-      <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {history.map((h) => (
-          <div key={h.courier} className={BOARD_BOX}>
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="text-lg font-semibold">{h.courier}</p>
-              <span className="text-xs text-muted-foreground">{h.first} to {h.last}</span>
+      {history.length ? (
+        <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {history.map((h) => (
+            <div key={h.courier} className={BOARD_BOX}>
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-lg font-semibold">{h.courier}</p>
+                <span className="text-xs text-muted-foreground">{h.first} to {h.last}</span>
+              </div>
+              <p className="text-xs text-muted-foreground">{live.includes(h.courier) ? "Also on the live cards above" : `Not used in the last 60 days · last e-com dispatch ${h.last}`}</p>
+              <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                <dt>Dispatched</dt><dd className="text-right tabular-nums">{n0(h.dispatched)}</dd>
+                <dt>Returned, posted in GTech</dt><dd className="text-right tabular-nums">{n0(h.returned)}</dd>
+                <dt>Return rate (posted)</dt><dd className="text-right tabular-nums">{h.return_rate == null ? "—" : `${h.return_rate}%`}</dd>
+              </dl>
             </div>
-            <p className="text-xs text-muted-foreground">Last e-com dispatch {h.last}</p>
-            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-              <dt>Dispatched</dt><dd className="text-right tabular-nums">{n0(h.dispatched)}</dd>
-              <dt>Returned, posted in GTech</dt><dd className="text-right tabular-nums">{n0(h.returned)}</dd>
-              <dt>Return rate (posted)</dt><dd className="text-right tabular-nums">{h.return_rate == null ? "—" : `${h.return_rate}%`}</dd>
-            </dl>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      ) : <p className={`mt-3 text-sm ${BOARD_BOX}`}>No e-com dispatches in GTech for these dates, or GTech did not answer.</p>}
     </>
   );
 }
 
-export function CouriersView({ board, courier, state, page, showMoney, history = [] }: { board: Board; courier?: string; state?: string; page: number; showMoney: boolean; history?: CourierHistory[] }) {
+export function CouriersView({ board, courier, state, page, showMoney, history = [], range }: { board: Board; courier?: string; state?: string; page: number; showMoney: boolean; history?: CourierHistory[]; range: { from: string; to: string } }) {
   if (courier) return <CourierList board={board} courier={courier} state={state} page={page} />;
   const p = board.postex;
   const link = (c: string, s?: string) => `/ecom-ops?view=couriers&courier=${encodeURIComponent(c)}${s ? `&state=${s}` : ""}`;
@@ -253,7 +261,7 @@ export function CouriersView({ board, courier, state, page, showMoney, history =
         ))}
       </div>
 
-      <OlderCouriers history={history.filter((h) => !board.couriers.some((c) => c.courier === h.courier))} from={board.window.from} />
+      <CouriersByRange history={history} from={range.from} to={range.to} live={board.couriers.map((c) => c.courier)} />
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">PostEx money (PostEx system, live)</h2>
       {!p ? <p className={`mt-2 text-sm ${BOARD_BOX}`}>PostEx is {board.sources.postex}. Nothing is filled from an old file.</p> : !showMoney ? (

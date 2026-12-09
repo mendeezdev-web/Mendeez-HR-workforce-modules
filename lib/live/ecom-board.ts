@@ -509,12 +509,12 @@ export function boardConfigured() {
 // Couriers no longer used for e-com (blueEX up to Jul 2026, M&P up to Oct 2026) fall out of the 60-day cards. This reads
 // their GTech totals since COURIER_HISTORY_FROM so the Couriers tab still shows them: dispatched, returns posted against
 // the dispatch challan (RefInvNo), and the first and last dispatch day. GTech only: these couriers have no live feed.
-async function readCourierHistory(): Promise<CourierHistory[]> {
+async function readCourierHistory(from: string, to: string): Promise<CourierHistory[]> {
   const [rows = []] = await gtechBatch(`
 SELECT ISNULL(d.CourierName,'') courier, COUNT(*) n, CONVERT(varchar(10), MIN(d.Dated), 23) first, CONVERT(varchar(10), MAX(d.Dated), 23) last, COUNT(r.dc) ret
 FROM tblGoodsDeliveryMst d
-LEFT JOIN (SELECT DISTINCT RefInvNo dc FROM tblGoodsDeliveryMst WHERE ISNULL(SalesReturn,0) = 1 AND DCNo LIKE 'ONV%' AND Dated >= '${COURIER_HISTORY_FROM}') r ON r.dc = d.DCNo
-WHERE d.Dated >= '${COURIER_HISTORY_FROM}' AND ISNULL(d.SalesReturn,0) = 0 AND d.DCNo LIKE 'ONV%' AND ISNULL(d.Cancel,0) = 0
+LEFT JOIN (SELECT DISTINCT RefInvNo dc FROM tblGoodsDeliveryMst WHERE ISNULL(SalesReturn,0) = 1 AND DCNo LIKE 'ONV%' AND Dated >= '${from}') r ON r.dc = d.DCNo
+WHERE d.Dated >= '${from}' AND d.Dated < DATEADD(day, 1, '${to}') AND ISNULL(d.SalesReturn,0) = 0 AND d.DCNo LIKE 'ONV%' AND ISNULL(d.Cancel,0) = 0
 GROUP BY ISNULL(d.CourierName,'');`, 60_000);
   const by = new Map<string, CourierHistory>();
   for (const r of rows) {
@@ -534,10 +534,13 @@ GROUP BY ISNULL(d.CourierName,'');`, 60_000);
     .sort((a, b) => b.last.localeCompare(a.last));
 }
 
-/** GTech e-com totals per courier since COURIER_HISTORY_FROM. Cached for 6 hours: it only moves for couriers in use. */
-export function getCourierHistory(): Promise<CourierHistory[]> {
+/** GTech e-com totals per courier for dispatch days from..to (YYYY-MM-DD, checked by the caller; default
+ *  COURIER_HISTORY_FROM to today). Cached for 30 minutes per range. */
+export function getCourierHistory(from = COURIER_HISTORY_FROM, to = ""): Promise<CourierHistory[]> {
   if (!dbConfigured()) return Promise.resolve([]);
-  return cached("ecom-courier-history", 21_600, readCourierHistory, { staleSeconds: 86_400, persist: true });
+  const end = to || new Date(Date.now() + 5 * HOUR).toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) return Promise.resolve([]);
+  return cached(`ecom-courier-history:${from}:${end}`, 1_800, () => readCourierHistory(from, end), { staleSeconds: 21_600 });
 }
 
 export function getBoard(): Promise<Board> {

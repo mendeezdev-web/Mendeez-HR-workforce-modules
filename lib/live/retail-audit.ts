@@ -394,3 +394,27 @@ export async function getRetailAuditShop(month: string, code: string) {
   if (!SHOPS.some((shop) => shop.code === code)) return null;
   return (await bundle(month)).details.get(code) || null;
 }
+
+/** Today's stock count at every shop, for the All shops board on Stock count: status, cards planned, cards off,
+ *  open variances (and how many are older than the unresolved limit), and the current round. */
+export async function getAuditBoard() {
+  const data = await bundle("");
+  return {
+    today: data.today,
+    unresolved: data.config.unresolved,
+    shops: data.shops.map((shop) => {
+      const day = data.details.get(shop.code)?.days.find((row) => row.date === data.today) || null;
+      return {
+        code: shop.code,
+        name: shop.name,
+        today: shop.today,
+        by: day?.name || "", // who counted
+        cards: day ? day.planned : null,
+        off: day && day.status !== "pending" && day.status !== "counting" ? day.variances : null,
+        open: shop.open,
+        old: shop.unresolved,
+        round: shop.round ? { pct: shop.round.pct, no: shop.round.no } : null,
+      };
+    }),
+  };
+}

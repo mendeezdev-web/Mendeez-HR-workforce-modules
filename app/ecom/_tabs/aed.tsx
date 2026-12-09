@@ -16,6 +16,7 @@ import { pktToday } from "@/lib/services/dates";
 import { canSeeCardBalances } from "./cards";
 import { Notice } from "./tabs";
 
+const r2 = (x: number) => Math.round(x * 100) / 100;
 const aed = (n: number) => `AED ${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pkr = (n: number | null | undefined) => (n == null ? "—" : `PKR ${Math.round(n).toLocaleString("en-PK")}`);
@@ -139,97 +140,144 @@ function Overview({ sums, enter, back }: { sums: AedVendorSummary[]; enter: bool
 
 // ---------- one vendor ----------
 
-function VendorView({ s, enter, review, back, from, to, page }: { s: AedVendorSummary; enter: boolean; review: boolean; back: string; from: string; to: string; page: number }) {
+const PANELS = [
+  { key: "topup", label: "+ Add Top-up", tone: "bg-amber-400 text-black hover:bg-amber-300" },
+  { key: "spend", label: "+ Spend", tone: "" },
+  { key: "upload", label: "⬆ Upload Statement", tone: "" },
+  { key: "edit", label: "✎ Edit Vendor", tone: "" },
+] as const;
+
+function VendorView({ s, enter, review, back, from, to, page, panel, bal, q }: { s: AedVendorSummary; enter: boolean; review: boolean; back: string; from: string; to: string; page: number; panel: string; bal: string; q: string }) {
   const v = s.vendor;
   const ranged = Boolean(from || to);
   const rate = s.rate?.rate ?? null;
-  const lines = slicePage(s.lines, page, 100);
+  const atRate = (n: number) => (rate == null ? null : n * rate); // summary figures: AED at the latest rate, as the old page did
+  const search = q.trim().toLowerCase();
+  const found = search ? s.lines.filter((l) => `${l.desc} ${l.ref} ${l.note}`.toLowerCase().includes(search)) : s.lines;
+  const lines = slicePage(found, page, 100);
+  const keep = { tab: "aed", vendor: v.id, from: from || undefined, to: to || undefined, bal: bal || undefined, q: q || undefined };
+  const link = (extra: Record<string, string | undefined>) => pageHref("/ecom", { ...keep, ...extra }, 1);
   const csv = `/ecom/aed-export?vendor=${v.id}${from ? `&from=${from}` : ""}${to ? `&to=${to}` : ""}`;
+  const net = r2(s.balance - v.opening_aed);
+  const shown = bal === "prev" ? s.balance : bal === "mtd" ? s.mtd.net : net;
+  const balNote = bal === "prev" ? `Net movement + previous balance ${aed(v.opening_aed)}` : bal === "mtd" ? `Net movement · ${s.mtd.month}` : "Net movement · start → today";
+  const back2 = `${back}${bal ? `&bal=${bal}` : ""}`;
+  const open = (key: string) => (panel === key ? link({ panel: undefined }) : link({ panel: key }));
+
   return (
     <>
-      <p className="mt-4 text-sm"><Link href="/ecom?tab=aed" className="underline">← All vendors</Link></p>
-      <div className="mt-2 flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-xl font-semibold">{v.name}</h2>
-        <span className="text-sm text-muted-foreground">{v.commission_pct}% commission{v.card4 ? ` · card •••• ${v.card4}` : ""}{v.note ? ` · ${v.note}` : ""}</span>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Link href="/ecom?tab=aed" className={BTN}>← Back</Link>
+        <div>
+          <h2 className="text-xl font-semibold uppercase">{v.name}</h2>
+          <p className="text-xs text-muted-foreground">{v.commission_pct}% commission{v.card4 ? ` · Card •••• ${v.card4}` : ""}{v.note ? ` · ${v.note}` : ""}</p>
+        </div>
       </div>
 
-      <form method="get" action="/ecom" className="mt-3 flex flex-wrap items-end gap-2">
-        <input type="hidden" name="tab" value="aed" />
-        <input type="hidden" name="vendor" value={v.id} />
-        <label className="grid gap-1 text-xs text-muted-foreground">From<input type="date" name="from" defaultValue={from} className={INPUT} /></label>
-        <label className="grid gap-1 text-xs text-muted-foreground">To<input type="date" name="to" defaultValue={to} className={INPUT} /></label>
-        <Button type="submit" size="sm">Filter</Button>
-        {ranged ? <Link href={`/ecom?tab=aed&vendor=${v.id}`} className="px-2 py-2 text-sm underline">Clear</Link> : null}
-        <a href={csv} className={`${BTN} ml-auto`}>Export (Excel CSV)</a>
-      </form>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <form method="get" action="/ecom" className="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="tab" value="aed" />
+          <input type="hidden" name="vendor" value={v.id} />
+          {bal ? <input type="hidden" name="bal" value={bal} /> : null}
+          <input type="date" name="from" defaultValue={from} aria-label="From date" className={INPUT} />
+          <span className="text-xs text-muted-foreground">to</span>
+          <input type="date" name="to" defaultValue={to} aria-label="To date" className={INPUT} />
+          <button type="submit" className={`${BTN} bg-amber-100 text-amber-900`}>Filter</button>
+          <Link href={pageHref("/ecom", { tab: "aed", vendor: v.id, bal: bal || undefined }, 1)} className={`${BTN} text-muted-foreground`}>Clear</Link>
+        </form>
+        {enter ? PANELS.map((p) => <Link key={p.key} href={open(p.key)} className={`${BTN} ${p.tone} ${panel === p.key ? "ring-2 ring-foreground/40" : ""}`}>{p.label}</Link>) : null}
+        <a href={csv} className={`${BTN} text-amber-800`}>📊 Export Excel</a>
+        {enter ? <Link href={open("rate")} className={`${BTN} text-amber-800 ${panel === "rate" ? "ring-2 ring-foreground/40" : ""}`}>📈 Adjust Rate</Link> : null}
+        {enter ? <Link href={open("delete")} className={`${BTN} text-red-700 ${panel === "delete" ? "ring-2 ring-red-300" : ""}`}>Delete Vendor</Link> : null}
+      </div>
 
-      {enter ? (
-        <div className="mt-3 grid gap-2">
-          <details className={CARD}>
-            <summary className="cursor-pointer text-sm font-medium">+ Add top-up</summary>
-            <form action={addAedRowAction} className="mt-3 flex flex-wrap items-end gap-2">
-              <input type="hidden" name="back" value={back} /><input type="hidden" name="vendor" value={v.id} />
-              <RowFields kind="credit" />
-              <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="confirm_double" value="yes" /> save anyway</label>
-              <Button type="submit" size="sm">Save top-up</Button>
-            </form>
-            <p className="mt-2 text-xs text-muted-foreground">With the rupees paid, the top-up sets the vendor&apos;s rate: rupees after {v.commission_pct}% commission ÷ AED credited.</p>
-          </details>
-          <details className={CARD}>
-            <summary className="cursor-pointer text-sm font-medium">+ Spend</summary>
-            <form action={addAedRowAction} className="mt-3 flex flex-wrap items-end gap-2">
-              <input type="hidden" name="back" value={back} /><input type="hidden" name="vendor" value={v.id} />
-              <RowFields kind="debit" />
-              <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="confirm_double" value="yes" /> save anyway</label>
-              <Button type="submit" size="sm">Save spend</Button>
-            </form>
-          </details>
-          <details className={CARD}>
-            <summary className="cursor-pointer text-sm font-medium">Upload statement</summary>
-            <p className="mt-2 text-xs text-muted-foreground">The vendor&apos;s card statement saved as CSV, with the headings Date, Description, Debit and Credit (Tracking ID if there is one). Read on this computer; the card number is not sent.</p>
-            <div className="mt-2"><AedStatementUpload vendor={v.id} back={back} action={importAedStatementAction} /></div>
-          </details>
-          <details className={CARD}>
-            <summary className="cursor-pointer text-sm font-medium">Adjust rate</summary>
-            <form action={setAedRateAction} className="mt-3 flex flex-wrap items-end gap-2">
-              <input type="hidden" name="back" value={back} /><input type="hidden" name="vendor" value={v.id} />
-              <label className={LABEL}>From<input type="date" name="d" required defaultValue={pktToday()} max={pktToday()} className={INPUT} /></label>
-              <label className={LABEL}>Rs per AED<input name="rate" required inputMode="decimal" defaultValue={rate ? String(rate) : ""} className={`${INPUT} w-24`} /></label>
-              <Button type="submit" size="sm">Set rate</Button>
-            </form>
-            <p className="mt-2 text-xs text-muted-foreground">In force from that date until the next top-up with rupees paid, or the next rate set here.</p>
-          </details>
-          <details className={CARD}>
-            <summary className="cursor-pointer text-sm font-medium">Edit vendor</summary>
-            <form action={editAedVendorAction} className="mt-3 flex flex-wrap items-end gap-2">
-              <input type="hidden" name="back" value={back} /><input type="hidden" name="id" value={v.id} />
-              <VendorFields v={v} />
-              <Button type="submit" size="sm">Save vendor</Button>
-            </form>
-          </details>
-          <details className={CARD}>
-            <summary className="cursor-pointer text-sm font-medium text-red-700">Delete vendor</summary>
-            <form action={deleteAedVendorAction} className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-              <input type="hidden" name="back" value={back} /><input type="hidden" name="id" value={v.id} />
-              <label className="flex items-center gap-1"><input type="checkbox" name="confirm" value="yes" required /> Delete {v.name} and hide its {s.lines.length} rows (kept for finance, marked deleted)</label>
-              <Button type="submit" size="sm" variant="outline">Delete vendor</Button>
-            </form>
-          </details>
+      {enter && panel === "topup" ? (
+        <div className={`mt-3 ${CARD}`}>
+          <p className="text-sm font-medium">Add Top-up</p>
+          <form action={addAedRowAction} className="mt-3 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="back" value={back2} /><input type="hidden" name="vendor" value={v.id} />
+            <RowFields kind="credit" />
+            <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="confirm_double" value="yes" /> save anyway</label>
+            <Button type="submit" size="sm">Save top-up</Button>
+          </form>
+          <p className="mt-2 text-xs text-muted-foreground">With the rupees paid, the top-up sets the vendor&apos;s rate: rupees after {v.commission_pct}% commission ÷ AED credited.</p>
+        </div>
+      ) : null}
+      {enter && panel === "spend" ? (
+        <div className={`mt-3 ${CARD}`}>
+          <p className="text-sm font-medium">Spend</p>
+          <form action={addAedRowAction} className="mt-3 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="back" value={back2} /><input type="hidden" name="vendor" value={v.id} />
+            <RowFields kind="debit" />
+            <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="confirm_double" value="yes" /> save anyway</label>
+            <Button type="submit" size="sm">Save spend</Button>
+          </form>
+        </div>
+      ) : null}
+      {enter && panel === "upload" ? (
+        <div className={`mt-3 ${CARD}`}>
+          <p className="text-sm font-medium">Upload Statement</p>
+          <p className="mt-1 text-xs text-muted-foreground">The vendor&apos;s card statement saved as CSV, with the headings Date, Description, Debit and Credit (Tracking ID and Card # if there). Read on this computer; only the last 4 digits of a card are kept.</p>
+          <div className="mt-2"><AedStatementUpload vendor={v.id} back={back2} action={importAedStatementAction} /></div>
+        </div>
+      ) : null}
+      {enter && panel === "edit" ? (
+        <div className={`mt-3 ${CARD}`}>
+          <p className="text-sm font-medium">Edit Vendor</p>
+          <form action={editAedVendorAction} className="mt-3 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="back" value={back2} /><input type="hidden" name="id" value={v.id} />
+            <VendorFields v={v} />
+            <Button type="submit" size="sm">Save vendor</Button>
+          </form>
+        </div>
+      ) : null}
+      {enter && panel === "rate" ? (
+        <div className={`mt-3 ${CARD}`}>
+          <p className="text-sm font-medium">Adjust Rate</p>
+          <form action={setAedRateAction} className="mt-3 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="back" value={back2} /><input type="hidden" name="vendor" value={v.id} />
+            <label className={LABEL}>From<input type="date" name="d" required defaultValue={pktToday()} max={pktToday()} className={INPUT} /></label>
+            <label className={LABEL}>PKR per AED<input name="rate" required inputMode="decimal" defaultValue={rate ? String(rate) : ""} className={`${INPUT} w-24`} /></label>
+            <Button type="submit" size="sm">Set rate</Button>
+          </form>
+          <p className="mt-2 text-xs text-muted-foreground">In force from that date until the next top-up with rupees paid, or the next rate set here.</p>
+        </div>
+      ) : null}
+      {enter && panel === "delete" ? (
+        <div className={`mt-3 ${CARD}`}>
+          <form action={deleteAedVendorAction} className="flex flex-wrap items-center gap-3 text-sm">
+            <input type="hidden" name="back" value={back} /><input type="hidden" name="id" value={v.id} />
+            <label className="flex items-center gap-1"><input type="checkbox" name="confirm" value="yes" required /> Delete {v.name} and hide its rows (kept for finance, marked deleted)</label>
+            <Button type="submit" size="sm" variant="outline">Delete Vendor</Button>
+          </form>
         </div>
       ) : null}
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile label="Current balance" value={aed(s.balance)} sub={`≈ ${rate ? pkr(s.balance * rate) : "PKR —"}\n≈ ${usd(toUsd(s.balance))}\nAll dates${v.opening_aed ? `, previous balance ${aed(v.opening_aed)} included` : ""}`} tone={s.balance < 0 ? "red" : "green"} />
-        <Tile label={`Total debits${ranged ? " (range)" : ""}`} value={aed(s.debits.aed)} sub={`≈ ${pkr(s.debits.pkr)}\n≈ ${usd(toUsd(s.debits.aed))}\n${s.debits.n} transactions`} tone="red" />
-        <Tile label={`Total credits${ranged ? " (range)" : ""}`} value={aed(s.credits.aed)} sub={`≈ ${usd(toUsd(s.credits.aed))}\n${s.credits.n} transactions`} tone="green" />
-        <Tile label="Total transactions" value={String(s.debits.n + s.credits.n)} sub={`${s.debits.n} debits · ${s.credits.n} credits`} />
-        <Tile label="PKR paid to vendor" value={pkr(s.credits.pkr_paid)} sub={`${s.credits.n_paid} top-ups with rupees${s.credits.n - s.credits.n_paid ? ` · ${s.credits.n - s.credits.n_paid} without (add them on the row)` : ""}`} tone="green" />
-        <Tile label="After commission" value={pkr(s.credits.after_comm)} sub={`${v.commission_pct}% commission`} />
-        <Tile label="AED rate (latest)" value={rate ? `PKR ${rate.toFixed(2)}` : "—"} sub={s.rate ? `from ${s.rate.d}` : "Add a top-up with rupees paid, or set a rate"} tone="amber" />
-        <Tile label={`Spent this month (${s.mtd.month})`} value={aed(s.mtd.aed)} sub={pkr(s.mtd.pkr)} tone="red" />
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className={`${CARD} border-t-4 border-amber-400`}>
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Current Balance</p>
+            <div className="flex gap-1 text-[10px]">
+              <Link href={link({ bal: bal === "prev" ? undefined : "prev" })} className={`rounded px-1.5 py-0.5 ring-1 ring-foreground/15 ${bal === "prev" ? "bg-amber-100 text-amber-900" : ""}`}>+ Prev Bal</Link>
+              <Link href={link({ bal: bal === "mtd" ? undefined : "mtd" })} className={`rounded px-1.5 py-0.5 ring-1 ring-foreground/15 ${bal === "mtd" ? "bg-amber-100 text-amber-900" : ""}`}>MTD</Link>
+            </div>
+          </div>
+          <p className={`mt-1 text-2xl font-semibold tabular-nums ${shown < 0 ? "text-red-700" : "text-emerald-700"}`}>{aed(shown)}</p>
+          <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground">{`≈ ${pkr(atRate(shown))}\n≈ ${usd(toUsd(shown))}\n${balNote}`}</p>
+        </div>
+        <Tile label="Total Debits" value={aed(s.debits.aed)} sub={`≈ ${pkr(atRate(s.debits.aed))}\n≈ ${usd(toUsd(s.debits.aed))}\n${s.debits.n} transactions${ranged ? " in range" : ""}`} tone="red" />
+        <Tile label="Total Credits" value={aed(s.credits.aed)} sub={`≈ ${pkr(atRate(s.credits.aed))}\n≈ ${usd(toUsd(s.credits.aed))}\n${s.credits.n} transactions${ranged ? " in range" : ""}`} tone="green" />
+        <Tile label="Total Transactions" value={String(s.debits.n + s.credits.n)} sub={`${s.debits.n} debits · ${s.credits.n} credits`} />
+        <Tile label="PKR Received" value={pkr(s.credits.pkr_paid)} sub={`${s.credits.n_paid} entries`} tone="green" />
+        <Tile label="After Commission" value={pkr(s.credits.after_comm)} sub={`${s.credits.n_paid} entries · ${v.commission_pct}% commission`} />
+        <Tile label="AED Rate (Latest)" value={rate ? `PKR ${rate.toFixed(2)}` : "—"} sub={s.rate ? s.rate.d : "Add a top-up with rupees paid, or adjust the rate"} tone="amber" />
+        <Tile label="MTD Spend" value={aed(s.mtd.aed)} sub={pkr(atRate(s.mtd.aed))} tone="red" />
       </div>
 
-      <h2 className={H2}>Platform spend summary{ranged ? ` · ${from || "start"} to ${to || "today"}` : ""}</h2>
+      <div className="mt-8 flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-medium">Platform Spend Summary{ranged ? ` · ${from || "start"} to ${to || "today"}` : ""}</h2>
+        <span className="text-xs text-muted-foreground">AED rate: {rate ? rate.toFixed(2) : "—"}</span>
+      </div>
       {s.platforms.length ? (
         <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
           <Table>
@@ -238,7 +286,7 @@ function VendorView({ s, enter, review, back, from, to, page }: { s: AedVendorSu
                 <TableHead>Platform</TableHead>
                 <TableHead className="text-right">Transactions</TableHead>
                 <TableHead className="text-right">Debit (AED)</TableHead>
-                <TableHead className="text-right">PKR (at the rate of the day)</TableHead>
+                <TableHead className="text-right">PKR (@ Rate)</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -247,32 +295,42 @@ function VendorView({ s, enter, review, back, from, to, page }: { s: AedVendorSu
                   <TableCell>{p.label}</TableCell>
                   <TableCell className="text-right tabular-nums">{p.n}</TableCell>
                   <TableCell className="text-right tabular-nums text-red-700">{aed(p.aed)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{pkr(p.pkr)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-emerald-700">{pkr(atRate(p.aed))}</TableCell>
                 </TableRow>
               ))}
-              <TableRow className="font-medium">
-                <TableCell>Total</TableCell>
-                <TableCell className="text-right tabular-nums">{s.debits.n}</TableCell>
+              <TableRow className="font-semibold">
+                <TableCell className="text-amber-700">Total</TableCell>
+                <TableCell className="text-right tabular-nums text-amber-700">{s.debits.n}</TableCell>
                 <TableCell className="text-right tabular-nums text-red-700">{aed(s.debits.aed)}</TableCell>
-                <TableCell className="text-right tabular-nums">{pkr(s.debits.pkr)}</TableCell>
+                <TableCell className="text-right tabular-nums text-emerald-700">{pkr(atRate(s.debits.aed))}</TableCell>
               </TableRow>
             </TableBody>
           </Table>
         </div>
       ) : <Notice>No spends in this range.</Notice>}
 
-      <h2 className={H2}>History</h2>
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-medium">Top-up History</h2>
+        <form method="get" action="/ecom" className="flex items-center gap-2">
+          <input type="hidden" name="tab" value="aed" /><input type="hidden" name="vendor" value={v.id} />
+          {from ? <input type="hidden" name="from" value={from} /> : null}
+          {to ? <input type="hidden" name="to" value={to} /> : null}
+          {bal ? <input type="hidden" name="bal" value={bal} /> : null}
+          <input name="q" defaultValue={q} placeholder="Search description…" className={`${INPUT} w-56`} />
+          <span className="text-xs text-muted-foreground">{found.length} rows</span>
+        </form>
+      </div>
       {review ? (
         <form id="aed-review" action={reviewAedAction} className="mt-2 flex flex-wrap items-end gap-2 text-sm">
-          <input type="hidden" name="back" value={back} />
-          <span className="text-muted-foreground">Ticked rows:</span>
+          <input type="hidden" name="back" value={back2} />
+          <span className="text-muted-foreground">Finance, ticked rows:</span>
           <Button type="submit" name="action" value="review" size="sm">Mark reviewed</Button>
           <Button type="submit" name="action" value="reopen" size="sm" variant="outline">Reopen</Button>
           <input name="question" maxLength={200} placeholder="Question for e-com" className={`${INPUT} w-64`} />
           <Button type="submit" name="action" value="query" size="sm" variant="outline">Send query</Button>
         </form>
       ) : null}
-      {s.lines.length ? (
+      {found.length ? (
         <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
           <Table>
             <TableHeader>
@@ -280,14 +338,15 @@ function VendorView({ s, enter, review, back, from, to, page }: { s: AedVendorSu
                 {review ? <TableHead /> : null}
                 <TableHead>Date</TableHead>
                 <TableHead>Description</TableHead>
-                <TableHead>Tracking id</TableHead>
+                <TableHead>Tracking ID</TableHead>
+                <TableHead>Card #</TableHead>
                 <TableHead className="text-right">Debit</TableHead>
                 <TableHead className="text-right">Credit</TableHead>
                 <TableHead className="text-right">Balance</TableHead>
                 <TableHead className="text-right">≈ USD</TableHead>
                 <TableHead className="text-right">≈ PKR</TableHead>
-                <TableHead className="text-right">PKR paid</TableHead>
-                <TableHead className="text-right">After comm.</TableHead>
+                <TableHead className="text-right">PKR Received</TableHead>
+                <TableHead className="text-right">After Comm.</TableHead>
                 <TableHead className="text-right">Rate</TableHead>
                 <TableHead>Status</TableHead>
                 {enter ? <TableHead /> : null}
@@ -300,14 +359,15 @@ function VendorView({ s, enter, review, back, from, to, page }: { s: AedVendorSu
                   <TableCell className="whitespace-nowrap">{l.d}</TableCell>
                   <TableCell>{l.desc}{l.src === "statement" ? <span className="ml-1 text-xs text-muted-foreground">(statement)</span> : null}{l.note ? <div className="text-xs text-muted-foreground">{l.note}</div> : null}</TableCell>
                   <TableCell className="text-xs">{l.ref || "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs">{l.card4 || v.card4 ? `•••• ${l.card4 || v.card4}` : "—"}</TableCell>
                   <TableCell className="text-right tabular-nums text-red-700">{l.kind === "debit" ? aed(l.aed) : "—"}</TableCell>
                   <TableCell className="text-right tabular-nums text-emerald-700">{l.kind === "credit" ? aed(l.aed) : "—"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{aed(l.balance)}</TableCell>
+                  <TableCell className="text-right font-medium tabular-nums">{aed(l.balance)}</TableCell>
                   <TableCell className={`text-right tabular-nums ${l.kind === "debit" ? "text-red-700" : "text-emerald-700"}`}>{l.kind === "debit" ? "-" : ""}{usd(l.usd)}</TableCell>
                   <TableCell className={`text-right tabular-nums ${l.kind === "debit" ? "text-red-700" : "text-emerald-700"}`}>{l.pkr_value == null ? "—" : `${l.kind === "debit" ? "-" : ""}${pkr(l.pkr_value)}`}</TableCell>
-                  <TableCell className="text-right tabular-nums">{l.pkr ? pkr(l.pkr) : "—"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{l.after_comm != null ? pkr(l.after_comm) : "—"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{l.rate != null ? l.rate.toFixed(2) : "—"}</TableCell>
+                  <TableCell className="text-right tabular-nums text-emerald-700">{l.pkr ? pkr(l.pkr) : "—"}</TableCell>
+                  <TableCell className="text-right tabular-nums text-violet-700">{l.after_comm != null ? pkr(l.after_comm) : "—"}</TableCell>
+                  <TableCell className="text-right tabular-nums text-amber-700">{l.rate != null ? `PKR ${l.rate.toFixed(2)}` : "—"}</TableCell>
                   <TableCell className="text-xs">{rowStatus(l)}</TableCell>
                   {enter ? (
                     <TableCell>
@@ -315,12 +375,12 @@ function VendorView({ s, enter, review, back, from, to, page }: { s: AedVendorSu
                         <details>
                           <summary className="cursor-pointer text-xs underline">Edit</summary>
                           <form action={editAedRowAction} className="mt-2 flex w-[36rem] flex-wrap items-end gap-2">
-                            <input type="hidden" name="back" value={back} /><input type="hidden" name="id" value={l.id} />
+                            <input type="hidden" name="back" value={back2} /><input type="hidden" name="id" value={l.id} />
                             <RowFields r={l} kind={l.kind} />
                             <Button type="submit" size="sm">Save</Button>
                           </form>
                           <form action={deleteAedRowAction} className="mt-2">
-                            <input type="hidden" name="back" value={back} /><input type="hidden" name="id" value={l.id} />
+                            <input type="hidden" name="back" value={back2} /><input type="hidden" name="id" value={l.id} />
                             <Button type="submit" size="sm" variant="outline">Delete row</Button>
                           </form>
                         </details>
@@ -332,14 +392,14 @@ function VendorView({ s, enter, review, back, from, to, page }: { s: AedVendorSu
             </TableBody>
           </Table>
         </div>
-      ) : <Notice>No rows in this range.</Notice>}
-      <Pager {...lines} href={(n) => pageHref("/ecom", { tab: "aed", vendor: v.id, from, to }, n)} />
-      <p className="mt-4 text-xs text-muted-foreground">USD is AED ÷ 3.6725 (the dirham&apos;s peg). PKR is AED × the vendor&apos;s rate on the row&apos;s date. Only the last 4 digits of the card are kept.</p>
+      ) : <Notice>{search ? "No rows match that search." : "No rows in this range."}</Notice>}
+      <Pager {...lines} href={(n) => pageHref("/ecom", keep, n)} />
+      <p className="mt-4 text-xs text-muted-foreground">USD is AED ÷ 3.6725 (the dirham&apos;s peg). In the summary cards and the platform table, PKR is AED × the latest rate; on each history row it is AED × the rate on that row&apos;s date. Only the last 4 digits of a card are kept.</p>
     </>
   );
 }
 
-export async function AedTab({ email, vendor, from, to, page, error, done }: { email: string; vendor?: string; from?: string; to?: string; page?: string; error?: string; done?: string }) {
+export async function AedTab({ email, vendor, from, to, page, error, done, panel, bal, q }: { email: string; vendor?: string; from?: string; to?: string; page?: string; error?: string; done?: string; panel?: string; bal?: string; q?: string }) {
   if (!canSeeCardBalances(email)) {
     return <Notice>AED card vendors are for finance and the e-commerce team. This login has neither. Ask an admin if you need them.</Notice>;
   }
@@ -368,7 +428,7 @@ export async function AedTab({ email, vendor, from, to, page, error, done }: { e
       )}
       {vendor && !chosen ? <Notice>That vendor is not there any more. <Link href="/ecom?tab=aed" className="underline">All vendors</Link></Notice> : null}
       {chosen ? (
-        <VendorView s={vendorSummary(doc, chosen, f, t, today)} enter={enter} review={review} back={back} from={f} to={t} page={readPage(page)} />
+        <VendorView s={vendorSummary(doc, chosen, f, t, today)} enter={enter} review={review} back={back} from={f} to={t} page={readPage(page)} panel={panel || ""} bal={bal === "prev" || bal === "mtd" ? bal : ""} q={String(q || "").slice(0, 60)} />
       ) : (
         <Overview sums={vendors.map((v) => vendorSummary(doc, v, "", "", today))} enter={enter} back={back} />
       )}

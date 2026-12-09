@@ -30,6 +30,7 @@ import { SkipForm } from "@/components/photo-walk/skip-form";
 import { StationPhoto } from "@/components/photo-walk/station-photo";
 import { getOutletWalk } from "@/lib/live/outlet-walk";
 import { shopByCode } from "@/lib/shops";
+import { AllShopsWalk } from "@/components/all-shops-boards";
 
 export const dynamic = "force-dynamic";
 
@@ -109,6 +110,7 @@ export default async function OutletWalkPage({
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
+      {shops.length > 1 ? <AllShopsWalk codes={shops.map((item) => item.code)} current={shop.code} date={data.date} today={data.today} /> : null}
       {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
 
       <form action="/outlets/walk" className="mt-3 flex flex-wrap items-end gap-2">

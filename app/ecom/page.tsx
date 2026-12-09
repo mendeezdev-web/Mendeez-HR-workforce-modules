@@ -53,7 +53,7 @@ export default async function EcomPage({ searchParams }: { searchParams: Promise
       {tab === "gtech" ? <GtechTab /> : null}
       {tab === "gtechinv" ? <GtechInventoryTab q={q.q} page={q.page} /> : null}
       {tab === "cards" ? <CardsTab email={email} from={q.from} to={q.to} error={q.card_error} done={q.card_done} /> : null}
-      {tab === "aed" ? <AedTab email={email} vendor={q.vendor} from={q.from} to={q.to} page={q.page} error={q.aed_error} done={q.aed_done} /> : null}
+      {tab === "aed" ? <AedTab email={email} vendor={q.vendor} from={q.from} to={q.to} page={q.page} error={q.aed_error} done={q.aed_done} panel={q.panel} bal={q.bal} q={q.q} /> : null}
       {tab === "overview" ? (
         <>
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}

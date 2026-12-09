@@ -1,4 +1,4 @@
-import { BOARD_WAIT_MS, ECOM_OPS_VIEWS, OUTCOMES } from "@/lib/constants";
+import { BOARD_WAIT_MS, COURIER_HISTORY_FROM, ECOM_OPS_VIEWS, OUTCOMES } from "@/lib/constants";
 import type { Board, CourierHistory, EcomOpsView, OpsOrder, OpsQuery } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
@@ -16,6 +16,7 @@ import { shopifyConfigured } from "@/lib/api/shopify";
 import { shopLock, requireModule } from "@/lib/access";
 import { getBoard, getCourierHistory } from "@/lib/live/ecom-board";
 import { CouriersView, TodayView } from "./board";
+import { pktToday } from "@/lib/services/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -71,10 +72,15 @@ async function OpsBody({ view, q, page, email }: { view: EcomOpsView; q: OpsQuer
   let data = null as Awaited<ReturnType<typeof getEcomOps>> | null;
   let board: Board | null = null;
   let history: CourierHistory[] = [];
+  // the courier date range: any dates, default 1 Jan 2026 to today
+  const today = pktToday();
+  const day = (v: string | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && v <= today && v >= "2020-01-01" ? v : "");
+  let range = { from: day(q.from) || COURIER_HISTORY_FROM, to: day(q.to) || today };
+  if (range.from > range.to) range = { from: range.to, to: range.from };
   if (!shopifyConfigured()) error = "Add SHOPIFY_API_KEY to mendeez-live/.env.local, then restart.";
   else if (boardView) {
     // the older-courier totals are a small GTech read; a failure only hides that block
-    const [got, older] = await Promise.all([loadBoard(), view === "couriers" && !q.courier ? getCourierHistory().catch(() => []) : Promise.resolve([])]);
+    const [got, older] = await Promise.all([loadBoard(), view === "couriers" && !q.courier ? getCourierHistory(range.from, range.to).catch(() => []) : Promise.resolve([])]);
     board = got.board;
     history = older;
     error = got.note;
@@ -90,7 +96,7 @@ async function OpsBody({ view, q, page, email }: { view: EcomOpsView; q: OpsQuer
     <>
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {board && view === "today" ? <TodayView board={board} card={q.card} clock={q.clock} page={page} /> : null}
-      {board && view === "couriers" ? <CouriersView board={board} courier={q.courier} state={q.state} page={page} showMoney={!shopLock(email)} history={history} /> : null}
+      {board && view === "couriers" ? <CouriersView board={board} courier={q.courier} state={q.state} page={page} showMoney={!shopLock(email)} history={history} range={range} /> : null}
       {data && !data.postex ? (
         <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
           Tracking, failed deliveries, and courier settlement stay blank until POSTEX_API_TOKEN is in mendeez-live/.env.local. They are not filled from an old file.

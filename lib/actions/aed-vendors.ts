@@ -136,7 +136,7 @@ export async function importAedStatementAction(formData: FormData) {
   try {
     const raw = JSON.parse(f(formData, "lines"));
     if (!Array.isArray(raw) || raw.length > 5000) throw new Error();
-    lines = raw.map((x) => ({ d: String(x?.d ?? ""), desc: String(x?.desc ?? ""), ref: String(x?.ref ?? ""), debit: Number(x?.debit) || 0, credit: Number(x?.credit) || 0 }));
+    lines = raw.map((x) => ({ d: String(x?.d ?? ""), desc: String(x?.desc ?? ""), ref: String(x?.ref ?? ""), card4: String(x?.card4 ?? "").replace(/\D/g, "").slice(-4), debit: Number(x?.debit) || 0, credit: Number(x?.credit) || 0 }));
   } catch {
     go(back, "error", "The statement could not be read. Choose the file again.");
   }

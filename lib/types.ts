@@ -88,7 +88,7 @@ export type PlanTab = (typeof PLAN_TABS)[number]["key"];
 
 export type EcomOpsView = (typeof ECOM_OPS_VIEWS)[number][0];
 
-export type OpsQuery = { view?: string; page?: string; card?: string; clock?: string; courier?: string; state?: string };
+export type OpsQuery = { view?: string; page?: string; card?: string; clock?: string; courier?: string; state?: string; from?: string; to?: string };
 
 // ---- app/ecom-report/_views/common ----
 
@@ -120,7 +120,7 @@ export type EcomTab = (typeof ECOM_TABS)[number]["key"];
 
 // ---- app/ecom/page ----
 
-export type EcomQuery = { tab?: string; cat?: string; ch?: string; day?: string; city?: string; prod?: string; q?: string; page?: string; from?: string; to?: string; card_error?: string; card_done?: string; vendor?: string; aed_error?: string; aed_done?: string };
+export type EcomQuery = { tab?: string; cat?: string; ch?: string; day?: string; city?: string; prod?: string; q?: string; page?: string; from?: string; to?: string; card_error?: string; card_done?: string; vendor?: string; panel?: string; bal?: string; aed_error?: string; aed_done?: string };
 
 // ---- app/finance/bank/page ----
 
@@ -1452,6 +1452,7 @@ export type AedRow = {
   desc: string;
   aed: number;
   ref: string; // the statement's tracking id, if any
+  card4?: string; // last 4 digits of the card the line went through (statements can mix cards)
   pkr: number | null; // credits: rupees paid to the vendor, commission included
   src: "typed" | "statement";
   note: string;
@@ -1483,7 +1484,7 @@ export type AedVendorSummary = {
   debits: { n: number; aed: number; pkr: number | null };
   credits: { n: number; aed: number; pkr_paid: number; after_comm: number; n_paid: number };
   rate: { rate: number; d: string } | null; // latest
-  mtd: { aed: number; pkr: number | null; month: string };
+  mtd: { aed: number; pkr: number | null; month: string; net: number }; // net: credits less debits this month
   platforms: AedPlatform[];
   lines: AedLine[]; // in the date range, newest first
   open: number; // rows not yet reviewed by finance
