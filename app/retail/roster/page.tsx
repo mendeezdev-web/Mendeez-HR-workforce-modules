@@ -28,6 +28,11 @@ function savedLabel(stamp: string) {
   return time ? `${label} ${time}` : label;
 }
 
+/** Today in Pakistan time (UTC+5) as yyyy-mm-dd, read once per request: the page is rendered per request on the server. */
+function pktToday() {
+  return new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
+}
+
 function personMeta(person: RosterPerson, windowDays: number) {
   const bits = [];
   if (person.designation) bits.push(person.designation);
@@ -59,7 +64,7 @@ export default async function RetailRosterPage({ searchParams }: { searchParams:
   for (const person of data.unassigned) if (!placed.has(person.code)) placed.set(person.code, { code: person.code, name: person.name, shop: "", manager: false });
   const people = [...placed.values()].sort((a, b) => a.name.localeCompare(b.name));
   const powers = rosterPowers(person(email)?.role, canOpen(email, "ceo"));
-  const lock = rosterLock(data.month, new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10), powers);
+  const lock = rosterLock(data.month, pktToday(), powers);
 
   return (
     <Shell title="Roster" email={email}>

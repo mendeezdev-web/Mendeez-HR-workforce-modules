@@ -372,7 +372,7 @@ export function compute(input: ProjectionInput, asOf: string, opts: { freeze: bo
     const A = smlyU != null && trend != null ? smlyU * trend : null;
     const rate = tw.n >= MIN_ROWS ? tw.sum / tw.n : null;
     const B = rate != null ? (rate * daysIn(ym) * idx(ym)) / TW_IDX : null;
-    let recU = A != null && B != null ? CONFIG.weights.A * A + CONFIG.weights.B * B : (A ?? B);
+    const recU = A != null && B != null ? CONFIG.weights.A * A + CONFIG.weights.B * B : (A ?? B);
     if (recU == null) return null;
     const eid = eidEffect(ym, recU, mult);
     let rec = recU + eid.extra;

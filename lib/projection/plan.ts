@@ -68,6 +68,29 @@ export type TargetsDoc = Record<string, unknown> & {
  * activates it on the 1st). The current month activates at once and closes the one before it. A shop's staff split is
  * carried forward from the latest month that has one, scaled to the new target, and marked as pending.
  */
+// The loose shape of one month in the targets document, as far as applyPlan reads and writes it.
+type TargetChange = { prev: number; at: string; by: string };
+type StaffSplit = { code: string; name: string; t100?: number };
+type StoreTarget = {
+  code: string;
+  name?: string;
+  target?: number;
+  recommended?: number | null;
+  staff_count?: number;
+  staff?: StaffSplit[];
+  changes?: TargetChange[];
+  set_by?: string;
+  set_at?: string;
+  split_by?: string;
+  split_at?: string;
+  split_pending?: boolean;
+};
+type MonthTargets = Record<string, unknown> & {
+  status?: string;
+  retail?: { total: number; stores: StoreTarget[] };
+  ecom?: { target?: number; changes?: TargetChange[] } & Record<string, unknown>;
+};
+
 export function applyPlan(
   targets: TargetsDoc,
   plan: ValidPlan,
@@ -84,7 +107,7 @@ export function applyPlan(
   if (!t.months[period]) {
     t.months[period] = { label: period, status: future ? "proposed" : "active", approved: true, approved_by: caller, retail: { total: 0, stores: [] }, ecom: { target: 0 } };
   }
-  const mo = t.months[period] as Record<string, any>;
+  const mo = t.months[period] as MonthTargets;
   if (!future) {
     for (const [k, m] of Object.entries(t.months)) {
       if (MONTH.test(k) && k !== period && m && (m as { status?: string }).status === "active") (m as { status: string }).status = "closed";
@@ -102,12 +125,12 @@ export function applyPlan(
   mo.retail.stores = mo.retail.stores || [];
 
   const rosterMonth = Object.keys(t.months)
-    .filter((k) => MONTH.test(k) && k < period && (t.months![k] as any).retail && ((t.months![k] as any).retail.stores || []).some((s: any) => (s.staff || []).length))
+    .filter((k) => MONTH.test(k) && k < period && (t.months![k] as MonthTargets).retail && ((t.months![k] as MonthTargets).retail!.stores || []).some((s) => (s.staff || []).length))
     .sort()
     .pop();
 
   for (const [code, v] of Object.entries(plan.stores)) {
-    let row = mo.retail.stores.find((s: any) => s.code === code);
+    let row = mo.retail.stores.find((s) => s.code === code);
     if (!row) {
       row = { code, name: map[code], staff_count: 0, staff: [] };
       mo.retail.stores.push(row);
@@ -121,10 +144,10 @@ export function applyPlan(
     row.set_by = caller;
     row.set_at = now;
     if (!(row.staff || []).length && rosterMonth) {
-      const prev = ((t.months[rosterMonth] as any).retail.stores || []).find((s: any) => s.code === code);
-      if (prev && (prev.staff || []).length) {
-        const prevTotal = prev.staff.reduce((a: number, s: any) => a + (Number(s.t100) || 0), 0) || Number(prev.target) || 0;
-        row.staff = prev.staff.map((s: any) => ({ code: s.code, name: s.name, t100: prevTotal > 0 ? Math.round((v.decided * (Number(s.t100) || 0)) / prevTotal) : 0 }));
+      const prev = ((t.months[rosterMonth] as MonthTargets).retail!.stores || []).find((s) => s.code === code);
+      if (prev && prev.staff && prev.staff.length) {
+        const prevTotal = prev.staff.reduce((a: number, s) => a + (Number(s.t100) || 0), 0) || Number(prev.target) || 0;
+        row.staff = prev.staff.map((s) => ({ code: s.code, name: s.name, t100: prevTotal > 0 ? Math.round((v.decided * (Number(s.t100) || 0)) / prevTotal) : 0 }));
         row.staff_count = row.staff.length;
         row.split_by = `carried forward from ${rosterMonth}`;
         row.split_at = now;
@@ -132,7 +155,7 @@ export function applyPlan(
       }
     }
   }
-  mo.retail.total = mo.retail.stores.reduce((a: number, s: any) => a + (Number(s.target) || 0), 0);
+  mo.retail.total = mo.retail.stores.reduce((a: number, s) => a + (Number(s.target) || 0), 0);
 
   if (plan.ecom) {
     const prevEcom = Number(mo.ecom?.target) || 0;

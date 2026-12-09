@@ -1,0 +1,38 @@
+# Checks every push to main and every pull request: types, lint and a production build.
+# Needs no secrets: it never talks to GTech, Supabase, Shopify or the live site, and it does not deploy.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Lint (errors fail, warnings do not)
+        run: npm run lint
+
+      - name: Build
+        run: npm run build

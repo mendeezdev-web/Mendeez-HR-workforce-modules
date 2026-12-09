@@ -46,9 +46,14 @@ const TONE: Record<Status["tone"], string> = {
   none: "text-muted-foreground",
 };
 
+/** The time this request is served. Read once per request: the page is rendered per request on the server. */
+function requestTime() {
+  return Date.now();
+}
+
 export default async function UsersPage() {
   const email = await requireModule("users");
-  const now = Date.now();
+  const now = requestTime();
   const logins = await loginsSince(new Date(now - WEEK_MS));
 
   // Newest first, so the first row per person is their latest sign-in.
