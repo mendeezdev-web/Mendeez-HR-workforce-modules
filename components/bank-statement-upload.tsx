@@ -1,6 +1,6 @@
 "use client";
 
-import { BANKS } from "@/lib/constants";
+import { BANKS, BANK_STATEMENT_UPLOAD_FIELDS, LIMIT } from "@/lib/constants";
 import type { BankId, StatementCols } from "@/lib/types";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,18 +11,6 @@ import { guessBank, money, statementCsv, statementFromRows } from "@/lib/finance
 // the columns found (and can change them, as on the old screen), sees what will be saved, then saves. Only the usable
 // rows go to the server, as plain CSV with ISO dates, so the server reads exactly what the preview showed.
 
-const FIELDS: { key: keyof StatementCols; label: string }[] = [
-  { key: "date", label: "Date" },
-  { key: "description", label: "Narration" },
-  { key: "ref", label: "Cheque / reference" },
-  { key: "debit", label: "Debit (out)" },
-  { key: "credit", label: "Credit (in)" },
-  { key: "balance", label: "Balance" },
-  { key: "amount", label: "Amount (one column)" },
-  { key: "type", label: "DR / CR (with Amount)" },
-  { key: "comment", label: "Comment / category" },
-];
-const LIMIT = 950_000; // a server action takes 1 MB
 const rs = (v: number) => `Rs ${Math.round(v).toLocaleString("en-PK")}`;
 
 export function BankStatementUpload({ action }: { action: (formData: FormData) => void | Promise<void> }) {
@@ -78,7 +66,7 @@ export function BankStatementUpload({ action }: { action: (formData: FormData) =
           ) : (
             <>
               <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
-                {FIELDS.map((f) => (
+                {BANK_STATEMENT_UPLOAD_FIELDS.map((f) => (
                   <label key={f.key} className="grid gap-1 text-xs text-muted-foreground">{f.label}
                     <select
                       className="h-8 rounded-md border bg-background px-2 text-sm text-foreground"

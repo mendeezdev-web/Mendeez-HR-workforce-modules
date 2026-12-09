@@ -1,5 +1,5 @@
-import { SERVE_STALE, SHOPS } from "@/lib/constants";
-import type { GapRow, MoveFeed, MoveLine, RawRecord, ShopOvercap, ShopRefill, TransferRec } from "@/lib/types";
+import { DESTOCK_AGE_DAYS, DESTOCK_MIN_12MO, ECOM, FACTORY, FILL_MONTHS, FRESH_MS_10_MIN, LANDING, LAUNCH_UNITS, MOVE_CAP, PULL_KEEP_MONTHS, PULL_MIN_AGE_DAYS, REPLENISH_DOS_DAYS, SERVE_STALE, SHOPS, STAGE_ORDER } from "@/lib/constants";
+import type { GapRow, MoveFeed, MoveLine, RawRecord, ShopOvercap, ShopRefill, Stock, TransferRec } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
@@ -27,22 +27,10 @@ import { shopByCode } from "@/lib/shops";
  * Pieces and rupees. Planning and warehouse only.
  */
 
-const FRESH_MS = 10 * 60_000;
-const FACTORY = "00100020001";
-const ECOM = "00100010019";
 const SHOP_CODES: string[] = SHOPS.map((shop) => shop.code);
-const LANDING = [FACTORY, ECOM];
+
 const IN_LOCS = [...SHOP_CODES, FACTORY, ECOM].map((code) => `'${code}'`).join(",");
 const IN_SHOPS = SHOP_CODES.map((code) => `'${code}'`).join(",");
-
-const REPLENISH_DOS_DAYS = 30;   // a shop under a month of cover is topped up
-const FILL_MONTHS = 2;           // every fill is capped at two months of the receiver's own rate
-const PULL_KEEP_MONTHS = 2.5;    // a live seller is only taken back above two and a half months
-const DESTOCK_MIN_12MO = 3;      // a shop must have sold this many of the size in a year to receive it
-const DESTOCK_AGE_DAYS = 180;    // factory stock is "stuck" once the design is this old
-const PULL_MIN_AGE_DAYS = 90;    // a colourway needs this long on the floor before silence means dead
-const LAUNCH_UNITS = 4;          // a test send for a design no shop sells yet
-const MOVE_CAP = 1200;
 
 function num(value: unknown) {
   const n = Number(value);
@@ -72,31 +60,6 @@ function placeName(code: string) {
   if (code === ECOM) return "E-commerce";
   return shopByCode(code)?.name || code;
 }
-
-const STAGE_ORDER: Record<string, number> = {
-  "pull-back": 1,
-  basics: 2,
-  shortfall: 3,
-  replenish: 4,
-  push: 5,
-  refill: 6,
-  launch: 7,
-  destock: 8,
-  rebalance: 9,
-};
-
-type Stock = {
-  loc: string;
-  bc: string;
-  oh: number;
-  dn: string;
-  desc: string;
-  item: string;
-  cat: string;
-  col: string;
-  size: string;
-  prime: number;
-};
 
 async function build(): Promise<MoveFeed> {
   const today = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
@@ -774,5 +737,5 @@ GROUP BY LTRIM(RTRIM(SKU));`,
 }
 
 export async function getMoveFeed(): Promise<MoveFeed> {
-  return cached("feed:planning-move", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("feed:planning-move", FRESH_MS_10_MIN / 1000, build, SERVE_STALE);
 }

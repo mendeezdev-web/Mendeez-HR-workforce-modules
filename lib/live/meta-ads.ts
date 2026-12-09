@@ -2,14 +2,10 @@
 // Ports finance-dashboard/tools/build_ad_creatives.mjs (creatives board, same tags and thresholds) and
 // tools/build_perf_report.mjs with tools/refresh_ads_deep.mjs (tree, pacing, change log).
 // Not ported: the landing-page funnel and the curated MENDEEZ directives (no source for them in this app yet).
-import type { AdCreativesFile, MetaCore, PerfReport } from "@/lib/types";
+import { AD_FIELDS } from "@/lib/constants";
+import type { AdCreativesFile, AdSetInfo, MetaCore, PerfReport, RawRecord } from "@/lib/types";
 import { graphRows, metaAccounts, purchases, scrubMeta } from "@/lib/api/meta";
 import { loadMetaCore, metaCard, num, pktStamp, r2 } from "./meta-campaigns";
-
-type Row = Record<string, unknown>;
-
-const AD_FIELDS =
-  "ad_id,ad_name,campaign_id,campaign_name,adset_id,date_start,spend,impressions,reach,frequency,clicks,inline_link_clicks,actions,action_values";
 
 // Creative tags. Order matters: the first rule that matches wins. Copied from build_ad_creatives.mjs.
 function creativeTag(r: { spend: number; roas: number; freq: number }) {
@@ -22,10 +18,10 @@ function creativeTag(r: { spend: number; roas: number; freq: number }) {
 }
 
 /** Ad-level rows for the last 14 days across the Mendeez accounts, read in full. A failing non-primary account is named in the note. */
-async function adRows(): Promise<{ rows: Row[]; skipped: string[] }> {
+async function adRows(): Promise<{ rows: RawRecord[]; skipped: string[] }> {
   const primary = String(process.env.META_AD_ACCOUNT_ID || "").trim().replace(/^act_/, "");
   const accounts = await metaAccounts();
-  const rows: Row[] = [];
+  const rows: RawRecord[] = [];
   const skipped: string[] = [];
   let good = 0;
   for (const ac of accounts) {
@@ -104,17 +100,6 @@ export function loadMetaCreatives(): Promise<AdCreativesFile | null> {
   return metaCard("creatives", pullCreatives);
 }
 
-type AdSetInfo = {
-  name: string;
-  campaign_id: string;
-  status: string;
-  optimization: string;
-  learning: string | null;
-  start: string | null;
-  end: string | null;
-  budget: number | null;
-};
-
 const minorToPkr = (v: unknown) => (v === undefined || v === null || v === "" ? null : Math.round(num(v) / 100));
 const dateOnly = (v: unknown) => (v ? String(v).slice(0, 10) : null);
 
@@ -134,7 +119,7 @@ function metrics(rows: { spend: number; purchases: number; revenue: number }[]) 
 async function pullPerf(core: MetaCore): Promise<PerfReport> {
   const primary = String(process.env.META_AD_ACCOUNT_ID || "").trim().replace(/^act_/, "");
   const adsetInfo = new Map<string, AdSetInfo>();
-  const adsetRows: Row[] = [];
+  const adsetRows: RawRecord[] = [];
   const activities: PerfReport["change_log"] = [];
   const skipped: string[] = [];
   let activityNote = "";
@@ -215,10 +200,10 @@ async function pullPerf(core: MetaCore): Promise<PerfReport> {
   }
 
   const setRows = adsetRows.filter((r) => inLast7(String(r.date_start || "")));
-  const setsByCamp = new Map<string, Map<string, Row[]>>();
+  const setsByCamp = new Map<string, Map<string, RawRecord[]>>();
   for (const r of setRows) {
     const cid = String(r.campaign_id || "");
-    const bySet = setsByCamp.get(cid) ?? new Map<string, Row[]>();
+    const bySet = setsByCamp.get(cid) ?? new Map<string, RawRecord[]>();
     const aid = String(r.adset_id || "");
     bySet.set(aid, [...(bySet.get(aid) ?? []), r]);
     setsByCamp.set(cid, bySet);
@@ -227,7 +212,7 @@ async function pullPerf(core: MetaCore): Promise<PerfReport> {
   const tree = [...campBy.entries()]
     .map(([cid, rows]) => {
       const info = core.info.get(cid);
-      const sets = [...(setsByCamp.get(cid) ?? new Map<string, Row[]>()).entries()]
+      const sets = [...(setsByCamp.get(cid) ?? new Map<string, RawRecord[]>()).entries()]
         .map(([aid, rs]) => {
           const meta = adsetInfo.get(aid);
           return {

@@ -1,21 +1,8 @@
-import { AISHA_FLAGS } from "@/lib/constants";
-import type { AishaCard, Stored } from "@/lib/types";
+import { AISHA_FLAGS, CAP } from "@/lib/constants";
+import type { AishaCard, MessageRow, Stored } from "@/lib/types";
 import { randomBytes } from "node:crypto";
 import { dbDelete, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { sendWhatsApp } from "@/lib/api/whatsapp";
-
-const CAP = 200;
-
-type MessageRow = {
-  id: string;
-  to_number: string;
-  name: string;
-  last4: string;
-  text: string;
-  at: string;
-  direction: Stored["direction"];
-  flag: Stored["flag"];
-};
 
 function fromRow(r: MessageRow): Stored {
   return {

@@ -22,37 +22,14 @@
 //
 // No snapshot fallback. A feed that cannot be read live is null and marks itself with markFallback() (the reason shows as
 // a banner) until a live read works. BlueEx and M&P have no live feed, so they are not on the courier card.
-import { PX_FROM, SERVE_STALE, TTL } from "@/lib/constants";
-import type { CourierSummary, Journey, PostexParcel, PostexRead, ReturnsFeeds, RtoByChannel, RtoCut, RtoMetrics, RtoReport } from "@/lib/types";
+import { CH, CHANNEL_RULE, DAY_MS, EDGE_DAYS, FREE_SHIP_BAND_PKR, FREE_SHIP_PKR, GATE_PCT, KEY_BY_CHANNEL, KEY_COURIERS, KEY_REPORT, LOAD_DEADLINE_MS, LOW_N, MIN_CHANNEL_N, MIN_PAIR_N, MIN_ROW_N, ORDERS_QUERY, PAY, PX_FROM, RECON_SQL, REFETCH_DAYS, RESOLVE_LAG_DAYS, RTO_BUILDER_MAX_ORDER_PAGES, RTO_BUILDER_WINDOW_DAYS, SERVE_STALE, TTL, UNSHIPPED } from "@/lib/constants";
+import type { CourierSummary, CutOpts, JRow, Journey, JourneyStore, LeverDef, LeverRec, PostexLive, PostexParcel, ReturnRow, ReturnsFeeds, RtoBuilderGot, RtoBuilderMoney, RtoBuilderOrderNode, RtoBuilderOrdersPage, RtoBuilderRecon, RtoBuilderRow, RtoBuilderTargets, RtoByChannel, RtoCut, RtoMetrics, RtoReport } from "@/lib/types";
 import { gtechBatch } from "@/lib/api/gtech";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "./app-config";
 import { clearFallback, markFallback } from "./fallback-state";
 import { readPostex } from "./postex-rto";
-
-const KEY_BY_CHANNEL = "rto_by_channel.json";
-const KEY_REPORT = "rto_report.json";
-const KEY_COURIERS = "courier_summary.json";
-
-const DAY_MS = 864e5;
-const WINDOW_DAYS = 240; // Shopify pull window (legacy pull_orders_journey.mjs)
-const REFETCH_DAYS = 2; // incremental pulls re-read this many days before the newest stored order
-const MAX_ORDER_PAGES = 1000;
-const RESOLVE_LAG_DAYS = 105; // a parcel is settled once ~all its returns have posted (rto_adjust.mjs)
-const EDGE_DAYS = 7; // the join universe starts this long after the Shopify window starts
-const GATE_PCT = 50;
-const MIN_ROW_N = 50; // rows under this are hidden
-const LOW_N = 100; // rows under this are flagged low n
-const MIN_CHANNEL_N = 100;
-const MIN_PAIR_N = 50;
-const FREE_SHIP_PKR = 2499; // mendeez.com free-delivery line
-const FREE_SHIP_BAND_PKR = 500; // the "just under" band
-const RECON_FROM = "2024-12-01"; // legacy START for the GTech reconciliation
-const LOAD_DEADLINE_MS = 15_000; // past this the page gets nothing for that feed yet; the read keeps going
-const CHANNEL_RULE =
-  "v=lastVisit||firstVisit||unknown; utm mergn->mergn; else class(source) || class(utm_source) || (source==direct ? direct : other); class: mergn|meta(facebook/instagram/fb/ig/meta)|snapchat|tiktok|google(not Gmail app).";
-const UNSHIPPED = /^(Unbooked|Cancelled)$/;
 
 // ---------- small helpers ----------
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
@@ -85,43 +62,6 @@ function cnKey(v: unknown) {
   return /^(DOESNOTEXIST|NA|NONE|NULL|NIL|0+)$/.test(c) ? "" : c;
 }
 
-// ---------- Shopify orders (customerJourneySummary) ----------
-type Money = { shopMoney: { amount: string } | null } | null;
-type Visit = { source: string | null; sourceType: string | null; utmParameters: { source: string | null } | null };
-type OrderNode = {
-  name: string;
-  createdAt: string;
-  cancelledAt: string | null;
-  cancelReason: string | null;
-  paymentGatewayNames: string[] | null;
-  discountCodes: string[] | null;
-  totalPriceSet: Money;
-  subtotalPriceSet: Money;
-  totalDiscountsSet: Money;
-  shippingAddress: { city: string | null } | null;
-  customerJourneySummary: {
-    customerOrderIndex: number | null;
-    firstVisit: Visit | null;
-    lastVisit: Visit | null;
-  } | null;
-  lineItems: { edges: { node: { quantity: number; product: { productType: string | null } | null } }[] } | null;
-};
-type OrdersPage = {
-  orders: { edges: { node: OrderNode }[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
-};
-
-// Read-only. Same fields as tools/pull_orders_journey.mjs (schema 3), without the attributes the reports do not use.
-const ORDERS_QUERY = `query($q:String!,$n:Int!,$after:String){ orders(first:$n, sortKey:CREATED_AT, reverse:true, query:$q, after:$after){
-  edges{ node{ name createdAt cancelledAt cancelReason paymentGatewayNames discountCodes
-    totalPriceSet{ shopMoney{ amount } } subtotalPriceSet{ shopMoney{ amount } } totalDiscountsSet{ shopMoney{ amount } }
-    shippingAddress{ city }
-    customerJourneySummary{ customerOrderIndex
-      firstVisit{ source sourceType utmParameters{ source } }
-      lastVisit{ source sourceType utmParameters{ source } } }
-    lineItems(first:8){ edges{ node{ quantity product{ productType } } } } } }
-  pageInfo{ hasNextPage endCursor } } }`;
-
-type JourneyStore = { windowFrom: string; newest: string; byName: Map<string, Journey>; pulled: string; pages: number; fetched: number };
 let journeyStore: JourneyStore | null = null;
 
 const cls = (s: string): string | null =>
@@ -138,12 +78,12 @@ const cls = (s: string): string | null =>
             : /google/.test(s) && !/android\.gm\b/.test(s)
               ? "google"
               : null;
-const money = (m: Money | undefined) => {
+const money = (m: RtoBuilderMoney | undefined) => {
   const x = Number(m?.shopMoney?.amount);
   return Number.isFinite(x) ? Math.round(x) : null;
 };
 
-function toJourney(node: OrderNode): Journey {
+function toJourney(node: RtoBuilderOrderNode): Journey {
   const j = node.customerJourneySummary;
   const v = j?.lastVisit ?? j?.firstVisit ?? null;
   const src = low(v?.source);
@@ -177,7 +117,7 @@ function toJourney(node: OrderNode): Journey {
 async function pullOrderJourneys(): Promise<JourneyStore> {
   if (!shopifyConfigured()) throw new Error("SHOPIFY_API_KEY is not set");
   const today = pktDay(Date.now());
-  const windowFrom = addDays(today, -WINDOW_DAYS);
+  const windowFrom = addDays(today, -RTO_BUILDER_WINDOW_DAYS);
   const prev = journeyStore;
   const overlap = prev && prev.newest ? addDays(prev.newest, -REFETCH_DAYS) : windowFrom;
   const fetchFrom = overlap > windowFrom ? overlap : windowFrom;
@@ -187,9 +127,9 @@ async function pullOrderJourneys(): Promise<JourneyStore> {
   let n = 100;
   let pages = 0;
   for (;;) {
-    let page: OrdersPage;
+    let page: RtoBuilderOrdersPage;
     try {
-      page = await shopifyGraph<OrdersPage>(ORDERS_QUERY, { q: `created_at:>=${fetchFrom}`, n, after });
+      page = await shopifyGraph<RtoBuilderOrdersPage>(ORDERS_QUERY, { q: `created_at:>=${fetchFrom}`, n, after });
     } catch (e) {
       if (n > 25) {
         n = Math.floor(n / 2); // smaller pages when Shopify rejects the query cost
@@ -202,7 +142,7 @@ async function pullOrderJourneys(): Promise<JourneyStore> {
       const j = toJourney(node);
       got.set(orderKey(j.name), j);
     }
-    if (!page.orders.pageInfo.hasNextPage || pages >= MAX_ORDER_PAGES) break;
+    if (!page.orders.pageInfo.hasNextPage || pages >= RTO_BUILDER_MAX_ORDER_PAGES) break;
     after = page.orders.pageInfo.endCursor;
   }
 
@@ -215,21 +155,7 @@ async function pullOrderJourneys(): Promise<JourneyStore> {
   return journeyStore;
 }
 
-// ---------- GTech: PostEx dispatches and every posted return ----------
-type Dispatch = { dc: string; date: string; order: string; cn: string; cancelled: boolean };
-type ReturnRow = { dc: string; date: string; order: string; refDc: string; cn: string };
-type Recon = { dispatches: Dispatch[]; returns: ReturnRow[] };
-
-// Read-only. Same tables and filters as tools/refresh_courier.ps1 and pull_ecom_recon_gtech.ps1; dispatches limited to PostEx.
-const RECON_SQL = `
-SELECT d.DCNo AS dc, CONVERT(varchar(10), d.Dated, 23) AS dt, ISNULL(d.OrderNo,'') AS order_no, ISNULL(d.CNNumber,'') AS cn, ISNULL(d.Cancel,0) AS cancel
-FROM tblGoodsDeliveryMst d
-WHERE d.Dated >= '${RECON_FROM}' AND ISNULL(d.SalesReturn,0) = 0 AND d.DCNo LIKE 'ONV%' AND LOWER(ISNULL(d.CourierName,'')) LIKE '%postex%';
-SELECT r.DCNo AS ret_dc, CONVERT(varchar(10), r.Dated, 23) AS ret_date, ISNULL(r.OrderNo,'') AS order_no, ISNULL(r.RefInvNo,'') AS ref_dc, ISNULL(r.CNNumber,'') AS cn
-FROM tblGoodsDeliveryMst r
-WHERE r.Dated >= '${RECON_FROM}' AND ISNULL(r.SalesReturn,0) = 1 AND r.DCNo LIKE 'ONV%';`;
-
-async function readRecon(): Promise<Recon> {
+async function readRecon(): Promise<RtoBuilderRecon> {
   const sets = await gtechBatch(RECON_SQL, 90_000);
   const dRows = sets[0] ?? [];
   const rRows = sets[1] ?? [];
@@ -251,16 +177,13 @@ async function readRecon(): Promise<Recon> {
   };
 }
 
-// ---------- courier card ----------
-type PostexLive = Extract<PostexRead, { live: true }>;
-
 // Returns not posted and missing parcels for PostEx, from GTech dispatches (same rules as ecom_recon_couriers.mjs):
 //   delivered   = PostEx says Delivered
 //   returned    = PostEx says Return (any Return*) or a GTech return is posted
 //   returned, no GTech return posted = returns not posted
 //   missing     = neither, 30+ days after dispatch
 // missing_value is the COD on the matched PostEx parcel (legacy used the Shopify total, which this feed does not carry).
-function postexRecon(parcels: PostexParcel[], recon: Recon, today: string) {
+function postexRecon(parcels: PostexParcel[], recon: RtoBuilderRecon, today: string) {
   const pByCn = new Map<string, PostexParcel>();
   const pByOrd = new Map<string, PostexParcel>();
   for (const p of parcels) {
@@ -303,7 +226,7 @@ function postexRecon(parcels: PostexParcel[], recon: Recon, today: string) {
 
 // Live courier card: PostEx only. Unknown figures are null (shown as "not read"), never a copied old number.
 // Paid and still-owed need one PostEx payment-status call per parcel, which is not read here.
-function buildCourierCard(px: PostexLive, recon: Recon | null, reconWhy: string | null, today: string): CourierSummary {
+function buildCourierCard(px: PostexLive, recon: RtoBuilderRecon | null, reconWhy: string | null, today: string): CourierSummary {
   const live = recon ? postexRecon(px.parcels, recon, today) : null;
   const postexRow: CourierSummary["couriers"][number] = {
     courier: "PostEx",
@@ -348,8 +271,6 @@ function settledParcels(parcels: PostexParcel[], from: string, cut: string) {
   return { settled, open };
 }
 
-type Row = { ret: boolean; o: Journey | null };
-type JRow = { ret: boolean; o: Journey };
 const rateRet = (rs: { ret: boolean }[]) => {
   const n = rs.length;
   const ret = rs.filter((r) => r.ret).length;
@@ -381,7 +302,7 @@ function buildByChannel(
   const coverage = pc(known.length, rows.length);
   const available = coverage != null && coverage >= GATE_PCT;
 
-  const groups = new Map<string, Row[]>();
+  const groups = new Map<string, RtoBuilderRow[]>();
   for (const r of known) {
     const list = groups.get(r.channel) ?? [];
     list.push(r);
@@ -450,18 +371,6 @@ function buildByChannel(
   };
 }
 
-// ---------- Returns & Optimisation report ----------
-const CH: Record<string, string> = {
-  meta: "Meta",
-  google: "Google",
-  direct: "Direct",
-  mergn: "Mergn (CRM)",
-  snapchat: "Snapchat",
-  tiktok: "TikTok",
-  other: "Other referrers",
-  unknown: "Unattributed",
-};
-const PAY: Record<string, string> = { cod: "COD", prepaid: "Prepaid", unknown: "Unknown" };
 const custOf = (o: Journey) => (o.idx == null ? "Unknown" : o.idx <= 1 ? "First order" : "Repeat customer");
 const band = (v: number | null) =>
   v == null ? null : v < 2000 ? "Under Rs 2,000" : v < 3500 ? "Rs 2,000-3,499" : v < 5000 ? "Rs 3,500-4,999" : "Rs 5,000+";
@@ -479,7 +388,6 @@ const ymMinus = (ym: string, k: number) => {
   return `${y}-${String(m).padStart(2, "0")}`;
 };
 
-type CutOpts = { order?: string[]; top?: number; note?: string };
 function cutBy(label: string, keyFn: (o: Journey) => string | string[] | null, joined: JRow[], opts: CutOpts = {}): RtoCut {
   const g = new Map<string, JRow[]>();
   for (const r of joined) {
@@ -509,23 +417,9 @@ function cutBy(label: string, keyFn: (o: Journey) => string | string[] | null, j
   return { label, note: opts.note ?? "", rows };
 }
 
-type LeverDef = {
-  title: string;
-  action: string;
-  owner?: string;
-  segLabel: string;
-  seg: (o: Journey) => boolean;
-  ref?: (o: Journey) => boolean;
-  refLabel?: string;
-  share?: number;
-  method?: string;
-};
-type LeverOut = RtoReport["levers"][number];
-type LeverRec = { lever: LeverOut; signal: boolean; n: number };
-
 function buildReport(args: {
   orders: Journey[];
-  universe: Row[];
+  universe: RtoBuilderRow[];
   uniFrom: string;
   cut: string;
   today: string;
@@ -892,33 +786,26 @@ function buildReport(args: {
   };
 }
 
-// ---------- configuration ----------
-type ReturnsCfg = { cost_per_return_pkr?: number; basis?: string };
-type Targets = { returns?: ReturnsCfg; next_month?: { month?: string; returns?: ReturnsCfg } };
-
 // Same rule as _ecom_targets.mjs: the next_month block switches on from its month (PKT).
-function activeReturnsCost(t: Targets | null): { costRet: number; costBasis: string } {
+function activeReturnsCost(t: RtoBuilderTargets | null): { costRet: number; costBasis: string } {
   const month = pktDay(Date.now()).slice(0, 7);
   const nm = t?.next_month;
   const ret = nm?.month && month >= nm.month && nm.returns ? nm.returns : t?.returns;
   return { costRet: Number(ret?.cost_per_return_pkr) || 0, costBasis: ret?.basis || "unset" };
 }
 
-// ---------- orchestration ----------
-type Got<T> = { ok: true; value: T } | { ok: false; reason: string };
-
 // Waits for a read up to LOAD_DEADLINE_MS. Never rejects. A read that misses the deadline keeps running in the background.
-async function settle<T>(what: string, p: Promise<T>): Promise<Got<T>> {
+async function settle<T>(what: string, p: Promise<T>): Promise<RtoBuilderGot<T>> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<Got<T>>((resolve) => {
+  const late = new Promise<RtoBuilderGot<T>>((resolve) => {
     timer = setTimeout(
       () => resolve({ ok: false, reason: `${what} still answering after ${LOAD_DEADLINE_MS / 1000} s` }),
       LOAD_DEADLINE_MS,
     );
   });
   const done = p.then(
-    (value): Got<T> => ({ ok: true, value }),
-    (e: unknown): Got<T> => {
+    (value): RtoBuilderGot<T> => ({ ok: true, value }),
+    (e: unknown): RtoBuilderGot<T> => {
       console.warn(`[rto-builder] ${what} read failed:`, e instanceof Error ? e.name : "error");
       return { ok: false, reason: `${what} read failed` };
     },
@@ -935,8 +822,8 @@ export async function loadReturnsFeeds(metricsP: Promise<RtoMetrics | null>): Pr
   const [px, js, rc, targets] = await Promise.all([
     settle("PostEx", readPostex()),
     settle("Shopify orders", cached<JourneyStore>("rto:orders", TTL.ads, pullOrderJourneys, SERVE_STALE)),
-    settle("GTech reconciliation", cached<Recon>("rto:gtech-recon", TTL.stock, readRecon, SERVE_STALE)),
-    settle("ecom targets", readAppConfig<Targets>("ecom_targets")),
+    settle("GTech reconciliation", cached<RtoBuilderRecon>("rto:gtech-recon", TTL.stock, readRecon, SERVE_STALE)),
+    settle("ecom targets", readAppConfig<RtoBuilderTargets>("ecom_targets")),
   ]);
   const rm = await metricsP;
 
@@ -986,7 +873,7 @@ export async function loadReturnsFeeds(metricsP: Promise<RtoMetrics | null>): Pr
 
   // Settled universe for the report: one row per settled PostEx parcel, with its Shopify order when it has one.
   const { settled } = settledParcels(pxLive.parcels, uniFrom, cut);
-  const universe: Row[] = settled.map((p) => ({
+  const universe: RtoBuilderRow[] = settled.map((p) => ({
     ret: p.st === "Return",
     o: orders.byName.get(orderKey(p.ref)) ?? null,
   }));

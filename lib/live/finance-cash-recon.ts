@@ -1,4 +1,4 @@
-import { CASH_RECON_DAYS, SERVE_STALE } from "@/lib/constants";
+import { CASH_RECON_DAYS, FRESH_S_10_MIN, SERVE_STALE } from "@/lib/constants";
 import type { CashRecon, CashReconRaw } from "@/lib/types";
 import { getPool, gtechRows } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
@@ -9,8 +9,6 @@ import { shapeCashRecon } from "@/lib/finance/cash-recon";
  * Port of finance-dashboard/tools/refresh_cashrecon.ps1, which wrote data/cash_recon.json. Definitions in
  * lib/finance/cash-recon.ts.
  */
-
-const FRESH_S = 10 * 60;
 
 async function build(): Promise<CashRecon> {
   await getPool();
@@ -50,5 +48,5 @@ LEFT JOIN latest f ON f.loc=a.loc AND f.rn=1`,
 
 /** Throws when GTech cannot be read. */
 export async function getCashRecon(): Promise<CashRecon> {
-  return cached("feed:finance-cash-recon", FRESH_S, build, SERVE_STALE);
+  return cached("feed:finance-cash-recon", FRESH_S_10_MIN, build, SERVE_STALE);
 }

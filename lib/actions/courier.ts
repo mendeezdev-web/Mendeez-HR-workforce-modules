@@ -1,6 +1,6 @@
 "use server";
 
-import { APPROVAL_PROBLEM, COURIERS } from "@/lib/constants";
+import { APPROVAL_PROBLEM, COURIERS, COURIER_BACK } from "@/lib/constants";
 import type { Clear, FileRow } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { canOpen, person, requireModule } from "@/lib/access";
@@ -8,8 +8,7 @@ import { deleteClear, getRun, importOldRuns, pendingItems, readClears, removeRun
 import { needsApproval, parseCourierFile } from "@/lib/finance/courier-recon";
 import { parseDelimited } from "@/lib/finance/bank-recon";
 
-const BACK = "/finance/courier";
-const go = (params: Record<string, string>): never => redirect(`${BACK}?${new URLSearchParams(params).toString()}`);
+const go = (params: Record<string, string>): never => redirect(`${COURIER_BACK}?${new URLSearchParams(params).toString()}`);
 const msg = (e: unknown) => (e instanceof Error ? e.message : "failed").slice(0, 300);
 const clean = (v: FormDataEntryValue | null, n: number) => String(v || "").replace(/\s+/g, " ").trim().slice(0, n);
 // The finance head (Shoaib) or someone who manages access approves big hand clears (Ata 2026-12-03).

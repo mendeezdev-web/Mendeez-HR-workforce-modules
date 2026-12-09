@@ -1,15 +1,10 @@
-import { PERIODS, PERIOD_LABEL, SERVE_STALE } from "@/lib/constants";
-import type { CompareShop, RetailCompare, RetailPeriod, RetailPeriodKey, RetailShopDay } from "@/lib/types";
+import { FRESH_MS_1_MIN, PERIODS, PERIOD_LABEL, SERVE_STALE } from "@/lib/constants";
+import type { CompareShop, RetailCompare, RetailPeriod, RetailPeriodKey, RetailShopDay, ShopRaw, StaffRaw } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 import { shopByCode } from "@/lib/shops";
 import { addDays, monthStart, pktToday } from "@/lib/services/dates";
-
-const FRESH_MS = 60_000;
-
-type ShopRaw = { loc: string; b: number; u: number; s: number; disc: number; bcd: number; ret: number };
-type StaffRaw = { sp: string; loc: string; b: number; u: number; s: number; disc: number; ret: number };
 
 function n(v: unknown) {
   const x = Number(v);
@@ -45,7 +40,7 @@ function locSql(loc: string) {
 }
 
 export async function getRetailPeriod(period: RetailPeriodKey): Promise<RetailPeriod> {
-  return cached(`retail-period:${period}:${pktToday()}`, FRESH_MS / 1000, () => buildPeriod(period), SERVE_STALE);
+  return cached(`retail-period:${period}:${pktToday()}`, FRESH_MS_1_MIN / 1000, () => buildPeriod(period), SERVE_STALE);
 }
 
 async function buildPeriod(period: RetailPeriodKey): Promise<RetailPeriod> {
@@ -184,7 +179,7 @@ async function nets(from: string, to: string, ex: string) {
 }
 
 export async function getRetailCompare(): Promise<RetailCompare> {
-  return cached(`retail-period:compare:${pktToday()}`, FRESH_MS / 1000, buildCompare, SERVE_STALE);
+  return cached(`retail-period:compare:${pktToday()}`, FRESH_MS_1_MIN / 1000, buildCompare, SERVE_STALE);
 }
 
 async function buildCompare(): Promise<RetailCompare> {

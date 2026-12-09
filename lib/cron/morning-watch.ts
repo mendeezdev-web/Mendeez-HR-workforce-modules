@@ -7,7 +7,7 @@
 // (lib/live/ecom-report-snapshot.ts, Shopify). Not ported yet: the cash-on-delivery float by week (the new e-com
 // snapshot only has a 30-day payment split), and the discount percentage (the retail feed's discount column has no
 // agreed definition here yet). Both are left out rather than guessed.
-import { MORNING_KEY, WATCHER_SYSTEM } from "@/lib/constants";
+import { MO, MORNING_KEY, WATCHER_SYSTEM, WD } from "@/lib/constants";
 import type { DailyShopRow, MorningWatchResult, Signals, WatchEcomDay } from "@/lib/types";
 import { notify } from "@/lib/cron/notify";
 import { anthropicText } from "@/lib/api/anthropic";
@@ -15,9 +15,6 @@ import { readAppConfig, writeAppConfig } from "@/lib/live/app-config";
 import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
 import { getRetailDaily } from "@/lib/live/retail-daily";
 import { shopByCode } from "@/lib/shops";
-
-const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // --- date helpers (PKT = UTC+5, no DST) ---
 const pktDate = (ms: number) => new Date(ms + 5 * 3600_000).toISOString().slice(0, 10);

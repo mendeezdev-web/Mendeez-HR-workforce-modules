@@ -1,4 +1,4 @@
-import { CARD, MARKETING_TABLE_WRAP, SECTION } from "@/lib/constants";
+import { CARD, MARKETING_TABLE_WRAP, MONTHLY_ERRORS, SECTION } from "@/lib/constants";
 import Link from "next/link";
 import { runMonthlyReport } from "@/lib/actions/marketing-monthly";
 import { anthropicConfigured } from "@/lib/api/anthropic";
@@ -8,16 +8,6 @@ import { monthOf, previousMonth, reportBlocks } from "@/lib/marketing/monthly-ru
 import { readMonthlyDoc } from "@/lib/live/marketing-monthly";
 import { pktToday } from "@/lib/services/dates";
 import { Button } from "@/components/ui/button";
-
-const ERRORS: Record<string, string> = {
-  "missing-key": "Add ANTHROPIC_API_KEY to mendeez-live/.env.local, then restart. Nothing is written without it.",
-  "bad-month": "Pick a month in the form.",
-  "not-finished": "That month is not finished yet. Pick a month before this one.",
-  "no-orders": "Shopify orders did not answer, so the report cannot be written. Try again in a minute.",
-  incomplete: "The Shopify daily feed does not have every day of that month, so the report is not written. Pick a more recent month.",
-  changed: "Someone else saved a report at the same moment. Try again.",
-  failed: "The report did not write. Try again in a minute.",
-};
 
 function Inline({ text }: { text: string }) {
   return (
@@ -36,7 +26,7 @@ export async function MonthlyTab({ email, m, ok, error }: { email: string; m?: s
   const stored = Object.values(doc.reports).sort((a, b) => (a.month < b.month ? 1 : -1));
   const selected = stored.find((r) => r.month === m) ?? stored[0] ?? null;
   const lastFinished = previousMonth(monthOf(pktToday()));
-  const notice = ok ? "Report written and stored." : error ? ERRORS[error] ?? ERRORS.failed : "";
+  const notice = ok ? "Report written and stored." : error ? MONTHLY_ERRORS[error] ?? MONTHLY_ERRORS.failed : "";
 
   return (
     <>
@@ -56,7 +46,7 @@ export async function MonthlyTab({ email, m, ok, error }: { email: string; m?: s
           <span className="text-muted-foreground">Writing again replaces the stored report for that month.</span>
         </form>
       ) : (
-        <p className="mt-4 text-sm text-muted-foreground">{ERRORS["missing-key"]}</p>
+        <p className="mt-4 text-sm text-muted-foreground">{MONTHLY_ERRORS["missing-key"]}</p>
       )}
 
       <h2 className={SECTION}>Stored reports</h2>

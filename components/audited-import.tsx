@@ -1,16 +1,15 @@
 "use client";
 
+import type { AuditedImportSummary } from "@/lib/types";
 import { useState } from "react";
 import { checkAuditedUpload, saveAuditedUpload } from "@/lib/actions/finance-audited";
 import { Button } from "@/components/ui/button";
-
-type Summary = { months: number; first: string; last: string; source: string; asOf: string };
 
 /** Pick the management accounts file, check it, then save. Nothing is stored until the second step. */
 export function AuditedImport() {
   const [text, setText] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [summary, setSummary] = useState<Summary | null>(null);
+  const [summary, setSummary] = useState<AuditedImportSummary | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 

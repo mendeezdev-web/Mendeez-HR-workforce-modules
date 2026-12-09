@@ -1,5 +1,5 @@
-import { SERVE_STALE, TTL } from "@/lib/constants";
-import type { AppBillItem, OmniSync, SiteHealth, SiteHealthCheck, StockLookup } from "@/lib/types";
+import { OMNI_BUFFER, OMNI_ECOM, OMNI_FACTORY, OMNI_FAILED_WHY, OMNI_KEY, OMNI_MAX_PAGES, OMNI_Q, OMNI_RETRY_MS, OMNI_TTL_S, OMNI_WAIT_MS, SERVE_STALE, SITE_BASE, SITE_HEALTH_KEY, SITE_TTL_S, SITE_UA, TTL } from "@/lib/constants";
+import type { AppBillItem, OmniPage, OmniSync, Sellable, ShopStock, SiteHealth, SiteHealthCheck, SiteHealthRun, StockLookup } from "@/lib/types";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
@@ -13,16 +13,6 @@ export { getSiteSpeed } from "@/lib/live/pagespeed-feed";
 export type { SiteSpeed } from "@/lib/types";
 export { getSeoGsc } from "@/lib/live/search-console-feed";
 export type { SeoGsc } from "@/lib/types";
-
-// ---- site health: live -----------------------------------------------------------------------------------------------
-// Port of finance-dashboard/tools/pull_site_health.mjs. Read-only: plain GET requests to the public storefront, no auth.
-// Cached in memory for 5 minutes. A run where no page got any answer means this server could not reach the store at
-// all, so null is returned instead of a table of zeros.
-const SITE_BASE = "https://mendeez.com";
-const SITE_UA = "Mozilla/5.0 (compatible; MendeezHealthBot/1.0; +https://mendeez.com)";
-const SITE_TTL_S = 300;
-
-type SiteHealthRun = { reachable: boolean; value: SiteHealth };
 
 async function probe(path: string, label: string): Promise<SiteHealthCheck> {
   const url = SITE_BASE + path + (path.includes("?") ? "&" : "?") + "cb=" + Date.now();
@@ -100,8 +90,6 @@ async function buildSiteHealthLive(): Promise<SiteHealthRun> {
   };
 }
 
-const SITE_HEALTH_KEY = "site-health";
-
 /** Site health table: live from the storefront (5 minute cache). Null, with a banner reason, when the live check fails. */
 export async function getSiteHealth(): Promise<SiteHealth | null> {
   let run: SiteHealthRun | null = null;
@@ -117,28 +105,6 @@ export async function getSiteHealth(): Promise<SiteHealth | null> {
   markFallback(SITE_HEALTH_KEY, "Site health is not live: no check could reach mendeez.com from this server, so the table is not shown.");
   return null;
 }
-
-// ---- omni sync: live -------------------------------------------------------------------------------------------------
-// Port of finance-dashboard/tools/omni_sync_audit.mjs. Read-only: Shopify queries only (published products and their
-// available quantity at the Factory location, the only location that fulfils online orders), joined by barcode to the
-// GTech network stock (getStockLookup, the feed the catalog sorter uses). Units only.
-// Cached in memory for 15 minutes. A failed build is retried after 2 minutes. A build still running after 40 seconds
-// answers null and finishes in the background for the next load.
-const OMNI_TTL_S = 900;
-const OMNI_RETRY_MS = 2 * 60_000;
-const OMNI_WAIT_MS = 40_000;
-const OMNI_MAX_PAGES = 400; // 400 pages x 40 products = 16,000 published products
-const OMNI_FACTORY_LOCATION = "gid://shopify/Location/527794188";
-const OMNI_ECOM = "00100010019";
-const OMNI_FACTORY = "00100020001";
-const OMNI_BUFFER = 1; // XStak keeps one unit back on each shop
-
-const OMNI_Q = `query($after:String){ products(first:40, after:$after, query:"status:active published_status:published"){ pageInfo{hasNextPage endCursor} nodes{ variants(first:20){ nodes{ sku inventoryItem{ inventoryLevel(locationId:"${OMNI_FACTORY_LOCATION}"){ quantities(names:["available"]){ name quantity } } } } } } } }`;
-
-type OmniVariant = { sku: string | null; inventoryItem: { inventoryLevel: { quantities?: { name: string; quantity: number }[] } | null } | null };
-type OmniPage = { products: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: { variants: { nodes: OmniVariant[] } }[] } };
-type ShopStock = { total: number; ecom: number; central: number; shops: number; shopMap: Record<string, number> };
-type Sellable = ShopStock & { sellable: number };
 
 const padCode = (s: unknown) => {
   const t = String(s == null ? "" : s).trim();
@@ -325,8 +291,6 @@ async function buildOmniLive(): Promise<OmniSync> {
   };
 }
 
-const OMNI_KEY = "omni-sync";
-const OMNI_FAILED_WHY = "the live Shopify and GTech read did not answer";
 let omniFailedAt = 0;
 
 /** Omnichannel sync (admin page): live from Shopify and the GTech stock feed. Null, with a banner reason, when not live. */

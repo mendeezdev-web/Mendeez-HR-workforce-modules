@@ -1,4 +1,4 @@
-import { CARD } from "@/lib/constants";
+import { CARD, ISO_DATE_STRICT_RE } from "@/lib/constants";
 import type { Store } from "@/lib/types";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,6 @@ import { Notice } from "./tabs";
 
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pkr = (n: number) => `PKR ${Math.round(n).toLocaleString("en-PK")}`;
-const DATE = /^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
 
 // Who sees the Card Balances tab: finance, and the e-commerce team (the card pays their ad platforms).
 // A shop-locked login never does (cost data stays away from shop sessions).
@@ -34,8 +33,8 @@ export async function CardsTab({ email, from, to, error, done }: { email: string
   }
   const finance = canOpen(email, "finance");
 
-  const f = from && DATE.test(from) ? from : "";
-  const t = to && DATE.test(to) ? to : "";
+  const f = from && ISO_DATE_STRICT_RE.test(from) ? from : "";
+  const t = to && ISO_DATE_STRICT_RE.test(to) ? to : "";
   const store: Store = await readStore();
   const filtered = f || t
     ? store.rows.filter((r) => (!f || r.d >= f) && (!t || r.d <= t))

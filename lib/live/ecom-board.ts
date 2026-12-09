@@ -12,8 +12,8 @@
 //   - The desk's own call outcomes (app_ecom_outcomes).
 // Read-only everywhere. The delivery name and phone are read for the desk that calls the customer (no address); the
 // saved copy of the board (app_feed_cache) is readable only with the service key.
-import { CARDS, CFG, PX_ACTIVE } from "@/lib/constants";
-import type { Board, BoardRow, CardKey, CardOut, Clock, CourierCard, CourierShip, CourierState, DeskParcel, PostexMoney, PxHistory, Ship } from "@/lib/types";
+import { BOARD_DAYS, CARDS, CFG, CLOCK_STEPS, DETAIL_WAIT_MS, ECOM_BOARD_DAY, ECOM_BOARD_QUERY, ECOM_BOARD_STAGES, HOUR, OWNER, PX_ACTIVE, STORE_DAYS, STORE_REFRESH_MS } from "@/lib/constants";
+import type { Board, BoardRow, CardKey, CardOut, Clock, CourierCard, CourierShip, CourierState, EcomBoardNode, Ff, Ord, Page, PostexMoney, Px, Ship } from "@/lib/types";
 import { gtechBatch, dbConfigured } from "@/lib/api/gtech";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { cached } from "@/lib/services/cache";
@@ -21,92 +21,15 @@ import { deskState } from "@/lib/records/ecom-desk";
 import { getStockLookup } from "./stock-lookup-feed";
 import { detailProgress, historyOf, payOf, postexDeskConfigured, pxTime, readDeskPostex, refreshDetails } from "./ecom-postex-desk";
 
-const DAY = 864e5;
-const HOUR = 3600e3;
-const STORE_DAYS = 60; // Shopify, PostEx and GTech window (courier cards)
-const BOARD_DAYS = 35; // orders the work cards look at (old desk: 35 days)
-const STORE_REFRESH_MS = 2 * 60_000;
-// the first build waits for the per-parcel PostEx reads (about 3,000 payment states take ~30 s); with 8 s the money
-// tiles showed Rs 0 "owed" until a later build, and on Vercel the rest never ran. The page itself waits 25 s and the
-// build goes on behind it.
-const DETAIL_WAIT_MS = 60_000;
-
 export const CARD_KEYS = CARDS.map((c) => c[0]) as CardKey[];
 
-// The step each card is timed on, and who does it (CLOCK_STEPS of the old desk).
-const CLOCK_STEPS: Partial<Record<CardKey, [string, string]>> = {
-  to_confirm: ["Confirm", "e-com team"],
-  to_book: ["Book with PostEx", "e-com team"],
-  late_dispatch: ["Book with PostEx", "e-com team"],
-  not_handed: ["PostEx pickup", "warehouse"],
-  rescue: ["Call the customer", "e-com team"],
-  failed: ["Call + re-attempt", "e-com team"],
-  hub_wait: ["Call the customer", "e-com team"],
-  stuck: ["Delivered", "e-com team"],
-  returning: ["Back with us", "warehouse"],
-  return_not_posted: ["Post return in GTech", "warehouse"],
-  cod_owed: ["Paid by PostEx", "finance"],
-};
-const OWNER: Partial<Record<CardKey, string>> = { cod_owed: "finance", not_handed: "warehouse", returning: "warehouse", return_not_posted: "warehouse" };
 export function ownerOf(k: CardKey) {
   return OWNER[k] ?? "e-com team";
 }
 
-const STAGES: Record<string, string> = {
-  new: "New", confirmed: "Confirmed", cancel_asked: "Cancel asked", do_not_ship: "Do not ship", not_handed: "Slip made, not picked up",
-  in_transit: "In transit", failed: "Failed attempt", delivered: "Delivered", returning: "Coming back", returned: "Returned",
-  courier_cancelled: "Cancelled at PostEx", cancelled: "Cancelled", other: "-",
-};
-
-// ---------- Shopify order store ----------
-type Ff = { at: string; up: string; st: string; co: string; cn: string };
-type Ord = {
-  n: string;
-  at: string; // ISO UTC
-  cx: boolean;
-  fin: string;
-  ful: string;
-  tot: number;
-  ref: number;
-  cod: boolean;
-  tags: string[];
-  city: string;
-  cname: string; // delivery name
-  cphone: string; // delivery phone
-  idx: number | null; // customer's order number (1 = first order)
-  src: string;
-  items: { sku: string; q: number; nm: string }[];
-  ff: Ff[];
-};
-type Node = {
-  name: string;
-  createdAt: string;
-  cancelledAt: string | null;
-  displayFinancialStatus: string | null;
-  displayFulfillmentStatus: string | null;
-  totalPriceSet: { shopMoney: { amount: string } | null } | null;
-  totalRefundedSet: { shopMoney: { amount: string } | null } | null;
-  paymentGatewayNames: string[] | null;
-  tags: string[] | null;
-  shippingAddress: { city: string | null; name: string | null; phone: string | null } | null;
-  customerJourneySummary: { customerOrderIndex: number | null; firstVisit: { source: string | null; sourceType: string | null; utmParameters: { source: string | null; medium: string | null } | null } | null } | null;
-  lineItems: { nodes: { sku: string | null; quantity: number; name: string | null }[] };
-  fulfillments: { createdAt: string; updatedAt: string; displayStatus: string | null; trackingInfo: { company: string | null; number: string | null }[] }[] | null;
-};
-type Page = { orders: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Node[] } };
-
-const QUERY = `query($q:String!,$n:Int!,$after:String){ orders(first:$n, after:$after, query:$q, sortKey:UPDATED_AT, reverse:true){
-  pageInfo{ hasNextPage endCursor } nodes{
-  name createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus
-  totalPriceSet{ shopMoney{ amount } } totalRefundedSet{ shopMoney{ amount } } paymentGatewayNames tags
-  shippingAddress{ city name phone }
-  customerJourneySummary{ customerOrderIndex firstVisit{ source sourceType utmParameters{ source medium } } }
-  lineItems(first:15){ nodes{ sku quantity name } }
-  fulfillments(first:3){ createdAt updatedAt displayStatus trackingInfo(first:1){ company number } } } } }`;
-
 const amt = (m: { shopMoney: { amount: string } | null } | null) => Math.round(Number(m?.shopMoney?.amount ?? 0) || 0);
 
-function compact(o: Node): Ord {
+function compact(o: EcomBoardNode): Ord {
   const v = o.customerJourneySummary?.firstVisit;
   return {
     n: o.name,
@@ -139,7 +62,7 @@ async function pull(q: string, into: Map<string, Ord>) {
   for (let pages = 0; pages < 400; ) {
     let page: Page;
     try {
-      page = await shopifyGraph<Page>(QUERY, { q, n, after });
+      page = await shopifyGraph<Page>(ECOM_BOARD_QUERY, { q, n, after });
     } catch (e) {
       if (n > 25) {
         n = Math.floor(n / 2); // a smaller page when Shopify rejects the query cost
@@ -159,7 +82,7 @@ async function readOrders(): Promise<Map<string, Ord>> {
   if (!storeInflight) {
     storeInflight = (async () => {
       const startedAt = Date.now();
-      const from = new Date(Date.now() - STORE_DAYS * DAY).toISOString().slice(0, 10);
+      const from = new Date(Date.now() - STORE_DAYS * ECOM_BOARD_DAY).toISOString().slice(0, 10);
       const byName = new Map(store?.byName ?? []);
       if (!store) await pull(`created_at:>=${from}`, byName);
       else await pull(`updated_at:>='${new Date(store.at - 2 * 60_000).toISOString()}'`, byName);
@@ -187,7 +110,7 @@ const orderKey = (v: unknown) => {
 
 // Same tables and matching as refresh_courier.ps1: return matched by RefInvNo, then CN, then order no.
 async function readShipments(): Promise<Ship[]> {
-  const from = new Date(Date.now() + 5 * HOUR - STORE_DAYS * DAY).toISOString().slice(0, 10);
+  const from = new Date(Date.now() + 5 * HOUR - STORE_DAYS * ECOM_BOARD_DAY).toISOString().slice(0, 10);
   const [ships = [], rets = []] = await gtechBatch(`
 SELECT d.DCNo dc, CONVERT(varchar(10), d.Dated, 23) dt, ISNULL(d.OrderNo,'') order_no, ISNULL(d.CourierName,'') courier, ISNULL(d.CNNumber,'') cn
 FROM tblGoodsDeliveryMst d
@@ -245,8 +168,6 @@ function flagsFor(o: Ord, noStock: string[]) {
   return f;
 }
 
-type Px = DeskParcel & { h: PxHistory | null; settle: boolean | null; sdate: string; cpr: string };
-
 function clockFor(k: CardKey, o: Ord, px: Px | null, lf: Ff | null, now: number): Clock | null {
   const step = CLOCK_STEPS[k];
   if (!step) return null;
@@ -262,10 +183,10 @@ function clockFor(k: CardKey, o: Ord, px: Px | null, lf: Ff | null, now: number)
   else if (k === "rescue") due = pxTime(H?.att_at) + CFG.rescue_call_hours * HOUR;
   else if (k === "failed") due = (pxTime(H?.att_at) || since) + CFG.failed_call_hours * HOUR;
   else if (k === "hub_wait") due = pxTime(H?.last?.at) + CFG.hub_call_hours * HOUR;
-  else if (k === "stuck") due = booked + CFG.stuck_transit_days * DAY;
-  else if (k === "returning") due = (pxTime(H?.ret_at) || since) + CFG.return_back_days * DAY;
-  else if (k === "return_not_posted") due = (px?.st === "Return" && isFinite(since) ? since : booked + CFG.return_not_posted_days * DAY) + CFG.return_post_hours * HOUR;
-  else if (k === "cod_owed") due = booked + CFG.cod_owed_days * DAY;
+  else if (k === "stuck") due = booked + CFG.stuck_transit_days * ECOM_BOARD_DAY;
+  else if (k === "returning") due = (pxTime(H?.ret_at) || since) + CFG.return_back_days * ECOM_BOARD_DAY;
+  else if (k === "return_not_posted") due = (px?.st === "Return" && isFinite(since) ? since : booked + CFG.return_not_posted_days * ECOM_BOARD_DAY) + CFG.return_post_hours * HOUR;
+  else if (k === "cod_owed") due = booked + CFG.cod_owed_days * ECOM_BOARD_DAY;
   if (!isFinite(due)) return null;
   return { step: step[0], who: step[1], due: pktText(due), left_h: r1((due - now) / HOUR) };
 }
@@ -284,8 +205,8 @@ function courierName(raw: string) {
 async function buildBoard(): Promise<Board> {
   const now = Date.now();
   const today = new Date(now + 5 * HOUR).toISOString().slice(0, 10);
-  const from = new Date(now + 5 * HOUR - STORE_DAYS * DAY).toISOString().slice(0, 10);
-  const boardFrom = now - BOARD_DAYS * DAY;
+  const from = new Date(now + 5 * HOUR - STORE_DAYS * ECOM_BOARD_DAY).toISOString().slice(0, 10);
+  const boardFrom = now - BOARD_DAYS * ECOM_BOARD_DAY;
 
   const [ordersR, pxR, shipsR, stockR, deskR] = await Promise.allSettled([
     readOrders(),
@@ -359,7 +280,7 @@ async function buildBoard(): Promise<Board> {
     // Shopify (Shopify's fulfilment status lags PostEx - the old board's "sync issue").
     const pxUnknown = !pxRead.live && !o.cx && (Boolean(g) || Boolean(lf)) && /postex/i.test(`${g?.courier ?? ""} ${lf?.co ?? ""}`);
     const bookedMs = px ? pxTime(px.at) : lf ? Date.parse(lf.at) : NaN;
-    const bookedDays = isFinite(bookedMs) ? (now - bookedMs) / DAY : null;
+    const bookedDays = isFinite(bookedMs) ? (now - bookedMs) / ECOM_BOARD_DAY : null;
 
     let stage = "other";
     if (o.cx) stage = "cancelled";
@@ -424,7 +345,7 @@ async function buildBoard(): Promise<Board> {
       contact: o.cname ?? "",
       phone: o.cphone ?? "",
       items: o.items.map((i) => `${i.q}× ${i.nm}${i.sku ? ` [${i.sku}]` : ""}`).join(", "),
-      stage: STAGES[stage] ?? stage,
+      stage: ECOM_BOARD_STAGES[stage] ?? stage,
       courier: px ? "PostEx" : g ? courierName(g.courier) : lf?.co ?? "",
       cn: px?.cn ?? g?.cn ?? lf?.cn ?? "",
       courierStatus: px ? px.st : lf ? lf.st.replace(/_/g, " ").toLowerCase() : "",
@@ -483,7 +404,7 @@ async function buildBoard(): Promise<Board> {
     const o = orders.get(orderKey(s.order)) ?? orders.get(s.order) ?? null;
     const px = pxByCn.get(cnKey(s.cn)) ?? (name === "PostEx" ? pxByOrder.get(orderKey(s.order)) : undefined) ?? null;
     const lf = o?.ff.length ? o.ff[o.ff.length - 1] : null;
-    const days = Math.round((Date.parse(today) - Date.parse(s.date)) / DAY);
+    const days = Math.round((Date.parse(today) - Date.parse(s.date)) / ECOM_BOARD_DAY);
     let status = "";
     let state: CourierState;
     if (px) status = `PostEx: ${px.st}`;
@@ -528,7 +449,7 @@ async function buildBoard(): Promise<Board> {
     const uns = del.filter((p) => p.settle === false);
     const set = del.filter((p) => p.settle === true);
     const netOf = (a: Px[]) => Math.round(a.reduce((s, p) => s + p.cod - p.fee, 0));
-    const ageDays = (p: Px) => (now - pxTime(p.at)) / DAY;
+    const ageDays = (p: Px) => (now - pxTime(p.at)) / ECOM_BOARD_DAY;
     const cprs = new Map<string, { cpr: string; date: string; n: number; net: number }>();
     for (const p of set) {
       const k = p.cpr || "(no receipt no.)";

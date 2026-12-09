@@ -2,9 +2,8 @@
 // The file stores each line as a list that runs parallel to `monthly.month`. This file turns those lists into one row per month.
 // Pure: no I/O. A line that the file leaves blank stays null here, and the screen shows it blank. Nothing is estimated.
 
+import { MONTH_RE, REQUIRED_LINES } from "@/lib/constants";
 import type { AuditedCheck, AuditedMonth } from "@/lib/types";
-
-const MONTH_RE = /^\d{4}-\d{2}$/;
 
 function num(v: unknown): number | null {
   if (v === null || v === undefined || v === "") return null;
@@ -53,8 +52,6 @@ export function auditedFor(rows: AuditedMonth[], month: string): AuditedMonth | 
 }
 
 // ---- Checking an uploaded file before it replaces the stored copy ----
-
-const REQUIRED_LINES = ["net_sales", "gross_profit", "operating_profit", "net"];
 
 /** Checks a parsed finance_pl_bs.json before it is stored. Refuses anything that would make the screen wrong. */
 export function checkAuditedDoc(doc: unknown): AuditedCheck {

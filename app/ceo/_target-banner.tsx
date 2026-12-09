@@ -1,10 +1,9 @@
+import type { TargetBannerTargetsDoc } from "@/lib/types";
 import Link from "next/link";
 import { pakistanNow } from "@/lib/cron/promote-month";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getLiveProjection } from "@/lib/live/projection-live";
 import { fifteenthPush } from "@/lib/projection/push";
-
-type TargetsDoc = { months?: Record<string, { approved?: boolean }> };
 
 function nextMonthOf(month: string): string {
   const [y, m] = month.split("-").map(Number);
@@ -18,7 +17,7 @@ export async function TargetBanner() {
   const now = pakistanNow(new Date());
   if (Number(now.stamp.slice(8, 10)) < 15) return null;
   const next = nextMonthOf(now.month);
-  const targets = await readAppConfig<TargetsDoc>("targets");
+  const targets = await readAppConfig<TargetBannerTargetsDoc>("targets");
   if (targets?.months?.[next]?.approved) return null;
 
   let msg: { title: string; body: string } | null = null;

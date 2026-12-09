@@ -1,4 +1,4 @@
-import { MAINT_CATEGORIES, SHOPS } from "@/lib/constants";
+import { MAINT_CATEGORIES, SHOPS, VISITS_TABS, VISITS_VISITS_WAIT_MS } from "@/lib/constants";
 import type { RetailVisits, VisitDefect, VisitShop } from "@/lib/types";
 import { requireModule } from "@/lib/access";
 import Link from "next/link";
@@ -13,14 +13,12 @@ import { retailShop } from "@/lib/access-shops";
 
 export const dynamic = "force-dynamic";
 
-const VISITS_WAIT_MS = 20_000;
-
 /** The board, or the reason it is missing. A read that takes longer than VISITS_WAIT_MS carries on in the background
  *  (its result is kept for the next load), and this load shows a note instead of waiting on the phone. */
 async function readVisits(): Promise<{ data: RetailVisits | null; error: string }> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<"late">((resolve) => {
-    timer = setTimeout(() => resolve("late"), VISITS_WAIT_MS);
+    timer = setTimeout(() => resolve("late"), VISITS_VISITS_WAIT_MS);
   });
   try {
     const got = await Promise.race([getRetailVisits(), late]);
@@ -33,14 +31,6 @@ async function readVisits(): Promise<{ data: RetailVisits | null; error: string 
     clearTimeout(timer);
   }
 }
-
-const TABS = [
-  { id: "evidence", label: "Fixed on photo" },
-  { id: "red", label: "Coming back" },
-  { id: "claimed", label: "Shop claims fixed" },
-  { id: "open", label: "Open" },
-  { id: "closed", label: "Closed, 30 days" },
-] as const;
 
 function dayLabel(iso: string) {
   return new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -97,9 +87,9 @@ export default async function RetailVisitsPage({
   const data = read.data;
   const days = visitDays(data.today);
   const mine = shop ? data.defects.filter((row) => row.code === shop) : data.defects;
-  const counts = Object.fromEntries(TABS.map((tab) => [tab.id, mine.filter((row) => row.group === tab.id).length])) as Record<(typeof TABS)[number]["id"], number>;
-  const asked = TABS.some((tab) => tab.id === q.tab);
-  const tab = (asked ? q.tab : TABS.find((item) => item.id !== "closed" && counts[item.id])?.id || "evidence") as (typeof TABS)[number]["id"];
+  const counts = Object.fromEntries(VISITS_TABS.map((tab) => [tab.id, mine.filter((row) => row.group === tab.id).length])) as Record<(typeof VISITS_TABS)[number]["id"], number>;
+  const asked = VISITS_TABS.some((tab) => tab.id === q.tab);
+  const tab = (asked ? q.tab : VISITS_TABS.find((item) => item.id !== "closed" && counts[item.id])?.id || "evidence") as (typeof VISITS_TABS)[number]["id"];
   const problems = slicePage(mine.filter((row) => row.group === tab), readPage(q.page));
   const maintenance = slicePage(
     mine.filter((row) => row.status !== "closed" && (MAINT_CATEGORIES as readonly string[]).includes(row.category)),
@@ -224,7 +214,7 @@ export default async function RetailVisitsPage({
           label="Shop"
           items={[...(seesAll ? [{ href: href({ shop: "" }), label: "All shops", current: !shop }] : []), ...visibleShops.map((item) => ({ href: href({ shop: item.code }), label: item.name, current: item.code === shop }))]}
         />
-        {TABS.map((item) => (
+        {VISITS_TABS.map((item) => (
           <Link key={item.id} href={href({ tab: item.id })} className={item.id === tab ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "text-sm underline"}>
             {item.label} {counts[item.id]}
           </Link>

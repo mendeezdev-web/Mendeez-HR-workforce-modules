@@ -1,5 +1,5 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { StiClosed, StiClosedFeed } from "@/lib/types";
+import { FRESH_MS_5_MIN, SERVE_STALE, STI_CLOSED_FEED_LOOKBACK } from "@/lib/constants";
+import type { RawRecord, StiClosed, StiClosedFeed } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { loadShopNames } from "@/lib/live/retail-scope";
@@ -10,11 +10,6 @@ import { loadShopNames } from "@/lib/live/retail-scope";
  * full trail (who issued, which receipt, days in transit, pieces issued vs received) and the lines by
  * barcode. Several receipts of one STI are summed. Quantities only - no cost, no price.
  */
-
-const LOOKBACK = 90;
-const FRESH_MS = 5 * 60_000;
-
-type Raw = Record<string, unknown>;
 
 function text(value: unknown, max = 200) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -38,7 +33,7 @@ async function build(): Promise<StiClosedFeed> {
     `;WITH iss AS (
   SELECT IssueNo, IssueDate, LocationFrm, LocationTo, UserId
   FROM tblTransferIssueDesignMst
-  WHERE ISNULL(Cancel,0)<>1 AND IssueDate >= DATEADD(DAY,-${LOOKBACK},CAST(GETDATE() AS DATE)) ),
+  WHERE ISNULL(Cancel,0)<>1 AND IssueDate >= DATEADD(DAY,-${STI_CLOSED_FEED_LOOKBACK},CAST(GETDATE() AS DATE)) ),
 rc AS (
   SELECT ReceiveNo, LOWER(LTRIM(RTRIM(RefIssueNo))) refno, ReceiveDate, ISNULL(Description,'') remarks
   FROM tblTransferReceiveDesignMst WHERE RefIssueNo IS NOT NULL ),
@@ -67,7 +62,7 @@ ORDER BY h.ReceiveDate DESC, h.IssueNo, s.DesignNo, s.Sizes`,
   );
 
   const byIssue = new Map<string, StiClosed>();
-  for (const raw of (rows || []) as Raw[]) {
+  for (const raw of (rows || []) as RawRecord[]) {
     const no = text(raw.issue_no, 40);
     if (!no) continue;
     const fromCode = text(raw.frm, 20);
@@ -111,11 +106,11 @@ ORDER BY h.ReceiveDate DESC, h.IssueNo, s.DesignNo, s.Sizes`,
   const iso = new Date(Date.now() + 5 * 3600 * 1000);
   return {
     refreshed_at: iso.toISOString().slice(0, 16).replace("T", " "),
-    lookback_days: LOOKBACK,
+    lookback_days: STI_CLOSED_FEED_LOOKBACK,
     items: [...byIssue.values()].sort((a, b) => b.receive_date.localeCompare(a.receive_date) || b.issue_no.localeCompare(a.issue_no)),
   };
 }
 
 export async function getStiClosed(): Promise<StiClosedFeed> {
-  return cached("sti-closed-feed", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("sti-closed-feed", FRESH_MS_5_MIN / 1000, build, SERVE_STALE);
 }

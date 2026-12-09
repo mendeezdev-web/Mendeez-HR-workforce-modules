@@ -1,13 +1,9 @@
 "use server";
 
+import { COOLDOWN_MS, WAIT_MS } from "@/lib/constants";
 import type { RebuildResult } from "@/lib/types";
 import { requireUser } from "@/lib/session";
 import { rebuildNow } from "@/lib/services/cache";
-
-/** A feed rebuilt this recently is not rebuilt again, however often the button is pressed. */
-const COOLDOWN_MS = 60_000;
-/** How long one press waits for the rebuild. A longer one keeps running, and the button asks again to join it. */
-const WAIT_MS = 45_000;
 
 /**
  * The refresh button in the page header. Rebuilds the feeds the page read; the button then reloads the page.

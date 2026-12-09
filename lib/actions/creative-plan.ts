@@ -1,12 +1,11 @@
 "use server";
 
+import { CREATIVE_PLAN_TABS } from "@/lib/constants";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { invalidatePrefix } from "@/lib/services/cache";
 import { addFreestyle, addFromEngine, addRequest, editJob, markDesignShot, markJob, saveSettings } from "@/lib/live/creative-jobs";
 import { isApprover } from "@/lib/live/shopify-publish";
-
-const TABS = new Set(["today", "week", "shoot", "done", "rules"]);
 
 function text(formData: FormData, key: string) {
   return String(formData.get(key) || "");
@@ -16,7 +15,7 @@ function text(formData: FormData, key: string) {
 function back(formData: FormData, msg?: string): never {
   const tab = text(formData, "tab");
   const params = new URLSearchParams();
-  if (TABS.has(tab) && tab !== "today") params.set("tab", tab);
+  if (CREATIVE_PLAN_TABS.has(tab) && tab !== "today") params.set("tab", tab);
   if (msg) params.set("e", msg);
   const query = params.toString();
   redirect(query ? `/creative/plan?${query}` : "/creative/plan");

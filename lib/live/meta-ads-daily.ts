@@ -2,46 +2,9 @@
 // the same windows (yesterday, last 3 and 7 days, the 7 days before yesterday), the same rule order, the same
 // portfolio findings. Thresholds are POLICY below, copied from finance-dashboard/data/app/ads_policy.json.
 // Not ported: the WhatsApp queue, the once-a-day repeat suppression (it needs saved state), and the opening verdict text.
-import type { AdsDailyFile, MetaCore, MetaDailyRow } from "@/lib/types";
+import { ACTION_ORDER, META_ADS_DAILY_LABEL, POLICY } from "@/lib/constants";
+import type { AdsDailyFile, MetaAdsDailyAction, MetaAdsDailyAgg, MetaCore, MetaDailyRow } from "@/lib/types";
 import { r2 } from "./meta-campaigns";
-
-const POLICY = {
-  roas_floor: 3.0,
-  roas_gate: 3.5,
-  roas_scale: 5.0,
-  scale_days: 2,
-  scale_budget_step_pct: 20,
-  scale_cpa_worse_pct: 20,
-  frequency_burnout: 4.5,
-  frequency_fatigue: 3.5,
-  ctr_decline_days: 3,
-  dead_spend_pkr: 5000,
-  learning_days: 3,
-  learning_spend_pkr: 10000,
-  cpa_spike_x: 1.5,
-  cpa_spike_days: 2,
-  fade_drop_pct: 50,
-  min_daily_spend_pkr: 1000,
-  portfolio_window_days: 14,
-  portfolio_concentration_pct: 40,
-  portfolio_starved_share_pct: 20,
-  portfolio_min_premature_kills: 3,
-  portfolio_remarketing_patterns: ["remarket", "retarget"],
-};
-
-type Action = "pause" | "fix" | "refresh" | "scale" | "watch" | "hold" | "learning" | "ok" | "small";
-const ACTION_ORDER: Record<Action, number> = { pause: 0, fix: 1, refresh: 2, scale: 3, watch: 4, hold: 5, learning: 6, ok: 7, small: 8 };
-const LABEL: Record<Action, string> = {
-  pause: "PAUSE",
-  fix: "FIX",
-  refresh: "NEW CREATIVE",
-  scale: "SCALE",
-  watch: "WATCH",
-  hold: "HOLD",
-  learning: "TOO EARLY",
-  ok: "OK",
-  small: "SMALL",
-};
 
 const addDays = (s: string, n: number) => new Date(Date.parse(s + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
 const pkr = (n: number) => "Rs " + Math.round(n || 0).toLocaleString("en-US");
@@ -49,8 +12,7 @@ const win = (rows: MetaDailyRow[], from: string, to: string) => rows.filter((x) 
 const sum = (rows: MetaDailyRow[], k: "spend_pkr" | "purchases" | "revenue_pkr" | "clicks" | "impressions") =>
   rows.reduce((a, x) => a + (Number(x[k]) || 0), 0);
 
-type Agg = { spend: number; purchases: number; revenue: number; roas: number; cpa: number | null; ctr: number; days: number };
-function agg(rows: MetaDailyRow[]): Agg {
+function agg(rows: MetaDailyRow[]): MetaAdsDailyAgg {
   const spend = sum(rows, "spend_pkr");
   const purchases = sum(rows, "purchases");
   const revenue = sum(rows, "revenue_pkr");
@@ -114,7 +76,7 @@ export function buildAdsDaily(core: MetaCore): AdsDailyFile {
     const active = c.effective_status === "ACTIVE";
     const seriesSpend = sum(series, "spend_pkr");
 
-    let action: Action = "ok";
+    let action: MetaAdsDailyAction = "ok";
     let reason = "";
     if (!active) {
       action = "small";
@@ -183,7 +145,7 @@ export function buildAdsDaily(core: MetaCore): AdsDailyFile {
       yesterday: { spend: r2(ySpend), purchases: Y.purchases, revenue: Y.revenue, roas: Y.roas, cpa: Y.cpa, ctr: Y.ctr },
       last_7d: { spend: r2(D7.spend), purchases: D7.purchases, revenue: D7.revenue, roas: D7.roas, cpa: D7.cpa, ctr: D7.ctr, frequency: freq7 },
       action,
-      label: LABEL[action],
+      label: META_ADS_DAILY_LABEL[action],
       reason,
     };
   });

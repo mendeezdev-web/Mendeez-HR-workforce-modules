@@ -1,5 +1,5 @@
-import { PERIODS, PERIOD_LABEL, SHOPS } from "@/lib/constants";
-import type { CompareShop, PeriodStaff } from "@/lib/types";
+import { PERIODS, PERIOD_LABEL, SHOPS, STAFF_VIEWS, STAFF_VIEW_LABEL } from "@/lib/constants";
+import type { CompareShop, PeriodStaff, StaffView } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -14,9 +14,6 @@ import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
-const VIEWS = ["rank", "compare"] as const;
-type View = (typeof VIEWS)[number];
-const VIEW_LABEL: Record<View, string> = { rank: "Ranking", compare: "Compare shops" };
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const num = new Intl.NumberFormat("en-PK");
 
@@ -31,7 +28,7 @@ function growth(now: number, then: number) {
   return <span className={up ? "font-medium text-emerald-700" : "font-medium text-red-700"}>{up ? "+" : ""}{p.toFixed(0)}%</span>;
 }
 
-function readView(value?: string): View {
+function readView(value?: string): StaffView {
   return value === "compare" ? "compare" : "rank";
 }
 
@@ -57,7 +54,7 @@ export default async function RetailStaffPage({
       error = e instanceof Error && e.message === "missing-db-env" ? "The database login is not set." : "GTech did not answer.";
     }
   }
-  const href = (next: { view?: View; period?: string; shop?: string }) => {
+  const href = (next: { view?: StaffView; period?: string; shop?: string }) => {
     const params = new URLSearchParams();
     const nextView = next.view || view;
     const nextPeriod = next.period || period;
@@ -72,7 +69,7 @@ export default async function RetailStaffPage({
   return (
     <Shell title="Retail people" email={email}>
       <div className="flex flex-wrap items-center gap-3">
-        <NavMenu label="View" items={VIEWS.map((id) => ({ href: href({ view: id }), label: VIEW_LABEL[id], current: id === view }))} />
+        <NavMenu label="View" items={STAFF_VIEWS.map((id) => ({ href: href({ view: id }), label: STAFF_VIEW_LABEL[id], current: id === view }))} />
         {view === "rank" ? (
           <>
             <NavMenu label="Period" items={PERIODS.map((id) => ({ href: href({ period: id }), label: PERIOD_LABEL[id], current: id === period }))} />

@@ -1,12 +1,9 @@
-import type { Intake, IntakeDay } from "@/lib/types";
+import { FRESH_MS_1_MIN } from "@/lib/constants";
+import type { EcomIntakeRow, Intake, IntakeDay } from "@/lib/types";
 import { supabaseSelectAll } from "@/lib/api/supabase";
 
 // Order intake from Supabase (oms_orders). That table records orders as they arrive; status
 // changes are not written there yet, so this is intake only. Days are Pakistan time (UTC+5).
-
-const FRESH_MS = 60_000;
-
-type Row = { created_at: string; total: number | string | null; payment_method: string | null };
 
 let cache: { at: number; days: number; data: Intake } | null = null;
 
@@ -19,14 +16,14 @@ function pktDay(iso: string) {
 }
 
 export async function getIntake(days = 14): Promise<Intake> {
-  if (cache && cache.days === days && Date.now() - cache.at < FRESH_MS) return cache.data;
+  if (cache && cache.days === days && Date.now() - cache.at < FRESH_MS_1_MIN) return cache.data;
 
   const generatedAt = new Date(Date.now() + 5 * 3600 * 1000);
   const to = generatedAt.toISOString().slice(0, 10);
   const from = shiftDay(to, -(days - 1));
   const start = encodeURIComponent(`${from}T00:00:00+05:00`);
 
-  const rows = await supabaseSelectAll<Row>(
+  const rows = await supabaseSelectAll<EcomIntakeRow>(
     "oms_orders",
     `select=created_at,total,payment_method&created_at=gte.${start}`,
   );

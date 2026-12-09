@@ -1,15 +1,14 @@
 "use server";
 
+import { COST_OVERRIDES_PAGE } from "@/lib/constants";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { changedRows, readCostRow } from "@/lib/cost-overrides-form";
 import { costsFor, insertCost, updateCost } from "@/lib/records/cost-overrides";
 
-const PAGE = "/finance/cost-overrides";
-
 function back(q: string, flag: string, extra = ""): never {
   const qs = [q ? `q=${encodeURIComponent(q)}` : "", `e=${encodeURIComponent(flag)}`, extra].filter(Boolean).join("&");
-  redirect(`${PAGE}?${qs}`);
+  redirect(`${COST_OVERRIDES_PAGE}?${qs}`);
 }
 
 // Saves the edited rows on the list. Only rows whose cost or retail changed are written, and each one only if its

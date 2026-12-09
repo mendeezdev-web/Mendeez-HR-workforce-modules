@@ -1,14 +1,8 @@
-import { WINDOWS } from "@/lib/constants";
-import type { DailyFail, DailyPack, PlanningDailyRow } from "@/lib/types";
+import { FRESH_MS_1_MIN, PLANNING_DAILY_WINDOWS, WEEKDAY } from "@/lib/constants";
+import type { DailyFail, DailyPack, PlanningDailyPack, PlanningDailyRow } from "@/lib/types";
 import { getDailySalesFeed } from "@/lib/live/planning-reports-feed";
 
-const FRESH_MS = 60_000;
-
-const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
-type Pack = { at: number; refreshed: string; rows: PlanningDailyRow[] };
-
-let cache: Pack | null = null;
+let cache: PlanningDailyPack | null = null;
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -42,8 +36,8 @@ function pct(now: number, then: number | null) {
   return Math.round(1000 * (now - then) / then) / 10;
 }
 
-async function load(): Promise<Pack> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<PlanningDailyPack> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   const feed = await getDailySalesFeed();
   const kept = feed.rows
     .map((row) => ({ date: only(row.date), units: num(row.units) }))
@@ -67,14 +61,14 @@ export function dailyHref(next: { win?: string }) {
 }
 
 export async function getDailySales(raw: { win?: string }): Promise<DailyPack | DailyFail> {
-  let pack: Pack;
+  let pack: PlanningDailyPack;
   try {
     pack = await load();
   } catch {
     return { error: "The daily sales list could not be read." };
   }
   if (!pack.rows.length) return { error: "The daily sales list has no days in it yet." };
-  const win = (WINDOWS as readonly string[]).includes(raw.win || "") ? String(raw.win) : "30";
+  const win = (PLANNING_DAILY_WINDOWS as readonly string[]).includes(raw.win || "") ? String(raw.win) : "30";
   const rows = pack.rows.slice(0, Number(win));
   const units = rows.reduce((sum, row) => sum + row.units, 0);
   const best = rows.reduce((top, row) => (row.units > top.units ? row : top), rows[0]);

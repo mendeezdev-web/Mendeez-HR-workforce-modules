@@ -4,15 +4,13 @@
 // feed. The first time a working day is seen, it builds that day's plan and saves it, as the finance dashboard did.
 // The plan is frozen at that moment; the system numbers are read again at submit time.
 import { SELF_AUDIT_CONFIG_KEY } from "@/lib/constants";
-import type { Book, CountRow, CountView, Day, Loaded, MonthDoc, PlanEntry, RoundDoc } from "@/lib/types";
+import type { Book, CountRow, CountView, Day, Loaded, MonthDoc, PlanEntry, RoundDoc, Who } from "@/lib/types";
 import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
 import { readAppConfig } from "@/lib/live/app-config";
 import { monthKey, readSelfAuditDoc, roundKey, saveSelfAuditDoc } from "@/lib/records/self-audit";
 import { pktToday } from "@/lib/services/dates";
 import * as R from "@/lib/self-audit-rules";
-
-type Who = { email: string; name: string };
 
 async function loadAll(store: string): Promise<Loaded> {
   const today = pktToday();

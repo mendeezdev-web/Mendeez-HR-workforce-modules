@@ -1,11 +1,10 @@
 // Claude over plain fetch (no SDK). Used by the product uploader's checker. Model and guardrails are the same as the
 // old dashboard (finance-dashboard/api/_lib/anthropic.js and shopify_changes.js).
 
+import { API_URL, API_VERSION } from "@/lib/constants";
 import type { ClaudeJson } from "@/lib/types";
 
 export const CHECKER_MODEL = process.env.CHECKER_MODEL || "claude-opus-5-5";
-const API_URL = "https://api.anthropic.com/v1/messages";
-const API_VERSION = "2023-06-01";
 
 // One request, one JSON object back. Never throws: the caller gets { ok: false, error } and decides what to show.
 export async function askClaudeJson<T>(system: string, user: string, maxTokens = 3000): Promise<ClaudeJson<T>> {

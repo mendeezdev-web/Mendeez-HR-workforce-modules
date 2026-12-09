@@ -1,19 +1,11 @@
 "use client";
 
+import { MAX_ROUNDS, REFRESH_BUTTON_NOTE } from "@/lib/constants";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { refreshFeeds } from "@/lib/actions/refresh";
-
-/** A long rebuild (production, purchase orders) is joined again this many times, about 45 s each, before giving up. */
-const MAX_ROUNDS = 8;
-
-const NOTE: Record<string, string> = {
-  recent: "Already up to date",
-  failed: "Could not reach GTech, showing the last numbers",
-  none: "Nothing to refresh on this page",
-};
 
 /**
  * "Numbers from 14:32  [Refresh]" in the page header. The numbers stay on screen while the feeds are rebuilt; the
@@ -32,7 +24,7 @@ export function RefreshButton({ keys, builtAt }: { keys: string[]; builtAt: stri
         try {
           result = await refreshFeeds(keys);
         } catch {
-          setNote(NOTE.failed);
+          setNote(REFRESH_BUTTON_NOTE.failed);
           return;
         }
         if (result.status === "running") {
@@ -43,7 +35,7 @@ export function RefreshButton({ keys, builtAt }: { keys: string[]; builtAt: stri
           setNote("");
           router.refresh();
         } else {
-          setNote(NOTE[result.status] || "");
+          setNote(REFRESH_BUTTON_NOTE[result.status] || "");
         }
         return;
       }

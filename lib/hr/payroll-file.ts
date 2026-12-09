@@ -6,13 +6,8 @@
 // Rules: a blank deduction, overtime or absence cell is 0 (nothing deducted); a blank or unreadable gross or net stops the
 // upload. Totals are summed from the file's rows, never estimated. Exits, final settlements, red flags and salary
 // outliers are not in a payroll file, so an uploaded cycle leaves them blank instead of carrying old numbers forward.
-import { EMPLOYEE_ID, PAYROLL_COLUMNS } from "@/lib/constants";
+import { DROPPED, EMPLOYEE_ID, MONTH_NUMBER_BY_ABBR, PAYROLL_COLUMNS, PAYROLL_FILE_MAX_ROWS } from "@/lib/constants";
 import type { Column, HrEmployee, HrSnapshot, PayrollRead, PayrollRow } from "@/lib/types";
-
-// columns that are read on purpose and thrown away in the browser
-const DROPPED = /^(cnic|nic|cnic no|cnic number|nic no|national id)$/;
-
-const MAX_ROWS = 2000;
 
 const norm = (s: string) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
@@ -49,8 +44,6 @@ export function readAmount(s: string): number | null {
   return neg ? -Math.abs(n) : n;
 }
 
-const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
-
 /** "2025-01-07", "07-Jan-2025", "7 January 25" -> "2025-01-07"; anything else (7/1/2025 included: day or month first?) -> null. */
 export function readDate(s: string): string | null {
   const t = String(s || "").trim();
@@ -60,9 +53,9 @@ export function readDate(s: string): string | null {
   if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }
   else {
     m = t.match(/^(\d{1,2})[\s\-/.]+([a-z]{3,9})[\s\-/.,]+(\d{2}|\d{4})$/i);
-    if (!m || !MONTHS[m[2].slice(0, 3).toLowerCase()]) return null;
+    if (!m || !MONTH_NUMBER_BY_ABBR[m[2].slice(0, 3).toLowerCase()]) return null;
     d = +m[1];
-    mo = MONTHS[m[2].slice(0, 3).toLowerCase()];
+    mo = MONTH_NUMBER_BY_ABBR[m[2].slice(0, 3).toLowerCase()];
     y = m[3].length === 2 ? 2000 + +m[3] : +m[3];
   }
   const dt = new Date(Date.UTC(y, mo - 1, d));
@@ -139,7 +132,7 @@ export function readPayrollCsv(text: string): PayrollRead {
     rows.push(row);
   }
   if (!rows.length && !problems.length) problems.push("The file has headings but no staff rows.");
-  if (rows.length > MAX_ROWS) problems.push(`The file has ${rows.length} rows; the most is ${MAX_ROWS}.`);
+  if (rows.length > PAYROLL_FILE_MAX_ROWS) problems.push(`The file has ${rows.length} rows; the most is ${PAYROLL_FILE_MAX_ROWS}.`);
   if (problems.length) return { ok: false, problems: problems.slice(0, 30).concat(problems.length > 30 ? [`and ${problems.length - 30} more`] : []) };
 
   const notes: string[] = [];
@@ -152,7 +145,7 @@ export function readPayrollCsv(text: string): PayrollRead {
 /** The server's own check of the rows the browser sent: same shapes and limits, nothing extra kept. */
 export function checkPayrollRows(input: unknown): { ok: true; rows: PayrollRow[] } | { ok: false; problem: string } {
   if (!Array.isArray(input) || !input.length) return { ok: false, problem: "No staff rows were sent." };
-  if (input.length > MAX_ROWS) return { ok: false, problem: "Too many rows." };
+  if (input.length > PAYROLL_FILE_MAX_ROWS) return { ok: false, problem: "Too many rows." };
   const rows: PayrollRow[] = [];
   const seen = new Set<string>();
   const txt = (v: unknown) => (typeof v === "string" ? v.replace(/[<>]/g, "").trim().slice(0, 120) : "");

@@ -1,14 +1,12 @@
 // The morning briefing, pure parts: what the model is given, how stored days are pruned, and how the Markdown is shown.
-import { KEEP_DAYS } from "@/lib/constants";
+import { KEEP_DAYS, MONTH_ABBRS } from "@/lib/constants";
 import type { Block, BriefingDoc, BriefingEntry, MetaSnapshot, Pulse } from "@/lib/types";
 import { addDay } from "./pulse-rules";
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "2026-05-27" -> "27 May 2026", the form the prompt asks for. */
 export function dateLabel(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
-  return `${d} ${MONTHS[m - 1]} ${y}`;
+  return `${d} ${MONTH_ABBRS[m - 1]} ${y}`;
 }
 
 /** The data the model sees. The briefing is about yesterday, so the label and the numbers are yesterday's. */

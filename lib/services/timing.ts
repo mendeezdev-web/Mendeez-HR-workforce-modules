@@ -14,6 +14,7 @@
  * line goes through noEmails, whatever the SQL text, Supabase filter or cache key held.
  */
 
+import { TIMING_EMAIL } from "@/lib/constants";
 import type { TimingKind } from "@/lib/types";
 import { AsyncLocalStorage } from "node:async_hooks";
 
@@ -28,12 +29,9 @@ function slowMs() {
   return Number.isFinite(n) && n > 0 ? n : 1000;
 }
 
-// An email address, plain or URL-encoded (@ as %40, as in a Supabase filter such as email=eq.a%40b.com).
-const EMAIL = /[\w.+%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+/gi;
-
 /** Replaces every email address in a log text with [email]. */
 export function noEmails(text: string): string {
-  return text.replace(EMAIL, "[email]");
+  return text.replace(TIMING_EMAIL, "[email]");
 }
 
 /** Writes one timing line, if it passes the verbose / slow filter. Email addresses never reach the log. */

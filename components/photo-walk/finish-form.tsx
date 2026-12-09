@@ -1,23 +1,11 @@
 "use client";
 
-import type { WalkResult } from "@/lib/types";
+import { FINISH_FORM_CATEGORIES, selectClass } from "@/lib/constants";
+import type { WalkResult, Yes } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-
-const CATEGORIES = [
-  ["nothing", "Nothing to report"],
-  ["maintenance", "Maintenance"],
-  ["it_pos", "POS / internet"],
-  ["stock", "Stock"],
-  ["staff", "Staff"],
-  ["other", "Other"],
-];
-
-type Yes = "" | "yes" | "no";
-
-const selectClass = "rounded-md border bg-background px-2 py-1.5 text-sm";
 
 function YesNo({ value, onChange, label }: { value: Yes; onChange: (v: Yes) => void; label: string }) {
   return (
@@ -84,7 +72,7 @@ export function FinishForm({
         <label className="flex items-center gap-2">
           Reporting
           <select aria-label={`Reporting for ${label}`} className={selectClass} value={category} onChange={(e) => setCategory(e.target.value)}>
-            {CATEGORIES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+            {FINISH_FORM_CATEGORIES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
           </select>
         </label>
         <Input aria-label="Note for head office" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />

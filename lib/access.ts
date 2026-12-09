@@ -4,7 +4,7 @@
 //
 // The checks are synchronous and read the snapshot the store keeps. Pages reach them after requireUser(), which
 // refreshes the snapshot first.
-import { MODULES, SHOPS } from "@/lib/constants";
+import { MODULES, SENSITIVE, SHOPS } from "@/lib/constants";
 import type { Person, Scope, Territories } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
@@ -12,9 +12,6 @@ import { modulesOf } from "@/lib/access-roles";
 import { shopScope } from "@/lib/access-scope";
 import { isSignInAllowed, refreshAccess, usersSnapshot } from "@/lib/access-store";
 import { getConfig } from "@/lib/config";
-
-/** Screens a shop-locked login may never open, whatever its role says. */
-const SENSITIVE = new Set(["today", "retail", "finance", "ceo", "hr", "audit", "consultant", "marketing", "customers", "aisha"]);
 
 function owner(): Person | null {
   const email = getConfig().ownerEmail;

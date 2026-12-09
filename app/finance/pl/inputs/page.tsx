@@ -1,3 +1,4 @@
+import { INPUTS_ERRORS } from "@/lib/constants";
 import type { AuditedMonth } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
@@ -14,10 +15,6 @@ export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const money = (n: number) => (n < 0 ? "-Rs " : "Rs ") + pkr.format(Math.abs(Math.round(n)));
-
-const ERRORS: Record<string, string> = {
-  "1": "Enter the GST and the adjustment as whole rupees, or leave them blank.",
-};
 
 export default async function MonthlyInputsPage({
   searchParams,
@@ -60,7 +57,7 @@ export default async function MonthlyInputsPage({
           <Button type="submit">Save for {month}</Button>
         </div>
         {q.saved ? <p className="text-sm text-emerald-700">Saved for {q.saved}.</p> : null}
-        {q.e ? <p className="text-sm text-red-700">{ERRORS[q.e] ?? ERRORS["1"]}</p> : null}
+        {q.e ? <p className="text-sm text-red-700">{INPUTS_ERRORS[q.e] ?? INPUTS_ERRORS["1"]}</p> : null}
       </form>
 
       <section className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10 max-w-xl">

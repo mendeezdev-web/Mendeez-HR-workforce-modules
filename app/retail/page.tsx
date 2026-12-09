@@ -1,5 +1,5 @@
-import { PERIODS, PERIOD_LABEL } from "@/lib/constants";
-import type { PeriodShop, PeriodStaff, RetailSale, RetailVisits } from "@/lib/types";
+import { PERIODS, PERIOD_LABEL, RETAIL_VISITS_WAIT_MS, TODAY_WAIT_MS } from "@/lib/constants";
+import type { PeriodData, PeriodShop, PeriodStaff, RetailGot, RetailQuery, RetailRetailPeriod, RetailSale, RetailVisits, VisibleShops } from "@/lib/types";
 import { BlockLoading } from "@/components/block-loading";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -21,9 +21,6 @@ export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const num = new Intl.NumberFormat("en-PK");
-
-const TODAY_WAIT_MS = 25_000;
-const VISITS_WAIT_MS = 15_000;
 
 /** Resolves to null when the promise has not settled within `ms`, so one slow feed cannot hold the whole page. */
 function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
@@ -55,18 +52,7 @@ function growth(now: number, then: number) {
   return (p >= 0 ? "+" : "") + p.toFixed(0) + "%";
 }
 
-type Query = { period?: string; shop?: string; page?: string; leak?: string; staff?: string; day?: string; area?: string };
-type Period = ReturnType<typeof readPeriod>;
-type VisibleShops = Awaited<ReturnType<typeof retailShop>>["shops"];
-/** What a block waits for: the value, or the note to show in its place. */
-type Got<T> = { value: T | null; error: string };
-type PeriodData = {
-  data: Awaited<ReturnType<typeof getRetailPeriod>>;
-  compare: Awaited<ReturnType<typeof getRetailCompare>>;
-  days: Awaited<ReturnType<typeof getRetailDays>>;
-};
-
-export default async function RetailPage({ searchParams }: { searchParams: Promise<Query> }) {
+export default async function RetailPage({ searchParams }: { searchParams: Promise<RetailQuery> }) {
   const email = await requireModule("retail");
   const q = await searchParams;
   const period = readPeriod(q.period);
@@ -78,19 +64,19 @@ export default async function RetailPage({ searchParams }: { searchParams: Promi
   // its own read is in: one being slow or failing leaves its block with a note while the rest of the page shows. A read
   // that runs past its limit carries on behind the page and is kept for the next load.
   const codes = await scopedCodes(email);
-  const salePromise: Promise<Got<RetailSale>> = dbConfigured()
+  const salePromise: Promise<RetailGot<RetailSale>> = dbConfigured()
     ? within(getRetailSale(codes), TODAY_WAIT_MS).then(
         (sale) => ({ value: sale, error: sale ? "" : "Today's sales board is taking long or its setup is missing. Reload in a minute." }),
         () => ({ value: null, error: "GTech did not answer for today's sales board." }),
       )
     : Promise.resolve({ value: null, error: "" });
-  const visitsPromise: Promise<Got<RetailVisits>> = runsVisits
-    ? within(getRetailVisits(), VISITS_WAIT_MS).then(
+  const visitsPromise: Promise<RetailGot<RetailVisits>> = runsVisits
+    ? within(getRetailVisits(), RETAIL_VISITS_WAIT_MS).then(
         (visits) => ({ value: visits, error: visits ? "" : "The store visits are taking long to read. Reload in a minute." }),
         () => ({ value: null, error: "The store visits could not be read just now." }),
       )
     : Promise.resolve({ value: null, error: "" });
-  const periodPromise: Promise<Got<PeriodData>> = dbConfigured()
+  const periodPromise: Promise<RetailGot<PeriodData>> = dbConfigured()
     ? within(Promise.all([getRetailPeriod(period), getRetailCompare(), shop ? getRetailDays(period, shop) : Promise.resolve([])]), TODAY_WAIT_MS).then(
         (got) =>
           got
@@ -130,7 +116,7 @@ export default async function RetailPage({ searchParams }: { searchParams: Promi
   );
 }
 
-async function VisitsBlock({ got, visibleShops }: { got: Promise<Got<RetailVisits>>; visibleShops: VisibleShops }) {
+async function VisitsBlock({ got, visibleShops }: { got: Promise<RetailGot<RetailVisits>>; visibleShops: VisibleShops }) {
   const { value: visits, error } = await got;
   const goTo = visits ? visits.shops.filter((row) => visibleShops.some((item) => item.code === row.code)).sort((a, b) => b.need - a.need) : null;
   return <WhereToGo shops={goTo} today={visits?.today || ""} error={error} fallback={visibleShops} />;
@@ -143,9 +129,9 @@ async function SaleBlock({
   shop,
   seesAll,
 }: {
-  got: Promise<Got<RetailSale>>;
+  got: Promise<RetailGot<RetailSale>>;
   area: string | undefined;
-  period: Period;
+  period: RetailRetailPeriod;
   shop: string;
   seesAll: boolean;
 }) {
@@ -172,7 +158,7 @@ async function SaleBlock({
   return <RetailTodayBoard sale={sale} error={saleError} areas={areas} />;
 }
 
-async function PeriodBlock({ got, q, period, shop }: { got: Promise<Got<PeriodData>>; q: Query; period: Period; shop: string }) {
+async function PeriodBlock({ got, q, period, shop }: { got: Promise<RetailGot<PeriodData>>; q: RetailQuery; period: RetailRetailPeriod; shop: string }) {
   const { value, error } = await got;
   const data = value?.data ?? null;
   const compare = value?.compare ?? null;

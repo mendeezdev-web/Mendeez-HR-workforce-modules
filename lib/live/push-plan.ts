@@ -1,5 +1,5 @@
-import { FACTORY, PUSH_KEY, PUSH_LIMITS, SHOP_ORDER } from "@/lib/constants";
-import type { BountyDoc, Built, Capacity, Feeds, LockResult, Model, PushDoc, PushInput, StoredPlan } from "@/lib/types";
+import { FACTORY, PUSH_KEY, PUSH_LIMITS, PUSH_PLAN_EDIT_ROLES, SHOP_ORDER } from "@/lib/constants";
+import type { BountyDoc, Built, Capacity, Feeds, LockResult, Model, PushDoc, PushInput, RedDoc, StoredPlan } from "@/lib/types";
 import { person } from "@/lib/access";
 import { readAppConfig, writeAppConfig } from "@/lib/live/app-config";
 import { getAirRows } from "@/lib/live/warehouse-air";
@@ -7,13 +7,9 @@ import { getDiscountLive } from "@/lib/live/discount-feed";
 import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
 import { allocate, allocateRed, buildModel, inPool } from "@/lib/push-allocator";
 
-const EDIT_ROLES = ["planning", "techmaster", "owner"];
-
-type RedDoc = { designs?: Record<string, { o?: string; p?: number }>; fill?: { allow_over_max?: boolean; share?: Record<string, number> } };
-
 export function canEditPush(email: string) {
   const p = person(email);
-  return !!p && p.active && EDIT_ROLES.includes(p.role);
+  return !!p && p.active && PUSH_PLAN_EDIT_ROLES.includes(p.role);
 }
 
 /** The Factory pool and every shop's position, from the live feeds. Throws only when the stock itself cannot be read. */

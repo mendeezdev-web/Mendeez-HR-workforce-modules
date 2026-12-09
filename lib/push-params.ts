@@ -1,8 +1,7 @@
 // Reads the push planner's form fields (from the URL on the build step, or the form on the lock step).
 // Shared by the page and the server action, so both read the same names the same way.
+import { POOL_IDS } from "@/lib/constants";
 import type { ParsedPush, Pools } from "@/lib/types";
-
-const POOL_IDS: (keyof Pools)[] = ["rn", "b5", "b3", "sale", "b2g1"];
 
 /** Entries as [name, value]. A name repeated in the URL or the form arrives as several entries. */
 export function parsePush(entries: Iterable<[string, string]>): ParsedPush {

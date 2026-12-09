@@ -5,6 +5,7 @@
 // No library: an .xlsx is a zip of XML files. The zip is walked by hand and each part inflated with the platform's
 // DecompressionStream("deflate-raw"). Dates kept as Excel serial numbers in date-formatted cells come out as
 // YYYY-MM-DD, so the statement and courier parsers see the same text a CSV export would give them.
+import { BUILTIN_DATE, ENT } from "@/lib/constants";
 import { parseDelimited } from "./bank-recon";
 
 export class SheetError extends Error {}
@@ -46,7 +47,6 @@ export async function unzip(bytes: Uint8Array, want: (name: string) => boolean):
   return out;
 }
 
-const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 export const unescapeXml = (s: string) =>
   s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
     if (e[0] === "#") { const c = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return Number.isFinite(c) ? String.fromCodePoint(c) : m; }
@@ -59,7 +59,6 @@ export function sharedStrings(xml: string): string[] {
   return [...xml.matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => texts(m[1]));
 }
 
-const BUILTIN_DATE = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56, 57, 58]);
 /** For each cell style index: does it show a date? */
 export function dateStyles(xml: string): boolean[] {
   const custom = new Map<number, string>();

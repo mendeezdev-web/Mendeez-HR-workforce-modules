@@ -1,10 +1,6 @@
-import { PLANNING_MOVES_STAGES } from "@/lib/constants";
-import type { MovesFail, MovesPack, PlanningMovesPack } from "@/lib/types";
+import { ECOM, PLANNING_MOVES_STAGES } from "@/lib/constants";
+import type { MovesFail, MovesPack, PlanningMovesPack, RawRecord } from "@/lib/types";
 import { getMoveFeed } from "@/lib/live/planning-move-feed";
-
-const ECOM = "00100010019";
-
-type Raw = Record<string, unknown>;
 
 function text(value: unknown, max = 140) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -20,11 +16,11 @@ function num(value: unknown) {
 async function load(): Promise<PlanningMovesPack | null> {
   try {
     const data = await getMoveFeed();
-    const summary = data.movement_plan_summary && typeof data.movement_plan_summary === "object" ? data.movement_plan_summary as Raw : {};
-    const basics = summary.basics && typeof summary.basics === "object" ? summary.basics as Raw : {};
-    const totals = data.before_after_totals && typeof data.before_after_totals === "object" ? data.before_after_totals as Raw : {};
+    const summary = data.movement_plan_summary && typeof data.movement_plan_summary === "object" ? data.movement_plan_summary as RawRecord : {};
+    const basics = summary.basics && typeof summary.basics === "object" ? summary.basics as RawRecord : {};
+    const totals = data.before_after_totals && typeof data.before_after_totals === "object" ? data.before_after_totals as RawRecord : {};
     let dropped = 0;
-    const lines = (Array.isArray(data.movement_plan) ? data.movement_plan as unknown as Raw[] : []).flatMap((row) => {
+    const lines = (Array.isArray(data.movement_plan) ? data.movement_plan as unknown as RawRecord[] : []).flatMap((row) => {
       if (text(row.to_loc, 20) === ECOM) { dropped += 1; return []; }
       const note = String(row.note ?? "");
       const days = Number(row.days_at_source);
@@ -46,7 +42,7 @@ async function load(): Promise<PlanningMovesPack | null> {
         star: /EMPTY SIZE/i.test(note),
       }];
     });
-    const shops = (Array.isArray(data.before_after) ? data.before_after as unknown as Raw[] : []).map((row) => {
+    const shops = (Array.isArray(data.before_after) ? data.before_after as unknown as RawRecord[] : []).map((row) => {
       const colours = num(row.cw_total);
       return {
         name: text(row.name, 40),
@@ -63,7 +59,7 @@ async function load(): Promise<PlanningMovesPack | null> {
         completeAfter: colours ? Math.round(num(row.cw_complete_after) / colours * 100) : 0,
       };
     });
-    const gaps = (Array.isArray(data.unfulfilled_sizes) ? data.unfulfilled_sizes as unknown as Raw[] : []).map((row) => ({
+    const gaps = (Array.isArray(data.unfulfilled_sizes) ? data.unfulfilled_sizes as unknown as RawRecord[] : []).map((row) => ({
       design: text(row.design_no, 40),
       name: text(row.design_desc, 80) || text(row.item_name, 80),
       colour: text(row.colour, 30),
@@ -74,7 +70,7 @@ async function load(): Promise<PlanningMovesPack | null> {
       central: num(row.central_held),
       action: num(row.central_held) <= 0 ? "Buy or produce" : "Under-supplied",
     }));
-    const audit = data.self_audit && typeof data.self_audit === "object" ? data.self_audit as Raw : {};
+    const audit = data.self_audit && typeof data.self_audit === "object" ? data.self_audit as RawRecord : {};
     return {
       at: Date.now(),
       refreshed: text(data.refreshed_at, 20),

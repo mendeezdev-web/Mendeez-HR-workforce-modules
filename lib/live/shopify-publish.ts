@@ -1,4 +1,4 @@
-import { CENTRAL_CODES, TTL } from "@/lib/constants";
+import { APPROVERS, CENTRAL_CODES, TTL } from "@/lib/constants";
 import type { ImageMedia, PublishLogEntry } from "@/lib/types";
 import { dbInsert } from "@/lib/api/db";
 import { shopifyGraph } from "@/lib/api/shopify";
@@ -8,8 +8,6 @@ import { getStockLookup } from "@/lib/live/stock-lookup-feed";
 // Shared by the catalog sorter and the product uploader. Publishing is a Shopify write, so it is Ata-only and every
 // write is logged to the app_publish_log table.
 
-// Ata only (same two approvers as the old shopify_changes.js)
-const APPROVERS = new Set(["ata@mendeez.com", "xsatta@gmail.com"]);
 export const isApprover = (email: string) => APPROVERS.has(String(email || "").trim().toLowerCase());
 // TEMPORARY (testing): the approver-only gate on publish is lifted. Anyone who can open the catalog or uploader page
 // can publish. To restore: return isApprover(email) here.

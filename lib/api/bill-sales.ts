@@ -1,8 +1,6 @@
-import { SERVE_STALE } from "@/lib/constants";
+import { FRESH_MS_1_MIN, SERVE_STALE } from "@/lib/constants";
 import type { BillSales } from "@/lib/types";
 import { cached } from "@/lib/services/cache";
-
-const FRESH_MS = 60_000;
 
 function pkt() {
   const d = new Date(Date.now() + 5 * 3600 * 1000);
@@ -34,7 +32,7 @@ function rowsOf(data: unknown): Record<string, unknown>[] {
 /** This month's bill-wise sales from the GTech API, on the shared feed cache with a saved copy (keyed by month). */
 export function getBillSales(): Promise<BillSales> {
   const { from } = pkt();
-  return cached(`gl:bill-sales:${from.slice(6)}-${from.slice(0, 2)}`, FRESH_MS / 1000, buildBillSales, SERVE_STALE);
+  return cached(`gl:bill-sales:${from.slice(6)}-${from.slice(0, 2)}`, FRESH_MS_1_MIN / 1000, buildBillSales, SERVE_STALE);
 }
 
 async function buildBillSales(): Promise<BillSales> {

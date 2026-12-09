@@ -1,6 +1,7 @@
 "use server";
 
-import type { TargetsDoc, ValidPlan } from "@/lib/types";
+import { MONTH_TARGETS_PAGE } from "@/lib/constants";
+import type { DecisionsDoc, TargetsDoc, ValidPlan } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { canOpen, person } from "@/lib/access";
 import { requireUser } from "@/lib/session";
@@ -12,12 +13,8 @@ import { applyPlan, decisionRecord, supersede } from "@/lib/projection/plan";
 import { invalidate, invalidatePrefix } from "@/lib/services/cache";
 import { canSetMonthTargets, monthTargetsWindow } from "@/lib/month-targets";
 
-const PAGE = "/retail/targets";
-
-type DecisionsDoc = { decisions: Record<string, unknown>[]; updated?: string };
-
 function back(month: string, flag: string): never {
-  redirect(`${PAGE}?month=${encodeURIComponent(month)}&e=${encodeURIComponent(flag)}`);
+  redirect(`${MONTH_TARGETS_PAGE}?month=${encodeURIComponent(month)}&e=${encodeURIComponent(flag)}`);
 }
 
 function whole(value: FormDataEntryValue | null): number | null | "bad" {
@@ -37,7 +34,7 @@ export async function saveMonthTargets(formData: FormData) {
   const email = await requireUser();
   const month = String(formData.get("month") ?? "");
   const allowed = canSetMonthTargets(canOpen(email, "ceo"), person(email)?.role, await scopedCodes(email));
-  if (!allowed) redirect(PAGE);
+  if (!allowed) redirect(MONTH_TARGETS_PAGE);
   const now = pakistanNow(new Date());
   if (!monthTargetsWindow(now.month).includes(month)) back(now.month, "month");
 
@@ -88,5 +85,5 @@ export async function saveMonthTargets(formData: FormData) {
   invalidate("feed:commission");
   invalidatePrefix("outlet:");
   forgetRoster();
-  redirect(`${PAGE}?month=${encodeURIComponent(month)}&ok=1`);
+  redirect(`${MONTH_TARGETS_PAGE}?month=${encodeURIComponent(month)}&ok=1`);
 }

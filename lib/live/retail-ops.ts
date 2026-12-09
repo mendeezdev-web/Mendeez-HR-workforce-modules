@@ -1,12 +1,10 @@
-import { MAX_DAYS, OPS_CHECKS, SHOPS } from "@/lib/constants";
-import type { Mark, OpsCheck, OpsDay, OpsShop, RetailOps, Score, ShopCashFeed } from "@/lib/types";
+import { EXP_TOLERANCE, MAX_DAYS, OPS_CHECKS, POINTS, SHOPS } from "@/lib/constants";
+import type { OpsCheck, OpsDay, OpsShop, RetailOps, RetailOpsCashDay, RetailOpsCfg, RetailOpsEntry, RetailOpsMark, Score, ShopCashFeed } from "@/lib/types";
 import { getShopCash } from "@/lib/live/shop-cash-feed";
 import { listCashStores } from "@/lib/records/shop-cash";
 import { walksBetween } from "@/lib/records/photo-walks";
 import { keysFor, monthKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
 import { addDays } from "@/lib/services/dates";
-
-const EXP_TOLERANCE = 100;
 
 function pktNow() {
   const iso = new Date(Date.now() + 5 * 3600 * 1000).toISOString();
@@ -29,9 +27,7 @@ function money(value: unknown) {
   return Math.round(Number(value) || 0);
 }
 
-type Cfg = { start: string; deadline: string; friday: string; working: number[]; holidays: string[] };
-
-function config(): Cfg {
+function config(): RetailOpsCfg {
   const file = selfAuditConfig();
   const working = Array.isArray(file.working_days) ? file.working_days.map(Number).filter((day) => day >= 1 && day <= 7) : [];
   return {
@@ -43,11 +39,11 @@ function config(): Cfg {
   };
 }
 
-function workingDay(date: string, cfg: Cfg) {
+function workingDay(date: string, cfg: RetailOpsCfg) {
   return date >= cfg.start && cfg.working.includes(isoDow(date)) && !cfg.holidays.includes(date);
 }
 
-function deadlineFor(date: string, cfg: Cfg) {
+function deadlineFor(date: string, cfg: RetailOpsCfg) {
   return isoDow(date) === 5 && cfg.friday ? cfg.friday : cfg.deadline;
 }
 
@@ -62,7 +58,7 @@ function dayStatus(day: Record<string, unknown> | null, date: string, today: str
   return date < today ? "missed" : day.started_at ? "counting" : "pending";
 }
 
-function judgeWalk(walk: { status?: string; finished_at?: string } | null, date: string, today: string, now: string): Mark {
+function judgeWalk(walk: { status?: string; finished_at?: string } | null, date: string, today: string, now: string): RetailOpsMark {
   if (walk && walk.status === "done" && walk.finished_at) {
     const at = String(walk.finished_at).slice(11, 16);
     return { st: String(walk.finished_at).slice(0, 10) > date || at > walkDue(date) ? "late" : "pass", at };
@@ -72,7 +68,7 @@ function judgeWalk(walk: { status?: string; finished_at?: string } | null, date:
   return { st: "fail", note: walk ? `Still open after ${walkDue(date)}` : `Not started by ${walkDue(date)}` };
 }
 
-function judgeCount(status: string, working: boolean, date: string, today: string, now: string, deadline: string): Mark {
+function judgeCount(status: string, working: boolean, date: string, today: string, now: string, deadline: string): RetailOpsMark {
   if (!working) return { st: "na" };
   if (status === "on_time") return { st: "pass" };
   if (status === "late") return { st: "late" };
@@ -81,10 +77,8 @@ function judgeCount(status: string, working: boolean, date: string, today: strin
   return { st: "fail", note: status === "incomplete" ? "Not finished" : "Not counted" };
 }
 
-type CashDay = { sales: number; notFiled: boolean; undeposited: boolean; cardSales: number; cardNotSettled: boolean; expensesGap: number | null; rewards: number; rewardsUnpaid: number };
-
-function judgeCash(day: CashDay | null, date: string, today: string, golive: string | null): Record<Exclude<OpsCheck, "walk" | "count">, Mark> {
-  const out = { dsr: { st: "na" } as Mark, deposit: { st: "na" } as Mark, card: { st: "na" } as Mark, expenses: { st: "na" } as Mark, rewards: { st: "na" } as Mark };
+function judgeCash(day: RetailOpsCashDay | null, date: string, today: string, golive: string | null): Record<Exclude<OpsCheck, "walk" | "count">, RetailOpsMark> {
+  const out = { dsr: { st: "na" } as RetailOpsMark, deposit: { st: "na" } as RetailOpsMark, card: { st: "na" } as RetailOpsMark, expenses: { st: "na" } as RetailOpsMark, rewards: { st: "na" } as RetailOpsMark };
   if (!day) return out;
   if (date < today && day.sales > 0) out.dsr = day.notFiled ? { st: "fail", note: "Not filed" } : { st: "pass" };
   else if (date >= today && day.sales > 0) out.dsr = { st: "pending" };
@@ -97,9 +91,7 @@ function judgeCash(day: CashDay | null, date: string, today: string, golive: str
   return out;
 }
 
-const POINTS: Record<string, number> = { pass: 1, late: 0.5, fail: 0 };
-
-function scoreOf(checks: Record<OpsCheck, Mark>): Score {
+function scoreOf(checks: Record<OpsCheck, RetailOpsMark>): Score {
   let got = 0;
   let due = 0;
   for (const key of OPS_CHECKS) {
@@ -112,9 +104,7 @@ function scoreOf(checks: Record<OpsCheck, Mark>): Score {
   return due ? { pct: Math.round((got / due) * 100), got, due } : { pct: null, got: 0, due: 0 };
 }
 
-type Entry = { type: string; date: string; amount: number; category: string; purchaseDate: string; target: string; voided: boolean };
-
-function entriesOf(file: Record<string, unknown> | null, code: string): Entry[] {
+function entriesOf(file: Record<string, unknown> | null, code: string): RetailOpsEntry[] {
   const stores = (file?.stores || {}) as Record<string, { entries?: Record<string, unknown>[] }>;
   return (stores[code]?.entries || []).map((row) => {
     const details = (row.details || {}) as Record<string, unknown>;
@@ -159,14 +149,14 @@ function cashDays(records: Record<string, unknown> | null, feedFile: ShopCashFee
     const day = row.purchaseDate || row.date;
     rewardPaid.set(day, (rewardPaid.get(day) || 0) + row.amount);
   }
-  const byDate = new Map<string, Entry[]>();
+  const byDate = new Map<string, RetailOpsEntry[]>();
   for (const row of live) {
     const list = byDate.get(row.date) || [];
     list.push(row);
     byDate.set(row.date, list);
   }
   const feed = feedShop(feedFile, code);
-  const days: Record<string, CashDay> = {};
+  const days: Record<string, RetailOpsCashDay> = {};
   for (const [date, row] of feed.days) {
     if (date < from || date > to) continue;
     const list = byDate.get(date) || [];
@@ -221,7 +211,7 @@ async function load(from: string, to: string, custom: boolean): Promise<RetailOp
     feedTo = cash.feedTo || feedTo;
     const days = dates.map((date) => {
       const cashDay = cash.days[date] || null;
-      const checks: Record<OpsCheck, Mark> = {
+      const checks: Record<OpsCheck, RetailOpsMark> = {
         walk: judgeWalk(walks[`${shop.code}|${date}`] || null, date, today, hm),
         count: judgeCount(dayStatus(audit[date] || null, date, today), workingDay(date, cfg), date, today, hm, deadlineFor(date, cfg)),
         ...judgeCash(cashDay, date, today, cash.golive),

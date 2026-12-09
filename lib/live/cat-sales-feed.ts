@@ -1,5 +1,5 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { CatSales, CatSalesRow } from "@/lib/types";
+import { CAT_SALES_FEED_MEND, CAT_SALES_FEED_SHOPS, FRESH_MS_10_MIN, SERVE_STALE } from "@/lib/constants";
+import type { CatSales, CatSalesRow, RawRecord } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 
@@ -10,13 +10,6 @@ import { cached } from "@/lib/services/cache";
  * tbl_oe_orders. Mendeez brands, sellable categories, A-grade only. Carries net rupees - planning
  * files only.
  */
-
-const FRESH_MS = 10 * 60_000;
-const SHOPS = "('00100010023','00100010002','00100010003','00100010004','00100010018','00100010008','00100010017','00100010001','00100010009')";
-const MEND =
-  "ISNULL(m.NotforSale,0)=0 AND ISNULL(m.CoBrandName,'')<>'Shopping Bags' AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Papper Bags') AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa') AND NOT (m.DesignNo LIKE '%[0-9]B') AND ISNULL(m.DesignDesc,'') NOT LIKE '%-B'";
-
-type Raw = Record<string, unknown>;
 
 function text(value: unknown) {
   return String(value ?? "").trim() || "?";
@@ -36,12 +29,12 @@ async function build(): Promise<CatSales> {
   CAST(SUM(s.Qty) AS int) u365,
   CAST(SUM(CASE WHEN s.BillDate >= DATEADD(day,-90,CAST(GETDATE() AS DATE)) THEN s.NetSale ELSE 0 END) AS float) net90
 FROM SalesBI s JOIN MasterData m ON m.Barcode=s.Barcode
-WHERE s.BillDate >= DATEADD(day,-365,CAST(GETDATE() AS DATE)) AND s.Location IN ${SHOPS} AND ${MEND}
+WHERE s.BillDate >= DATEADD(day,-365,CAST(GETDATE() AS DATE)) AND s.Location IN ${CAT_SALES_FEED_SHOPS} AND ${CAT_SALES_FEED_MEND}
 GROUP BY LTRIM(RTRIM(ISNULL(m.CategoryName,'?')));
 
 SELECT LTRIM(RTRIM(ISNULL(m.CategoryName,'?'))) cat, CONVERT(char(7), s.BillDate, 126) ym, CAST(SUM(s.Qty) AS int) u
 FROM SalesBI s JOIN MasterData m ON m.Barcode=s.Barcode
-WHERE s.BillDate >= DATEADD(month,-13,CAST(GETDATE() AS DATE)) AND s.Location IN ${SHOPS} AND ${MEND}
+WHERE s.BillDate >= DATEADD(month,-13,CAST(GETDATE() AS DATE)) AND s.Location IN ${CAT_SALES_FEED_SHOPS} AND ${CAT_SALES_FEED_MEND}
 GROUP BY LTRIM(RTRIM(ISNULL(m.CategoryName,'?'))), CONVERT(char(7), s.BillDate, 126);
 
 SELECT LTRIM(RTRIM(ISNULL(m.CategoryName,'?'))) cat,
@@ -49,12 +42,12 @@ SELECT LTRIM(RTRIM(ISNULL(m.CategoryName,'?'))) cat,
   CAST(SUM(CASE WHEN o.BookingDate >= DATEADD(day,-90,CAST(GETDATE() AS DATE)) THEN o.Qty ELSE 0 END) AS int) u90,
   CAST(SUM(o.Qty) AS int) u365
 FROM tbl_oe_orders o JOIN MasterData m ON m.Barcode=o.SKU
-WHERE o.BookingDate >= DATEADD(day,-365,CAST(GETDATE() AS DATE)) AND o.BookingDate IS NOT NULL AND o.Qty > 0 AND ${MEND}
+WHERE o.BookingDate >= DATEADD(day,-365,CAST(GETDATE() AS DATE)) AND o.BookingDate IS NOT NULL AND o.Qty > 0 AND ${CAT_SALES_FEED_MEND}
 GROUP BY LTRIM(RTRIM(ISNULL(m.CategoryName,'?')));
 
 SELECT LTRIM(RTRIM(ISNULL(m.CategoryName,'?'))) cat, CONVERT(char(7), o.BookingDate, 126) ym, CAST(SUM(o.Qty) AS int) u
 FROM tbl_oe_orders o JOIN MasterData m ON m.Barcode=o.SKU
-WHERE o.BookingDate >= DATEADD(month,-13,CAST(GETDATE() AS DATE)) AND o.BookingDate IS NOT NULL AND o.Qty > 0 AND ${MEND}
+WHERE o.BookingDate >= DATEADD(month,-13,CAST(GETDATE() AS DATE)) AND o.BookingDate IS NOT NULL AND o.Qty > 0 AND ${CAT_SALES_FEED_MEND}
 GROUP BY LTRIM(RTRIM(ISNULL(m.CategoryName,'?'))), CONVERT(char(7), o.BookingDate, 126);`,
     240_000,
   );
@@ -69,25 +62,25 @@ GROUP BY LTRIM(RTRIM(ISNULL(m.CategoryName,'?'))), CONVERT(char(7), o.BookingDat
     return found;
   };
 
-  for (const raw of (retail || []) as Raw[]) {
+  for (const raw of (retail || []) as RawRecord[]) {
     const c = row(text(raw.cat));
     c.retail.u30 = num(raw.u30);
     c.retail.u90 = num(raw.u90);
     c.retail.u365 = num(raw.u365);
     c.retail.net90 = num(raw.net90);
   }
-  for (const raw of (ecom || []) as Raw[]) {
+  for (const raw of (ecom || []) as RawRecord[]) {
     const c = row(text(raw.cat));
     c.ecom.u30 = num(raw.u30);
     c.ecom.u90 = num(raw.u90);
     c.ecom.u365 = num(raw.u365);
   }
-  for (const raw of (retailM || []) as Raw[]) {
+  for (const raw of (retailM || []) as RawRecord[]) {
     const c = row(text(raw.cat));
     const ym = text(raw.ym);
     c.months[ym] = (c.months[ym] || 0) + num(raw.u);
   }
-  for (const raw of (ecomM || []) as Raw[]) {
+  for (const raw of (ecomM || []) as RawRecord[]) {
     const c = row(text(raw.cat));
     const ym = text(raw.ym);
     c.months[ym] = (c.months[ym] || 0) + num(raw.u);
@@ -117,5 +110,5 @@ GROUP BY LTRIM(RTRIM(ISNULL(m.CategoryName,'?'))), CONVERT(char(7), o.BookingDat
 }
 
 export async function getCatSales(): Promise<CatSales> {
-  return cached("feed:cat-sales", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("feed:cat-sales", FRESH_MS_10_MIN / 1000, build, SERVE_STALE);
 }

@@ -1,54 +1,11 @@
-import { DISCOUNT_LABEL, DISCOUNT_PERIODS, SERVE_STALE, SHOPS } from "@/lib/constants";
-import type { DiscountPeriod, DiscountShop, DiscountType, RetailDiscount, TypeStatus } from "@/lib/types";
+import { DISCOUNT_LABEL, DISCOUNT_PERIODS, FRESH_MS_1_MIN, KNOWN, SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { DiscountPeriod, DiscountShop, DiscountType, LocRaw, RetailDiscount, TypeRaw } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { shopByCode } from "@/lib/shops";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 
-const FRESH_MS = 60_000;
 const SHOP_IN = SHOPS.map((shop) => `'${shop.code}'`).join(",");
-
-type TypeRaw = { loc: string; dtype: string; bills: number; net: number; disc: number; barcode: number; loyalty: number };
-type LocRaw = { loc: string; ret?: number; bills?: number; net?: number };
-
-const KNOWN: Record<string, { label: string; chip: string; status: TypeStatus; what: string }> = {
-  "No Discount": {
-    label: "Full price",
-    chip: "Full",
-    status: "markdown",
-    what: "No coupon at the till. Any amount here was already reduced on the price tag.",
-  },
-  "Buy 2 Get 1 Free": {
-    label: "Buy 2 Get 1 Free",
-    chip: "B2G1",
-    status: "approved",
-    what: "Approved scheme. The third piece is free.",
-  },
-  "Credit Card Discount": {
-    label: "Credit Card Discount",
-    chip: "Card",
-    status: "review",
-    what: "Picked at the till, usually a flat cut, with no card stored against the bill. Confirm it was approved.",
-  },
-  "Buy 1 Get 1 Free": {
-    label: "Buy 1 Get 1 Free",
-    chip: "B1G1",
-    status: "flag",
-    what: "Not approved. The second piece is free.",
-  },
-  "Voucher Discount": {
-    label: "Voucher",
-    chip: "Voucher",
-    status: "flag",
-    what: "A voucher was used. The voucher code is not stored, only this type.",
-  },
-  "Group Discount": {
-    label: "Group Discount",
-    chip: "Group",
-    status: "flag",
-    what: "A group or bulk cut. Review the shop.",
-  },
-};
 
 function n(value: unknown) {
   const x = Number(value);
@@ -96,7 +53,7 @@ function describe(type: string) {
 
 export async function getRetailDiscount(from: string, end: string): Promise<RetailDiscount> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) throw new Error("bad-range");
-  return cached(`retail-discount:${from}|${end}`, FRESH_MS / 1000, () => build(from, end), SERVE_STALE);
+  return cached(`retail-discount:${from}|${end}`, FRESH_MS_1_MIN / 1000, () => build(from, end), SERVE_STALE);
 }
 
 async function build(from: string, end: string): Promise<RetailDiscount> {

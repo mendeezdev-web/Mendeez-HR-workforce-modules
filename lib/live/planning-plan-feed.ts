@@ -1,5 +1,5 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { CuttingDesign, InLineLine, PlanFeedRow, PlanPack } from "@/lib/types";
+import { ANALYSIS_MONTHS, FRESH_MS_10_MIN, LEAD_MONTHS, PLANNING_PLAN_FEED_MEND, PLANNING_PLAN_FEED_SALES, SERVE_STALE, TARGET_COVER_LEGACY, WINDOW_DAYS_180 } from "@/lib/constants";
+import type { CuttingDesign, Demand, InLineLine, PlanFeedRow, PlanPack, RawRecord, Reference } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
@@ -18,21 +18,6 @@ import { sqlText } from "@/lib/services/sql";
  *
  * Carries cost. Planning only.
  */
-
-const FRESH_MS = 10 * 60_000;
-const WINDOW_DAYS = 180;
-const ANALYSIS_MONTHS = 24;
-const LEAD_MONTHS = 3.5;
-const TARGET_COVER_LEGACY = 5.0;
-const ST_TARGET_COVER = 3.0;
-
-const SALES =
-  "(SELECT BillDate, Location, Barcode, Qty, NetSale, 'retail' AS SaleChannel FROM SalesBI WHERE BillDate <= CAST(GETDATE() AS DATE) UNION ALL SELECT BookingDate AS BillDate, '00100010019' AS Location, SKU AS Barcode, Qty, ISNULL(ItemNetSale,0) AS NetSale, 'ecom' AS SaleChannel FROM tbl_oe_orders WHERE BookingDate IS NOT NULL AND BookingDate <= CAST(GETDATE() AS DATE))";
-
-const MEND =
-  "ISNULL(m.CoBrandName,'')<>'Shopping Bags' AND ISNULL(m.NotForSale,0)=0 AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Papper Bags') AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa') AND ISNULL(m.DesignNo,'')<>''";
-
-type Raw = Record<string, unknown>;
 
 function text(value: unknown, max = 120) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -72,10 +57,8 @@ function monthKeys() {
   return keys;
 }
 
-type Reference = { families: Record<string, string>; discontinue: string[]; nos: string[] };
-
 async function reference(): Promise<Reference> {
-  const raw = await readAppConfig<Raw>("planning_reference");
+  const raw = await readAppConfig<RawRecord>("planning_reference");
   if (!raw) return { families: {}, discontinue: [], nos: [] };
   return {
     families: raw.families && typeof raw.families === "object" ? raw.families as Record<string, string> : {},
@@ -93,17 +76,6 @@ function familyKey(desc: string, ref: Reference) {
   key = key.replace(/\s+/g, " ").trim();
   return key || name.toLowerCase().trim();
 }
-
-type Demand = {
-  demand_monthly: number;
-  months_in_stock: number;
-  trend_pct: number | null;
-  recent_demand: number | null;
-  prior_demand: number | null;
-  stockout_months_12: number;
-  lost_units_12: number;
-  lost_by_month: Map<string, number>;
-};
 
 function designDemand(sold: Map<string, number> | undefined, recv: Map<string, number> | undefined, onHand: number, keys: string[]): Demand | null {
   if (!sold || sold.size === 0) return null;
@@ -199,7 +171,7 @@ async function build(): Promise<PlanPack> {
   const sets = await gtechBatch(
     `SELECT DesignNo, MAX(CoBrandName) cobrand, MAX(CategoryName) category, MAX(DesignDesc) design_desc
 FROM MasterData m
-WHERE ${MEND}
+WHERE ${PLANNING_PLAN_FEED_MEND}
 GROUP BY DesignNo;
 
 WITH ord AS (
@@ -207,7 +179,7 @@ WITH ord AS (
          SUM(d.TotalPcs) pcs, SUM(d.NetAmount) amount
   FROM tblPurOrdDesignMst m JOIN tblPurOrdDesignDtl d ON d.PoNo = m.PoNo
   WHERE ISNULL(m.Closed,0)=0 AND ISNULL(m.Cancel,0)=0
-    AND m.PoDate >= DATEADD(DAY, -${WINDOW_DAYS}, CAST(GETDATE() AS DATE))
+    AND m.PoDate >= DATEADD(DAY, -${WINDOW_DAYS_180}, CAST(GETDATE() AS DATE))
   GROUP BY m.PoNo, m.PoDate, m.Supplier, d.DesignNo
 ),
 recvDesign AS (
@@ -233,7 +205,7 @@ LEFT JOIN tblSupplier s ON s.Code = o.Supplier
 ORDER BY o.PoDate DESC, o.PoNo;
 
 SELECT m.DesignNo dn, CONVERT(char(7), s.BillDate, 126) ym, CAST(SUM(s.Qty) AS float) q
-FROM ${SALES} s JOIN MasterData m ON m.Barcode = s.Barcode
+FROM ${PLANNING_PLAN_FEED_SALES} s JOIN MasterData m ON m.Barcode = s.Barcode
 WHERE s.BillDate >= DATEADD(MONTH,-${ANALYSIS_MONTHS},CAST(GETDATE() AS DATE)) AND ISNULL(m.CoBrandName,'')<>'Shopping Bags' AND ISNULL(m.DesignNo,'')<>''
 GROUP BY m.DesignNo, CONVERT(char(7), s.BillDate, 126);
 
@@ -253,37 +225,37 @@ WHERE f.Location = '00100020001' AND ISNULL(m.DesignNo,'') <> ''
 GROUP BY m.DesignNo;
 
 SELECT m.DesignNo dn, SUM(s.Qty) sold_90d
-FROM ${SALES} s JOIN MasterData m ON m.Barcode = s.Barcode
+FROM ${PLANNING_PLAN_FEED_SALES} s JOIN MasterData m ON m.Barcode = s.Barcode
 WHERE s.BillDate >= DATEADD(DAY,-90,CAST(GETDATE() AS DATE)) AND ISNULL(m.CoBrandName,'') <> 'Shopping Bags' AND ISNULL(m.DesignNo,'') <> ''
 GROUP BY m.DesignNo;
 
 SELECT m.DesignNo dn, SUM(s.Qty) sold_30d
-FROM ${SALES} s JOIN MasterData m ON m.Barcode = s.Barcode
+FROM ${PLANNING_PLAN_FEED_SALES} s JOIN MasterData m ON m.Barcode = s.Barcode
 WHERE s.BillDate >= DATEADD(DAY,-30,CAST(GETDATE() AS DATE)) AND ISNULL(m.CoBrandName,'') <> 'Shopping Bags' AND ISNULL(m.DesignNo,'') <> ''
 GROUP BY m.DesignNo;
 
 SELECT m.DesignNo dn, CAST(SUM(s.NetSale) AS float) ns, CAST(SUM(s.Qty) AS float) q
-FROM ${SALES} s JOIN MasterData m ON m.Barcode = s.Barcode
+FROM ${PLANNING_PLAN_FEED_SALES} s JOIN MasterData m ON m.Barcode = s.Barcode
 WHERE s.BillDate >= DATEADD(MONTH,-${ANALYSIS_MONTHS},CAST(GETDATE() AS DATE)) AND ISNULL(m.CoBrandName,'') <> 'Shopping Bags' AND ISNULL(m.DesignNo,'') <> '' AND s.Qty > 0
 GROUP BY m.DesignNo;
 
 SELECT m.DesignNo dn, CAST(SUM(s.NetSale) AS float) revenue, CAST(SUM(s.Qty*ISNULL(m.PrimeCost,0)) AS float) cost, CAST(SUM(s.Qty) AS float) units
-FROM ${SALES} s JOIN MasterData m ON m.Barcode = s.Barcode
-WHERE s.BillDate >= DATEADD(MONTH,-12,CAST(GETDATE() AS DATE)) AND s.Qty > 0 AND ${MEND}
+FROM ${PLANNING_PLAN_FEED_SALES} s JOIN MasterData m ON m.Barcode = s.Barcode
+WHERE s.BillDate >= DATEADD(MONTH,-12,CAST(GETDATE() AS DATE)) AND s.Qty > 0 AND ${PLANNING_PLAN_FEED_MEND}
 GROUP BY m.DesignNo;
 
 SELECT DesignNo dn, AVG(CAST(PrimeCost AS float)) pc FROM MasterData WHERE ISNULL(DesignNo,'')<>'' AND ISNULL(PrimeCost,0)>0 GROUP BY DesignNo;
 
 WITH cm AS (
   SELECT m.CoBrandName cb, MONTH(s.BillDate) mon, SUM(s.Qty) u
-  FROM ${SALES} s JOIN MasterData m ON m.Barcode = s.Barcode
+  FROM ${PLANNING_PLAN_FEED_SALES} s JOIN MasterData m ON m.Barcode = s.Barcode
   WHERE s.BillDate >= DATEADD(MONTH,-36,CAST(GETDATE() AS DATE)) AND ISNULL(m.CoBrandName,'') <> 'Shopping Bags' AND s.Qty > 0
   GROUP BY m.CoBrandName, MONTH(s.BillDate)
 )
 SELECT cb, mon FROM cm c WHERE c.u = (SELECT MAX(u) FROM cm c2 WHERE c2.cb = c.cb);
 
 WITH bal AS (SELECT Barcode, SUM(OpQty+PurQty+StockIn+Adjustment-NetSales-StockOut-Hold) b FROM FinishGoodsStockBalance GROUP BY Barcode),
-s12 AS (SELECT DISTINCT s.Barcode FROM ${SALES} s WHERE s.BillDate>=DATEADD(MONTH,-12,CAST(GETDATE() AS DATE)) AND s.Qty>0)
+s12 AS (SELECT DISTINCT s.Barcode FROM ${PLANNING_PLAN_FEED_SALES} s WHERE s.BillDate>=DATEADD(MONTH,-12,CAST(GETDATE() AS DATE)) AND s.Qty>0)
 SELECT m.DesignNo dn, MAX(m.DesignDesc) design_desc, MAX(m.CoBrandName) cobrand, MAX(m.CategoryName) category,
   CAST(SUM(bal.b) AS int) units, CAST(SUM(bal.b*ISNULL(m.PrimeCost,0)) AS bigint) value_pkr, COUNT(*) dead_skus
 FROM bal JOIN MasterData m ON m.Barcode = bal.Barcode
@@ -292,7 +264,7 @@ WHERE bal.b > 0 AND ISNULL(m.CoBrandName,'')<>'Shopping Bags' AND ISNULL(m.Notfo
 GROUP BY m.DesignNo ORDER BY value_pkr DESC;
 
 WITH bal AS (SELECT f.Barcode, f.Location, SUM(f.OpQty+f.PurQty+f.StockIn+f.Adjustment-f.NetSales-f.StockOut-f.Hold) b FROM FinishGoodsStockBalance f GROUP BY f.Barcode, f.Location),
-s12 AS (SELECT DISTINCT s.Barcode FROM ${SALES} s WHERE s.BillDate>=DATEADD(MONTH,-12,CAST(GETDATE() AS DATE)) AND s.Qty>0),
+s12 AS (SELECT DISTINCT s.Barcode FROM ${PLANNING_PLAN_FEED_SALES} s WHERE s.BillDate>=DATEADD(MONTH,-12,CAST(GETDATE() AS DATE)) AND s.Qty>0),
 b AS (
   SELECT CASE WHEN UPPER(ISNULL(l.BranchName,''))='FACTORY' OR UPPER(ISNULL(l.BranchName,'')) LIKE '%DEFECT%' OR UPPER(ISNULL(l.BranchName,'')) LIKE '%WAREHOUSE%' OR UPPER(ISNULL(l.BranchName,'')) LIKE '%TWH%' OR UPPER(ISNULL(l.BranchName,'')) IN ('SAMPLING','PHOTOSHOOT','EXHIBITION') THEN 'OFF' ELSE 'FLOOR' END bucket,
     SUM(bal.b*ISNULL(m.PrimeCost,0)) val
@@ -316,7 +288,7 @@ GROUP BY ISNULL(s.Name,'?'), ISNULL(md.cat,'?');`,
 
   type Meta = { cobrand: string; category: string; design_desc: string };
   const meta = new Map<string, Meta>();
-  for (const raw of (metaRows || []) as Raw[]) {
+  for (const raw of (metaRows || []) as RawRecord[]) {
     const dn = text(raw.DesignNo, 40);
     if (!dn) continue;
     meta.set(dn, { cobrand: text(raw.cobrand, 60), category: text(raw.category, 60), design_desc: text(raw.design_desc, 120) });
@@ -324,7 +296,7 @@ GROUP BY ISNULL(s.Name,'?'), ISNULL(md.cat,'?');`,
 
   const inLine: InLineLine[] = [];
   const onOrder = new Map<string, number>();
-  for (const raw of (lineRows || []) as Raw[]) {
+  for (const raw of (lineRows || []) as RawRecord[]) {
     const dn = text(raw.DesignNo, 40);
     if (!dn) continue;
     const info = meta.get(dn);
@@ -349,7 +321,7 @@ GROUP BY ISNULL(s.Name,'?'), ISNULL(md.cat,'?');`,
     onOrder.set(dn, (onOrder.get(dn) || 0) + line.remaining);
   }
 
-  const monthly = (rows: Raw[] | undefined) => {
+  const monthly = (rows: RawRecord[] | undefined) => {
     const out = new Map<string, Map<string, number>>();
     for (const raw of rows || []) {
       const dn = text(raw.dn, 40);
@@ -361,27 +333,27 @@ GROUP BY ISNULL(s.Name,'?'), ISNULL(md.cat,'?');`,
     }
     return out;
   };
-  const soldM = monthly(soldRows as Raw[]);
-  const recvM = monthly(recvRows as Raw[]);
+  const soldM = monthly(soldRows as RawRecord[]);
+  const recvM = monthly(recvRows as RawRecord[]);
 
   const onHand = new Map<string, number>();
-  for (const raw of (handRows || []) as Raw[]) onHand.set(text(raw.dn, 40), num(raw.on_hand));
+  for (const raw of (handRows || []) as RawRecord[]) onHand.set(text(raw.dn, 40), num(raw.on_hand));
   const central = new Map<string, number>();
-  for (const raw of (centralRows || []) as Raw[]) central.set(text(raw.dn, 40), num(raw.central));
+  for (const raw of (centralRows || []) as RawRecord[]) central.set(text(raw.dn, 40), num(raw.central));
   const raw90 = new Map<string, number>();
-  for (const raw of (raw90Rows || []) as Raw[]) raw90.set(text(raw.dn, 40), num(raw.sold_90d));
+  for (const raw of (raw90Rows || []) as RawRecord[]) raw90.set(text(raw.dn, 40), num(raw.sold_90d));
   const raw30 = new Map<string, number>();
-  for (const raw of (raw30Rows || []) as Raw[]) raw30.set(text(raw.dn, 40), num(raw.sold_30d));
+  for (const raw of (raw30Rows || []) as RawRecord[]) raw30.set(text(raw.dn, 40), num(raw.sold_30d));
   const netSales = new Map<string, { ns: number; q: number }>();
-  for (const raw of (nsRows || []) as Raw[]) netSales.set(text(raw.dn, 40), { ns: num(raw.ns), q: num(raw.q) });
+  for (const raw of (nsRows || []) as RawRecord[]) netSales.set(text(raw.dn, 40), { ns: num(raw.ns), q: num(raw.q) });
   const margin = new Map<string, { revenue: number; cost: number; units: number }>();
-  for (const raw of (marginRows || []) as Raw[]) {
+  for (const raw of (marginRows || []) as RawRecord[]) {
     margin.set(text(raw.dn, 40), { revenue: num(raw.revenue), cost: num(raw.cost), units: num(raw.units) });
   }
   const unitCost = new Map<string, number>();
-  for (const raw of (costRows || []) as Raw[]) unitCost.set(text(raw.dn, 40), num(raw.pc));
+  for (const raw of (costRows || []) as RawRecord[]) unitCost.set(text(raw.dn, 40), num(raw.pc));
   const peakByCobrand = new Map<string, number>();
-  for (const raw of (peakRows || []) as Raw[]) {
+  for (const raw of (peakRows || []) as RawRecord[]) {
     const cb = text(raw.cb, 60);
     if (cb && !peakByCobrand.has(cb)) peakByCobrand.set(cb, whole(raw.mon));
   }
@@ -541,14 +513,14 @@ GROUP BY ISNULL(s.Name,'?'), ISNULL(md.cat,'?');`,
   const mixRows = uniqueDesigns.length
     ? (await gtechBatch(
       `SELECT m.DesignNo dn, ISNULL(NULLIF(LTRIM(RTRIM(m.ColorName)),''),'(none)') color, ISNULL(NULLIF(LTRIM(RTRIM(m.Sizes)),''),'(none)') sz, CAST(SUM(s.Qty) AS float) u
-FROM ${SALES} s JOIN MasterData m ON m.Barcode = s.Barcode
+FROM ${PLANNING_PLAN_FEED_SALES} s JOIN MasterData m ON m.Barcode = s.Barcode
 WHERE s.BillDate >= DATEADD(MONTH,-${ANALYSIS_MONTHS},CAST(GETDATE() AS DATE)) AND m.DesignNo IN (${uniqueDesigns.map((dn) => sqlText(dn)).join(",")})
 GROUP BY m.DesignNo, m.ColorName, m.Sizes;`,
       180_000,
     ))[0] || []
     : [];
   const mix = new Map<string, { color: string; size: string; u: number }[]>();
-  for (const raw of mixRows as Raw[]) {
+  for (const raw of mixRows as RawRecord[]) {
     const dn = text(raw.dn, 40);
     const list = mix.get(dn) || [];
     list.push({ color: text(raw.color, 40), size: text(raw.sz, 16), u: num(raw.u) });
@@ -590,7 +562,7 @@ GROUP BY m.DesignNo, m.ColorName, m.Sizes;`,
   }
 
   // ---- dead stock, split into clearable floor vs off-floor
-  const dead = ((deadRows || []) as Raw[]).map((raw) => ({
+  const dead = ((deadRows || []) as RawRecord[]).map((raw) => ({
     design_no: text(raw.dn, 40),
     design_desc: text(raw.design_desc, 120),
     cobrand: text(raw.cobrand, 60),
@@ -603,7 +575,7 @@ GROUP BY m.DesignNo, m.ColorName, m.Sizes;`,
   const deadUnits = dead.reduce((sum, row) => sum + row.units, 0);
   let floor = 0;
   let off = 0;
-  for (const raw of (deadSplitRows || []) as Raw[]) {
+  for (const raw of (deadSplitRows || []) as RawRecord[]) {
     if (text(raw.bucket, 8) === "FLOOR") floor = whole(raw.val);
     else off = whole(raw.val);
   }
@@ -643,7 +615,7 @@ GROUP BY m.DesignNo, m.ColorName, m.Sizes;`,
     };
   }).sort((a, b) => b.sold_90d - a.sold_90d);
 
-  const supplierCategories = ((supplierRows || []) as Raw[]).map((raw) => ({
+  const supplierCategories = ((supplierRows || []) as RawRecord[]).map((raw) => ({
     supplier: text(raw.supplier, 120),
     category: text(raw.category, 80),
     qty: whole(raw.qty),
@@ -652,7 +624,7 @@ GROUP BY m.DesignNo, m.ColorName, m.Sizes;`,
 
   return {
     generated: pktStamp(),
-    window_days: WINDOW_DAYS,
+    window_days: WINDOW_DAYS_180,
     in_line_production: inLine,
     lost: {
       months: Object.fromEntries(
@@ -676,5 +648,5 @@ GROUP BY m.DesignNo, m.ColorName, m.Sizes;`,
 }
 
 export async function getPlanningPlan(): Promise<PlanPack> {
-  return cached("feed:planning-plan", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("feed:planning-plan", FRESH_MS_10_MIN / 1000, build, SERVE_STALE);
 }

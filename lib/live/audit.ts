@@ -1,21 +1,10 @@
-import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import { EXTRA, FRESH_MS_1_MIN, SELLABLE_ITEMS_SQL, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { AuditCard, AuditLoc, AuditMove } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 
-const FRESH_MS = 60_000;
-const EXTRA = [
-  { code: "00100020001", name: "Central warehouse" },
-  { code: "00100010019", name: "E-commerce" },
-];
 const CODES = [...SHOPS.map((s) => s.code), ...EXTRA.map((s) => s.code)];
 const LIST = CODES.map((c) => `'${c}'`).join(",");
-const SELL = `
-  AND ISNULL(m.NotforSale,0)=0
-  AND ISNULL(m.CoBrandName,'')<>'Shopping Bags'
-  AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Hangers','Packaging','Papper Bags','Fixture','Fixtures','Mannequin','Display','Carry Bag','Stationery')
-  AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')
-  AND m.DesignNo NOT LIKE '%REJ%' AND m.DesignNo NOT LIKE '%[0-9]B'`;
 
 const names = Object.fromEntries([...SHOPS, ...EXTRA].map((s) => [s.code, s.name]));
 
@@ -41,7 +30,7 @@ export function auditLocations() {
 }
 
 export async function getAuditStart(): Promise<AuditLoc[]> {
-  return cached("audit:start", FRESH_MS / 1000, buildStart, SERVE_STALE);
+  return cached("audit:start", FRESH_MS_1_MIN / 1000, buildStart, SERVE_STALE);
 }
 
 async function buildStart(): Promise<AuditLoc[]> {
@@ -56,7 +45,7 @@ async function buildStart(): Promise<AuditLoc[]> {
       FROM FinishGoodsStockBalance WHERE Location IN (${LIST})
     ) f
     JOIN MasterData m ON m.Barcode=f.Barcode
-    WHERE ISNULL(m.DesignNo,'')<>'' ${SELL}
+    WHERE ISNULL(m.DesignNo,'')<>'' ${SELLABLE_ITEMS_SQL}
     GROUP BY f.Location;
   `);
   const by = new Map<string, AuditLoc>();
@@ -75,7 +64,7 @@ async function buildStart(): Promise<AuditLoc[]> {
 
 export async function getAuditLoc(code: string) {
   if (!CODES.includes(code)) throw new Error("unknown-shop");
-  return cached(`audit:loc:${code}`, FRESH_MS / 1000, () => buildLoc(code), SERVE_STALE);
+  return cached(`audit:loc:${code}`, FRESH_MS_1_MIN / 1000, () => buildLoc(code), SERVE_STALE);
 }
 
 async function buildLoc(code: string): Promise<{ cards: AuditCard[]; moves: AuditMove[] }> {
@@ -89,7 +78,7 @@ async function buildLoc(code: string): Promise<{ cards: AuditCard[]; moves: Audi
       FROM FinishGoodsStockBalance WHERE Location='${code}'
     ) f
     JOIN MasterData m ON m.Barcode=f.Barcode
-    WHERE ISNULL(m.DesignNo,'')<>'' ${SELL}
+    WHERE ISNULL(m.DesignNo,'')<>'' ${SELLABLE_ITEMS_SQL}
     GROUP BY m.DesignNo, m.ColorName, m.Sizes
     HAVING SUM(f.q) <> 0
     ORDER BY ABS(SUM(f.q)) DESC;

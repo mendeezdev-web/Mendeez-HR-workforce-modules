@@ -1,17 +1,11 @@
-import type { OutletShop, ShopPerson, ShopWindow, TargetProgress } from "@/lib/types";
+import { FRESH_MS_1_MIN } from "@/lib/constants";
+import type { OutletShop, OutletShopDay, OutletShopPack, PersonDay, ShopPerson, ShopWindow } from "@/lib/types";
 import { getRetailDaily } from "@/lib/live/retail-daily";
 import { getTargetProgress } from "@/lib/live/target-progress";
 import { shopByCode } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
-const FRESH_MS = 60_000;
-
-type Day = { d: string; loc: string; b: number; u: number; s: number; ret: number; nc: number; rc: number };
-type PersonDay = { d: string; sp: string; loc: string; b: number; u: number; s: number; ret: number; cap: number };
-
-type Pack = { at: number; progress: TargetProgress; days: Map<string, Day[]>; people: Map<string, PersonDay[]>; names: Record<string, string>; historyThrough: string };
-
-let cache: Pack | null = null;
+let cache: OutletShopPack | null = null;
 
 function text(value: unknown) {
   return String(value ?? "").trim();
@@ -31,7 +25,7 @@ function monthEnd(year: number, monthIndex: number, day: number) {
 async function load() {
   const progress = await getTargetProgress();
   const daily = await getRetailDaily();
-  const days = new Map<string, Day[]>();
+  const days = new Map<string, OutletShopDay[]>();
   for (const item of Array.isArray(daily.shop_day) ? daily.shop_day : []) {
     if (!item || typeof item !== "object") continue;
     const row = item as Record<string, unknown>;
@@ -56,11 +50,11 @@ async function load() {
 }
 
 async function held() {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = { at: Date.now(), ...(await load()) };
+  if (!cache || Date.now() - cache.at >= FRESH_MS_1_MIN) cache = { at: Date.now(), ...(await load()) };
   return cache;
 }
 
-function windowOf(rows: Day[], from: string, to: string): ShopWindow {
+function windowOf(rows: OutletShopDay[], from: string, to: string): ShopWindow {
   const hit = rows.filter((row) => row.d >= from && row.d <= to);
   return {
     from,

@@ -1,3 +1,4 @@
+import { CARD } from "@/lib/constants";
 import { Shell } from "@/components/shell";
 import { CardUpload } from "@/components/card-upload";
 import { CardEntriesPanel } from "@/components/card-entries-panel";
@@ -9,7 +10,6 @@ import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
-const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pkr = (n: number) => `Rs ${Math.round(n).toLocaleString("en-PK")}`;
 

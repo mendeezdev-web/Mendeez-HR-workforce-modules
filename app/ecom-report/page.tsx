@@ -1,3 +1,5 @@
+import { CARD, ECOM_REPORT_VIEWS, NOTICE_TEXT } from "@/lib/constants";
+import type { EcomReportQuery } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
 import { FallbackNote } from "@/components/fallback-note";
@@ -17,16 +19,8 @@ import { LinkTabs } from "@/components/link-tabs";
 
 export const dynamic = "force-dynamic";
 
-const NOTICE_TEXT: Record<string, string> = {
-  note: "Note saved.",
-  closed: "Note marked done.",
-  line: "Line saved.",
-  added: "Line added.",
-};
-
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const num = new Intl.NumberFormat("en-PK");
-const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
 
 function money(n: number | null | undefined) {
   return n == null ? "—" : "Rs " + pkr.format(Math.round(n));
@@ -34,7 +28,6 @@ function money(n: number | null | undefined) {
 function pct(n: number | null | undefined) {
   return n == null ? "—" : `${n}%`;
 }
-
 
 function Missing({ name, reason }: { name: string; reason?: string | null }) {
   return <p className="text-sm text-muted-foreground">{name} is not available. {reason ?? "The live source did not answer."}</p>;
@@ -296,28 +289,16 @@ async function HealthView({ email }: { email: string }) {
   );
 }
 
-
-const VIEWS = [
-  { id: "plan", label: "Plan" },
-  { id: "cockpit", label: "Cockpit" },
-  { id: "campaigns", label: "Campaigns" },
-  { id: "returns", label: "Returns & optimisation" },
-  { id: "spend", label: "Spend & budgets" },
-  { id: "health", label: "Site health" },
-] as const;
-
-type Query = { view?: string; period?: string; month?: string; cut?: string; e?: string; ok?: string };
-
-export default async function EcomReportPage({ searchParams }: { searchParams: Promise<Query> }) {
+export default async function EcomReportPage({ searchParams }: { searchParams: Promise<EcomReportQuery> }) {
   // The e-com report is a head-office screen: it needs the ecom module, not just a sign-in.
   const email = await requireModule("ecom");
   const q = await searchParams;
-  const view = VIEWS.some((v) => v.id === q.view) ? (q.view as string) : "plan";
+  const view = ECOM_REPORT_VIEWS.some((v) => v.id === q.view) ? (q.view as string) : "plan";
 
   const tabs = (
     <LinkTabs
       label="E-com report views"
-      items={VIEWS.map((v) => ({ href: v.id === "plan" ? "/ecom-report" : `/ecom-report?view=${v.id}`, label: v.label, current: view === v.id }))}
+      items={ECOM_REPORT_VIEWS.map((v) => ({ href: v.id === "plan" ? "/ecom-report" : `/ecom-report?view=${v.id}`, label: v.label, current: view === v.id }))}
     />
   );
 
@@ -343,7 +324,7 @@ export default async function EcomReportPage({ searchParams }: { searchParams: P
       {tabs}
       {notice}
       {/* keyed on the view: the tabs show at once, and a new view shows its own loading block */}
-      <Suspense key={view} fallback={<BlockLoading label={VIEWS.find((v) => v.id === view)?.label || "this view"} />}>
+      <Suspense key={view} fallback={<BlockLoading label={ECOM_REPORT_VIEWS.find((v) => v.id === view)?.label || "this view"} />}>
         {body}
       </Suspense>
     </Shell>

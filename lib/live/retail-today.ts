@@ -1,14 +1,9 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { RetailToday } from "@/lib/types";
+import { FRESH_MS_1_MIN, RETAIL_TODAY_DAY, SERVE_STALE } from "@/lib/constants";
+import type { RetailToday, RetailTodayRaw } from "@/lib/types";
 import { pktToday } from "@/lib/services/dates";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
-
-const FRESH_MS = 60_000;
-const DAY = "s.BillDate>=CAST(GETDATE() AS DATE) AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))";
-
-type Raw = { d: string; loc: string; b: number; u: number; s: number; ret: number };
 
 function n(v: unknown) {
   const x = Number(v);
@@ -26,7 +21,7 @@ function pktStamp() {
 }
 
 export async function getRetailToday(): Promise<RetailToday> {
-  return cached(`retail-today:${pktToday()}`, FRESH_MS / 1000, buildToday, SERVE_STALE);
+  return cached(`retail-today:${pktToday()}`, FRESH_MS_1_MIN / 1000, buildToday, SERVE_STALE);
 }
 
 async function buildToday(): Promise<RetailToday> {
@@ -41,16 +36,16 @@ async function buildToday(): Promise<RetailToday> {
       COUNT(DISTINCT CASE WHEN s.NetSale>0 THEN s.BillNo END) b,
       CAST(SUM(s.Qty) AS int) u,
       CAST(SUM(CASE WHEN s.NetSale>0 THEN s.NetSale ELSE 0 END) AS bigint) snet
-    FROM SalesBI s WHERE ${DAY}${ex}
+    FROM SalesBI s WHERE ${RETAIL_TODAY_DAY}${ex}
     GROUP BY CONVERT(char(10), s.BillDate, 126), s.Location;
     SELECT CONVERT(char(10), s.BillDate, 126) d, s.Location loc, CAST(-SUM(s.NetSale) AS bigint) ret
-    FROM SalesBI s WHERE s.Qty<0 AND ${DAY}${ex}
+    FROM SalesBI s WHERE s.Qty<0 AND ${RETAIL_TODAY_DAY}${ex}
     GROUP BY CONVERT(char(10), s.BillDate, 126), s.Location;
   `);
 
   const sets = batch.recordsets || [];
   const day = dayStr(sets[0]?.[0]?.d);
-  const byLoc = new Map<string, Raw>();
+  const byLoc = new Map<string, RetailTodayRaw>();
   const rowFor = (loc: string) => {
     const key = String(loc);
     if (!byLoc.has(key)) byLoc.set(key, { d: day, loc: key, b: 0, u: 0, s: 0, ret: 0 });

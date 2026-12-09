@@ -1,5 +1,5 @@
-import { SERVE_STALE, SHOPS } from "@/lib/constants";
-import type { PolicyCheck, PolicyDoc } from "@/lib/types";
+import { AREAS, SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { Edit, EditRow, PolicyCheck, PolicyDoc, RawFile } from "@/lib/types";
 import { pktToday } from "@/lib/services/dates";
 import { dbSelect, dbUpsert } from "@/lib/api/db";
 import { getPool } from "@/lib/api/gtech";
@@ -8,13 +8,6 @@ import { readAppConfig } from "@/lib/live/app-config";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 
 const LIST = SHOPS.map((s) => `'${s.code}'`).join(",");
-/** One app_config row per area: `policy_<area>` (see lib/live/app-config-keys.ts). */
-const AREAS = ["ecom", "factory", "finance", "hr", "marketing", "outlets", "planning", "retail", "warehouse"] as const;
-
-type RawPolicy = { id?: string; title?: string; status?: string; rule?: string; detail?: unknown; gaps?: { answer?: unknown }[] };
-type RawFile = { dept?: string; name?: string; policies?: RawPolicy[] };
-type EditRow = { id: string; rule: string; at: string };
-type Edit = { rule: string; at: string };
 
 /** Saved rule edits by policy id. Throws when the table cannot be read, so a page never shows the old text as current. */
 async function edits(): Promise<Record<string, Edit>> {

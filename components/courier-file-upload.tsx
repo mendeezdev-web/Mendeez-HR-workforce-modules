@@ -1,6 +1,6 @@
 "use client";
 
-import { COURIERS } from "@/lib/constants";
+import { CAT_LABEL, COURIERS, COURIER_FILE_UPLOAD_FIELDS, COURIER_FILE_UPLOAD_MAX_ROWS, LIMIT } from "@/lib/constants";
 import type { CourierCat, CourierCols } from "@/lib/types";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -10,16 +10,6 @@ import { courierCsv, guessCourier, parseCourierFile, statusCat } from "@/lib/fin
 // The courier's file (.xlsx or .csv from PostEx, blueEX, M&P...), read HERE in the browser. Finance checks the four
 // columns found (CN, status, order no, booking date; each can be changed, as on the old screen) and what the statuses
 // read as, then runs it. Only those four columns go to the server.
-
-const FIELDS: { key: keyof CourierCols; label: string }[] = [
-  { key: "cn", label: "CN column" },
-  { key: "status", label: "Status column" },
-  { key: "order", label: "Order no column" },
-  { key: "date", label: "Booking date column" },
-];
-const CAT_LABEL: Record<CourierCat, string> = { delivered: "delivered", returned: "returned", in_transit: "in transit", cancelled: "cancelled", other: "status not recognised" };
-const LIMIT = 950_000;
-const MAX_ROWS = 10_000;
 
 export function CourierFileUpload({ action }: { action: (formData: FormData) => void | Promise<void> }) {
   const [name, setName] = useState("");
@@ -54,7 +44,7 @@ export function CourierFileUpload({ action }: { action: (formData: FormData) => 
   for (const r of rows) { const c = statusCat(r.status); cats.set(c, (cats.get(c) || 0) + 1); }
   const unknown = [...new Set(rows.filter((r) => statusCat(r.status) === "other").map((r) => r.status || "(blank)"))].slice(0, 6);
   const dates = rows.map((r) => r.date).filter(Boolean).sort();
-  const tooBig = csv.length > LIMIT || rows.length > MAX_ROWS;
+  const tooBig = csv.length > LIMIT || rows.length > COURIER_FILE_UPLOAD_MAX_ROWS;
 
   return (
     <div className="mt-2 grid gap-3 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">
@@ -68,7 +58,7 @@ export function CourierFileUpload({ action }: { action: (formData: FormData) => 
       {raw && parsed ? (
         <>
           <div className="grid gap-2 sm:grid-cols-4">
-            {FIELDS.map((f) => (
+            {COURIER_FILE_UPLOAD_FIELDS.map((f) => (
               <label key={f.key} className="grid gap-1 text-xs text-muted-foreground">{f.label}
                 <select
                   className="h-8 rounded-md border bg-background px-2 text-sm text-foreground"
@@ -98,7 +88,7 @@ export function CourierFileUpload({ action }: { action: (formData: FormData) => 
                   </tbody>
                 </table>
               </div>
-              {tooBig ? <p className="text-red-700">This file is too big for one run (up to {MAX_ROWS.toLocaleString()} rows). Split it, for example by month, and run each part.</p> : null}
+              {tooBig ? <p className="text-red-700">This file is too big for one run (up to {COURIER_FILE_UPLOAD_MAX_ROWS.toLocaleString()} rows). Split it, for example by month, and run each part.</p> : null}
               <form action={action} className="flex flex-wrap items-end gap-2">
                 <input type="hidden" name="csv" value={tooBig ? "" : csv} />
                 <input type="hidden" name="file" value={name} />

@@ -1,10 +1,8 @@
-import { CREATIVE_FORMATS, CREATIVE_STATUSES } from "@/lib/constants";
-import type { CreativeCandidate, CreativeJob, CreativePlan, Doc, JobStatus, LiveStock, WeekDoc, WeekJob, WeekView, WentLive } from "@/lib/types";
+import { CREATIVE_FORMATS, CREATIVE_STATUSES, JOB_CHILD_TABLES, LINK_HOSTS, SUPABASE_PAGE } from "@/lib/constants";
+import type { AdRow, CreativeCandidate, CreativeJob, CreativeJobsDoc, CreativeJobsNoteRow, CreativePlan, FormatRow, JobRow, JobStatus, LinkRow, LiveStock, SettingsRow, Snapshot, WeekDoc, WeekJob, WeekRow, WeekView, WentLive } from "@/lib/types";
 import { DbError, dbDelete, dbInsert, dbSelect, dbUpsert, eq } from "@/lib/api/db";
 import { invalidatePrefix } from "@/lib/services/cache";
 import { getCreativePlan } from "@/lib/live/creative-plan";
-
-const LINK_HOSTS = /^(www\.)?(instagram\.com|facebook\.com|business\.facebook\.com|m\.facebook\.com|fb\.watch|threads\.net|tiktok\.com|youtube\.com|youtu\.be|drive\.google\.com|docs\.google\.com|canva\.com|dropbox\.com|wetransfer\.com|we\.tl)$/i;
 
 // ---- dates (Pakistan time) -------------------------------------------------------------------------
 const pktDate = () => new Date(Date.now() + 5 * 3600e3);
@@ -26,64 +24,13 @@ function addDays(s: string, n: number) {
 const clean = (s: unknown, n: number) =>
   String(s == null ? "" : s).replace(/<[^>]*>/g, " ").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
 
-// ---- storage -------------------------------------------------------------------------------------
-// The plan is read as one Doc (all weeks and jobs, the same shape the planner works on) and saved by writing only the
-// rows that changed since the read. Every read and write throws on failure.
-type SettingsRow = { id: number; brand_notes: string; week_jobs: number; updated_at: string };
-type WeekRow = { week: string; built_at: string; built_from: string | null };
-type JobRow = {
-  id: string;
-  seq: number;
-  week: string;
-  source: string;
-  candidate_id: string | null;
-  signal: string;
-  score: number | null;
-  design: string | null;
-  description: string;
-  title: string | null;
-  cat: string | null;
-  format: string;
-  channel: string;
-  message: string;
-  why: string;
-  needs_shoot: boolean;
-  status: JobStatus;
-  sort_order: number;
-  due: string | null;
-  due_by: string | null;
-  item_base: string | null;
-  adset_id: string | null;
-  adset_name: string | null;
-  adset_campaign: string | null;
-  ads_at_request_taken: boolean;
-  offer_text: string | null;
-  dropped: boolean;
-  status_by: string | null;
-  status_at: string | null;
-  shot_at: string | null;
-  made_at: string | null;
-  posted_at: string | null;
-  edited_by: string | null;
-  edited_at: string | null;
-  added_by: string;
-  added_at: string;
-};
-type LinkRow = { job_id: string; pos: number; url: string };
-type NoteRow = { job_id: string; pos: number; by: string; at: string; note: string };
-type AdRow = { job_id: string; pos: number; ad_id: string };
-type FormatRow = { job_id: string; pos: number; format: string };
-
-const JOB_CHILD_TABLES = ["app_creative_job_links", "app_creative_job_notes", "app_creative_job_ads", "app_creative_job_formats"] as const;
-const PAGE = 1000;
-
 // Pages through a table so a read is never silently cut at the API's row cap.
 async function readAll<T>(table: string, order: string): Promise<T[]> {
   const rows: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const page = await dbSelect<T>(table, `select=*&order=${order}&limit=${PAGE}&offset=${from}`);
+  for (let from = 0; ; from += SUPABASE_PAGE) {
+    const page = await dbSelect<T>(table, `select=*&order=${order}&limit=${SUPABASE_PAGE}&offset=${from}`);
     rows.push(...page);
-    if (page.length < PAGE) return rows;
+    if (page.length < SUPABASE_PAGE) return rows;
   }
 }
 
@@ -97,7 +44,7 @@ function byJob<T extends { job_id: string }>(rows: T[]): Map<string, T[]> {
   return map;
 }
 
-function jobFromRow(r: JobRow, links: LinkRow[], notes: NoteRow[], ads: AdRow[], formats: FormatRow[]): CreativeJob {
+function jobFromRow(r: JobRow, links: LinkRow[], notes: CreativeJobsNoteRow[], ads: AdRow[], formats: FormatRow[]): CreativeJob {
   return {
     id: r.id,
     week: r.week,
@@ -178,14 +125,14 @@ function jobRow(j: CreativeJob) {
   };
 }
 
-async function loadDoc(): Promise<Doc> {
+async function loadDoc(): Promise<CreativeJobsDoc> {
   // seven independent reads: run together, not one after another (each is a round trip to Supabase)
   const [[settings], weekRows, jobRows, linkRows, noteRows, adRows, formatRows] = await Promise.all([
     dbSelect<SettingsRow>("app_creative_settings", `select=*&id=${eq(1)}`),
     readAll<WeekRow>("app_creative_weeks", "week.asc"),
     readAll<JobRow>("app_creative_jobs", "seq.asc"),
     readAll<LinkRow>("app_creative_job_links", "job_id.asc,pos.asc"),
-    readAll<NoteRow>("app_creative_job_notes", "job_id.asc,pos.asc"),
+    readAll<CreativeJobsNoteRow>("app_creative_job_notes", "job_id.asc,pos.asc"),
     readAll<AdRow>("app_creative_job_ads", "job_id.asc,pos.asc"),
     readAll<FormatRow>("app_creative_job_formats", "job_id.asc,pos.asc"),
   ]);
@@ -213,14 +160,12 @@ function weekState(w: WeekDoc): string {
   return JSON.stringify({ built_at: w.built_at ?? null, built_from: w.built_from ?? null });
 }
 
-function settingsState(doc: Doc): string {
+function settingsState(doc: CreativeJobsDoc): string {
   return JSON.stringify({ updated: doc.updated, settings: doc.settings });
 }
 
-type Snapshot = { settings: string; weeks: Map<string, string>; jobs: Map<string, string> };
-
 // What was read, so a save writes only what changed.
-function snapshot(doc: Doc): Snapshot {
+function snapshot(doc: CreativeJobsDoc): Snapshot {
   const weeks = new Map<string, string>();
   const jobs = new Map<string, string>();
   for (const w of Object.values(doc.weeks)) {
@@ -249,7 +194,7 @@ async function insertChildren(jobs: CreativeJob[]) {
 
 // Writes what changed since the snapshot: weeks first (jobs reference them), then jobs, their child rows, then settings.
 // Jobs are never removed from the plan, so nothing is deleted except the child rows of jobs that are being rewritten.
-async function persist(before: Snapshot, doc: Doc) {
+async function persist(before: Snapshot, doc: CreativeJobsDoc) {
   const weekRows = Object.values(doc.weeks)
     .filter((w) => before.weeks.get(w.week) !== weekState(w))
     .map((w) => ({ week: w.week, built_at: w.built_at ?? "", built_from: w.built_from ?? null }));
@@ -321,7 +266,7 @@ function makeJob(c: CreativeCandidate, weekStart: string, seq: number, feed: Cre
 }
 
 // candidates made or posted in the last cooldown days are not asked for again
-function doneLately(doc: Doc, weekStart: string, days: number) {
+function doneLately(doc: CreativeJobsDoc, weekStart: string, days: number) {
   const out = new Set<string>();
   const from = addDays(weekStart, -days);
   for (const w of Object.values(doc.weeks)) {
@@ -331,7 +276,7 @@ function doneLately(doc: Doc, weekStart: string, days: number) {
   return out;
 }
 
-function buildWeek(feed: CreativePlan, doc: Doc, weekStart: string, today: string): WeekDoc {
+function buildWeek(feed: CreativePlan, doc: CreativeJobsDoc, weekStart: string, today: string): WeekDoc {
   const rules = feed.rules || ({} as CreativePlan["rules"]);
   const mix: Record<string, number> = rules.mix || { clear_it: 0.4, ride_it: 0.3, new_arrival: 0.2, category_push: 0.1 };
   const capShare = rules.max_share_one_category || 0.35;
@@ -434,7 +379,7 @@ function buildWeek(feed: CreativePlan, doc: Doc, weekStart: string, today: strin
 
 // The ad list refills itself: when fewer ad jobs are open than the week's ad share, the next needs from the feed are
 // added (at most 3 at a time, never more than the share + 3 in total). Skipped on Sundays, as in the legacy app.
-function topUpAds(doc: Doc, ws: string, feed: CreativePlan, today: string): boolean {
+function topUpAds(doc: CreativeJobsDoc, ws: string, feed: CreativePlan, today: string): boolean {
   if (new Date(today + "T00:00:00Z").getUTCDay() === 0) return false;
   const wk = doc.weeks[ws];
   const rules = feed.rules || ({} as CreativePlan["rules"]);
@@ -532,7 +477,7 @@ export async function getCreativeWeek(opts: { editor: boolean }): Promise<WeekVi
 }
 
 // ---- writes ----------------------------------------------------------------------------------------
-async function mutate<T>(by: string, what: string, fn: (doc: Doc, ws: string) => T): Promise<T> {
+async function mutate<T>(by: string, what: string, fn: (doc: CreativeJobsDoc, ws: string) => T): Promise<T> {
   const doc = await loadDoc();
   const before = snapshot(doc);
   const ws = mondayOf(todayPkt());
@@ -545,7 +490,7 @@ async function mutate<T>(by: string, what: string, fn: (doc: Doc, ws: string) =>
   return result;
 }
 
-function findJob(doc: Doc, id: string) {
+function findJob(doc: CreativeJobsDoc, id: string) {
   for (const w of Object.values(doc.weeks)) {
     const j = w.jobs.find((x) => x.id === id);
     if (j) return j;
@@ -791,7 +736,7 @@ export async function editJob(input: { id: string; order?: number; due?: string 
 
 export async function saveSettings(input: { brand_notes?: string; week_jobs?: number; by: string; editor: boolean }) {
   requireEditor(input.editor);
-  const patch: Partial<Doc["settings"]> = {};
+  const patch: Partial<CreativeJobsDoc["settings"]> = {};
   if (input.brand_notes !== undefined) patch.brand_notes = clean(input.brand_notes, 1500);
   if (input.week_jobs !== undefined) {
     const n = Number(input.week_jobs);

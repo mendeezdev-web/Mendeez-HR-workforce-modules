@@ -5,7 +5,7 @@
 // so on the 1st it is the whole of last month. "Last month, same days" is the same number of days from the 1st of the
 // month before, cut at that month's end.
 
-import type { DailyRow, SalesSum, ShopDayFlag, ShopDayRow, TodayDates } from "@/lib/types";
+import type { DailyRow, SalesSum, ShopDayFlag, ShopDayRow, ShopIn, TodayDates } from "@/lib/types";
 import { addDays } from "./periods";
 
 export function todayDates(today: string): TodayDates {
@@ -43,16 +43,6 @@ export function paceAgainstTarget(mtd: number, target: number, daysElapsed: numb
   const proRata = (target * daysElapsed) / daysInMonth;
   return { pct: Math.round((100 * mtd) / proRata), proRata: Math.round(proRata) };
 }
-
-type ShopIn = {
-  code: string;
-  name: string;
-  days: {
-    d: string;
-    pos: { net: number; cash: number; card: number };
-    dsr: { filed: boolean; dep?: number; to_ho?: number; agency?: number; terminals?: { settle: number }[] };
-  }[];
-};
 
 /** True on a Sunday, when the banks are closed and cash is banked the next working day. */
 export function isSunday(day: string) {

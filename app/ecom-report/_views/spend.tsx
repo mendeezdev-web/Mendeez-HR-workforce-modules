@@ -1,5 +1,5 @@
-import { BILLING_FALLBACK } from "@/lib/constants";
-import type { BillingItem } from "@/lib/types";
+import { BILLING_FALLBACK, BTN, SPEND_INPUT } from "@/lib/constants";
+import type { BillingItem, NextLine } from "@/lib/types";
 import { FallbackNote } from "@/components/fallback-note";
 import { ReadMore } from "@/components/read-more";
 import { addBillingLineAction, saveBillingLineAction } from "@/lib/actions/ecom-report";
@@ -7,16 +7,10 @@ import { billingAccess, cardAccess, loadBillingEcom, loadCardSummary, loadMarket
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { Banner, DataTable, Kpi, Panel, int, money, pct, rsC } from "./common";
 
-const INPUT = "w-32 rounded-md border bg-background px-2 py-1 text-right text-sm tabular-nums";
-const BTN = "rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground";
-
 // Current month in PKT, as YYYY-MM (the legacy pages work in PKT).
 function pktMonth() {
   return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 7);
 }
-
-// The ledger type does not declare the next-month line breakdown, but the data file carries it.
-type NextLine = { key: string; label: string; group: string; budget: number | null; share_pct: number | null };
 
 function Confirm({ text }: { text: string }) {
   return (
@@ -44,11 +38,11 @@ function BillingRow({ item, month }: { item: BillingItem; month: string }) {
       </div>
       <label className="text-xs text-muted-foreground">
         Budget a month
-        <input name="budget" type="number" min="0" step="1" defaultValue={budget ?? ""} placeholder="Rs" className={`${INPUT} ml-2`} />
+        <input name="budget" type="number" min="0" step="1" defaultValue={budget ?? ""} placeholder="Rs" className={`${SPEND_INPUT} ml-2`} />
       </label>
       <label className="text-xs text-muted-foreground">
         Charged in {month}
-        <input name="actual" type="number" min="0" step="1" defaultValue={actual ?? ""} placeholder="Rs" className={`${INPUT} ml-2`} />
+        <input name="actual" type="number" min="0" step="1" defaultValue={actual ?? ""} placeholder="Rs" className={`${SPEND_INPUT} ml-2`} />
       </label>
       <Confirm text="Confirm this change" />
       <button type="submit" className={BTN}>
@@ -156,15 +150,15 @@ export async function SpendView({ email }: { email: string }) {
                 <input type="hidden" name="month" value={month} />
                 <label className="text-xs text-muted-foreground">
                   New line
-                  <input name="name" required maxLength={120} placeholder="e.g. influencer fee" className={`${INPUT} ml-2 w-56 text-left`} />
+                  <input name="name" required maxLength={120} placeholder="e.g. influencer fee" className={`${SPEND_INPUT} ml-2 w-56 text-left`} />
                 </label>
                 <label className="text-xs text-muted-foreground">
                   Budget a month
-                  <input name="budget" type="number" min="0" step="1" placeholder="Rs" className={`${INPUT} ml-2`} />
+                  <input name="budget" type="number" min="0" step="1" placeholder="Rs" className={`${SPEND_INPUT} ml-2`} />
                 </label>
                 <label className="text-xs text-muted-foreground">
                   Charged in {month}
-                  <input name="actual" type="number" min="0" step="1" placeholder="Rs" className={`${INPUT} ml-2`} />
+                  <input name="actual" type="number" min="0" step="1" placeholder="Rs" className={`${SPEND_INPUT} ml-2`} />
                 </label>
                 <Confirm text="Confirm adding this line" />
                 <button type="submit" className={BTN}>

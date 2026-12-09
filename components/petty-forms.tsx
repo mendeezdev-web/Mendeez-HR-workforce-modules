@@ -1,6 +1,6 @@
 "use client";
 
-import { PETTY_MESSAGES, REWARD_CATEGORY } from "@/lib/constants";
+import { FORM, PETTY_MESSAGES, REWARD_CATEGORY } from "@/lib/constants";
 import { useState, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { ExpenseCategory, SaveButton, SlipField } from "@/components/cash-forms";
@@ -13,8 +13,6 @@ export function PettyNotice({ flag }: { flag: string | undefined }) {
   const [tone, text] = hit;
   return <p className={`mt-3 rounded-md px-3 py-2 text-sm ${tone === "red" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"}`}>{text}</p>;
 }
-
-const FORM = "mt-3 grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2 xl:grid-cols-4";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="flex flex-col gap-1 text-sm">{label}{children}</label>;

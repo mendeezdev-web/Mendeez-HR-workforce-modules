@@ -1,12 +1,8 @@
-import { BANDS } from "@/lib/constants";
-import type { PlanningSellthroughRow, ThroughFail, ThroughPack } from "@/lib/types";
+import { FRESH_MS_1_MIN, PLANNING_SELLTHROUGH_BANDS } from "@/lib/constants";
+import type { PlanningSellthroughPack, ThroughFail, ThroughPack } from "@/lib/types";
 import { getSellThroughFeed } from "@/lib/live/planning-reports-feed";
 
-const FRESH_MS = 60_000;
-
-type Pack = { at: number; refreshed: string; rows: PlanningSellthroughRow[] };
-
-let cache: Pack | null = null;
+let cache: PlanningSellthroughPack | null = null;
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -24,8 +20,8 @@ function rate(sold: number, onHand: number) {
   return total > 0 ? Math.round(1000 * sold / total) / 10 : 0;
 }
 
-async function load(): Promise<Pack> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<PlanningSellthroughPack> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   const feed = await getSellThroughFeed();
   const rows = feed.rows.map((row) => {
     const sold = num(row.sold_90d);
@@ -46,13 +42,13 @@ export function throughHref(next: { band?: string; q?: string }) {
 }
 
 export async function getSellThrough(raw: { band?: string; q?: string }): Promise<ThroughPack | ThroughFail> {
-  let pack: Pack;
+  let pack: PlanningSellthroughPack;
   try {
     pack = await load();
   } catch {
     return { error: "The sell-through list could not be read." };
   }
-  const band = (BANDS as readonly string[]).includes(raw.band || "") ? String(raw.band || "") : "";
+  const band = (PLANNING_SELLTHROUGH_BANDS as readonly string[]).includes(raw.band || "") ? String(raw.band || "") : "";
   const q = text(raw.q, 40).toLowerCase();
   const rows = pack.rows.filter((row) => {
     if (band === "high" && row.through < 50) return false;

@@ -3,16 +3,8 @@
 // lib/live/self-audit-count.ts loads the records and calls these; lib/actions/self-audit.ts saves the result.
 //
 // NOT PORTED YET: the reason + photo step ("explain"), the GTech adjustment settle, and the vision check.
-import { MIX_UP } from "@/lib/constants";
+import { DEFAULTS, MIX_UP } from "@/lib/constants";
 import type { BlockJudge, Book, CalendarArea, Compared, Counts, Day, PlanEntry, Reason, Result, Round, RoundDoc, SelfAuditCard, SelfAuditOutcome, SelfAuditRules, SizeRow, VarUpdate } from "@/lib/types";
-
-const DEFAULTS: SelfAuditRules = {
-  start_date: "2026-10-05", cards_per_day: 25, block_slack: 8, mixup_recount_pieces: 3, block_tolerance_cap: 2, mixup_value_cap_pkr: 1500,
-  working_days: [1, 2, 3, 4, 5], holidays: [], deadline: "16:00", deadline_friday: "20:00",
-  size_check_pct: 10, a_class_per_day: 2, a_class_top_pct: 20, new_arrival_days: 14, new_arrivals_per_day: 3,
-  tolerance: { min_system: 20, pieces: 1 }, repeat_found_days: 90, unresolved_after_days: 7, continuous_rounds: true, photo_code: true,
-  exclude_categories: [], category_order: [], reasons: [], calendar: [], calendar_start: "",
-};
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 

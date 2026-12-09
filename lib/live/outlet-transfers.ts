@@ -1,18 +1,11 @@
-import { DIRS, OUTLET_TRANSFERS_PERIODS } from "@/lib/constants";
+import { DIRS, FRESH_MS_1_MIN, OUTLET_TRANSFERS_PERIODS } from "@/lib/constants";
+import type { Air, Closed, OutletTransfersPack } from "@/lib/types";
 import { shopByCode } from "@/lib/shops";
 import { getStiClosed } from "@/lib/live/sti-closed-feed";
 import { getAirRows } from "@/lib/live/warehouse-air";
 import { pktToday } from "@/lib/services/dates";
 
-/** both sides of the STI story now come from GTech: the in-air feed and the closed-receipt feed */
-const FRESH_MS = 60_000;
-
-type Air = { issue: string; date: string; age: number; from: string; to: string; fromCode: string; toCode: string; units: number; flag: "stuck" | "watch" | "transit"; dir: "in" | "out" };
-type Line = { design: string; name: string; colour: string; size: string; sent: number; got: number };
-type Closed = { issue: string; issueDate: string; from: string; to: string; fromCode: string; toCode: string; issued: number; received: number; diff: number; receipt: string; receipts: number; receivedOn: string; days: number | null; by: string; remarks: string; lines: Line[]; dir: "in" | "out" };
-
-type Pack = { at: number; airSaved: string; closedSaved: string; lookback: number; air: Omit<Air, "age" | "flag" | "dir">[]; closed: Omit<Closed, "dir">[] };
-let cache: Pack | null = null;
+let cache: OutletTransfersPack | null = null;
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -35,8 +28,8 @@ function place(code: string, fallback: string) {
   return shopByCode(code)?.name || fallback || code;
 }
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<OutletTransfersPack | null> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   const airFile = await getAirRows();
   const closedFile = await getStiClosed();
   if (!airFile.rows.length && !closedFile.items.length) return null;

@@ -1,5 +1,5 @@
-import { AD_NEED, CHANNELS, CREATIVE_FEED_BUILD_FORMATS, RULES } from "@/lib/constants";
-import type { CalendarFeed, CategoryTargetsFeed, CreativeCandidate, CreativeDesignStock, CreativePlan, FeedInputs, MetaTree } from "@/lib/types";
+import { AD_NEED, CHANNELS, CREATIVE_FEED_BUILD_FORMATS, CREATIVE_FEED_BUILD_SZ, FACTORY, META_OFF_NOTE, NONSELL_CAT, ONE_SIZE, RULES, SIGNALS } from "@/lib/constants";
+import type { Acc, CalendarFeed, Cand, CategoryTargetsFeed, CreativeCandidate, CreativeDesignStock, CreativeFeedBuildDesign, CreativePlan, FeedInputs, MetaTree } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getDiscountLive, getStockExplorer, loadMetaTree, loadNewArrivals, loadShopifyImages, metaTokenSet } from "@/lib/live/creative-feed-sources";
@@ -7,77 +7,6 @@ import { getDiscountLive, getStockExplorer, loadMetaTree, loadNewArrivals, loadS
 // Port of finance-dashboard/tools/build_creative_plan.mjs. The rules, thresholds, formulas, mix and caps below
 // are copied from that builder (RULES block, lines 22-62). Inputs come from the live readers in
 // creative-feed-sources.ts instead of the stock engine's JSON files. Units and public prices only.
-
-const FACTORY = "00100020001";
-const NONSELL_CAT = /^(hanger|papper bags|paper bags|shopping bags|packaging)$/i;
-const ONE_SIZE = /^(pcs|pc|pair|pairs|mix|free|free size|os|one size|std|standard|\(n\)|n\/a|-)?$/i;
-const SZ: Record<string, number> = { XXS: 0, XS: 1, S: 2, M: 3, L: 4, XL: 5, XXL: 6, "2XL": 7, XXXL: 8, "3XL": 9 };
-const SIGNALS = ["clear_it", "ride_it", "new_arrival", "category_push"] as const;
-const META_OFF_NOTE =
-  "Meta data is off until META_ACCESS_TOKEN is set: ad sets, ad-need jobs, went-live data and campaign dates are not shown.";
-
-// ---- types ------------------------------------------------------------------------------------------
-type Signals = Record<"clear_it" | "ride_it" | "new_arrival" | "category_push" | "shoot", number>;
-type Shop = { name: string; units: number };
-
-// one design, as the builder shapes it (the feed's designs record carries these fields)
-type Design = {
-  design: string;
-  desc: string;
-  cat: string;
-  dept: string;
-  units: number;
-  online: number;
-  shops_units: number;
-  factory: number;
-  shops: Shop[];
-  sizes_online: string[];
-  sizes_shops: string[];
-  colours: number;
-  colours_list: string[];
-  s30: number;
-  s90: number;
-  ticket: number;
-  now_price: number;
-  offer: string;
-  offer_depth: number;
-  bonus_pct: number;
-  stage: "new" | null;
-  age_days: number | null;
-  first_sale: string | null;
-  images: string[];
-  has_image: boolean;
-  url: string | null;
-  signals: Signals;
-  one_size: boolean;
-  limited_sizes: boolean;
-  best_signal: string;
-  score: number;
-};
-
-type Acc = {
-  design: string;
-  desc: string;
-  cat: string;
-  dept: string;
-  units: number;
-  online: number;
-  shops_units: number;
-  factory: number;
-  shops: Record<string, number>;
-  sizes_online: Set<string>;
-  sizes_shops: Set<string>;
-  colours: Set<string>;
-  colour_units: Record<string, number>;
-  s30: number;
-  s90: number;
-  ticket: number;
-  images: Set<string>;
-  handle?: string;
-};
-
-// a candidate as built here; cast to CreativeCandidate[] at the end (the feed type has no `image`)
-type Cand = Record<string, unknown> & { id: string; signal: string; score: number; design: string | null; desc: string; cat: string | null };
 
 // ---- helpers ----------------------------------------------------------------------------------------
 const num = (v: unknown) => {
@@ -93,7 +22,7 @@ const depthOf = (offer: string) => {
 };
 const sizeRank = (s: string) => {
   const k = String(s || "").toUpperCase().split("/")[0];
-  if (SZ[k] != null) return SZ[k];
+  if (CREATIVE_FEED_BUILD_SZ[k] != null) return CREATIVE_FEED_BUILD_SZ[k];
   const n = parseInt(k, 10);
   return isNaN(n) ? 900 : 100 + n;
 };
@@ -179,7 +108,7 @@ export function buildCreativePlanFeed(input: FeedInputs): CreativePlan {
     if (hd && !o.handle) o.handle = hd;
   }
 
-  const designs: Design[] = Object.values(D).map((o): Design => {
+  const designs: CreativeFeedBuildDesign[] = Object.values(D).map((o): CreativeFeedBuildDesign => {
     const offer = input.offers[o.design] ? String(input.offers[o.design].offer || "") : "";
     const depth = depthOf(offer);
     const pct = num(input.bountyPct[o.design]);
@@ -226,14 +155,14 @@ export function buildCreativePlanFeed(input: FeedInputs): CreativePlan {
   });
 
   // ---- signal scores ----
-  const custAvail = (x: Design) => x.online + x.shops_units;
+  const custAvail = (x: CreativeFeedBuildDesign) => x.online + x.shops_units;
   const monthNow = pktNow().getUTCMonth() + 1;
   const isWinter = monthNow >= 11 || monthNow <= 2;
   const isSummer = monthNow >= 4 && monthNow <= 9;
   const reSkip = new RegExp(RULES.organic_skip_categories, "i");
   const reWin = new RegExp(RULES.winter_only, "i");
   const reSum = new RegExp(RULES.summer_only, "i");
-  const postable = (x: Design) =>
+  const postable = (x: CreativeFeedBuildDesign) =>
     !reSkip.test(x.cat || "") && !(isWinter && reSum.test(x.cat || "")) && !(isSummer && reWin.test(x.cat || ""));
   const maxPile = Math.max(1, ...designs.filter((x) => x.offer_depth || x.bonus_pct).map(custAvail));
 
@@ -301,7 +230,7 @@ export function buildCreativePlanFeed(input: FeedInputs): CreativePlan {
   }
 
   // ---- candidate jobs ----
-  const message = (x: Design, sig: string) => {
+  const message = (x: CreativeFeedBuildDesign, sig: string) => {
     const where =
       (x.online > 0 ? "online" : "") +
       (x.online > 0 && x.shops.length ? " and " : "") +
@@ -327,7 +256,7 @@ export function buildCreativePlanFeed(input: FeedInputs): CreativePlan {
             : `${x.cat} week: ${x.desc}`;
     return `${lead} · ${price} · sizes ${sizes.join(" ")} · ${where}`;
   };
-  const why = (x: Design, sig: string) => {
+  const why = (x: CreativeFeedBuildDesign, sig: string) => {
     const cs = catStat[x.cat] || { cover_months: 0, units: 0, designs: 0 };
     if (sig === "clear_it")
       return `${money(x.units)} units (${x.online} online, ${x.shops_units} in shops) at ${x.offer || "full price"}${x.bonus_pct ? ", shops earn " + x.bonus_pct + "% pushing it" : ""} · sold ${x.s30} in 30 days`;
@@ -337,20 +266,20 @@ export function buildCreativePlanFeed(input: FeedInputs): CreativePlan {
       return `first sold ${x.age_days} days ago · ${x.units} units, ${x.online} online${x.has_image ? "" : " · NO PRODUCT IMAGE"}. Posts of new arrivals are what Usman picks up for ads.`;
     return `${x.cat}: ${money(cs.units)} units across ${cs.designs} designs, ${cs.cover_months >= 99 ? "no sales" : cs.cover_months.toFixed(1) + " months of cover"}`;
   };
-  const sizesOf = (x: Design) => [...new Set([...x.sizes_online, ...x.sizes_shops])].sort((a, b) => sizeRank(a) - sizeRank(b)).join(" ");
-  const whereOf = (x: Design) =>
+  const sizesOf = (x: CreativeFeedBuildDesign) => [...new Set([...x.sizes_online, ...x.sizes_shops])].sort((a, b) => sizeRank(a) - sizeRank(b)).join(" ");
+  const whereOf = (x: CreativeFeedBuildDesign) =>
     x.online > 0 && x.shops.length >= 8
       ? "online and in every Mendeez shop"
       : x.online > 0
         ? "online" + (x.shops.length ? " and at " + x.shops.slice(0, 2).map((s) => s.name).join(", ") : "")
         : "at " + x.shops.slice(0, 3).map((s) => s.name).join(", ");
-  const priceOf = (x: Design) =>
+  const priceOf = (x: CreativeFeedBuildDesign) =>
     x.offer_depth && x.offer_depth !== 33
       ? `PKR ${money(x.now_price)} (was ${money(x.ticket)})`
       : x.offer
         ? `${x.offer} on PKR ${money(x.ticket)}`
         : `PKR ${money(x.ticket)}`;
-  const brief = (x: Design, sig: string, format: string) => {
+  const brief = (x: CreativeFeedBuildDesign, sig: string, format: string) => {
     const cols = x.colours_list.length ? x.colours_list.join(", ") : "the colours in stock";
     const hero = x.colours_list[0] || "the hero colour";
     const angle =
@@ -429,9 +358,9 @@ export function buildCreativePlanFeed(input: FeedInputs): CreativePlan {
       .filter((x) => custAvail(x) > 0 && !x.limited_sizes)
       .map((x) => ({ x, w: wordsOf(baseName(x.desc)) }))
       .filter((e) => e.w.length);
-    const matchDesign = (name: string): Design | null => {
+    const matchDesign = (name: string): CreativeFeedBuildDesign | null => {
       const aw = new Set(wordsOf(name));
-      let best: Design | null = null;
+      let best: CreativeFeedBuildDesign | null = null;
       let bs = 0;
       for (const e of designIndex) {
         const hit = e.w.filter((t) => aw.has(t));
@@ -455,7 +384,7 @@ export function buildCreativePlanFeed(input: FeedInputs): CreativePlan {
       return /^\d{3,5}$/.test(p) ? "the Rs " + Number(p).toLocaleString("en-US") + " offer" : p;
     };
     const isCatalogAd = (n: string) => /catalog|\bdpa\b|dynamic/i.test(String(n || ""));
-    const adBrief = (kind: string, product: string, x: Design | null, refAd: string | null) => ({
+    const adBrief = (kind: string, product: string, x: CreativeFeedBuildDesign | null, refAd: string | null) => ({
       angle: refAd
         ? `Keep what works in "${refAd}" (the product, the offer, the opening line) and change ONE thing: the first two seconds, the model shot or the background.`
         : "Lead with the product worn, then the reason to buy it now.",
@@ -472,7 +401,7 @@ export function buildCreativePlanFeed(input: FeedInputs): CreativePlan {
       adset: { id: string; name: string; campaign: string };
       ref_ad: string;
       spend: number;
-      x: Design | null;
+      x: CreativeFeedBuildDesign | null;
       product: string;
       offer_text: string | null;
       nums: Record<string, number>;
@@ -653,7 +582,7 @@ export function buildCreativePlanFeed(input: FeedInputs): CreativePlan {
   }
 
   // ---- A STORY A DAY: no Meta needed ----
-  const storyPool: { x: Design; sc: number }[] = [];
+  const storyPool: { x: CreativeFeedBuildDesign; sc: number }[] = [];
   for (const x of designs) {
     if (x.online <= 0 || x.limited_sizes || !x.has_image || !postable(x)) continue;
     const sc =

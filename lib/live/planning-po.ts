@@ -1,17 +1,9 @@
-import type { PlanningPoRow, PoPlanFail, PoPlanPack } from "@/lib/types";
+import { FRESH_MS_1_MIN, PLANNING_PO_DAY, PLANNING_PO_MONTHS, USUAL_LEAD_DAYS } from "@/lib/constants";
+import type { PlanningPoPack, PoPlanFail, PoPlanPack, RawRecord } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getPlanningPlan } from "@/lib/live/planning-plan-feed";
 
-const FRESH_MS = 60_000;
-const MONTHS = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const DAY = 86400000;
-const USUAL_LEAD_DAYS = 105;
-
-type Raw = Record<string, unknown>;
-
-type Pack = { at: number; refreshed: string; rows: PlanningPoRow[] };
-
-let cache: Pack | null = null;
+let cache: PlanningPoPack | null = null;
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -28,8 +20,8 @@ async function leads() {
   const byName = new Map<string, number>();
   const byId = new Map<string, number>();
   try {
-    const data = (await readAppConfig<Raw>("moq_reference")) || {};
-    for (const row of Array.isArray(data.moqs) ? data.moqs as Raw[] : []) {
+    const data = (await readAppConfig<RawRecord>("moq_reference")) || {};
+    for (const row of Array.isArray(data.moqs) ? data.moqs as RawRecord[] : []) {
       const weeks = Number(row.lead_time_weeks);
       if (!Number.isFinite(weeks) || weeks <= 0) continue;
       const name = text(row.design_desc, 80);
@@ -43,33 +35,33 @@ async function leads() {
 
 function place(row: { cover: number | null; peak: number }, leadDays: number, now: Date) {
   const coverDays = (row.cover || 0) * 30;
-  const options = [{ at: new Date(now.getTime() + coverDays * DAY), why: "Order before the cover runs out." }];
+  const options = [{ at: new Date(now.getTime() + coverDays * PLANNING_PO_DAY), why: "Order before the cover runs out." }];
   let peak = "";
   if (row.peak >= 1 && row.peak <= 12) {
-    peak = MONTHS[row.peak];
-    const prep = (year: number) => new Date(new Date(year, row.peak - 1, 1).getTime() - 21 * DAY);
+    peak = PLANNING_PO_MONTHS[row.peak];
+    const prep = (year: number) => new Date(new Date(year, row.peak - 1, 1).getTime() - 21 * PLANNING_PO_DAY);
     let season = prep(now.getFullYear());
-    if (new Date(season.getTime() - leadDays * DAY) <= now) season = prep(now.getFullYear() + 1);
+    if (new Date(season.getTime() - leadDays * PLANNING_PO_DAY) <= now) season = prep(now.getFullYear() + 1);
     options.push({ at: season, why: `Order before the ${peak} peak.` });
   }
   let best = options[0];
   for (const option of options) {
-    if (option.at.getTime() - leadDays * DAY < best.at.getTime() - leadDays * DAY) best = option;
+    if (option.at.getTime() - leadDays * PLANNING_PO_DAY < best.at.getTime() - leadDays * PLANNING_PO_DAY) best = option;
   }
-  const orderOn = new Date(best.at.getTime() - leadDays * DAY);
-  const days = Math.round((orderOn.getTime() - now.getTime()) / DAY);
+  const orderOn = new Date(best.at.getTime() - leadDays * PLANNING_PO_DAY);
+  const days = Math.round((orderOn.getTime() - now.getTime()) / PLANNING_PO_DAY);
   const overdue = days <= 0;
   return {
     bucket: overdue ? "now" : `${orderOn.getFullYear()}-${orderOn.getMonth() + 1}`,
-    bucketLabel: overdue ? "Order now" : `${MONTHS[orderOn.getMonth() + 1]} ${orderOn.getFullYear()}`,
+    bucketLabel: overdue ? "Order now" : `${PLANNING_PO_MONTHS[orderOn.getMonth() + 1]} ${orderOn.getFullYear()}`,
     sort: overdue ? -1 : orderOn.getFullYear() * 12 + orderOn.getMonth(),
-    when: overdue ? "Order now" : `By ${orderOn.getDate()} ${MONTHS[orderOn.getMonth() + 1]}`,
+    when: overdue ? "Order now" : `By ${orderOn.getDate()} ${PLANNING_PO_MONTHS[orderOn.getMonth() + 1]}`,
     why: peak ? `Peak ${peak}. ${best.why}` : best.why,
   };
 }
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<PlanningPoPack | null> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   try {
     const data = await getPlanningPlan();
     const lead = await leads();

@@ -1,10 +1,6 @@
-import type { Ceiling, Dead, Lane, PlanningReportsPack, ReportFail, ReportPack, Tile } from "@/lib/types";
+import { DEAD, LANES, PLANNING_REPORTS_LABEL } from "@/lib/constants";
+import type { Ceiling, Dead, Lane, PlanningReportsPack, RawRecord, ReportFail, ReportPack, Tile } from "@/lib/types";
 import { getMoveFeed } from "@/lib/live/planning-move-feed";
-
-const LANES = 12;
-const DEAD = 12;
-
-type Raw = Record<string, unknown>;
 
 const int = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 
@@ -20,13 +16,11 @@ function num(value: unknown) {
 }
 
 function rows(value: unknown) {
-  return Array.isArray(value) ? (value as Raw[]) : [];
+  return Array.isArray(value) ? (value as RawRecord[]) : [];
 }
 
-const LABEL: Record<string, string> = { "00100020001": "Central warehouse", "00100010019": "E-commerce" };
-
 function name(list: Map<string, string>, loc: string) {
-  if (LABEL[loc]) return LABEL[loc];
+  if (PLANNING_REPORTS_LABEL[loc]) return PLANNING_REPORTS_LABEL[loc];
   const found = list.get(loc);
   if (found) return found;
   return loc || "?";
@@ -34,10 +28,10 @@ function name(list: Map<string, string>, loc: string) {
 
 async function load(): Promise<PlanningReportsPack | null> {
   try {
-    const data = await getMoveFeed() as unknown as Raw;
-    const totals = (data.totals || {}) as Raw;
+    const data = await getMoveFeed() as unknown as RawRecord;
+    const totals = (data.totals || {}) as RawRecord;
     const locations = new Map<string, string>();
-    for (const [loc, value] of Object.entries((data.locations || {}) as Record<string, Raw>)) {
+    for (const [loc, value] of Object.entries((data.locations || {}) as Record<string, RawRecord>)) {
       const label = text(value.name, 60);
       if (label) locations.set(loc, label);
     }
@@ -87,7 +81,7 @@ async function load(): Promise<PlanningReportsPack | null> {
       },
     ];
 
-    const refill = new Map<string, Raw>();
+    const refill = new Map<string, RawRecord>();
     for (const row of rows(data.shop_refill)) {
       const loc = text(row.loc, 20);
       if (loc) refill.set(loc, row);

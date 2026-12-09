@@ -1,5 +1,5 @@
-import { DEFAULT_POOLS } from "@/lib/constants";
-import type { Pools, StoredPlan } from "@/lib/types";
+import { DEFAULT_POOLS, POOLS, PUSH_STATUS_LABEL } from "@/lib/constants";
+import type { Pools, SP, StoredPlan } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
@@ -13,22 +13,6 @@ import { entriesOf, parsePush } from "@/lib/push-params";
 export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK");
-const POOLS: { id: keyof Pools; label: string; key: "rn" | "b5" | "b3" | "sale" | "b2g1" }[] = [
-  { id: "rn", label: "Red November tables", key: "rn" },
-  { id: "b5", label: "5% bonus", key: "b5" },
-  { id: "b3", label: "3% bonus", key: "b3" },
-  { id: "sale", label: "Sale %", key: "sale" },
-  { id: "b2g1", label: "B2G1", key: "b2g1" },
-];
-
-const STATUS_LABEL: Record<string, string> = {
-  ok: "Fits",
-  capped: "Stopped at physical max",
-  "over-max": "Over physical max",
-  "over-ceiling": "Over working ceiling",
-};
-
-type SP = Record<string, string | string[] | undefined>;
 
 export default async function PushPage({ searchParams }: { searchParams: Promise<SP> }) {
   const email = await requireModule("planning");
@@ -151,7 +135,7 @@ export default async function PushPage({ searchParams }: { searchParams: Promise
                   {num.format(s.allocated)} <span className="text-sm text-muted-foreground">/ {num.format(s.requested)}</span>
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {s.sets} sets · {s.colourways} colours · {STATUS_LABEL[s.status]}
+                  {s.sets} sets · {s.colourways} colours · {PUSH_STATUS_LABEL[s.status]}
                   {s.shortfall ? ` · short: ${s.shortfall}` : ""}
                 </p>
               </div>

@@ -4,7 +4,7 @@
 //
 // Phase C adds the photo check (verdict, retake rule, duplicate and reference pictures), finishing the walk, and the
 // findings that go to the defect book (lib/records/photo-defects.ts).
-import { GPS_OK_M, MAX_RETAKES, OPTIONAL_STATIONS } from "@/lib/constants";
+import { GPS_OK_M, MAX_RETAKES, OPTIONAL_STATIONS, PINS, SHELF_WAIT_MS, WALKS, WALK_ID } from "@/lib/constants";
 import type { Attempt, ComplaintCount, Finding, PinDoc, ShelfTarget, WalkDoc, WalkStation, WalkVerdict } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { enabledFor, gpsFlag, haversine, profileFor, seededKeys, skipProblem, stationDef, visitPlan } from "@/lib/photo-walk/defs";
@@ -17,10 +17,6 @@ import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
 
 export { PhotoWalkError } from "@/lib/records/photo-errors";
-
-const WALKS = "app_photo_walks";
-const PINS = "app_photo_walk_pins";
-const WALK_ID = /^(PW|PWA)-(\d{11})-(\d{4}-\d{2}-\d{2})$/;
 
 // Pakistan wall-clock time, "YYYY-MM-DD HH:mm:ss", the format the walk documents already use.
 export function pktStamp(now = new Date()): string {
@@ -391,8 +387,6 @@ export async function complaintCount(store: string): Promise<ComplaintCount> {
   const rows = await dbSelect<{ verdict: string }>("app_complaints", `select=verdict&shop=${eq(store)}&status=eq.open`);
   return { open: rows.length, awaiting_verdict: rows.filter((r) => !r.verdict).length };
 }
-
-const SHELF_WAIT_MS = 15_000;
 
 /** The visit's shelf list. If the stock feed cannot be read, or takes longer than SHELF_WAIT_MS (a cold server builds
  *  it from GTech), the visit still starts, with no shelf lines, instead of holding the ASM's Start button. */

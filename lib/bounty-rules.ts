@@ -2,10 +2,8 @@
 // The rule itself lives in the saved plan (app_config "bounty_plan"). These defaults are only used when the saved plan
 // has no rules of its own, and they match the defaults the old API wrote.
 
-import { DEFAULT_RULES } from "@/lib/constants";
+import { DEFAULT_RULES, DN_RE } from "@/lib/constants";
 import type { BountyRules, Judged, LiveStatus } from "@/lib/types";
-
-const DN_RE = /^[A-Za-z0-9][A-Za-z0-9._\-/ ]{1,40}$/;
 
 export function validDesignCode(dn: string) {
   return DN_RE.test(dn);

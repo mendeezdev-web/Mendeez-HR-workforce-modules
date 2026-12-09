@@ -1,11 +1,7 @@
-import { SERVE_STALE } from "@/lib/constants";
+import { CENTRAL_WAREHOUSE, ECOM, FRESH_MS_1_MIN, SERVE_STALE } from "@/lib/constants";
 import type { AirSti, FlowDay, WarehouseView } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
-
-const FRESH_MS = 60_000;
-const ECOM = "00100010019";
-const CENTRAL = "00100020001";
 
 function n(v: unknown) {
   const x = Number(v);
@@ -21,7 +17,7 @@ function dayStr(v: unknown) {
 function noteFor(code: string, name: string) {
   const up = name.toUpperCase();
   if (code === ECOM || up === "E-COMMERCE") return "E-com. Donor only, never a destination.";
-  if (code === CENTRAL) return "Central warehouse.";
+  if (code === CENTRAL_WAREHOUSE) return "Central warehouse.";
   if (up === "FACTORY") return "Not a factory Mendeez owns.";
   return "";
 }
@@ -132,5 +128,5 @@ async function build(): Promise<WarehouseView> {
 }
 
 export async function getWarehouse(): Promise<WarehouseView> {
-  return cached("warehouse", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("warehouse", FRESH_MS_1_MIN / 1000, build, SERVE_STALE);
 }

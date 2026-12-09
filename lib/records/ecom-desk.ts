@@ -1,10 +1,6 @@
-import type { EcomDeskIssue, EcomDeskOutcome } from "@/lib/types";
+import { ECOM_DESK_TYPES } from "@/lib/constants";
+import type { EcomDeskIssue, EcomDeskOutcome, IssueRow, OutcomeRow } from "@/lib/types";
 import { DbError, dbInsert, dbSelect, dbUpdate, dbUpsert, eq } from "@/lib/api/db";
-
-type OutcomeRow = { order_ref: string; status: EcomDeskOutcome; at: string; by: string };
-type IssueRow = { id: number; order_ref: string; type: string; note: string; at: string; by: string; open: boolean };
-
-const TYPES = ["late", "wrong", "quality", "size", "refund", "rider", "other"];
 
 function issueFromRow(r: IssueRow): EcomDeskIssue {
   return { id: r.id, order: r.order_ref, type: r.type, note: r.note, at: r.at, by: r.by, open: r.open };
@@ -33,7 +29,7 @@ export async function saveOutcome(order: string, outcome: EcomDeskOutcome, email
 }
 
 export async function addIssue(order: string, type: string, note: string, email: string): Promise<number> {
-  if (!TYPES.includes(type) || !order.trim()) throw new Error("bad-issue");
+  if (!ECOM_DESK_TYPES.includes(type) || !order.trim()) throw new Error("bad-issue");
   const [row] = await dbInsert<IssueRow>("app_ecom_issues", [
     { order_ref: order.trim(), type, note: note.trim().slice(0, 240), at: pkt(), by: email, open: true },
   ]);

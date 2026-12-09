@@ -1,16 +1,14 @@
-import { CUSTOMER_LABEL, CUSTOMER_PERIODS, SERVE_STALE, SHOPS } from "@/lib/constants";
+import { CUSTOMER_LABEL, CUSTOMER_PERIODS, FRESH_MS_1_MIN, RETAIL_CUSTOMERS_GIFT, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { CustomerPeriod, CustomerPerson, CustomerShop, RetailCustomers } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { shopByCode } from "@/lib/shops";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 
-const FRESH_MS = 60_000;
 const SHOP_IN = SHOPS.map((shop) => `'${shop.code}'`).join(",");
 function junk(column: string) {
   return `LOWER(${column}) NOT IN ('no','na','n/a','n0','nil','000','0','00','xxx','cash','-','.','x','walk','walkin','customer','guest','abc','test') AND LEN(${column})>=3`;
 }
-const GIFT = "BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
 
 function n(value: unknown) {
   const x = Number(value);
@@ -47,7 +45,7 @@ export function customerWindow(period: CustomerPeriod, from?: string, to?: strin
 
 export async function getRetailCustomers(from: string, end: string): Promise<RetailCustomers> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) throw new Error("bad-range");
-  return cached(`retail-customers:${from}|${end}`, FRESH_MS / 1000, () => build(from, end), SERVE_STALE);
+  return cached(`retail-customers:${from}|${end}`, FRESH_MS_1_MIN / 1000, () => build(from, end), SERVE_STALE);
 }
 
 async function build(from: string, end: string): Promise<RetailCustomers> {
@@ -62,7 +60,7 @@ async function build(from: string, end: string): Promise<RetailCustomers> {
         SUM(CASE WHEN s.NetSale>0 THEN s.NetSale ELSE 0 END) net,
         MAX(ISNULL(s.AmountRedeem,0)) rv
       FROM SalesBI s
-      WHERE s.BillDate>='${from}' AND s.BillDate<'${end}' AND s.Location IN (${SHOP_IN}) AND s.${GIFT}
+      WHERE s.BillDate>='${from}' AND s.BillDate<'${end}' AND s.Location IN (${SHOP_IN}) AND s.${RETAIL_CUSTOMERS_GIFT}
       GROUP BY s.BillNo
     )
     SELECT loc,
@@ -81,7 +79,7 @@ async function build(from: string, end: string): Promise<RetailCustomers> {
         SUM(CASE WHEN s.NetSale>0 THEN s.NetSale ELSE 0 END) net,
         MAX(ISNULL(s.AmountRedeem,0)) rv
       FROM SalesBI s
-      WHERE s.BillDate>='${from}' AND s.BillDate<'${end}' AND s.Location IN (${SHOP_IN}) AND s.${GIFT}
+      WHERE s.BillDate>='${from}' AND s.BillDate<'${end}' AND s.Location IN (${SHOP_IN}) AND s.${RETAIL_CUSTOMERS_GIFT}
         AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson))<>''
       GROUP BY s.BillNo
     )
@@ -103,7 +101,7 @@ async function build(from: string, end: string): Promise<RetailCustomers> {
           ELSE NULL
         END ph
       FROM SalesBI s
-      WHERE s.NetSale>0 AND s.Location IN (${SHOP_IN}) AND s.${GIFT}
+      WHERE s.NetSale>0 AND s.Location IN (${SHOP_IN}) AND s.${RETAIL_CUSTOMERS_GIFT}
     ),
     firstseen AS (SELECT ph, MIN(d) fd FROM norm WHERE ph IS NOT NULL GROUP BY ph),
     bills AS (

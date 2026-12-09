@@ -1,25 +1,8 @@
 // The photo-walk rules as pure functions: which pictures a shop takes on a day, the GPS flags, the cut-off times and the
 // skip rules. Ported from finance-dashboard/api/_lib/pwalk_defs.js. The data (rubrics, profiles, limits) is in defs-data.ts,
 // generated from the old file, so it is copied exactly.
-import { DEFS, GPS_BLOCK_M, GPS_OK_M, KEY_STATIONS, OPTIONAL_STATIONS } from "@/lib/constants";
+import { DUE_BY, DUE_BY_FRIDAY, GPS_BLOCK_M, GPS_OK_M, KEY_STATIONS, OPTIONAL_STATIONS, PROFILES, SHOP_PROFILE, STATIONS, STORE_EXCLUDE, VISIT_PLAN, WEEKLY_STATIONS } from "@/lib/constants";
 import type { GpsFlag, StationBase } from "@/lib/types";
-
-type ProfileDef = {
-  fixed: string[];
-  pool: string[];
-  pick: number;
-  weekly?: string[];
-  overrides?: Record<string, StationBase>;
-};
-
-const STATIONS = DEFS.STATIONS as unknown as Record<string, StationBase>;
-const PROFILES = DEFS.PROFILES as unknown as Record<string, ProfileDef>;
-const SHOP_PROFILE = DEFS.SHOP_PROFILE as unknown as Record<string, string>;
-const WEEKLY_STATIONS = DEFS.WEEKLY_STATIONS as unknown as Record<string, number>;
-const STORE_EXCLUDE = DEFS.STORE_EXCLUDE as unknown as Record<string, string[]>;
-
-const DUE_BY = DEFS.DUE_BY;
-const DUE_BY_FRIDAY = DEFS.DUE_BY_FRIDAY;
 
 export function profileFor(store: string): string {
   return SHOP_PROFILE[String(store || "")] || "store";
@@ -144,15 +127,6 @@ export function skipProblem(station: string, reason: string, plan: string[]): st
   }
   return null;
 }
-
-// The ASM visit's pictures (old finance-dashboard api/_lib/pwalk_defs.js VISIT_PLAN). The visit is head office's walk.
-const VISIT_EXTRA = ["staff_grooming", "vm_mannequins", "signage_front", "branding_inside"];
-const VISIT_PLAN: Record<string, string[]> = {
-  street: ["washroom", "counter", "stockroom", ...VISIT_EXTRA],
-  mall: ["fitting", "counter", "stockroom", ...VISIT_EXTRA],
-  kiosk: ["facade", "counter", "stockroom", "staff_grooming", "signage_front", "branding_inside"],
-  store: ["washroom", "counter", "stockroom", ...VISIT_EXTRA],
-};
 
 export function visitPlan(store: string) {
   return planFromKeys(store, VISIT_PLAN[profileFor(store)] || VISIT_PLAN.store);

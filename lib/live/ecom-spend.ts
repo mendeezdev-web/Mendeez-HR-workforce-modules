@@ -3,21 +3,13 @@
 // - Tools and subscriptions: the e-commerce billing ledger, saved in the app as the app_config row `billing_ecom`.
 //   Read live; a save writes the whole ledger back with the same schema the legacy billing routes used.
 // - Card: what was actually paid, read-only summary from the card ledger. Upload stays on the Finance card page.
-import { BILLING_FALLBACK } from "@/lib/constants";
-import type { BillingActual, BillingItem, SpendLedger, Summary } from "@/lib/types";
+import { AUTHOR, BILLING_FALLBACK, BILLING_KEY, DEPT, ISO_MONTH_RE } from "@/lib/constants";
+import type { BillingActual, BillingDoc, BillingItem, SpendLedger, Summary } from "@/lib/types";
 import { canOpen } from "@/lib/access";
 import { invalidate } from "@/lib/services/cache";
 import { currentSummary } from "./card-ledger";
 import { readAppConfig, writeAppConfig } from "./app-config";
 import { clearFallback, markFallback } from "./fallback-state";
-
-const BILLING_KEY = "billing_ecom";
-const AUTHOR = "xsatta-commits";
-
-const DEPT = "ecom";
-const MONTH = /^20[0-9][0-9]-(0[1-9]|1[0-2])$/;
-
-type BillingDoc = { schema_version: number; department: string; next_id: number; items: BillingItem[] };
 
 // Who may see and change the ecom ledger. Legacy: admins and the 'ecom' and 'all' departments.
 // Here: access (admin) or the ecom module, which is also what the page itself requires.
@@ -79,7 +71,7 @@ function rupees(v: unknown): number | null {
 }
 
 function checkMonth(m: string) {
-  if (!MONTH.test(m)) throw new Error("the month must be YYYY-MM");
+  if (!ISO_MONTH_RE.test(m)) throw new Error("the month must be YYYY-MM");
   return m;
 }
 

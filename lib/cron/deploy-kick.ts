@@ -6,11 +6,9 @@
 // version or a scheduled call, starts every tier at once, each in its own call (its own time budget). A marker saved
 // for the version makes this happen once, whichever server gets there; a deploy that keeps the copies keeps the marker.
 
+import { DEPLOY_KICK_TIERS, KICK_KEY } from "@/lib/constants";
 import type { FeedTier } from "@/lib/types";
 import { feedStoreOn, loadSaved, saveFeed } from "@/lib/services/feed-store";
-
-const KICK_KEY = "build-feeds:deploy-kick";
-const TIERS: FeedTier[] = ["today", "stock", "slow"];
 
 /** True for the one caller that should start the rebuild of this version; it marks the version as started. */
 async function claim(by: string): Promise<boolean> {
@@ -38,7 +36,7 @@ async function startTiers(origin: string, auth: string, tiers: FeedTier[]) {
 /** From the schedule route: the first scheduled call of a new version also starts the other two tiers. */
 export async function kickFromSchedule(req: Request, tier: FeedTier) {
   if (!(await claim(`schedule:${tier}`))) return;
-  await startTiers(new URL(req.url).origin, req.headers.get("authorization") || "", TIERS.filter((t) => t !== tier));
+  await startTiers(new URL(req.url).origin, req.headers.get("authorization") || "", DEPLOY_KICK_TIERS.filter((t) => t !== tier));
 }
 
 /**

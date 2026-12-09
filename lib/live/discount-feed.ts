@@ -1,5 +1,5 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { ActivePromo, DiscountAssignments, DiscountLive, DiscountOffer, DiscountReco, RawRecord } from "@/lib/types";
+import { ECOM, FRESH_MS_5_MIN, MENDEEZ, SALESU, SERVE_STALE, SHELF } from "@/lib/constants";
+import type { ActivePromo, DiscountAssignments, DiscountFeedPack, DiscountLive, DiscountOffer, DiscountReco, RawRecord, Scored } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 
@@ -16,35 +16,6 @@ import { cached } from "@/lib/services/cache";
  *
  * Read-only. Nothing is written back to GTech. Carries margin - planning only, never the outlet view.
  */
-
-const FRESH_MS = 5 * 60_000;
-
-const MENDEEZ =
-  "ISNULL(m.CoBrandName,'')<>'Shopping Bags' AND ISNULL(m.NotforSale,0)=0 AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Papper Bags') AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa') AND ISNULL(m.DesignNo,'')<>'' AND (m.DesignDesc IS NULL OR m.DesignDesc NOT LIKE '%-B')";
-
-const SALESU =
-  "(SELECT BillNo, BillDate, Location, Barcode, Qty, NetSale FROM SalesBI UNION ALL SELECT order_id, BookingDate, '00100010019', SKU, Qty, ISNULL(ItemNetSale,0) FROM tbl_oe_orders WHERE BookingDate IS NOT NULL)";
-
-const SHELF = ["Buy 2 Get 1 Free", "Sale", "Flat Discount", "Discount"];
-const ECOM = "00100010019";
-
-type Scored = {
-  design_no: string;
-  bc: string;
-  design_desc: string;
-  category: string;
-  units_90d: number;
-  velocity_mo: number;
-  on_hand: number;
-  stock_value_pkr: number;
-  dos_months: number | null;
-  margin_pct: number;
-  post_b2g1_margin_pct: number;
-  reco: string;
-  reason: string;
-};
-
-type Pack = { at: number; rows: Scored[]; live: DiscountLive; reco: DiscountReco; assignments: DiscountAssignments };
 
 function text(value: unknown, max = 120) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -120,7 +91,7 @@ function offerRank(label: string) {
   return 100;
 }
 
-async function build(): Promise<Pack> {
+async function build(): Promise<DiscountFeedPack> {
   await getPool();
   const [sales, stock, promoRows, activePromos, liveB2Rows, liveTermRows, bcRows, tradeRows, locNameRows, promoLocRows] =
     await gtechBatch(
@@ -535,8 +506,8 @@ WHERE CAST(GETDATE() AS DATE) BETWEEN CAST(m.StartDate AS DATE) AND CAST(m.EndDa
   return { at: Date.now(), rows, live, reco, assignments };
 }
 
-async function load(): Promise<Pack> {
-  return cached("feed:discount", FRESH_MS / 1000, build, SERVE_STALE);
+async function load(): Promise<DiscountFeedPack> {
+  return cached("feed:discount", FRESH_MS_5_MIN / 1000, build, SERVE_STALE);
 }
 
 export async function getDiscountLive(): Promise<DiscountLive> {

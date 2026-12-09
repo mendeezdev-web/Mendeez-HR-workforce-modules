@@ -1,5 +1,5 @@
-import { LEDGER_ACCOUNTS, TOLERANCE } from "@/lib/constants";
-import type { LedgerShopDay, ReconRow, ShopLedger, Side, Status } from "@/lib/types";
+import { CARD, H2, LEDGER_ACCOUNTS, MAX_DAYS, NOTE_CARD, SHOP_LEDGER_STATUS, SHOP_STATUS, TOLERANCE } from "@/lib/constants";
+import type { LedgerShopDay, ReconRow, ShopLedger, ShopLedgerQ, Side } from "@/lib/types";
 import { requireModule } from "@/lib/access";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -16,32 +16,12 @@ import { FinanceNav } from "../_nav";
 
 export const dynamic = "force-dynamic";
 
-const MAX_DAYS = 31;
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const rs = (v: number) => (v < 0 ? "-Rs " : "Rs ") + pkr.format(Math.abs(Math.round(v)));
-const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
-const NOTE = "mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm";
-const H2 = "mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground";
-
-const STATUS: Record<Exclude<Status, "none">, { text: string; cls: string }> = {
-  matched: { text: "Matched", cls: "text-emerald-700" },
-  mismatch: { text: "Amount differs", cls: "text-amber-700 font-medium" },
-  missing: { text: "Missing in GTech", cls: "text-red-700 font-medium" },
-  additional: { text: "Additional in GTech", cls: "text-red-700 font-medium" },
-};
-
-const SHOP_STATUS: Record<Exclude<Status, "none">, { text: string; cls: string }> = {
-  matched: { text: "Matched", cls: "text-emerald-700" },
-  mismatch: { text: "Mismatch", cls: "text-amber-700 font-medium" },
-  missing: { text: "Mismatch", cls: "text-red-700 font-medium" },
-  additional: { text: "Mismatch", cls: "text-red-700 font-medium" },
-};
 
 const dayLabel = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
-type Q = { from?: string; to?: string; shop?: string };
-
-export default async function ShopLedgerPage({ searchParams }: { searchParams: Promise<Q> }) {
+export default async function ShopLedgerPage({ searchParams }: { searchParams: Promise<ShopLedgerQ> }) {
   const email = await requireModule("finance");
   const q = await searchParams;
   const today = pktToday();
@@ -71,7 +51,7 @@ export default async function ShopLedgerPage({ searchParams }: { searchParams: P
         </label>
         <Button type="submit" size="sm">Show</Button>
       </form>
-      <Suspense key={`${from}:${to}:${shop}`} fallback={<p className={NOTE}>Reading sales and finance documents for {daysBetween(from, to).length} days…</p>}>
+      <Suspense key={`${from}:${to}:${shop}`} fallback={<p className={NOTE_CARD}>Reading sales and finance documents for {daysBetween(from, to).length} days…</p>}>
         <Body from={from} to={to} shop={shop} />
       </Suspense>
     </Shell>
@@ -83,7 +63,7 @@ async function Body({ from, to, shop }: { from: string; to: string; shop: string
   try {
     data = await getShopLedger(from, to);
   } catch (e) {
-    return <p className={`${NOTE} text-red-700`}>The reconciliation could not be built: {e instanceof Error ? e.message : "GTech did not answer"}. Nothing is shown rather than a guess.</p>;
+    return <p className={`${NOTE_CARD} text-red-700`}>The reconciliation could not be built: {e instanceof Error ? e.message : "GTech did not answer"}. Nothing is shown rather than a guess.</p>;
   }
   const rows = data.shops.filter((r) => !shop || r.key === shop);
   const sum = summariseShops(rows);
@@ -91,8 +71,8 @@ async function Body({ from, to, shop }: { from: string; to: string; shop: string
 
   return (
     <>
-      {data.ecomError ? <p className={`${NOTE} text-red-700`}>{data.ecomError} The shop rows below are complete.</p> : null}
-      {data.failedDays.length ? <p className={`${NOTE} text-red-700`}>The e-commerce ledger could not be read for {data.failedDays.map(dayLabel).join(", ")}. Those e-commerce days are left out. The shop rows are complete. Reload to try again.</p> : null}
+      {data.ecomError ? <p className={`${NOTE_CARD} text-red-700`}>{data.ecomError} The shop rows below are complete.</p> : null}
+      {data.failedDays.length ? <p className={`${NOTE_CARD} text-red-700`}>The e-commerce ledger could not be read for {data.failedDays.map(dayLabel).join(", ")}. Those e-commerce days are left out. The shop rows are complete. Reload to try again.</p> : null}
       <section className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Sales matched</p><p className="mt-1 text-2xl font-semibold text-emerald-700">{sum.saleMatched}</p><p className="text-xs text-muted-foreground">shop-days, Invoice</p></div>
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Sales mismatch</p><p className={`mt-1 text-2xl font-semibold ${sum.saleProblem ? "text-red-700" : ""}`}>{sum.saleProblem}</p><p className="text-xs text-muted-foreground">{rs(sum.saleDiff)} sales module − invoice</p></div>
@@ -204,7 +184,7 @@ function Ecom({ data }: { data: ShopLedger }) {
         text="PostEx, Dex courier, Advance Customer and Staff Sale all post to the ledger's MENDEEZ ECOMM sector, so the ledger is compared with their e-com invoices together, day by day: sales against the ledger debits, returns against the ledger credits. The split by customer below comes from the invoices."
       />
       {sSales > 0 && sDebit > sSales * 1.5 ? (
-        <p className={`${NOTE} text-amber-800`}>
+        <p className={`${NOTE_CARD} text-amber-800`}>
           The ledger&apos;s e-commerce debits ({rs(sDebit)}) are about {(sDebit / sSales).toFixed(1)} times the e-com invoices&apos; sales ({rs(sSales)}) over these dates, while the returns match. That looks like the sales being posted twice in GTech; finance should check the e-com sales posting.
         </p>
       ) : null}
@@ -227,7 +207,7 @@ function Ecom({ data }: { data: ShopLedger }) {
               const dS = r.debit - r.sales;
               const dR = r.credit - r.returns;
               const ok = Math.abs(dS) <= TOLERANCE && Math.abs(dR) <= TOLERANCE;
-              const st = r.status === "missing" || r.status === "additional" ? STATUS[r.status] : ok ? STATUS.matched : STATUS.mismatch;
+              const st = r.status === "missing" || r.status === "additional" ? SHOP_LEDGER_STATUS[r.status] : ok ? SHOP_LEDGER_STATUS.matched : SHOP_LEDGER_STATUS.mismatch;
               return (
                 <TableRow key={r.day}>
                   <TableCell className="whitespace-nowrap">{dayLabel(r.day)}</TableCell>

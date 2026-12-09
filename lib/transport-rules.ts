@@ -1,11 +1,10 @@
 // What kinds of trip the warehouse can log. Plain data, shared by the form and the server action.
 
+import { MAX_RUPEES } from "@/lib/constants";
 import type { BillActor, BillInput, CleanBill, CleanBillLine, CleanPayment, CleanRate, PaymentInput, RateRow } from "@/lib/types";
 
 // The rate card and vendor bills typed in the warehouse form. Pure: the form rows come in as text, and each rule returns
 // either the clean value or the first error, in words the warehouse team can act on.
-
-const MAX_RUPEES = 1_000_000;
 
 /** Plain text from a form: no angle brackets, trimmed, capped. */
 export function cleanText(value: string, max: number): string {

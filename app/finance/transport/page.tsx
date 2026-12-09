@@ -1,4 +1,4 @@
-import { BANK_WINDOW, TRANSPORT_BILL_LABEL, TRANSPORT_LINE_LABEL } from "@/lib/constants";
+import { BANK_WINDOW, MONTH_ABBRS, TRANSPORT_BILL_LABEL, TRANSPORT_LINE_LABEL, TRANSPORT_STATUS_TONE } from "@/lib/constants";
 import type { BankMatch, FinanceTransport } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
@@ -13,15 +13,8 @@ export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const money = (n: number) => "Rs " + pkr.format(Math.round(n));
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const monthLabel = (m: string) => (/^\d{4}-\d{2}$/.test(m) ? `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}` : m);
 
-const STATUS_TONE: Record<string, string> = {
-  draft: "bg-muted text-foreground",
-  disputed: "bg-red-50 text-red-700",
-  verified: "bg-amber-50 text-amber-800",
-  paid: "bg-emerald-50 text-emerald-800",
-};
+const monthLabel = (m: string) => (/^\d{4}-\d{2}$/.test(m) ? `${MONTH_ABBRS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}` : m);
 
 function BankCell({ match }: { match: BankMatch | undefined }) {
   if (!match) return <span className="text-muted-foreground">—</span>;
@@ -192,7 +185,7 @@ export default async function FinanceTransportPage({ searchParams }: { searchPar
                         {b.statusNote ? <span className="block max-w-56 text-xs text-muted-foreground">“{b.statusNote}”</span> : null}
                       </TableCell>
                       <TableCell>
-                        <span className={`rounded px-1.5 py-0.5 text-xs ${STATUS_TONE[b.status] ?? "bg-muted"}`}>{TRANSPORT_BILL_LABEL[b.status] ?? b.status}</span>
+                        <span className={`rounded px-1.5 py-0.5 text-xs ${TRANSPORT_STATUS_TONE[b.status] ?? "bg-muted"}`}>{TRANSPORT_BILL_LABEL[b.status] ?? b.status}</span>
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {money(b.total)}

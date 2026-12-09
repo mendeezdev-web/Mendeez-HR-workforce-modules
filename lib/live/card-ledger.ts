@@ -1,4 +1,5 @@
-import type { CardEntry, CardMonthSummary, CardVerdict, ChargeStored, IncomingRow, MonthLine, Store, Summary, TopupStored } from "@/lib/types";
+import { CARD_LEDGER_MAX_ROWS, CHUNK, MERCHANTS, SUPABASE_PAGE } from "@/lib/constants";
+import type { AnswerRow, CardEntry, CardLedgerCardRow, CardMonthSummary, CardVerdict, ChargeStored, IncomingRow, MonthLine, SeenRow, Store, Summary, TopupStored, UploadRow } from "@/lib/types";
 import { DbError, dbDelete, dbInsert, dbSelect, dbUpdate, dbUpsert, eq } from "@/lib/api/db";
 import { live, readEntries } from "@/lib/live/card-entries";
 
@@ -11,29 +12,6 @@ import { live, readEntries } from "@/lib/live/card-entries";
 // added on and move the balance; entries on or before it are covered by the sheet and not counted.
 // Server-only. Every read and write THROWS on failure.
 
-const MAX_ROWS = 6000;
-const PAGE = 1000;
-const CHUNK = 1000;
-
-// Merchant text on the card -> a line. Order matters: the first match wins.
-const MERCHANTS: { key: string; label: string; group: "ads" | "tools"; re: RegExp }[] = [
-  { key: "snapchat", label: "Snapchat ads", group: "ads", re: /SNAP/ },
-  { key: "google_ads", label: "Google ads", group: "ads", re: /GOOGLE\s*\*?\s*ADS/ },
-  { key: "tiktok", label: "TikTok ads", group: "ads", re: /TIKTOK/ },
-  { key: "meta_verified", label: "Meta Verified", group: "tools", re: /META VERIFIED/ },
-  { key: "meta", label: "Meta (Facebook) charges", group: "ads", re: /FACEBK|FACEBOOK|META PLATFORMS/ },
-  { key: "shopify", label: "Shopify", group: "tools", re: /SHOPIFY/ },
-  { key: "claude", label: "Claude (Anthropic)", group: "tools", re: /ANTHROPIC|CLAUDE/ },
-  { key: "klaviyo", label: "Klaviyo", group: "tools", re: /KLAVIYO/ },
-  { key: "vercel", label: "Vercel", group: "tools", re: /VERCEL/ },
-  { key: "wearview", label: "WearView", group: "tools", re: /WEARVIEW/ },
-  { key: "higgsfield", label: "Higgsfield", group: "tools", re: /HIGGSFIELD/ },
-  { key: "canva", label: "Canva", group: "tools", re: /CANVA/ },
-  { key: "openai", label: "OpenAI (ChatGPT)", group: "tools", re: /OPENAI|CHATGPT/ },
-  { key: "midjourney", label: "Midjourney", group: "tools", re: /MIDJOURNEY/ },
-  { key: "google_one", label: "Google One", group: "tools", re: /GOOGLE ONE/ },
-  { key: "google_other", label: "Google (other)", group: "tools", re: /GOOGLE/ },
-];
 const MERCHANT_BY_KEY = new Map(MERCHANTS.map((m) => [m.key, m]));
 
 // "CARD CHARGE (SNAP *SNAP ADS)" -> "SNAP *SNAP ADS"; long digit runs (account ids) are cut out.
@@ -63,7 +41,7 @@ function amount(v: unknown, max: number) {
 // Browser rows -> stored rows. Throws on anything malformed; drops everything that is not needed.
 export function cleanRows(input: unknown): (ChargeStored | TopupStored)[] {
   if (!Array.isArray(input) || !input.length) throw new Error("no rows");
-  if (input.length > MAX_ROWS) throw new Error(`too many rows (${MAX_ROWS} at most)`);
+  if (input.length > CARD_LEDGER_MAX_ROWS) throw new Error(`too many rows (${CARD_LEDGER_MAX_ROWS} at most)`);
   const out: (ChargeStored | TopupStored)[] = [];
   for (const raw of input as IncomingRow[]) {
     if (!raw || typeof raw !== "object") throw new Error("a row is not an object");
@@ -168,17 +146,11 @@ export function summarize(store: Store): Summary {
   };
 }
 
-// ---- store -------------------------------------------------------------------------------------------------------------------
-type UploadRow = { id: number; at: string; by: string; row_count: number; last_date: string; balance_usd: number | null; complete: boolean };
-type CardRow = { d: string; kind: "charge" | "topup"; merchant_raw: string | null; merchant_key: string | null; usd: number; pkr: number | null };
-type AnswerRow = { merchant: string; verdict: CardVerdict };
-type SeenRow = { pair_id: string; by: string; at: string };
-
 function fromUpload(u: UploadRow): Store["uploads"][number] {
   return { at: u.at, by: u.by, rows: u.row_count, last_date: u.last_date };
 }
 
-function fromCardRow(r: CardRow): ChargeStored | TopupStored {
+function fromCardRow(r: CardLedgerCardRow): ChargeStored | TopupStored {
   if (r.kind === "charge") {
     return { d: r.d, t: "c", raw: r.merchant_raw ?? "", k: r.merchant_key ?? "other", usd: Number(r.usd) };
   }
@@ -197,7 +169,7 @@ function toCardInsert(r: ChargeStored | TopupStored, uploadId: number) {
 async function selectAll<T>(table: string, query: string, order: string): Promise<T[]> {
   const out: T[] = [];
   for (;;) {
-    const page = await dbSelect<T>(table, `${query}&order=${order}&limit=${PAGE}&offset=${out.length}`);
+    const page = await dbSelect<T>(table, `${query}&order=${order}&limit=${SUPABASE_PAGE}&offset=${out.length}`);
     if (!page.length) return out;
     out.push(...page);
   }
@@ -237,7 +209,7 @@ export async function readStore(): Promise<Store> {
   const uploads = await dbSelect<UploadRow>("app_card_uploads", "select=*&complete=is.true&order=id.desc&limit=20");
   const latest = uploads[0];
   const sheet = latest
-    ? (await selectAll<CardRow>("app_card_rows", `select=d,kind,merchant_raw,merchant_key,usd,pkr&upload_id=${eq(latest.id)}`, "id.asc")).map(fromCardRow)
+    ? (await selectAll<CardLedgerCardRow>("app_card_rows", `select=d,kind,merchant_raw,merchant_key,usd,pkr&upload_id=${eq(latest.id)}`, "id.asc")).map(fromCardRow)
     : [];
   const answers = await selectAll<AnswerRow>("app_card_answers", "select=*", "merchant.asc");
   const seen = await selectAll<SeenRow>("app_card_seen", "select=*", "pair_id.asc");

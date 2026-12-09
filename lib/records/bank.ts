@@ -2,26 +2,19 @@
 // and bankbook.js). Server-only. Every read throws when Supabase cannot be read, so a page shows an error, not zeros.
 // The columns ref / balance / note / seq and the table app_bank_book were added later: until they are
 // set up, the reads below fail with a message that says so.
-import { BANKS } from "@/lib/constants";
-import type { BankId, BookEntry, Opening, ParsedRow, StatementLine } from "@/lib/types";
+import { BANKS, SUPABASE_PAGE } from "@/lib/constants";
+import type { AccountRow, BankId, BookEntry, BookRow, LineRow, Opening, ParsedRow, StatementLine } from "@/lib/types";
 import { createHash } from "node:crypto";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { readAppConfig } from "@/lib/live/app-config";
 import { bankOf, categorise, duplicateOf, money } from "@/lib/finance/bank-recon";
 
-type AccountRow = { id: string; bank: string; last4: string };
-type LineRow = {
-  account_id: string; id: string; date: string; description: string; debit: number; credit: number; category: string;
-  ref: string; balance: number | null; note: string; seq: number;
-};
-
-const PAGE = 1000;
 // PostgREST caps each response, so keep asking for the next page until one comes back empty.
 // The query must carry an order so the pages line up.
 async function allRows<T>(table: string, query: string): Promise<T[]> {
   const out: T[] = [];
   for (;;) {
-    const rows = await dbSelect<T>(table, `${query}&limit=${PAGE}&offset=${out.length}`);
+    const rows = await dbSelect<T>(table, `${query}&limit=${SUPABASE_PAGE}&offset=${out.length}`);
     if (!rows.length) return out;
     out.push(...rows);
   }
@@ -147,7 +140,6 @@ export async function readOpening(): Promise<Partial<Record<BankId, Opening>>> {
   return (await readAppConfig<Partial<Record<BankId, Opening>>>("bank_opening", { fresh: true })) || {};
 }
 
-type BookRow = { id: string; doc: BookEntry };
 export async function listBook(): Promise<BookEntry[]> {
   return guarded(async () => {
     const rows = await allRows<BookRow>("app_bank_book", "select=id,doc&order=id.asc");

@@ -1,17 +1,9 @@
-import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import { FRESH_MS_1_MIN, PLANNING_SELL, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { OpenPo, PoColour, ProductionView } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 
-const FRESH_MS = 60_000;
 const SHOP_LIST = SHOPS.map((s) => `'${s.code}'`).join(",");
-const SELL = `
-  AND ISNULL(m.NotforSale,0)=0
-  AND ISNULL(m.CoBrandName,'')<>'Shopping Bags'
-  AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Hangers','Packaging','Fixture','Fixtures','Mannequin','Display','Carry Bag','Stationery','Papper Bags')
-  AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')
-  AND m.DesignNo NOT LIKE '%REJ%' AND m.DesignNo NOT LIKE '%[0-9]B'
-  AND ISNULL(m.DesignDesc,'') NOT LIKE '%reject%' AND ISNULL(m.DesignDesc,'') NOT LIKE '%-B'`;
 
 function n(v: unknown) {
   const x = Number(v);
@@ -24,7 +16,7 @@ function day(v: unknown) {
 }
 
 export async function getProduction(): Promise<ProductionView> {
-  return cached("feed:production", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("feed:production", FRESH_MS_1_MIN / 1000, build, SERVE_STALE);
 }
 
 async function build(): Promise<ProductionView> {
@@ -73,7 +65,7 @@ async function build(): Promise<ProductionView> {
       FROM FinishGoodsStockBalance
     ) f
     JOIN MasterData m ON m.Barcode=f.Barcode
-    WHERE f.qty > 0 ${SELL}
+    WHERE f.qty > 0 ${PLANNING_SELL}
     GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(m.CategoryName)),''),'(none)');
   `);
 

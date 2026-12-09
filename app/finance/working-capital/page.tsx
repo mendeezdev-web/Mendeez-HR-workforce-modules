@@ -1,4 +1,4 @@
-import { GIFTKARTE_ERRORS } from "@/lib/constants";
+import { GIFTKARTE_ERRORS, GL_GROUPS, LEVEL_CLASS } from "@/lib/constants";
 import type { AuditedBalanceSheet, GiftkarteErrorCode, GiftkarteFeed, GiftkarteRecord, GlGroup, TreasuryItem } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
@@ -23,25 +23,6 @@ export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const money = (n: number | null) => (n == null ? "—" : (n < 0 ? "-Rs " : "Rs ") + pkr.format(Math.abs(Math.round(n))));
-
-const GL_GROUPS = [
-  "Trade Debtors",
-  "Receivable Others",
-  "Advance to Supplier/Contractors",
-  "Stock in Trade",
-  "Cash & Bank",
-  "Trade Creditors & Other Liabilities",
-  "Accrued liabilities",
-  "Sponsor Loan",
-];
-
-const LEVEL_CLASS: Record<string, string> = {
-  paid: "text-emerald-700",
-  red: "text-red-700 font-medium",
-  amber: "text-amber-700 font-medium",
-  open: "",
-  running: "text-muted-foreground",
-};
 
 function openTotal(items: unknown, status: string) {
   const list = Array.isArray(items) ? (items as TreasuryItem[]) : [];

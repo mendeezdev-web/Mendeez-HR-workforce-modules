@@ -1,4 +1,4 @@
-import { GIFTKARTE_SINCE, SERVE_STALE } from "@/lib/constants";
+import { FRESH_S_30_MIN, GIFTKARTE_SINCE, SERVE_STALE } from "@/lib/constants";
 import type { GiftkarteFeed, GiftkarteMonth } from "@/lib/types";
 import { getPool, gtechRows } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
@@ -8,8 +8,6 @@ import { cached } from "@/lib/services/cache";
  * bills whose POS description starts 'Sales From GiftKarte', since 2025-07-01; net = SalesBI net of the bill;
  * gift part = net - cash (less change) - card, floored at zero.
  */
-
-const FRESH_S = 30 * 60;
 
 function num(value: unknown) {
   const n = Number(value);
@@ -48,5 +46,5 @@ WHERE m.Description LIKE 'Sales From GiftKarte%' AND m.BillDate >= '${GIFTKARTE_
 
 /** Throws when GTech cannot be read. */
 export async function getGiftkarte(): Promise<GiftkarteFeed> {
-  return cached("feed:finance-giftkarte", FRESH_S, build, SERVE_STALE);
+  return cached("feed:finance-giftkarte", FRESH_S_30_MIN, build, SERVE_STALE);
 }

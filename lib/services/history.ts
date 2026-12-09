@@ -13,9 +13,8 @@
  * Server-only.
  */
 
+import { PAST_TTL_S } from "@/lib/constants";
 import { cached } from "@/lib/services/cache";
-
-const PAST_TTL_S = 6 * 3600;
 
 /**
  * The finished-days part of `key` for the day `today` (YYYY-MM-DD, Pakistan time): `read` must cover only days before

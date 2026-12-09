@@ -1,5 +1,5 @@
 import { SHOPS } from "@/lib/constants";
-import type { OutletView } from "@/lib/types";
+import type { OutletView, OutletsQuery, OutletsView } from "@/lib/types";
 import { Suspense } from "react";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
@@ -21,9 +21,6 @@ import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 
-type Query = { shop?: string; e?: string; page?: string; stock?: string };
-type View = { data: OutletView | null; error: string };
-
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const num = new Intl.NumberFormat("en-PK");
 
@@ -37,7 +34,7 @@ function pct(part: number, whole: number) {
 }
 
 /** The outlet view never throws: a failure comes back as a message the page can show. */
-function loadView(code: string): Promise<View> {
+function loadView(code: string): Promise<OutletsView> {
   if (!dbConfigured()) return Promise.resolve({ data: null, error: "The database login is not set." });
   return getOutlet(code).then(
     (data) => ({ data, error: "" }),
@@ -53,7 +50,7 @@ function loadView(code: string): Promise<View> {
   );
 }
 
-export default async function OutletsPage({ searchParams }: { searchParams: Promise<Query> }) {
+export default async function OutletsPage({ searchParams }: { searchParams: Promise<OutletsQuery> }) {
   const email = await requireModule("outlets");
   const q = await searchParams;
   const locked = shopLock(email);
@@ -95,7 +92,7 @@ export default async function OutletsPage({ searchParams }: { searchParams: Prom
   );
 }
 
-async function OutletBody({ code, canSetTargets, q }: { code: string; canSetTargets: boolean; q: Query }) {
+async function OutletBody({ code, canSetTargets, q }: { code: string; canSetTargets: boolean; q: OutletsQuery }) {
   // Start the outlet view now so it runs alongside the shop board, not after it.
   const view = loadView(code);
   const board = await getOutletShop(code);
@@ -126,7 +123,7 @@ async function OutletBody({ code, canSetTargets, q }: { code: string; canSetTarg
   );
 }
 
-async function StockSection({ view, q }: { view: Promise<View>; q: Query }) {
+async function StockSection({ view, q }: { view: Promise<OutletsView>; q: OutletsQuery }) {
   const { data, error } = await view;
   if (!data) {
     return <ReadMore text={`Live stock and today's till are waiting. ${error}`} lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" />;
@@ -134,7 +131,7 @@ async function StockSection({ view, q }: { view: Promise<View>; q: Query }) {
   return <StockBlock data={data} q={q} />;
 }
 
-function FallbackView({ data, q }: { data: OutletView; q: Query }) {
+function FallbackView({ data, q }: { data: OutletView; q: OutletsQuery }) {
   const team = slicePage(data.team || [], readPage(q.page));
   const elapsed = Number(data.through.slice(8, 10));
   const dim = new Date(Number(data.month.slice(0, 4)), Number(data.month.slice(5, 7)), 0).getDate();
@@ -204,7 +201,7 @@ function FallbackView({ data, q }: { data: OutletView; q: Query }) {
   );
 }
 
-function StockBlock({ data, q }: { data: OutletView; q: Query }) {
+function StockBlock({ data, q }: { data: OutletView; q: OutletsQuery }) {
   const stock = slicePage(data.stock || [], readPage(q.stock));
   return (
     <>

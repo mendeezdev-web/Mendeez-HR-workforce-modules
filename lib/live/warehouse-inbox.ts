@@ -1,37 +1,11 @@
-import { SHOPS, SUPPLY_KINDS, WAREHOUSE_INBOX_VIEWS } from "@/lib/constants";
+import { FRESH_MS_1_MIN, SHOPS, SUPPLY_KINDS, WAREHOUSE_INBOX_CENTRAL, WAREHOUSE_INBOX_OPEN, WAREHOUSE_INBOX_VIEWS } from "@/lib/constants";
+import type { RawRecord, WarehouseInboxLine, WarehouseInboxPack, WarehouseInboxRow } from "@/lib/types";
 import { loadDemandBook } from "@/lib/live/outlet-demand";
 import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
 import { shopByCode } from "@/lib/shops";
 
-/** the demand book is read from app_demands (see outlet-demand); stock and outlets are live feeds */
-const FRESH_MS = 60_000;
-const CENTRAL: Record<string, string> = { "00100020001": "Factory", "00100010019": "E-commerce", "00100010005": "TWH inventory" };
-const OPEN = ["requested", "approved", "on_way"];
-
-type Raw = Record<string, unknown>;
-type Line = { size: string; qty: number; here: number; central: number; shops: number };
-type Row = {
-  id: number;
-  version: number;
-  shop: string;
-  shopCode: string;
-  kind: string;
-  title: string;
-  detail: string;
-  asked: number;
-  note: string;
-  urgent: boolean;
-  status: string;
-  created: string;
-  verdict: string;
-  reason: string;
-  lines: Line[];
-  repeats: number;
-};
-
-type Pack = { at: number; demands: Raw[]; stockAt: string; lookup: Map<string, Raw>; variants: Map<string, Raw>; outlets: Map<string, { oh: number; s30: number; s90: number; stage: string; cat: string; net30: number }> };
-let cache: Pack | null = null;
+let cache: WarehouseInboxPack | null = null;
 
 function text(value: unknown, max = 160) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -43,19 +17,19 @@ function num(value: unknown) {
   return Number.isFinite(n) ? n : 0;
 }
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<WarehouseInboxPack | null> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   try {
     const book = await loadDemandBook();
     if (!book) return null;
     const lookup = await getStockLookup();
     const outlets = await getOutletInventoryFeed();
-    const byDesign = new Map<string, Raw>();
+    const byDesign = new Map<string, RawRecord>();
     for (const item of lookup.designs) byDesign.set(item.d.toUpperCase(), item);
-    const byVariant = new Map<string, Raw>();
+    const byVariant = new Map<string, RawRecord>();
     for (const item of lookup.variants) byVariant.set(`${item.d.toUpperCase()}|${item.col.toUpperCase()}`, item);
     const byOutlet = new Map<string, { oh: number; s30: number; s90: number; stage: string; cat: string; net30: number }>();
-    const items = outlets.items as unknown as Record<string, Raw[]>;
+    const items = outlets.items as unknown as Record<string, RawRecord[]>;
     for (const rows of Object.values(items)) {
       for (const item of rows || []) {
         const key = text(item.d, 40).toUpperCase();
@@ -70,14 +44,14 @@ async function load(): Promise<Pack | null> {
         byOutlet.set(key, { oh: num(item.oh), s30: num(item.s30), s90: num(item.s90), stage: text(item.stage, 20), cat: text(item.cat, 40), net30: byOutlet.get(text(item.d, 40).toUpperCase())?.net30 || 0 });
       }
     }
-    cache = { at: Date.now(), demands: book.rows as Raw[], stockAt: text(lookup.refreshed_at, 20), lookup: byDesign, variants: byVariant, outlets: byOutlet };
+    cache = { at: Date.now(), demands: book.rows as RawRecord[], stockAt: text(lookup.refreshed_at, 20), lookup: byDesign, variants: byVariant, outlets: byOutlet };
     return cache;
   } catch {
     return null;
   }
 }
 
-function held(rec: Raw | undefined, shop: string, size: string) {
+function held(rec: RawRecord | undefined, shop: string, size: string) {
   let here = 0;
   let central = 0;
   let shops = 0;
@@ -87,16 +61,16 @@ function held(rec: Raw | undefined, shop: string, size: string) {
     const qty = num(map[size] ?? map[size.toUpperCase()] ?? 0);
     if (qty <= 0) continue;
     if (code === shop) here += qty;
-    else if (CENTRAL[code]) central += qty;
+    else if (WAREHOUSE_INBOX_CENTRAL[code]) central += qty;
     else if (shopByCode(code)) shops += qty;
   }
   return { here, central, shops };
 }
 
-function advise(row: Raw, pack: Pack) {
-  if (row.kind !== "stock") return { verdict: "", reason: "", lines: [] as Line[] };
-  const items = Array.isArray(row.items) && row.items.length ? row.items as Raw[] : row.design ? [row] : [];
-  const lines: Line[] = [];
+function advise(row: RawRecord, pack: WarehouseInboxPack) {
+  if (row.kind !== "stock") return { verdict: "", reason: "", lines: [] as WarehouseInboxLine[] };
+  const items = Array.isArray(row.items) && row.items.length ? row.items as RawRecord[] : row.design ? [row] : [];
+  const lines: WarehouseInboxLine[] = [];
   let verdict = "ok";
   let reason = "";
   const rank = { ok: 0, why: 1, no: 2 };
@@ -109,7 +83,7 @@ function advise(row: Raw, pack: Pack) {
     const oh = shop?.oh || 0;
     const s90 = shop?.s90 || 0;
     const cover = s90 > 0 ? Math.round((oh / (s90 / 3)) * 10) / 10 : oh > 0 ? 99 : 0;
-    const asked = (Array.isArray(item.lines) ? item.lines : Array.isArray(row.lines) ? row.lines : []) as Raw[];
+    const asked = (Array.isArray(item.lines) ? item.lines : Array.isArray(row.lines) ? row.lines : []) as RawRecord[];
     const sized = asked.map((line) => {
       const size = text(line.size, 20).toUpperCase();
       const qty = num(line.qty);
@@ -139,12 +113,12 @@ function advise(row: Raw, pack: Pack) {
   return { verdict: label, reason, lines };
 }
 
-function rowOf(row: Raw, pack: Pack, all: Raw[]): Row {
+function rowOf(row: RawRecord, pack: WarehouseInboxPack, all: RawRecord[]): WarehouseInboxRow {
   const code = text(row.store_code, 20);
   const shop = shopByCode(code)?.name || text(row.store_name, 60) || code;
   const stock = row.kind === "stock";
   const advice = advise(row, pack);
-  const items = Array.isArray(row.items) ? row.items as Raw[] : [];
+  const items = Array.isArray(row.items) ? row.items as RawRecord[] : [];
   const title = stock
     ? items.map((item) => text(item.name || item.design, 80)).filter(Boolean).join(", ") || text(row.name || row.design, 80)
     : text(row.item, 120);
@@ -152,7 +126,7 @@ function rowOf(row: Raw, pack: Pack, all: Raw[]): Row {
     ? items.map((item) => [text(item.design, 40), text(item.colour, 40)].filter(Boolean).join(" · ")).join(" · ")
     : [text(row.category, 60), text(row.unit, 20)].filter(Boolean).join(" · ");
   const asked = stock
-    ? advice.lines.reduce((sum, line) => sum + line.qty, 0) || items.reduce((sum, item) => sum + (Array.isArray(item.lines) ? (item.lines as Raw[]).reduce((n, line) => n + num(line.qty), 0) : num(item.qty)), 0)
+    ? advice.lines.reduce((sum, line) => sum + line.qty, 0) || items.reduce((sum, item) => sum + (Array.isArray(item.lines) ? (item.lines as RawRecord[]).reduce((n, line) => n + num(line.qty), 0) : num(item.qty)), 0)
     : num(row.qty);
   const key = text(row.item, 80).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const since = Date.now() - 60 * 86400000;
@@ -191,7 +165,7 @@ export async function getWarehouseInbox(raw: { view?: string; kind?: string; sho
   const kind = (SUPPLY_KINDS as readonly string[]).includes(raw.kind || "") ? raw.kind as (typeof SUPPLY_KINDS)[number] : "all";
   const shop = shopByCode(String(raw.shop || "")) ? String(raw.shop) : "";
   const q = text(raw.q, 80).toLowerCase();
-  const empty = { view, kind, shop, q, stockAt: "", error: "", pending: 0, verified: 0, moving: 0, done: 0, rows: [] as Row[] };
+  const empty = { view, kind, shop, q, stockAt: "", error: "", pending: 0, verified: 0, moving: 0, done: 0, rows: [] as WarehouseInboxRow[] };
   const pack = await load();
   if (!pack) return { ...empty, error: "The demand list is not on this server." };
   const today = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
@@ -207,12 +181,12 @@ export async function getWarehouseInbox(raw: { view?: string; kind?: string; sho
     rows: rows.filter((row) => {
       if (shop && row.shopCode !== shop) return false;
       if (kind !== "all" && row.kind !== kind) return false;
-      if (view === "open" && !OPEN.includes(row.status)) return false;
-      if (view === "closed" && OPEN.includes(row.status)) return false;
+      if (view === "open" && !WAREHOUSE_INBOX_OPEN.includes(row.status)) return false;
+      if (view === "closed" && WAREHOUSE_INBOX_OPEN.includes(row.status)) return false;
       if (view !== "open" && view !== "closed" && view !== "all" && row.status !== view) return false;
       if (!q) return true;
       return `${row.shop} ${row.title} ${row.detail} ${row.id}`.toLowerCase().includes(q);
-    }).sort((a, b) => Number(OPEN.includes(b.status)) - Number(OPEN.includes(a.status)) || b.created.localeCompare(a.created) || b.id - a.id),
+    }).sort((a, b) => Number(WAREHOUSE_INBOX_OPEN.includes(b.status)) - Number(WAREHOUSE_INBOX_OPEN.includes(a.status)) || b.created.localeCompare(a.created) || b.id - a.id),
   };
 }
 

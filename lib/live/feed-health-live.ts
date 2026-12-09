@@ -4,26 +4,21 @@
 // once every five minutes. When a feed fails, the CEO's phone gets one push per feed per day: the feed's name is saved
 // in app_config 'feed_health_alerts' first, and the push goes out only if that save went through, so two servers that
 // find the same failure do not both push. Nothing is checked while nobody opens a page that shows the strip.
-import { FEED_PROBLEM_HINT } from "@/lib/constants";
-import type { FeedCheck, FeedHealth } from "@/lib/types";
+import { FEED_HEALTH_LIVE_KEY, FEED_HEALTH_LIVE_TTL_S, FEED_PROBLEM_HINT } from "@/lib/constants";
+import type { AlertsDoc, FeedCheck, FeedHealth } from "@/lib/types";
 import { notify } from "@/lib/cron/notify";
 import { gatherChecks, pendingAlerts } from "@/lib/cron/feed-health";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { cached } from "@/lib/services/cache";
 import { pktToday } from "@/lib/services/dates";
 
-const KEY = "feed_health_alerts";
-const TTL_S = 5 * 60;
-
-type AlertsDoc = { date: string; sent: string[] };
-
 async function alertOnce(failing: FeedCheck[]): Promise<string[]> {
   if (!failing.length) return [];
   try {
-    const row = await readAppConfigRow<AlertsDoc>(KEY);
+    const row = await readAppConfigRow<AlertsDoc>(FEED_HEALTH_LIVE_KEY);
     const { send, next } = pendingAlerts(row?.value ?? null, pktToday(), failing.map((c) => c.name));
     if (!send.length) return [];
-    if (!(await writeAppConfigIf<AlertsDoc>(KEY, next, "live:feed-health", row?.updated_at ?? null))) return [];
+    if (!(await writeAppConfigIf<AlertsDoc>(FEED_HEALTH_LIVE_KEY, next, "live:feed-health", row?.updated_at ?? null))) return [];
     const body = failing.filter((c) => send.includes(c.name)).map((c) => `- ${c.name}: ${c.detail}`).join("\n") + "\n\n" + FEED_PROBLEM_HINT;
     await notify("Mendeez live - feed problem", body, { priority: "high", tags: "warning" });
     return send;
@@ -42,5 +37,5 @@ async function build(): Promise<FeedHealth> {
 
 /** The two feed checks, at most five minutes old. Never throws. */
 export function getFeedHealth(): Promise<FeedHealth> {
-  return cached("feed:health", TTL_S, build);
+  return cached("feed:health", FEED_HEALTH_LIVE_TTL_S, build);
 }

@@ -1,14 +1,5 @@
-import type { PoDecision } from "@/lib/types";
+import type { DecisionRow, PoDecision } from "@/lib/types";
 import { dbSelect, dbUpsert, eq } from "@/lib/api/db";
-
-type DecisionRow = {
-  kind: "fabric" | "trims";
-  po: string;
-  status: PoDecision["status"];
-  note: string;
-  by: string;
-  at: string;
-};
 
 function fromRow(r: DecisionRow): PoDecision {
   return { status: r.status, at: r.at, by: r.by, note: r.note };

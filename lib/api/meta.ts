@@ -1,8 +1,5 @@
-import { META_TOKEN_MISSING } from "@/lib/constants";
+import { FRESH_MS_10_MIN, GRAPH, META_TOKEN_MISSING } from "@/lib/constants";
 import type { MetaPeriod } from "@/lib/types";
-
-const FRESH_MS = 10 * 60_000; // shared across all visitors: Meta is called at most once per 10 minutes
-const GRAPH = "https://graph.facebook.com/v23.0";
 
 let cache: { at: number; month: MetaPeriod; week: MetaPeriod } | null = null;
 
@@ -121,7 +118,7 @@ function period(data: Record<string, unknown>[]): MetaPeriod {
 
 /** Month-to-date and last-7-day campaign totals for the Marketing overview. Throws when the token or account is missing. */
 export async function getMeta() {
-  if (cache && Date.now() - cache.at < FRESH_MS) return { month: cache.month, week: cache.week };
+  if (cache && Date.now() - cache.at < FRESH_MS_10_MIN) return { month: cache.month, week: cache.week };
   const list = await metaAccounts();
   const monthRows: Record<string, unknown>[] = [];
   const weekRows: Record<string, unknown>[] = [];

@@ -8,24 +8,17 @@
 // Per-person pay (names with gross, net, deductions, exits, red flags) is only for the people the legacy page was for:
 // the HR role (Navaid), the owner and the tech master (see hrFullAccess). Anyone else with the HR screen sees company
 // totals only.
-import type { HrEmployee, HrRead, HrSnapshot } from "@/lib/types";
+import { BANKISH, CACHE_KEY, FULL } from "@/lib/constants";
+import type { HrEmployee, HrRead, HrRow, HrSnapshot } from "@/lib/types";
 import { person } from "@/lib/access";
 import { DbError, dbSelect } from "@/lib/api/db";
 import { cached, invalidate } from "@/lib/services/cache";
-
-type Row = { period: string; doc: HrSnapshot; source: string; imported_at: string };
-
-// roles the legacy page was for ("Visible to Ata + Navaid only")
-const FULL = new Set(["hr", "owner", "techmaster"]);
 
 /** True when this login may see per-person pay on /hr. */
 export function hrFullAccess(email: string) {
   const me = person(email);
   return !!me && me.active && FULL.has(me.role);
 }
-
-const BANKISH = /^(bank_|cnic|nic$|iban|account)/i;
-const CACHE_KEY = "hr:payroll";
 
 /** Drop the cached cycle after an upload, so /hr shows the new one at once. */
 export function forgetHr() {
@@ -39,14 +32,14 @@ export async function listHrCycles(): Promise<{ period: string; source: string; 
 
 /** The latest stored cycle before `period` (what an upload for `period` carries its trend from), or null. Throws on a read failure. */
 export async function hrCycleBefore(period: string): Promise<HrSnapshot | null> {
-  const rows = await dbSelect<Row>("app_hr_payroll", `select=period,doc&period=lt.${encodeURIComponent(period)}&order=period.desc&limit=1`);
+  const rows = await dbSelect<HrRow>("app_hr_payroll", `select=period,doc&period=lt.${encodeURIComponent(period)}&order=period.desc&limit=1`);
   return rows[0]?.doc || null;
 }
 
 /** The latest imported payroll cycle. Never throws: a missing table or row comes back as a reason the page shows. */
 export async function getHr(): Promise<HrRead> {
   try {
-    const rows = await cached(CACHE_KEY, 600, () => dbSelect<Row>("app_hr_payroll", "select=period,doc,source,imported_at&order=period.desc&limit=1"));
+    const rows = await cached(CACHE_KEY, 600, () => dbSelect<HrRow>("app_hr_payroll", "select=period,doc,source,imported_at&order=period.desc&limit=1"));
     const row = rows[0];
     if (!row) return { ok: false, reason: "No payroll cycle is saved yet. HR can upload the month's payroll file on HR > Upload payroll." };
     const doc = row.doc;

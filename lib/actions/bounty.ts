@@ -1,16 +1,15 @@
 "use server";
 
+import { BOUNTY_BACK } from "@/lib/constants";
 import type { BountyChanges } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { canEditBounty, saveBountyChanges } from "@/lib/live/bounty-plan";
 
-const BACK = "/planning/bounty";
-
 /** Saves the old-stock bounty list from the Planning screen. The form posts pct:<design> and cls:<design> fields. */
 export async function saveBountyPlan(formData: FormData) {
   const email = await requireModule("planning");
-  if (!canEditBounty(email)) redirect(`${BACK}?e=${encodeURIComponent("Only Planning, the area manager or an admin can change this list.")}`);
+  if (!canEditBounty(email)) redirect(`${BOUNTY_BACK}?e=${encodeURIComponent("Only Planning, the area manager or an admin can change this list.")}`);
 
   const changes: BountyChanges = { designs: {}, classes: {} };
   for (const [key, raw] of formData.entries()) {
@@ -25,6 +24,6 @@ export async function saveBountyPlan(formData: FormData) {
   }
 
   const res = await saveBountyChanges(changes, email);
-  if (!res.ok) redirect(`${BACK}?e=${encodeURIComponent(res.error)}`);
-  redirect(`${BACK}?saved=${res.changed}`);
+  if (!res.ok) redirect(`${BOUNTY_BACK}?e=${encodeURIComponent(res.error)}`);
+  redirect(`${BOUNTY_BACK}?saved=${res.changed}`);
 }

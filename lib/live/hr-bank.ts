@@ -5,13 +5,10 @@
 // and the table is never read for them. The page gets the bank name and the last four digits only; the whole number
 // and the account title come one at a time from revealBank, which first writes who asked to app_hr_bank_reveals.
 // If that log line cannot be written, the number is not given.
-import type { HrBankMasked, HrBankReveal, HrBankRevealLog } from "@/lib/types";
+import { PERIOD } from "@/lib/constants";
+import type { HrBankMasked, HrBankReveal, HrBankRevealLog, HrBankRow } from "@/lib/types";
 import { person } from "@/lib/access";
 import { dbInsert, dbSelect } from "@/lib/api/db";
-
-type Row = { employee_id: string; bank_name: string; bank_account: string; bank_acc_title: string };
-
-const PERIOD = /^\d{4}-\d{2}$/;
 
 /** True when this login may see staff bank details: an active user with the HR role, nobody else. */
 export function hrBankAccess(email: string) {
@@ -23,7 +20,7 @@ export function hrBankAccess(email: string) {
 export async function getHrBank(email: string, period: string): Promise<Map<string, HrBankMasked> | null> {
   if (!hrBankAccess(email) || !PERIOD.test(period)) return null;
   try {
-    const rows = await dbSelect<Row>("app_hr_bank", `select=employee_id,bank_name,bank_account&period=eq.${period}&order=employee_id.asc`);
+    const rows = await dbSelect<HrBankRow>("app_hr_bank", `select=employee_id,bank_name,bank_account&period=eq.${period}&order=employee_id.asc`);
     return new Map(
       rows.map((r) => [r.employee_id, { bank_name: r.bank_name, last4: r.bank_account.slice(-4), has_account: !!r.bank_account }]),
     );
@@ -37,7 +34,7 @@ export async function revealBank(email: string, period: string, employeeId: stri
   if (!hrBankAccess(email)) return { ok: false, error: "Bank details are for the HR role only." };
   if (!PERIOD.test(period) || !/^[\w-]{1,40}$/.test(employeeId)) return { ok: false, error: "Unknown employee." };
   try {
-    const [row] = await dbSelect<Row>(
+    const [row] = await dbSelect<HrBankRow>(
       "app_hr_bank",
       `select=employee_id,bank_account,bank_acc_title&period=eq.${period}&employee_id=eq.${encodeURIComponent(employeeId)}&limit=1`,
     );

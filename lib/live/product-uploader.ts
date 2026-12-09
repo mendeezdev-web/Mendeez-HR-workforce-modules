@@ -1,5 +1,5 @@
-import { MENDEEZ_BRAND_GUARDRAILS, TEMPLATE_COLUMNS } from "@/lib/constants";
-import type { AiCheck, Batch, ImageMedia, LookupVariant, ProductStatus, UploadProduct } from "@/lib/types";
+import { BANNED_TEXT, HTML_ESCAPE, MENDEEZ_BRAND_GUARDRAILS, NO_OPTION, PRODUCT_RULES, PRODUCT_UPLOADER_MAX_ROWS, PRODUCT_UPLOADER_SIZE_ORDER, SUPABASE_PAGE, TEMPLATE_COLUMNS } from "@/lib/constants";
+import type { AiCheck, AiRaw, Batch, BatchRow, ImageMedia, LookupVariant, ProductRow, ProductUploaderSizeRow, StoreMeta, UploadProduct } from "@/lib/types";
 import { DbError, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { shopifyGraph } from "@/lib/api/shopify";
 import { invalidatePrefix } from "@/lib/services/cache";
@@ -11,60 +11,6 @@ import { centralUnitsByBarcode, fillMissingAlt, logPublish, setActiveAndPublishO
 // Nothing is written to Shopify by checkSheet. createDrafts writes DRAFT products only (after a confirm tick).
 // publishBatch (Ata only) makes a draft ACTIVE and puts it on the Online Store, only when it has a picture,
 // central stock in GTech, and alt text.
-
-const MAX_ROWS = 40;
-const PAGE = 1000;
-const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "2XL", "3XL", "XXXL", "4XL"];
-const NO_OPTION = /^(free|free ?size|one ?size|os|std|standard|-|)$/i;
-const BANNED_TEXT = /%\s*off|\boff\b\s*\d+%|\bdiscount|last chance|hurry|limited time|only \d+ left|countdown|\bsale\b/i;
-const HTML_ESCAPE: Record<string, string> = { "<": "&lt;", ">": "&gt;", "&": "&amp;" };
-
-// Table rows: app_upload_batches, app_upload_products, app_upload_product_sizes.
-type BatchRow = {
-  id: number;
-  label: string;
-  by: string;
-  at: string;
-  status: Batch["status"];
-  stock_at: string | null;
-  drafted_at: string | null;
-  drafted_by: string | null;
-  approval_by: string | null;
-  approval_at: string | null;
-};
-type ProductRow = {
-  id: number;
-  batch_id: number;
-  position: number;
-  key: string;
-  design: string;
-  colour: string;
-  title: string;
-  product_type: string;
-  price: number | null;
-  compare_at: number | null;
-  tags: string[];
-  fabric: string;
-  factory: boolean;
-  description_in: string;
-  on_hand: number;
-  gtech_name: string;
-  rule_block: string[];
-  rule_approve: string[];
-  rule_warn: string[];
-  ai_verdict: AiCheck["verdict"] | null;
-  ai_reasons: string[] | null;
-  ai_fix: string | null;
-  ai_description: string | null;
-  ai_seo_description: string | null;
-  status: ProductStatus;
-  shopify_id: string | null;
-  handle: string | null;
-  note: string | null;
-  live_at: string | null;
-  error: string | null;
-};
-type SizeRow = { product_id: number; position: number; size: string; barcode: string };
 
 const pkt = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
 const clean = (v: unknown, max = 300) => String(v == null ? "" : v).trim().slice(0, max);
@@ -105,12 +51,10 @@ async function stockMap() {
   return { at: feed.refreshed_at || null, map: new Map<string, LookupVariant>(feed.variants.map((v) => [v.key.toUpperCase(), v])) };
 }
 const sizeRank = (z: string) => {
-  const i = SIZE_ORDER.indexOf(z.toUpperCase());
+  const i = PRODUCT_UPLOADER_SIZE_ORDER.indexOf(z.toUpperCase());
   return i >= 0 ? i : /^\d+$/.test(z) ? 100 + Number(z) : 500;
 };
 
-// ---- what the store already uses ----------------------------------------------------------------------------------------------
-type StoreMeta = { types: Set<string>; tags: Set<string> };
 async function storeMeta(): Promise<StoreMeta> {
   const types = new Set<string>();
   const tags = new Set<string>();
@@ -205,21 +149,6 @@ export async function shopifyClashes(p: UploadProduct): Promise<string[]> {
   return out;
 }
 
-// ---- the checker (Claude): verdict + drafted description and SEO description -------------------------------------------------
-const PRODUCT_RULES = `You check a NEW product before it is created as a draft on mendeez.com (Pakistani menswear). Fixed rules in code have run.
-Judge: does the title read right (format "<Design> <Product> - <Colour>", " - FA" = factory stock sold online only), do the type,
-tags, fabric and price fit together, is anything odd (a tag that contradicts the type, a price far from similar products, a
-colour that is not a colour). Then WRITE:
-- description: 2-4 short sentences of plain text for the product page (80-450 characters): what it is, fabric and fit, how it
-  feels and when to wear it. Use only facts given; never invent fabric, fit or features. If a description is given, improve
-  it lightly and keep its facts.
-- seo_description: one sentence, at most 155 characters, for Google, different from the title, with the product words people
-  search for in Pakistan.
-Rules: flat prices only, never "% off", "sale", "discount", countdowns, "last chance" or "only X left"; no claims about reviews.
-Answer "pass" when it is ready, "fix" with exactly what to change in Sufyan's sheet, or "block" when it should not be listed.
-Reply with ONE JSON object and nothing else: {"verdict":"pass|fix|block","reasons":["..."],"fix":"...","description":"...","seo_description":"..."}`;
-
-type AiRaw = Partial<Record<keyof AiCheck, unknown>>;
 export async function productChecker(p: UploadProduct): Promise<AiCheck> {
   const unavailable = (why: string): AiCheck => ({ verdict: "unavailable", reasons: [why], fix: "", description: "", seo_description: "" });
   const r = await askClaudeJson<AiRaw>(
@@ -250,13 +179,13 @@ async function pool<T>(items: T[], n: number, fn: (item: T) => Promise<void>) {
 async function selectAll<T>(table: string, query: string, order: string): Promise<T[]> {
   const out: T[] = [];
   for (;;) {
-    const page = await dbSelect<T>(table, `${query}&order=${order}&limit=${PAGE}&offset=${out.length}`);
+    const page = await dbSelect<T>(table, `${query}&order=${order}&limit=${SUPABASE_PAGE}&offset=${out.length}`);
     if (!page.length) return out;
     out.push(...page);
   }
 }
 
-function toProduct(r: ProductRow, sizes: SizeRow[]): UploadProduct {
+function toProduct(r: ProductRow, sizes: ProductUploaderSizeRow[]): UploadProduct {
   const p: UploadProduct = {
     key: r.key,
     design: r.design,
@@ -307,7 +236,7 @@ async function loadBatches(query: string): Promise<Batch[]> {
   const products = await selectAll<ProductRow>("app_upload_products", `select=*&batch_id=in.(${ids})`, "id.asc");
   const productIds = products.map((p) => p.id);
   const sizes = productIds.length
-    ? await selectAll<SizeRow>("app_upload_product_sizes", `select=*&product_id=in.(${productIds.join(",")})`, "product_id.asc")
+    ? await selectAll<ProductUploaderSizeRow>("app_upload_product_sizes", `select=*&product_id=in.(${productIds.join(",")})`, "product_id.asc")
     : [];
   return batches.map((b) =>
     toBatch(
@@ -416,7 +345,7 @@ const ready = (p: UploadProduct) => !p.rules.block.length && (!p.ai || p.ai.verd
 export async function checkSheet(text: string, by: string, label: string): Promise<{ id: number } | { error: string }> {
   const rows = parseCsv(text);
   if (!rows.length) return { error: "No rows. Paste the sheet with its header row (the template columns)." };
-  if (rows.length > MAX_ROWS) return { error: `Up to ${MAX_ROWS} rows at a time. This sheet has ${rows.length}.` };
+  if (rows.length > PRODUCT_UPLOADER_MAX_ROWS) return { error: `Up to ${PRODUCT_UPLOADER_MAX_ROWS} rows at a time. This sheet has ${rows.length}.` };
   const meta = await storeMeta();
   let stock: Awaited<ReturnType<typeof stockMap>>;
   try {

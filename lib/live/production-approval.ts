@@ -1,27 +1,8 @@
-import { PRODUCTION_APPROVAL_STAGES, RECEIPTS } from "@/lib/constants";
+import { FRESH_MS_1_MIN, PRODUCTION_APPROVAL_RECEIPTS, PRODUCTION_APPROVAL_STAGES } from "@/lib/constants";
+import type { ProductionApprovalPack, Stamp } from "@/lib/types";
 import { getProductionOrders } from "@/lib/live/production-orders";
 
-const FRESH_MS = 60_000;
-
-type Stamp = { done: boolean; date: string; who: string };
-type Row = {
-  po: string;
-  date: string;
-  supplier: string;
-  articles: string;
-  pieces: number;
-  received: number;
-  by: string;
-  approvedBy: string;
-  first: Stamp;
-  second: Stamp;
-  finalized: boolean;
-  overdue: boolean;
-  stage: string;
-  status: string;
-};
-type Pack = { at: number; generated: string; window: number; rows: Row[] };
-let cache: Pack | null = null;
+let cache: ProductionApprovalPack | null = null;
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -42,8 +23,8 @@ function articles(names: string[]) {
   return names.length > 3 ? `${shown} +${names.length - 3} more` : shown;
 }
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<ProductionApprovalPack | null> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   try {
     const data = await getProductionOrders();
     const rows = data.pos
@@ -111,7 +92,7 @@ export function approvedHref(receipt: string) {
 
 export async function getApprovedOrders(raw: { receipt?: string }) {
   const pack = await load();
-  const receipt = (RECEIPTS as readonly string[]).includes(raw.receipt || "") ? String(raw.receipt || "") : "";
+  const receipt = (PRODUCTION_APPROVAL_RECEIPTS as readonly string[]).includes(raw.receipt || "") ? String(raw.receipt || "") : "";
   const approved = (pack?.rows || []).filter((row) => row.stage === "approved");
   const rows = approved.filter((row) => {
     if (receipt === "overdue") return row.overdue;

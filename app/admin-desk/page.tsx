@@ -1,5 +1,5 @@
-import { REQUEST_CATEGORIES, REQUEST_FILTERS } from "@/lib/constants";
-import type { RequestRow, RetailRequests } from "@/lib/types";
+import { ADMIN_DESK_CARD, CHIPS, OPEN_REQUEST_STATUSES, REQUEST_CATEGORIES, REQUEST_FILTERS } from "@/lib/constants";
+import type { AdminDeskQuery, RequestRow, RetailRequests } from "@/lib/types";
 import Link from "next/link";
 import { FieldSelect } from "@/components/field-select";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -16,11 +16,9 @@ import { requireModule } from "@/lib/access";
 export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
-const OPEN = ["new", "assigned"];
-const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10";
 
 function tone(row: RequestRow) {
-  if (row.overdue || (row.priority === "urgent" && OPEN.includes(row.status) && !row.looksFixed)) return "text-red-700";
+  if (row.overdue || (row.priority === "urgent" && OPEN_REQUEST_STATUSES.includes(row.status) && !row.looksFixed)) return "text-red-700";
   if (row.looksFixed || row.status === "done") return "text-emerald-700";
   if (row.status === "assigned" || row.backlog) return "text-amber-700";
   return "text-muted-foreground";
@@ -30,15 +28,10 @@ function money(value: number | null) {
   return value == null ? "" : ` · Rs ${pkr.format(value)}`;
 }
 
-type Query = { e?: string; saved?: string; sent?: string; page?: string; closed?: string; status?: string; shop?: string; cat?: string; q?: string };
-
-// the status chips over the list: the book's own filters (lib/live/retail-requests.ts requestMatch)
-const CHIPS = ["open", "new", "overdue", "urgent", "backlog", "fixed", "approval"] as const;
-
 // The Admin and IT desk reads the same request book as Retail > Shop requests (app_shop_requests, plus the open
 // maintenance findings from the daily walk), as the legacy desk did. Shops raise theirs from My Outlet > Requests.
 // A book that cannot be read is said on the page, never shown as "Nothing open".
-export default async function AdminDeskPage({ searchParams }: { searchParams: Promise<Query> }) {
+export default async function AdminDeskPage({ searchParams }: { searchParams: Promise<AdminDeskQuery> }) {
   const email = await requireModule("admin-desk");
   const q = await searchParams;
   const access = await deskAccess(email);
@@ -63,8 +56,8 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
   const filtered = !!(status || shop || cat || search);
   const all = book ? (mine ? book.rows.filter((r) => mine!.has(r.id)) : book.rows) : [];
   const rows = all.filter((r) => requestMatch(r, { status, shop, cat, q: search }));
-  const open = slicePage(rows.filter((r) => OPEN.includes(r.status)), readPage(q.page));
-  const closed = slicePage(rows.filter((r) => !OPEN.includes(r.status)), readPage(q.closed));
+  const open = slicePage(rows.filter((r) => OPEN_REQUEST_STATUSES.includes(r.status)), readPage(q.page));
+  const closed = slicePage(rows.filter((r) => !OPEN_REQUEST_STATUSES.includes(r.status)), readPage(q.closed));
   const categories = Object.entries(REQUEST_CATEGORIES).map(([id, [label]]) => ({ value: id, label }));
   const keep = { status: status || undefined, shop: shop || undefined, cat: cat || undefined, q: search || undefined };
   const chipHref = (id: string) => pageHref("/admin-desk", { ...keep, status: status === id ? undefined : id }, 1);
@@ -91,7 +84,7 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
             ["Done this month", book.counts.done],
             ["Spent this month", `Rs ${pkr.format(book.counts.spend)}`],
           ].map(([label, value]) => (
-            <div key={String(label)} className={`${CARD} p-4`}>
+            <div key={String(label)} className={`${ADMIN_DESK_CARD} p-4`}>
               <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
               <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
             </div>
@@ -103,13 +96,13 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
         <OwnerRequestForm
           back="/admin-desk"
           options={book.rows
-            .filter((r) => OPEN.includes(r.status) && !r.id.startsWith("W-"))
+            .filter((r) => OPEN_REQUEST_STATUSES.includes(r.status) && !r.id.startsWith("W-"))
             .map((r) => ({ id: r.id, label: `${r.id} · ${r.shop} · ${r.item}` }))}
         />
       ) : null}
 
       {access.raisePlaces.length ? (
-        <form action={createDeskRequest} className={`mt-4 ${CARD} p-4 grid gap-3 sm:grid-cols-2`}>
+        <form action={createDeskRequest} className={`mt-4 ${ADMIN_DESK_CARD} p-4 grid gap-3 sm:grid-cols-2`}>
           <p className="text-sm font-medium sm:col-span-2">Raise a request</p>
           <FieldSelect name="place" defaultValue={access.raisePlaces[0].code} options={access.raisePlaces.map((p) => ({ value: p.code, label: p.name }))} />
           <FieldSelect name="category" defaultValue="store" options={categories} />
@@ -162,7 +155,7 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
           <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Open · {open.total}</h2>
           <ul className="mt-2 grid gap-3">
             {open.total === 0 ? <li className="text-sm text-muted-foreground">{filtered ? "Nothing open matches." : "Nothing open."}</li> : open.rows.map((r) => (
-              <li key={r.id} className={`${CARD} p-4 text-sm`}>
+              <li key={r.id} className={`${ADMIN_DESK_CARD} p-4 text-sm`}>
                 <p className="font-medium">{r.item}</p>
                 {r.description ? <p className="mt-1">{r.description}</p> : null}
                 <p className="text-muted-foreground mt-1">
@@ -179,7 +172,7 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Closed in the last 60 days · {closed.total}</h2>
           <ul className="mt-2 grid gap-2">
             {closed.total === 0 ? <li className="text-sm text-muted-foreground">{filtered ? "Nothing closed matches." : "Nothing closed yet."}</li> : closed.rows.map((r) => (
-              <li key={r.id} className={`${CARD} px-4 py-3 text-sm`}>
+              <li key={r.id} className={`${ADMIN_DESK_CARD} px-4 py-3 text-sm`}>
                 {r.item} <span className="text-muted-foreground">· {r.id} · {r.statusLabel} · {r.shop}{r.assignee ? ` · ${r.assignee}` : ""}{r.closed ? ` · ${r.closed}` : ""}{money(r.cost)}{r.reject ? ` · ${r.reject}` : ""}</span>
               </li>
             ))}

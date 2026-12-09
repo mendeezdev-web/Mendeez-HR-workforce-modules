@@ -1,91 +1,26 @@
-import type { OutletWalkStation, Visit, VisitView, WalkDay, WalkDefect, WalkIssue } from "@/lib/types";
+import { OUTLET_WALK_STATION, RED_AFTER } from "@/lib/constants";
+import type { OutletWalkDefect, OutletWalkPack, OutletWalkStation, OutletWalkWalk, VisitView, WalkDay, WalkDefect, WalkIssue } from "@/lib/types";
 import { defectDocsOfShop, pinsByStore, walksOfShop } from "@/lib/records/photo-walks";
 import { shopByCode } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
-const RED_AFTER = 3;
-
-const STATION: Record<string, string> = {
-  facade: "Facade and signboard",
-  window: "Window display",
-  floor: "Sales floor",
-  counter: "Cash counter",
-  fitting: "Trial room",
-  washroom: "Washroom",
-  stockroom: "Stock room",
-  rack: "One rack, up close",
-  till_time: "Till screen",
-  cctv: "CCTV monitor",
-  exit: "Fire exit or extinguisher",
-  bags: "Bags and gift boxes",
-  pricetag: "Price tag",
-  vm_mannequins: "Mannequins and focal display",
-  vm_tables: "Tables and front display",
-  ac: "AC",
-  counter_back: "Behind the counter",
-  fbr: "FBR display",
-  attendance: "Attendance machine",
-  floor_lights: "Sales floor lights",
-  staff_grooming: "Staff grooming",
-  branding_inside: "Branding inside",
-  signage_front: "Front signage",
-  damage_box: "Damage box",
-  claim_box: "Claim box",
-  maintenance1: "Maintenance 1",
-  maintenance2: "Maintenance 2",
-  maintenance3: "Maintenance 3",
-  maintenance4: "Maintenance 4",
-  maintenance5: "Maintenance 5",
-};
-
-type Walk = {
-  visit?: Visit | null;
-  role?: string;
-  store?: string;
-  date?: string;
-  status?: string;
-  started_at?: string;
-  finished_at?: string;
-  plan?: string[];
-  form?: { category?: string; note?: string };
-  remarks?: Record<string, Record<string, unknown>>;
-  scores?: { condition?: number | null; compliance?: number | null; flags?: string[]; issues?: { station?: string; severity?: string; text?: string }[]; critical?: number };
-  stations?: Record<string, { status?: string; retakes?: number; attempts?: { photo_id?: string }[]; final?: { photo_id?: string } | null; forced?: boolean; skip_reason?: string; review?: { by?: string; ok?: boolean; note?: string } | null }>;
-};
-
-type Defect = {
-  id?: string;
-  store?: string;
-  station?: string;
-  severity?: string;
-  category?: string;
-  text?: string;
-  status?: string;
-  date?: string;
-  opened_at?: string;
-  seen_count?: number;
-  closed_at?: string;
-};
-
-type Pack = { walks: Walk[]; defects: Defect[]; pins: Record<string, { provisional?: boolean; set_at?: string; confirmed_at?: string }> };
-
 function label(key: string) {
-  return STATION[key] || key.replace(/_/g, " ");
+  return OUTLET_WALK_STATION[key] || key.replace(/_/g, " ");
 }
 
 // Only this shop's walks for the seven days on screen, read fresh on every load. Reading every shop's walks for 40 days
 // (about 15 MB, each walk carries every picture's AI verdict) kept the page on "Loading…" on a phone, and the copy held
 // for a minute hid a walk or a picture that was just saved when the page refreshed.
-async function load(code: string, date: string): Promise<Pack> {
+async function load(code: string, date: string): Promise<OutletWalkPack> {
   const [walks, defects, pins] = await Promise.all([
     walksOfShop(code, addDays(date, -6), date),
     defectDocsOfShop(code),
     pinsByStore(),
   ]);
-  return { walks: walks.filter((walk) => walk.store) as Walk[], defects: defects as Defect[], pins };
+  return { walks: walks.filter((walk) => walk.store) as OutletWalkWalk[], defects: defects as OutletWalkDefect[], pins };
 }
 
-function dayOf(walks: Walk[], code: string, date: string): WalkDay {
+function dayOf(walks: OutletWalkWalk[], code: string, date: string): WalkDay {
   const walk = walks.find((row) => row.store === code && row.date === date && row.role !== "asm");
   const stations = Object.values(walk?.stations || {});
   const status = walk?.status === "done" ? "done" : walk ? "open" : "none";

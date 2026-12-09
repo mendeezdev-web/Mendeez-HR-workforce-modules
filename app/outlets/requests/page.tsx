@@ -1,4 +1,4 @@
-import { REQUEST_CATEGORIES, REQUEST_STATUS, SHOPS } from "@/lib/constants";
+import { REQUESTS_VIEWS, REQUEST_CATEGORIES, REQUEST_STATUS, SHOPS } from "@/lib/constants";
 import type { RequestRow } from "@/lib/types";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -14,15 +14,6 @@ import { shopByCode } from "@/lib/shops";
 export const dynamic = "force-dynamic";
 
 const REQUEST_CATEGORIES_LIST = Object.entries(REQUEST_CATEGORIES).map(([id, [label]]) => [id, label] as [string, string]);
-
-const VIEWS = [
-  ["open", "Open"],
-  ["overdue", "Overdue"],
-  ["urgent", "Urgent"],
-  ["done", "Done"],
-  ["rejected", "Not approved"],
-  ["all", "All"],
-] as const;
 
 function dayLabel(iso: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "—";
@@ -66,7 +57,7 @@ export default async function OutletRequestsPage({
   const locked = shopLock(email);
   const shops = await scopedShopsOrLeave(email);
   const shop = pickShop(shops, raw.shop);
-  const view = VIEWS.some((item) => item[0] === raw.view) ? String(raw.view) : "open";
+  const view = REQUESTS_VIEWS.some((item) => item[0] === raw.view) ? String(raw.view) : "open";
   const data = await getRetailRequests(false);
   const mine = data.rows.filter((row) => row.code === shop.code);
   const rows = slicePage(mine.filter((row) => match(row, view)).sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.opened.localeCompare(b.opened)), readPage(raw.page));
@@ -88,7 +79,7 @@ export default async function OutletRequestsPage({
         <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Done in 60 days</p><p className="mt-1 text-2xl font-semibold tabular-nums">{mine.filter((row) => row.status === "done").length}</p></div>
       </div>
       <div className="mt-4">
-        <NavMenu label="Show" items={VIEWS.map(([id, label]) => ({ href: href(shop.code, id), label, current: view === id }))} />
+        <NavMenu label="Show" items={REQUESTS_VIEWS.map(([id, label]) => ({ href: href(shop.code, id), label, current: view === id }))} />
       </div>
       <p className="mt-3 text-sm text-muted-foreground">{rows.total} in this view.</p>
       <div className="mt-3 overflow-x-auto">

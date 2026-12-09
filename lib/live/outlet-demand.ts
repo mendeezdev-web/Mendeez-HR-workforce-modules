@@ -1,17 +1,7 @@
-import { OUTLET_DEMAND_VIEWS, SUPPLY_KINDS } from "@/lib/constants";
-import type { DemandBook, DemandRow, Item, OutletDemandLine, OutletDemandRaw } from "@/lib/types";
+import { FRESH_MS_1_MIN, OUTLET_DEMAND_FALLBACK_KEY, OUTLET_DEMAND_OPEN, OUTLET_DEMAND_VIEWS, SUPPLY_KINDS } from "@/lib/constants";
+import type { DemandBook, DemandRow, OutletDemandItem, OutletDemandLine, OutletDemandRaw } from "@/lib/types";
 import { listDemandRows } from "@/lib/records/demands";
 import { clearFallback, fallbackFor, markFallback } from "@/lib/live/fallback-state";
-
-/**
- * The demand list is stored in Supabase, one row per request in app_demands (see lib/records/demands.ts). There is no
- * GitHub read and no bundled copy: when the store cannot be read, the list is empty and the page says so.
- * The cache is 60 seconds, not 15 minutes: a shop's request has to reach the warehouse straight away. Every change
- * clears it with clearDemandCache().
- */
-const FALLBACK_KEY = "outlet-demand";
-const FRESH_MS = 60_000;
-const OPEN = ["requested", "approved", "on_way"] as const;
 
 let cache: DemandBook | null = null;
 
@@ -22,14 +12,14 @@ export function clearDemandCache() {
 
 /** The demand rows from app_demands. When the store cannot be read: no rows, and the reason is marked for the page. */
 export async function loadDemandBook(): Promise<DemandBook> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   try {
     const stored = await listDemandRows();
-    clearFallback(FALLBACK_KEY);
+    clearFallback(OUTLET_DEMAND_FALLBACK_KEY);
     cache = { at: Date.now(), rows: stored.map((r) => ({ ...r.doc, id: r.id, version: r.version })), source: "live" };
     return cache;
   } catch {
-    markFallback(FALLBACK_KEY, "The outlet demand list could not be read from the app store, so no shop requests are shown.");
+    markFallback(OUTLET_DEMAND_FALLBACK_KEY, "The outlet demand list could not be read from the app store, so no shop requests are shown.");
     return { at: Date.now(), rows: [], source: "live" };
   }
 }
@@ -38,7 +28,7 @@ function text(value: unknown, max = 200) {
   return String(value || "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
-function itemsOf(row: OutletDemandRaw): Item[] {
+function itemsOf(row: OutletDemandRaw): OutletDemandItem[] {
   if (Array.isArray(row.items) && row.items.length) return row.items;
   if (row.design) return [{ design: row.design, colour: row.colour, name: row.name, lines: row.lines, image: row.image, qty: row.qty }];
   return [];
@@ -74,7 +64,7 @@ function slim(row: OutletDemandRaw): DemandRow {
     note: text(row.note),
     warehouse: text(row.decision?.note),
     transfer: text(row.dispatch?.ref, 40),
-    open: (OPEN as readonly string[]).includes(status),
+    open: (OUTLET_DEMAND_OPEN as readonly string[]).includes(status),
   };
 }
 
@@ -91,7 +81,7 @@ export async function getOutletDemand(code: string, raw: { view?: string; kind?:
   const kind = (SUPPLY_KINDS as readonly string[]).includes(raw.kind || "") ? raw.kind as (typeof SUPPLY_KINDS)[number] : "all";
   const empty = { view, kind, error: "", open: 0, closed: 0, requested: 0, approved: 0, onWay: 0, rows: [] as DemandRow[] };
   const book = await loadDemandBook();
-  const unavailable = fallbackFor(FALLBACK_KEY);
+  const unavailable = fallbackFor(OUTLET_DEMAND_FALLBACK_KEY);
   if (unavailable) return { ...empty, error: unavailable };
   const mine = book.rows.filter((row) => row.store_code === code).map(slim);
   const counts = { open: 0, closed: 0, requested: 0, approved: 0, onWay: 0 };

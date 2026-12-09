@@ -1,11 +1,8 @@
-import { SERVE_STALE } from "@/lib/constants";
+import { FRESH_MS_1_MIN, MATERIAL_KEY, SERVE_STALE } from "@/lib/constants";
 import type { FabricRow, MatPo, PoDecision, ProductionCardRow, StageRow, TrimRow } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached, invalidate } from "@/lib/services/cache";
 import { allDecisions } from "@/lib/records/po-decisions";
-
-const FRESH_MS = 60_000;
-const MATERIAL_KEY = "feed:production-extra:material";
 
 function n(v: unknown) {
   const x = Number(v);
@@ -33,7 +30,7 @@ function stageOf(fa: number, sa: number) {
 }
 
 export async function getStages(): Promise<StageRow[]> {
-  return cached("feed:production-extra:stages", FRESH_MS / 1000, buildStages, SERVE_STALE);
+  return cached("feed:production-extra:stages", FRESH_MS_1_MIN / 1000, buildStages, SERVE_STALE);
 }
 
 async function buildStages(): Promise<StageRow[]> {
@@ -113,7 +110,7 @@ function finish(rows: Record<string, unknown>[], lines: Map<string, string[]>, g
 }
 
 export async function getMaterialPos(): Promise<{ at: number; fabric: MatPo[]; trims: MatPo[] }> {
-  return cached(MATERIAL_KEY, FRESH_MS / 1000, buildMaterialPos, SERVE_STALE);
+  return cached(MATERIAL_KEY, FRESH_MS_1_MIN / 1000, buildMaterialPos, SERVE_STALE);
 }
 
 async function buildMaterialPos(): Promise<{ at: number; fabric: MatPo[]; trims: MatPo[] }> {
@@ -184,7 +181,7 @@ export function clearMaterialPos() {
 }
 
 export async function getCards(): Promise<ProductionCardRow[]> {
-  return cached("feed:production-extra:cards", FRESH_MS / 1000, buildCards, SERVE_STALE);
+  return cached("feed:production-extra:cards", FRESH_MS_1_MIN / 1000, buildCards, SERVE_STALE);
 }
 
 async function buildCards(): Promise<ProductionCardRow[]> {
@@ -241,7 +238,7 @@ async function buildCards(): Promise<ProductionCardRow[]> {
 }
 
 export async function getCloth(): Promise<{ at: number; fabric: FabricRow[]; trims: TrimRow[] }> {
-  return cached("feed:production-extra:cloth", FRESH_MS / 1000, buildCloth, SERVE_STALE);
+  return cached("feed:production-extra:cloth", FRESH_MS_1_MIN / 1000, buildCloth, SERVE_STALE);
 }
 
 async function buildCloth(): Promise<{ at: number; fabric: FabricRow[]; trims: TrimRow[] }> {

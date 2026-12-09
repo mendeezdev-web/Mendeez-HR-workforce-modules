@@ -2,15 +2,11 @@
 //
 // Every call here fails soft: if the table is missing or Supabase is down, the sign-in still works and only the log
 // is missing. A warning is logged for the operator. Server-only: uses the service key through lib/live/app-config.ts.
+import { LOGIN_LOG_TABLE, TOUCH_EVERY_MS, touched } from "@/lib/constants";
 import type { LoginMethod, LoginRow } from "@/lib/types";
 import { after } from "next/server";
 import { supabaseBase, supabaseRequest, supabaseServiceAuth } from "@/lib/live/app-config";
 import { dbSelect } from "@/lib/api/db";
-
-const TABLE = "login_sessions";
-/** How often a page load may refresh last_seen_at for one session. Keeps the log from writing on every click. */
-const TOUCH_EVERY_MS = 2 * 60 * 1000;
-const touched = new Map<string, number>();
 
 /** The client's address. Cloudflare's header first, then the first hop of x-forwarded-for, then x-real-ip. */
 export function clientIp(h: Headers): string {
@@ -24,7 +20,7 @@ export function clientIp(h: Headers): string {
 /** Opens a log row for a sign-in. Returns its id, or null when it could not be written. */
 export async function startLogin(email: string, method: LoginMethod, ip: string, userAgent: string): Promise<string | null> {
   try {
-    const res = await supabaseRequest(`${supabaseBase()}/rest/v1/${TABLE}`, () => ({
+    const res = await supabaseRequest(`${supabaseBase()}/rest/v1/${LOGIN_LOG_TABLE}`, () => ({
       method: "POST",
       headers: { ...supabaseServiceAuth(), "Content-Type": "application/json", Prefer: "return=representation" },
       body: JSON.stringify([{ email, method, ip: ip || null, user_agent: userAgent.slice(0, 300) || null }]),
@@ -67,7 +63,7 @@ export async function endLogin(sid: string): Promise<void> {
 async function patch(sid: string, body: Record<string, string>) {
   if (!/^[0-9a-f-]{36}$/i.test(sid)) return;
   try {
-    const res = await supabaseRequest(`${supabaseBase()}/rest/v1/${TABLE}?id=eq.${encodeURIComponent(sid)}`, () => ({
+    const res = await supabaseRequest(`${supabaseBase()}/rest/v1/${LOGIN_LOG_TABLE}?id=eq.${encodeURIComponent(sid)}`, () => ({
       method: "PATCH",
       headers: { ...supabaseServiceAuth(), "Content-Type": "application/json", Prefer: "return=minimal" },
       body: JSON.stringify(body),
@@ -83,7 +79,7 @@ export async function loginsSince(since: Date, limit = 5000): Promise<LoginRow[]
   try {
     const cols = "email,method,signed_in_at,last_seen_at,signed_out_at,ip,user_agent";
     // dbSelect reads past Supabase's 1000-row page; id breaks ties so the pages do not overlap
-    return await dbSelect<LoginRow>(TABLE, `select=${cols}&signed_in_at=gte.${encodeURIComponent(since.toISOString())}&order=signed_in_at.desc,id.desc&limit=${limit}`);
+    return await dbSelect<LoginRow>(LOGIN_LOG_TABLE, `select=${cols}&signed_in_at=gte.${encodeURIComponent(since.toISOString())}&order=signed_in_at.desc,id.desc&limit=${limit}`);
   } catch (e) {
     console.warn("[login-log] could not read the log:", e instanceof Error ? e.message : "unknown error");
     return [];

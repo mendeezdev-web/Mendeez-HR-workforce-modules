@@ -1,13 +1,8 @@
-import type { CuttingFail, CuttingPack, PlanningCuttingDesign } from "@/lib/types";
+import { FRESH_MS_1_MIN } from "@/lib/constants";
+import type { CuttingFail, CuttingPack, PlanningCuttingPack, RawRecord } from "@/lib/types";
 import { getPlanningPlan } from "@/lib/live/planning-plan-feed";
 
-const FRESH_MS = 60_000;
-
-type Raw = Record<string, unknown>;
-
-type Pack = { at: number; refreshed: string; designs: PlanningCuttingDesign[] };
-
-let cache: Pack | null = null;
+let cache: PlanningCuttingPack | null = null;
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -21,8 +16,8 @@ function num(value: unknown) {
   return Number.isFinite(n) ? Math.round(n) : 0;
 }
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<PlanningCuttingPack | null> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   try {
     const plan = await getPlanningPlan();
     const bag = plan.cutting.designs || {};
@@ -34,7 +29,7 @@ async function load(): Promise<Pack | null> {
       merged: num(row.merged_codes),
       demand: Number.isFinite(Number(row.demand_monthly)) ? Math.round(Number(row.demand_monthly) * 10) / 10 : 0,
       produce: num(row.suggested_produce),
-      lines: (Array.isArray(row.skus) ? row.skus as Raw[] : []).map((line) => ({
+      lines: (Array.isArray(row.skus) ? row.skus as RawRecord[] : []).map((line) => ({
         colour: text(line.color, 40) || "Not set",
         size: text(line.size, 16) || "Not set",
         sold: num(line.units_24mo),

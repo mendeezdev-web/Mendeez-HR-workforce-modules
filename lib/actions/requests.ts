@@ -1,6 +1,6 @@
 "use server";
 
-import { REQUEST_CATEGORIES, SHOPS } from "@/lib/constants";
+import { BACKS, OPEN_REQUEST_STATUSES, OWNER_ACTIONS, PRIORITIES, REQUEST_CATEGORIES, SHOPS } from "@/lib/constants";
 import type { ShopRequestDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { person, requireModule, shopLock } from "@/lib/access";
@@ -8,10 +8,6 @@ import { canSeeShop } from "@/lib/access-shops";
 import { readAppConfig } from "@/lib/live/app-config";
 import { forgetRequests } from "@/lib/live/retail-requests";
 import { listShopRequestDocs, nextShopRequestId, saveShopRequest } from "@/lib/records/shop-requests";
-
-const PRIORITIES = ["urgent", "normal", "low"] as const;
-const OWNER_ACTIONS = ["assign", "done", "reject", "cancel"] as const;
-const OPEN = ["new", "assigned"];
 
 function text(value: FormDataEntryValue | null, max: number) {
   return String(value ?? "").replace(/[<>]/g, "").trim().slice(0, max);
@@ -90,9 +86,6 @@ export async function createShopRequest(formData: FormData) {
   redirect(`/outlets/requests?shop=${shop.code}&sent=1`);
 }
 
-/** The two pages that carry the owner form: the Admin and IT desk, and Retail > Shop requests. */
-const BACKS = ["/retail/requests", "/admin-desk"] as const;
-
 /** A desk owner assigns, finishes, declines or cancels an open request in the book. */
 export async function updateShopRequest(formData: FormData) {
   const want = text(formData.get("back"), 40);
@@ -112,7 +105,7 @@ export async function updateShopRequest(formData: FormData) {
     redirect(`${back}?e=2`);
   }
   if (!doc) redirect(`${back}?e=1`);
-  if (!OPEN.includes(String(doc.status || ""))) redirect(`${back}?e=closed`);
+  if (!OPEN_REQUEST_STATUSES.includes(String(doc.status || ""))) redirect(`${back}?e=closed`);
 
   const now = pktStamp();
   const name = displayName(email);

@@ -11,19 +11,10 @@
 // Errors are caught here and reported as { live: false, reason }. The callers show the feed as not live; there is no snapshot.
 // A failed read keeps serving the last good read for up to STALE_OK_MS, marked by its own time stamp; a month that fails
 // to re-read keeps its last good rows. The calls themselves (10-day pieces, retries, timeouts) are in lib/api/postex.ts.
-import { PX_FIRST_MONTH, PX_FROM } from "@/lib/constants";
+import { CLOSED_MONTH_TTL_MS, FAIL_TTL_MS, LIVE_TTL_MS, MONTH_CONCURRENCY, OPEN_MONTH_TTL_MS, PKT_OFFSET_MS, POSTEX_RTO_STALE_OK_MS, PX_FIRST_MONTH, PX_FROM, UNSHIPPED, monthCache } from "@/lib/constants";
 import type { PostexParcel, PostexRead, PostexRow } from "@/lib/types";
 import { keepRunning, mapLimit, postexOrders, postexToken, postexWhy } from "@/lib/api/postex";
 
-const PKT_OFFSET_MS = 5 * 3600e3;
-const LIVE_TTL_MS = 15 * 60_000; // the assembled live read (the "about 15 minutes" cache)
-const FAIL_TTL_MS = 2 * 60_000; // after a failure, retry sooner but not on every request
-const OPEN_MONTH_TTL_MS = 15 * 60_000; // the current month still moves
-const CLOSED_MONTH_TTL_MS = 12 * 3600e3; // a closed month changes only when a late status lands
-const STALE_OK_MS = 60 * 60_000;
-const MONTH_CONCURRENCY = 2; // months at once; each month reads its 10-day pieces 2 at a time (4 PostEx calls at most)
-
-const monthCache = new Map<string, { at: number; ttl: number; rows: PostexParcel[] }>();
 let read: { at: number; ttl: number; data: PostexRead } | null = null;
 let inflight: Promise<PostexRead> | null = null;
 
@@ -84,8 +75,6 @@ function monthsFrom(start: string, end: string): string[] {
   return out;
 }
 
-const UNSHIPPED = /^(Unbooked|Cancelled)$/;
-
 // Same definitions as build_ecom_recon.mjs: "shipped" = not Unbooked/Cancelled; return rate = returned / (delivered + returned).
 function buildRow(parcels: PostexParcel[], recentMonths: string[]): PostexRow {
   const shipped = parcels.filter((p) => !UNSHIPPED.test(p.st));
@@ -145,7 +134,7 @@ export function readPostex(): Promise<PostexRead> {
     inflight = computeRead()
       .then((data) => {
         // a failed read keeps serving the last good one for up to an hour; it is tried again after FAIL_TTL_MS
-        if (!data.live && read?.data.live && Date.now() - read.at < STALE_OK_MS) {
+        if (!data.live && read?.data.live && Date.now() - read.at < POSTEX_RTO_STALE_OK_MS) {
           read = { ...read, ttl: Date.now() - read.at + FAIL_TTL_MS };
           return read.data;
         }

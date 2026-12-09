@@ -1,29 +1,14 @@
 // The shop's daily stock count: the form a shop types its counts into. Server components; the actions are in
 // lib/actions/self-audit.ts. The book quantities are never sent here: the rows only carry names and sizes.
+import { SELF_AUDIT_FORMS_INPUT, SELF_AUDIT_FORMS_MESSAGES } from "@/lib/constants";
 import type { CountView } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { recountCount, startCount, submitCount } from "@/lib/actions/self-audit";
 
-const INPUT = "mt-1 w-24 rounded-md border bg-background px-2 py-1.5 text-sm tabular-nums";
-
-const MESSAGES: Record<string, [string, string]> = {
-  saved: ["emerald", "Saved."],
-  missing: ["red", "Type a number for every card first. {left} still empty."],
-  sizes: ["red", "Some cards need a number for each size. {left} cards are missing sizes."],
-  closed: ["red", "Today's count is already submitted and closed."],
-  already: ["red", "Today's counts are already in. Finish the recount below."],
-  open: ["red", "Submit the counts first."],
-  none: ["red", "Nothing is waiting for a recount."],
-  "recount-sizes": ["red", "Type a number for every size of the cards to recount (0 if none)."],
-  nofeed: ["red", "The stock feed for this shop is missing, so nothing can be counted until it is back."],
-  rest: ["red", "Today is not a count day."],
-  save: ["red", "The count could not be saved just now. Try again in a minute."],
-};
-
 /** Messages after a count action, from the ?saved / ?e / ?left query flags. */
 export function CountNotice({ flag, left }: { flag: string | undefined; left: string | undefined }) {
   if (!flag) return null;
-  const hit = MESSAGES[flag];
+  const hit = SELF_AUDIT_FORMS_MESSAGES[flag];
   if (!hit) return null;
   const [tone, text] = hit;
   return (
@@ -39,7 +24,7 @@ function SizeInputs({ id, sizes }: { id: string; sizes: { bc: string; size: stri
       {sizes.map((s) => (
         <label key={s.bc} className="text-sm">
           {s.size}
-          <input name={`s|${id}|${s.bc}`} type="number" inputMode="numeric" min={0} step={1} className={INPUT} />
+          <input name={`s|${id}|${s.bc}`} type="number" inputMode="numeric" min={0} step={1} className={SELF_AUDIT_FORMS_INPUT} />
         </label>
       ))}
     </div>
@@ -89,7 +74,7 @@ export function CountForm({ view, shop }: { view: CountView; shop: string }) {
               ) : (
                 <label className="mt-2 block text-sm">
                   Pieces
-                  <input name={`n|${row.id}`} type="number" inputMode="numeric" min={0} step={1} className={INPUT} />
+                  <input name={`n|${row.id}`} type="number" inputMode="numeric" min={0} step={1} className={SELF_AUDIT_FORMS_INPUT} />
                 </label>
               )}
             </fieldset>

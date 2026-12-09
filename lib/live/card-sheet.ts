@@ -3,9 +3,8 @@
 // is sent: the card number, the tracking id and the name a top-up was bought from never leave the computer.
 // Port of finance-dashboard/lib/cardsheet.js.
 
+import { MONTH_NUMBER_BY_ABBR } from "@/lib/constants";
 import type { ChargeRow, SheetResult, TopupRow } from "@/lib/types";
-
-const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
@@ -40,7 +39,7 @@ export function parseDate(s: string | undefined): string | null {
     m = t.match(/^(\d{1,2})[\s\-\/.]+([A-Za-z]{3,9})[\s,\-\/.]+(\d{2,4})$/);
     if (!m) return null;
     d = +m[1];
-    mo = MONTHS[m[2].slice(0, 3).toLowerCase()];
+    mo = MONTH_NUMBER_BY_ABBR[m[2].slice(0, 3).toLowerCase()];
     y = +m[3];
   }
   if (y < 100) y += 2000;

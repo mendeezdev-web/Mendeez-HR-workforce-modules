@@ -1,5 +1,5 @@
-import { DATA_FROM, PACK, REPORT_CMPS, REPORT_PERIODS, REPORT_VIEWS, SERVE_STALE, SHOPS } from "@/lib/constants";
-import type { CatRow, DayMetrics, DayShop, HourlyRow, KpiRow, ReportCmp, ReportPeriod, ReportQuery, ReportView, ScoreRow, SpaceRow, TargetRow } from "@/lib/types";
+import { DATA_FROM, FRESH_MS_1_MIN, MONTH_NAMES, PACK, REPORT_CMPS, REPORT_PERIODS, REPORT_VIEWS, SERVE_STALE, SHOPS, SLOTS } from "@/lib/constants";
+import type { CatRow, DayMetrics, DayShop, HourlyRow, KpiRow, ReportCmp, ReportPeriod, ReportQuery, ReportView, RetailReportsCell, RetailReportsFeed, ScoreRow, ShopMonth, Space, SpaceRow, TargetRow } from "@/lib/types";
 import { dbSelect } from "@/lib/api/db";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
@@ -11,21 +11,7 @@ import { shopByCode } from "@/lib/shops";
 import { addDays, isDay, pktToday } from "@/lib/services/dates";
 import { joinSets, pastDays } from "@/lib/services/history";
 
-const FRESH_MS = 60_000;
-
-const SLOTS = [14, 16, 18, 20, 24] as const;
 const EQUAL = [0, 1, 2, 3, 4, 5, 6].map(() => +(1 / 7).toFixed(4));
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-type Cell = { s: number; b: number; pu: number; fu: number; d: number };
-type ShopMonth = { target: number; staff: number };
-type Space = { sqft: number; frontage: number | null; rent: number; cam: number };
-
-type Feed = {
-  index: Map<string, Map<string, Cell>>;
-  billing: Record<string, Record<string, number>>;
-  names: Record<string, string>;
-};
 
 function dim(year: number, month: number) {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -172,11 +158,11 @@ function compareWindow(cmp: ReportCmp, from: string, to: string, len: number) {
 const LOC_IN = SHOPS.map((shop) => `'${shop.code}'`).join(",");
 
 // One query per minute per process; concurrent requests share the running query (single flight in lib/cache.ts).
-async function loadFeed(): Promise<Feed> {
-  return cached("retail-reports:feed", FRESH_MS / 1000, buildFeed, SERVE_STALE);
+async function loadFeed(): Promise<RetailReportsFeed> {
+  return cached("retail-reports:feed", FRESH_MS_1_MIN / 1000, buildFeed, SERVE_STALE);
 }
 
-async function buildFeed(): Promise<Feed> {
+async function buildFeed(): Promise<RetailReportsFeed> {
   const today = pktToday();
   const end = addDays(today, 1);
   const db = await getPool();
@@ -217,7 +203,7 @@ async function buildFeed(): Promise<Feed> {
   const past = await pastDays("retail-reports:feed", today, () => read(batchFor(span(DATA_FROM, today), span(DATA_FROM, monthStart))));
   const live = await read(batchFor(span(today, end), span(monthStart, end)));
   const sets = joinSets(past, live, 3);
-  const index = new Map<string, Map<string, Cell>>();
+  const index = new Map<string, Map<string, RetailReportsCell>>();
   for (const row of sets[0] || []) {
     const loc = String(row.loc || "");
     const day = String(row.d || "").slice(0, 10);
@@ -265,7 +251,7 @@ function shopName(code: string, names: Record<string, string>) {
   return names[code] || shopByCode(code)?.name || code;
 }
 
-function sum(index: Map<string, Map<string, Cell>>, codes: string[], from: string, to: string) {
+function sum(index: Map<string, Map<string, RetailReportsCell>>, codes: string[], from: string, to: string) {
   const seen = new Set<string>();
   const total = { s: 0, b: 0, pu: 0, fu: 0, d: 0, days: 0 };
   if (from > to) return total;
@@ -286,7 +272,7 @@ function sum(index: Map<string, Map<string, Cell>>, codes: string[], from: strin
   return total;
 }
 
-function weekdayWeights(index: Map<string, Map<string, Cell>>, code: string, today: string) {
+function weekdayWeights(index: Map<string, Map<string, RetailReportsCell>>, code: string, today: string) {
   const from = addDays(today, -56);
   const weights = [0, 0, 0, 0, 0, 0, 0];
   const days = index.get(code);
@@ -305,7 +291,7 @@ function monthWeight(weights: number[], month: string) {
   return total || 1;
 }
 
-function targetFor(index: Map<string, Map<string, Cell>>, targets: Record<string, Record<string, ShopMonth>>, weights: Map<string, number[]>, code: string, from: string, to: string) {
+function targetFor(index: Map<string, Map<string, RetailReportsCell>>, targets: Record<string, Record<string, ShopMonth>>, weights: Map<string, number[]>, code: string, from: string, to: string) {
   const w = weights.get(code) || EQUAL;
   const days = index.get(code);
   const monthSum: Record<string, number> = {};
@@ -372,7 +358,7 @@ function kpiFrom(label: string, detail: string, row: ReturnType<typeof sum>, sta
   };
 }
 
-function scoreRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<string, ShopMonth>>, managers: Record<string, string>) {
+function scoreRows(q: ReportQuery, feed: RetailReportsFeed, targets: Record<string, Record<string, ShopMonth>>, managers: Record<string, string>) {
   const codes = codesOf(q.shop, q.within);
   const weights = new Map(codes.map((code) => [code, weekdayWeights(feed.index, code, q.today)]));
   const rows = codes.map((code) => {
@@ -421,7 +407,7 @@ function scoreRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<st
       const amount = codes.reduce((total, code) => total + (targets[month]?.[code]?.target || 0), 0);
       if (!amount) continue;
       fySet += amount;
-      fyMonths.push(MONTHS[+month.slice(5) - 1].slice(0, 3));
+      fyMonths.push(MONTH_NAMES[+month.slice(5) - 1].slice(0, 3));
     }
   }
   return {
@@ -441,7 +427,7 @@ function scoreRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<st
   };
 }
 
-async function hourlyRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<string, ShopMonth>>) {
+async function hourlyRows(q: ReportQuery, feed: RetailReportsFeed, targets: Record<string, Record<string, ShopMonth>>) {
   const date = q.from === q.to ? q.from : q.today;
   const dates = [date];
   for (let week = 1; week <= 8; week++) dates.push(addDays(date, -7 * week));
@@ -560,7 +546,7 @@ async function categoryRows(q: ReportQuery) {
   return { rows, total };
 }
 
-function weekRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<string, ShopMonth>>) {
+function weekRows(q: ReportQuery, feed: RetailReportsFeed, targets: Record<string, Record<string, ShopMonth>>) {
   const codes = codesOf(q.shop, q.within);
   const month = q.to.slice(0, 7);
   const year = +month.slice(0, 4);
@@ -588,10 +574,10 @@ function weekRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<str
     rows.push(kpiFrom(label, `${start}–${Math.min(end, last)}`, sum(feed.index, codes, from, to), staff));
   }
   rows.push(kpiFrom("Month so far", "", sum(feed.index, codes, `${month}-01`, done), staff));
-  return { month: `${MONTHS[m - 1]} ${year}`, through: month === q.today.slice(0, 7) ? done : "", rows, flagged: staff.flagged };
+  return { month: `${MONTH_NAMES[m - 1]} ${year}`, through: month === q.today.slice(0, 7) ? done : "", rows, flagged: staff.flagged };
 }
 
-function monthRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<string, ShopMonth>>) {
+function monthRows(q: ReportQuery, feed: RetailReportsFeed, targets: Record<string, Record<string, ShopMonth>>) {
   const codes = codesOf(q.shop, q.within);
   const year = +q.to.slice(0, 4);
   const rows: KpiRow[] = [];
@@ -600,7 +586,7 @@ function monthRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<st
     const ym = `${year}-${String(month).padStart(2, "0")}`;
     const from = `${ym}-01`;
     let to = `${ym}-${String(dim(year, month)).padStart(2, "0")}`;
-    const label = MONTHS[month - 1];
+    const label = MONTH_NAMES[month - 1];
     if (from > q.today) {
       rows.push(kpiFrom(label, "", sum(feed.index, [], from, from), { n: null, flagged: false }, "—"));
       continue;
@@ -618,7 +604,7 @@ function monthRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<st
   return { year, rows, flagged };
 }
 
-function targetRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<string, ShopMonth>>) {
+function targetRows(q: ReportQuery, feed: RetailReportsFeed, targets: Record<string, Record<string, ShopMonth>>) {
   const codes = codesOf(q.shop, q.within);
   const year = +q.to.slice(0, 4);
   const done = addDays(q.today, -1);
@@ -631,7 +617,7 @@ function targetRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<s
     const end = `${ym}-${String(last).padStart(2, "0")}`;
     const target = codes.reduce((total, code) => total + (targets[ym]?.[code]?.target || 0), 0) || null;
     if (from > q.today) {
-      rows.push({ label: MONTHS[month - 1], detail: "", current: false, future: true, target, mtd: null, sales: 0, ach: null, mtdAch: null, remaining: null, perDayRequired: null, perDayGoing: null });
+      rows.push({ label: MONTH_NAMES[month - 1], detail: "", current: false, future: true, target, mtd: null, sales: 0, ach: null, mtdAch: null, remaining: null, perDayRequired: null, perDayGoing: null });
       continue;
     }
     const current = ym === q.today.slice(0, 7);
@@ -655,7 +641,7 @@ function targetRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<s
     }
     const daysLeft = current ? last - +q.today.slice(8) + 1 : 0;
     rows.push({
-      label: MONTHS[month - 1],
+      label: MONTH_NAMES[month - 1],
       detail: current ? done : "",
       current,
       future: false,
@@ -672,7 +658,7 @@ function targetRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<s
   return { year, rows };
 }
 
-function spaceRows(q: ReportQuery, feed: Feed, targets: Record<string, Record<string, ShopMonth>>, space: Record<string, Space>) {
+function spaceRows(q: ReportQuery, feed: RetailReportsFeed, targets: Record<string, Record<string, ShopMonth>>, space: Record<string, Space>) {
   const codes = codesOf(q.shop, q.within);
   const weights = new Map(codes.map((code) => [code, weekdayWeights(feed.index, code, q.today)]));
   const month = q.to.slice(0, 7);

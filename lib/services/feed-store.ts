@@ -15,6 +15,8 @@
  * - Every failure is logged and ignored: the feed is then built from GTech as before.
  */
 
+import { FEED_STORE_MAX_BYTES, FEED_STORE_TABLE } from "@/lib/constants";
+import type { FeedStoreRow } from "@/lib/types";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { deserialize, serialize } from "node:v8";
@@ -22,10 +24,6 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { dbDelete, dbSelect, dbUpsert } from "@/lib/api/db";
 import { supabaseConfigured } from "@/lib/api/supabase";
 import { timed } from "@/lib/services/timing";
-
-const TABLE = "app_feed_cache";
-/** A feed bigger than this, compressed, is not saved (it is still cached in memory). */
-const MAX_BYTES = 8 * 1024 * 1024;
 
 let version: string | null = null;
 
@@ -58,14 +56,12 @@ export function feedStoreOn(): boolean {
   return process.env.FEED_STORE === "1" && supabaseConfigured();
 }
 
-type Row = { payload: string; built_at: string; version: string };
-
 /** The saved copy of `key` written by this deploy, or null. Never throws. */
 export async function loadSaved(key: string): Promise<{ at: number; value: unknown } | null> {
   if (!feedStoreOn()) return null;
   try {
     const rows = await timed("supabase", `feed-store load ${key}`, () =>
-      dbSelect<Row>(TABLE, `select=payload,built_at,version&key=eq.${encodeURIComponent(key)}&version=eq.${encodeURIComponent(deployVersion())}&limit=1`),
+      dbSelect<FeedStoreRow>(FEED_STORE_TABLE, `select=payload,built_at,version&key=eq.${encodeURIComponent(key)}&version=eq.${encodeURIComponent(deployVersion())}&limit=1`),
     );
     const row = rows[0];
     if (!row) return null;
@@ -83,7 +79,7 @@ export async function savedAt(key: string): Promise<number | null> {
   if (!feedStoreOn()) return null;
   try {
     const rows = await timed("supabase", `feed-store age ${key}`, () =>
-      dbSelect<{ built_at: string }>(TABLE, `select=built_at&key=eq.${encodeURIComponent(key)}&version=eq.${encodeURIComponent(deployVersion())}&limit=1`),
+      dbSelect<{ built_at: string }>(FEED_STORE_TABLE, `select=built_at&key=eq.${encodeURIComponent(key)}&version=eq.${encodeURIComponent(deployVersion())}&limit=1`),
     );
     const at = rows[0] ? Date.parse(rows[0].built_at) : NaN;
     return Number.isFinite(at) ? at : null;
@@ -98,13 +94,13 @@ export async function saveFeed(key: string, value: unknown, at: number): Promise
   if (!feedStoreOn()) return;
   try {
     const packed = gzipSync(serialize(value));
-    if (packed.length > MAX_BYTES) {
+    if (packed.length > FEED_STORE_MAX_BYTES) {
       console.warn(`[feed-store] ${key}: ${Math.round(packed.length / 1024)} KB compressed, too big to save`);
       return;
     }
     await timed("supabase", `feed-store save ${key} (${Math.round(packed.length / 1024)} KB)`, () =>
       dbUpsert(
-        TABLE,
+        FEED_STORE_TABLE,
         [{ key, payload: packed.toString("base64"), built_at: new Date(at).toISOString(), version: deployVersion(), bytes: packed.length }],
         "key",
       ),
@@ -119,7 +115,7 @@ export async function savedFeedTimes(): Promise<{ key: string; at: number; bytes
   if (!feedStoreOn()) return [];
   try {
     const rows = await dbSelect<{ key: string; built_at: string; bytes: number }>(
-      TABLE,
+      FEED_STORE_TABLE,
       `select=key,built_at,bytes&version=eq.${encodeURIComponent(deployVersion())}&order=key.asc`,
     );
     return rows.map((r) => ({ key: r.key, at: Date.parse(r.built_at), bytes: r.bytes }));
@@ -134,7 +130,7 @@ export async function dropOlderSaved(prefix: string, keep: string): Promise<void
   if (!feedStoreOn()) return;
   try {
     const like = encodeURIComponent(prefix.replace(/[\\%_*]/g, (c) => "\\" + c));
-    await dbDelete(TABLE, `key=like.${like}*&key=neq.${encodeURIComponent(keep)}`);
+    await dbDelete(FEED_STORE_TABLE, `key=like.${like}*&key=neq.${encodeURIComponent(keep)}`);
   } catch (e) {
     console.warn(`[feed-store] ${prefix}: old copies not deleted:`, e instanceof Error ? e.message : e);
   }
@@ -146,7 +142,7 @@ export async function dropSaved(keyOrPrefix: string, prefix: boolean): Promise<v
   try {
     // PostgREST "like" uses * as the wildcard; escape the pattern characters a key could contain
     const filter = prefix ? `key=like.${encodeURIComponent(keyOrPrefix.replace(/[\\%_*]/g, (c) => "\\" + c))}*` : `key=eq.${encodeURIComponent(keyOrPrefix)}`;
-    await dbDelete(TABLE, filter);
+    await dbDelete(FEED_STORE_TABLE, filter);
   } catch (e) {
     console.warn(`[feed-store] ${keyOrPrefix}: delete failed:`, e instanceof Error ? e.message : e);
   }

@@ -1,4 +1,5 @@
-import type { StockLookup, Triage } from "@/lib/types";
+import { CACHE_MS, CATALOG_TRIAGE_PAGE_SIZE, COUNT_Q, ECOM, FACTORY, FAIL_BACKOFF_MS, PRODUCTS_Q, SHOPIFY_MAX_PAGES, TWH, VARIANTS_Q } from "@/lib/constants";
+import type { CatalogTriageConn, CatalogTriageProductNode, CatalogTriageRow, StockLookup, Triage, VariantNode } from "@/lib/types";
 import { shopifyGraph } from "@/lib/api/shopify";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
@@ -7,49 +8,6 @@ import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 // XStak syncs stock only for PUBLISHED products, so Shopify reads 0 for them. Their real stock is in the GTech
 // feed, joined here by barcode. Port of finance-dashboard/tools/catalog_publish_triage.mjs.
 // READ ONLY: this module only sends Shopify queries, never mutations.
-
-const CACHE_MS = 15 * 60_000;
-const FAIL_BACKOFF_MS = 2 * 60_000; // after a failed live build, wait before trying Shopify again
-const PAGE_SIZE = 50;
-const VARIANTS_FIRST = 15; // per product in the main query; the rest are fetched per product, never dropped
-const MAX_PAGES = 200; // safety valve: 200 x 50 = 10,000 products. If hit, the note says so.
-const VARIANT_PAGE = 100; // variants per page when a product has more than VARIANTS_FIRST
-
-// Central = E-COMMERCE warehouse + Factory finished goods + TWH inventory (same three locations as shopify-publish CENTRAL_CODES).
-const ECOM = "00100010019";
-const FACTORY = "00100020001";
-const TWH = "00100010005";
-
-const PRODUCTS_Q = `query($after:String){ products(first:${PAGE_SIZE}, after:$after, query:"status:active published_status:unpublished"){ pageInfo{hasNextPage endCursor} nodes{ id title handle productType createdAt featuredImage{url} priceRangeV2{minVariantPrice{amount}} variants(first:${VARIANTS_FIRST}){ pageInfo{hasNextPage endCursor} nodes{ barcode sku } } } } }`;
-const COUNT_Q = `{ productsCount(query:"status:active published_status:unpublished"){ count } }`;
-const VARIANTS_Q = `query($id:ID!,$after:String){ product(id:$id){ variants(first:${VARIANT_PAGE}, after:$after){ pageInfo{hasNextPage endCursor} nodes{ barcode sku } } } }`;
-
-type Conn<T> = { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: T[] };
-type VariantNode = { barcode: string | null; sku: string | null };
-type ProductNode = {
-  id: string;
-  title: string;
-  handle: string;
-  productType: string | null;
-  createdAt: string | null;
-  featuredImage: { url: string } | null;
-  priceRangeV2: { minVariantPrice: { amount: string } | null } | null;
-  variants: Conn<VariantNode>;
-};
-
-type Row = {
-  title: string;
-  handle: string;
-  cat: string;
-  price: number;
-  created: string;
-  has_img: boolean;
-  total: number; // network units, all locations
-  central: number; // e-com + factory + TWH units
-  ecom: number;
-  matched: number;
-  variants: number;
-};
 
 const norm = (s: unknown) => {
   const t = String(s == null ? "" : s).trim();
@@ -91,7 +49,7 @@ async function fetchMoreVariants(productId: string, after: string | null): Promi
   const out: VariantNode[] = [];
   let cursor = after;
   while (cursor) {
-    const d = await shopifyGraph<{ product: { variants: Conn<VariantNode> } | null }>(VARIANTS_Q, { id: productId, after: cursor });
+    const d = await shopifyGraph<{ product: { variants: CatalogTriageConn<VariantNode> } | null }>(VARIANTS_Q, { id: productId, after: cursor });
     const c = d.product?.variants;
     if (!c) break;
     out.push(...c.nodes);
@@ -101,15 +59,15 @@ async function fetchMoreVariants(productId: string, after: string | null): Promi
 }
 
 // Crawls every unpublished active product (cursor pagination). Returns the rows and whether the page cap was hit.
-async function crawlProducts(): Promise<{ products: ProductNode[][]; capped: boolean }> {
-  const pages: ProductNode[][] = [];
+async function crawlProducts(): Promise<{ products: CatalogTriageProductNode[][]; capped: boolean }> {
+  const pages: CatalogTriageProductNode[][] = [];
   let after: string | null = null;
   let capped = false;
   do {
-    const d: { products: Conn<ProductNode> } = await shopifyGraph<{ products: Conn<ProductNode> }>(PRODUCTS_Q, { after });
+    const d: { products: CatalogTriageConn<CatalogTriageProductNode> } = await shopifyGraph<{ products: CatalogTriageConn<CatalogTriageProductNode> }>(PRODUCTS_Q, { after });
     pages.push(d.products.nodes);
     after = d.products.pageInfo.hasNextPage ? d.products.pageInfo.endCursor : null;
-    if (after && pages.length >= MAX_PAGES) {
+    if (after && pages.length >= SHOPIFY_MAX_PAGES) {
       capped = true;
       break;
     }
@@ -126,7 +84,7 @@ async function buildLive(): Promise<Triage> {
 
   const bc = barcodeIndex(feed);
 
-  const rows: Row[] = [];
+  const rows: CatalogTriageRow[] = [];
   let vtotal = 0;
   let vwbc = 0;
   let vmatched = 0;
@@ -182,7 +140,7 @@ async function buildLive(): Promise<Triage> {
   const withStock = rows.filter((r) => r.total > 0);
   const withCentral = rows.filter((r) => r.central > 0);
   const photoReady = withCentral.filter((r) => r.has_img);
-  const sum = (list: Row[], f: (r: Row) => number) => list.reduce((a, r) => a + f(r), 0);
+  const sum = (list: CatalogTriageRow[], f: (r: CatalogTriageRow) => number) => list.reduce((a, r) => a + f(r), 0);
 
   const byCatMap = new Map<string, Triage["by_category"][number]>();
   for (const r of withStock) {
@@ -218,7 +176,7 @@ async function buildLive(): Promise<Triage> {
 
   let note =
     "Value is RETAIL (price x units), NOT margin - this page is visible to the ad agency, so cost/margin is never shown here. photo_ready = product already has an image, so publishing is near-zero cost (publish those first regardless of depth). central = E-COMMERCE warehouse + Factory finished goods + TWH inventory; e-com-only value shown separately. All variants of every product are counted. See match{} for the barcode match rate.";
-  if (crawl.capped) note += ` CAPPED: only the first ${MAX_PAGES * PAGE_SIZE} unpublished products were checked.`;
+  if (crawl.capped) note += ` CAPPED: only the first ${SHOPIFY_MAX_PAGES * CATALOG_TRIAGE_PAGE_SIZE} unpublished products were checked.`;
 
   return {
     refreshed_at: pkt(Date.now()),

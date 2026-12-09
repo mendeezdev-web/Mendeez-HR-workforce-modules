@@ -1,4 +1,5 @@
-import type { CeoNote } from "@/lib/types";
+import { GOAL } from "@/lib/constants";
+import type { CeoNote, CeoNoteRow } from "@/lib/types";
 import { anthropicConfigured, anthropicText } from "@/lib/api/anthropic";
 import { dbDelete, dbInsert, dbSelect } from "@/lib/api/db";
 import { listAccounts } from "@/lib/records/bank";
@@ -7,11 +8,7 @@ import { getGlMonth, glConfigured } from "@/lib/api/gl";
 import { dbConfigured } from "@/lib/api/gtech";
 import { getRetailMonth } from "@/lib/live/retail-month";
 
-const GOAL = 10_000_000;
-
-type NoteRow = { id: number; at: string; question: string; answer: string };
-
-function fromRow(r: NoteRow): CeoNote {
+function fromRow(r: CeoNoteRow): CeoNote {
   return { at: new Date(r.at).toISOString(), question: r.question, answer: r.answer };
 }
 
@@ -21,7 +18,7 @@ export function ceoConfigured() {
 
 /** The newest notes first. Throws when the table cannot be read. */
 export async function ceoNotes(): Promise<CeoNote[]> {
-  const rows = await dbSelect<NoteRow>("app_ceo_notes", "select=*&order=id.desc&limit=8");
+  const rows = await dbSelect<CeoNoteRow>("app_ceo_notes", "select=*&order=id.desc&limit=8");
   return rows.map(fromRow);
 }
 

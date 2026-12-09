@@ -1,5 +1,6 @@
 "use client";
 
+import { PAYROLL_UPLOAD_BOX } from "@/lib/constants";
 import type { PayrollCheck, PayrollRow } from "@/lib/types";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -8,7 +9,6 @@ import { checkPayrollUpload, savePayrollUpload } from "@/lib/actions/hr-upload";
 import { readPayrollCsv } from "@/lib/hr/payroll-file";
 
 const num = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
-const BOX = "rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10";
 
 function monthLabel(period: string) {
   if (!/^\d{4}-\d{2}$/.test(period)) return period;
@@ -90,7 +90,7 @@ export function PayrollUpload({ defaultPeriod }: { defaultPeriod: string }) {
   const ok = check && check.ok ? check : null;
   return (
     <div className="mt-4 space-y-4">
-      <div className={`${BOX} grid gap-3 sm:grid-cols-2`}>
+      <div className={`${PAYROLL_UPLOAD_BOX} grid gap-3 sm:grid-cols-2`}>
         <label className="flex flex-col gap-1">
           <span className="text-muted-foreground">Payroll month</span>
           <input type="month" value={period} onChange={(e) => onPeriod(e.target.value)} className="h-9 w-48 rounded-md border bg-background px-2" />
@@ -118,7 +118,7 @@ export function PayrollUpload({ defaultPeriod }: { defaultPeriod: string }) {
       ) : null}
 
       {ok && rows && read ? (
-        <div className={BOX}>
+        <div className={PAYROLL_UPLOAD_BOX}>
           <p className="font-medium">Checked: {file} for {monthLabel(period)}</p>
           <ul className="mt-2 list-disc pl-5 text-muted-foreground">
             <li>

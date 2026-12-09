@@ -1,25 +1,8 @@
-import { PRODUCTION_STOCK_GROUPS } from "@/lib/constants";
+import { FRESH_MS_1_MIN, PRODUCTION_STOCK_GROUPS } from "@/lib/constants";
+import type { ProductionStockPack, ProductionStockRow, RawRecord } from "@/lib/types";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
 
-const FRESH_MS = 60_000;
-
-type Raw = Record<string, unknown>;
-type Row = {
-  category: string;
-  group: "apparel" | "accessories" | "perfume";
-  designs: number;
-  pieces: number;
-  central: number;
-  shops: number;
-  ecom: number;
-  onOrder: number;
-  making: number;
-  fresh: number;
-  unsold: number;
-};
-
-type Pack = { at: number; generated: string; rows: Row[] };
-let cache: Pack | null = null;
+let cache: ProductionStockPack | null = null;
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -31,17 +14,17 @@ function num(value: unknown) {
   return Number.isFinite(n) ? Math.round(n) : 0;
 }
 
-function groupOf(value: string): Row["group"] {
+function groupOf(value: string): ProductionStockRow["group"] {
   if (value === "perfume") return "perfume";
   if (value === "accessories") return "accessories";
   return "apparel";
 }
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<ProductionStockPack | null> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   try {
-    const data = (await getStockPicture()) as unknown as Raw;
-    const rows = (Array.isArray(data.categories) ? data.categories as Raw[] : []).map((row) => ({
+    const data = (await getStockPicture()) as unknown as RawRecord;
+    const rows = (Array.isArray(data.categories) ? data.categories as RawRecord[] : []).map((row) => ({
       category: text(row.cat, 80) || "—",
       group: groupOf(text(row.cls, 20)),
       designs: num(row.designs),
@@ -61,7 +44,7 @@ async function load(): Promise<Pack | null> {
   }
 }
 
-function sum(rows: Row[], key: keyof Row) {
+function sum(rows: ProductionStockRow[], key: keyof ProductionStockRow) {
   return rows.reduce((total, row) => total + (typeof row[key] === "number" ? row[key] : 0), 0);
 }
 
@@ -76,10 +59,10 @@ export function stockHref(next: { group?: string; q?: string }) {
 export async function getProductionStock(raw: { group?: string; q?: string }) {
   const group = (PRODUCTION_STOCK_GROUPS as readonly string[]).includes(raw.group || "") ? raw.group as (typeof PRODUCTION_STOCK_GROUPS)[number] : "all";
   const q = text(raw.q, 80).toLowerCase();
-  const empty = { group, q, generated: "", error: "", apparel: 0, apparelCats: 0, accessories: 0, accessoryCats: 0, central: 0, shops: 0, coming: 0, rows: [] as Row[] };
+  const empty = { group, q, generated: "", error: "", apparel: 0, apparelCats: 0, accessories: 0, accessoryCats: 0, central: 0, shops: 0, coming: 0, rows: [] as ProductionStockRow[] };
   const pack = await load();
   if (!pack) return { ...empty, error: "The stock picture is not on this server." };
-  const accessory = (row: Row) => row.group === "accessories" || row.group === "perfume";
+  const accessory = (row: ProductionStockRow) => row.group === "accessories" || row.group === "perfume";
   const apparel = pack.rows.filter((row) => !accessory(row));
   const accessories = pack.rows.filter(accessory);
   const rows = pack.rows.filter((row) => {

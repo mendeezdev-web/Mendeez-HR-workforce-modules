@@ -1,5 +1,5 @@
-import { SHOPS } from "@/lib/constants";
-import type { MonthDiff, PersonChange } from "@/lib/types";
+import { NOTICES, SHOPS, SYNC_STATUS } from "@/lib/constants";
+import type { PersonChange } from "@/lib/types";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Shell } from "@/components/shell";
@@ -12,20 +12,6 @@ import { getRetailRoster, monthLabel } from "@/lib/live/retail-roster";
 import { getRosterSync } from "@/lib/live/roster-sync";
 
 export const dynamic = "force-dynamic";
-
-const NOTICES: Record<string, string> = {
-  none: "No month was ticked, so nothing was saved.",
-  read: "The rosters could not be read just now. Nothing was saved. Try again in a minute.",
-  stale: "The old app's roster changed after this page was opened. Nothing was saved. Look at the changes again below.",
-  save: "mendeez-live could not save the roster. Nothing was saved. Try again in a minute.",
-};
-
-const STATUS: Record<MonthDiff["status"], string> = {
-  new: "Not in mendeez-live yet",
-  changed: "Different",
-  same: "Already the same",
-  only_here: "Only in mendeez-live",
-};
 
 /** "Saved 4 Dec 2026 15:37" from a Pakistan-time "YYYY-MM-DD HH:MM[:SS]" stamp. */
 function stampLabel(stamp: string) {
@@ -91,7 +77,7 @@ export default async function RosterSyncPage({ searchParams }: { searchParams: P
                     {actionable ? <input type="checkbox" name={`m_${d.month}`} value={d.stamp} defaultChecked={!d.editedHere} className="size-4" /> : null}
                     {monthLabel(d.month)}
                   </label>
-                  <span className={actionable ? "rounded-md bg-amber-50 px-2 py-0.5 text-xs text-amber-800" : "rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"}>{STATUS[d.status]}</span>
+                  <span className={actionable ? "rounded-md bg-amber-50 px-2 py-0.5 text-xs text-amber-800" : "rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"}>{SYNC_STATUS[d.status]}</span>
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {d.status !== "only_here" ? `Old app saved ${stampLabel(d.oldAt)}${d.oldBy ? ` by ${d.oldBy}` : ""}` : "Not in the old app's roster"}

@@ -1,6 +1,6 @@
 "use server";
 
-import { SESSION_COOKIE } from "@/lib/constants";
+import { CODE, EMAIL_RE, SESSION_COOKIE, STAMP } from "@/lib/constants";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { canSignIn } from "@/lib/access";
@@ -8,10 +8,6 @@ import { readSessionId, SESSION_COOKIE_OPTIONS, signSession } from "@/lib/servic
 import { passwordSignIn, sendSignInCode, verifyEmailCode } from "@/lib/services/email-code";
 import { clientIp, endLogin, startLogin } from "@/lib/services/login-log";
 import { clearFailures, isLocked, tryAttempt } from "@/lib/services/rate-limit";
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const CODE = /^\d{6}$/;
-const STAMP = /^\d{1,15}$/;
 
 /**
  * The code screen. `sent` marks one send: the page restarts the wait on "Resend code" whenever it changes, and keeps
@@ -34,7 +30,7 @@ function stamp(value: FormDataEntryValue | null) {
  */
 export async function requestCode(formData: FormData) {
   const email = String(formData.get("email") || "").trim().toLowerCase();
-  if (!EMAIL.test(email)) redirect("/login?e=email");
+  if (!EMAIL_RE.test(email)) redirect("/login?e=email");
   const now = String(Date.now());
 
   if (await canSignIn(email)) {
@@ -50,7 +46,7 @@ export async function requestCode(formData: FormData) {
 export async function verifyCode(formData: FormData) {
   const email = String(formData.get("email") || "").trim().toLowerCase();
   const code = String(formData.get("code") || "").replace(/\s/g, "");
-  if (!EMAIL.test(email)) redirect("/login?e=email");
+  if (!EMAIL_RE.test(email)) redirect("/login?e=email");
   const sent = stamp(formData.get("sent"));
   if (!CODE.test(code)) redirect(codeStep(email, sent, "code"));
   // Counted before Supabase is asked, so parallel requests cannot all pass the check before any of them is counted.
@@ -78,7 +74,7 @@ async function startSession(email: string, method: "code" | "password"): Promise
 export async function signInWithPassword(formData: FormData) {
   const email = String(formData.get("email") || "").trim().toLowerCase();
   const password = String(formData.get("password") || "");
-  if (!EMAIL.test(email)) redirect("/login?e=email");
+  if (!EMAIL_RE.test(email)) redirect("/login?e=email");
   if (!password || !(await canSignIn(email))) redirect("/login?e=password");
   // Counted before the password is checked; see verifyCode.
   if (!tryAttempt(email)) redirect("/login?e=locked");

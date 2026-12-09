@@ -11,7 +11,7 @@
 // Highlights per line: matched, amount mismatch, date mismatch, missing in GTech; per GTech voucher: extra in GTech;
 // per shop record: unmatched cash deposit / card settlement. Nothing is estimated: a missing side shows blank.
 
-import { AMOUNT_TOLERANCE, BANKS, DATE_WINDOW, DEPTS, GTECH_PARTY_STORE, MODES, TYPES } from "@/lib/constants";
+import { AMOUNT_TOLERANCE, BANKS, BUILTIN, DATE_WINDOW, DEPTS, DEP_BACK, DEP_FWD, FEE_MAX, GTECH_PARTY_STORE, MODES, MON, TYPES } from "@/lib/constants";
 import type { BankId, BankSide, BookEntry, CashFlow, DirectBillRow, GtechTxn, LineMatch, LineStatus, Mode, Opening, ParsedRow, Recon, ShopMatch, ShopRecord, StatementCols, StatementLine } from "@/lib/types";
 
 export const bankOf = (id: string) => BANKS.find((b) => b.id === id) || null;
@@ -87,7 +87,6 @@ export function parseDelimited(text: string): string[][] {
   return rows.filter((r) => r.some((x) => x.trim() !== ""));
 }
 
-const MON = "janfebmaraprmayjunjulaugsepoctnovdec";
 /** A statement date to YYYY-MM-DD. Slashed dates are day/month/year (Pakistani banks), unless `mdy`. */
 export function toIsoDate(v: string, mdy = false): string {
   const t = String(v ?? "").trim();
@@ -196,20 +195,6 @@ export function statementCsv(rows: ParsedRow[]): string {
   return ["Date,Narration,Reference,Debit,Credit,Balance,Comment", ...rows.map((r) => [r.date, r.description, r.ref, r.debit || "", r.credit || "", r.balance ?? "", r.comment].map(q).join(","))].join("\n");
 }
 
-// ---------------------------------------------------------------- categories (built-in; a comment on the line wins)
-const BUILTIN: [RegExp, string, "credit" | "debit" | "any"][] = [
-  [/keenu|hbl ?pos|merchant|settle|acquir|visa|master ?card|debit ?card/i, "Card settlement", "credit"],
-  [/giftkarte|gift ?karte|gift ?card/i, "GiftKarte", "credit"],
-  [/postex|post ex|m ?& ?p|mnp|blueex|blue ex|\bcod\b|courier|payfast/i, "COD / online remittance", "credit"],
-  [/cash ?dep|cdm|cash deposit|counter dep|dep by/i, "Shop deposit", "credit"],
-  [/salar|payroll|wages/i, "Salaries", "debit"],
-  [/\brent\b|lease/i, "Rent", "debit"],
-  [/k-?electric|kelectric|ssgc|sui gas|ptcl|internet|electric|utility/i, "Utilities", "debit"],
-  [/fbr|withholding|w\.?h\.?t|sales tax|income tax|\btax\b/i, "Tax", "debit"],
-  [/charges|fee|commission|sms|markup|excise|\bfed\b/i, "Bank charges", "debit"],
-  [/cheque|chq|clearing/i, "Cheque", "any"],
-  [/transfer|ibft|rtgs|raast|\bft\b|online/i, "Transfer", "any"],
-];
 export function categorise(description: string, credit: number): string {
   const side = credit > 0 ? "credit" : "debit";
   for (const [re, cat, sd] of BUILTIN) if ((sd === "any" || sd === side) && re.test(description)) return cat;
@@ -319,10 +304,6 @@ export function matchGtech(lines: StatementLine[], gtech: GtechTxn[]) {
   });
   return { pair, extra, span };
 }
-
-const DEP_BACK = 5; // a shop deposit is banked up to 5 days after the sales day
-const DEP_FWD = 1; // or a day before (value date)
-const FEE_MAX = 0.035; // the acquirer keeps 0 - 3.5% of a card slip
 
 /**
  * One statement credit against the shops' own records. Already-used records are skipped (`used` is updated).

@@ -1,3 +1,4 @@
+import type { StaffRow } from "@/lib/types";
 import { requireModule, shopLock } from "@/lib/access";
 import { csvResponse } from "@/lib/services/csv";
 import { getCommissionV2 } from "@/lib/live/commission-feed";
@@ -6,11 +7,6 @@ import { inScope } from "@/lib/access-scope";
 import { scopeFor } from "@/lib/access-shops";
 
 export const dynamic = "force-dynamic";
-
-type StaffRow = {
-  name: string; store: string; store_code: string; target: number; net: number; achievement: number | null;
-  base: number; bounty: number; head_office: number; till_cash: number; proj_achievement: number | null; off_roster?: boolean;
-};
 
 export async function GET(request: Request) {
   const who = await requireModule("outlets");

@@ -1,5 +1,5 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { InventoryRow, InventorySize, OutletInventoryFeed } from "@/lib/types";
+import { FRESH_MS_10_MIN, MODERN_TRADE, NON_RETAIL_CODES, NOT_SELLABLE, OUTLET_INVENTORY_FEED_NON_RETAIL, OUTLET_INVENTORY_FEED_OH, SERVE_STALE, SIZE_RANK } from "@/lib/constants";
+import type { InventoryRow, InventorySize, OutletInventoryFeed, RawRecord } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { sqlText } from "@/lib/services/sql";
@@ -23,19 +23,6 @@ import { sqlText } from "@/lib/services/sql";
  *    query fault, so it throws instead of silently publishing everything as full price.
  * No cost, no margin: managers must not see it.
  */
-
-const FRESH_MS = 10 * 60_000;
-const NON_RETAIL = ["TWH INVENTORY", "SAMPLING", "PHOTOSHOOT", "EXHIBITION", "FACTORY", "DEFECT STOCK", "E-COMMERCE"];
-const MODERN_TRADE = ["SPAR", "HYDERI SUPER", "KIOSK", "PANDA", "BAGALLERY", "CLICKY", "GIFTKARTE", "BUYZILLA", "SUPER MARKET", "SUPERMARKET"];
-const NON_RETAIL_CODES = ["00100010019"];
-const NOT_SELLABLE =
-  " AND ISNULL(m.NotforSale,0)=0 AND ISNULL(m.CoBrandName,'')<>'Shopping Bags'" +
-  " AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Hangers','Packaging','Fixture','Fixtures','Mannequin','Display','Carry Bag','Stationery')" +
-  " AND m.DesignDesc NOT LIKE '%Hanger%' AND m.DesignDesc NOT LIKE '%Mannequin%' AND m.DesignDesc NOT LIKE '%Fixture%'";
-const OH = "f.OpQty+f.PurQty+f.StockIn+f.Adjustment-f.NetSales-f.StockOut-f.Hold";
-const SIZE_RANK: Record<string, number> = { XS: 1, S: 2, M: 3, L: 4, XL: 5, XXL: 6, XXXL: 7, "2XL": 6, "3XL": 7, "4XL": 8, FREE: 50, F: 50 };
-
-type Raw = Record<string, unknown>;
 
 function text(value: unknown, max = 200) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -68,7 +55,7 @@ function shopList(names: Record<string, string>) {
   const exclude = new Set(NON_RETAIL_CODES);
   for (const [code, name] of Object.entries(names)) {
     const up = name.trim().toUpperCase();
-    if (NON_RETAIL.includes(up) || MODERN_TRADE.some((pattern) => up.includes(pattern))) exclude.add(code);
+    if (OUTLET_INVENTORY_FEED_NON_RETAIL.includes(up) || MODERN_TRADE.some((pattern) => up.includes(pattern))) exclude.add(code);
   }
   return exclude;
 }
@@ -77,7 +64,7 @@ async function build(): Promise<OutletInventoryFeed> {
   const db = await getPool();
   const locs = await db.request().query("SELECT LocationCode code, BranchName name FROM LocationBI");
   const names: Record<string, string> = {};
-  for (const row of (locs.recordset || []) as Raw[]) {
+  for (const row of (locs.recordset || []) as RawRecord[]) {
     const code = text(row.code, 40);
     if (code) names[code] = text(row.name, 80);
   }
@@ -85,19 +72,19 @@ async function build(): Promise<OutletInventoryFeed> {
 
   const stockSql = `
 SELECT f.Location loc, m.DesignNo design, MAX(LTRIM(RTRIM(m.DesignDesc))) nm, MAX(LTRIM(RTRIM(m.CategoryName))) cat,
-  CAST(SUM(${OH}) AS int) oh, MAX(f.Barcode) bc, CAST(MAX(TRY_CONVERT(decimal(18,2), m.Price)) AS int) price
+  CAST(SUM(${OUTLET_INVENTORY_FEED_OH}) AS int) oh, MAX(f.Barcode) bc, CAST(MAX(TRY_CONVERT(decimal(18,2), m.Price)) AS int) price
 FROM FinishGoodsStockBalance f JOIN MasterData m ON m.Barcode=f.Barcode
 WHERE f.Location NOT IN (${exclude}) AND ISNULL(m.DesignNo,'')<>''${NOT_SELLABLE}
 GROUP BY f.Location, m.DesignNo
-HAVING SUM(${OH}) <> 0`;
+HAVING SUM(${OUTLET_INVENTORY_FEED_OH}) <> 0`;
 
   const sizeSql = `
 SELECT f.Location loc, m.DesignNo design, ISNULL(NULLIF(LTRIM(RTRIM(m.ColorName)),''),'-') col, ISNULL(NULLIF(LTRIM(RTRIM(m.Sizes)),''),'-') sz,
-  CAST(SUM(${OH}) AS int) qty
+  CAST(SUM(${OUTLET_INVENTORY_FEED_OH}) AS int) qty
 FROM FinishGoodsStockBalance f JOIN MasterData m ON m.Barcode=f.Barcode
 WHERE f.Location NOT IN (${exclude}) AND ISNULL(m.DesignNo,'')<>''${NOT_SELLABLE}
 GROUP BY f.Location, m.DesignNo, ISNULL(NULLIF(LTRIM(RTRIM(m.ColorName)),''),'-'), ISNULL(NULLIF(LTRIM(RTRIM(m.Sizes)),''),'-')
-HAVING SUM(${OH}) > 0`;
+HAVING SUM(${OUTLET_INVENTORY_FEED_OH}) > 0`;
 
   const salesSql = `
 SELECT s.Location loc, m.DesignNo design, MAX(LTRIM(RTRIM(m.DesignDesc))) nm,
@@ -156,9 +143,9 @@ GROUP BY LTRIM(RTRIM(l.Location)), LTRIM(RTRIM(d.DesignNo))`;
   );
   const [stockRows, sizeRows, saleRows, recvRows, b2Head, b2Rows, saleHead, pctRows] = sets;
 
-  const activeB2 = num(((b2Head || [])[0] as Raw | undefined)?.n);
+  const activeB2 = num(((b2Head || [])[0] as RawRecord | undefined)?.n);
   const b2 = new Map<string, Set<string>>();
-  for (const raw of (b2Rows || []) as Raw[]) {
+  for (const raw of (b2Rows || []) as RawRecord[]) {
     const loc = text(raw.loc, 40);
     const dn = text(raw.dn, 60).toUpperCase();
     if (!loc || !dn) continue;
@@ -170,9 +157,9 @@ GROUP BY LTRIM(RTRIM(l.Location)), LTRIM(RTRIM(d.DesignNo))`;
     throw new Error("GTech has an active Buy 2 Get 1 promo but returned no designs - not publishing an all-full-price shelf.");
   }
 
-  const activeSale = num(((saleHead || [])[0] as Raw | undefined)?.n);
+  const activeSale = num(((saleHead || [])[0] as RawRecord | undefined)?.n);
   const salePct = new Map<string, number>();
-  for (const raw of (pctRows || []) as Raw[]) {
+  for (const raw of (pctRows || []) as RawRecord[]) {
     const loc = text(raw.loc, 40);
     const dn = text(raw.dn, 60).toUpperCase();
     if (!loc || !dn) continue;
@@ -186,7 +173,7 @@ GROUP BY LTRIM(RTRIM(l.Location)), LTRIM(RTRIM(d.DesignNo))`;
 
   const sizes = new Map<string, Map<string, number>>();
   const colours = new Map<string, Map<string, Map<string, number>>>();
-  for (const raw of (sizeRows || []) as Raw[]) {
+  for (const raw of (sizeRows || []) as RawRecord[]) {
     const loc = text(raw.loc, 40);
     const design = text(raw.design, 60);
     const colour = text(raw.col, 60) || "-";
@@ -204,15 +191,15 @@ GROUP BY LTRIM(RTRIM(l.Location)), LTRIM(RTRIM(d.DesignNo))`;
     colours.set(key, byColour);
   }
 
-  const sold = new Map<string, Raw>();
-  for (const raw of (saleRows || []) as Raw[]) {
+  const sold = new Map<string, RawRecord>();
+  for (const raw of (saleRows || []) as RawRecord[]) {
     const loc = text(raw.loc, 40);
     const design = text(raw.design, 60);
     if (loc && design) sold.set(`${loc}|${design}`, raw);
   }
 
-  const receipts = new Map<string, Raw>();
-  for (const raw of (recvRows || []) as Raw[]) {
+  const receipts = new Map<string, RawRecord>();
+  for (const raw of (recvRows || []) as RawRecord[]) {
     const loc = text(raw.loc, 40);
     const design = text(raw.design, 60);
     if (loc && design) receipts.set(`${loc}|${design}`, raw);
@@ -227,7 +214,7 @@ GROUP BY LTRIM(RTRIM(l.Location)), LTRIM(RTRIM(d.DesignNo))`;
 
   const items: Record<string, InventoryRow[]> = {};
   const stocked = new Set<string>();
-  for (const raw of (stockRows || []) as Raw[]) {
+  for (const raw of (stockRows || []) as RawRecord[]) {
     const loc = text(raw.loc, 40);
     const design = text(raw.design, 60);
     if (!loc || !design || !names[loc]) continue;
@@ -265,7 +252,7 @@ GROUP BY LTRIM(RTRIM(l.Location)), LTRIM(RTRIM(d.DesignNo))`;
   }
 
   // designs that sold in the last 30 days and are gone from the shelf - the restock list
-  for (const raw of (saleRows || []) as Raw[]) {
+  for (const raw of (saleRows || []) as RawRecord[]) {
     const loc = text(raw.loc, 40);
     const design = text(raw.design, 60);
     if (!loc || !design || !names[loc]) continue;
@@ -319,5 +306,5 @@ GROUP BY LTRIM(RTRIM(l.Location)), LTRIM(RTRIM(d.DesignNo))`;
 }
 
 export async function getOutletInventoryFeed(): Promise<OutletInventoryFeed> {
-  return cached("outlet-inventory-feed", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("outlet-inventory-feed", FRESH_MS_10_MIN / 1000, build, SERVE_STALE);
 }

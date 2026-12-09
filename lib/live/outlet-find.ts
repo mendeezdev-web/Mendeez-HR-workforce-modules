@@ -1,22 +1,15 @@
-import type { FindHit } from "@/lib/types";
+import { MAX_HITS, MIN_Q } from "@/lib/constants";
+import type { FindHit, OutletFindFeed } from "@/lib/types";
 import { monthKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
-
-/** authored state (config + saved counts) that lives in this repo, not a generated feed */
-const MIN_Q = 3;
-const MAX_HITS = 60;
-
-type Slot = { q?: number; sz?: Record<string, number>; col?: Record<string, number>; locked?: boolean };
-type Design = { d?: string; nm?: string; cat?: string; bcs?: string[]; loc?: Record<string, Slot> };
-type Feed = { refreshed_at?: string; note?: string; locations?: Record<string, string>; designs?: Design[] };
 
 function pktNow() {
   const stamp = new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace("T", " ");
   return { today: stamp.slice(0, 10), hm: stamp.slice(11, 16) };
 }
 
-async function load(): Promise<Feed | null> {
+async function load(): Promise<OutletFindFeed | null> {
   const feed = await getStockLookup();
   return feed.designs.length ? feed : null;
 }

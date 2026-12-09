@@ -1,38 +1,19 @@
-import { OUTLET_BONUS_VIEWS } from "@/lib/constants";
-import type { BonusRow, BonusView } from "@/lib/types";
+import { FRESH_MS_1_MIN, OUTLET_BONUS_VIEWS } from "@/lib/constants";
+import type { BonusRow, BonusView, OutletBonusFeed, OutletBonusPack } from "@/lib/types";
 import { monthKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
 
-/** authored state (config + saved counts) that lives in this repo, not a generated feed */
-const FRESH_MS = 60_000;
-
-type Slot = { q?: number; sz?: Record<string, number>; locked?: boolean };
-type Design = { d?: string; nm?: string; cat?: string; loc?: Record<string, Slot>; img?: string | null };
-type Feed = {
-  generated?: string;
-  stock_as_of?: string;
-  ended?: boolean;
-  paying?: boolean;
-  effective_from?: string | null;
-  effective_to?: string | null;
-  listed_designs?: number;
-  designs_with_stock?: number;
-  locations?: Record<string, { name?: string; type?: string }>;
-  designs?: Design[];
-};
-
-type Pack = { at: number; feed: Feed };
-let cache: Pack | null = null;
+let cache: OutletBonusPack | null = null;
 
 function pktNow() {
   const stamp = new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace("T", " ");
   return { today: stamp.slice(0, 10), hm: stamp.slice(11, 16) };
 }
 
-async function load(): Promise<Feed | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.feed;
-  const file = await readAppConfig<Feed>("bounty_stock");
+async function load(): Promise<OutletBonusFeed | null> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache.feed;
+  const file = await readAppConfig<OutletBonusFeed>("bounty_stock");
   if (!file || !Array.isArray(file.designs)) return null;
   cache = { at: Date.now(), feed: file };
   return file;

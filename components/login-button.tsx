@@ -1,13 +1,11 @@
 "use client";
 
+import { RESEND_WAIT_S, wait } from "@/lib/constants";
 import { useEffect, useRef, useSyncExternalStore, type MouseEvent } from "react";
 import { useFormStatus } from "react-dom";
 import { LoaderCircle, LogIn } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-
-/** Supabase emails one code per address per minute. "Resend code" waits this long so it is never pressed too early. */
-const RESEND_WAIT_S = 60;
 
 /**
  * `pending` turns true a few milliseconds after the submit, so a fast double click can send the form twice before the
@@ -37,10 +35,6 @@ export function LoginButton({ label = "Sign in", className }: { label?: string; 
     </Button>
   );
 }
-
-// When the wait on "Resend code" ends, and which send it belongs to. This lives outside the component because the page
-// rebuilds the button after a wrong code, and the wait must carry on rather than start again. Browser only.
-const wait = { sent: "", until: 0 };
 
 /** Seconds until "Resend code" opens. A new `sent` marker (a new code was sent) starts a fresh wait. */
 function secondsLeft(sent: string) {

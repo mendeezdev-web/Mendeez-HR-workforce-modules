@@ -1,44 +1,10 @@
-import { INFLUENCER_TYPES, POST_FORMATS } from "@/lib/constants";
-import type { InfluencerDoc, InfluencerInput, InfluencerRecord, PostInput, PostRecord } from "@/lib/types";
+import { INFLUENCER_TYPES, POST_FORMATS, SUPABASE_PAGE } from "@/lib/constants";
+import type { InfluencerDoc, InfluencerInput, InfluencerRecord, InfluencerRow, PostInput, PostRecord, PostRow } from "@/lib/types";
 import { dbDelete, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 
 // Influencer CRM for the Marketing tab. Influencers and their posts are stored in the app tables app_influencers and
 // app_influencer_posts. No legacy snapshot is read: with no rows the list is
 // empty. The legacy dashboard keeps its own copy on GitHub; this app does not write there.
-
-type InfluencerRow = {
-  id: number;
-  name: string;
-  handle: string | null;
-  type: string;
-  niche: string | null;
-  city: string | null;
-  followers: number | null;
-  fee_pkr: number | null;
-  notes: string | null;
-  active: boolean;
-  created_at: string;
-  created_by: string;
-  updated_at: string | null;
-  updated_by: string | null;
-};
-
-type PostRow = {
-  id: number;
-  influencer_id: number;
-  post_date: string;
-  format: string;
-  content_url: string | null;
-  topic: string | null;
-  likes: number;
-  comments: number;
-  saves: number;
-  shares: number;
-  estimated_reach: number | null;
-  notes: string | null;
-  created_at: string;
-  created_by: string;
-};
 
 function influencerFromRow(r: InfluencerRow): InfluencerRecord {
   return {
@@ -75,15 +41,13 @@ function postFromRow(r: PostRow): PostRecord {
   };
 }
 
-const PAGE = 1000;
-
 // Pages through a table so a read is never silently cut at the API's row cap.
 async function readAll<T>(table: string): Promise<T[]> {
   const rows: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const page = await dbSelect<T>(table, `select=*&order=id.asc&limit=${PAGE}&offset=${from}`);
+  for (let from = 0; ; from += SUPABASE_PAGE) {
+    const page = await dbSelect<T>(table, `select=*&order=id.asc&limit=${SUPABASE_PAGE}&offset=${from}`);
     rows.push(...page);
-    if (page.length < PAGE) return rows;
+    if (page.length < SUPABASE_PAGE) return rows;
   }
 }
 

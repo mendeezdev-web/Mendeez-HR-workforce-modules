@@ -1,4 +1,4 @@
-import { SESSION_COOKIE } from "@/lib/constants";
+import { LOGIN_MESSAGES, SESSION_COOKIE } from "@/lib/constants";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -10,17 +10,6 @@ import { readSession } from "@/lib/services/auth";
 import { requestCode, signInWithPassword, verifyCode } from "@/lib/actions/login";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
-const MESSAGES: Record<string, string> = {
-  email: "Enter a valid email address.",
-  access: "This email does not have access. Ask the owner to add it on Access.",
-  code: "That code is wrong, expired, or from an older email. Use the code in the newest email, or send a new one.",
-  rate: "Too many codes were requested. Wait a few minutes, then try again.",
-  locked: "Too many wrong attempts for this email. Wait 15 minutes, then try again.",
-  config: "Email sign-in is not set up yet. The owner needs to add the Supabase keys.",
-  send: "The code could not be sent. Try again in a minute.",
-  password: "That email and password do not match, or this email does not have access.",
-};
 
 export default async function LoginPage({
   searchParams,
@@ -34,7 +23,7 @@ export default async function LoginPage({
   const session = readSession(jar.get(SESSION_COOKIE)?.value);
   if (session && (await canSignIn(session))) redirect(homeFor(session));
 
-  const error = q.e ? MESSAGES[q.e] || MESSAGES.send : "";
+  const error = q.e ? LOGIN_MESSAGES[q.e] || LOGIN_MESSAGES.send : "";
   const email = (q.email || "").slice(0, 254);
   const askCode = q.step === "code" && email.length > 0;
   // Changes with every code that is sent, and stays the same after a wrong code. It tells "Resend code" when to

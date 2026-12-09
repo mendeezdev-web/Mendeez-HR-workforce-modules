@@ -13,21 +13,13 @@
 // READ-ONLY: GET requests only. POSTEX_API_TOKEN stays on the server and is never logged. Customer names, phones and
 // addresses in PostEx answers are dropped; event messages keep no long digit runs.
 // The calls themselves (10-day pieces, retries on timeouts and 5xx) are in lib/api/postex.ts.
+import { DETAIL_CONCURRENCY, ECOM_POSTEX_DESK_FAIL_TTL_MS, ECOM_POSTEX_DESK_STALE_OK_MS, HIST_TTL_MS, LIST_CONCURRENCY, LIST_TTL_MS, PAY_RECHECK_MS, hist, pay } from "@/lib/constants";
 import type { DeskParcel, DeskPostexRead, PxEvent, PxHistory, PxPay } from "@/lib/types";
 import { keepRunning, postexConfigured, postexGet, postexOrders, postexWhy } from "@/lib/api/postex";
 
-const LIST_TTL_MS = 5 * 60_000;
-const FAIL_TTL_MS = 60_000;
-const HIST_TTL_MS = 30 * 60_000;
-const PAY_RECHECK_MS = 3 * 3600e3;
-const STALE_OK_MS = 30 * 60_000;
-const LIST_CONCURRENCY = 3;
-const DETAIL_CONCURRENCY = 8;
-
 let list: { at: number; ttl: number; from: string; data: DeskPostexRead } | null = null;
 let listInflight: Promise<DeskPostexRead> | null = null;
-const hist = new Map<string, { at: number; st: string; h: PxHistory }>();
-const pay = new Map<string, { at: number; p: PxPay }>();
+
 let detailInflight: Promise<void> | null = null;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -91,11 +83,11 @@ export function readDeskPostex(from: string): Promise<DeskPostexRead> {
       .then((data) => {
         // a failed read keeps serving the last good list for up to 30 minutes, marked by its own time stamp, and is
         // tried again after FAIL_TTL_MS (not on every request)
-        if (!data.live && list?.data.live && list.from === from && Date.now() - list.at < STALE_OK_MS) {
-          list = { ...list, ttl: Date.now() - list.at + FAIL_TTL_MS };
+        if (!data.live && list?.data.live && list.from === from && Date.now() - list.at < ECOM_POSTEX_DESK_STALE_OK_MS) {
+          list = { ...list, ttl: Date.now() - list.at + ECOM_POSTEX_DESK_FAIL_TTL_MS };
           return list.data;
         }
-        list = { at: Date.now(), ttl: data.live ? LIST_TTL_MS : FAIL_TTL_MS, from, data };
+        list = { at: Date.now(), ttl: data.live ? LIST_TTL_MS : ECOM_POSTEX_DESK_FAIL_TTL_MS, from, data };
         return data;
       })
       .finally(() => {

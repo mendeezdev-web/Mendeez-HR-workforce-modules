@@ -1,21 +1,10 @@
-import { SERVE_STALE, SHOPS } from "@/lib/constants";
-import type { Move, PlanningView, SizeGap, Slow } from "@/lib/types";
+import { CENTRAL_WAREHOUSE, ECOM, FRESH_MS_1_MIN, NOT_GIFTKARTE_SQL, PLANNING_SELL, SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { Move, PlanningCell, PlanningView, SizeGap, Slow } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 
-const FRESH_MS = 60_000;
-const CENTRAL = "00100020001";
-const ECOM = "00100010019";
 const SHOP_CODES = new Set<string>(SHOPS.map((s) => s.code));
-const LOCS = [...SHOPS.map((s) => s.code), CENTRAL, ECOM].map((c) => `'${c}'`).join(",");
-const SELL = `
-  AND ISNULL(m.NotforSale,0)=0
-  AND ISNULL(m.CoBrandName,'')<>'Shopping Bags'
-  AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Hangers','Packaging','Fixture','Fixtures','Mannequin','Display','Carry Bag','Stationery','Papper Bags')
-  AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')
-  AND m.DesignNo NOT LIKE '%REJ%' AND m.DesignNo NOT LIKE '%[0-9]B'
-  AND ISNULL(m.DesignDesc,'') NOT LIKE '%reject%' AND ISNULL(m.DesignDesc,'') NOT LIKE '%-B'`;
-const GIFT = " AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
+const LOCS = [...SHOPS.map((s) => s.code), CENTRAL_WAREHOUSE, ECOM].map((c) => `'${c}'`).join(",");
 
 function n(v: unknown) {
   const x = Number(v);
@@ -29,15 +18,13 @@ function day(v: unknown) {
 
 const names: Record<string, string> = {
   ...Object.fromEntries(SHOPS.map((s) => [s.code, s.name])),
-  [CENTRAL]: "Central warehouse",
+  [CENTRAL_WAREHOUSE]: "Central warehouse",
   [ECOM]: "E-commerce",
 };
 
 function place(code: string) {
   return names[code] || code;
 }
-
-type Cell = { loc: string; design: string; colour: string; cat: string; cobrand: string; oh: number; sizes: Set<string>; s30: number; s90: number };
 
 async function build(): Promise<PlanningView> {
   const db = await getPool();
@@ -48,7 +35,7 @@ async function build(): Promise<PlanningView> {
       ISNULL(NULLIF(LTRIM(RTRIM(m.Sizes)),''),'-') sz, ISNULL(m.CategoryName,'') cat, ISNULL(m.CoBrandName,'') cobrand,
       CAST(SUM(f.OpQty+f.PurQty+f.StockIn+f.Adjustment-f.NetSales-f.StockOut-f.Hold) AS int) oh
     FROM FinishGoodsStockBalance f JOIN MasterData m ON m.Barcode=f.Barcode
-    WHERE f.Location IN (${LOCS}) AND ISNULL(m.DesignNo,'')<>'' ${SELL}
+    WHERE f.Location IN (${LOCS}) AND ISNULL(m.DesignNo,'')<>'' ${PLANNING_SELL}
     GROUP BY f.Location, m.DesignNo, ISNULL(NULLIF(LTRIM(RTRIM(m.ColorName)),''),'-'), ISNULL(NULLIF(LTRIM(RTRIM(m.Sizes)),''),'-'), m.CategoryName, m.CoBrandName
     HAVING SUM(f.OpQty+f.PurQty+f.StockIn+f.Adjustment-f.NetSales-f.StockOut-f.Hold) > 0;
     SELECT s.Location loc, m.DesignNo design, ISNULL(NULLIF(LTRIM(RTRIM(m.ColorName)),''),'-') colour,
@@ -56,7 +43,7 @@ async function build(): Promise<PlanningView> {
       CAST(SUM(CASE WHEN s.Qty>0 THEN s.Qty ELSE 0 END) AS int) s90
     FROM SalesBI s JOIN MasterData m ON m.Barcode=s.Barcode
     WHERE s.Location IN (${LOCS}) AND ISNULL(m.DesignNo,'')<>''
-      AND s.BillDate>=DATEADD(DAY,-90,CAST(GETDATE() AS DATE)) AND s.BillDate<=CAST(GETDATE() AS DATE) ${SELL} ${GIFT}
+      AND s.BillDate>=DATEADD(DAY,-90,CAST(GETDATE() AS DATE)) AND s.BillDate<=CAST(GETDATE() AS DATE) ${PLANNING_SELL} ${NOT_GIFTKARTE_SQL}
     GROUP BY s.Location, m.DesignNo, ISNULL(NULLIF(LTRIM(RTRIM(m.ColorName)),''),'-');
     SELECT m.LocationTo loc, d.DesignNo design, DATEDIFF(DAY, MIN(m.ReceiveDate), CAST(GETDATE() AS DATE)) age
     FROM tblTransferReceiveDesignMst m JOIN tblTransferReceiveDesignDtl d ON d.ReceiveNo=m.ReceiveNo
@@ -70,7 +57,7 @@ async function build(): Promise<PlanningView> {
   `);
 
   const sets = (batch.recordsets || []) as Record<string, unknown>[][];
-  const cells = new Map<string, Cell>();
+  const cells = new Map<string, PlanningCell>();
   const cell = (loc: string, design: string, colour: string) => {
     const key = `${loc}|${design}|${colour}`;
     let row = cells.get(key);
@@ -116,7 +103,7 @@ async function build(): Promise<PlanningView> {
     const age = arrived.get(`${row.loc}|${row.design}`);
     if (age != null && age < 45) continue;
     slow.push({ shop: place(row.loc), design: row.design, colour: row.colour, units: row.oh, category: row.cat });
-    moves.push({ design: row.design, colour: row.colour, from: place(row.loc), to: place(CENTRAL), units: row.oh, why: "No sale in 90 days. The whole colour comes back." });
+    moves.push({ design: row.design, colour: row.colour, from: place(row.loc), to: place(CENTRAL_WAREHOUSE), units: row.oh, why: "No sale in 90 days. The whole colour comes back." });
     used.add(`${row.loc}|${row.design}|${row.colour}`);
     row.oh = 0;
   }
@@ -128,7 +115,7 @@ async function build(): Promise<PlanningView> {
     let gap = need.s30 - need.oh;
     const donors = [...cells.values()]
       .filter((d) => d.design === need.design && d.colour === need.colour && d.loc !== need.loc && d.loc !== ECOM && d.oh > 0 && !used.has(`${d.loc}|${d.design}|${d.colour}`))
-      .sort((a, b) => (a.loc === CENTRAL ? -1 : 1) - (b.loc === CENTRAL ? -1 : 1) || a.s30 - b.s30);
+      .sort((a, b) => (a.loc === CENTRAL_WAREHOUSE ? -1 : 1) - (b.loc === CENTRAL_WAREHOUSE ? -1 : 1) || a.s30 - b.s30);
     for (const donor of donors) {
       if (gap <= 0) break;
       if (SHOP_CODES.has(donor.loc) && perfume(donor.cat) && donor.oh <= 4) continue;
@@ -159,7 +146,7 @@ async function build(): Promise<PlanningView> {
   for (const [key, shop] of byShopDesign) {
     if (!shop.selling) continue;
     const design = key.split("|")[1];
-    const central = [...cells.values()].filter((c) => c.loc === CENTRAL && c.design === design);
+    const central = [...cells.values()].filter((c) => c.loc === CENTRAL_WAREHOUSE && c.design === design);
     const missing = new Set<string>();
     for (const c of central) for (const sz of c.sizes) if (!shop.sizes.has(sz)) missing.add(sz);
     if (missing.size) sizes.push({ shop: shop.shop, design: shop.design, missing: [...missing].slice(0, 8).join(", ") });
@@ -183,5 +170,5 @@ async function build(): Promise<PlanningView> {
 }
 
 export async function getPlanning(): Promise<PlanningView> {
-  return cached("planning", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("planning", FRESH_MS_1_MIN / 1000, build, SERVE_STALE);
 }

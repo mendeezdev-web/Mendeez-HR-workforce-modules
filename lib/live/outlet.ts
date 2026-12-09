@@ -1,22 +1,10 @@
-import { SERVE_STALE, TTL } from "@/lib/constants";
+import { NOT_GIFTKARTE_SQL, OUTLET_SELL, SERVE_STALE, TTL } from "@/lib/constants";
 import type { OutletView } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { shopTarget } from "@/lib/records/outlet-targets";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { shopByCode } from "@/lib/shops";
 import { cached, invalidate } from "@/lib/services/cache";
-const GIFT =
-  " AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
-const SELL = `
-  AND ISNULL(m.NotforSale,0)=0
-  AND ISNULL(m.CoBrandName,'')<>'Shopping Bags'
-  AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Hangers','Packaging','Fixture','Fixtures','Mannequin','Display','Carry Bag','Stationery','Papper Bags')
-  AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')
-  AND m.DesignNo NOT LIKE '%REJ%'
-  AND m.DesignNo NOT LIKE '%[0-9]B'
-  AND ISNULL(m.DesignDesc,'') NOT LIKE '%reject%'
-  AND ISNULL(m.DesignDesc,'') NOT LIKE '%-B'
-  AND ISNULL(m.DesignDesc,'') NOT LIKE '% B'`;
 
 function n(v: unknown) {
   const x = Number(v);
@@ -76,11 +64,11 @@ async function loadOutlet(code: string): Promise<OutletView> {
       CAST(SUM(CASE WHEN s.NetSale>0 THEN s.NetSale ELSE 0 END) AS bigint) snet
     FROM SalesBI s
     WHERE s.Location='${loc}'
-      AND s.BillDate>=CAST(GETDATE() AS DATE) AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${GIFT};
+      AND s.BillDate>=CAST(GETDATE() AS DATE) AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${NOT_GIFTKARTE_SQL};
     SELECT CAST(-SUM(s.NetSale) AS bigint) ret
     FROM SalesBI s
     WHERE s.Location='${loc}' AND s.Qty<0
-      AND s.BillDate>=CAST(GETDATE() AS DATE) AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${GIFT};
+      AND s.BillDate>=CAST(GETDATE() AS DATE) AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${NOT_GIFTKARTE_SQL};
     SELECT
       COUNT(DISTINCT CASE WHEN s.NetSale>0 THEN s.BillNo END) b,
       CAST(SUM(s.Qty) AS int) u,
@@ -88,12 +76,12 @@ async function loadOutlet(code: string): Promise<OutletView> {
     FROM SalesBI s
     WHERE s.Location='${loc}'
       AND s.BillDate>=DATEFROMPARTS(YEAR(GETDATE()),MONTH(GETDATE()),1)
-      AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${GIFT};
+      AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${NOT_GIFTKARTE_SQL};
     SELECT CAST(-SUM(s.NetSale) AS bigint) ret
     FROM SalesBI s
     WHERE s.Location='${loc}' AND s.Qty<0
       AND s.BillDate>=DATEFROMPARTS(YEAR(GETDATE()),MONTH(GETDATE()),1)
-      AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${GIFT};
+      AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${NOT_GIFTKARTE_SQL};
     SELECT s.SalesPerson sp,
       COUNT(DISTINCT CASE WHEN s.NetSale>0 THEN s.BillNo END) b,
       CAST(SUM(s.Qty) AS int) u,
@@ -101,20 +89,20 @@ async function loadOutlet(code: string): Promise<OutletView> {
     FROM SalesBI s
     WHERE s.Location='${loc}' AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson))<>''
       AND s.BillDate>=DATEFROMPARTS(YEAR(GETDATE()),MONTH(GETDATE()),1)
-      AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${GIFT}
+      AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${NOT_GIFTKARTE_SQL}
     GROUP BY s.SalesPerson;
     SELECT s.SalesPerson sp, CAST(-SUM(s.NetSale) AS bigint) ret
     FROM SalesBI s
     WHERE s.Location='${loc}' AND s.Qty<0 AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson))<>''
       AND s.BillDate>=DATEFROMPARTS(YEAR(GETDATE()),MONTH(GETDATE()),1)
-      AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${GIFT}
+      AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${NOT_GIFTKARTE_SQL}
     GROUP BY s.SalesPerson;
     SELECT Code, Name FROM tblSalesman WHERE ISNULL(Code,'')<>'';
     SELECT m.DesignNo design, MAX(LTRIM(RTRIM(m.DesignDesc))) nm, MAX(LTRIM(RTRIM(m.CategoryName))) cat,
       CAST(SUM(f.OpQty+f.PurQty+f.StockIn+f.Adjustment-f.NetSales-f.StockOut-f.Hold) AS int) oh,
       MAX(f.Barcode) bc, CAST(MAX(TRY_CONVERT(decimal(18,2), m.Price)) AS int) price
     FROM FinishGoodsStockBalance f JOIN MasterData m ON m.Barcode=f.Barcode
-    WHERE f.Location='${loc}' AND ISNULL(m.DesignNo,'')<>''${SELL}
+    WHERE f.Location='${loc}' AND ISNULL(m.DesignNo,'')<>''${OUTLET_SELL}
     GROUP BY m.DesignNo
     HAVING SUM(f.OpQty+f.PurQty+f.StockIn+f.Adjustment-f.NetSales-f.StockOut-f.Hold) > 0
     ORDER BY oh DESC;

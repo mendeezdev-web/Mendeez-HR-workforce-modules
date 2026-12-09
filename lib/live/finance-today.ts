@@ -1,4 +1,4 @@
-import { COD_WINDOW_DAYS, ECOM_LOCATION, INTERNAL, SERVE_STALE, XSALES } from "@/lib/constants";
+import { COD_ORDERS, COD_WINDOW_DAYS, ECOM_LOCATION, FINANCE_TODAY_FRESH_S, INTERNAL, SERVE_STALE, XSALES } from "@/lib/constants";
 import type { FinanceToday } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
@@ -14,14 +14,10 @@ import { todayDates } from "@/lib/finance/today";
  *    marked Dispatched, booked in the last 21 days (the remittance window). Couriers = dispatched COD, 30 days.
  */
 
-const FRESH_S = 5 * 60;
-
 function num(v: unknown) {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
 }
-
-const COD_ORDERS = `(payment_method LIKE '%Delivery%' OR CodAmount>0)`;
 
 async function build(): Promise<FinanceToday> {
   const d = todayDates(pktToday());
@@ -69,5 +65,5 @@ GROUP BY CourierCompany;`,
 
 /** Throws when GTech cannot be read. The cache key carries the date, so a new day starts a new entry. */
 export async function getFinanceToday(): Promise<FinanceToday> {
-  return cached(`feed:finance-today:${pktToday()}`, FRESH_S, build, SERVE_STALE);
+  return cached(`feed:finance-today:${pktToday()}`, FINANCE_TODAY_FRESH_S, build, SERVE_STALE);
 }

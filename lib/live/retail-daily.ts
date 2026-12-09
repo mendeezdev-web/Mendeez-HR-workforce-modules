@@ -1,5 +1,5 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { DailyShopRow, DailyStaffRow, RetailDaily } from "@/lib/types";
+import { FRESH_MS_5_MIN, JUNK_SQL, RD_DAYS, SERVE_STALE } from "@/lib/constants";
+import type { DailyShopRow, DailyStaffRow, RawRecord, RetailDaily } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
@@ -21,21 +21,6 @@ import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
  *  - today is INCLUDED and partial, so "Today" works in the picker.
  */
 
-const RD_DAYS = 540;
-/**
- * Five minutes, not sixty seconds. This feed is 540 days of per-day x shop and per-day x staff plus a
- * full-history first-seen-phones pass for the new/repeat split, so a cold build costs ~7s. Nothing that
- * reads it (the shop board, the team list, the outlet reports) needs second-level freshness on history
- * that old, and the module cache is shared by every page in the process, so five minutes means at most
- * one slow request in fifty rather than one a minute.
- */
-const FRESH_MS = 5 * 60_000;
-
-/** the placeholder names the tills capture instead of a real customer (canonical list). */
-const JUNK_SQL =
-  "LOWER(cust) NOT IN ('no','na','n/a','n0','nil','000','0','00','xxx','cash','-','.','x','walk','walkin','customer','guest','abc','test') AND LEN(cust)>=3";
-
-type Raw = Record<string, unknown>;
 let namesCache: { at: number; data: Record<string, string> } | null = null;
 
 function text(value: unknown, max = 200) {
@@ -153,13 +138,13 @@ SELECT d, loc, SUM(CASE WHEN ${JUNK_SQL} THEN 1 ELSE 0 END) cap FROM bl GROUP BY
   });
   const shopKey = (d: string, loc: string) => `${d}|${loc}`;
 
-  for (const raw of (salesRows || []) as Raw[]) {
+  for (const raw of (salesRows || []) as RawRecord[]) {
     const d = dateStr(raw.d);
     const loc = text(raw.loc, 40);
     if (!d || !loc) continue;
     shop.set(shopKey(d, loc), { ...blank(d, loc), b: int(raw.b), u: int(raw.u), s: int(raw.snet), disc: int(raw.disc) });
   }
-  for (const raw of (returnRows || []) as Raw[]) {
+  for (const raw of (returnRows || []) as RawRecord[]) {
     const d = dateStr(raw.d);
     const loc = text(raw.loc, 40);
     if (!d || !loc) continue;
@@ -169,7 +154,7 @@ SELECT d, loc, SUM(CASE WHEN ${JUNK_SQL} THEN 1 ELSE 0 END) cap FROM bl GROUP BY
     row.rtu = int(raw.rtu);
     shop.set(shopKey(d, loc), row);
   }
-  for (const raw of (customerRows || []) as Raw[]) {
+  for (const raw of (customerRows || []) as RawRecord[]) {
     const d = dateStr(raw.d);
     const loc = text(raw.loc, 40);
     if (!d || !loc) continue;
@@ -179,7 +164,7 @@ SELECT d, loc, SUM(CASE WHEN ${JUNK_SQL} THEN 1 ELSE 0 END) cap FROM bl GROUP BY
     shop.set(shopKey(d, loc), row);
   }
 
-  for (const raw of (shopCaptureRows || []) as Raw[]) {
+  for (const raw of (shopCaptureRows || []) as RawRecord[]) {
     const d = dateStr(raw.d);
     const loc = text(raw.loc, 40);
     if (!d || !loc) continue;
@@ -194,14 +179,14 @@ SELECT d, loc, SUM(CASE WHEN ${JUNK_SQL} THEN 1 ELSE 0 END) cap FROM bl GROUP BY
   });
   const staffKey = (d: string, sp: string, loc: string) => `${d}|${sp}|${loc}`;
 
-  for (const raw of (staffRows || []) as Raw[]) {
+  for (const raw of (staffRows || []) as RawRecord[]) {
     const d = dateStr(raw.d);
     const sp = text(raw.sp, 40);
     const loc = text(raw.loc, 40);
     if (!d || !loc) continue;
     staff.set(staffKey(d, sp, loc), { ...blankStaff(d, sp, loc), b: int(raw.b), u: int(raw.u), s: int(raw.snet), disc: int(raw.disc) });
   }
-  for (const raw of (staffReturnRows || []) as Raw[]) {
+  for (const raw of (staffReturnRows || []) as RawRecord[]) {
     const d = dateStr(raw.d);
     const sp = text(raw.sp, 40);
     const loc = text(raw.loc, 40);
@@ -210,7 +195,7 @@ SELECT d, loc, SUM(CASE WHEN ${JUNK_SQL} THEN 1 ELSE 0 END) cap FROM bl GROUP BY
     row.ret = int(raw.ret);
     staff.set(staffKey(d, sp, loc), row);
   }
-  for (const raw of (captureRows || []) as Raw[]) {
+  for (const raw of (captureRows || []) as RawRecord[]) {
     const d = dateStr(raw.d);
     const sp = text(raw.sp, 40);
     const loc = text(raw.loc, 40);
@@ -221,7 +206,7 @@ SELECT d, loc, SUM(CASE WHEN ${JUNK_SQL} THEN 1 ELSE 0 END) cap FROM bl GROUP BY
   }
 
   const staffNames: Record<string, string> = {};
-  for (const raw of (nameRows || []) as Raw[]) {
+  for (const raw of (nameRows || []) as RawRecord[]) {
     const code = text(raw.Code, 40);
     if (code) staffNames[code] = text(raw.Name, 80);
   }
@@ -242,7 +227,7 @@ SELECT d, loc, SUM(CASE WHEN ${JUNK_SQL} THEN 1 ELSE 0 END) cap FROM bl GROUP BY
 }
 
 export async function getRetailDaily(): Promise<RetailDaily> {
-  return cached("feed:retail-daily", FRESH_MS / 1000, () => build(RD_DAYS), SERVE_STALE);
+  return cached("feed:retail-daily", FRESH_MS_5_MIN / 1000, () => build(RD_DAYS), SERVE_STALE);
 }
 
 /**

@@ -1,23 +1,11 @@
 import { TTL } from "@/lib/constants";
-import type { CatalogCheck, ImageMedia } from "@/lib/types";
+import type { CatalogCheck, ImageMedia, ProductByHandle } from "@/lib/types";
 import { shopifyGraph } from "@/lib/api/shopify";
 import { cached } from "@/lib/services/cache";
 import { centralUnitsByBarcode, fillMissingAlt, logPublish, onlineStorePublicationId, setActiveAndPublishOnline } from "@/lib/live/shopify-publish";
 
 // Catalog sorter: publish an ACTIVE product that is on Shopify but not on the Online Store yet.
 // The triage file is a snapshot, so every check is repeated live right before a publish.
-
-type ProductByHandle = {
-  productByHandle: {
-    id: string;
-    title: string;
-    status: string;
-    productType: string;
-    media: { nodes: ImageMedia[] };
-    variants: { nodes: { barcode: string | null }[] };
-    publishedOnPublication: boolean;
-  } | null;
-};
 
 // The page view. Cached for a few minutes; publishCatalogProduct never reads this and re-checks live.
 export async function checkCatalogProduct(handle: string): Promise<CatalogCheck> {

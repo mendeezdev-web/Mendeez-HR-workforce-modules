@@ -1,5 +1,5 @@
-import { SERVE_STALE, SHOPS } from "@/lib/constants";
-import type { AuditIndexRow, AuditShopCards, SelfAuditCard } from "@/lib/types";
+import { FRESH_MS_5_MIN, IMAGES_PAGE, IMAGE_FRESH_MS, IMAGE_RETRY_MS, MAX_IMAGE_PAGES, SELF_AUDIT_FEED_MEND, SELF_AUDIT_FEED_OH, SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { AuditIndexRow, AuditShopCards, ImagesPage, SelfAuditCard, SelfAuditFeedPack } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
@@ -15,16 +15,6 @@ import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
  * tag price, which prices a shortage or excess for every viewer - never a stock value.
  */
 
-const FRESH_MS = 5 * 60_000;
-const MEND =
-  "ISNULL(m.NotforSale,0)=0 AND ISNULL(m.CoBrandName,'')<>'Shopping Bags' AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Papper Bags') AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')";
-const OH = "b.OpQty+b.PurQty+b.StockIn+b.Adjustment-b.NetSales-b.StockOut-b.Hold";
-
-type Raw = Record<string, unknown>;
-type Pack = { at: number; generated: string; as_of: string; shops: Map<string, AuditShopCards> };
-
-const IMAGE_FRESH_MS = 15 * 60_000;
-const IMAGE_RETRY_MS = 2 * 60_000; // a failed photo walk is retried after 2 minutes
 let images: { at: number; map: Map<string, string>; ok: boolean } | null = null;
 
 function text(value: unknown) {
@@ -40,30 +30,6 @@ function pktNow() {
   const stamp = new Date(Date.now() + 5 * 3600 * 1000).toISOString();
   return { generated: stamp.slice(0, 16).replace("T", " "), as_of: stamp.slice(0, 10) };
 }
-
-const IMAGES_PAGE = `query($cursor: String) {
-  products(first: 250, after: $cursor) {
-    pageInfo { hasNextPage endCursor }
-    nodes {
-      handle
-      featuredMedia { preview { image { url } } }
-      media(first: 1) { nodes { ... on MediaImage { image { url } } } }
-      variants(first: 100) { nodes { sku barcode } }
-    }
-  }
-}`;
-const MAX_IMAGE_PAGES = 80; // 20,000 products: far above the ~3,500 listed
-
-type ImagesPage = {
-  products: {
-    pageInfo: { hasNextPage: boolean; endCursor: string | null };
-    nodes: {
-      featuredMedia?: { preview?: { image?: { url?: string | null } | null } | null } | null;
-      media?: { nodes?: { image?: { url?: string | null } | null }[] } | null;
-      variants?: { nodes?: { sku?: string | null; barcode?: string | null }[] } | null;
-    }[];
-  };
-};
 
 /** live: Shopify's featured photo for every variant barcode and SKU (the same walk the creative feed uses). Fails if the walk is incomplete. */
 async function liveImageMap(): Promise<Map<string, string>> {
@@ -113,7 +79,7 @@ function key(loc: string, bc: string) {
   return `${loc}|${bc}`;
 }
 
-async function load(): Promise<Pack> {
+async function load(): Promise<SelfAuditFeedPack> {
   await getPool();
   const inList = `(${SHOPS.map((shop) => `'${shop.code}'`).join(",")})`;
   const [stock, sold, out, inn, vel] = await gtechBatch(
@@ -121,10 +87,10 @@ async function load(): Promise<Pack> {
 SELECT b.Location AS loc, b.Barcode AS bc, ISNULL(m.DesignNo,'') AS dn, ISNULL(m.DesignDesc,'') AS dd,
   ISNULL(m.CategoryName,'') AS cat, ISNULL(m.ItemName,'') AS itm, ISNULL(m.ColorName,'') AS col,
   ISNULL(NULLIF(LTRIM(RTRIM(m.Sizes)),''),'-') AS sz,
-  CAST(${OH} AS int) AS qty, CAST(ISNULL(b.Adjustment,0) AS int) AS adj,
+  CAST(${SELF_AUDIT_FEED_OH} AS int) AS qty, CAST(ISNULL(b.Adjustment,0) AS int) AS adj,
   CAST(ISNULL(m.PrimeCost,0) AS float) AS prime, CAST(ISNULL(m.Price,0) AS float) AS price
 FROM FinishGoodsStockBalance b JOIN MasterData m ON m.Barcode=b.Barcode
-WHERE b.Location IN ${inList} AND ${MEND} AND (${OH}) > 0;
+WHERE b.Location IN ${inList} AND ${SELF_AUDIT_FEED_MEND} AND (${SELF_AUDIT_FEED_OH}) > 0;
 
 SELECT s.Location AS loc, s.Barcode AS bc, CAST(SUM(s.Qty) AS int) AS q
 FROM SalesBI s WHERE s.BillDate = CAST(GETDATE() AS DATE) AND s.Location IN ${inList}
@@ -251,7 +217,7 @@ GROUP BY s.Location, s.Barcode;
 }
 
 async function held() {
-  return cached("feed:self-audit", FRESH_MS / 1000, load, SERVE_STALE);
+  return cached("feed:self-audit", FRESH_MS_5_MIN / 1000, load, SERVE_STALE);
 }
 
 export async function getSelfAuditCards(code: string): Promise<AuditShopCards | null> {

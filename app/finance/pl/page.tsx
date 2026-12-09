@@ -1,4 +1,4 @@
-import type { PlGroup } from "@/lib/types";
+import { GROUP_LABEL, PL_ERRORS } from "@/lib/constants";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
@@ -15,19 +15,9 @@ import { Input } from "@/components/ui/input";
 
 export const dynamic = "force-dynamic";
 
-const PL_ERRORS = "Enter the GST and the adjustment as whole rupees, or leave them blank.";
-
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const money = (n: number) => (n < 0 ? "-Rs " : "Rs ") + pkr.format(Math.abs(Math.round(n)));
 const pct = (n: number | null) => (n == null ? "—" : `${n.toFixed(1)}%`);
-
-const GROUP_LABEL: Record<PlGroup, string> = {
-  revenue: "Sales",
-  other: "Other income",
-  cogs: "Cost of sales",
-  opex: "Overheads",
-  below: "Below operating profit",
-};
 
 export default async function FinancePlPage({ searchParams }: { searchParams: Promise<{ e?: string; saved?: string }> }) {
   const email = await requireModule("finance");

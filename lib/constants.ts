@@ -1,41 +1,287 @@
 // All constant data for the app (lookup tables, labels, codes, fixed lists), grouped by the module it belongs to.
 // Pure data only: no functions, no env reads, no runtime imports, so it is safe in server and client code.
 import type {
+  AskDept,
   BankId,
   BankSide,
   BonusView,
   BountyFilter,
   BountyRules,
   CacheOptions,
+  CacheStore,
+  CardKey,
   CardStatus,
+  CashReconFlag,
   Column,
+  CourierCat,
+  CourierCols,
   CourierState,
   CustomerPeriod,
   DemandStatus,
   DiscountPeriod,
+  FallbackStateMark,
+  FeedTier,
   FieldDef,
   FinanceControls,
+  FinanceTone,
   Flag,
   GiftkarteRules,
   InventoryOffer,
   LedgerAccount,
+  LineStatus,
+  LiveStatus,
   MarketingSource,
+  MetaAdsDailyAction,
   Mode,
+  MonthDiff,
+  MoveFlag,
+  NotesDoc,
   OpsCheck,
   OutletReportView,
+  OutletReportsPack,
   OutletStockView,
   OutletStockWin,
   PeriodKey,
+  PlGroup,
   Pools,
+  PostexParcel,
+  ProfileDef,
+  ProjectionLog,
+  PxHistory,
+  PxPay,
+  RateLimitEntry,
   ReportCmp,
   ReportPeriod,
   ReportView,
   RetailPeriodKey,
   RoleId,
+  SelfAuditDoc,
+  SelfAuditRules,
+  ShelfProblem,
+  StaffView,
+  StatementCols,
+  StationBase,
+  Status,
   StockView,
   StockWin,
+  Tone,
   TreasuryFormFieldDef,
+  TypeStatus,
+  UploadProduct,
+  UserRow,
+  UsersStatus,
 } from "./types";
+import type { loadRows } from "@/lib/live/retail-requests";
+
+// ---- shared (used by several modules below) ----
+
+export const DATA_FROM = "2025-05-15";
+
+export const FACTORY = "00100020001";
+
+export const SHOPS = [
+  { code: "00100010001", name: "DHA Cricket Stadium" },
+  { code: "00100010002", name: "The Warehouse (Badar)" },
+  { code: "00100010003", name: "Ocean Mall" },
+  { code: "00100010004", name: "Atrium Mall" },
+  { code: "00100010008", name: "Tariq Road" },
+  { code: "00100010009", name: "Lucky One Mall" },
+  { code: "00100010017", name: "Square One Mall" },
+  { code: "00100010018", name: "Malir Cantt" },
+  { code: "00100010023", name: "Dolmen Mall Tariq Road" },
+] as const;
+
+// ---- app/access/page ----
+
+export const ACCESS_ERRORS: Record<string, string> = {
+  "bad-email": "Enter a valid email address.",
+  "bad-role": "Choose a role from the list.",
+  "outlet-needs-shop": "An outlet role must be locked to one shop.",
+  owner: "The owner account is set by LOGIN_EMAIL and cannot be changed here.",
+  save: "That change was not saved. Try again.",
+};
+
+// ---- app/admin-desk/page ----
+
+export const OPEN_REQUEST_STATUSES = ["new", "assigned"];
+
+export const ADMIN_DESK_CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10";
+
+// the status chips over the list: the book's own filters (lib/live/retail-requests.ts requestMatch)
+export const CHIPS = ["open", "new", "overdue", "urgent", "backlog", "fixed", "approval"] as const;
+
+// ---- app/api/cron/build-feeds/route ----
+
+/**
+ * Rebuilds one tier of the heavy feeds and saves them (docs/SPEED_PLAN.md, step 3). Called by Supabase Cron:
+ *   GET /api/cron/build-feeds?tier=today|stock|slow   with   Authorization: Bearer <CRON_SECRET>
+ *
+ * It answers at once (202) and builds after the reply, so the caller's short HTTP timeout never cuts a build off.
+ * Add ?wait=1 to wait and get each job's time and result (for a manual check). A tier already running on this server
+ * is not started a second time.
+ */
+export const runningTiers = new Set<FeedTier>();
+
+/**
+ * Vercel stops a function after 300 s. A cold tier takes longer than that, and a run cut off in the middle always lost
+ * the same jobs: the ones at the end of the list. So no job is started after BUDGET_MS, and the run saves where it
+ * stopped; the next run of the tier starts there and goes round the list.
+ */
+export const BUILD_FEEDS_BUDGET_MS = 200_000;
+
+// ---- app/api/walk/photo/route ----
+
+export const FINGERPRINT = /^[0-9a-f]{16}$/;
+
+// ---- app/ceo/page ----
+
+export const BRIEF_FLAGS: Record<string, string> = {
+  ok: "The brief was written from the live feeds.",
+  save: "The brief was written but could not be saved. Check that Supabase is reachable and try again.",
+  feeds: "The brief was not written: the sales feeds did not answer. Try again in a minute.",
+};
+
+// ---- app/ceo/targets/page ----
+
+export const TARGETS_ERRORS: Record<string, string> = {
+  noprojection: "There is no projection to approve. The sales feed could not be read, so the projection could not be computed. Try again in a minute.",
+  save: "The save failed. Nothing was changed. Check that Supabase is reachable and try again.",
+  changed: "Someone saved the targets or the decisions after you opened this page. Nothing was saved. Reload and check the numbers.",
+  apply: "The decision was recorded, but the month did not reach the targets. Reload and approve again: approving replaces the same month, so it is safe to repeat.",
+  period: "The month on this page is not the month the projection proposes. Reload the page.",
+  tier: "Choose low, rec, high or custom.",
+  empty: "Enter a target for at least one shop.",
+  ecom: "The e-com target must be a whole number of rupees, or blank.",
+  nothing: "There is no current plan for that month to withdraw. Nothing was changed.",
+};
+
+// ---- app/config/ecom-targets/page ----
+
+export const ECOM_TARGETS_INPUT = "mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm";
+
+// ---- app/config/page ----
+
+export const CONFIG_ERRORS: Record<string, string> = {
+  key: "That setting does not exist.",
+  json: "The JSON is not valid. Nothing was saved. Fix the text and save again.",
+  changed: "Someone saved this setting after you opened it. Nothing was saved. Reload the page, check the new values, and apply your change again.",
+  save: "The save failed. Nothing was changed. Check that Supabase is reachable and try again.",
+};
+
+// ---- app/creative/plan/page ----
+
+export const PLAN_STATUS_LABEL: Record<string, string> = { todo: "To do", shot: "Shot", made: "Made", posted: "Posted", skipped: "Skipped" };
+
+// the tabs, as in the legacy app: Today (top three to do now), This week (the plan), Shoot list, Done, Rules
+export const PLAN_TABS = [
+  { key: "today", label: "Today" },
+  { key: "week", label: "This week" },
+  { key: "shoot", label: "Shoot list" },
+  { key: "done", label: "Done" },
+  { key: "rules", label: "Rules" },
+] as const;
+
+// ad jobs (asked for by Usman's team) go to Usman once made, as in the legacy app
+export const AD_SIGNALS = new Set(["ad_need", "agency_request"]);
+
+// ---- app/ecom-ops/board ----
+
+export const BOARD_BOX = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
+
+// cards where the desk records the call outcome (before the parcel leaves)
+export const OUTCOME_CARDS = new Set(["to_confirm", "to_book", "late_dispatch", "no_stock", "cancel_not_done"]);
+
+export const OUTCOMES = [
+  ["confirmed", "Confirmed"],
+  ["no_answer", "No answer"],
+  ["call_back", "Call back"],
+  ["cancel", "Cancel asked"],
+  ["fake", "Do not ship"],
+] as const;
+
+// ---- app/ecom-ops/page ----
+
+export const ECOM_OPS_VIEWS = [
+  ["today", "Do this now · all cards"],
+  ["couriers", "Couriers"],
+  ["confirm", "To confirm"],
+  ["dispatch", "Dispatch"],
+  ["returns", "Returns"],
+  ["cod", "Cash on delivery"],
+  ["issues", "Issues"],
+] as const;
+
+export const BOARD_WAIT_MS = 25_000;
+
+// ---- app/ecom-ops/uploader/page ----
+
+export const UPLOADER_STATUS_TONE: Record<UploadProduct["status"], string> = {
+  ready: "text-emerald-700",
+  draft: "text-emerald-700",
+  live: "text-emerald-700",
+  blocked: "text-red-700",
+  failed: "text-red-700",
+};
+
+export const VERDICT_TONE: Record<string, string> = { pass: "text-emerald-700", fix: "text-amber-700", block: "text-red-700", unavailable: "text-muted-foreground" };
+
+// ---- app/ecom-report/_views/campaigns ----
+
+// Rules shown on the Meta rows: same thresholds as the legacy Cockpit (scale, cut, refresh, gate).
+export const GATE = 3.5;
+
+export const SCALE = 5;
+
+export const FLOOR = 3;
+
+export const DEAD_SPEND = 5000;
+
+export const FATIGUE = 3.5;
+
+export const CAMPAIGNS_WINDOWS = [
+  { key: "today", label: "Today" },
+  { key: "yesterday", label: "Yesterday" },
+  { key: "last_7d", label: "Last 7 days" },
+  { key: "last_14d", label: "Last 14 days" },
+  { key: "last_30d", label: "Last 30 days" },
+  { key: "this_month", label: "This month" },
+  { key: "last_month", label: "Last month" },
+] as const;
+
+// Shopify net revenue for the same window (ecom snapshot). this_month uses the month-to-date figure.
+export const SALES_WINDOW: Record<string, "last_7d" | "last_30d" | "mtd"> = { last_7d: "last_7d", last_30d: "last_30d", this_month: "mtd" };
+
+// Tags on the curated MENDEEZ directives (legacy renderTriage colours).
+export const DIRECTIVE_TONE: Record<string, Tone> = { SCALE: "good", CUT: "bad", FIX: "bad", FOCUS: "info", PUSH: "info", HOLD: "warn", REVIEW: "warn" };
+
+export const TAG_CLS: Record<Tone, string> = {
+  good: "bg-emerald-100 text-emerald-800",
+  warn: "bg-amber-100 text-amber-800",
+  bad: "bg-red-100 text-red-800",
+  info: "bg-sky-100 text-sky-800",
+  dim: "bg-muted text-muted-foreground",
+  "": "bg-muted text-muted-foreground",
+};
+
+export const CALL_ORDER: Record<string, number> = { scale: 0, fix: 1, cut: 1, review: 2, watch: 2, hold: 3 };
+
+export const CALL_TONE: Record<string, Tone> = { scale: "good", fix: "bad", cut: "bad", review: "warn", watch: "warn", hold: "" };
+
+export const CREATIVE_TONE: Record<string, Tone> = { SCALE: "good", HOLD: "info", WATCH: "warn", CUT: "bad", FATIGUE: "warn", LOW: "dim" };
+
+// ---- app/ecom-report/_views/cockpit ----
+
+export const MOVE_LABEL: Record<string, string> = {
+  mode: "Mode",
+  pace: "Pace",
+  scale: "Scale",
+  cut: "Cut",
+  category: "Category",
+  channel: "Channel",
+  creative: "Creative",
+  stock: "Stock",
+  calendar: "Calendar",
+};
 
 // ---- app/ecom-report/_views/common ----
 
@@ -43,9 +289,56 @@ export const ECOM_REPORT_TABLE_WRAP = "mt-2 overflow-x-auto rounded-xl bg-card t
 
 export const SECTION_TITLE = "mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground";
 
-// ---- app/ecom/_tabs/tabs ----
+// ---- app/ecom-report/_views/plan ----
+
+export const TEXTAREA = "mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm";
+
+export const BTN = "rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground";
+
+// ---- app/ecom-report/_views/poas-trend-chart ----
+
+export const W = 720;
+
+export const H = 240;
+
+export const L = 48;
+
+export const R = 56;
+
+export const T = 12;
+
+export const B = 28;
+
+// ---- app/ecom-report/_views/returns ----
+
+// the courier card's own state: why the PostEx or GTech part is not read, set by lib/live/rto-builder.ts
+export const COURIER_KEY = "courier_summary.json";
+
+// ---- app/ecom-report/_views/spend ----
+
+export const SPEND_INPUT = "w-32 rounded-md border bg-background px-2 py-1 text-right text-sm tabular-nums";
+
+// ---- app/ecom-report/page ----
+
+export const NOTICE_TEXT: Record<string, string> = {
+  note: "Note saved.",
+  closed: "Note marked done.",
+  line: "Line saved.",
+  added: "Line added.",
+};
 
 export const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
+
+export const ECOM_REPORT_VIEWS = [
+  { id: "plan", label: "Plan" },
+  { id: "cockpit", label: "Cockpit" },
+  { id: "campaigns", label: "Campaigns" },
+  { id: "returns", label: "Returns & optimisation" },
+  { id: "spend", label: "Spend & budgets" },
+  { id: "health", label: "Site health" },
+] as const;
+
+// ---- app/ecom/_tabs/tabs ----
 
 export const ECOM_TABS = [
   { key: "overview", label: "Overview" },
@@ -54,6 +347,221 @@ export const ECOM_TABS = [
   { key: "cards", label: "Card Balances" },
 ] as const;
 
+// ---- app/finance/bank/page ----
+
+export const NOTE_CARD = "mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm";
+
+export const H2 = "mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground";
+
+export const BANK_STATUS: Record<LineStatus, { label: string; tone: string }> = {
+  matched: { label: "Matched", tone: "bg-emerald-100 text-emerald-800" },
+  amount_mismatch: { label: "Amount mismatch", tone: "bg-amber-100 text-amber-800" },
+  date_mismatch: { label: "Date mismatch", tone: "bg-amber-100 text-amber-800" },
+  missing_in_gtech: { label: "Missing in GTech", tone: "bg-red-100 text-red-800" },
+};
+
+export const BANK_VIEWS = [
+  { id: "recon", label: "Reconciliation" },
+  { id: "cashflow", label: "Cash flow" },
+  { id: "book", label: "Bank book" },
+  { id: "import", label: "Statements" },
+] as const;
+
+// ---- app/finance/controls/page ----
+
+export const CONTROLS_STATUS: Record<CardStatus, { label: string; ring: string; text: string }> = {
+  red: { label: "Red", ring: "border-l-red-600", text: "text-red-700" },
+  amber: { label: "Amber", ring: "border-l-amber-500", text: "text-amber-700" },
+  green: { label: "OK", ring: "border-l-emerald-600", text: "text-emerald-700" },
+  grey: { label: "Not measured", ring: "border-l-muted-foreground/40", text: "text-muted-foreground" },
+};
+
+export const RESULT: Record<string, { text: string; ok: boolean }> = {
+  reviewed: { text: "Marked reviewed.", ok: true },
+  escalated: { text: "Escalated. It is on the owner's task list as high priority. Nothing was sent on WhatsApp.", ok: true },
+  assigned: { text: "Task created.", ok: true },
+  note: { text: "Write what you checked before marking the card reviewed.", ok: false },
+  who: { text: "Choose an active person to assign the task to.", ok: false },
+  team: { text: "Choose a team for the task.", ok: false },
+  what: { text: "Say what should be done.", ok: false },
+  save: { text: "The database did not answer. Nothing was saved.", ok: false },
+};
+
+// ---- app/finance/page ----
+
+export const FINANCE_TONE: Record<FinanceTone, string> = { good: "text-emerald-700", warn: "text-amber-700", bad: "text-red-700", "": "" };
+
+export const CARD_TONE: Record<CardStatus, string> = { red: "text-red-700", amber: "text-amber-700", green: "text-emerald-700", grey: "text-muted-foreground" };
+
+// ---- app/finance/pl/import/page ----
+
+export const IMPORT_ERRORS: Record<string, string> = {
+  check: "The file did not pass the check when it was saved. Choose it again.",
+};
+
+// ---- app/finance/pl/inputs/page ----
+
+export const INPUTS_ERRORS: Record<string, string> = {
+  "1": "Enter the GST and the adjustment as whole rupees, or leave them blank.",
+};
+
+// ---- app/finance/pl/page ----
+
+export const PL_ERRORS = "Enter the GST and the adjustment as whole rupees, or leave them blank.";
+
+export const GROUP_LABEL: Record<PlGroup, string> = {
+  revenue: "Sales",
+  other: "Other income",
+  cogs: "Cost of sales",
+  opex: "Overheads",
+  below: "Below operating profit",
+};
+
+// ---- app/finance/questions/page ----
+
+export const STATUS_CLASS: Record<string, string> = {
+  answered: "text-emerald-700",
+  open: "text-amber-700",
+  sent: "text-amber-700",
+  queued: "text-amber-700",
+  failed: "text-red-700",
+  blocked: "text-red-700",
+  withdrawn: "text-muted-foreground",
+};
+
+export const OK: Record<string, string> = { asked: "Question added.", answered: "Answer saved.", withdrawn: "Question withdrawn." };
+
+// ---- app/finance/recon/page ----
+
+export const FLAG: Record<CashReconFlag, { text: string; cls: string }> = {
+  investigate: { text: "investigate", cls: "text-red-700 font-medium" },
+  watch: { text: "watch", cls: "text-amber-700 font-medium" },
+  ok: { text: "ok", cls: "text-emerald-700" },
+  low_volume: { text: "low volume", cls: "text-muted-foreground" },
+};
+
+// ---- app/finance/shop-ledger/page ----
+
+export const SHOP_LEDGER_STATUS: Record<Exclude<Status, "none">, { text: string; cls: string }> = {
+  matched: { text: "Matched", cls: "text-emerald-700" },
+  mismatch: { text: "Amount differs", cls: "text-amber-700 font-medium" },
+  missing: { text: "Missing in GTech", cls: "text-red-700 font-medium" },
+  additional: { text: "Additional in GTech", cls: "text-red-700 font-medium" },
+};
+
+export const SHOP_STATUS: Record<Exclude<Status, "none">, { text: string; cls: string }> = {
+  matched: { text: "Matched", cls: "text-emerald-700" },
+  mismatch: { text: "Mismatch", cls: "text-amber-700 font-medium" },
+  missing: { text: "Mismatch", cls: "text-red-700 font-medium" },
+  additional: { text: "Mismatch", cls: "text-red-700 font-medium" },
+};
+
+// ---- app/finance/transport/page ----
+
+export const TRANSPORT_STATUS_TONE: Record<string, string> = {
+  draft: "bg-muted text-foreground",
+  disputed: "bg-red-50 text-red-700",
+  verified: "bg-amber-50 text-amber-800",
+  paid: "bg-emerald-50 text-emerald-800",
+};
+
+// ---- app/finance/treasury/page ----
+
+export const BLANK_ROWS = 3;
+
+// ---- app/finance/working-capital/page ----
+
+export const GL_GROUPS = [
+  "Trade Debtors",
+  "Receivable Others",
+  "Advance to Supplier/Contractors",
+  "Stock in Trade",
+  "Cash & Bank",
+  "Trade Creditors & Other Liabilities",
+  "Accrued liabilities",
+  "Sponsor Loan",
+];
+
+export const LEVEL_CLASS: Record<string, string> = {
+  paid: "text-emerald-700",
+  red: "text-red-700 font-medium",
+  amber: "text-amber-700 font-medium",
+  open: "",
+  running: "text-muted-foreground",
+};
+
+// ---- app/hr/page ----
+
+export const FIELD = "h-9 rounded-md border bg-background px-2 text-sm";
+
+export const WRAP = "mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10";
+
+// the legacy page's tabs (Exec overview, Workforce explorer, Payroll workbench, Leave and attendance, Red flags,
+// Automation roadmap). Hiring was a placeholder there and Policies live on /policy.
+export const HR_TABS = [
+  { key: "overview", label: "Overview" },
+  { key: "workforce", label: "Workforce" },
+  { key: "payroll", label: "Payroll" },
+  { key: "leave", label: "Leave and attendance" },
+  { key: "flags", label: "Red flags" },
+  { key: "roadmap", label: "Roadmap" },
+] as const;
+
+export const SEVERITY_TONE: Record<string, string> = {
+  Critical: "border-red-600 bg-red-50 text-red-900",
+  High: "border-orange-600 bg-orange-50 text-orange-900",
+  Medium: "border-amber-600 bg-amber-50 text-amber-900",
+  Low: "border-blue-600 bg-blue-50 text-blue-900",
+};
+
+// ---- app/login/page ----
+
+export const LOGIN_MESSAGES: Record<string, string> = {
+  email: "Enter a valid email address.",
+  access: "This email does not have access. Ask the owner to add it on Access.",
+  code: "That code is wrong, expired, or from an older email. Use the code in the newest email, or send a new one.",
+  rate: "Too many codes were requested. Wait a few minutes, then try again.",
+  locked: "Too many wrong attempts for this email. Wait 15 minutes, then try again.",
+  config: "Email sign-in is not set up yet. The owner needs to add the Supabase keys.",
+  send: "The code could not be sent. Try again in a minute.",
+  password: "That email and password do not match, or this email does not have access.",
+};
+
+// ---- app/marketing/_tabs/briefing ----
+
+export const BRIEFING_ERRORS: Record<string, string> = {
+  key: "Add ANTHROPIC_API_KEY to mendeez-live/.env.local, then restart. Nothing is written without it.",
+  orders: "Shopify orders did not answer, so today's briefing cannot be written. Try again in a minute.",
+  changed: "Someone else wrote today's briefing at the same moment. Reload to see it.",
+  failed: "The briefing did not write. Try again in a minute.",
+};
+
+// ---- app/marketing/_tabs/monthly ----
+
+export const MONTHLY_ERRORS: Record<string, string> = {
+  "missing-key": "Add ANTHROPIC_API_KEY to mendeez-live/.env.local, then restart. Nothing is written without it.",
+  "bad-month": "Pick a month in the form.",
+  "not-finished": "That month is not finished yet. Pick a month before this one.",
+  "no-orders": "Shopify orders did not answer, so the report cannot be written. Try again in a minute.",
+  incomplete: "The Shopify daily feed does not have every day of that month, so the report is not written. Pick a more recent month.",
+  changed: "Someone else saved a report at the same moment. Try again.",
+  failed: "The report did not write. Try again in a minute.",
+};
+
+// ---- app/marketing/_tabs/spend ----
+
+export const CATEGORY_LABEL: Record<string, string> = {
+  ad_spend: "Ad spend",
+  subscription: "Subscription",
+  usage: "Usage / metered",
+  fees: "Fees",
+  one_time: "One-time",
+};
+
+export const CYCLE_LABEL: Record<string, string> = { monthly: "Monthly", annual: "Annual", usage: "Usage", one_time: "One-time" };
+
+export const SPEND_STATUS_LABEL: Record<string, string> = { active: "Active", upcoming: "Upcoming", forecast: "Forecast", cancelled: "Cancelled" };
+
 // ---- app/marketing/_tabs/ui ----
 
 export const SELECT = "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-sm dark:bg-input/30";
@@ -61,6 +569,344 @@ export const SELECT = "h-8 w-full min-w-0 rounded-lg border border-input bg-tran
 export const SECTION = "mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground";
 
 export const MARKETING_TABLE_WRAP = "mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto";
+
+// ---- app/marketing/page ----
+
+export const MARKETING_VIEWS = [
+  { id: "overview", label: "Overview" },
+  { id: "pulse", label: "Pulse" },
+  { id: "briefing", label: "Briefing" },
+  { id: "monthly", label: "Monthly report" },
+  { id: "influencers", label: "Influencers" },
+  { id: "spend", label: "Spend" },
+  { id: "policies", label: "Policies" },
+] as const;
+
+// ---- app/outlets/audit/page ----
+
+export const AUDIT_STATUS: Record<string, string> = {
+  on_time: "On time",
+  late: "Late",
+  missed: "Missed",
+  explain: "Needs a reason",
+  recount: "Recount",
+  incomplete: "Not closed",
+  submitted: "Submitted",
+  counting: "Counting",
+  pending: "Not started",
+  rest: "No count",
+  match: "Matched",
+  tolerance: "Within tolerance",
+  size_mix: "Size mix",
+  off: "Off",
+  waiting: "Still blind",
+  counted: "Counted",
+};
+
+// ---- app/outlets/demand/page ----
+
+export const RAISED: Record<string, string> = { raised: "Request sent to the warehouse.", moved: "Request updated." };
+
+// ---- app/outlets/demand/stock/page ----
+
+export const STOCK_SIZE_ORDER = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "3XL", "4XL"];
+
+// ---- app/outlets/digest/page ----
+
+export const DAYS_LISTED = 14;
+
+// ---- app/outlets/petty/page ----
+
+export const PETTY_KINDS = new Set(["petty_topup", "petty_in", "petty_deposit", "expense"]);
+
+// ---- app/outlets/reports/page ----
+
+export const REPORTS_SLOT: Record<number, string> = { 14: "2 PM", 16: "4 PM", 18: "6 PM", 20: "8 PM", 24: "Close" };
+
+// ---- app/outlets/requests/page ----
+
+export const REQUESTS_VIEWS = [
+  ["open", "Open"],
+  ["overdue", "Overdue"],
+  ["urgent", "Urgent"],
+  ["done", "Done"],
+  ["rejected", "Not approved"],
+  ["all", "All"],
+] as const;
+
+// ---- app/outlets/stock/page ----
+
+export const STOCK_BANDS = ["0–60 days", "61–120 days", "121–180 days", "181–365 days", "365+ days", "Age not known"];
+
+export const PAGE_KEY: Record<string, string> = {
+  "Clothing sizes": "pc",
+  "Waist sizes": "pw",
+  "Shoe sizes": "ps",
+  "Ring / small sizes": "pr",
+  "One size": "po",
+};
+
+// ---- app/outlets/walk/page ----
+
+export const WALK_WAIT_MS = 25_000;
+
+// ---- app/planning/bounty/page ----
+
+export const BOUNTY_STATUS_LABEL: Record<LiveStatus, string> = {
+  live: "Live",
+  nosell: "Live, nothing sellable",
+  zero: "On list, 0%",
+  soldout: "Sold out",
+  off: "Not on list",
+};
+
+// ---- app/planning/page ----
+
+export const PLANNING_VIEWS = [
+  ["command", "Stock command"],
+  ["moves", "Moves"],
+  ["transfers", "Transfers"],
+  ["buy", "Buy"],
+  ["cutting", "Cutting"],
+  ["po", "6-month plan"],
+  ["accuracy", "PO accuracy"],
+  ["prices", "Prices"],
+  ["exhausted", "Exhausted"],
+  ["restock", "Restock"],
+  ["slow", "Slow movers"],
+  ["through", "Sell-through"],
+  ["daily", "Daily sales"],
+  ["sizes", "Size sets"],
+  ["sourcing", "Sourcing"],
+] as const;
+
+// ---- app/planning/push/page ----
+
+export const POOLS: { id: keyof Pools; label: string; key: "rn" | "b5" | "b3" | "sale" | "b2g1" }[] = [
+  { id: "rn", label: "Red November tables", key: "rn" },
+  { id: "b5", label: "5% bonus", key: "b5" },
+  { id: "b3", label: "3% bonus", key: "b3" },
+  { id: "sale", label: "Sale %", key: "sale" },
+  { id: "b2g1", label: "B2G1", key: "b2g1" },
+];
+
+export const PUSH_STATUS_LABEL: Record<string, string> = {
+  ok: "Fits",
+  capped: "Stopped at physical max",
+  "over-max": "Over physical max",
+  "over-ceiling": "Over working ceiling",
+};
+
+// ---- app/planning/reports/page ----
+
+export const DESK: [string, string][] = [
+  ["command", "Stock command"],
+  ["moves", "Moves"],
+  ["restock", "Restock"],
+  ["slow", "Slow movers"],
+  ["through", "Sell-through"],
+  ["daily", "Daily sales"],
+  ["sizes", "Size sets"],
+  ["sourcing", "Sourcing"],
+];
+
+// ---- app/production/page ----
+
+export const PRODUCTION_VIEWS = [
+  ["open", "Open POs"],
+  ["summary", "Summary"],
+  ["stock", "Stock"],
+  ["complaints", "Complaints"],
+  ["approval", "PO approval"],
+  ["approved", "Approved POs"],
+  ["fabric", "Fabric POs"],
+  ["trims", "Trims POs"],
+  ["fabricstock", "Fabric stock"],
+  ["trimsstock", "Trims stock"],
+] as const;
+
+// ---- app/retail/audit/page ----
+
+export const AUDIT_AUDIT_STATUS: Record<string, { label: string; tone: string }> = {
+  on_time: { label: "On time", tone: "text-emerald-700" },
+  late: { label: "Late", tone: "text-amber-700" },
+  missed: { label: "Missed", tone: "text-red-700" },
+  incomplete: { label: "Incomplete", tone: "text-amber-700" },
+  pending: { label: "Pending", tone: "text-muted-foreground" },
+  counting: { label: "Counting", tone: "text-muted-foreground" },
+  submitted: { label: "In progress", tone: "text-amber-700" },
+};
+
+// ---- app/retail/discount/page ----
+
+export const DISCOUNT_STATUS: Record<TypeStatus, { word: string; className: string }> = {
+  approved: { word: "Approved", className: "text-emerald-700" },
+  markdown: { word: "Price tag", className: "text-muted-foreground" },
+  review: { word: "Review", className: "text-amber-700" },
+  flag: { word: "Not approved", className: "text-red-700" },
+};
+
+// ---- app/retail/moves/page ----
+
+export const MOVES_FLAGS: { id: MoveFlag; label: string }[] = [
+  { id: "stuck", label: "Stuck, 15 days or more" },
+  { id: "watch", label: "Watch, 4 to 14 days" },
+  { id: "transit", label: "In transit, 3 days or less" },
+];
+
+// ---- app/retail/ops/page ----
+
+export const OPS_PERIODS = [
+  { id: "week", label: "This week" },
+  { id: "14", label: "Last 14 days" },
+  { id: "month", label: "This month" },
+  { id: "lastmonth", label: "Last month" },
+] as const;
+
+// ---- app/retail/page ----
+
+export const TODAY_WAIT_MS = 25_000;
+
+export const RETAIL_VISITS_WAIT_MS = 15_000;
+
+// ---- app/retail/reports/page ----
+
+export const SLOT_LABEL: Record<number, string> = { 14: "2 PM", 16: "4 PM", 18: "6 PM", 20: "8 PM", 24: "Close" };
+
+// ---- app/retail/roster/sync/page ----
+
+export const NOTICES: Record<string, string> = {
+  none: "No month was ticked, so nothing was saved.",
+  read: "The rosters could not be read just now. Nothing was saved. Try again in a minute.",
+  stale: "The old app's roster changed after this page was opened. Nothing was saved. Look at the changes again below.",
+  save: "mendeez-live could not save the roster. Nothing was saved. Try again in a minute.",
+};
+
+export const SYNC_STATUS: Record<MonthDiff["status"], string> = {
+  new: "Not in mendeez-live yet",
+  changed: "Different",
+  same: "Already the same",
+  only_here: "Only in mendeez-live",
+};
+
+// ---- app/retail/sale/tables/page ----
+
+export const TABLES_STATUS: Record<ShelfProblem["status"], string> = {
+  missing: "Not keyed",
+  wrong: "Does not match",
+  full: "Should be full price",
+  noTicket: "No ticket price",
+};
+
+// ---- app/retail/staff/page ----
+
+export const STAFF_VIEWS = ["rank", "compare"] as const;
+
+export const STAFF_VIEW_LABEL: Record<StaffView, string> = { rank: "Ranking", compare: "Compare shops" };
+
+// ---- app/retail/targets/page ----
+
+export const TARGETS_TARGETS_ERRORS: Record<string, string> = {
+  month: "Targets can be set for this month and the next two only.",
+  read: "The targets could not be read, so nothing was saved. Try again in a minute.",
+  ecom: "The e-com target must be a whole number of rupees, or blank.",
+  empty: "Enter a target for at least one shop.",
+  apply: "The targets could not be applied. Nothing was saved.",
+  save: "The save failed. Nothing was changed. Try again.",
+  changed: "Someone saved the targets after you opened this page. Nothing was saved. Reload and check the numbers.",
+};
+
+// ---- app/retail/visits/page ----
+
+export const VISITS_VISITS_WAIT_MS = 20_000;
+
+export const VISITS_TABS = [
+  { id: "evidence", label: "Fixed on photo" },
+  { id: "red", label: "Coming back" },
+  { id: "claimed", label: "Shop claims fixed" },
+  { id: "open", label: "Open" },
+  { id: "closed", label: "Closed, 30 days" },
+] as const;
+
+// ---- app/users/page ----
+
+/** A session with no sign-out is still open. Seen within this long counts as signed in right now. */
+export const ONLINE_MS = 15 * 60 * 1000;
+
+export const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+export const TZ = "Asia/Karachi";
+
+export const USERS_TONE: Record<UsersStatus["tone"], string> = {
+  on: "text-emerald-700 dark:text-emerald-400",
+  idle: "text-amber-700 dark:text-amber-400",
+  off: "text-muted-foreground",
+  none: "text-muted-foreground",
+};
+
+// ---- components/app-sidebar ----
+
+export const SPINNER = "size-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent";
+
+// ---- components/bank-statement-upload ----
+
+export const BANK_STATEMENT_UPLOAD_FIELDS: { key: keyof StatementCols; label: string }[] = [
+  { key: "date", label: "Date" },
+  { key: "description", label: "Narration" },
+  { key: "ref", label: "Cheque / reference" },
+  { key: "debit", label: "Debit (out)" },
+  { key: "credit", label: "Credit (in)" },
+  { key: "balance", label: "Balance" },
+  { key: "amount", label: "Amount (one column)" },
+  { key: "type", label: "DR / CR (with Amount)" },
+  { key: "comment", label: "Comment / category" },
+];
+
+export const LIMIT = 950_000; // a server action takes 1 MB
+
+// ---- components/card-entries-panel ----
+
+export const CARD_ENTRIES_PANEL_INPUT = "h-9 rounded-md bg-card px-2 text-sm text-foreground ring-1 ring-foreground/10";
+
+export const CARD_ENTRIES_PANEL_LABEL = "grid gap-1 text-xs text-muted-foreground";
+
+export const SMALL = "rounded-md border px-2 py-1 text-xs";
+
+export const MAX_SHOWN = 300;
+
+// ---- components/cash-forms ----
+
+export const CASH_FORMS_MAX_SIDE = 1600;   // px. The phone shrinks the picture so it fits in the save form (the server takes up to 900 KB).
+
+export const CASH_FORMS_MAX_BYTES = 880 * 1024;
+
+export const SELECT_SM = "rounded-md border bg-background px-2 py-1.5 text-sm";
+
+// ---- components/courier-file-upload ----
+
+export const COURIER_FILE_UPLOAD_FIELDS: { key: keyof CourierCols; label: string }[] = [
+  { key: "cn", label: "CN column" },
+  { key: "status", label: "Status column" },
+  { key: "order", label: "Order no column" },
+  { key: "date", label: "Booking date column" },
+];
+
+export const CAT_LABEL: Record<CourierCat, string> = { delivered: "delivered", returned: "returned", in_transit: "in transit", cancelled: "cancelled", other: "status not recognised" };
+
+export const COURIER_FILE_UPLOAD_MAX_ROWS = 10_000;
+
+// ---- components/hr/payroll-upload ----
+
+export const PAYROLL_UPLOAD_BOX = "rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10";
+
+// ---- components/login-button ----
+
+/** Supabase emails one code per address per minute. "Resend code" waits this long so it is never pressed too early. */
+export const RESEND_WAIT_S = 60;
+
+// When the wait on "Resend code" ends, and which send it belongs to. This lives outside the component because the page
+// rebuilds the button after a wrong code, and the wait must carry on rather than start again. Browser only.
+export const wait = { sent: "", until: 0 };
 
 // ---- components/nav-icons ----
 
@@ -144,6 +990,81 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
 // ---- components/pager ----
 
 export const PAGE_SIZE = 25;
+
+// ---- components/petty-forms ----
+
+export const FORM = "mt-3 grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2 xl:grid-cols-4";
+
+// ---- components/photo-walk/defect-actions ----
+
+// The categories the server accepts for a defect (lib/records/photo-defects.ts defectAction).
+export const DEFECT_ACTIONS_CATEGORIES: [string, string][] = [
+  ["cleaning", "Cleaning"],
+  ["maintenance", "Maintenance"],
+  ["it_pos", "POS / internet"],
+  ["stock", "Stock"],
+  ["staff", "Staff"],
+  ["safety", "Safety"],
+  ["other", "Other"],
+];
+
+// ---- components/photo-walk/finish-form ----
+
+export const FINISH_FORM_CATEGORIES = [
+  ["nothing", "Nothing to report"],
+  ["maintenance", "Maintenance"],
+  ["it_pos", "POS / internet"],
+  ["stock", "Stock"],
+  ["staff", "Staff"],
+  ["other", "Other"],
+];
+
+export const selectClass = "rounded-md border bg-background px-2 py-1.5 text-sm";
+
+// ---- components/photo-walk/station-photo ----
+
+export const STATION_PHOTO_MAX_SIDE = 1280;   // px. The phone shrinks the picture before it is sent, so it stays well under the 4 MB cap and the database stays small.
+
+export const QUALITY = 0.85;
+
+// ---- components/refresh-button ----
+
+/** A long rebuild (production, purchase orders) is joined again this many times, about 45 s each, before giving up. */
+export const MAX_ROUNDS = 8;
+
+export const REFRESH_BUTTON_NOTE: Record<string, string> = {
+  recent: "Already up to date",
+  failed: "Could not reach GTech, showing the last numbers",
+  none: "Nothing to refresh on this page",
+};
+
+// ---- components/roster-form ----
+
+export const ROSTER_FORM_SELECT = "rounded-md border bg-background px-2 py-1 text-sm";
+
+// ---- components/self-audit-forms ----
+
+export const SELF_AUDIT_FORMS_INPUT = "mt-1 w-24 rounded-md border bg-background px-2 py-1.5 text-sm tabular-nums";
+
+export const SELF_AUDIT_FORMS_MESSAGES: Record<string, [string, string]> = {
+  saved: ["emerald", "Saved."],
+  missing: ["red", "Type a number for every card first. {left} still empty."],
+  sizes: ["red", "Some cards need a number for each size. {left} cards are missing sizes."],
+  closed: ["red", "Today's count is already submitted and closed."],
+  already: ["red", "Today's counts are already in. Finish the recount below."],
+  open: ["red", "Submit the counts first."],
+  none: ["red", "Nothing is waiting for a recount."],
+  "recount-sizes": ["red", "Type a number for every size of the cards to recount (0 if none)."],
+  nofeed: ["red", "The stock feed for this shop is missing, so nothing can be counted until it is back."],
+  rest: ["red", "Today is not a count day."],
+  save: ["red", "The count could not be saved just now. Try again in a minute."],
+};
+
+// ---- hooks/use-mobile ----
+
+export const MOBILE_BREAKPOINT = 768
+
+export const USE_MOBILE_QUERY = `(max-width: ${MOBILE_BREAKPOINT - 1}px)`
 
 // ---- lib/access-roles ----
 
@@ -236,6 +1157,24 @@ export const ROLES = {
 
 export const ROLE_IDS = Object.keys(ROLES) as RoleId[];
 
+// ---- lib/access-store ----
+
+export const ACCESS_STORE_KEY = "access:users";
+
+export const TTL_S_1_MIN = 60;
+
+export const ACCESS_STORE_TABLE = "app_users";
+
+export const COLUMNS = "email,full_name,role,shop_code,territory,active,updated_by,updated_at";
+
+export const ACCESS_STORE_SLOT = "__mendeez_access__";
+
+export const accessStoreStore: { rows: UserRow[] | null } = ((globalThis as Record<string, unknown>)[ACCESS_STORE_SLOT] ??= { rows: null }) as {
+  rows: UserRow[] | null;
+};
+
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 // ---- lib/access ----
 
 export const MODULES = [
@@ -264,19 +1203,172 @@ export const MODULES = [
   { id: "aisha", title: "Aisha", href: "/aisha" },
 ] as const;
 
+/** Screens a shop-locked login may never open, whatever its role says. */
+export const SENSITIVE = new Set(["today", "retail", "finance", "ceo", "hr", "audit", "consultant", "marketing", "customers", "aisha"]);
+
+// ---- lib/actions/admin-desk ----
+
+export const PRIORITIES = ["urgent", "normal", "low"] as const;
+
+// ---- lib/actions/bank ----
+
+export const BANK_BACK = "/finance/bank";
+
+// ---- lib/actions/bounty ----
+
+export const BOUNTY_BACK = "/planning/bounty";
+
+// ---- lib/actions/card ----
+
+export const CARD_BACK = "/finance/card";
+
+// ---- lib/actions/ceo-targets ----
+
+export const CEO_TARGETS_PAGE = "/ceo/targets";
+
+// ---- lib/actions/cost-overrides ----
+
+export const COST_OVERRIDES_PAGE = "/finance/cost-overrides";
+
+// ---- lib/actions/courier ----
+
+export const COURIER_BACK = "/finance/courier";
+
+// ---- lib/actions/creative-plan ----
+
+export const CREATIVE_PLAN_TABS = new Set(["today", "week", "shoot", "done", "rules"]);
+
+// ---- lib/actions/ecom-targets ----
+
+export const ECOM_TARGETS_KEY = "ecom_targets";
+
+export const ECOM_TARGETS_PAGE = "/config/ecom-targets";
+
+// ---- lib/actions/finance-controls ----
+
+export const FINANCE_CONTROLS_PAGE = "/finance/controls";
+
+export const ACTIONS_FINANCE_CONTROLS_KEY = /^[a-z]{2,20}$/;
+
+// ---- lib/actions/finance-giftkarte ----
+
+export const FINANCE_GIFTKARTE_PAGE = "/finance/working-capital";
+
+// ---- lib/actions/finance-questions ----
+
+export const FINANCE_QUESTIONS_PAGE = "/finance/questions";
+
+// ---- lib/actions/finance ----
+
+// Where to return after saving. The forms say which screen they came from; anything else goes to the ledger screen.
+export const RETURN: Record<string, string> = {
+  pl: "/finance/pl",
+  inputs: "/finance/pl/inputs",
+  ledger: "/finance/ledger",
+};
+
+// ---- lib/actions/login ----
+
+export const CODE = /^\d{6}$/;
+
+export const STAMP = /^\d{1,15}$/;
+
+// ---- lib/actions/month-targets ----
+
+export const MONTH_TARGETS_PAGE = "/retail/targets";
+
+// ---- lib/actions/push ----
+
+export const PUSH_BACK = "/planning/push";
+
+// ---- lib/actions/refresh ----
+
+/** A feed rebuilt this recently is not rebuilt again, however often the button is pressed. */
+export const COOLDOWN_MS = 60_000;
+
+/** How long one press waits for the rebuild. A longer one keeps running, and the button asks again to join it. */
+export const WAIT_MS = 45_000;
+
+// ---- lib/actions/requests ----
+
+export const OWNER_ACTIONS = ["assign", "done", "reject", "cancel"] as const;
+
+/** The two pages that carry the owner form: the Admin and IT desk, and Retail > Shop requests. */
+export const BACKS = ["/retail/requests", "/admin-desk"] as const;
+
+// ---- lib/actions/rm-pay ----
+
+export const RM_PAY_KEY = "rm_pay";
+
+export const RM_PAY_PAGE = "/finance/rm-pay";
+
+// ---- lib/actions/treasury ----
+
+export const TREASURY_PAGE = "/finance/treasury";
+
+// ---- lib/actions/uploader ----
+
+export const UPLOADER_PAGE = "/ecom-ops/uploader";
+
+// ---- lib/actions/warehouse ----
+
+export const WAREHOUSE_PAGE = "/warehouse/inbox";
+
+// ---- lib/api/bill-sales ----
+
+export const FRESH_MS_1_MIN = 60_000;
+
 // ---- lib/api/db ----
 
 /** Supabase returns at most this many rows per request, whatever `limit` asks for. */
 export const DB_PAGE_ROWS = 1000;
 
+// ---- lib/api/gl ----
+
+export const GL_SECTIONS: Record<number, { label: string; stmt: "BS" | "PL"; kind: "asset" | "equity" | "liab" | "income" | "expense" }> = {
+  1000: { label: "Non-Current Assets", stmt: "BS", kind: "asset" },
+  1100: { label: "Current Assets", stmt: "BS", kind: "asset" },
+  1200: { label: "Equity", stmt: "BS", kind: "equity" },
+  1300: { label: "Non-Current Liabilities", stmt: "BS", kind: "liab" },
+  1400: { label: "Current Liabilities", stmt: "BS", kind: "liab" },
+  1500: { label: "Revenue", stmt: "PL", kind: "income" },
+  1600: { label: "Other Income", stmt: "PL", kind: "income" },
+  1700: { label: "Cost of Sales", stmt: "PL", kind: "expense" },
+  1800: { label: "Administrative Expenses", stmt: "PL", kind: "expense" },
+  1900: { label: "Selling Expenses", stmt: "PL", kind: "expense" },
+  2000: { label: "Marketing Expenses", stmt: "PL", kind: "expense" },
+  2100: { label: "Financial Cost", stmt: "PL", kind: "expense" },
+  2200: { label: "Taxation", stmt: "PL", kind: "expense" },
+};
+
 // ---- lib/api/meta ----
+
+export const FRESH_MS_10_MIN = 10 * 60_000; // shared across all visitors: Meta is called at most once per 10 minutes
+
+export const GRAPH = "https://graph.facebook.com/v23.0";
 
 /** The reason a live Meta card shows when the token is missing. Every Meta read checks this first. */
 export const META_TOKEN_MISSING = "META_ACCESS_TOKEN is not set";
 
 // ---- lib/api/postex ----
 
+export const PX_BASE = "https://api.postex.pk/services/integration/api/order/v1";
+
 export const LIST_CHUNK_DAYS = 10;
+
+export const LIST_TIMEOUT_MS = 60_000;
+
+export const DETAIL_TIMEOUT_MS = 20_000;
+
+export const TRIES = 3;
+
+// ---- lib/api/shopify ----
+
+export const API = "2025-01";
+
+// ---- lib/api/supabase ----
+
+export const SUPABASE_PAGE = 1000;
 
 // ---- lib/bounty-rules ----
 
@@ -299,6 +1391,8 @@ export const CLASS_LABEL: Record<string, string> = {
   "Rejection Not Available at Shops": "Rejection",
 };
 
+export const DN_RE = /^[A-Za-z0-9][A-Za-z0-9._\-/ ]{1,40}$/;
+
 // ---- lib/cash-period ----
 
 export const PRESETS = [
@@ -308,6 +1402,8 @@ export const PRESETS = [
   { id: "7", label: "Last 7 days" },
   { id: "30", label: "Last 30 days" },
 ] as const;
+
+export const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 // ---- lib/config ----
 
@@ -328,13 +1424,29 @@ export const COST_ERROR_TEXT: Record<string, string> = {
   saved: "Saved.",
 };
 
+// ---- lib/cron/deploy-kick ----
+
+export const KICK_KEY = "build-feeds:deploy-kick";
+
+export const DEPLOY_KICK_TIERS: FeedTier[] = ["today", "stock", "slow"];
+
 // ---- lib/cron/feed-health ----
+
+/** Shop hours in Pakistan time, when the "today" feeds are rebuilt every 5 minutes (docs/sql/feed_cache.sql). */
+export const SHOP_HOURS_PKT = { from: 10, to: 24 };
+
+/** How long without any saved feed before the schedule counts as stopped: 4 missed runs in shop hours, 1.5 hours at night. */
+export const SCHEDULE_LIMIT_MIN = { shop: 20, night: 90 };
 
 export const FEED_PROBLEM_HINT = "The dashboards show the last numbers they had until the feed answers again. Check the GTech connection and the feed's query.";
 
 // ---- lib/cron/morning-watch ----
 
 export const MORNING_KEY = "morning_watch";
+
+export const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export const WATCHER_SYSTEM = `You are the early-morning analyst for the CEO of Mendeez, a Pakistan menswear retailer (9 physical stores + one online store). Each morning you receive a JSON of FACTS already computed from yesterday's real sales versus what is normal. Tell the CEO only the things that actually matter, readable in under 90 seconds.
 
@@ -351,11 +1463,19 @@ OUTPUT exactly this shape:
 Line 1: "Yesterday (<report_day_label>): <verdict in 8 words or fewer>"
 Then up to 3 lines, each starting with "- ".`;
 
+// ---- lib/cron/promote-month ----
+
+export const MONTH_KEY = /^\d{4}-\d{2}$/;
+
 // ---- lib/cron/pwalk-digest ----
 
 export const RULE_DAYS = 7;
 
 export const RED_SEEN = 3;
+
+// ---- lib/cron/run-pwalk-digest ----
+
+export const RUN_PWALK_DIGEST_KEY = "photo_walk_digest";
 
 // ---- lib/demand-rules ----
 
@@ -445,6 +1565,40 @@ export const FIELD_GROUPS: { title: string; fields: FieldDef[] }[] = [
   },
 ];
 
+// ---- lib/finance-audited ----
+
+export const MONTH_RE = /^\d{4}-\d{2}$/;
+
+export const REQUIRED_LINES = ["net_sales", "gross_profit", "operating_profit", "net"];
+
+// ---- lib/finance-pl ----
+
+export const GROUP: Record<string, PlGroup> = {
+  Revenue: "revenue",
+  "Other Income": "other",
+  "Cost of Sales": "cogs",
+  "Administrative Expenses": "opex",
+  "Selling Expenses": "opex",
+  "Marketing Expenses": "opex",
+  "Financial Cost": "below",
+  Taxation: "below",
+};
+
+// ---- lib/finance/balance-sheet ----
+
+export const BALANCE_SHEET_LINES: [string, string][] = [
+  ["trade_debtors", "Trade debtors (receivables)"],
+  ["advances", "Advances"],
+  ["stock_in_trade", "Stock in trade"],
+  ["cash", "Cash and bank"],
+  ["total_assets", "Total assets"],
+  ["trade_creditors_other", "Trade creditors and other liabilities"],
+  ["salaries_payable", "Salaries payable"],
+  ["tax_provision", "Tax provision"],
+  ["sponsor_loan", "Sponsor loan"],
+  ["equity", "Equity"],
+];
+
 // ---- lib/finance/bank-recon ----
 
 export const BANKS: { id: BankId; label: string; short: string; gl_code: string }[] = [
@@ -497,9 +1651,32 @@ export const GTECH_PARTY_STORE: Record<string, string> = {
   "0060003": "00100010001", // Khadda Market (Shop-1)
 };
 
+export const MON = "janfebmaraprmayjunjulaugsepoctnovdec";
+
+// ---------------------------------------------------------------- categories (built-in; a comment on the line wins)
+export const BUILTIN: [RegExp, string, "credit" | "debit" | "any"][] = [
+  [/keenu|hbl ?pos|merchant|settle|acquir|visa|master ?card|debit ?card/i, "Card settlement", "credit"],
+  [/giftkarte|gift ?karte|gift ?card/i, "GiftKarte", "credit"],
+  [/postex|post ex|m ?& ?p|mnp|blueex|blue ex|\bcod\b|courier|payfast/i, "COD / online remittance", "credit"],
+  [/cash ?dep|cdm|cash deposit|counter dep|dep by/i, "Shop deposit", "credit"],
+  [/salar|payroll|wages/i, "Salaries", "debit"],
+  [/\brent\b|lease/i, "Rent", "debit"],
+  [/k-?electric|kelectric|ssgc|sui gas|ptcl|internet|electric|utility/i, "Utilities", "debit"],
+  [/fbr|withholding|w\.?h\.?t|sales tax|income tax|\btax\b/i, "Tax", "debit"],
+  [/charges|fee|commission|sms|markup|excise|\bfed\b/i, "Bank charges", "debit"],
+  [/cheque|chq|clearing/i, "Cheque", "any"],
+  [/transfer|ibft|rtgs|raast|\bft\b|online/i, "Transfer", "any"],
+];
+
 export const DATE_WINDOW = 3; // a statement line and a voucher up to this many days apart = date mismatch
 
 export const AMOUNT_TOLERANCE = 0.02; // same day, same side, within 2% (and Rs 5,000) = amount mismatch
+
+export const DEP_BACK = 5; // a shop deposit is banked up to 5 days after the sales day
+
+export const DEP_FWD = 1; // or a day before (value date)
+
+export const FEE_MAX = 0.035; // the acquirer keeps 0 - 3.5% of a card slip
 
 export const SIDE_LABEL: Record<BankSide, string> = {
   statement: "bank statement",
@@ -560,6 +1737,10 @@ export const FLAG_LABEL: Record<Flag, string> = {
   in_transit: "In transit, within time",
 };
 
+export const COURIER_RECON_DAY = 86_400_000;
+
+export const COURIER_ALIAS: Record<string, string> = { postex: "postex", postx: "postex", mp: "mnp", mnp: "mnp", mandp: "mnp", mpcourier: "mnp", mandpcourier: "mnp", muller: "mnp", bluex: "blueex", blueex: "blueex", blue: "blueex", tcs: "tcs", leopard: "leopards", leopards: "leopards", trax: "trax", daewoo: "daewoo", callcourier: "callcourier" };
+
 export const COURIERS = ["M&P Courier", "blueEX", "PostEX", "TCS", "Leopards", "Trax", "Other"];
 
 // A hand clear of "courier delivered it, GTech posted a return" over Rs 10,000 in total (or with a parcel of unknown
@@ -571,6 +1752,8 @@ export const APPROVAL_OVER = 10_000;
 // ---- lib/finance/giftkarte ----
 
 export const GIFTKARTE_DEFAULT_RULES: GiftkarteRules = { amber_days_after_month: 30, red_days_after_month: 60 };
+
+export const GIFTKARTE_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export const GIFTKARTE_ERRORS = {
   month: "Choose a month of redemptions.",
@@ -615,6 +1798,12 @@ export const QUESTION_ERRORS = {
 // ---- lib/finance/sales-shape ----
 
 export const ECOM_LOCATION = "00100010019";
+
+// ---- lib/finance/sheet-file ----
+
+export const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+export const BUILTIN_DATE = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56, 57, 58]);
 
 // ---- lib/finance/shop-ledger ----
 
@@ -674,10 +1863,33 @@ export const PAYROLL_COLUMNS: Column[] = [
   { key: "bank_acc_title", label: "Account title", kind: "text", aliases: ["account title", "bank account title", "acc title"] },
 ];
 
+// columns that are read on purpose and thrown away in the browser
+export const DROPPED = /^(cnic|nic|cnic no|cnic number|nic no|national id)$/;
+
 /** Employee ids as revealBank accepts them (lib/live/hr-bank.ts). */
 export const EMPLOYEE_ID = /^[\w-]{1,40}$/;
 
 export const PAYROLL_PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+export const PAYROLL_FILE_MAX_ROWS = 2000;
+
+export const MONTH_NUMBER_BY_ABBR: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+
+// ---- lib/live/addon-reports-feed ----
+
+export const ADDON_REPORTS_FEED_CLEARANCE_KEY = "addon-reports-clearance";
+
+export const ECOM = "00100010019";
+
+export const KEEP = new Set(["retail", "central", "ecom"]);
+
+export const FOOT = new Set(["shoes", "slides", "perfume"]);
+
+// ---- lib/live/admin-desk ----
+
+export const ADMINS = new Set(["owner", "techmaster"]);
+
+export const READERS = new Set(["head_read", "area_manager", "regional_manager", "retail", "manager", "finance", "ecom_finance"]);
 
 // ---- lib/live/app-config-keys ----
 
@@ -755,6 +1967,10 @@ export const CONFIG_KEYS = [
   { key: "policy_warehouse", label: "Policy: warehouse" },
 ] as const;
 
+// ---- lib/live/app-config ----
+
+export const APP_CONFIG_TABLE = "app_config";
+
 // ---- lib/live/assistant ----
 
 // Ask-AI for the screens that have a department. The answer is returned to the caller and not stored.
@@ -762,9 +1978,43 @@ export const ASK_DEPTS = ["finance", "planning"] as const;
 
 export const ASK_MAX_CHARS = 1500;
 
+export const SYSTEM: Record<AskDept, string> = {
+  finance:
+    "You are the finance assistant for Mendeez, a Karachi menswear retailer. Money is PKR. Use only the numbers in the context. " +
+    "If a source is null, say it did not answer and do not guess its figures. The ledger is pre-close. Bill sales include GiftKarte, which is also " +
+    "given as its own figure. Ex-GST sales are not shown, so do not work out GST as 18% of a total. The trial-balance gap is the ledger's own. " +
+    "Do not invent sales, cash or profit. Be direct and short.",
+  planning:
+    "You are the stock and buying assistant for Mendeez, a Karachi menswear retailer. Quantities are pieces. Use only the numbers in the context. " +
+    "If the stock picture is null, say it is not available. Everything you say is a suggestion: nothing you write places an order or changes GTech. " +
+    "Be direct and short.",
+};
+
+// ---- lib/live/audit ----
+
+export const EXTRA = [
+  { code: "00100020001", name: "Central warehouse" },
+  { code: "00100010019", name: "E-commerce" },
+];
+
+export const SELLABLE_ITEMS_SQL = `
+  AND ISNULL(m.NotforSale,0)=0
+  AND ISNULL(m.CoBrandName,'')<>'Shopping Bags'
+  AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Hangers','Packaging','Papper Bags','Fixture','Fixtures','Mannequin','Display','Carry Bag','Stationery')
+  AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')
+  AND m.DesignNo NOT LIKE '%REJ%' AND m.DesignNo NOT LIKE '%[0-9]B'`;
+
+// ---- lib/live/bank-recon ----
+
+export const FRESH_S_10_MIN = 10 * 60;
+
 // ---- lib/live/bounty-plan ----
 
 export const BOUNTY_KEY = "bounty_plan";
+
+export const BOUNTY_PLAN_EDIT_ROLES = ["planning", "area_manager", "techmaster", "owner"];
+
+export const SOON_DAYS = 30;
 
 export const BOUNTY_FILTERS: { id: BountyFilter; label: string }[] = [
   { id: "act", label: "Needs a decision" },
@@ -777,7 +2027,72 @@ export const BOUNTY_FILTERS: { id: BountyFilter; label: string }[] = [
 
 export const CARD_ENTRIES_KEY = "card_entries";
 
+export const ISO_DATE_STRICT_RE = /^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
+
+// ---- lib/live/card-ledger ----
+
+export const CARD_LEDGER_MAX_ROWS = 6000;
+
+export const CHUNK = 1000;
+
+// Merchant text on the card -> a line. Order matters: the first match wins.
+export const MERCHANTS: { key: string; label: string; group: "ads" | "tools"; re: RegExp }[] = [
+  { key: "snapchat", label: "Snapchat ads", group: "ads", re: /SNAP/ },
+  { key: "google_ads", label: "Google ads", group: "ads", re: /GOOGLE\s*\*?\s*ADS/ },
+  { key: "tiktok", label: "TikTok ads", group: "ads", re: /TIKTOK/ },
+  { key: "meta_verified", label: "Meta Verified", group: "tools", re: /META VERIFIED/ },
+  { key: "meta", label: "Meta (Facebook) charges", group: "ads", re: /FACEBK|FACEBOOK|META PLATFORMS/ },
+  { key: "shopify", label: "Shopify", group: "tools", re: /SHOPIFY/ },
+  { key: "claude", label: "Claude (Anthropic)", group: "tools", re: /ANTHROPIC|CLAUDE/ },
+  { key: "klaviyo", label: "Klaviyo", group: "tools", re: /KLAVIYO/ },
+  { key: "vercel", label: "Vercel", group: "tools", re: /VERCEL/ },
+  { key: "wearview", label: "WearView", group: "tools", re: /WEARVIEW/ },
+  { key: "higgsfield", label: "Higgsfield", group: "tools", re: /HIGGSFIELD/ },
+  { key: "canva", label: "Canva", group: "tools", re: /CANVA/ },
+  { key: "openai", label: "OpenAI (ChatGPT)", group: "tools", re: /OPENAI|CHATGPT/ },
+  { key: "midjourney", label: "Midjourney", group: "tools", re: /MIDJOURNEY/ },
+  { key: "google_one", label: "Google One", group: "tools", re: /GOOGLE ONE/ },
+  { key: "google_other", label: "Google (other)", group: "tools", re: /GOOGLE/ },
+];
+
+// ---- lib/live/cat-sales-feed ----
+
+export const CAT_SALES_FEED_SHOPS = "('00100010023','00100010002','00100010003','00100010004','00100010018','00100010008','00100010017','00100010001','00100010009')";
+
+export const CAT_SALES_FEED_MEND =
+  "ISNULL(m.NotforSale,0)=0 AND ISNULL(m.CoBrandName,'')<>'Shopping Bags' AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Papper Bags') AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa') AND NOT (m.DesignNo LIKE '%[0-9]B') AND ISNULL(m.DesignDesc,'') NOT LIKE '%-B'";
+
+// ---- lib/live/catalog-triage ----
+
+export const CACHE_MS = 15 * 60_000;
+
+export const FAIL_BACKOFF_MS = 2 * 60_000; // after a failed live build, wait before trying Shopify again
+
+export const CATALOG_TRIAGE_PAGE_SIZE = 50;
+
+export const VARIANTS_FIRST = 15; // per product in the main query; the rest are fetched per product, never dropped
+
+export const SHOPIFY_MAX_PAGES = 200; // safety valve: 200 x 50 = 10,000 products. If hit, the note says so.
+
+export const VARIANT_PAGE = 100; // variants per page when a product has more than VARIANTS_FIRST
+
+export const TWH = "00100010005";
+
+export const PRODUCTS_Q = `query($after:String){ products(first:${CATALOG_TRIAGE_PAGE_SIZE}, after:$after, query:"status:active published_status:unpublished"){ pageInfo{hasNextPage endCursor} nodes{ id title handle productType createdAt featuredImage{url} priceRangeV2{minVariantPrice{amount}} variants(first:${VARIANTS_FIRST}){ pageInfo{hasNextPage endCursor} nodes{ barcode sku } } } } }`;
+
+export const COUNT_Q = `{ productsCount(query:"status:active published_status:unpublished"){ count } }`;
+
+export const VARIANTS_Q = `query($id:ID!,$after:String){ product(id:$id){ variants(first:${VARIANT_PAGE}, after:$after){ pageInfo{hasNextPage endCursor} nodes{ barcode sku } } } }`;
+
+// ---- lib/live/ceo ----
+
+export const GOAL = 10_000_000;
+
 // ---- lib/live/claude-check ----
+
+export const API_URL = "https://api.anthropic.com/v1/messages";
+
+export const API_VERSION = "2023-06-01";
 
 export const MENDEEZ_BRAND_GUARDRAILS = `### MENDEEZ BRAND GUARDRAILS (always observe)
 - Tagline: "For the modern-day man."
@@ -788,11 +2103,44 @@ export const MENDEEZ_BRAND_GUARDRAILS = `### MENDEEZ BRAND GUARDRAILS (always ob
 - No emoji spam. Max 1 emoji per piece, only if it earns its place.
 - Mendeez does NOT do: discount-driven branding, women's/kids' segments, loud fashion, celebrity stunts.`;
 
+// ---- lib/live/commission-feed ----
+
+export const FRESH_MS_5_MIN = 5 * 60_000;
+
+export const PURCHASE_WINDOW_MIN = 10;
+
+export const NAME_PLACEHOLDERS = new Set([
+  "na", "n/a", "nil", "none", "walk in", "walkin", "walk-in", "cash", "customer", "guest", "test", "ok", "mr", "ms", "sir", "no", "xx", "abc",
+]);
+
+// ---- lib/live/contribution-margin ----
+
+export const CONTRIBUTION_MARGIN_KEY = "contribution-margin";
+
+export const CONTRIBUTION_MARGIN_WINDOW_DAYS = 90;
+
+export const CONTRIBUTION_MARGIN_TTL_S = 6 * 3600; // the GTech query is heavy: a page load reads the cached copy
+
+export const QUERY_TIMEOUT_MS = 180_000; // the legacy script used 180 seconds for this query
+
+export const INTERNAL_BRANCHES = ["TWH INVENTORY", "SAMPLING", "PHOTOSHOOT", "EXHIBITION", "FACTORY", "DEFECT STOCK"];
+
 // ---- lib/live/courier-recon ----
 
 export const FEED_FROM = "2024-12-01"; // the oldest courier file finance reconciles is Jan 2025 (blueEX)
 
+export const COURIER_RECON_FRESH_S = 15 * 60;
+
 // ---- lib/live/creative-feed-build ----
+
+export const NONSELL_CAT = /^(hanger|papper bags|paper bags|shopping bags|packaging)$/i;
+
+export const CREATIVE_FEED_BUILD_SZ: Record<string, number> = { XXS: 0, XS: 1, S: 2, M: 3, L: 4, XL: 5, XXL: 6, "2XL": 7, XXXL: 8, "3XL": 9 };
+
+export const SIGNALS = ["clear_it", "ride_it", "new_arrival", "category_push"] as const;
+
+export const META_OFF_NOTE =
+  "Meta data is off until META_ACCESS_TOKEN is set: ad sets, ad-need jobs, went-live data and campaign dates are not shown.";
 
 // ---- rules (copied from the builder) ----------------------------------------------------------------
 export const MIX: Record<string, number> = { ad_need: 0.4286, new_arrival: 0.1905, ride_it: 0.0477, clear_it: 0.0477, story: 0.2858 };
@@ -870,6 +2218,33 @@ export const RULES = {
   formulas: FORMULAS,
 };
 
+// ---- lib/live/creative-feed-sources ----
+
+// ---- GTech ----------------------------------------------------------------------------------------------
+export const SELL_FILTER =
+  "m.CoBrandName <> 'Shopping Bags' AND ISNULL(m.NotforSale,0)=0 AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Papper Bags') AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa') AND ISNULL(m.DesignNo,'')<>''";
+
+// retail and e-commerce sales, the same union the legacy planning engine used for the lifecycle
+export const SALES_ALL =
+  "(SELECT BillDate, Barcode FROM SalesBI WHERE BillDate <= CAST(GETDATE() AS DATE) UNION ALL SELECT BookingDate AS BillDate, SKU AS Barcode FROM tbl_oe_orders WHERE BookingDate IS NOT NULL AND BookingDate <= CAST(GETDATE() AS DATE))";
+
+// ---- Shopify --------------------------------------------------------------------------------------------
+// Full cursor walk of every product (250 a page). Nothing is dropped silently: a failed page fails the build,
+// and products with more than 100 variants are counted in variants_truncated and reported in the feed note.
+export const PRODUCTS_PAGE = `query($cursor: String) {
+  products(first: 250, after: $cursor) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      handle
+      featuredMedia { preview { image { url } } }
+      media(first: 1) { nodes { ... on MediaImage { image { url } } } }
+      variants(first: 100) { pageInfo { hasNextPage } nodes { sku barcode } }
+    }
+  }
+}`;
+
+export const CREATIVE_FEED_SOURCES_MAX_PAGES = 80; // 20,000 products: far above the ~3,500 listed
+
 // ---- lib/live/creative-jobs ----
 
 // Creative engine weekly plans. Port of api/creative/jobs.js from the legacy app. The plan is stored in the app tables
@@ -878,7 +2253,23 @@ export const CREATIVE_STATUSES = ["todo", "shot", "made", "posted", "skipped"] a
 
 export const CREATIVE_FORMATS = ["reel", "story", "grid post", "carousel ad", "static ad", "video ad", "other"] as const;
 
+export const LINK_HOSTS = /^(www\.)?(instagram\.com|facebook\.com|business\.facebook\.com|m\.facebook\.com|fb\.watch|threads\.net|tiktok\.com|youtube\.com|youtu\.be|drive\.google\.com|docs\.google\.com|canva\.com|dropbox\.com|wetransfer\.com|we\.tl)$/i;
+
+export const JOB_CHILD_TABLES = ["app_creative_job_links", "app_creative_job_notes", "app_creative_job_ads", "app_creative_job_formats"] as const;
+
 // ---- lib/live/creative-plan ----
+
+// Creative engine feed (tools/build_creative_plan.mjs in the legacy app). Units and public prices only.
+// getCreativePlan() builds the feed LIVE (Shopify + GTech, Meta only when its token is set) and caches it in memory
+// for 15 minutes. When the live build fails it returns null; there is no snapshot fallback.
+export const CREATIVE_PLAN_TTL_MS = 15 * 60_000;
+
+export const RETRY_AFTER_FAILURE_MS = 3 * 60_000;
+
+export const WAIT_FOR_BUILD_MS = 45_000;
+
+/** past the TTL, the last feed is still shown at once for this long while one rebuild runs behind the page */
+export const CREATIVE_PLAN_STALE_MS = 60 * 60_000;
 
 export const SIGNAL_LABEL: Record<string, string> = {
   ad_need: "Ad need",
@@ -892,7 +2283,47 @@ export const SIGNAL_LABEL: Record<string, string> = {
   manual: "Added",
 };
 
+// ---- lib/live/customers ----
+
+export const EX = "'00100020001','00100010019','00100010005','00100020005','00100010010','00100010007','00100010006'";
+
+export const CUSTOMERS_LABELS: Record<string, string> = {
+  active: "Active · within 90 days",
+  recent: "Recent · 3 to 6 months",
+  lapsing: "Lapsing · 6 to 12 months",
+  react_12_18: "Reactivation · 12 to 18 months",
+  react_18_24: "Reactivation · 18 to 24 months",
+  dormant: "Dormant · over 2 years",
+};
+
+export const ORDER = Object.keys(CUSTOMERS_LABELS);
+
+// ---- lib/live/discount-feed ----
+
+export const MENDEEZ =
+  "ISNULL(m.CoBrandName,'')<>'Shopping Bags' AND ISNULL(m.NotforSale,0)=0 AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Papper Bags') AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa') AND ISNULL(m.DesignNo,'')<>'' AND (m.DesignDesc IS NULL OR m.DesignDesc NOT LIKE '%-B')";
+
+export const SALESU =
+  "(SELECT BillNo, BillDate, Location, Barcode, Qty, NetSale FROM SalesBI UNION ALL SELECT order_id, BookingDate, '00100010019', SKU, Qty, ISNULL(ItemNetSale,0) FROM tbl_oe_orders WHERE BookingDate IS NOT NULL)";
+
+export const SHELF = ["Buy 2 Get 1 Free", "Sale", "Flat Discount", "Discount"];
+
 // ---- lib/live/ecom-board ----
+
+export const ECOM_BOARD_DAY = 864e5;
+
+export const HOUR = 3600e3;
+
+export const STORE_DAYS = 60; // Shopify, PostEx and GTech window (courier cards)
+
+export const BOARD_DAYS = 35; // orders the work cards look at (old desk: 35 days)
+
+export const STORE_REFRESH_MS = 2 * 60_000;
+
+// the first build waits for the per-parcel PostEx reads (about 3,000 payment states take ~30 s); with 8 s the money
+// tiles showed Rs 0 "owed" until a later build, and on Vercel the rest never ran. The page itself waits 25 s and the
+// build goes on behind it.
+export const DETAIL_WAIT_MS = 60_000;
 
 // Thresholds and clocks: DEFAULT_CONFIG of the old desk (Ata 2026-11-25 and 2026-12-02).
 export const CFG = {
@@ -931,6 +2362,38 @@ export const CARDS = [
   ["return_not_posted", "Returned by PostEx, not posted in GTech", "PostEx shows the parcel returned but GTech has no sales return. The warehouse checks it in and posts the return."],
   ["cod_owed", "Delivered, PostEx has not paid yet", "Delivered and booked 5+ days ago, no PostEx settlement yet. For finance: follow up with PostEx."],
 ] as const;
+
+// The step each card is timed on, and who does it (CLOCK_STEPS of the old desk).
+export const CLOCK_STEPS: Partial<Record<CardKey, [string, string]>> = {
+  to_confirm: ["Confirm", "e-com team"],
+  to_book: ["Book with PostEx", "e-com team"],
+  late_dispatch: ["Book with PostEx", "e-com team"],
+  not_handed: ["PostEx pickup", "warehouse"],
+  rescue: ["Call the customer", "e-com team"],
+  failed: ["Call + re-attempt", "e-com team"],
+  hub_wait: ["Call the customer", "e-com team"],
+  stuck: ["Delivered", "e-com team"],
+  returning: ["Back with us", "warehouse"],
+  return_not_posted: ["Post return in GTech", "warehouse"],
+  cod_owed: ["Paid by PostEx", "finance"],
+};
+
+export const OWNER: Partial<Record<CardKey, string>> = { cod_owed: "finance", not_handed: "warehouse", returning: "warehouse", return_not_posted: "warehouse" };
+
+export const ECOM_BOARD_STAGES: Record<string, string> = {
+  new: "New", confirmed: "Confirmed", cancel_asked: "Cancel asked", do_not_ship: "Do not ship", not_handed: "Slip made, not picked up",
+  in_transit: "In transit", failed: "Failed attempt", delivered: "Delivered", returning: "Coming back", returned: "Returned",
+  courier_cancelled: "Cancelled at PostEx", cancelled: "Cancelled", other: "-",
+};
+
+export const ECOM_BOARD_QUERY = `query($q:String!,$n:Int!,$after:String){ orders(first:$n, after:$after, query:$q, sortKey:UPDATED_AT, reverse:true){
+  pageInfo{ hasNextPage endCursor } nodes{
+  name createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus
+  totalPriceSet{ shopMoney{ amount } } totalRefundedSet{ shopMoney{ amount } } paymentGatewayNames tags
+  shippingAddress{ city name phone }
+  customerJourneySummary{ customerOrderIndex firstVisit{ source sourceType utmParameters{ source medium } } }
+  lineItems(first:15){ nodes{ sku quantity name } }
+  fulfillments(first:3){ createdAt updatedAt displayStatus trackingInfo(first:1){ company number } } } } }`;
 
 export const COURIER_STATES: { key: CourierState; label: string }[] = [
   { key: "delivered", label: "Delivered" },
@@ -980,20 +2443,142 @@ export const COCKPIT_FALLBACK_KEYS = {
   categories: "ecom-config-category_targets",
 } as const;
 
+// ---- lib/live/ecom-ops ----
+
+export const CITIES = ["hyderabad", "peshawar", "quetta", "sukkur", "larkana", "mardan", "dera ghazi khan", "rahim yar khan"];
+
 // ---- lib/live/ecom-plan ----
+
+export const PLAN_KEY = "campaign_plan";
+
+export const NOTES_KEY = "campaign_plan_notes";
+
+export const AUTHOR = "xsatta-commits";
+
+export const ISO_MONTH_RE = /^20[0-9][0-9]-(0[1-9]|1[0-2])$/;
 
 export const PLAN_FALLBACK = "ecom-plan:campaign";
 
 export const NOTES_FALLBACK = "ecom-plan:notes";
 
+export const EMPTY_NOTES: NotesDoc = { schema: 1, next_id: 1, notes: [] };
+
 // ---- lib/live/ecom-postex-desk ----
+
+export const LIST_TTL_MS = 5 * 60_000;
+
+export const ECOM_POSTEX_DESK_FAIL_TTL_MS = 60_000;
+
+export const HIST_TTL_MS = 30 * 60_000;
+
+export const PAY_RECHECK_MS = 3 * 3600e3;
+
+export const ECOM_POSTEX_DESK_STALE_OK_MS = 30 * 60_000;
+
+export const LIST_CONCURRENCY = 3;
+
+export const DETAIL_CONCURRENCY = 8;
+
+export const hist = new Map<string, { at: number; st: string; h: PxHistory }>();
+
+export const pay = new Map<string, { at: number; p: PxPay }>();
 
 // Statuses whose step history matters to the team (refresh_ecom_ops.mjs ACTIVE list).
 export const PX_ACTIVE = /In Stock|Transferred|Delivery En-Route|Attempted|Picked|Under Verification|Return In-Transit/;
 
+// ---- lib/live/ecom-report-snapshot ----
+
+export const LIVE_TTL_MS = 15 * 60_000;
+
+export const FAIL_TTL_MS = 2 * 60_000;
+
+export const ECOM_REPORT_SNAPSHOT_BUDGET_MS = 50_000; // Shopify order paging stops after this; sections it did not reach are not available
+
+export const DAY_MS = 86_400_000;
+
+export const PKT_MS = 5 * 3_600_000;
+
+export const QL_VERSION = "2026-10"; // ShopifyQL version the legacy pull used
+
+export const BASELINE = { note: "Sep 2026 pre-launch (old theme)", orders_per_day: 30.5, revenue_per_day: 116000, aov: 3800 };
+
+export const SALES_NOTE =
+  "Shopify Analytics sales dataset. returns = sales_reversals (shown negative). net = gross - discounts - returns. Headline cards elsewhere use gross placed revenue; this shows revenue quality incl. returns.";
+
+export const STAGES_NOTE = "Sessions -> added to cart -> reached checkout -> completed. Percentages are of sessions. Source: Shopify Analytics (read_reports).";
+
+export const FUNNEL_NOTE = "Sessions from Shopify Analytics (read_reports). Conversion = orders / sessions. Mid-funnel cart/checkout/completed stages are in funnel.stages.";
+
+export const NO_SESSIONS_NOTE = "Not available: the Shopify sessions report did not answer, so sessions, conversion and the funnel are not shown.";
+
+export const EDIT_NOTE = "Lookbook bundle sales via hidden line-item tag _LookId. Launched 2026-10-31, so near-zero until orders come in.";
+
+export const CATALOG_NOTE = "Active products on Shopify vs published (live on the website). Unpublished = backlog not on the site.";
+
+export const RECON_NOTE =
+  "Shopify = gross placed by true order date. GTech tbl_oe_orders = actual-paid, dated by manual entry (its daily dates are entry dates, not order dates — see ecom_summary.daily_caveat). A gap is expected; watch the trend, not the exact match.";
+
+export const NO_PII_NOTE =
+  "Unavailable — the app lacks protected-customer-data access (needed to read customer + city). Enable it on the custom app to populate new/repeat + cities.";
+
+export const CUSTOMERS_NOTE =
+  "From live Shopify, last 30d. New = customer whose lifetime order count is 1 (first & only order). Returning = has >=2 lifetime orders.";
+
+export const QB = `query($cur:String,$q:String){ orders(first:40, after:$cur, sortKey:CREATED_AT, query:$q){ pageInfo{hasNextPage endCursor} nodes{ createdAt cancelledAt lineItems(first:30){ nodes{ quantity title discountedTotalSet{shopMoney{amount}} product{productType} customAttributes{key value} } } } } }`;
+
+// Ranges paged at the same time. Shopify's client retries when it is throttled; four keeps well inside the rate limit.
+export const PARALLEL = 4;
+
+// ---- lib/live/ecom-report ----
+
+// Page through every order in the window. These limits are only a runaway guard (50,000 and 48,000 orders);
+// if one is reached the report says its figures are short instead of showing a partial total as the whole.
+export const ECOM_REPORT_MAX_ORDER_PAGES = 250;
+
+export const MAX_LINE_PAGES = 600;
+
+// ---- lib/live/ecom-returns ----
+
+export const RTO_METRICS_KEY = "rto-metrics";
+
+export const RESOLVE_LAG_DAYS = 105; // a cohort is settled once ~all its returns have posted (p95 return lag is ~101 days)
+
+export const MIN_COURIER_N = 200;
+
+export const RTO_WINDOW_FROM = "2026-01-01"; // same start as refresh_courier.ps1
+
+// Read-only. Shipments: e-com delivery challans (SalesReturn = 0, DCNo ONV...). Returns: the ONVR rows (SalesReturn = 1).
+export const SHIPMENTS_SQL = `
+SELECT d.DCNo AS dc, CONVERT(varchar(10), d.Dated, 23) AS dt, ISNULL(d.OrderNo,'') AS order_no,
+  ISNULL(d.CourierName,'') AS courier, ISNULL(d.CNNumber,'') AS cn, ISNULL(d.Cancel,0) AS cancel
+FROM tblGoodsDeliveryMst d
+WHERE d.Dated >= '${RTO_WINDOW_FROM}' AND ISNULL(d.SalesReturn,0) = 0 AND d.DCNo LIKE 'ONV%'
+ORDER BY d.Dated DESC, d.DCNo DESC;
+SELECT r.DCNo AS ret_dc, CONVERT(varchar(10), r.Dated, 23) AS ret_date, ISNULL(r.OrderNo,'') AS order_no,
+  ISNULL(r.RefInvNo,'') AS ref_dc, ISNULL(r.CNNumber,'') AS cn
+FROM tblGoodsDeliveryMst r
+WHERE r.Dated >= '${RTO_WINDOW_FROM}' AND ISNULL(r.SalesReturn,0) = 1 AND r.DCNo LIKE 'ONV%'
+ORDER BY r.Dated, r.DCNo;`;
+
 // ---- lib/live/ecom-spend ----
 
+export const BILLING_KEY = "billing_ecom";
+
 export const BILLING_FALLBACK = "ecom-spend:billing";
+
+export const DEPT = "ecom";
+
+// ---- lib/live/fallback-state ----
+
+export const FALLBACK_STATE_TTL_MS = 30 * 60_000;
+
+export const marks = new Map<string, FallbackStateMark>();
+
+// ---- lib/live/feed-health-live ----
+
+export const FEED_HEALTH_LIVE_KEY = "feed_health_alerts";
+
+export const FEED_HEALTH_LIVE_TTL_S = 5 * 60;
 
 // ---- lib/live/finance-audited ----
 
@@ -1006,6 +2591,12 @@ export const CASH_RECON_DAYS = 30;
 // ---- lib/live/finance-giftkarte ----
 
 export const GIFTKARTE_SINCE = "2025-07-01";
+
+export const FRESH_S_30_MIN = 30 * 60;
+
+// ---- lib/live/finance-inventory ----
+
+export const CAT = "ISNULL(m.CategoryName, '(unmapped)')";
 
 // ---- lib/live/finance-sales ----
 
@@ -1024,6 +2615,10 @@ export const XSALES = `(
 
 export const COD_WINDOW_DAYS = 21;
 
+export const FINANCE_TODAY_FRESH_S = 5 * 60;
+
+export const COD_ORDERS = `(payment_method LIKE '%Delivery%' OR CodAmount>0)`;
+
 // ---- lib/live/gtech-demand ----
 
 /** The ten outlets of the legacy tab, in its order. Codes are GTech location codes. */
@@ -1039,6 +2634,24 @@ export const GT_OUTLETS = [
   { id: "ecommerce", name: "E-Commerce", short: "E-Com", loc: "00100010019" },
   { id: "dolmen", name: "Mendeez Dolmen Mall T.Road", short: "Dolmen", loc: "00100010023" },
 ] as const;
+
+// On hand, the same formula the rest of this app uses for FinishGoodsStockBalance.
+export const ON_HAND = "OpQty+PurQty+StockIn+Adjustment-NetSales-StockOut-Hold";
+
+export const TIMEOUT_MS = 90_000;
+
+// ---- lib/live/hr-bank ----
+
+export const PERIOD = /^\d{4}-\d{2}$/;
+
+// ---- lib/live/hr ----
+
+// roles the legacy page was for ("Visible to Ata + Navaid only")
+export const FULL = new Set(["hr", "owner", "techmaster"]);
+
+export const BANKISH = /^(bank_|cnic|nic$|iban|account)/i;
+
+export const CACHE_KEY = "hr:payroll";
 
 // ---- lib/live/marketing-briefing ----
 
@@ -1086,6 +2699,51 @@ export const SPEND_CURRENCIES = ["USD", "PKR"] as const;
 // Same FX assumption as the legacy billing rollup. Keep in step with that file.
 export const USD_TO_PKR = 278;
 
+// ---- lib/live/meta-ads-daily ----
+
+export const POLICY = {
+  roas_floor: 3.0,
+  roas_gate: 3.5,
+  roas_scale: 5.0,
+  scale_days: 2,
+  scale_budget_step_pct: 20,
+  scale_cpa_worse_pct: 20,
+  frequency_burnout: 4.5,
+  frequency_fatigue: 3.5,
+  ctr_decline_days: 3,
+  dead_spend_pkr: 5000,
+  learning_days: 3,
+  learning_spend_pkr: 10000,
+  cpa_spike_x: 1.5,
+  cpa_spike_days: 2,
+  fade_drop_pct: 50,
+  min_daily_spend_pkr: 1000,
+  portfolio_window_days: 14,
+  portfolio_concentration_pct: 40,
+  portfolio_starved_share_pct: 20,
+  portfolio_min_premature_kills: 3,
+  portfolio_remarketing_patterns: ["remarket", "retarget"],
+};
+
+export const ACTION_ORDER: Record<MetaAdsDailyAction, number> = { pause: 0, fix: 1, refresh: 2, scale: 3, watch: 4, hold: 5, learning: 6, ok: 7, small: 8 };
+
+export const META_ADS_DAILY_LABEL: Record<MetaAdsDailyAction, string> = {
+  pause: "PAUSE",
+  fix: "FIX",
+  refresh: "NEW CREATIVE",
+  scale: "SCALE",
+  watch: "WATCH",
+  hold: "HOLD",
+  learning: "TOO EARLY",
+  ok: "OK",
+  small: "SMALL",
+};
+
+// ---- lib/live/meta-ads ----
+
+export const AD_FIELDS =
+  "ad_id,ad_name,campaign_id,campaign_name,adset_id,date_start,spend,impressions,reach,frequency,clicks,inline_link_clicks,actions,action_values";
+
 // ---- lib/live/meta-campaigns ----
 
 export const CAMPAIGN_PERIODS = [
@@ -1101,6 +2759,31 @@ export const CAMPAIGN_PERIODS = [
 export const INSIGHT_FIELDS =
   "campaign_id,campaign_name,date_start,date_stop,spend,impressions,clicks,ctr,cpc,frequency,reach,inline_link_clicks,actions,action_values";
 
+// ---- lib/live/new-customers ----
+
+export const NEW_CUSTOMERS_KEY = "marketing:new-customers";
+
+export const PAID = ["meta", "google", "snapchat", "tiktok"];
+
+export const NEW_CUSTOMERS_LABEL: Record<string, string> = {
+  meta: "Meta",
+  google: "Google",
+  snapchat: "Snapchat",
+  tiktok: "TikTok",
+  direct: "Direct",
+  mergn: "Mergn (email, SMS, push)",
+  other: "Other",
+  unknown: "Unknown",
+};
+
+export const NEW_CUSTOMERS_MAX_ORDER_PAGES = 80; // 80 x 100 orders: two months is about 4,000
+
+export const BACKOFF_MS = 2 * 60_000; // after a failed live build, wait before asking Shopify again
+
+export const PURCHASE_TYPES = ["purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase"];
+
+export const ORDERS_Q = `query($q:String!,$after:String){ orders(first:100, after:$after, sortKey:CREATED_AT, query:$q){ pageInfo{ hasNextPage endCursor } nodes{ createdAt cancelledAt subtotalPriceSet{ shopMoney{ amount } } totalPriceSet{ shopMoney{ amount } } customerJourneySummary{ customerOrderIndex firstVisit{ source utmParameters{ source campaign } } lastVisit{ source utmParameters{ source campaign } } } } } }`;
+
 // ---- lib/live/outlet-bonus ----
 
 export const OUTLET_BONUS_VIEWS = ["all", "wh", "mine"] as const;
@@ -1112,6 +2795,10 @@ export const BONUS_LABEL: Record<BonusView, string> = {
   wh: "At the warehouse",
   mine: "In my shop",
 };
+
+// ---- lib/live/outlet-cash ----
+
+export const GOLIVE_FROM = "2026-09-15";
 
 // ---- lib/live/outlet-complaints ----
 
@@ -1129,6 +2816,16 @@ export const COMPLAINT_LABEL: Record<(typeof OUTLET_COMPLAINTS_VIEWS)[number], s
 };
 
 // ---- lib/live/outlet-demand ----
+
+/**
+ * The demand list is stored in Supabase, one row per request in app_demands (see lib/records/demands.ts). There is no
+ * GitHub read and no bundled copy: when the store cannot be read, the list is empty and the page says so.
+ * The cache is 60 seconds, not 15 minutes: a shop's request has to reach the warehouse straight away. Every change
+ * clears it with clearDemandCache().
+ */
+export const OUTLET_DEMAND_FALLBACK_KEY = "outlet-demand";
+
+export const OUTLET_DEMAND_OPEN = ["requested", "approved", "on_way"] as const;
 
 export const OUTLET_DEMAND_VIEWS = ["open", "closed", "all"] as const;
 
@@ -1151,11 +2848,37 @@ export const DEMAND_STATUS: Record<string, string> = {
   cancelled: "Cancelled",
 };
 
+// ---- lib/live/outlet-find ----
+
+/** authored state (config + saved counts) that lives in this repo, not a generated feed */
+export const MIN_Q = 3;
+
+export const MAX_HITS = 60;
+
+// ---- lib/live/outlet-inventory-feed ----
+
+export const OUTLET_INVENTORY_FEED_NON_RETAIL = ["TWH INVENTORY", "SAMPLING", "PHOTOSHOOT", "EXHIBITION", "FACTORY", "DEFECT STOCK", "E-COMMERCE"];
+
+export const MODERN_TRADE = ["SPAR", "HYDERI SUPER", "KIOSK", "PANDA", "BAGALLERY", "CLICKY", "GIFTKARTE", "BUYZILLA", "SUPER MARKET", "SUPERMARKET"];
+
+export const NON_RETAIL_CODES = ["00100010019"];
+
+export const NOT_SELLABLE =
+  " AND ISNULL(m.NotforSale,0)=0 AND ISNULL(m.CoBrandName,'')<>'Shopping Bags'" +
+  " AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Hangers','Packaging','Fixture','Fixtures','Mannequin','Display','Carry Bag','Stationery')" +
+  " AND m.DesignDesc NOT LIKE '%Hanger%' AND m.DesignDesc NOT LIKE '%Mannequin%' AND m.DesignDesc NOT LIKE '%Fixture%'";
+
+export const OUTLET_INVENTORY_FEED_OH = "f.OpQty+f.PurQty+f.StockIn+f.Adjustment-f.NetSales-f.StockOut-f.Hold";
+
+export const SIZE_RANK: Record<string, number> = { XS: 1, S: 2, M: 3, L: 4, XL: 5, XXL: 6, XXXL: 7, "2XL": 6, "3XL": 7, "4XL": 8, FREE: 50, F: 50 };
+
 // ---- lib/live/outlet-inventory ----
 
 export const OFFERS = ["all", "b2g1", "sale", "full", "new"] as const;
 
 export const OUTLET_INVENTORY_STAGES = ["all", "fast", "medium", "slow", "dead", "new"] as const;
+
+export const STAGE_RANK: Record<string, number> = { new: 0, fast: 1, medium: 2, slow: 3, dead: 4 };
 
 export const INVENTORY_OFFERS = OFFERS;
 
@@ -1182,7 +2905,15 @@ export const STAGE_LABEL: Record<string, string> = {
 
 export const SLOTS = [14, 16, 18, 20, 24] as const;
 
+// ---- lib/live/outlet-report-feed ----
+
+export const HIST_START = DATA_FROM;
+
+export const HOURLY_DAYS = 70;
+
 // ---- lib/live/outlet-reports ----
+
+export const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export const OUTLET_VIEWS = ["score", "hourly", "day", "cat", "week", "month", "target"] as const;
 
@@ -1196,7 +2927,21 @@ export const OUTLET_VIEW_LABEL: Record<OutletReportView, string> = {
   target: "Month target",
 };
 
+export const caches = new Map<string, OutletReportsPack>();
+
 // ---- lib/live/outlet-stock ----
+
+export const NEW_DAYS = 45;
+
+export const STATUS_NEW_DAYS = 28;
+
+export const SEGS = ["Fashion", "Basic", "Accessories", "Footwear & Personal Care"] as const;
+
+export const LETTER = ["XS", "S", "S/M", "M", "L", "L/XL", "XL", "XXL", "XXXL", "3XL"];
+
+export const FAMILIES = ["Clothing sizes", "Waist sizes", "Shoe sizes", "Ring / small sizes", "One size"];
+
+export const WIN_AT: Record<OutletStockWin, [number, number]> = { d28: [11, 12], d90: [13, 14], mtd: [15, 16], fy: [17, 18] };
 
 export const OUTLET_STOCK_VIEWS = ["stock", "design", "top", "size", "options", "ageing", "segment", "newdisc", "season", "cover"] as const;
 
@@ -1221,6 +2966,8 @@ export const OUTLET_WIN_LABEL: Record<OutletStockWin, string> = {
   mtd: "Month to date",
   fy: "Financial year",
 };
+
+export const OUTLET_STOCK_STATUSES = ["Fast", "Normal", "Slow", "Dead", "New", "Sold out"] as const;
 
 // ---- lib/live/outlet-team ----
 
@@ -1249,6 +2996,73 @@ export const DIR_LABEL: Record<(typeof DIRS)[number], string> = { both: "Both", 
 
 export const TRANSFER_PERIOD_LABEL: Record<(typeof OUTLET_TRANSFERS_PERIODS)[number], string> = { this: "This month", last: "Last month", "90": "Last 90 days" };
 
+// ---- lib/live/outlet-walk ----
+
+export const RED_AFTER = 3;
+
+export const OUTLET_WALK_STATION: Record<string, string> = {
+  facade: "Facade and signboard",
+  window: "Window display",
+  floor: "Sales floor",
+  counter: "Cash counter",
+  fitting: "Trial room",
+  washroom: "Washroom",
+  stockroom: "Stock room",
+  rack: "One rack, up close",
+  till_time: "Till screen",
+  cctv: "CCTV monitor",
+  exit: "Fire exit or extinguisher",
+  bags: "Bags and gift boxes",
+  pricetag: "Price tag",
+  vm_mannequins: "Mannequins and focal display",
+  vm_tables: "Tables and front display",
+  ac: "AC",
+  counter_back: "Behind the counter",
+  fbr: "FBR display",
+  attendance: "Attendance machine",
+  floor_lights: "Sales floor lights",
+  staff_grooming: "Staff grooming",
+  branding_inside: "Branding inside",
+  signage_front: "Front signage",
+  damage_box: "Damage box",
+  claim_box: "Claim box",
+  maintenance1: "Maintenance 1",
+  maintenance2: "Maintenance 2",
+  maintenance3: "Maintenance 3",
+  maintenance4: "Maintenance 4",
+  maintenance5: "Maintenance 5",
+};
+
+// ---- lib/live/outlet ----
+
+export const NOT_GIFTKARTE_SQL =
+  " AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
+
+export const OUTLET_SELL = `
+  AND ISNULL(m.NotforSale,0)=0
+  AND ISNULL(m.CoBrandName,'')<>'Shopping Bags'
+  AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Hangers','Packaging','Fixture','Fixtures','Mannequin','Display','Carry Bag','Stationery','Papper Bags')
+  AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')
+  AND m.DesignNo NOT LIKE '%REJ%'
+  AND m.DesignNo NOT LIKE '%[0-9]B'
+  AND ISNULL(m.DesignDesc,'') NOT LIKE '%reject%'
+  AND ISNULL(m.DesignDesc,'') NOT LIKE '%-B'
+  AND ISNULL(m.DesignDesc,'') NOT LIKE '% B'`;
+
+// ---- lib/live/pagespeed-feed ----
+
+export const SPEED_URL = "https://mendeez.com";
+
+export const STRATEGIES = ["mobile", "desktop"] as const;
+
+export const CACHE_TTL_S = 6 * 3600;
+
+export const PAGESPEED_FEED_RETRY_MS = 10 * 60_000;
+
+export const PAGESPEED_FEED_CALL_TIMEOUT_MS = 90_000; // PageSpeed runs a full page test, which can take well over 20 seconds
+
+export const failures = new Map<string, { at: number; reason: string }>();
+
 // ---- lib/live/planning-buy ----
 
 export const RANKS = ["", "BUY", "HOLD", "OVER"] as const;
@@ -1264,16 +3078,18 @@ export const BUY_RANK_LABEL: Record<(typeof RANKS)[number], string> = {
 
 // ---- lib/live/planning-daily ----
 
-export const WINDOWS = ["7", "15", "30", "60"] as const;
+export const PLANNING_DAILY_WINDOWS = ["7", "15", "30", "60"] as const;
 
-export const DAILY_WINDOWS = WINDOWS;
+export const DAILY_WINDOWS = PLANNING_DAILY_WINDOWS;
 
-export const DAILY_WINDOW_LABEL: Record<(typeof WINDOWS)[number], string> = {
+export const DAILY_WINDOW_LABEL: Record<(typeof PLANNING_DAILY_WINDOWS)[number], string> = {
   "7": "Last 7 days",
   "15": "Last 15 days",
   "30": "Last 30 days",
   "60": "All 60 days",
 };
+
+export const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 // ---- lib/live/planning-exhausted ----
 
@@ -1285,6 +3101,57 @@ export const EX_GROUP_LABEL: Record<(typeof PLANNING_EXHAUSTED_GROUPS)[number], 
   firm: "Firm",
   basics: "Basics to check",
   winter: "Winter, excluded",
+};
+
+export const GROUP_OF: Record<string, (typeof PLANNING_EXHAUSTED_GROUPS)[number]> = {
+  firm: "firm",
+  basics_check: "basics",
+  winter_excluded: "winter",
+};
+
+export const PLANNING_EXHAUSTED_STATUS_LABEL: Record<string, string> = {
+  proposed: "Waiting",
+  kept: "Kept sellable",
+  confirmed: "Confirmed out",
+};
+
+export const CHANNEL_LABEL: Record<string, string> = {
+  factory_outlet: "Factory outlet",
+  wholesale_lot: "Wholesale lot",
+  spar: "SPAR consignment",
+  ecom_only: "Online only",
+};
+
+// ---- lib/live/planning-move-feed ----
+
+export const LANDING = [FACTORY, ECOM];
+
+export const REPLENISH_DOS_DAYS = 30;   // a shop under a month of cover is topped up
+
+export const FILL_MONTHS = 2;           // every fill is capped at two months of the receiver's own rate
+
+export const PULL_KEEP_MONTHS = 2.5;    // a live seller is only taken back above two and a half months
+
+export const DESTOCK_MIN_12MO = 3;      // a shop must have sold this many of the size in a year to receive it
+
+export const DESTOCK_AGE_DAYS = 180;    // factory stock is "stuck" once the design is this old
+
+export const PULL_MIN_AGE_DAYS = 90;    // a colourway needs this long on the floor before silence means dead
+
+export const LAUNCH_UNITS = 4;          // a test send for a design no shop sells yet
+
+export const MOVE_CAP = 1200;
+
+export const STAGE_ORDER: Record<string, number> = {
+  "pull-back": 1,
+  basics: 2,
+  shortfall: 3,
+  replenish: 4,
+  push: 5,
+  refill: 6,
+  launch: 7,
+  destock: 8,
+  rebalance: 9,
 };
 
 // ---- lib/live/planning-moves ----
@@ -1315,7 +3182,37 @@ export const MOVE_STAGE_NOTE: Record<(typeof PLANNING_MOVES_STAGES)[number], str
   rebalance: "A colour that is dead at one shop and selling at another. The whole colour moves.",
 };
 
+// ---- lib/live/planning-plan-feed ----
+
+export const WINDOW_DAYS_180 = 180;
+
+export const ANALYSIS_MONTHS = 24;
+
+export const LEAD_MONTHS = 3.5;
+
+export const TARGET_COVER_LEGACY = 5.0;
+
+export const ST_TARGET_COVER = 3.0;
+
+export const PLANNING_PLAN_FEED_SALES =
+  "(SELECT BillDate, Location, Barcode, Qty, NetSale, 'retail' AS SaleChannel FROM SalesBI WHERE BillDate <= CAST(GETDATE() AS DATE) UNION ALL SELECT BookingDate AS BillDate, '00100010019' AS Location, SKU AS Barcode, Qty, ISNULL(ItemNetSale,0) AS NetSale, 'ecom' AS SaleChannel FROM tbl_oe_orders WHERE BookingDate IS NOT NULL AND BookingDate <= CAST(GETDATE() AS DATE))";
+
+export const PLANNING_PLAN_FEED_MEND =
+  "ISNULL(m.CoBrandName,'')<>'Shopping Bags' AND ISNULL(m.NotForSale,0)=0 AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Papper Bags') AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa') AND ISNULL(m.DesignNo,'')<>''";
+
+// ---- lib/live/planning-po ----
+
+export const PLANNING_PO_MONTHS = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export const PLANNING_PO_DAY = 86400000;
+
+export const USUAL_LEAD_DAYS = 105;
+
 // ---- lib/live/planning-prices ----
+
+export const PLANNING_PRICES_RETAIL = ["00100010023", "00100010003", "00100010002", "00100010008", "00100010017", "00100010018", "00100010001", "00100010004", "00100010009"];
+
+export const NOT_STOCK = ["00100020005", "00100010007", "00100010006", "00100020003"];
 
 export const PLANNING_PRICES_SHOWS = ["act", "watch", "onpromo", "drift", "all"] as const;
 
@@ -1334,18 +3231,68 @@ export const PRICE_OFFER_LABEL: Record<string, string> = {
   outlet: "Factory outlet",
 };
 
+// ---- lib/live/planning-reports-feed ----
+
+export const PLANNING_REPORTS_FEED_SALES = `
+  SELECT BillDate, Location, Barcode, Qty, NetSale, ISNULL(TotalDiscount,0) AS TotalDiscount, 'retail' AS SaleChannel
+  FROM SalesBI WHERE BillDate <= CAST(GETDATE() AS DATE)
+  UNION ALL
+  SELECT BookingDate AS BillDate, '${ECOM}' AS Location, SKU AS Barcode, Qty, ISNULL(ItemNetSale,0) AS NetSale, ISNULL(ItemDiscount,0) AS TotalDiscount, 'ecom' AS SaleChannel
+  FROM tbl_oe_orders WHERE BookingDate IS NOT NULL AND BookingDate <= CAST(GETDATE() AS DATE)`;
+
+/** drop packaging / non-sellable lines, the same exclusions the explorer uses */
+export const EXCL = `(ISNULL(m.CoBrandName,'') <> 'Shopping Bags' AND ISNULL(m.NotforSale,0)=0
+  AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Papper Bags')
+  AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa'))`;
+
+// ---- lib/live/planning-reports ----
+
+export const LANES = 12;
+
+export const DEAD = 12;
+
+export const PLANNING_REPORTS_LABEL: Record<string, string> = { "00100020001": "Central warehouse", "00100010019": "E-commerce" };
+
 // ---- lib/live/planning-sellthrough ----
 
-export const BANDS = ["", "high", "mid", "low"] as const;
+export const PLANNING_SELLTHROUGH_BANDS = ["", "high", "mid", "low"] as const;
 
-export const THROUGH_BANDS = BANDS;
+export const THROUGH_BANDS = PLANNING_SELLTHROUGH_BANDS;
 
-export const THROUGH_BAND_LABEL: Record<(typeof BANDS)[number], string> = {
+export const THROUGH_BAND_LABEL: Record<(typeof PLANNING_SELLTHROUGH_BANDS)[number], string> = {
   "": "All",
   high: "50% or more",
   mid: "20 to 50%",
   low: "Under 20%",
 };
+
+// ---- lib/live/planning ----
+
+export const CENTRAL_WAREHOUSE = "00100020001";
+
+export const PLANNING_SELL = `
+  AND ISNULL(m.NotforSale,0)=0
+  AND ISNULL(m.CoBrandName,'')<>'Shopping Bags'
+  AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Hangers','Packaging','Fixture','Fixtures','Mannequin','Display','Carry Bag','Stationery','Papper Bags')
+  AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')
+  AND m.DesignNo NOT LIKE '%REJ%' AND m.DesignNo NOT LIKE '%[0-9]B'
+  AND ISNULL(m.DesignDesc,'') NOT LIKE '%reject%' AND ISNULL(m.DesignDesc,'') NOT LIKE '%-B'`;
+
+// ---- lib/live/po-accuracy-feed ----
+
+export const WINDOW_START = "2025-01-01";
+
+export const PO_ACCURACY_FEED_LABELS: Record<string, string> = {
+  severe_over: "Severe over-order (sold <25% in 180d)",
+  over: "Over-order (25-60%)",
+  about_right: "About right (60-115%)",
+  under: "Under-ordered (sold >115% of received)",
+};
+
+// ---- lib/live/policies ----
+
+/** One app_config row per area: `policy_<area>` (see lib/live/app-config-keys.ts). */
+export const AREAS = ["ecom", "factory", "finance", "hr", "marketing", "outlets", "planning", "retail", "warehouse"] as const;
 
 // ---- lib/live/postex-rto ----
 
@@ -1353,11 +3300,49 @@ export const PX_FIRST_MONTH = "2024-12"; // legacy START; PostEx parcels from 20
 
 export const PX_FROM = "2024-12-19";
 
+export const PKT_OFFSET_MS = 5 * 3600e3;
+
+export const OPEN_MONTH_TTL_MS = 15 * 60_000; // the current month still moves
+
+export const CLOSED_MONTH_TTL_MS = 12 * 3600e3; // a closed month changes only when a late status lands
+
+export const POSTEX_RTO_STALE_OK_MS = 60 * 60_000;
+
+export const MONTH_CONCURRENCY = 2; // months at once; each month reads its 10-day pieces 2 at a time (4 PostEx calls at most)
+
+export const monthCache = new Map<string, { at: number; ttl: number; rows: PostexParcel[] }>();
+
+export const UNSHIPPED = /^(Unbooked|Cancelled)$/;
+
 // ---- lib/live/product-uploader ----
 
 export const TEMPLATE_COLUMNS = ["design_code", "colour", "design_name", "product", "product_type", "price", "compare_at_price", "fabric", "factory_stock", "tags", "description"] as const;
 
 export const TEMPLATE_EXAMPLE = ["UW-0001-037", "Navy", "Jacquard Classic", "Boxer Trunks", "Trunks", "1490", "", "Jersey", "no", "underwear, trunks, boxer", ""];
+
+export const PRODUCT_UPLOADER_MAX_ROWS = 40;
+
+export const PRODUCT_UPLOADER_SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "2XL", "3XL", "XXXL", "4XL"];
+
+export const NO_OPTION = /^(free|free ?size|one ?size|os|std|standard|-|)$/i;
+
+export const BANNED_TEXT = /%\s*off|\boff\b\s*\d+%|\bdiscount|last chance|hurry|limited time|only \d+ left|countdown|\bsale\b/i;
+
+export const HTML_ESCAPE: Record<string, string> = { "<": "&lt;", ">": "&gt;", "&": "&amp;" };
+
+// ---- the checker (Claude): verdict + drafted description and SEO description -------------------------------------------------
+export const PRODUCT_RULES = `You check a NEW product before it is created as a draft on mendeez.com (Pakistani menswear). Fixed rules in code have run.
+Judge: does the title read right (format "<Design> <Product> - <Colour>", " - FA" = factory stock sold online only), do the type,
+tags, fabric and price fit together, is anything odd (a tag that contradicts the type, a price far from similar products, a
+colour that is not a colour). Then WRITE:
+- description: 2-4 short sentences of plain text for the product page (80-450 characters): what it is, fabric and fit, how it
+  feels and when to wear it. Use only facts given; never invent fabric, fit or features. If a description is given, improve
+  it lightly and keep its facts.
+- seo_description: one sentence, at most 155 characters, for Google, different from the title, with the product words people
+  search for in Pakistan.
+Rules: flat prices only, never "% off", "sale", "discount", countdowns, "last chance" or "only X left"; no claims about reviews.
+Answer "pass" when it is ready, "fix" with exactly what to change in Sufyan's sheet, or "block" when it should not be listed.
+Reply with ONE JSON object and nothing else: {"verdict":"pass|fix|block","reasons":["..."],"fix":"...","description":"...","seo_description":"..."}`;
 
 // ---- lib/live/production-approval ----
 
@@ -1372,11 +3357,11 @@ export const APPROVAL_STAGE_LABEL: Record<(typeof PRODUCTION_APPROVAL_STAGES)[nu
   approved: "Approved",
 };
 
-export const RECEIPTS = ["", "received", "partly received", "open", "closed", "overdue"] as const;
+export const PRODUCTION_APPROVAL_RECEIPTS = ["", "received", "partly received", "open", "closed", "overdue"] as const;
 
-export const APPROVED_RECEIPTS = RECEIPTS;
+export const APPROVED_RECEIPTS = PRODUCTION_APPROVAL_RECEIPTS;
 
-export const APPROVED_RECEIPT_LABEL: Record<(typeof RECEIPTS)[number], string> = {
+export const APPROVED_RECEIPT_LABEL: Record<(typeof PRODUCTION_APPROVAL_RECEIPTS)[number], string> = {
   "": "All",
   received: "Received",
   "partly received": "Partly received",
@@ -1384,6 +3369,29 @@ export const APPROVED_RECEIPT_LABEL: Record<(typeof RECEIPTS)[number], string> =
   closed: "Closed",
   overdue: "Overdue",
 };
+
+// ---- lib/live/production-cards ----
+
+export const WINDOW_DAYS_400 = 400;
+
+export const CARD_ROWS = `
+SELECT c.EntryNo card_no, CAST(c.EntryDate AS date) card_date, DATEDIFF(DAY, c.EntryDate, CAST(GETDATE() AS DATE)) age_days,
+       c.DesignNo design_no, c.Color col, ISNULL(c.ColorName,'') colname, ISNULL(c.CategoryName,'') category, ISNULL(c.CoBrandName,'') cobrand,
+       CAST(ISNULL(c.Total,0) AS int) req, ISNULL(w.PoNo,'') wop_no, w.PODate wop_date, ISNULL(s.Name, ISNULL(w.Supplier,'')) supplier,
+       ISNULL(md.DesignDesc,'') design_desc, ISNULL(md.PrimeCost,0) prime
+FROM ProductionCard c
+LEFT JOIN (SELECT d.ProdCardNo, MIN(m.PoNo) PoNo, MIN(m.PODate) PODate, MIN(m.Supplier) Supplier FROM tblPurOrdDyeingDtl d JOIN tblPurOrdDyeingMst m ON m.PoNo = d.PoNo GROUP BY d.ProdCardNo) w ON w.ProdCardNo = c.EntryNo
+LEFT JOIN tblSupplier s ON s.Code = w.Supplier
+LEFT JOIN (SELECT DesignNo, MAX(DesignDesc) DesignDesc, MAX(PrimeCost) PrimeCost FROM MasterData GROUP BY DesignNo) md ON md.DesignNo = c.DesignNo
+WHERE c.EntryDate >= DATEADD(DAY,-${WINDOW_DAYS_400},CAST(GETDATE() AS DATE)) AND ISNULL(c.Total,0) > 0
+ORDER BY c.EntryDate, c.EntryNo`;
+
+export const REC_ROWS = `
+SELECT rd.DesignNo design_no, rd.Color col, CAST(rm.RecDate AS date) d, SUM(rd.Qty) qty
+FROM tblReceiveFinishMst rm JOIN tblReceiveFinishDtl rd ON rd.RecNo = rm.RecNo
+WHERE rm.ReceiveType = 'Receive' AND rm.RecDate >= DATEADD(DAY,-${WINDOW_DAYS_400},CAST(GETDATE() AS DATE))
+GROUP BY rd.DesignNo, rd.Color, CAST(rm.RecDate AS date)
+ORDER BY CAST(rm.RecDate AS date)`;
 
 // ---- lib/live/production-complaints ----
 
@@ -1399,6 +3407,10 @@ export const COMPLAINT_SHOW_LABEL: Record<(typeof PRODUCTION_COMPLAINTS_SHOWS)[n
   closed: "Closed",
 };
 
+// ---- lib/live/production-extra ----
+
+export const MATERIAL_KEY = "feed:production-extra:material";
+
 // ---- lib/live/production-fabric-stock ----
 
 export const PRODUCTION_FABRIC_STOCK_SHOWS = ["stock", "all", "neg"] as const;
@@ -1410,6 +3422,45 @@ export const FABRIC_STOCK_SHOW_LABEL: Record<(typeof PRODUCTION_FABRIC_STOCK_SHO
   all: "All, including used up",
   neg: "Below zero",
 };
+
+// GTech view FabricAllocateBalance is the ledger GTech's own Fabric Stock Report reads:
+// RecQty in, AllocQty out, BalQty left. Not tblGRNFabricDtl.AvailableQty, which GTech
+// does not maintain (most of that fabric has been issued but the column still equals the
+// received quantity). Same query as the old tools/refresh_fabric_stock.ps1, run live.
+export const LEDGER = `
+SELECT ISNULL(f.Location,'') AS loc, ISNULL(f.Article,'') AS art, ISNULL(f.ArticleName,'') AS art_name,
+       ISNULL(f.Color,'') AS color, ISNULL(f.ColorName,'') AS color_name, ISNULL(f.Grade,'') AS grade,
+       ISNULL(f.RefNo,'') AS ref, ISNULL(f.ProductionCardNo,'') AS card,
+       CAST(ISNULL(f.RecQty,0) AS float) AS rec, CAST(ISNULL(f.AllocQty,0) AS float) AS alloc,
+       g.GRNDate AS grn_date, ISNULL(g.LotNo,'') AS lot, ISNULL(s.Name,'') AS supplier,
+       i.EntryDate AS iss_date, al.EntryDate AS alloc_date
+FROM FabricAllocateBalance f
+LEFT JOIN tblGRNFabricMst g ON g.GRNNo = f.RefNo
+LEFT JOIN tblSupplier s ON s.Code = g.Supplier
+LEFT JOIN tblFabricIssueGeneralMst i ON i.EntryNo = f.RefNo
+LEFT JOIN tblAllocateFabricMst al ON al.EntryNo = f.RefNo`;
+
+export const ARTICLES = `
+SELECT Code, ISNULL(Name,'') AS nm, ISNULL(Type,'') AS typ, ISNULL(Construction,'') AS cons,
+       ISNULL(GSM,'') AS gsm, ISNULL(FinishWidth,'') AS fw, ISNULL(Width,'') AS w, ISNULL(Uom,'') AS uom
+FROM tblArticleFile`;
+
+export const GRN_POS = `SELECT DISTINCT GRNNo, ISNULL(PoNo,'') AS po FROM tblGRNFabricDtl`;
+
+// Which article the fabric went into, and which unit is making it: a production-card
+// allocation names the card, the card names the design, the cutting issue names the CMT unit.
+export const PRODUCTION_FABRIC_STOCK_CARDS = `
+SELECT p.EntryNo AS card, MIN(p.EntryDate) AS card_date, MIN(ISNULL(p.DesignNo,'')) AS design,
+       MIN(ISNULL(p.CategoryName,'')) AS cat, MIN(ISNULL(cs.Name,'')) AS cut_unit,
+       MIN(ISNULL(ws.Name,'')) AS wop_unit, MIN(ISNULL(p.UnitName,'')) AS card_unit
+FROM ProductionCard p
+LEFT JOIN tblIssueCuttingMst ct ON ct.ProductionCardNo = p.EntryNo
+LEFT JOIN tblSupplier cs ON cs.Code = ct.Supplier
+LEFT JOIN (SELECT d.ProdCardNo, MIN(m.Supplier) AS sup FROM tblPurOrdDyeingDtl d JOIN tblPurOrdDyeingMst m ON m.PoNo = d.PoNo GROUP BY d.ProdCardNo) w ON w.ProdCardNo = p.EntryNo
+LEFT JOIN tblSupplier ws ON ws.Code = w.sup
+GROUP BY p.EntryNo`;
+
+export const LOCATIONS = `SELECT LocationCode, BranchName FROM LocationBI`;
 
 // ---- lib/live/production-open ----
 
@@ -1423,6 +3474,54 @@ export const OPEN_STATUS_LABEL: Record<(typeof PRODUCTION_OPEN_STATUSES)[number]
   "partly received": "Partly received",
   overdue: "Overdue",
 };
+
+// ---- lib/live/production-orders ----
+
+export const HEADS = `
+SELECT m.PoNo, m.PoDate, ISNULL(s.Name, m.Supplier) supplier, ISNULL(m.SizeSet,'') sizeset, m.ETA, m.ETD, ISNULL(m.Description,'') descr,
+       ISNULL(m.Finalized,0) finalized, m.FinalizeDate, ISNULL(m.Closed,0) closed, m.ClosedDate, ISNULL(m.Cancel,0) cancel, ISNULL(m.CancelRemarks,'') cancel_remarks,
+       ISNULL(m.GeneratedBy,'') generated_by, ISNULL(m.ApprovedBy,'') approved_by,
+       ISNULL(m.FirstApproval,0) fa, m.FirstApprovalDate fa_date, ISNULL(m.FirstApprovalUser,'') fa_user,
+       ISNULL(m.SecondApproval,0) sa, m.SecondApprovalDate sa_date, ISNULL(m.SecondApprovalUser,'') sa_user
+FROM tblPurOrdDesignMst m LEFT JOIN tblSupplier s ON s.Code = m.Supplier
+WHERE m.PoDate >= DATEADD(DAY, -${WINDOW_DAYS_400}, CAST(GETDATE() AS DATE))
+ORDER BY m.PoDate DESC, m.PoNo DESC`;
+
+export const PRODUCTION_ORDERS_LINES = `
+SELECT d.PoNo, d.DesignNo, ISNULL(d.DesignDesc,'') design_desc, ISNULL(d.Color,'') color, ISNULL(d.Style,'') style, CAST(ISNULL(d.TotalPcs,0) AS int) pcs, ISNULL(d.Comment,'') comment,
+       ISNULL(d.Size1,0) s1, ISNULL(d.Size2,0) s2, ISNULL(d.Size3,0) s3, ISNULL(d.Size4,0) s4, ISNULL(d.Size5,0) s5, ISNULL(d.Size6,0) s6, ISNULL(d.Size7,0) s7, ISNULL(d.Size8,0) s8, ISNULL(d.Size9,0) s9, ISNULL(d.Size10,0) s10,
+       ISNULL(d.Size11,0) s11, ISNULL(d.Size12,0) s12, ISNULL(d.Size13,0) s13, ISNULL(d.Size14,0) s14, ISNULL(d.Size15,0) s15, ISNULL(d.Size16,0) s16, ISNULL(d.Size17,0) s17, ISNULL(d.Size18,0) s18, ISNULL(d.Size19,0) s19,
+       ISNULL(md.ColorName,'') color_name, ISNULL(md.CategoryName,'') category, ISNULL(md.CoBrandName,'') cobrand
+FROM tblPurOrdDesignDtl d JOIN tblPurOrdDesignMst m ON m.PoNo = d.PoNo
+LEFT JOIN (SELECT DesignNo, Color, MAX(ISNULL(ColorName,'')) ColorName, MAX(ISNULL(CategoryName,'')) CategoryName, MAX(ISNULL(CoBrandName,'')) CoBrandName FROM MasterData GROUP BY DesignNo, Color) md ON md.DesignNo = d.DesignNo AND md.Color = d.Color
+WHERE m.PoDate >= DATEADD(DAY, -${WINDOW_DAYS_400}, CAST(GETDATE() AS DATE))
+ORDER BY d.PoNo, d.Seq`;
+
+export const SIZE_SETS = `SELECT Code, Size1, Size2, Size3, Size4, Size5, Size6, Size7, Size8, Size9, Size10, Size11, Size12, Size13, Size14, Size15, Size16, Size17, Size18, Size19 FROM tblSizeSet`;
+
+export const PRODUCTION_ORDERS_RECEIPTS = `
+SELECT rm.PoNo, rd.DesignNo, ISNULL(rd.Color,'') color, CAST(SUM(rd.Qty) AS int) qty, MIN(rm.RecDate) first_rec, MAX(rm.RecDate) last_rec
+FROM tblReceiveFinishMst rm JOIN tblReceiveFinishDtl rd ON rd.RecNo = rm.RecNo
+WHERE rm.ReceiveType = 'Receive' AND rm.PoNo IN (SELECT PoNo FROM tblPurOrdDesignMst WHERE PoDate >= DATEADD(DAY, -${WINDOW_DAYS_400}, CAST(GETDATE() AS DATE)))
+GROUP BY rm.PoNo, rd.DesignNo, rd.Color`;
+
+export const MONTH_RECEIPTS = `
+SELECT CASE WHEN rm.RecDate >= DATEADD(DAY, 1 - DAY(GETDATE()), CAST(GETDATE() AS date)) THEN 'this' ELSE 'last' END period,
+       CAST(SUM(rd.Qty) AS int) qty, COUNT(DISTINCT rm.RecNo) receipts,
+       CAST(SUM(CASE WHEN rm.PoNo LIKE 'CND%' THEN rd.Qty ELSE 0 END) AS int) production_qty
+FROM tblReceiveFinishMst rm JOIN tblReceiveFinishDtl rd ON rd.RecNo = rm.RecNo
+WHERE rm.ReceiveType = 'Receive'
+  AND rm.RecDate >= DATEADD(MONTH, -1, DATEADD(DAY, 1 - DAY(GETDATE()), CAST(GETDATE() AS date)))
+  AND rm.RecDate < DATEADD(DAY, 1, CAST(GETDATE() AS date))
+GROUP BY CASE WHEN rm.RecDate >= DATEADD(DAY, 1 - DAY(GETDATE()), CAST(GETDATE() AS date)) THEN 'this' ELSE 'last' END`;
+
+export const MONTH_BY_SUPPLIER = `
+SELECT ISNULL(s.Name, ISNULL(rm.Supplier,'')) supplier, CAST(SUM(rd.Qty) AS int) qty, COUNT(DISTINCT rm.RecNo) receipts
+FROM tblReceiveFinishMst rm JOIN tblReceiveFinishDtl rd ON rd.RecNo = rm.RecNo LEFT JOIN tblSupplier s ON s.Code = rm.Supplier
+WHERE rm.ReceiveType = 'Receive'
+  AND rm.RecDate >= DATEADD(DAY, 1 - DAY(GETDATE()), CAST(GETDATE() AS date))
+  AND rm.RecDate < DATEADD(DAY, 1, CAST(GETDATE() AS date))
+GROUP BY ISNULL(s.Name, ISNULL(rm.Supplier,'')) ORDER BY SUM(rd.Qty) DESC`;
 
 // ---- lib/live/production-purchase ----
 
@@ -1464,13 +3563,13 @@ export const STOCK_GROUP_LABEL: Record<(typeof PRODUCTION_STOCK_GROUPS)[number],
 
 // ---- lib/live/production-trims-stock ----
 
-export const SECTIONS = ["", "Trims", "Packaging"] as const;
+export const PRODUCTION_TRIMS_STOCK_SECTIONS = ["", "Trims", "Packaging"] as const;
 
 export const PRODUCTION_TRIMS_STOCK_SHOWS = ["stock", "moving", "all", "neg"] as const;
 
-export const TRIM_SECTIONS = SECTIONS;
+export const TRIM_SECTIONS = PRODUCTION_TRIMS_STOCK_SECTIONS;
 
-export const TRIM_SECTION_LABEL: Record<(typeof SECTIONS)[number], string> = {
+export const TRIM_SECTION_LABEL: Record<(typeof PRODUCTION_TRIMS_STOCK_SECTIONS)[number], string> = {
   "": "Trims and packaging",
   Trims: "Trims",
   Packaging: "Packaging",
@@ -1485,9 +3584,103 @@ export const TRIM_SHOW_LABEL: Record<(typeof PRODUCTION_TRIMS_STOCK_SHOWS)[numbe
   neg: "Below zero",
 };
 
+// GTech view ProductBalance: per receipt (GRN, including opening stock) GRNQty in, AllocQty out.
+// Item groups 03 (Accessories = trims) and 04 (Packing Material); office equipment, machinery
+// spares and stationery (01 / 02 / 05) are left out. Same queries as the old
+// tools/refresh_trims_stock.ps1, run live when the page opens.
+export const BALANCE = `
+SELECT b.ProductCode AS code, MIN(ISNULL(m.ProductName, b.ProductName)) AS name, MIN(ISNULL(m.GroupProduct,'')) AS grp,
+       MIN(ISNULL(m.UoM,'')) AS uom, ISNULL(b.Location,'') AS loc,
+       CAST(SUM(ISNULL(b.GRNQty,0)) AS float) AS rec, CAST(SUM(ISNULL(b.AllocQty,0)) AS float) AS iss
+FROM ProductBalance b JOIN tblProductMaster m ON m.ProductCode = b.ProductCode
+WHERE m.GroupProduct LIKE '03%' OR m.GroupProduct LIKE '04%'
+GROUP BY b.ProductCode, ISNULL(b.Location,'')`;
+
+export const LAST_RECEIPT = `
+SELECT d.ProductCode AS code, MAX(m.GRNDate) AS dt
+FROM tblGRNProductDtl d JOIN tblGRNProductMst m ON m.GRNNo = d.GRNNo
+GROUP BY d.ProductCode`;
+
+// Every issue line of the last 400 days: destination department, and the production card
+// when the warehouse entered one (that is the only way an issue names an article).
+export const ISSUES = `
+SELECT m.IssNo AS no, m.IssDate AS dt, d.ProductCode AS code, CAST(ISNULL(d.Qty,0) AS float) AS qty,
+       ISNULL(m.Department,'') AS dept, ISNULL(m.ProductionCardNo,'') AS card, ISNULL(p.DesignNo,'') AS design,
+       ISNULL(p.CategoryName,'') AS cat, ISNULL(cs.Name, ISNULL(p.UnitName,'')) AS unit
+FROM tblIssueProductMst m JOIN tblIssueProductDtl d ON d.IssNo = m.IssNo
+LEFT JOIN (SELECT EntryNo, MIN(DesignNo) AS DesignNo, MIN(CategoryName) AS CategoryName, MIN(UnitName) AS UnitName FROM ProductionCard GROUP BY EntryNo) p ON p.EntryNo = m.ProductionCardNo
+LEFT JOIN (SELECT ProductionCardNo, MIN(Supplier) AS sup FROM tblIssueCuttingMst GROUP BY ProductionCardNo) ct ON ct.ProductionCardNo = m.ProductionCardNo
+LEFT JOIN tblSupplier cs ON cs.Code = ct.sup
+WHERE m.IssDate >= DATEADD(day, -400, GETDATE())`;
+
+export const PRODUCTION_TRIMS_STOCK_GROUPS = `SELECT ProductCode, ISNULL(ProductName,'') AS nm FROM tblProductMaster WHERE ProductCode LIKE '03%' OR ProductCode LIKE '04%'`;
+
+export const PRODUCTION_TRIMS_STOCK_DEPTS = `SELECT Code, ISNULL(Name,'') AS nm FROM tblOrgDept`;
+
+// ---- lib/live/projection-inputs ----
+
+// From April 2025 to today: the 2025 Eid windows, plus 12 complete months and the 364-day look-back. 660 days covers it.
+export const RETAIL_DAYS = 660;
+
+export const EMPTY_LOG: ProjectionLog = {
+  note: "Frozen recommendations, one per month, written on the first run on or after the 15th of the previous month. Never edited by hand.",
+  snapshots: {},
+};
+
+// ---- lib/live/projection-live ----
+
+export const PROJECTION_LIVE_KEY = "feed:projection";
+
+export const PROJECTION_LIVE_TTL_S = 30 * 60;
+
+// ---- lib/live/purchase-orders ----
+
+export const HDR = `m.PoNo, m.Supplier AS sup_code, s.Name AS supplier, dp.Name AS dept, cu.Name AS currency, m.ETA, m.ETD, m.Description, m.GeneratedBy,
+  m.Finalized, m.FirstApproval, m.FirstApprovalUser, m.FirstApprovalDate, m.SecondApproval, m.SecondApprovalUser, m.SecondApprovalDate,
+  m.Closed, m.ClosedDate, m.Cancel, m.CancelRemarks`;
+
+export const FABRIC_HEADS = `
+SELECT ${HDR}, m.PODate AS po_date, m.POType AS po_type
+FROM tblPurOrdFabricMst m LEFT JOIN tblSupplier s ON s.Code=m.Supplier LEFT JOIN tblDepartment dp ON dp.Code=m.Department LEFT JOIN tblCurrency cu ON cu.Code=m.Currency
+WHERE m.PODate >= DATEADD(day,-${WINDOW_DAYS_400},CAST(GETDATE() AS date))
+ORDER BY m.PODate DESC, m.PoNo DESC`;
+
+export const FABRIC_LINES = `
+SELECT d.PoNo, d.Article, ISNULL(a.Name,'') AS art_name, ISNULL(a.Type,'') AS art_type, ISNULL(a.Uom,'') AS uom, ISNULL(d.Style,'') AS style, ISNULL(d.Color,'') AS color, CAST(SUM(d.Qty) AS float) AS qty
+FROM tblPurOrdFabricDtl d JOIN tblPurOrdFabricMst m ON m.PoNo=d.PoNo LEFT JOIN tblArticleFile a ON a.Code=d.Article
+WHERE m.PODate >= DATEADD(day,-${WINDOW_DAYS_400},CAST(GETDATE() AS date))
+GROUP BY d.PoNo, d.Article, a.Name, a.Type, a.Uom, d.Style, d.Color`;
+
+export const FABRIC_GRN = `
+SELECT g.PoNo, g.Article, ISNULL(g.Color,'') AS color, CAST(SUM(g.Qty) AS float) AS qty, MAX(gm.GRNDate) AS last_grn
+FROM tblGRNFabricDtl g JOIN tblGRNFabricMst gm ON gm.GRNNo=g.GRNNo
+WHERE g.PoNo IN (SELECT PoNo FROM tblPurOrdFabricMst WHERE PODate >= DATEADD(day,-${WINDOW_DAYS_400},CAST(GETDATE() AS date)))
+GROUP BY g.PoNo, g.Article, ISNULL(g.Color,'')`;
+
+export const TRIMS_HEADS = `
+SELECT ${HDR}, m.PoDate AS po_date, m.PoType AS po_type
+FROM tblPurOrdProductMst m LEFT JOIN tblSupplier s ON s.Code=m.Supplier LEFT JOIN tblDepartment dp ON dp.Code=m.Department LEFT JOIN tblCurrency cu ON cu.Code=m.Currency
+WHERE m.PoDate >= DATEADD(day,-${WINDOW_DAYS_400},CAST(GETDATE() AS date))
+ORDER BY m.PoDate DESC, m.PoNo DESC`;
+
+export const TRIMS_LINES = `
+SELECT d.PoNo, d.ProductCode, ISNULL(pm.ProductName,'') AS pname, ISNULL(pg.ProductName,'') AS pgroup, ISNULL(pm.UoM,'') AS uom, ISNULL(d.Color,'') AS color, ISNULL(d.Sizes,'') AS sizes, CAST(SUM(d.Qty) AS float) AS qty
+FROM tblPurOrdProductDtl d JOIN tblPurOrdProductMst m ON m.PoNo=d.PoNo LEFT JOIN tblProductMaster pm ON pm.ProductCode=d.ProductCode LEFT JOIN tblProductMaster pg ON pg.ProductCode=pm.GroupProduct
+WHERE m.PoDate >= DATEADD(day,-${WINDOW_DAYS_400},CAST(GETDATE() AS date))
+GROUP BY d.PoNo, d.ProductCode, pm.ProductName, pg.ProductName, pm.UoM, d.Color, d.Sizes
+ORDER BY d.PoNo, d.ProductCode, d.Color, d.Sizes`;
+
+export const TRIMS_GRN = `
+SELECT g.PoNo, g.ProductCode, CAST(SUM(g.Qty) AS float) AS qty, MAX(gm.GRNDate) AS last_grn
+FROM tblGRNProductDtl g JOIN tblGRNProductMst gm ON gm.GRNNo=g.GRNNo
+WHERE g.PoNo IN (SELECT PoNo FROM tblPurOrdProductMst WHERE PoDate >= DATEADD(day,-${WINDOW_DAYS_400},CAST(GETDATE() AS date)))
+GROUP BY g.PoNo, g.ProductCode`;
+
 // ---- lib/live/push-plan ----
 
 export const PUSH_KEY = "push_plan";
+
+export const PUSH_PLAN_EDIT_ROLES = ["planning", "techmaster", "owner"];
 
 export const PUSH_LIMITS = {
   maxRequestPerShop: 1000,
@@ -1499,7 +3692,45 @@ export const PUSH_LIMITS = {
   keepPlans: 20,
 };
 
+// ---- lib/live/pwalk-digest-live ----
+
+export const PWALK_DIGEST_LIVE_TTL_S = 120;
+
+// ---- lib/live/red-november-tables ----
+
+export const RED_NOVEMBER_TABLES_FALLBACK_KEY = "red-november-tables";
+
+export const LIVE_MS = 5 * 60_000;
+
+export const RED_NOVEMBER_TABLES_RETRY_MS = 60_000;
+
+export const PHOTO_HIT_MS = 6 * 3600_000;
+
+export const PHOTO_MISS_MS = 30 * 60_000;
+
+export const PHOTO_BATCH = 40;
+
+export const PHOTO_ROUNDS = 3;
+
+export const NEVER_IN_SHOP = new Set(["ECOM50", "HOLD"]);
+
+export const OFFER_RE = /^[A-Z][A-Z0-9]{1,8}$/;
+
+export const DESIGN_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$/;
+
+export const SHOP_RE = /^\d{11}$/;
+
+export const BARCODE_RE = /^[0-9A-Za-z-]{3,30}$/;
+
+export const photoCache = new Map<string, { url: string | null; at: number }>();
+
+// One shop's tables. Live copy when GTech has built one. Once a live copy exists it is served at once and refreshed in
+// the background. On a cold start it waits up to 45 seconds for the first live build. With no live copy: null.
+export const COLD_WAIT_MS = 45_000;
+
 // ---- lib/live/retail-customers ----
+
+export const RETAIL_CUSTOMERS_GIFT = "BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
 
 export const CUSTOMER_PERIODS = ["today", "yest", "7d", "30d", "60d", "90d", "mtd", "lm", "custom"] as const;
 
@@ -1514,6 +3745,14 @@ export const CUSTOMER_LABEL: Record<CustomerPeriod, string> = {
   lm: "Last month",
   custom: "Custom dates",
 };
+
+// ---- lib/live/retail-daily ----
+
+export const RD_DAYS = 540;
+
+/** the placeholder names the tills capture instead of a real customer (canonical list). */
+export const JUNK_SQL =
+  "LOWER(cust) NOT IN ('no','na','n/a','n0','nil','000','0','00','xxx','cash','-','.','x','walk','walkin','customer','guest','abc','test') AND LEN(cust)>=3";
 
 // ---- lib/live/retail-discount ----
 
@@ -1531,9 +3770,63 @@ export const DISCOUNT_LABEL: Record<DiscountPeriod, string> = {
   custom: "Custom dates",
 };
 
+export const KNOWN: Record<string, { label: string; chip: string; status: TypeStatus; what: string }> = {
+  "No Discount": {
+    label: "Full price",
+    chip: "Full",
+    status: "markdown",
+    what: "No coupon at the till. Any amount here was already reduced on the price tag.",
+  },
+  "Buy 2 Get 1 Free": {
+    label: "Buy 2 Get 1 Free",
+    chip: "B2G1",
+    status: "approved",
+    what: "Approved scheme. The third piece is free.",
+  },
+  "Credit Card Discount": {
+    label: "Credit Card Discount",
+    chip: "Card",
+    status: "review",
+    what: "Picked at the till, usually a flat cut, with no card stored against the bill. Confirm it was approved.",
+  },
+  "Buy 1 Get 1 Free": {
+    label: "Buy 1 Get 1 Free",
+    chip: "B1G1",
+    status: "flag",
+    what: "Not approved. The second piece is free.",
+  },
+  "Voucher Discount": {
+    label: "Voucher",
+    chip: "Voucher",
+    status: "flag",
+    what: "A voucher was used. The voucher code is not stored, only this type.",
+  },
+  "Group Discount": {
+    label: "Group Discount",
+    chip: "Group",
+    status: "flag",
+    what: "A group or bulk cut. Review the shop.",
+  },
+};
+
+// ---- lib/live/retail-month ----
+
+export const RETAIL_MONTH_MONTH =
+  "s.BillDate>=DATEFROMPARTS(YEAR(GETDATE()),MONTH(GETDATE()),1) AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))";
+
+// ---- lib/live/retail-moves ----
+
+export const LOOKBACK_DAYS = 365;
+
+export const LEDGER_DAYS = 120;
+
+export const LEDGER_CAP = 200;
+
 // ---- lib/live/retail-ops ----
 
 export const MAX_DAYS = 31;
+
+export const EXP_TOLERANCE = 100;
 
 export const OPS_CHECKS = ["walk", "count", "dsr", "deposit", "card", "expenses", "rewards"] as const;
 
@@ -1546,6 +3839,8 @@ export const OPS_LABEL: Record<OpsCheck, string> = {
   expenses: "Expenses recorded",
   rewards: "Till rewards recorded",
 };
+
+export const POINTS: Record<string, number> = { pass: 1, late: 0.5, fail: 0 };
 
 export const OPS_MAX_DAYS = MAX_DAYS;
 
@@ -1564,8 +3859,6 @@ export const PERIOD_LABEL: Record<RetailPeriodKey, string> = {
 };
 
 // ---- lib/live/retail-reports ----
-
-export const DATA_FROM = "2025-05-15";
 
 export const REPORT_VIEWS = ["score", "hourly", "day", "cat", "week", "month", "target", "space"] as const;
 
@@ -1614,6 +3907,21 @@ export const PACK = `NOT (
 
 // ---- lib/live/retail-requests ----
 
+/** the request book and its SLA config are authored state written by this app, not a generated feed */
+export const OFFICES = [
+  { code: "90000000001", name: "Head office" },
+  { code: "90000000002", name: "Warehouse" },
+  { code: "90000000003", name: "E-commerce" },
+] as const;
+
+export const PLACES = [...SHOPS, ...OFFICES];
+
+export const WALK_CAT: Record<string, string> = { maintenance: "store", it_pos: "it", safety: "safety" };
+
+export const WALK_OPEN = ["open", "fixed_claimed", "evidence"];
+
+export const PRIORITY: Record<string, string> = { critical: "urgent", high: "normal", medium: "normal", low: "low" };
+
 export const REQUEST_CATEGORIES: Record<string, [string, string]> = {
   electrical: ["Electrical / lights", "maintenance"],
   plumbing: ["Plumbing / water", "maintenance"],
@@ -1635,6 +3943,8 @@ export const REQUEST_CATEGORIES: Record<string, [string, string]> = {
 
 export const REQUEST_STATUS: Record<string, string> = { new: "New", assigned: "Assigned", done: "Done", rejected: "Not approved", cancelled: "Cancelled" };
 
+export const retailRequestsHeld = new Map<string, { at: number; data: Awaited<ReturnType<typeof loadRows>> & { today: string } }>();
+
 export const REQUEST_FILTERS = [
   { id: "", label: "All" },
   { id: "open", label: "Open" },
@@ -1649,6 +3959,12 @@ export const REQUEST_FILTERS = [
   { id: "rejected", label: "Not approved" },
 ] as const;
 
+// ---- lib/live/retail-sale ----
+
+export const RETAIL_SALE_FALLBACK_KEY = "retail-sale";
+
+export const RETAIL_SALE_GIFT = "AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
+
 // ---- lib/live/retail-scope ----
 
 export const NON_RETAIL = new Set([
@@ -1661,7 +3977,19 @@ export const NON_RETAIL = new Set([
   "E-COMMERCE",
 ]);
 
+// ---- lib/live/retail-shelf ----
+
+export const RETAIL_SHELF_FALLBACK_KEY = "retail-shelf";
+
+export const TOL = 10;
+
+export const LAST = 3;
+
 // ---- lib/live/retail-stock ----
+
+export const RETAIL_STOCK_CLEARANCE_KEY = "retail-stock-clearance";
+
+export const AGE = ["0-60", "61-120", "121-180", "181-365", "365+", "Age not known"] as const;
 
 export const STOCK_VIEWS = ["stock", "design", "top", "size", "options", "ageing", "segment", "newdisc", "season", "cover"] as const;
 
@@ -1687,9 +4015,47 @@ export const WIN_LABEL: Record<StockWin, string> = {
   fy: "Financial year",
 };
 
+export const MASTER = `(
+  SELECT Barcode bc,
+    MAX(NULLIF(LTRIM(RTRIM(DesignNo)),'')) design,
+    MAX(ISNULL(DesignDesc,'')) descr,
+    MAX(ISNULL(CategoryName,'')) cat,
+    MAX(ISNULL(CoBrandName,'')) cobrand,
+    MAX(ISNULL(ItemName,'')) article,
+    MAX(ISNULL(ColorName,'')) colour,
+    MAX(NULLIF(LTRIM(RTRIM(Sizes)),'')) size,
+    MAX(ISNULL(Price,0)) price,
+    MAX(LTRIM(RTRIM(ISNULL(CAST(NotforSale AS varchar(12)),'')))) nfs,
+    MAX(LTRIM(RTRIM(ISNULL(CAST(Rejection AS varchar(12)),'')))) rej,
+    MAX(LTRIM(RTRIM(ISNULL(BrandName,'')))) brand
+  FROM MasterData WHERE ISNULL(Barcode,'')<>'' GROUP BY Barcode
+)`;
+
+export const RETAIL_STOCK_SELL = `
+  AND UPPER(m.nfs) NOT IN ('YES','Y','1')
+  AND UPPER(m.rej) NOT IN ('YES','Y','1')
+  AND ISNULL(m.design,'')<>''
+  AND m.design NOT LIKE '%REJ%' AND m.design NOT LIKE '%[0-9]B'
+  AND m.descr NOT LIKE '%reject%' AND m.descr NOT LIKE '%-B' AND m.descr NOT LIKE '% B'
+  AND m.article NOT LIKE '%[0-9]B' AND m.article NOT LIKE '% B'
+  AND m.brand NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')
+  AND m.cat NOT IN ('Hanger','Papper Bags')
+  AND m.cobrand <> 'Shopping Bags'
+  AND m.cat NOT LIKE '%packag%'
+  AND m.article NOT LIKE '%hanger%' AND m.article NOT LIKE '%paper bag%' AND m.article NOT LIKE '%papper bag%' AND m.article NOT LIKE '%poly bag%'
+`;
+
+// ---- lib/live/retail-today ----
+
+export const RETAIL_TODAY_DAY = "s.BillDate>=CAST(GETDATE() AS DATE) AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))";
+
 // ---- lib/live/retail-visits ----
 
+export const ESCALATE_DAYS = 7;
+
 export const MAINT = ["maintenance", "it_pos", "safety"];
+
+export const RETAIL_VISITS_STALE_MS = 15 * 60_000;
 
 export const MAINT_CATEGORIES = MAINT;
 
@@ -1697,16 +4063,234 @@ export const MAINT_CATEGORIES = MAINT;
 
 export const OLD_ROSTER_PATH = "data/app/roster_overrides.json";
 
+// ---- lib/live/rto-builder ----
+
+export const KEY_BY_CHANNEL = "rto_by_channel.json";
+
+export const KEY_REPORT = "rto_report.json";
+
+export const KEY_COURIERS = "courier_summary.json";
+
+export const RTO_BUILDER_WINDOW_DAYS = 240; // Shopify pull window (legacy pull_orders_journey.mjs)
+
+export const REFETCH_DAYS = 2; // incremental pulls re-read this many days before the newest stored order
+
+export const RTO_BUILDER_MAX_ORDER_PAGES = 1000;
+
+export const EDGE_DAYS = 7; // the join universe starts this long after the Shopify window starts
+
+export const GATE_PCT = 50;
+
+export const MIN_ROW_N = 50; // rows under this are hidden
+
+export const LOW_N = 100; // rows under this are flagged low n
+
+export const MIN_CHANNEL_N = 100;
+
+export const MIN_PAIR_N = 50;
+
+export const FREE_SHIP_PKR = 2499; // mendeez.com free-delivery line
+
+export const FREE_SHIP_BAND_PKR = 500; // the "just under" band
+
+export const RECON_FROM = "2024-12-01"; // legacy START for the GTech reconciliation
+
+export const LOAD_DEADLINE_MS = 15_000; // past this the page gets nothing for that feed yet; the read keeps going
+
+export const CHANNEL_RULE =
+  "v=lastVisit||firstVisit||unknown; utm mergn->mergn; else class(source) || class(utm_source) || (source==direct ? direct : other); class: mergn|meta(facebook/instagram/fb/ig/meta)|snapchat|tiktok|google(not Gmail app).";
+
+// Read-only. Same fields as tools/pull_orders_journey.mjs (schema 3), without the attributes the reports do not use.
+export const ORDERS_QUERY = `query($q:String!,$n:Int!,$after:String){ orders(first:$n, sortKey:CREATED_AT, reverse:true, query:$q, after:$after){
+  edges{ node{ name createdAt cancelledAt cancelReason paymentGatewayNames discountCodes
+    totalPriceSet{ shopMoney{ amount } } subtotalPriceSet{ shopMoney{ amount } } totalDiscountsSet{ shopMoney{ amount } }
+    shippingAddress{ city }
+    customerJourneySummary{ customerOrderIndex
+      firstVisit{ source sourceType utmParameters{ source } }
+      lastVisit{ source sourceType utmParameters{ source } } }
+    lineItems(first:8){ edges{ node{ quantity product{ productType } } } } } }
+  pageInfo{ hasNextPage endCursor } } }`;
+
+// Read-only. Same tables and filters as tools/refresh_courier.ps1 and pull_ecom_recon_gtech.ps1; dispatches limited to PostEx.
+export const RECON_SQL = `
+SELECT d.DCNo AS dc, CONVERT(varchar(10), d.Dated, 23) AS dt, ISNULL(d.OrderNo,'') AS order_no, ISNULL(d.CNNumber,'') AS cn, ISNULL(d.Cancel,0) AS cancel
+FROM tblGoodsDeliveryMst d
+WHERE d.Dated >= '${RECON_FROM}' AND ISNULL(d.SalesReturn,0) = 0 AND d.DCNo LIKE 'ONV%' AND LOWER(ISNULL(d.CourierName,'')) LIKE '%postex%';
+SELECT r.DCNo AS ret_dc, CONVERT(varchar(10), r.Dated, 23) AS ret_date, ISNULL(r.OrderNo,'') AS order_no, ISNULL(r.RefInvNo,'') AS ref_dc, ISNULL(r.CNNumber,'') AS cn
+FROM tblGoodsDeliveryMst r
+WHERE r.Dated >= '${RECON_FROM}' AND ISNULL(r.SalesReturn,0) = 1 AND r.DCNo LIKE 'ONV%';`;
+
+// ---------- Returns & Optimisation report ----------
+export const CH: Record<string, string> = {
+  meta: "Meta",
+  google: "Google",
+  direct: "Direct",
+  mergn: "Mergn (CRM)",
+  snapchat: "Snapchat",
+  tiktok: "TikTok",
+  other: "Other referrers",
+  unknown: "Unattributed",
+};
+
+export const PAY: Record<string, string> = { cod: "COD", prepaid: "Prepaid", unknown: "Unknown" };
+
+// ---- lib/live/search-console-feed ----
+
+export const NOT_CONNECTED = "Search Console is not connected (GSC_SERVICE_ACCOUNT_JSON and GSC_SITE_URL are not set).";
+
+export const SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
+
+export const TOKEN_URL = "https://oauth2.googleapis.com/token";
+
+export const API_BASE = "https://www.googleapis.com/webmasters/v3/sites";
+
+export const SEARCH_CONSOLE_FEED_WINDOW_DAYS = 28;
+
+export const LAG_DAYS = 3; // Search Console data trails by a few days
+
+export const SEARCH_CONSOLE_FEED_CALL_TIMEOUT_MS = 30_000;
+
+// ---- lib/live/self-audit-feed ----
+
+export const SELF_AUDIT_FEED_MEND =
+  "ISNULL(m.NotforSale,0)=0 AND ISNULL(m.CoBrandName,'')<>'Shopping Bags' AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Papper Bags') AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')";
+
+export const SELF_AUDIT_FEED_OH = "b.OpQty+b.PurQty+b.StockIn+b.Adjustment-b.NetSales-b.StockOut-b.Hold";
+
+export const IMAGE_FRESH_MS = 15 * 60_000;
+
+export const IMAGE_RETRY_MS = 2 * 60_000; // a failed photo walk is retried after 2 minutes
+
+export const IMAGES_PAGE = `query($cursor: String) {
+  products(first: 250, after: $cursor) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      handle
+      featuredMedia { preview { image { url } } }
+      media(first: 1) { nodes { ... on MediaImage { image { url } } } }
+      variants(first: 100) { nodes { sku barcode } }
+    }
+  }
+}`;
+
+export const MAX_IMAGE_PAGES = 80; // 20,000 products: far above the ~3,500 listed
+
 // ---- lib/live/shopify-publish ----
+
+// Ata only (same two approvers as the old shopify_changes.js)
+export const APPROVERS = new Set(["ata@mendeez.com", "xsatta@gmail.com"]);
 
 // Central holdings: Factory, E-commerce, TWH inventory (the same three locations as the warehouse inbox)
 export const CENTRAL_CODES = ["00100020001", "00100010019", "00100010005"] as const;
 
+// ---- lib/live/site-health-snapshot ----
+
+// ---- site health: live -----------------------------------------------------------------------------------------------
+// Port of finance-dashboard/tools/pull_site_health.mjs. Read-only: plain GET requests to the public storefront, no auth.
+// Cached in memory for 5 minutes. A run where no page got any answer means this server could not reach the store at
+// all, so null is returned instead of a table of zeros.
+export const SITE_BASE = "https://mendeez.com";
+
+export const SITE_UA = "Mozilla/5.0 (compatible; MendeezHealthBot/1.0; +https://mendeez.com)";
+
+export const SITE_TTL_S = 300;
+
+export const SITE_HEALTH_KEY = "site-health";
+
+// ---- omni sync: live -------------------------------------------------------------------------------------------------
+// Port of finance-dashboard/tools/omni_sync_audit.mjs. Read-only: Shopify queries only (published products and their
+// available quantity at the Factory location, the only location that fulfils online orders), joined by barcode to the
+// GTech network stock (getStockLookup, the feed the catalog sorter uses). Units only.
+// Cached in memory for 15 minutes. A failed build is retried after 2 minutes. A build still running after 40 seconds
+// answers null and finishes in the background for the next load.
+export const OMNI_TTL_S = 900;
+
+export const OMNI_RETRY_MS = 2 * 60_000;
+
+export const OMNI_WAIT_MS = 40_000;
+
+export const OMNI_MAX_PAGES = 400; // 400 pages x 40 products = 16,000 published products
+
+export const OMNI_FACTORY_LOCATION = "gid://shopify/Location/527794188";
+
+export const OMNI_ECOM = "00100010019";
+
+export const OMNI_FACTORY = "00100020001";
+
+export const OMNI_BUFFER = 1; // XStak keeps one unit back on each shop
+
+export const OMNI_Q = `query($after:String){ products(first:40, after:$after, query:"status:active published_status:published"){ pageInfo{hasNextPage endCursor} nodes{ variants(first:20){ nodes{ sku inventoryItem{ inventoryLevel(locationId:"${OMNI_FACTORY_LOCATION}"){ quantities(names:["available"]){ name quantity } } } } } } } }`;
+
+export const OMNI_KEY = "omni-sync";
+
+export const OMNI_FAILED_WHY = "the live Shopify and GTech read did not answer";
+
+// ---- lib/live/sti-closed-feed ----
+
+export const STI_CLOSED_FEED_LOOKBACK = 90;
+
+// ---- lib/live/stock-ads-guard ----
+
+export const STOCK_ADS_GUARD_KEY = "marketing:stock-ads-guard";
+
+export const KEY_STOCK = "marketing:stock-ads-guard:stock";
+
+export const KEY_WEAK = "marketing:stock-ads-guard:weak";
+
+export const STOCK_ADS_GUARD_WINDOW_DAYS = 7;
+
+export const PURCH = ["purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase"];
+
 // ---- lib/live/stock-explorer-feed ----
+
+export const FOREIGN = "LTRIM(RTRIM(ISNULL(BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')";
+
+export const STOCK_EXPLORER_FEED_RETAIL = ["00100010001", "00100010002", "00100010003", "00100010004", "00100010008", "00100010009", "00100010017", "00100010018", "00100010023"];
+
+export const STOCK_EXPLORER_FEED_CENTRAL = ["00100020001"];
+
+export const DEFECT = ["00100020005"];
+
+export const ALLOC = ["00100010006", "00100010007"];
+
+export const THIRD = ["00100010012", "00100010014"];
 
 export const EXPLORER_COLS = ["loc", "design", "cat", "dept", "cobrand", "colour", "size", "item", "season", "qty", "age", "s30", "s90", "cost", "price", "transit", "bgrade", "sellable", "barcode"] as const;
 
+// ---- lib/live/stock-lookup-feed ----
+
+export const EXCLUDE_NAMES = ["DEFECT STOCK", "SAMPLING", "PHOTOSHOOT", "EXHIBITION", "TWH INVENTORY"];
+
+export const EXCLUDE_PATS = ["SPAR", "HYDERI", "KIOSK", "PANDA", "BAGALLERY", "CLICKY", "GIFTKARTE", "BUYZILLA", "SUPER MARKET", "SUPERMARKET"];
+
+export const EX_SELL =
+  " AND ISNULL(m.NotforSale,0)=0 AND ISNULL(m.CoBrandName,'')<>'Shopping Bags' AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Hangers','Packaging','Fixture','Fixtures','Mannequin','Mannequins')";
+
+// ---- lib/live/stock-picture-feed ----
+
+export const STOCK_PICTURE_FEED_SELL = new Set(["retail", "central", "ecom"]);
+
+// ---- lib/live/target-progress ----
+
+export const RET_FLAG_PCT = 5.0;
+
+// ---- lib/live/transport-moves-feed ----
+
+export const TRANSPORT_MOVES_FEED_WINDOW_DAYS = 120;
+
+export const COURIER_RX = /^(postex|post ex|m&p|mnp|m and p|blueex|blue ex|tcs|leopard|trax|daewoo|call ?courier|swyft)/i;
+
+export const INTERNAL_RX = /e-?commerce|ecom|defect|sampling|photoshoot|online/i;
+
 // ---- lib/live/warehouse-air ----
+
+/**
+ * Stock-transfer invoices in the air - the port of finance-dashboard/tools/refresh_intransit.ps1.
+ * An STI is in the air when it was issued (stock left the sender) and no receive row ever pointed
+ * back at it, so the inventory is floating and unaccounted. Value at MasterData.PrimeCost, because
+ * the line cost on the transfer is mostly zero. Aged: transit <=3d, watch 4-14d, stuck >=15d.
+ */
+export const WAREHOUSE_AIR_LOOKBACK = 365;
 
 export const WAREHOUSE_AIR_FLAGS = ["all", "stuck", "watch", "transit"] as const;
 
@@ -1720,6 +4304,10 @@ export const AIR_FLAG_LABEL: Record<(typeof WAREHOUSE_AIR_FLAGS)[number], string
 };
 
 // ---- lib/live/warehouse-inbox ----
+
+export const WAREHOUSE_INBOX_CENTRAL: Record<string, string> = { "00100020001": "Factory", "00100010019": "E-commerce", "00100010005": "TWH inventory" };
+
+export const WAREHOUSE_INBOX_OPEN = ["requested", "approved", "on_way"];
 
 export const WAREHOUSE_INBOX_VIEWS = ["open", "requested", "approved", "on_way", "closed", "all"] as const;
 
@@ -1757,6 +4345,14 @@ export const MERGE_KIND_LABEL: Record<(typeof WAREHOUSE_MERGES_KINDS)[number], s
   all: "All moves",
   replenish: "Fill a short shop",
   destock: "Clear stuck stock",
+};
+
+// ---- lib/live/warehouse-policies ----
+
+export const WAREHOUSE_POLICIES_STATUS: Record<string, string> = {
+  approved: "Live and binding",
+  draft: "Draft",
+  needs_input: "Not written yet",
 };
 
 // ---- lib/live/warehouse-transport ----
@@ -1839,6 +4435,8 @@ reads in 90 seconds.`;
 // ---- lib/marketing/briefing-rules ----
 
 export const KEEP_DAYS = 14;
+
+export const MONTH_ABBRS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // ---- lib/marketing/monthly-prompt ----
 
@@ -1923,6 +4521,18 @@ Roman Urdu touch (1–2 words max).
 // ---- lib/marketing/monthly-rules ----
 
 export const KEEP_REPORTS = 12;
+
+// ---- lib/marketing/pulse-rules ----
+
+// Shopify's documented source names. Anything else (a number is a sales-channel app's id) is shown as Shopify gives it.
+export const SOURCE_LABEL: Record<string, string> = {
+  web: "Online store",
+  pos: "Point of sale",
+  shopify_draft_order: "Draft orders",
+  iphone: "Shopify iPhone app",
+  android: "Shopify Android app",
+  "(none)": "No source given",
+};
 
 // ---- lib/online-gap ----
 
@@ -2357,6 +4967,16 @@ export const DEFS = {
 
 // ---- lib/photo-walk/defs ----
 
+export const STATIONS = DEFS.STATIONS as unknown as Record<string, StationBase>;
+
+export const PROFILES = DEFS.PROFILES as unknown as Record<string, ProfileDef>;
+
+export const SHOP_PROFILE = DEFS.SHOP_PROFILE as unknown as Record<string, string>;
+
+export const WEEKLY_STATIONS = DEFS.WEEKLY_STATIONS as unknown as Record<string, number>;
+
+export const STORE_EXCLUDE = DEFS.STORE_EXCLUDE as unknown as Record<string, string[]>;
+
 export const KEY_STATIONS: string[] = [...DEFS.KEY_STATIONS];
 
 export const OPTIONAL_STATIONS: string[] = [...DEFS.OPTIONAL_STATIONS];
@@ -2366,6 +4986,20 @@ export const GPS_OK_M = DEFS.GPS_OK_M;
 export const GPS_BLOCK_M = DEFS.GPS_BLOCK_M;
 
 export const MAX_RETAKES = DEFS.MAX_RETAKES;
+
+export const DUE_BY = DEFS.DUE_BY;
+
+export const DUE_BY_FRIDAY = DEFS.DUE_BY_FRIDAY;
+
+// The ASM visit's pictures (old finance-dashboard api/_lib/pwalk_defs.js VISIT_PLAN). The visit is head office's walk.
+export const VISIT_EXTRA = ["staff_grooming", "vm_mannequins", "signage_front", "branding_inside"];
+
+export const VISIT_PLAN: Record<string, string[]> = {
+  street: ["washroom", "counter", "stockroom", ...VISIT_EXTRA],
+  mall: ["fitting", "counter", "stockroom", ...VISIT_EXTRA],
+  kiosk: ["facade", "counter", "stockroom", "staff_grooming", "signage_front", "branding_inside"],
+  store: ["washroom", "counter", "stockroom", ...VISIT_EXTRA],
+};
 
 /** Each shop gets a visit at least once every this many days (the digest flags a shop not visited in time). */
 export const VISIT_RULE_DAYS = 7;
@@ -2379,6 +5013,14 @@ export const DEFECT_CATEGORIES: string[] = [...DEFS.DEFECT_CATEGORIES];
 export const RED_AFTER_SEEN: number = DEFS.RED_AFTER_SEEN;
 
 export const DUP_BITS: number = DEFS.DUP_BITS;
+
+export const QUIET_STATIONS: string[] = [...DEFS.QUIET_STATIONS];
+
+// ---- lib/photo-walk/vision ----
+
+export const VERSION = "2023-06-01";
+
+export const DEFAULT_MODEL = "claude-sonnet-5-5";
 
 // ---- lib/projection/engine ----
 
@@ -2409,26 +5051,46 @@ export const CONFIG = {
 
 export const FIRST_DAY = "2025-04-01"; // the feed starts 2025-03-30 (Eid eve); March 2025 is not a month
 
+export const EVENT_KEYS = ["fitr_peak", "fitr_eid", "ramadan_trough", "adha_peak", "adha_eid"] as const;
+
+export const SHARED = ["fitr_eid", "adha_eid"]; // shut days are the same for every shop: they take the network figure
+
+export const YEARS = Object.keys(CONFIG.eid.fitr);
+
 // ---- lib/projection/plan ----
 
 export const TIERS = ["low", "rec", "high", "custom"] as const;
 
-// ---- lib/push-allocator ----
+export const PLAN_MONTH = /^\d{4}-\d{2}$/;
 
-export const FACTORY = "00100020001";
+// ---- lib/push-allocator ----
 
 // biggest shop first, so the result never depends on the order the numbers were typed in
 export const SHOP_ORDER = ["00100010023", "00100010003", "00100010002", "00100010018", "00100010004", "00100010001", "00100010008", "00100010017", "00100010009"];
+
+export const SHOP_TYPES = new Set(["retail", "central", "ecom"]);
+
+export const PUSH_ALLOCATOR_SZ: Record<string, number> = { XXS: 0, XS: 1, S: 2, SM: 3, M: 4, MD: 5, L: 6, LG: 7, XL: 8, XXL: 9, "2XL": 10, XXXL: 11, "3XL": 12, "4XL": 13 };
+
+export const ONE_SIZE = /^(pcs|pc|pair|pairs|mix|free|free size|os|one size|std|standard|\(n\)|n\/a|-)?$/i;
 
 export const MIN_SIZES = 2; // an apparel run needs at least two sizes
 
 export const PILE_COVER_MO = 6; // a shop already holding 6+ months of a design, and 6+ units, gets none more
 
+export const MAX_ITER = 60000;
+
 export const DEFAULT_POOLS: Pools = { rn: true, b5: false, b3: false, sale: false, b2g1: false };
+
+// ---- lib/push-params ----
+
+export const POOL_IDS: (keyof Pools)[] = ["rn", "b5", "b3", "sale", "b2g1"];
 
 // ---- lib/records/aisha ----
 
 export const AISHA_FLAGS = ["", "follow", "done"] as const;
+
+export const CAP = 200;
 
 // ---- lib/records/approvals ----
 
@@ -2446,11 +5108,61 @@ export const SLIP_TABLE = "app_cash_slips";
 /** A slip is sent inside the save form, so it must stay under the 1 MB form limit. The phone shrinks it first. */
 export const MAX_SLIP_BYTES = 900 * 1024;
 
+// ---- lib/records/control-reviews ----
+
+export const CONTROL_REVIEWS_TABLE = "app_control_reviews";
+
+export const CONTROL_REVIEWS_ID = "control-review-latest";
+
+// ---- lib/records/cost-overrides ----
+
+export const COST_OVERRIDES_TABLE = "app_cost_overrides";
+
+// ---- lib/records/demands ----
+
+export const DEMANDS_TABLE = "app_demands";
+
+// ---- lib/records/ecom-desk ----
+
+export const ECOM_DESK_TYPES = ["late", "wrong", "quality", "size", "refund", "rider", "other"];
+
+// ---- lib/records/giftkarte ----
+
+export const GIFTKARTE_TABLE = "app_giftkarte_settlements";
+
 // ---- lib/records/petty-cash ----
 
 export const PETTY_TABLE = "app_petty_cash";
 
 export const PETTY_CONFIG_KEY = "petty_cash";
+
+// ---- lib/records/photo-defects ----
+
+export const PHOTO_DEFECTS_TABLE = "app_photo_walk_defects";
+
+// ---- lib/records/photo-files ----
+
+export const WALK_ID = /^(PW|PWA)-(\d{11})-(\d{4}-\d{2}-\d{2})$/;
+
+export const PHOTO_FILES_STATION = /^[a-z0-9_]{1,40}$/;
+
+// ---- lib/records/photo-walk ----
+
+export const WALKS = "app_photo_walks";
+
+export const PINS = "app_photo_walk_pins";
+
+export const SHELF_WAIT_MS = 15_000;
+
+// ---- lib/records/photo-walks ----
+
+export const PHOTO_WALKS_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export const SHOP = /^\d{11}$/;
+
+// ---- lib/records/questions ----
+
+export const QUESTIONS_TABLE = "app_questions";
 
 // ---- lib/records/roster ----
 
@@ -2462,9 +5174,13 @@ export const SELF_AUDIT_TABLE = "app_self_audit_docs";
 
 export const SELF_AUDIT_CONFIG_KEY = "self_audit_config";
 
+export const selfAuditHeld = new Map<string, { at: number; doc: SelfAuditDoc | null }>();
+
 // ---- lib/records/shop-cash ----
 
 export const CASH_TABLE = "app_shop_cash_entries";
+
+export const PAGE_ROWS = 1000;
 
 // ---- lib/records/shop-requests ----
 
@@ -2484,6 +5200,12 @@ export const BILLS_TABLE = "app_transport_bills";
 
 export const TRIPS_TABLE = "app_transport_trips";
 
+// ---- lib/records/treasury ----
+
+export const TREASURY_TABLE = "app_treasury";
+
+export const TREASURY_ID = "treasury";
+
 // ---- lib/rm-pay-form ----
 
 export const MAX_TIERS = 10;
@@ -2501,15 +5223,45 @@ export const RM_PAY_ERRORS: Record<string, string> = {
 
 export const LOCK_DAY = 5;
 
+/** Roles that may edit the roster. Head office and admins are added by `rosterPowers`. */
+export const ROSTER_RULES_EDIT_ROLES = new Set(["area_manager", "regional_manager", "retail", "head_read"]);
+
+/** Head office: the old app's department 'all' (Asher, Ata). Here the head-office read role and the retail manager. */
+export const HEAD_OFFICE_ROLES = new Set(["head_read", "retail"]);
+
 // ---- lib/self-audit-rules ----
 
 export const MIX_UP = "mix_up";
+
+export const DEFAULTS: SelfAuditRules = {
+  start_date: "2026-10-05", cards_per_day: 25, block_slack: 8, mixup_recount_pieces: 3, block_tolerance_cap: 2, mixup_value_cap_pkr: 1500,
+  working_days: [1, 2, 3, 4, 5], holidays: [], deadline: "16:00", deadline_friday: "20:00",
+  size_check_pct: 10, a_class_per_day: 2, a_class_top_pct: 20, new_arrival_days: 14, new_arrivals_per_day: 3,
+  tolerance: { min_system: 20, pieces: 1 }, repeat_found_days: 90, unresolved_after_days: 7, continuous_rounds: true, photo_code: true,
+  exclude_categories: [], category_order: [], reasons: [], calendar: [], calendar_start: "",
+};
 
 // ---- lib/services/auth ----
 
 export const SESSION_COOKIE = "mendeez_session";
 
+export const SESSION_MS = 12 * 60 * 60 * 1000;
+
 // ---- lib/services/cache ----
+
+/** held on globalThis so a dev HMR reload does not strand the store */
+export const CACHE_SLOT = "__mendeez_cache__";
+
+export const cacheStore: CacheStore = ((globalThis as Record<string, unknown>)[CACHE_SLOT] ??= {
+  cells: new Map(),
+  running: new Map(),
+  builders: new Map(),
+  loading: new Map(),
+  dropped: new Set(),
+}) as CacheStore;
+
+/** a safety rail, not a tuning knob - there are only a few dozen distinct feed keys */
+export const MAX_CELLS = 512;
 
 /**
  * The TTL table. Seconds, so `TTL.stock` reads as "five minutes" next to the doc comment.
@@ -2530,6 +5282,63 @@ export const TTL = {
  * copy for servers that have just started.
  */
 export const SERVE_STALE: CacheOptions = { staleSeconds: 3_600, persist: true };
+
+/** when each key last asked the feed store for a newer copy, so a busy page does not ask on every request */
+export const savedChecks = new Map<string, number>();
+
+export const SAVED_CHECK_MS = 20_000;
+
+/**
+ * The shortest life of a feed that keeps a saved copy (the heavy GTech feeds). The schedule rebuilds them every 5
+ * minutes in shop hours, and the Refresh button rebuilds at once, so pages never need to rebuild them sooner: with many
+ * servers running, a 1-minute life meant GTech rebuilding the same heavy queries all day.
+ */
+export const SAVED_MIN_TTL_MS = 5 * 60_000;
+
+// ---- lib/services/csv ----
+
+export const FORMULA_START = /^[=+\-@\t\r]/;
+
+// Text that is only a number (for example "-500.00", as a driver may return a decimal). It cannot run as a formula, so it
+// is written unchanged and Excel reads it as a number.
+export const NUMBER_TEXT = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
+
+// ---- lib/services/feed-store ----
+
+export const FEED_STORE_TABLE = "app_feed_cache";
+
+/** A feed bigger than this, compressed, is not saved (it is still cached in memory). */
+export const FEED_STORE_MAX_BYTES = 8 * 1024 * 1024;
+
+// ---- lib/services/history ----
+
+export const PAST_TTL_S = 6 * 3600;
+
+// ---- lib/services/login-log ----
+
+export const LOGIN_LOG_TABLE = "login_sessions";
+
+/** How often a page load may refresh last_seen_at for one session. Keeps the log from writing on every click. */
+export const TOUCH_EVERY_MS = 2 * 60 * 1000;
+
+export const touched = new Map<string, number>();
+
+// ---- lib/services/rate-limit ----
+
+export const WINDOW_MS = 15 * 60_000;
+
+export const MAX_ATTEMPTS = 8;
+
+export const MAX_KEYS = 10_000;
+
+export const SWEEP_EVERY_MS = 60_000;
+
+export const attempts = new Map<string, RateLimitEntry>();
+
+// ---- lib/services/timing ----
+
+// An email address, plain or URL-encoded (@ as %40, as in a Supabase filter such as email=eq.a%40b.com).
+export const TIMING_EMAIL = /[\w.+%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+/gi;
 
 // ---- lib/shop-cash-rules ----
 
@@ -2586,18 +5395,6 @@ export const REWARD_CATEGORY = { code: "reward", name: "Staff till-cash reward (
 
 // ---- lib/shops ----
 
-export const SHOPS = [
-  { code: "00100010001", name: "DHA Cricket Stadium" },
-  { code: "00100010002", name: "The Warehouse (Badar)" },
-  { code: "00100010003", name: "Ocean Mall" },
-  { code: "00100010004", name: "Atrium Mall" },
-  { code: "00100010008", name: "Tariq Road" },
-  { code: "00100010009", name: "Lucky One Mall" },
-  { code: "00100010017", name: "Square One Mall" },
-  { code: "00100010018", name: "Malir Cantt" },
-  { code: "00100010023", name: "Dolmen Mall Tariq Road" },
-] as const;
-
 // ---- lib/stock-request-rules ----
 
 export const MAX_STOCK_DESIGNS = 20;
@@ -2627,6 +5424,8 @@ export const TRIP_KINDS = [
 export const RATE_ROWS = 15;
 
 export const BILL_LINE_ROWS = 20;
+
+export const MAX_RUPEES = 1_000_000;
 
 // ---- lib/treasury-form ----
 

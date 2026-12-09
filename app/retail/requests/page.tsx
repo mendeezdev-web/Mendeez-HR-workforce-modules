@@ -1,4 +1,4 @@
-import { REQUEST_CATEGORIES, REQUEST_FILTERS } from "@/lib/constants";
+import { OPEN_REQUEST_STATUSES, REQUEST_CATEGORIES, REQUEST_FILTERS } from "@/lib/constants";
 import type { RequestRow } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
@@ -188,7 +188,7 @@ export default async function RetailRequestsPage({
                 </TableCell>
                 <TableCell>{row.categoryLabel}</TableCell>
                 <TableCell className={tone(row)}>{row.looksFixed ? "Looks fixed" : row.backlog ? "Backlog" : row.statusLabel}</TableCell>
-                <TableCell>{dayLabel(row.opened)}{OPEN.includes(row.status) ? <div className="text-xs text-muted-foreground">{row.age}d open</div> : null}</TableCell>
+                <TableCell>{dayLabel(row.opened)}{OPEN_REQUEST_STATUSES.includes(row.status) ? <div className="text-xs text-muted-foreground">{row.age}d open</div> : null}</TableCell>
                 <TableCell>{row.assignee || "—"}{row.due && row.status === "assigned" ? <div className="text-xs text-muted-foreground">by {dayLabel(row.due)}</div> : null}</TableCell>
               </TableRow>
             ))}
@@ -233,4 +233,3 @@ export default async function RetailRequestsPage({
   );
 }
 
-const OPEN = ["new", "assigned"];

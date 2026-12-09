@@ -1,5 +1,5 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { BestSellerRow, DailySalesRow, SellThroughRow } from "@/lib/types";
+import { EXCL, FRESH_MS_5_MIN, PLANNING_REPORTS_FEED_SALES, SERVE_STALE } from "@/lib/constants";
+import type { BestSellerRow, DailySalesRow, RawRecord, SellThroughRow } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 
@@ -12,23 +12,6 @@ import { cached } from "@/lib/services/cache";
  * tbl_oe_orders (booked as of BookingDate at the e-commerce location), returns included as negative
  * Qty/NetSale so SUM() nets them.
  */
-
-const FRESH_MS = 5 * 60_000;
-const ECOM = "00100010019";
-
-const SALES = `
-  SELECT BillDate, Location, Barcode, Qty, NetSale, ISNULL(TotalDiscount,0) AS TotalDiscount, 'retail' AS SaleChannel
-  FROM SalesBI WHERE BillDate <= CAST(GETDATE() AS DATE)
-  UNION ALL
-  SELECT BookingDate AS BillDate, '${ECOM}' AS Location, SKU AS Barcode, Qty, ISNULL(ItemNetSale,0) AS NetSale, ISNULL(ItemDiscount,0) AS TotalDiscount, 'ecom' AS SaleChannel
-  FROM tbl_oe_orders WHERE BookingDate IS NOT NULL AND BookingDate <= CAST(GETDATE() AS DATE)`;
-
-/** drop packaging / non-sellable lines, the same exclusions the explorer uses */
-const EXCL = `(ISNULL(m.CoBrandName,'') <> 'Shopping Bags' AND ISNULL(m.NotforSale,0)=0
-  AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Papper Bags')
-  AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa'))`;
-
-type Raw = Record<string, unknown>;
 
 function text(value: unknown) {
   return String(value ?? "").trim();
@@ -49,7 +32,7 @@ async function build() {
   await getPool();
   const [sellRows, dailyRows, bestRows] = await gtechBatch(
     `
-WITH S AS (${SALES}),
+WITH S AS (${PLANNING_REPORTS_FEED_SALES}),
 sold AS (
   SELECT m.CoBrandName cobrand, m.CategoryName category, SUM(s.Qty) sold_qty, SUM(s.NetSale) net_sales
   FROM S s JOIN MasterData m ON m.Barcode = s.Barcode
@@ -67,7 +50,7 @@ SELECT COALESCE(so.cobrand,oh.cobrand) cobrand, COALESCE(so.category,oh.category
   ISNULL(so.sold_qty,0) sold_90d, ISNULL(oh.on_hand,0) on_hand, ISNULL(so.net_sales,0) net_sales_90d
 FROM sold so FULL OUTER JOIN onhand oh ON oh.cobrand = so.cobrand AND oh.category = so.category;
 
-WITH S AS (${SALES})
+WITH S AS (${PLANNING_REPORTS_FEED_SALES})
 SELECT CAST(s.BillDate AS DATE) d, SUM(s.Qty) units, SUM(s.NetSale) net_sales,
   SUM(s.TotalDiscount) disc, SUM(s.NetSale + s.TotalDiscount) gross
 FROM S s
@@ -76,7 +59,7 @@ WHERE s.BillDate >= DATEADD(DAY,-60,CAST(GETDATE() AS DATE))
 GROUP BY CAST(s.BillDate AS DATE)
 ORDER BY CAST(s.BillDate AS DATE) DESC;
 
-WITH S AS (${SALES})
+WITH S AS (${PLANNING_REPORTS_FEED_SALES})
 SELECT TOP 50 m.CoBrandName cobrand, m.CategoryName category, m.DesignDesc design_desc,
   SUM(s.Qty) units, SUM(s.NetSale) revenue
 FROM S s JOIN MasterData m ON m.Barcode = s.Barcode
@@ -89,7 +72,7 @@ ORDER BY SUM(s.Qty) DESC;
   );
 
   const sell_through: SellThroughRow[] = (sellRows || [])
-    .map((row: Raw) => {
+    .map((row: RawRecord) => {
       const sold = n(row.sold_90d);
       const onHand = n(row.on_hand);
       const den = sold + onHand;
@@ -105,7 +88,7 @@ ORDER BY SUM(s.Qty) DESC;
     .filter((row) => row.sold_90d > 0 || row.on_hand > 0)
     .sort((a, b) => b.sell_through_pct - a.sell_through_pct);
 
-  const daily_sales: DailySalesRow[] = (dailyRows || []).map((row: Raw) => {
+  const daily_sales: DailySalesRow[] = (dailyRows || []).map((row: RawRecord) => {
     const gross = n(row.gross);
     const disc = n(row.disc);
     return {
@@ -117,7 +100,7 @@ ORDER BY SUM(s.Qty) DESC;
     };
   });
 
-  const best_sellers: BestSellerRow[] = (bestRows || []).map((row: Raw) => ({
+  const best_sellers: BestSellerRow[] = (bestRows || []).map((row: RawRecord) => ({
     cobrand: text(row.cobrand),
     category: text(row.category),
     design_desc: text(row.design_desc),
@@ -130,7 +113,7 @@ ORDER BY SUM(s.Qty) DESC;
 }
 
 async function held() {
-  return cached("planning-reports-feed", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("planning-reports-feed", FRESH_MS_5_MIN / 1000, build, SERVE_STALE);
 }
 
 export async function getSellThroughFeed() {

@@ -1,4 +1,4 @@
-import { CFG, COURIER_STATES } from "@/lib/constants";
+import { BOARD_BOX, CFG, COURIER_STATES, OUTCOMES, OUTCOME_CARDS } from "@/lib/constants";
 import type { Board, BoardRow, CardOut } from "@/lib/types";
 import Link from "next/link";
 import { Pager, pageHref, slicePage } from "@/components/pager";
@@ -7,19 +7,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { recordOutcome } from "@/lib/actions/ecom-ops";
 import { cardRows, courierRows } from "@/lib/live/ecom-board";
 
-const BOX = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const rs = (n: number | null | undefined) => (n == null ? "—" : "Rs " + pkr.format(Math.round(n)));
 const n0 = (n: number) => pkr.format(n);
-// cards where the desk records the call outcome (before the parcel leaves)
-const OUTCOME_CARDS = new Set(["to_confirm", "to_book", "late_dispatch", "no_stock", "cancel_not_done"]);
-const OUTCOMES = [
-  ["confirmed", "Confirmed"],
-  ["no_answer", "No answer"],
-  ["call_back", "Call back"],
-  ["cancel", "Cancel asked"],
-  ["fake", "Do not ship"],
-] as const;
 
 function dur(h: number) {
   const a = Math.abs(h);
@@ -29,7 +19,7 @@ function dur(h: number) {
 function Tile({ href, label, value, sub, tone }: { href: string; label: string; value: string; sub?: string; tone?: "bad" | "warn" | "good" | "plain" }) {
   const color = tone === "bad" ? "text-red-700" : tone === "warn" ? "text-amber-600" : tone === "good" ? "text-emerald-700" : "";
   return (
-    <Link href={href} className={`${BOX} block transition hover:ring-foreground/30`}>
+    <Link href={href} className={`${BOARD_BOX} block transition hover:ring-foreground/30`}>
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className={`mt-1 text-2xl font-semibold tabular-nums ${color}`}>{value}</p>
       {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
@@ -55,7 +45,7 @@ export function TodayView({ board, card, clock, page }: { board: Board; card?: s
   return (
     <>
       {!board.sources.postexLive ? (
-        <p className={`mt-4 text-sm text-red-700 ${BOX}`}>
+        <p className={`mt-4 text-sm text-red-700 ${BOARD_BOX}`}>
           PostEx is {board.sources.postex}. Orders already with PostEx are left out of every card until PostEx answers, so the counts below are only the orders not yet dispatched and other couriers. Nothing is guessed from an old file.
         </p>
       ) : null}
@@ -91,7 +81,7 @@ export function TodayView({ board, card, clock, page }: { board: Board; card?: s
 function CardList({ board, card, clock, page }: { board: Board; card: string; clock?: string; page: number }) {
   const cl = clock === "late" || clock === "soon" ? clock : undefined;
   const got = cardRows(board, card, cl);
-  if (!got) return <p className={`mt-4 text-sm ${BOX}`}>That card does not exist. <Link href="/ecom-ops" className="underline">Back to the board</Link></p>;
+  if (!got) return <p className={`mt-4 text-sm ${BOARD_BOX}`}>That card does not exist. <Link href="/ecom-ops" className="underline">Back to the board</Link></p>;
   const list = slicePage(got.rows, page);
   const keep = { card, clock: cl };
   const backHref = pageHref("/ecom-ops", keep, page);
@@ -214,9 +204,9 @@ export function CouriersView({ board, courier, state, page, showMoney }: { board
         Every courier, from {board.window.couriers}. Each GTech dispatch is checked against PostEx (live status) and Shopify. Delivered = the courier says so, Shopify shows it delivered, or Shopify marked the cash-on-delivery order paid. Missing = neither delivered nor returned 30+ days after dispatch. Open a number to see the parcels.
       </p>
       <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {board.couriers.length === 0 ? <p className={`text-sm ${BOX}`}>No GTech e-com dispatches were read. {board.sources.gtech}</p> : null}
+        {board.couriers.length === 0 ? <p className={`text-sm ${BOARD_BOX}`}>No GTech e-com dispatches were read. {board.sources.gtech}</p> : null}
         {board.couriers.map((c) => (
-          <div key={c.courier} className={BOX}>
+          <div key={c.courier} className={BOARD_BOX}>
             <div className="flex items-baseline justify-between gap-2">
               <Link href={link(c.courier)} className="text-lg font-semibold underline-offset-2 hover:underline">{c.courier}</Link>
               <span className="text-xs text-muted-foreground">{c.first} to {c.last}</span>
@@ -235,8 +225,8 @@ export function CouriersView({ board, courier, state, page, showMoney }: { board
       </div>
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">PostEx money (PostEx system, live)</h2>
-      {!p ? <p className={`mt-2 text-sm ${BOX}`}>PostEx is {board.sources.postex}. Nothing is filled from an old file.</p> : !showMoney ? (
-        <p className={`mt-2 text-sm ${BOX}`}>Courier money is not shown to a shop login.</p>
+      {!p ? <p className={`mt-2 text-sm ${BOARD_BOX}`}>PostEx is {board.sources.postex}. Nothing is filled from an old file.</p> : !showMoney ? (
+        <p className={`mt-2 text-sm ${BOARD_BOX}`}>Courier money is not shown to a shop login.</p>
       ) : (
         <>
           <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

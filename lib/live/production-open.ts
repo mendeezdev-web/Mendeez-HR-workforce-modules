@@ -1,28 +1,9 @@
-import { PRODUCTION_OPEN_STATUSES } from "@/lib/constants";
+import { FRESH_MS_1_MIN, PRODUCTION_OPEN_STATUSES } from "@/lib/constants";
+import type { Colour, ProductionOpenPack, ProductionOpenRow } from "@/lib/types";
 import { getProductionOrders } from "@/lib/live/production-orders";
 import { pktToday } from "@/lib/services/dates";
 
-const FRESH_MS = 60_000;
-
-type Colour = { colour: string; ordered: number; received: number; left: number; sizes: string; note: string };
-type Row = {
-  po: string;
-  date: string;
-  supplier: string;
-  articles: string;
-  colours: Colour[];
-  ordered: number;
-  received: number;
-  left: number;
-  eta: string;
-  overdue: boolean;
-  status: string;
-  remarks: string;
-  last: string;
-};
-
-type Pack = { at: number; generated: string; rows: Row[] };
-let cache: Pack | null = null;
+let cache: ProductionOpenPack | null = null;
 
 function text(value: unknown, max = 120) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -34,12 +15,12 @@ function num(value: unknown) {
   return Number.isFinite(n) ? Math.round(n) : 0;
 }
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<ProductionOpenPack | null> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   try {
     const data = await getProductionOrders();
     const today = pktToday();
-    const rows: Row[] = [];
+    const rows: ProductionOpenRow[] = [];
     for (const order of data.pos) {
       const names: string[] = [];
       const colours: Colour[] = [];
@@ -99,7 +80,7 @@ export async function getOpenOrders(raw: { status?: string; vendor?: string; q?:
   const q = text(raw.q, 80).toLowerCase();
   const today = pktToday();
   const monthEnd = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).toISOString().slice(0, 10);
-  const empty = { status, vendor: "", q, generated: "", error: "", open: 0, left: 0, overdue: 0, overduePieces: 0, due: 0, vendors: [] as string[], rows: [] as Row[] };
+  const empty = { status, vendor: "", q, generated: "", error: "", open: 0, left: 0, overdue: 0, overduePieces: 0, due: 0, vendors: [] as string[], rows: [] as ProductionOpenRow[] };
   const pack = await load();
   if (!pack) return { ...empty, error: "GTech did not answer for the purchase orders." };
   const live = pack.rows.filter((row) => row.status === "open" || row.status === "partly received");

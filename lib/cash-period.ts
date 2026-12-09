@@ -2,11 +2,10 @@
 // (This month, Last month, Month before, Last 7 or 30 days, or any from-to inside what the feed holds). The port of the
 // old app's lib/cashrecon.js (sections A, B, E and F). Pure: the page and the CSV download compute the same figures.
 
-import { PRESETS } from "@/lib/constants";
+import { ISO_DATE_RE, PRESETS } from "@/lib/constants";
 import type { CardRow, CashDay, CashRow, ExpenseRow, RewardRow, SlimEntry, TillLedgerRow } from "@/lib/types";
 import { isReward } from "@/lib/shop-cash-rules";
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 export function presetRange(id: string, today: string): { from: string; to: string } | null {
@@ -27,7 +26,7 @@ export function presetRange(id: string, today: string): { from: string; to: stri
 export function readPeriod(q: { p?: string; from?: string; to?: string }, today: string, min: string) {
   let preset = PRESETS.some((x) => x.id === q.p) ? String(q.p) : "";
   let range = preset ? presetRange(preset, today)! : null;
-  if (!range && DAY.test(q.from || "") && DAY.test(q.to || "")) {
+  if (!range && ISO_DATE_RE.test(q.from || "") && ISO_DATE_RE.test(q.to || "")) {
     const [a, b] = [q.from!, q.to!].sort();
     range = { from: a, to: b };
   }

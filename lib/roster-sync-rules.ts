@@ -1,9 +1,7 @@
 // Compares the old app's saved roster (roster_overrides.json) with mendeez-live's roster months, month by month.
 // Pure: the reader in lib/live/roster-sync.ts fetches both sides and the page shows what this returns.
 
-import type { MonthDiff, MonthStatus, PersonChange, ShopFlagChange, SyncMonth, SyncShop } from "@/lib/types";
-
-type Norm = { manager: string; staff: string[]; pending: string; none: boolean };
+import type { MonthDiff, MonthStatus, Norm, PersonChange, ShopFlagChange, SyncMonth, SyncShop } from "@/lib/types";
 
 const text = (value: unknown) => (value == null ? "" : String(value).trim());
 

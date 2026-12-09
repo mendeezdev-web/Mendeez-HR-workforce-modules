@@ -1,3 +1,5 @@
+import { TARGETS_TARGETS_ERRORS } from "@/lib/constants";
+import type { TargetsMonthRow, TargetsTargetsDoc } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
@@ -19,24 +21,10 @@ export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 
-type StoreRow = { code: string; name?: string; target?: number };
-type MonthRow = { status?: string; approved_by?: string; applied_at?: string; source?: string; retail?: { total?: number; stores?: StoreRow[] }; ecom?: { target?: number } };
-type Doc = { store_map?: Record<string, string>; months?: Record<string, MonthRow> };
-
-const ERRORS: Record<string, string> = {
-  month: "Targets can be set for this month and the next two only.",
-  read: "The targets could not be read, so nothing was saved. Try again in a minute.",
-  ecom: "The e-com target must be a whole number of rupees, or blank.",
-  empty: "Enter a target for at least one shop.",
-  apply: "The targets could not be applied. Nothing was saved.",
-  save: "The save failed. Nothing was changed. Try again.",
-  changed: "Someone saved the targets after you opened this page. Nothing was saved. Reload and check the numbers.",
-};
-
 function errorText(code: string | undefined, map: Record<string, string>) {
   if (!code) return "";
   if (code.startsWith("amount:")) return `The target for ${map[code.slice(7)] ?? code.slice(7)} must be a whole number of rupees. Nothing was saved.`;
-  return ERRORS[code] ?? "";
+  return TARGETS_TARGETS_ERRORS[code] ?? "";
 }
 
 export default async function MonthTargetsPage({ searchParams }: { searchParams: Promise<{ month?: string; e?: string; ok?: string }> }) {
@@ -55,10 +43,10 @@ export default async function MonthTargetsPage({ searchParams }: { searchParams:
     );
   }
 
-  let doc: Doc = {};
+  let doc: TargetsTargetsDoc = {};
   let readError = "";
   try {
-    doc = (await readAppConfigRow<Doc>("targets"))?.value ?? {};
+    doc = (await readAppConfigRow<TargetsTargetsDoc>("targets"))?.value ?? {};
   } catch {
     readError = "The targets could not be read. Reload in a minute.";
   }
@@ -67,7 +55,7 @@ export default async function MonthTargetsPage({ searchParams }: { searchParams:
   const row = months[month];
   const earlier = Object.keys(months).filter((k) => /^\d{4}-\d{2}$/.test(k) && k < month).sort().pop() ?? "";
   const before = earlier ? months[earlier] : undefined;
-  const targetOf = (m: MonthRow | undefined, code: string) => Number(m?.retail?.stores?.find((s) => s.code === code)?.target) || 0;
+  const targetOf = (m: TargetsMonthRow | undefined, code: string) => Number(m?.retail?.stores?.find((s) => s.code === code)?.target) || 0;
 
   // The sellers each shop has on this month's roster (or the latest saved one), for the equal split preview.
   const sellers = new Map<string, string[]>();

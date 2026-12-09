@@ -1,19 +1,12 @@
-import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import { FRESH_MS_1_MIN, SELLABLE_ITEMS_SQL, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { Shot } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 
-const FRESH_MS = 60_000;
 const SHOP_LIST = SHOPS.map((s) => `'${s.code}'`).join(",");
 const STOCK_LIST = [...SHOPS.map((s) => s.code), "00100020001"].map((c) => `'${c}'`).join(",");
-const SELL = `
-  AND ISNULL(m.NotforSale,0)=0
-  AND ISNULL(m.CoBrandName,'')<>'Shopping Bags'
-  AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Hangers','Packaging','Papper Bags','Fixture','Fixtures','Mannequin','Display','Carry Bag','Stationery')
-  AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')
-  AND m.DesignNo NOT LIKE '%REJ%' AND m.DesignNo NOT LIKE '%[0-9]B'`;
 
 function n(v: unknown) {
   const x = Number(v);
@@ -43,7 +36,7 @@ async function photos(barcodes: string[]) {
 }
 
 export async function getShots(): Promise<Shot[]> {
-  return cached("feed:creative", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("feed:creative", FRESH_MS_1_MIN / 1000, build, SERVE_STALE);
 }
 
 async function build(): Promise<Shot[]> {
@@ -63,7 +56,7 @@ async function build(): Promise<Shot[]> {
       JOIN MasterData m ON m.Barcode=s.Barcode
       WHERE s.BillDate>=DATEADD(DAY,-14,CAST(GETDATE() AS DATE))
         AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))
-        AND s.Location IN (${SHOP_LIST})${ex}${SELL}
+        AND s.Location IN (${SHOP_LIST})${ex}${SELLABLE_ITEMS_SQL}
       GROUP BY m.DesignNo, m.ColorName
       ORDER BY SUM(CASE WHEN s.Qty>0 THEN s.Qty ELSE 0 END) DESC
     )

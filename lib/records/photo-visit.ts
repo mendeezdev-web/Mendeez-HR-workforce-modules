@@ -1,9 +1,7 @@
 // The ASM visit's own rules, as pure functions: the shelf check list, the visit form, and what must be done before the
 // visit can finish. Port of the visit parts of finance-dashboard/api/pwalk/walk.js. No database access here.
-import type { ComplaintCount, ShelfTarget, Visit } from "@/lib/types";
+import type { ComplaintCount, ShelfTarget, StockLine, Visit } from "@/lib/types";
 import { PhotoWalkError } from "@/lib/records/photo-errors";
-
-type StockLine = { oh: number; s30: number; bc: string; d: string; nm: string };
 
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === "") return null;

@@ -1,5 +1,5 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { BountyLedgerRow, CommissionBountyRules, CommissionFeed, CommissionManager, CommissionStaff, TillLedgerRow } from "@/lib/types";
+import { FRESH_MS_5_MIN, NAME_PLACEHOLDERS, PURCHASE_WINDOW_MIN, SERVE_STALE } from "@/lib/constants";
+import type { BountyLedgerRow, CommissionBountyRules, CommissionFeed, CommissionFeedBill, CommissionFeedModel, CommissionFeedPack, CommissionManager, CommissionStaff, Meta, Purchase, RawRecord, Seller, TillLedgerRow, V2 } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
@@ -28,77 +28,6 @@ import { activeMonth, pakistanNow } from "@/lib/cron/promote-month";
  * never round up and imply a rung the person was not paid.
  */
 
-const FRESH_MS = 5 * 60_000;
-const PURCHASE_WINDOW_MIN = 10;
-const NAME_PLACEHOLDERS = new Set([
-  "na", "n/a", "nil", "none", "walk in", "walkin", "walk-in", "cash", "customer", "guest", "test", "ok", "mr", "ms", "sir", "no", "xx", "abc",
-]);
-
-type Raw = Record<string, unknown>;
-
-type V2 = {
-  base_tiers?: { min_achievement_pct?: number; amount?: number }[];
-  accelerator?: { rate_pct?: number };
-  cash_reward?: { slabs?: { min_bill?: number; bonus?: number }[] };
-  manager?: { size_bands?: { band?: string; min_target?: number; tiers?: { min_achievement_pct?: number; amount?: number }[] }[] };
-  aged_bounty?: { tiers?: unknown; excludes?: unknown };
-  archive?: Record<string, { base_tiers?: unknown; cash_slabs?: unknown; manager_size_bands?: unknown }>;
-  regional?: {
-    _from?: string;
-    tiers_pct?: number[];
-    gate?: { shop_min_pct?: number; min_shops?: Record<string, number> };
-    territories?: Record<string, { label?: string; manager_name?: string; manager_code?: string; shops?: string[] }>;
-  };
-};
-
-type Seller = { code: string; name: string; net: number };
-
-type Bill = {
-  no: string;
-  loc: string;
-  d: string;
-  cust: string;
-  nm: string;
-  custRaw: string;
-  phone: string;
-  code: string;
-  name: string;
-  et: Date;
-  net: number;
-  cash: number;
-  card: number;
-  redeem: number;
-  onacct: number;
-  items: number;
-  free: number;
-  sellers: Seller[];
-};
-
-type Purchase = {
-  loc: string;
-  d: string;
-  cust: string;
-  phone: string;
-  match: string;
-  code: string;
-  name: string;
-  first_et: Date;
-  last_et: Date;
-  net: number;
-  cash: number;
-  card: number;
-  redeem: number;
-  onacct: number;
-  bills: Bill[];
-  names: Set<string>;
-  phones: Set<string>;
-  sellers: Seller[];
-  flags: string[];
-  max_gap_min: number;
-  shared: boolean;
-};
-
-type Pack = { at: number; feed: CommissionFeed; ledger: { generated: string; month: string; as_of: string; till_total: number; bounty_total: number; till: TillLedgerRow[]; bounty: BountyLedgerRow[] } };
 /* ---------------------------------------------------------------- helpers */
 
 function text(value: unknown) {
@@ -149,14 +78,7 @@ function validPhone(value: string) {
 
 /* ------------------------------------------------------------------ model */
 
-type Model = {
-  base: { min: number; amount: number }[];
-  accelRate: number;
-  slabs: { min: number; bonus: number }[];
-  bands: { band: string; min: number; tiers: { min: number; amount: number }[] }[];
-};
-
-function modelOf(v2: V2, month: string): Model {
+function modelOf(v2: V2, month: string): CommissionFeedModel {
   let base = v2.base_tiers || [];
   let slabs = v2.cash_reward?.slabs || [];
   let bands = v2.manager?.size_bands || [];
@@ -178,12 +100,12 @@ function modelOf(v2: V2, month: string): Model {
   };
 }
 
-function baseTier(model: Model, achievement: number) {
+function baseTier(model: CommissionFeedModel, achievement: number) {
   for (const tier of model.base) if (achievement >= tier.min) return tier.amount;
   return 0;
 }
 
-function accelerate(model: Model, net: number, target: number) {
+function accelerate(model: CommissionFeedModel, net: number, target: number) {
   return target > 0 && net > target ? Math.round(model.accelRate * (net - target)) : 0;
 }
 
@@ -191,17 +113,17 @@ function paidBase(row: { net: number; onacct: number }) {
   return Math.max(0, row.net - row.onacct);
 }
 
-function cashReward(model: Model, amount: number) {
+function cashReward(model: CommissionFeedModel, amount: number) {
   for (const slab of model.slabs) if (amount >= slab.min) return slab.bonus;
   return 0;
 }
 
-function mgrBand(model: Model, shopTarget: number) {
+function mgrBand(model: CommissionFeedModel, shopTarget: number) {
   for (const band of model.bands) if (shopTarget >= band.min) return band;
   return model.bands[model.bands.length - 1];
 }
 
-function mgrPay(model: Model, shopAch: number, shopTarget: number) {
+function mgrPay(model: CommissionFeedModel, shopAch: number, shopTarget: number) {
   const band = mgrBand(model, shopTarget);
   if (!band) return 0;
   for (const tier of band.tiers) if (shopAch >= tier.min) return tier.amount;
@@ -234,9 +156,7 @@ function sellerShares(purchase: Purchase, reward: number) {
 
 /* ------------------------------------------------------------- purchases */
 
-type Meta = { loc: string; d: string; et: Date; cust: string; phone: string; cash: number; card: number; redeem: number; onacct: number; is_return: string };
-
-function buildPurchases(model: Model, rows: Raw[], meta: Map<string, Meta>) {
+function buildPurchases(model: CommissionFeedModel, rows: RawRecord[], meta: Map<string, Meta>) {
   // a mobile number typed against 3+ different names at one shop in the window is a placeholder
   const phoneNames = new Map<string, Set<string>>();
   for (const row of rows) {
@@ -249,7 +169,7 @@ function buildPurchases(model: Model, rows: Raw[], meta: Map<string, Meta>) {
     phoneNames.set(key, set);
   }
 
-  const bills = new Map<string, Bill>();
+  const bills = new Map<string, CommissionFeedBill>();
   const order: string[] = [];
   for (const row of rows) {
     const no = text(row.bill);
@@ -294,7 +214,7 @@ function buildPurchases(model: Model, rows: Raw[], meta: Map<string, Meta>) {
   }
 
   // one list per shop-day, ANY salesperson; the bill's primary seller is its biggest share
-  const groups = new Map<string, Bill[]>();
+  const groups = new Map<string, CommissionFeedBill[]>();
   for (const no of order) {
     const bill = bills.get(no)!;
     let top: Seller | null = null;
@@ -417,7 +337,7 @@ function buildPurchases(model: Model, rows: Raw[], meta: Map<string, Meta>) {
   return purchases;
 }
 
-function mergeSellers(purchase: Purchase, bill: Bill) {
+function mergeSellers(purchase: Purchase, bill: CommissionFeedBill) {
   for (const seller of bill.sellers) {
     const found = purchase.sellers.find((row) => row.code === seller.code);
     if (found) found.net += seller.net;
@@ -426,7 +346,7 @@ function mergeSellers(purchase: Purchase, bill: Bill) {
 }
 
 /** same-customer bills left apart by timing where combining would have paid more */
-function findNotCombined(model: Model, purchases: Purchase[]) {
+function findNotCombined(model: CommissionFeedModel, purchases: Purchase[]) {
   const byKey = new Map<string, Purchase[]>();
   for (const purchase of purchases) {
     const keys: string[] = [];
@@ -477,14 +397,14 @@ function findNotCombined(model: Model, purchases: Purchase[]) {
 
 /* ----------------------------------------------------------------- build */
 
-async function build(): Promise<Pack> {
+async function build(): Promise<CommissionFeedPack> {
   const targets = (await readTargetsConfig()) || {};
   const v2 = (targets.commission_v2 || {}) as V2;
-  const months = (targets.months || {}) as Record<string, Raw>;
+  const months = (targets.months || {}) as Record<string, RawRecord>;
   const activeKey = activeMonth(months as Record<string, { status?: string; approved?: boolean }>, pakistanNow(new Date()).month);
   if (!activeKey) throw new Error("No active month in the targets setting");
   const monthRow = months[activeKey] || {};
-  const retail = (monthRow.retail || {}) as { stores?: Raw[] };
+  const retail = (monthRow.retail || {}) as { stores?: RawRecord[] };
   const stores = Array.isArray(retail.stores) ? retail.stores : [];
   const storeCodes = stores.map((store) => text(store.code)).filter(Boolean);
   const model = modelOf(v2, activeKey);
@@ -609,11 +529,11 @@ GROUP BY s.Location;
   const shopNet = new Map<string, number>();
   for (const row of shopRows || []) shopNet.set(text(row.loc), n(row.net));
 
-  const purchases = buildPurchases(model, (billRows || []) as Raw[], meta);
+  const purchases = buildPurchases(model, (billRows || []) as RawRecord[], meta);
 
   // old-stock bounty: per (salesperson, design) net on listed designs, inside the effective window
   const bountyByCode = new Map<string, number>();
-  let bountyRows: Raw[] = [];
+  let bountyRows: RawRecord[] = [];
   let bountyEnd = dataEnd;
   if (bountyTo) {
     const end = new Date(Date.parse(bountyTo + "T00:00:00Z") + 86400000);
@@ -636,7 +556,7 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
 `,
         180_000,
       );
-      bountyRows = (rows || []) as Raw[];
+      bountyRows = (rows || []) as RawRecord[];
       for (const row of bountyRows) {
         const pct = bountyPct.get(text(row.dn));
         if (!pct) continue;
@@ -685,7 +605,7 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
     const code = text(store.code);
     shopTarget.set(code, n(store.target));
     shopName.set(code, text(store.name));
-    const staff = Array.isArray(store.staff) ? (store.staff as Raw[]) : [];
+    const staff = Array.isArray(store.staff) ? (store.staff as RawRecord[]) : [];
     for (const person of staff) {
       const personCode = text(person.code);
       if (personCode) nameLookup.set(personCode, text(person.name));
@@ -702,7 +622,7 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
   for (const store of stores) {
     const code = text(store.code);
     const codes: string[] = [];
-    const staff = Array.isArray(store.staff) ? (store.staff as Raw[]) : [];
+    const staff = Array.isArray(store.staff) ? (store.staff as RawRecord[]) : [];
     for (const person of staff) {
       const personCode = text(person.code);
       if (!personCode) continue;
@@ -714,9 +634,9 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
 
   // The saved roster placements (app_roster_months). A failed read throws, so pay is never worked out without them.
   const overrides: Record<string, unknown> = { months: await listRosterMonths() };
-  const overrideMonths = (overrides.months || {}) as Record<string, Raw>;
+  const overrideMonths = (overrides.months || {}) as Record<string, RawRecord>;
   const override = overrideMonths[activeKey] || null;
-  const overrideShops = override && override.shops && typeof override.shops === "object" ? (override.shops as Record<string, Raw>) : null;
+  const overrideShops = override && override.shops && typeof override.shops === "object" ? (override.shops as Record<string, RawRecord>) : null;
   if (overrideShops) {
     // Clear every overridden shop's default people first, then place the roster's people. Doing both per shop
     // drops anyone the roster moves into a shop that comes earlier than their old default shop (seen Dec 2026: 0240).
@@ -743,7 +663,7 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
       const shopNm = shopName.get(shopCode) || "";
       const target = shopTarget.get(shopCode) || 0;
       if (row.manager_pending || row.no_manager) {
-        const pending = (row.manager_pending || {}) as Raw;
+        const pending = (row.manager_pending || {}) as RawRecord;
         const why = row.manager_pending
           ? `New manager ${text(pending.name)} is not in GTech yet - star them on the roster once GTech has their code; no manager is paid until then`
           : "No manager at this shop (Ata) - the target is split over the salespeople";
@@ -1061,14 +981,14 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
 }
 
 async function held() {
-  return cached("feed:commission", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("feed:commission", FRESH_MS_5_MIN / 1000, build, SERVE_STALE);
 }
 
 export async function getCommissionV2(): Promise<CommissionFeed> {
   return (await held()).feed;
 }
 
-export async function getCommissionLedger(): Promise<Pack["ledger"]> {
+export async function getCommissionLedger(): Promise<CommissionFeedPack["ledger"]> {
   return (await held()).ledger;
 }
 
@@ -1092,10 +1012,10 @@ export async function getBillsRecent(): Promise<{
 }> {
   const targets = (await readTargetsConfig()) || {};
   const v2 = (targets.commission_v2 || {}) as V2;
-  const months = (targets.months || {}) as Record<string, Raw>;
+  const months = (targets.months || {}) as Record<string, RawRecord>;
   const activeKey = activeMonth(months as Record<string, { status?: string; approved?: boolean }>, pakistanNow(new Date()).month);
   const monthRow = months[activeKey] || {};
-  const stores = ((monthRow.retail || {}) as { stores?: Raw[] }).stores || [];
+  const stores = ((monthRow.retail || {}) as { stores?: RawRecord[] }).stores || [];
   const storeCodes = stores.map((store) => text(store.code)).filter(Boolean);
   const model = modelOf(v2, activeKey);
   const shopName = new Map(stores.map((store) => [text(store.code), text(store.name)]));
@@ -1140,7 +1060,7 @@ FROM tblPosMst WHERE BillDate >= '${fmtR}' AND BillDate < '${tomorrow}' AND Loca
       is_return: text(row.is_return),
     });
   }
-  const purchases = buildPurchases(model, (rows || []) as Raw[], meta);
+  const purchases = buildPurchases(model, (rows || []) as RawRecord[], meta);
   return {
     generated: pktNow().stamp,
     from: fmtR,

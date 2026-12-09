@@ -3,8 +3,8 @@
 // them (SalesReturn = 1), read-only, the same way lib/live/ecom-returns.ts and the old tools/refresh_courier.ps1 read
 // them. The order value shown on a pending item is the challan's NetSales in GTech (the old page used the Shopify
 // order value from its CN index, which this app does not have).
-import { FEED_FROM } from "@/lib/constants";
-import type { Clear, CourierCat, FileRow, Flag, OldRun, OldRunPlan, PendingItem, RunLine, RunListItem, RunMeta, RunResult, RunRow, Shipment } from "@/lib/types";
+import { COURIER_RECON_FRESH_S, FEED_FROM } from "@/lib/constants";
+import type { Clear, CompactRow, FileRow, OldRun, OldRunPlan, PendingItem, RunLine, RunListItem, RunMeta, RunResult, RunRow, Shipment } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
 import { dbInsert, dbSelect, dbUpdate, dbUpsert, dbDelete, eq } from "@/lib/api/db";
 import { cached, invalidatePrefix } from "@/lib/services/cache";
@@ -12,12 +12,11 @@ import { pktToday } from "@/lib/services/dates";
 import { oldJson } from "@/lib/live/old-dashboard";
 import { fromOldRun, judgeAll, normCn, reconcileFile } from "@/lib/finance/courier-recon";
 
-const FRESH_S = 15 * 60;
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
 
 /** Every e-com challan since FEED_FROM, with its posted return (matched by DC ref, then CN, then order no). */
 export async function courierShipments(): Promise<Shipment[]> {
-  return cached("courier:shipments", FRESH_S, async () => {
+  return cached("courier:shipments", COURIER_RECON_FRESH_S, async () => {
     const ships = await gtechRows(`
 SELECT d.DCNo AS dc, CONVERT(varchar(10), d.Dated, 23) AS dt, ISNULL(d.OrderNo,'') AS order_no, ISNULL(d.CourierName,'') AS courier,
   ISNULL(d.CNNumber,'') AS cn, ISNULL(d.Cancel,0) AS cancel, d.NetSales AS net
@@ -100,8 +99,6 @@ export async function deleteClear(key: string) {
   await dbDelete("app_courier_clears", `key=${eq(key)}`);
   invalidatePrefix("courier:pending");
 }
-
-type CompactRow = { id: number; courier: string; label: string; file_name: string; at: string; recheck_of: number | null; removed: unknown; compact: [string, string, CourierCat, string, Flag][] };
 
 /** The pending list now. `live` false when GTech could not be read: the flags saved with each run are used instead. */
 export async function pendingItems(): Promise<{ items: PendingItem[]; live: boolean; error: string }> {

@@ -1,24 +1,22 @@
 import { OUTLET_COMPLAINTS_VIEWS } from "@/lib/constants";
-import type { ComplaintRow } from "@/lib/types";
+import type { ComplaintRow, RawRecord } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
-
-type Raw = Record<string, unknown>;
 
 function text(value: unknown, max = 160) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
-async function load(): Promise<Raw[]> {
-  const file = await readAppConfig<{ complaints?: Raw[] }>("complaints");
+async function load(): Promise<RawRecord[]> {
+  const file = await readAppConfig<{ complaints?: RawRecord[] }>("complaints");
   return Array.isArray(file?.complaints) ? file.complaints : [];
 }
 
-function products(row: Raw) {
+function products(row: RawRecord) {
   const items = Array.isArray(row.items) ? row.items : [];
   return items
     .map((item) => {
       if (!item || typeof item !== "object") return "";
-      const line = item as Raw;
+      const line = item as RawRecord;
       const name = text(line.item || line.design, 80);
       const size = text(line.size, 20);
       return size ? `${name} ${size}` : name;
@@ -28,7 +26,7 @@ function products(row: Raw) {
     .join(", ");
 }
 
-function statusOf(row: Raw) {
+function statusOf(row: RawRecord) {
   if (row.closed) return "Closed";
   if (row.verdict === "justified") return "Justified · waiting for the call";
   if (row.verdict === "unjustified") return "Not justified";
@@ -36,14 +34,14 @@ function statusOf(row: Raw) {
   return "Waiting for a verdict";
 }
 
-function calledOf(row: Raw) {
+function calledOf(row: RawRecord) {
   if (!row.care_contacted) return "";
   if (row.care_satisfied === "yes") return "Called · happy";
   if (row.care_satisfied === "no") return "Called · not happy";
   return "Called · not settled";
 }
 
-function slim(row: Raw): ComplaintRow {
+function slim(row: RawRecord): ComplaintRow {
   const types = Array.isArray(row.types) ? row.types.map((item) => text(item, 40)).filter(Boolean) : [];
   const other = text(row.other_text, 160);
   return {

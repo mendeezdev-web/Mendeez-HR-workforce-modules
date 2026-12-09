@@ -7,14 +7,11 @@
 //   a shop login                                                  its own shop's requests, raises for its own shop
 //   everyone else                                                 raises for Head office / Warehouse / E-commerce and
 //                                                                 follows the requests they raised
-import { SHOPS } from "@/lib/constants";
+import { ADMINS, READERS, SHOPS } from "@/lib/constants";
 import type { DeskAccess } from "@/lib/types";
 import { person, shopLock } from "@/lib/access";
 import { readAppConfig } from "@/lib/live/app-config";
 import { requestPlaces } from "@/lib/live/retail-requests";
-
-const ADMINS = new Set(["owner", "techmaster"]);
-const READERS = new Set(["head_read", "area_manager", "regional_manager", "retail", "manager", "finance", "ecom_finance"]);
 
 export async function deskOwners(fresh = false): Promise<string[]> {
   const cfg = await readAppConfig<{ owners?: string[] }>("requests_config", fresh ? { fresh: true } : undefined);

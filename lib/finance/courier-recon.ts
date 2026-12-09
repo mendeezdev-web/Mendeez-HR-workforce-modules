@@ -10,12 +10,11 @@
 //   rows = matched (clean) + red + amber + other          (summarise() below; tested)
 // and per run, a CN is counted once, by its CURRENT state: clean, pending or resolved (runStatus()).
 
-import { AMBER, APPROVAL_OVER, APPROVAL_PROBLEM, CLEAN, COURIER_FLAGS, OTHER, PROBLEM, RED, STUCK_DAYS } from "@/lib/constants";
-import type { Clear, CourierCat, CourierCols, FileRow, Flag, ItemStatus, OldRun, PendingItem, RunLine, RunMeta, RunResult, RunStatus, RunSummary, Shipment } from "@/lib/types";
+import { AMBER, APPROVAL_OVER, APPROVAL_PROBLEM, CLEAN, COURIER_ALIAS, COURIER_FLAGS, COURIER_RECON_DAY, OTHER, PROBLEM, RED, STUCK_DAYS } from "@/lib/constants";
+import type { Clear, CourierCat, CourierCols, CourierReconFeed, FileRow, Flag, ItemStatus, OldRun, PendingItem, RunLine, RunMeta, RunResult, RunStatus, RunSummary, Shipment } from "@/lib/types";
 
 const s = (v: unknown, max = 120) => String(v ?? "").trim().slice(0, max);
 const isDay = (v: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) && !Number.isNaN(Date.parse(String(v)));
-const DAY = 86_400_000;
 
 // GTech writes DOESNOTEXIST on challans with no consignment number yet: a placeholder, not a CN
 export const normCn = (v: unknown) => { const c = String(v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, ""); return /^(DOESNOTEXIST|NA|NONE|NULL|NIL|0+)$/.test(c) ? "" : c; };
@@ -23,7 +22,6 @@ const cnLoose = (v: unknown) => normCn(v).replace(/^0+/, "");
 export const normOrder = (v: unknown) => String(v ?? "").toUpperCase().replace(/\s+/g, "");
 export const keyOf = (cn: unknown, order: unknown) => { const k = normCn(cn); if (k) return k; const o = normOrder(order); return o ? "O:" + o : ""; };
 
-const COURIER_ALIAS: Record<string, string> = { postex: "postex", postx: "postex", mp: "mnp", mnp: "mnp", mandp: "mnp", mpcourier: "mnp", mandpcourier: "mnp", muller: "mnp", bluex: "blueex", blueex: "blueex", blue: "blueex", tcs: "tcs", leopard: "leopards", leopards: "leopards", trax: "trax", daewoo: "daewoo", callcourier: "callcourier" };
 export function courierKey(name: unknown) {
   const k = String(name ?? "").toLowerCase().replace(/[^a-z]/g, "");
   if (!k) return "";
@@ -54,9 +52,8 @@ export function feedIndex(shipments: Shipment[], links: Record<string, string> =
   for (const [first, cn2] of Object.entries(links)) { const sh = byCn.get(normCn(first)); const c2 = normCn(cn2); if (sh && c2) second.set(c2, sh); }
   return { byCn, byLoose, byOrder, second };
 }
-type Feed = ReturnType<typeof feedIndex>;
 
-function find(F: Feed, cn: string, order: string): [Shipment | null, string] {
+function find(F: CourierReconFeed, cn: string, order: string): [Shipment | null, string] {
   const k = normCn(cn);
   if (k) {
     if (F.byCn.has(k)) return [F.byCn.get(k)!, "cn"];
@@ -73,7 +70,7 @@ export function judgeLine(cat: CourierCat, sh: Shipment | null, date: string, fe
   if (!sh) return date && feedFrom && date < feedFrom ? "before_feed" : "not_in_gtech";
   if (cat === "delivered") return sh.ret_dc ? "delivered_but_return_posted" : "ok_delivered";
   if (cat === "returned") return sh.ret_dc ? "ok_returned" : "return_not_posted";
-  if (cat === "in_transit") return Math.floor((Date.parse(today) - Date.parse(sh.date)) / DAY) > STUCK_DAYS ? "stuck" : "in_transit";
+  if (cat === "in_transit") return Math.floor((Date.parse(today) - Date.parse(sh.date)) / COURIER_RECON_DAY) > STUCK_DAYS ? "stuck" : "in_transit";
   if (cat === "cancelled") return sh.cancelled || sh.ret_dc ? "ok_cancelled" : "cancelled_not_posted";
   return "status_unknown";
 }
@@ -117,7 +114,7 @@ export function reconcileFile(rows: FileRow[], courier: string, shipments: Shipm
     const mismatch = !!(sh && key && courierKey(sh.courier) && courierKey(sh.courier) !== key);
     return {
       i: i + 1, cn, status: raw, cat, order: order || (sh ? sh.order : ""), date, flag, how, dc: sh ? sh.dc : "", gtech_date: sh ? sh.date : "",
-      gtech_courier: sh ? sh.courier : "", days: sh ? Math.max(0, Math.floor((Date.parse(today) - Date.parse(sh.date)) / DAY)) : null,
+      gtech_courier: sh ? sh.courier : "", days: sh ? Math.max(0, Math.floor((Date.parse(today) - Date.parse(sh.date)) / COURIER_RECON_DAY)) : null,
       ret_dc: sh ? sh.ret_dc : "", ret_date: sh ? sh.ret_date : "", courier_mismatch: mismatch,
     };
   });
@@ -127,8 +124,8 @@ export function reconcileFile(rows: FileRow[], courier: string, shipments: Shipm
   dates.sort();
   const lo = dates.length ? dates[Math.floor(dates.length * 0.02)] : null;
   const hi = dates.length ? dates[Math.min(dates.length - 1, Math.ceil(dates.length * 0.98) - 1)] : null;
-  const from = lo ? new Date(Date.parse(lo) - DAY).toISOString().slice(0, 10) : new Date(Date.parse(today) - 30 * DAY).toISOString().slice(0, 10);
-  const to = hi || new Date(Date.parse(today) - 2 * DAY).toISOString().slice(0, 10);
+  const from = lo ? new Date(Date.parse(lo) - COURIER_RECON_DAY).toISOString().slice(0, 10) : new Date(Date.parse(today) - 30 * COURIER_RECON_DAY).toISOString().slice(0, 10);
+  const to = hi || new Date(Date.parse(today) - 2 * COURIER_RECON_DAY).toISOString().slice(0, 10);
   const gtechOnly: RunResult["gtech_only"] = [], blank: RunResult["courier_blank"] = [];
   for (const sh of shipments) {
     if (sh.cancelled || matchedDc.has(sh.dc) || sh.date < from || sh.date > to) continue;

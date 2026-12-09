@@ -1,4 +1,5 @@
-import type { CashDay, SlimEntry } from "@/lib/types";
+import { FRESH_MS_1_MIN, GOLIVE_FROM } from "@/lib/constants";
+import type { CashDay, OutletCashFeedDay, OutletCashPack, ShopPack, SlimEntry } from "@/lib/types";
 import { canOpen, person, shopLock } from "@/lib/access";
 import { getShopCash } from "@/lib/live/shop-cash-feed";
 import { listCashStores } from "@/lib/records/shop-cash";
@@ -6,15 +7,7 @@ import { depositFigure, openDeposits, rewardTotals } from "@/lib/shop-cash-rules
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
 
-/** the authored cash records (Supabase); the POS/DSR side comes live from GTech */
-const FRESH_MS = 60_000;
-const GOLIVE_FROM = "2026-09-15";
-
-type FeedDay = { d: string; bills: number; net: number; cash: number; card: number; loyalty: number; refund: number; filed: boolean; dsrDep: number | null; dsrExp: number | null; settledGtech: number; rewards: { n: number; amt: number } };
-type ShopPack = { days: FeedDay[]; entries: SlimEntry[]; today: { d: string; asOf: string; bills: number; net: number; cash: number; card: number } | null; legacy: { lastFiled: string; net: number } | null };
-type Pack = { at: number; saved: string; from: string; to: string; shops: Record<string, ShopPack> };
-
-let cache: Pack | null = null;
+let cache: OutletCashPack | null = null;
 
 function money(value: unknown) {
   return Math.round(Number(value) || 0);
@@ -35,8 +28,8 @@ export function forgetOutletCash() {
   cache = null;
 }
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<OutletCashPack | null> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   const records = await listCashStores().catch((e) => {
     console.warn("[outlet-cash] records:", e instanceof Error ? e.message : "read failed");
     return null;
@@ -83,7 +76,7 @@ async function load(): Promise<Pack | null> {
         ok: typeof details.ok === "boolean" ? details.ok : null,
       });
     }
-    const days: FeedDay[] = raw.days.map((row) => ({
+    const days: OutletCashFeedDay[] = raw.days.map((row) => ({
       d: row.d,
       bills: row.pos.bills,
       net: row.pos.net,
@@ -199,7 +192,7 @@ export async function getOutletCash(code: string) {
     }
   }
 
-  const figure = (day: FeedDay): CashDay => {
+  const figure = (day: OutletCashFeedDay): CashDay => {
     const list = byDate.get(day.d) || [];
     const topups = sumType(list, "petty_topup");
     const deposited = sumType(list, "deposit");

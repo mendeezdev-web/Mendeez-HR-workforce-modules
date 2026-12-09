@@ -1,4 +1,4 @@
-import { CONFIG_KEYS } from "@/lib/constants";
+import { CONFIG_ERRORS, CONFIG_KEYS } from "@/lib/constants";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,13 +9,6 @@ import { readAppConfigRow } from "@/lib/live/app-config";
 import { isConfigKey } from "@/lib/live/app-config-keys";
 
 export const dynamic = "force-dynamic";
-
-const ERRORS: Record<string, string> = {
-  key: "That setting does not exist.",
-  json: "The JSON is not valid. Nothing was saved. Fix the text and save again.",
-  changed: "Someone saved this setting after you opened it. Nothing was saved. Reload the page, check the new values, and apply your change again.",
-  save: "The save failed. Nothing was changed. Check that Supabase is reachable and try again.",
-};
 
 export default async function ConfigPage({
   searchParams,
@@ -44,7 +37,7 @@ export default async function ConfigPage({
       </p>
 
       {q.ok ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">Saved.</p> : null}
-      {q.e && ERRORS[q.e] ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{ERRORS[q.e]}</p> : null}
+      {q.e && CONFIG_ERRORS[q.e] ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{CONFIG_ERRORS[q.e]}</p> : null}
 
       <div className="mt-4 grid gap-4 md:grid-cols-[18rem_1fr]">
         <nav className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-3 text-sm">

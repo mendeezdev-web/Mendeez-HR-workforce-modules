@@ -1,14 +1,12 @@
 "use server";
 
-import { REQUEST_CATEGORIES } from "@/lib/constants";
+import { PRIORITIES, REQUEST_CATEGORIES } from "@/lib/constants";
 import type { ShopRequestDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { person, requireModule } from "@/lib/access";
 import { deskAccess } from "@/lib/live/admin-desk";
 import { forgetRequests } from "@/lib/live/retail-requests";
 import { nextShopRequestId, saveShopRequest } from "@/lib/records/shop-requests";
-
-const PRIORITIES = ["urgent", "normal", "low"] as const;
 
 function text(value: FormDataEntryValue | null, max: number) {
   return String(value ?? "").replace(/[<>]/g, "").trim().slice(0, max);

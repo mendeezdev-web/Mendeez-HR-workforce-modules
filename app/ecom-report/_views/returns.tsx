@@ -1,13 +1,10 @@
-import { SECTION_TITLE } from "@/lib/constants";
+import { COURIER_KEY, SECTION_TITLE } from "@/lib/constants";
 import Link from "next/link";
 import { FallbackNote } from "@/components/fallback-note";
 import { ReadMore } from "@/components/read-more";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { loadReturns } from "@/lib/live/ecom-returns";
 import { Banner, DataTable, Kpi, Missing, Panel, int, money, pct, rsC } from "./common";
-
-// the courier card's own state: why the PostEx or GTech part is not read, set by lib/live/rto-builder.ts
-const COURIER_KEY = "courier_summary.json";
 
 export async function ReturnsView({ cut }: { cut?: string }) {
   const d = await loadReturns();

@@ -1,10 +1,5 @@
-// The photo check: one call to Claude with today's picture, and the shop's reference picture when there is one.
-// Server-only. The key is ANTHROPIC_API_KEY, the same as the rest of the app. WALK_VISION_MODEL overrides the model.
+import { API_URL, DEFAULT_MODEL, VERSION } from "@/lib/constants";
 import type { VisionImage } from "@/lib/types";
-
-const API_URL = "https://api.anthropic.com/v1/messages";
-const VERSION = "2023-06-01";
-const DEFAULT_MODEL = "claude-sonnet-5-5";
 
 export async function runVision(input: { system: string; prompt: string; images: VisionImage[]; maxTokens?: number }): Promise<string> {
   const key = process.env.ANTHROPIC_API_KEY;

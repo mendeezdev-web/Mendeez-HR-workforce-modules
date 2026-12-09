@@ -1,14 +1,5 @@
-import type { Look } from "@/lib/types";
+import type { Look, LookRow } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-
-type LookRow = {
-  id: string;
-  title: string;
-  pieces: string;
-  note: string;
-  status: Look["status"];
-  at: string;
-};
 
 function fromRow(r: LookRow): Look {
   return {

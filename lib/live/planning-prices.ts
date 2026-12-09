@@ -1,57 +1,11 @@
-import { PLANNING_PRICES_SHOWS, PRICE_OFFER_LABEL } from "@/lib/constants";
+import { ECOM, FRESH_MS_1_MIN, NOT_STOCK, PLANNING_PRICES_RETAIL, PLANNING_PRICES_SHOWS, PRICE_OFFER_LABEL } from "@/lib/constants";
+import type { PlanningPricesAction, PlanningPricesPack, PlanningPricesRow, PlanningPricesRules, RawRecord } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getDiscountAssignments, getDiscountLive } from "@/lib/live/discount-feed";
 import { getPlanningPlan } from "@/lib/live/planning-plan-feed";
 import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
 
-const FRESH_MS = 60_000;
-const RETAIL = ["00100010023", "00100010003", "00100010002", "00100010008", "00100010017", "00100010018", "00100010001", "00100010004", "00100010009"];
-const ECOM = "00100010019";
-const NOT_STOCK = ["00100020005", "00100010007", "00100010006", "00100020003"];
-
-type Raw = Record<string, unknown>;
-type Size = { offer: string; share: number };
-type Rules = {
-  minCover: number;
-  noLift: number;
-  accelerating: number;
-  fresh: number;
-  aged: number;
-  overstocked: number;
-  deep: number;
-  selling: number;
-  liftSample: number;
-  ladder: Size[];
-  reject: string;
-};
-type Row = {
-  design: string;
-  name: string;
-  category: string;
-  shops: number;
-  behind: number;
-  all: number;
-  months: number | null;
-  shopMonths: number | null;
-  age: number;
-  sold: number;
-  lift: number | null;
-  liftNote: string;
-  due: number;
-  now: string;
-  reco: string;
-  flag: string;
-  why: string;
-  planned: string;
-  barcodes: number;
-  colours: number;
-  sizes: number;
-};
-type Promo = { code: string; name: string; type: string; offer: string; starts: string; ends: string; days: number; stores: number; designs: number; ghost: number; units: number; takeOff: number; deeper: number; outlet: number; inStock: number };
-type Action = { kind: string; code: string; offer: string; designs: number; units: number; note: string };
-type Loop = { matched: number; toEnter: number; wrong: number; noRecord: number; ghosts: number; days: number | null; applied: boolean; legacy: boolean; saved: string; till: string };
-type Pack = { at: number; rules: Rules; rows: Row[]; promos: Promo[]; actions: Action[]; loop: Loop; onDiscount: number; onUnits: number; act: number; wouldChange: number; outletDesigns: number; outletUnits: number; rejects: number; rejectUnits: number; rejectOldest: number; rejectDead: number; quietStores: string[] };
-let cache: Pack | null = null;
+let cache: PlanningPricesPack | null = null;
 
 function clean(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -77,8 +31,8 @@ function monthsText(value: number | null) {
   return `${value.toFixed(1)} months`;
 }
 
-function rulesOf(raw: Raw): Rules {
-  const ladder = (Array.isArray(raw.suggest_ladder) ? raw.suggest_ladder as Raw[] : []).map((item) => ({ offer: clean(item.offer, 12), share: num(item.over_months) }));
+function rulesOf(raw: RawRecord): PlanningPricesRules {
+  const ladder = (Array.isArray(raw.suggest_ladder) ? raw.suggest_ladder as RawRecord[] : []).map((item) => ({ offer: clean(item.offer, 12), share: num(item.over_months) }));
   return {
     minCover: num(raw.min_cover_months) || 3,
     noLift: num(raw.no_lift_below) || 1.1,
@@ -94,13 +48,13 @@ function rulesOf(raw: Raw): Rules {
   };
 }
 
-function ladder(rules: Rules, months: number | null) {
+function ladder(rules: PlanningPricesRules, months: number | null) {
   const cover = months == null ? Infinity : months;
   for (const step of rules.ladder) if (cover > step.share) return step.offer || "B2G1";
   return "B2G1";
 }
 
-function recommend(rules: Rules, row: { name: string; shops: number; behind: number; all: number; months: number | null; age: number; sold: number; lift: number | null; due: number; now: string }) {
+function recommend(rules: PlanningPricesRules, row: { name: string; shops: number; behind: number; all: number; months: number | null; age: number; sold: number; lift: number | null; due: number; now: string }) {
   const reject = new RegExp(rules.reject, "i").test(row.name);
   const selling = row.sold >= rules.selling;
   const cover = row.months == null ? Infinity : row.months;
@@ -145,9 +99,9 @@ function recommend(rules: Rules, row: { name: string; shops: number; behind: num
   return { offer: row.now, flag: "ok", why: "No change needed." };
 }
 
-async function load(): Promise<Pack | { error: string }> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
-  const rulesRaw = await readAppConfig<Raw>("discount_plan_rules");
+async function load(): Promise<PlanningPricesPack | { error: string }> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
+  const rulesRaw = await readAppConfig<RawRecord>("discount_plan_rules");
   const [live, explorer, planPack, assignments] = await Promise.all([
     getDiscountLive(),
     getStockExplorer(),
@@ -157,7 +111,7 @@ async function load(): Promise<Pack | { error: string }> {
   if (!rulesRaw || !live || !explorer) return { error: "The price list could not be read." };
   const cols = Array.isArray(explorer.cols) ? explorer.cols as string[] : [];
   const grid = Array.isArray(explorer.rows) ? explorer.rows as unknown[][] : [];
-  const dims = explorer.dims && typeof explorer.dims === "object" ? explorer.dims as Raw : {};
+  const dims = explorer.dims && typeof explorer.dims === "object" ? explorer.dims as RawRecord : {};
   const at = (name: string) => cols.indexOf(name);
   const need = ["loc", "design", "cat", "qty", "age", "s30", "s90", "bgrade", "sellable"];
   if (need.some((name) => at(name) < 0) || !Array.isArray(dims.design)) return { error: "The stock list is not in the shape this page expects." };
@@ -166,7 +120,7 @@ async function load(): Promise<Pack | { error: string }> {
   const desc = Array.isArray(dims.design_desc) ? dims.design_desc as unknown[] : design;
   const category = Array.isArray(dims.cat) ? dims.cat as unknown[] : [];
   const loc = Array.isArray(dims.loc_code) ? dims.loc_code as unknown[] : [];
-  const retail = new Set(RETAIL);
+  const retail = new Set(PLANNING_PRICES_RETAIL);
   const skip = new Set(NOT_STOCK);
   type Acc = { name: string; category: string; all: number; shops: number; behind: number; sold: number; sold90: number; ageWeight: number };
   const byDesign = new Map<string, Acc>();
@@ -187,13 +141,13 @@ async function load(): Promise<Pack | { error: string }> {
     if (pieces > 0) row.ageWeight += pieces * num(line[at("age")]);
     byDesign.set(id, row);
   }
-  const offers = live.offers && typeof live.offers === "object" ? live.offers as Record<string, Raw> : {};
+  const offers = live.offers && typeof live.offers === "object" ? live.offers as Record<string, RawRecord> : {};
   const nowOf: Record<string, string> = {};
   if (Object.keys(offers).length) {
     for (const [id, item] of Object.entries(offers)) if (item && item.offer) nowOf[id] = clean(item.offer, 16);
   } else {
-    const designs = live.b2g1 && typeof live.b2g1 === "object" ? (live.b2g1 as Raw).designs : [];
-    for (const item of Array.isArray(designs) ? designs as Raw[] : []) if (item.design_no) nowOf[clean(item.design_no, 40)] = "B2G1";
+    const designs = live.b2g1 && typeof live.b2g1 === "object" ? (live.b2g1 as RawRecord).designs : [];
+    for (const item of Array.isArray(designs) ? designs as RawRecord[] : []) if (item.design_no) nowOf[clean(item.design_no, 40)] = "B2G1";
   }
   const dueOf: Record<string, number> = {};
   for (const item of planPack.in_line_production) {
@@ -202,8 +156,8 @@ async function load(): Promise<Pack | { error: string }> {
   }
   // the saved plan lives in this app's own data when one has been written; otherwise the live
   // assignments stand in for it (b2g1 = on the promotion, clear = deep clear, the rest full price)
-  const plan = await readAppConfig<Raw>("discount_plan");
-  const current = plan && plan.current && typeof plan.current === "object" ? plan.current as Raw : null;
+  const plan = await readAppConfig<RawRecord>("discount_plan");
+  const current = plan && plan.current && typeof plan.current === "object" ? plan.current as RawRecord : null;
   const record = current || { b2g1: assignments.b2g1, full: [], flat: Object.fromEntries(assignments.clear.map((id) => [id, "outlet"])), saved_at: assignments.generated, applied_at: null, legacy: true };
   const planned: Record<string, string> = {};
   if (record) {
@@ -212,7 +166,7 @@ async function load(): Promise<Pack | { error: string }> {
     const flat = record.flat && typeof record.flat === "object" ? record.flat as Record<string, unknown> : {};
     for (const [id, offer] of Object.entries(flat)) planned[clean(id, 40)] = clean(offer, 16);
   }
-  const rows: Row[] = [];
+  const rows: PlanningPricesRow[] = [];
   for (const [id, item] of byDesign) {
     if (item.all <= 0 && item.sold90 <= 0) continue;
     const prior = Math.max(0, item.sold90 - item.sold) / 2;
@@ -238,7 +192,7 @@ async function load(): Promise<Pack | { error: string }> {
   }
   rows.sort((a, b) => ({ act: 0, watch: 1, ok: 2 }[a.flag as "act"] ?? 3) - ({ act: 0, watch: 1, ok: 2 }[b.flag as "act"] ?? 3) || b.all - a.all || a.design.localeCompare(b.design));
   const have = new Set(rows.map((row) => row.design));
-  const promos = (Array.isArray(live.active_promos) ? live.active_promos as Raw[] : []).map((item) => ({
+  const promos = (Array.isArray(live.active_promos) ? live.active_promos as RawRecord[] : []).map((item) => ({
     code: clean(item.entry_no, 20), name: clean(item.name, 60), type: clean(item.type, 40), offer: item.is_b2g1 ? "B2G1" : "",
     starts: clean(item.starts, 12), ends: clean(item.ends, 12), days: whole(item.days_left), stores: whole(item.locations), designs: whole(item.designs),
     ghost: 0, units: 0, takeOff: 0, deeper: 0, outlet: 0, inStock: 0,
@@ -258,8 +212,8 @@ async function load(): Promise<Pack | { error: string }> {
       else promo.deeper += 1;
     }
   }
-  const groups = new Map<string, Action & { hostDays: number; hostEnds: string }>();
-  function add(kind: string, code: string, offer: string, row: Row) {
+  const groups = new Map<string, PlanningPricesAction & { hostDays: number; hostEnds: string }>();
+  function add(kind: string, code: string, offer: string, row: PlanningPricesRow) {
     const key = `${kind}|${code}|${offer}`;
     const group = groups.get(key) || { kind, code, offer, designs: 0, units: 0, note: "", hostDays: 999, hostEnds: "" };
     group.designs += 1;
@@ -303,7 +257,7 @@ async function load(): Promise<Pack | { error: string }> {
   const saved = clean(record && record.saved_at, 20);
   const savedMs = Date.parse(String(record && record.saved_at || ""));
   const quiet: string[] = [];
-  const places = live.promo_locations && typeof live.promo_locations === "object" ? live.promo_locations as Record<string, Raw[]> : {};
+  const places = live.promo_locations && typeof live.promo_locations === "object" ? live.promo_locations as Record<string, RawRecord[]> : {};
   for (const [code, list] of Object.entries(places)) {
     const quietNames = (Array.isArray(list) ? list : []).filter((item) => item && item.trades === false).map((item) => clean(item.name, 40)).filter(Boolean);
     const trading = (Array.isArray(list) ? list : []).length - quietNames.length;

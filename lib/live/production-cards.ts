@@ -1,5 +1,5 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { CardPack, ProductionCardLine } from "@/lib/types";
+import { CARD_ROWS, FRESH_MS_1_MIN, REC_ROWS, SERVE_STALE, WINDOW_DAYS_400 } from "@/lib/constants";
+import type { Bucket, CardPack, ProductionCardLine, RawRecord } from "@/lib/types";
 import { gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 
@@ -15,30 +15,6 @@ import { cached } from "@/lib/services/cache";
  * Receipts carry no card number, so a design also bought from a supplier can be credited
  * to a card by mistake - the weekly confirmation on the dashboard corrects that.
  */
-
-const WINDOW_DAYS = 400;
-const FRESH_MS = 60_000;
-
-type Raw = Record<string, unknown>;
-
-const CARD_ROWS = `
-SELECT c.EntryNo card_no, CAST(c.EntryDate AS date) card_date, DATEDIFF(DAY, c.EntryDate, CAST(GETDATE() AS DATE)) age_days,
-       c.DesignNo design_no, c.Color col, ISNULL(c.ColorName,'') colname, ISNULL(c.CategoryName,'') category, ISNULL(c.CoBrandName,'') cobrand,
-       CAST(ISNULL(c.Total,0) AS int) req, ISNULL(w.PoNo,'') wop_no, w.PODate wop_date, ISNULL(s.Name, ISNULL(w.Supplier,'')) supplier,
-       ISNULL(md.DesignDesc,'') design_desc, ISNULL(md.PrimeCost,0) prime
-FROM ProductionCard c
-LEFT JOIN (SELECT d.ProdCardNo, MIN(m.PoNo) PoNo, MIN(m.PODate) PODate, MIN(m.Supplier) Supplier FROM tblPurOrdDyeingDtl d JOIN tblPurOrdDyeingMst m ON m.PoNo = d.PoNo GROUP BY d.ProdCardNo) w ON w.ProdCardNo = c.EntryNo
-LEFT JOIN tblSupplier s ON s.Code = w.Supplier
-LEFT JOIN (SELECT DesignNo, MAX(DesignDesc) DesignDesc, MAX(PrimeCost) PrimeCost FROM MasterData GROUP BY DesignNo) md ON md.DesignNo = c.DesignNo
-WHERE c.EntryDate >= DATEADD(DAY,-${WINDOW_DAYS},CAST(GETDATE() AS DATE)) AND ISNULL(c.Total,0) > 0
-ORDER BY c.EntryDate, c.EntryNo`;
-
-const REC_ROWS = `
-SELECT rd.DesignNo design_no, rd.Color col, CAST(rm.RecDate AS date) d, SUM(rd.Qty) qty
-FROM tblReceiveFinishMst rm JOIN tblReceiveFinishDtl rd ON rd.RecNo = rm.RecNo
-WHERE rm.ReceiveType = 'Receive' AND rm.RecDate >= DATEADD(DAY,-${WINDOW_DAYS},CAST(GETDATE() AS DATE))
-GROUP BY rd.DesignNo, rd.Color, CAST(rm.RecDate AS date)
-ORDER BY CAST(rm.RecDate AS date)`;
 
 function text(value: unknown, max = 200) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -81,14 +57,12 @@ function key(design: string, colour: string) {
   return `${design}|${colour}`.toUpperCase();
 }
 
-type Bucket = { d: string; qty: number };
-
 async function build(): Promise<CardPack> {
   const sets = await gtechBatch(`${CARD_ROWS};\n${REC_ROWS}`, 240_000);
   const [cardRows, recRows] = sets;
 
   const pool = new Map<string, Bucket[]>();
-  for (const row of (recRows || []) as Raw[]) {
+  for (const row of (recRows || []) as RawRecord[]) {
     const id = key(text(row.design_no, 40), text(row.col, 40));
     const bucket: Bucket = { d: dateStr(row.d), qty: num(row.qty) };
     const list = pool.get(id);
@@ -103,7 +77,7 @@ async function build(): Promise<CardPack> {
   let received = 0;
   let remaining = 0;
 
-  for (const row of (cardRows || []) as Raw[]) {
+  for (const row of (cardRows || []) as RawRecord[]) {
     const cardNo = text(row.card_no, 30);
     const designNo = text(row.design_no, 40);
     const col = text(row.col, 40);
@@ -161,12 +135,12 @@ async function build(): Promise<CardPack> {
 
   return {
     generated: pktStamp(),
-    window: WINDOW_DAYS,
+    window: WINDOW_DAYS_400,
     cards,
     totals: { cards: seen.size, required, received, open_cards: openCards.size, remaining },
   };
 }
 
 export async function getProductionCards(): Promise<CardPack> {
-  return cached("feed:production-cards", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("feed:production-cards", FRESH_MS_1_MIN / 1000, build, SERVE_STALE);
 }

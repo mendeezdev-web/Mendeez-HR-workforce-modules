@@ -1,11 +1,8 @@
-import type { PlanningRestockRow, RestockFail, RestockPack } from "@/lib/types";
+import { FRESH_MS_1_MIN } from "@/lib/constants";
+import type { PlanningRestockPack, RestockFail, RestockPack } from "@/lib/types";
 import { getNetworkRestock as getRestockFeed } from "@/lib/live/planning-lists-feed";
 
-const FRESH_MS = 60_000;
-
-type Pack = { at: number; refreshed: string; rows: PlanningRestockRow[] };
-
-let cache: Pack | null = null;
+let cache: PlanningRestockPack | null = null;
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -18,8 +15,8 @@ function num(value: unknown) {
   return Number.isFinite(n) ? Math.round(n) : 0;
 }
 
-async function load(): Promise<Pack> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<PlanningRestockPack> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   const feed = await getRestockFeed();
   const rows = feed.rows.map((row) => ({
     barcode: text(row.barcode, 20),
@@ -36,7 +33,7 @@ async function load(): Promise<Pack> {
 }
 
 export async function getNetworkRestock(raw: { q?: string }): Promise<RestockPack | RestockFail> {
-  let pack: Pack;
+  let pack: PlanningRestockPack;
   try {
     pack = await load();
   } catch {

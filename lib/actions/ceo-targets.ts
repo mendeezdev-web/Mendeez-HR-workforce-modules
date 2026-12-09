@@ -1,6 +1,7 @@
 "use server";
 
-import type { LiveProjection, PlanRecs, TargetsDoc } from "@/lib/types";
+import { CEO_TARGETS_PAGE } from "@/lib/constants";
+import type { DecisionsDoc, LiveProjection, PlanRecs, TargetsDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
@@ -8,13 +9,9 @@ import { pakistanNow } from "@/lib/cron/promote-month";
 import { applyPlan, decisionRecord, supersede, validatePlan, withdrawDecision } from "@/lib/projection/plan";
 import { getLiveProjection } from "@/lib/live/projection-live";
 
-const PAGE = "/ceo/targets";
-
 function back(flag: string, extra = ""): never {
-  redirect(`${PAGE}?e=${encodeURIComponent(flag)}${extra}`);
+  redirect(`${CEO_TARGETS_PAGE}?e=${encodeURIComponent(flag)}${extra}`);
 }
-
-type DecisionsDoc = { decisions: Record<string, unknown>[]; updated?: string };
 
 // Approves one month's sales plan for every shop and e-com, from the projection's tiers, with per-shop edits. Module
 // ceo only. The record of the decision is saved first, then the month is written into the targets document; both writes
@@ -77,7 +74,7 @@ export async function approvePlan(formData: FormData) {
     back("apply");
   }
   if (!wrote) back("apply", "&again=1");
-  redirect(`${PAGE}?ok=${encodeURIComponent(plan.period)}`);
+  redirect(`${CEO_TARGETS_PAGE}?ok=${encodeURIComponent(plan.period)}`);
 }
 
 // Withdraws an approved plan from the decision log: marked withdrawn with who and why, and kept in the log. The targets
@@ -104,5 +101,5 @@ export async function withdrawPlan(formData: FormData) {
     back("save");
   }
   if (!saved) back("changed");
-  redirect(`${PAGE}?w=${encodeURIComponent(period)}`);
+  redirect(`${CEO_TARGETS_PAGE}?w=${encodeURIComponent(period)}`);
 }

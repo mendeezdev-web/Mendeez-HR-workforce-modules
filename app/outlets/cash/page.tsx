@@ -1,4 +1,4 @@
-import { PRESETS } from "@/lib/constants";
+import { MONTH_NAMES, PRESETS } from "@/lib/constants";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -19,7 +19,6 @@ import { pktToday } from "@/lib/services/dates";
 export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 function money(value: number | null) {
   if (value == null || !Number.isFinite(value)) return "—";
@@ -45,7 +44,7 @@ function dayLabel(stamp: string) {
 
 function monthLabel(month: string) {
   const index = Number(month.slice(5, 7)) - 1;
-  return `${MONTHS[index] || month} ${month.slice(0, 4)}`;
+  return `${MONTH_NAMES[index] || month} ${month.slice(0, 4)}`;
 }
 
 export default async function OutletCashPage({

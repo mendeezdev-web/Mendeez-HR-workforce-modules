@@ -1,4 +1,5 @@
-import { MORNING_KEY } from "@/lib/constants";
+import { BRIEF_FLAGS, MORNING_KEY } from "@/lib/constants";
+import type { BriefEntry } from "@/lib/types";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -22,14 +23,6 @@ const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 function money(n: number) {
   return "Rs " + pkr.format(Math.round(n));
 }
-
-type BriefEntry = { generated: string; report_day: string | null; degraded: string | null; brief: string };
-
-const BRIEF_FLAGS: Record<string, string> = {
-  ok: "The brief was written from the live feeds.",
-  save: "The brief was written but could not be saved. Check that Supabase is reachable and try again.",
-  feeds: "The brief was not written: the sales feeds did not answer. Try again in a minute.",
-};
 
 function pktTime(iso: string) {
   return new Date(Date.parse(iso) + 5 * 3600_000).toISOString().slice(0, 16).replace("T", " ") + " PKT";

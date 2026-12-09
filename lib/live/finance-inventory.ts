@@ -1,4 +1,4 @@
-import { INTERNAL, SERVE_STALE, XSALES } from "@/lib/constants";
+import { CAT, FRESH_S_30_MIN, INTERNAL, SERVE_STALE, XSALES } from "@/lib/constants";
 import type { FinanceInventory, InvCategoryRaw, InvCogsRaw, InvLocationRaw } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
@@ -11,9 +11,6 @@ import { shapeInventory } from "@/lib/finance/inventory";
  * /finance/sales (shops + e-commerce, internal locations excluded), Qty x PrimeCost, last 30 and 90 days.
  * Rules in lib/finance/inventory.ts.
  */
-
-const FRESH_S = 30 * 60;
-const CAT = "ISNULL(m.CategoryName, '(unmapped)')";
 
 async function build(): Promise<FinanceInventory> {
   await getPool();
@@ -53,5 +50,5 @@ GROUP BY s.Location;`,
 
 /** Throws when GTech cannot be read. */
 export async function getFinanceInventory(): Promise<FinanceInventory> {
-  return cached("feed:finance-inventory", FRESH_S, build, SERVE_STALE);
+  return cached("feed:finance-inventory", FRESH_S_30_MIN, build, SERVE_STALE);
 }

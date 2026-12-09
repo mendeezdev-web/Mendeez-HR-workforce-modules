@@ -1,14 +1,9 @@
-import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import { FRESH_MS_1_MIN, LEDGER_CAP, LEDGER_DAYS, LOOKBACK_DAYS, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { AirMove, MoveFlag, RetailMoves, ShopMove } from "@/lib/types";
 import { pktToday } from "@/lib/services/dates";
 import { dbConfigured, getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { shopByCode } from "@/lib/shops";
-
-const FRESH_MS = 60_000;
-const LOOKBACK_DAYS = 365;
-const LEDGER_DAYS = 120;
-const LEDGER_CAP = 200;
 
 function n(value: unknown) {
   const x = Number(value);
@@ -161,7 +156,7 @@ async function loadLive(): Promise<RetailMoves> {
 }
 
 export async function getRetailMoves(): Promise<RetailMoves> {
-  return cached(`retail-moves:${pktToday()}`, FRESH_MS / 1000, build, SERVE_STALE);
+  return cached(`retail-moves:${pktToday()}`, FRESH_MS_1_MIN / 1000, build, SERVE_STALE);
 }
 
 async function build(): Promise<RetailMoves> {

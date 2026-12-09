@@ -1,20 +1,17 @@
 "use client";
 
-import { CASH_TYPES, EXPENSE_CATEGORIES, REWARD_CATEGORY, SLIP_TYPES } from "@/lib/constants";
-import type { CashType } from "@/lib/types";
+import { CASH_FORMS_MAX_BYTES, CASH_FORMS_MAX_SIDE, CASH_TYPES, EXPENSE_CATEGORIES, REWARD_CATEGORY, SELECT_SM, SLIP_TYPES } from "@/lib/constants";
+import type { CashFormsAction, CashType } from "@/lib/types";
 import { useState, type ChangeEvent } from "react";
 import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-const MAX_SIDE = 1600;   // px. The phone shrinks the picture so it fits in the save form (the server takes up to 900 KB).
-const MAX_BYTES = 880 * 1024;
-
 /** Shrinks a picture to MAX_SIDE on its longer side and encodes it as JPEG, lowering the quality until it fits. */
 async function shrink(file: File): Promise<File> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, CASH_FORMS_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
   canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -24,7 +21,7 @@ async function shrink(file: File): Promise<File> {
   bitmap.close();
   for (const quality of [0.85, 0.7, 0.55, 0.4]) {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
-    if (blob && blob.size <= MAX_BYTES) return new File([blob], "slip.jpg", { type: "image/jpeg" });
+    if (blob && blob.size <= CASH_FORMS_MAX_BYTES) return new File([blob], "slip.jpg", { type: "image/jpeg" });
   }
   throw new Error("too large");
 }
@@ -71,10 +68,6 @@ export function SaveButton({ children, variant }: { children: string; variant?: 
   );
 }
 
-const SELECT = "rounded-md border bg-background px-2 py-1.5 text-sm";
-
-type Action = (formData: FormData) => void | Promise<void>;
-
 /** Messages after a cash save, from the ?saved / ?e flags the actions redirect with. */
 export function CashNotice({ flag }: { flag: string | undefined }) {
   if (!flag) return null;
@@ -117,7 +110,7 @@ export function CashEntryForm({
   openDays = [],
   latestDay = "",
 }: {
-  action: Action;
+  action: CashFormsAction;
   shops: { code: string; name: string }[];
   lockedCode: string | null;
   defaultCode: string;
@@ -148,7 +141,7 @@ export function CashEntryForm({
       ) : (
         <label className="flex flex-col gap-1 text-sm">
           Shop
-          <select name="store" required className={SELECT} value={store} onChange={(e) => setStore(e.target.value)}>
+          <select name="store" required className={SELECT_SM} value={store} onChange={(e) => setStore(e.target.value)}>
             {shops.map((shop) => (
               <option key={shop.code} value={shop.code}>{shop.name}</option>
             ))}
@@ -157,7 +150,7 @@ export function CashEntryForm({
       )}
       <label className="flex flex-col gap-1 text-sm">
         What is it
-        <select name="type" required className={SELECT} value={type} onChange={(e) => setType(e.target.value as CashType)}>
+        <select name="type" required className={SELECT_SM} value={type} onChange={(e) => setType(e.target.value as CashType)}>
           {CASH_TYPES.map((t) => (
             <option key={t.id} value={t.id}>{t.label}</option>
           ))}
@@ -320,7 +313,7 @@ function DepositDay({
       Sales day this cash is from
       <input type="hidden" name="date" value={day} />
       <select
-        className={SELECT}
+        className={SELECT_SM}
         value={other ? "__other" : day}
         onChange={(e) => (e.target.value === "__other" ? onPick(day, true) : onPick(e.target.value, false))}
       >
@@ -366,7 +359,7 @@ export function ExpenseCategory({ value, onChange }: { value: string; onChange: 
   return (
     <label className="flex flex-col gap-1 text-sm">
       Category
-      <select name="category" required className={SELECT} value={value} onChange={(e) => onChange(e.target.value)}>
+      <select name="category" required className={SELECT_SM} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="" disabled>Choose</option>
         <option value={REWARD_CATEGORY.code}>Staff till-cash reward</option>
         {EXPENSE_CATEGORIES.map((c) => (
@@ -378,7 +371,7 @@ export function ExpenseCategory({ value, onChange }: { value: string; onChange: 
 }
 
 /** Voids an entry the shop recorded in error. The original stays visible, marked void, with the reason. */
-export function VoidEntryForm({ action }: { action: Action }) {
+export function VoidEntryForm({ action }: { action: CashFormsAction }) {
   return (
     <form action={action} className="mt-4 grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2">
       <p className="text-sm font-medium sm:col-span-2">Void an entry</p>

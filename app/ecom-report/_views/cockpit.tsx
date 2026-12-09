@@ -1,4 +1,4 @@
-import { CARD, COCKPIT_FALLBACK_KEYS } from "@/lib/constants";
+import { CARD, COCKPIT_FALLBACK_KEYS, MOVE_LABEL } from "@/lib/constants";
 import type { CockpitMove } from "@/lib/types";
 import { metaConfigured } from "@/lib/api/meta";
 import { loadCockpit } from "@/lib/live/ecom-cockpit";
@@ -17,18 +17,6 @@ function NotLive({ name, reason }: { name: string; reason: string | null }) {
     </p>
   );
 }
-
-const MOVE_LABEL: Record<string, string> = {
-  mode: "Mode",
-  pace: "Pace",
-  scale: "Scale",
-  cut: "Cut",
-  category: "Category",
-  channel: "Channel",
-  creative: "Creative",
-  stock: "Stock",
-  calendar: "Calendar",
-};
 
 function moveText(m: CockpitMove) {
   return typeof m === "string" ? { text: m, label: "" } : { text: m.text, label: MOVE_LABEL[m.src] || "" };

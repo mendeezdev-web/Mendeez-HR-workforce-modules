@@ -1,13 +1,9 @@
+import { FRESH_MS_1_MIN } from "@/lib/constants";
+import type { ProductionSummaryCard, ProductionSummaryPack, Vendor } from "@/lib/types";
 import { getProductionOrders } from "./production-orders";
 import { getProductionCards } from "./production-cards";
 
-const FRESH_MS = 60_000;
-
-type Vendor = { supplier: string; pieces: number; receipts: number };
-type Card = { card: string; date: string; unit: string; design: string; article: string; colour: string; required: number; received: number; left: number; last: string };
-
-type Pack = { at: number; generated: string; cardsAt: string; month: string; delivered: number; receipts: number; own: number; lastMonth: number; vendors: Vendor[]; cards: Card[] };
-let cache: Pack | null = null;
+let cache: ProductionSummaryPack | null = null;
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -19,8 +15,8 @@ function num(value: unknown) {
   return Number.isFinite(n) ? Math.round(n) : 0;
 }
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<ProductionSummaryPack | null> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   const orders = await getProductionOrders();
   const cardPack = await getProductionCards();
   const vendors = orders.delivered_this_month_by_supplier.map((row) => ({
@@ -59,8 +55,8 @@ async function load(): Promise<Pack | null> {
 }
 
 export async function getProductionSummary() {
-  const empty = { generated: "", cardsAt: "", month: "", error: "", delivered: 0, receipts: 0, own: 0, lastMonth: 0, cardCount: 0, cardPieces: 0, vendors: [] as Vendor[], cards: [] as Card[] };
-  let pack: Pack | null = null;
+  const empty = { generated: "", cardsAt: "", month: "", error: "", delivered: 0, receipts: 0, own: 0, lastMonth: 0, cardCount: 0, cardPieces: 0, vendors: [] as Vendor[], cards: [] as ProductionSummaryCard[] };
+  let pack: ProductionSummaryPack | null = null;
   try {
     pack = await load();
   } catch {

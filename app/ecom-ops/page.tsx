@@ -1,4 +1,5 @@
-import type { Board, OpsOrder } from "@/lib/types";
+import { BOARD_WAIT_MS, ECOM_OPS_VIEWS, OUTCOMES } from "@/lib/constants";
+import type { Board, EcomOpsView, OpsOrder, OpsQuery } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
 import { FieldSelect } from "@/components/field-select";
@@ -19,26 +20,6 @@ import { CouriersView, TodayView } from "./board";
 export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
-const VIEWS = [
-  ["today", "Do this now · all cards"],
-  ["couriers", "Couriers"],
-  ["confirm", "To confirm"],
-  ["dispatch", "Dispatch"],
-  ["returns", "Returns"],
-  ["cod", "Cash on delivery"],
-  ["issues", "Issues"],
-] as const;
-type View = (typeof VIEWS)[number][0];
-
-const OUTCOMES = [
-  ["confirmed", "Confirmed"],
-  ["no_answer", "No answer"],
-  ["call_back", "Call back"],
-  ["cancel", "Cancel asked"],
-  ["fake", "Do not ship"],
-] as const;
-
-const BOARD_WAIT_MS = 25_000;
 
 // The board's first build reads 60 days of Shopify orders and every PostEx parcel, which can take a minute. Past the
 // wait the page says so; the build keeps going and the next load shows it.
@@ -54,13 +35,11 @@ async function loadBoard(): Promise<{ board: Board | null; note: string }> {
   }
 }
 
-type OpsQuery = { view?: string; page?: string; card?: string; clock?: string; courier?: string; state?: string };
-
 export default async function EcomOpsPage({ searchParams }: { searchParams: Promise<OpsQuery> }) {
   const email = await requireModule("ecom-ops");
   const q = await searchParams;
   const page = readPage(q.page);
-  const view = (VIEWS.some((v) => v[0] === q.view) ? q.view : "today") as View;
+  const view = (ECOM_OPS_VIEWS.some((v) => v[0] === q.view) ? q.view : "today") as EcomOpsView;
 
   return (
     <Shell title="E-com Ops" email={email}>
@@ -70,7 +49,7 @@ export default async function EcomOpsPage({ searchParams }: { searchParams: Prom
       <div className="mt-3">
         <NavMenu
           label="Desk"
-          items={VIEWS.map(([id, label]) => ({
+          items={ECOM_OPS_VIEWS.map(([id, label]) => ({
             href: id === "today" ? "/ecom-ops" : `/ecom-ops?view=${id}`,
             label,
             current: view === id,
@@ -78,7 +57,7 @@ export default async function EcomOpsPage({ searchParams }: { searchParams: Prom
         />
       </div>
       {/* keyed on the desk: the header and the desk menu show at once; the board (up to 25 s cold) streams in */}
-      <Suspense key={view} fallback={<BlockLoading label={VIEWS.find((v) => v[0] === view)?.[1] || "the desk"} />}>
+      <Suspense key={view} fallback={<BlockLoading label={ECOM_OPS_VIEWS.find((v) => v[0] === view)?.[1] || "the desk"} />}>
         <OpsBody view={view} q={q} page={page} email={email} />
       </Suspense>
     </Shell>
@@ -86,7 +65,7 @@ export default async function EcomOpsPage({ searchParams }: { searchParams: Prom
 }
 
 /** The desk's figures: the board for Today and Couriers, the Shopify lists for the rest. */
-async function OpsBody({ view, q, page, email }: { view: View; q: OpsQuery; page: number; email: string }) {
+async function OpsBody({ view, q, page, email }: { view: EcomOpsView; q: OpsQuery; page: number; email: string }) {
   const boardView = view === "today" || view === "couriers";
   let error = "";
   let data = null as Awaited<ReturnType<typeof getEcomOps>> | null;

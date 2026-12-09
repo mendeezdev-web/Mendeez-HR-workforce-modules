@@ -1,4 +1,4 @@
-import { INTERNAL, SERVE_STALE, XSALES } from "@/lib/constants";
+import { FRESH_S_10_MIN, INTERNAL, SERVE_STALE, XSALES } from "@/lib/constants";
 import type { CategoryRaw, FinanceSales, PeriodKey, StoreRaw } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
@@ -16,8 +16,6 @@ import { shapeCategories, shapeStores } from "@/lib/finance/sales-shape";
  *  - GiftKarte bills are included: finance counts them as sales (Ata, 2026-08-11).
  * Changed from the old feed: margin is on ex-GST sales (SalesBI.ExclusiveGst), shops only. See lib/finance/sales-shape.ts.
  */
-
-const FRESH_S = 10 * 60;
 
 function sqlDate(day: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error("bad date");
@@ -69,5 +67,5 @@ GROUP BY ISNULL(m.CategoryName, '(unmapped)');`,
 /** Throws when GTech cannot be read. The cache key carries the period's dates, so a new day starts a new entry. */
 export async function getFinanceSales(key: PeriodKey): Promise<FinanceSales> {
   const p = periodRange(key);
-  return cached(`feed:finance-sales:${key}:${p.start}:${p.end}`, FRESH_S, () => build(key), SERVE_STALE);
+  return cached(`feed:finance-sales:${key}:${p.start}:${p.end}`, FRESH_S_10_MIN, () => build(key), SERVE_STALE);
 }

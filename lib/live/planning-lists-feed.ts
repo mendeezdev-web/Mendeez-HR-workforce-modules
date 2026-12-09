@@ -1,5 +1,5 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { PlanningLists, PlanningStateRow, RestockRow, SlowRow, TransferRow } from "@/lib/types";
+import { FRESH_MS_5_MIN, SERVE_STALE } from "@/lib/constants";
+import type { PlanningLists, PlanningStateRow, RawRecord, RestockRow, SlowRow, TransferRow } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 
@@ -12,10 +12,6 @@ import { cached } from "@/lib/services/cache";
  * and 60-day rates, and MasterData for design / category / prime cost. Every list below is a group
  * over that same state, exactly as the script grouped it.
  */
-
-const FRESH_MS = 5 * 60_000;
-
-type Raw = Record<string, unknown>;
 
 function text(value: unknown, max = 200) {
   if (value == null) return "";
@@ -94,7 +90,7 @@ ORDER BY IssueDate DESC, IssueNo DESC;
     180_000,
   );
 
-  const state: PlanningStateRow[] = (stateRows || []).map((row: Raw) => ({
+  const state: PlanningStateRow[] = (stateRows || []).map((row: RawRecord) => ({
     loc: text(row.loc),
     barcode: text(row.barcode, 30),
     current_stock: n(row.current_stock),
@@ -160,7 +156,7 @@ ORDER BY IssueDate DESC, IssueNo DESC;
   restock.sort((a, b) => a.days_of_supply - b.days_of_supply || a.design_no.localeCompare(b.design_no));
   slow.sort((a, b) => b.stock_value_pkr - a.stock_value_pkr || a.design_no.localeCompare(b.design_no));
 
-  const transfers: TransferRow[] = (transferRows || []).map((row: Raw) => ({
+  const transfers: TransferRow[] = (transferRows || []).map((row: RawRecord) => ({
     issue_no: text(row.issue_no, 40),
     issue_date: day(row.issue_date),
     from_name: text(row.from_name, 60),
@@ -181,7 +177,7 @@ ORDER BY IssueDate DESC, IssueNo DESC;
 }
 
 export async function getPlanningLists(): Promise<PlanningLists> {
-  return cached("planning-lists-feed", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("planning-lists-feed", FRESH_MS_5_MIN / 1000, build, SERVE_STALE);
 }
 
 export async function getNetworkRestock() {

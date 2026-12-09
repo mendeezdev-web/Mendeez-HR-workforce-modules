@@ -1,22 +1,19 @@
 // Shop cash records in Supabase (app_shop_cash_entries). The whole record is kept in `doc`, so the readers keep their shape.
 // Server-only. Every call throws when Supabase cannot be read or written, so a save never overwrites what it could not see.
-import { CASH_TABLE } from "@/lib/constants";
+import { CASH_TABLE, PAGE_ROWS, SHOPIFY_MAX_PAGES } from "@/lib/constants";
 import type { CashDoc } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-
-const PAGE_ROWS = 1000;
-const MAX_PAGES = 200;
 
 /** Every stored record, grouped by shop code the way the cash reader expects: { stores: { code: { entries } } }. */
 export async function listCashStores(): Promise<{ stores: Record<string, { entries: CashDoc[] }> }> {
   // Supabase returns at most 1000 rows per request whatever `limit` asks for, so the book is read page by page.
   // Reading it in one request silently dropped every shop after the first 1000 rows (the go-live count, deposits, top-ups).
   const rows: { doc: CashDoc }[] = [];
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (let page = 0; page < SHOPIFY_MAX_PAGES; page++) {
     const batch = await dbSelect<{ doc: CashDoc }>(CASH_TABLE, `select=doc&order=id.asc&limit=${PAGE_ROWS}&offset=${rows.length}`);
     rows.push(...batch);
     if (batch.length === 0) break;
-    if (page === MAX_PAGES - 1) throw new Error("cash book larger than the reader allows");
+    if (page === SHOPIFY_MAX_PAGES - 1) throw new Error("cash book larger than the reader allows");
   }
   const stores: Record<string, { entries: CashDoc[] }> = {};
   for (const row of rows) {
@@ -60,7 +57,7 @@ export async function listCashOfType(store: string, type: string): Promise<CashD
   for (;;) {
     const batch = await dbSelect<{ doc: CashDoc }>(CASH_TABLE, `select=doc&store=${eq(store)}&type=${eq(type)}&order=id.asc&limit=${PAGE_ROWS}&offset=${rows.length}`);
     rows.push(...batch);
-    if (batch.length === 0 || rows.length >= PAGE_ROWS * MAX_PAGES) break;
+    if (batch.length === 0 || rows.length >= PAGE_ROWS * SHOPIFY_MAX_PAGES) break;
   }
   return rows.map((row) => row.doc);
 }

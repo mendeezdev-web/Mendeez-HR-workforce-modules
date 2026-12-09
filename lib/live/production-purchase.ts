@@ -1,36 +1,9 @@
-import { DECISIONS, STATES } from "@/lib/constants";
-import type { LivePurchaseOrder, PoDecision, PurchaseKind } from "@/lib/types";
+import { DECISIONS, FRESH_MS_1_MIN, STATES } from "@/lib/constants";
+import type { Decision, LivePurchaseOrder, PoDecision, ProductionPurchasePack, ProductionPurchaseRow, PurchaseKind } from "@/lib/types";
 import { allDecisions } from "@/lib/records/po-decisions";
 import { getPurchaseOrderPack } from "@/lib/live/purchase-orders";
 
-const FRESH_MS = 60_000;
-
-type Line = { code: string; name: string; kind: string; colour: string; size: string; ordered: number; received: number; left: number; unit: string };
-type Decision = { status: string; at: string; note: string };
-type Row = {
-  po: string;
-  date: string;
-  supplier: string;
-  department: string;
-  by: string;
-  description: string;
-  items: string;
-  ordered: number;
-  received: number;
-  left: number;
-  unit: string;
-  eta: string;
-  last: string;
-  status: string;
-  overdue: boolean;
-  finalized: boolean;
-  stage: string;
-  approvedOn: string;
-  decision: Decision | null;
-  lines: Line[];
-};
-type Pack = { at: number; generated: string; window: number; fabric: Row[]; trims: Row[] };
-let cache: Pack | null = null;
+let cache: ProductionPurchasePack | null = null;
 
 function text(value: unknown, max = 120) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -49,7 +22,7 @@ function decisionFor(decisions: Record<string, PoDecision>, kind: PurchaseKind, 
   return { status: row.status, at: text(row.at, 16), note: text(row.note, 200) };
 }
 
-function mapRows(list: LivePurchaseOrder[]): Row[] {
+function mapRows(list: LivePurchaseOrder[]): ProductionPurchaseRow[] {
   return list.map((row) => {
     const lines = row.lines.map((line) => ({
       code: text(line.code, 40),
@@ -94,8 +67,8 @@ function mapRows(list: LivePurchaseOrder[]): Row[] {
   });
 }
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<ProductionPurchasePack | null> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   try {
     const data = await getPurchaseOrderPack();
     cache = {
@@ -134,7 +107,7 @@ export async function getPurchaseOrders(kind: PurchaseKind, raw: { supplier?: st
   const state = (STATES as readonly string[]).includes(raw.state || "") ? String(raw.state || "") : "";
   const decision = (DECISIONS as readonly string[]).includes(raw.decision || "") ? String(raw.decision || "") : "";
   const q = text(raw.q, 60).toLowerCase();
-  const openish = (row: Row) => row.status === "open" || row.status === "partly received";
+  const openish = (row: ProductionPurchaseRow) => row.status === "open" || row.status === "partly received";
   const filtered = rows.filter((row) => {
     if (supplier && row.supplier !== supplier) return false;
     if (state === "openish" && !openish(row)) return false;

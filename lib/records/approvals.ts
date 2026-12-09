@@ -1,20 +1,6 @@
 import { APPROVAL_TYPES } from "@/lib/constants";
-import type { Approval, ApprovalStatus, ApprovalType } from "@/lib/types";
+import type { Approval, ApprovalRow } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-
-type ApprovalRow = {
-  id: string;
-  type: ApprovalType;
-  title: string;
-  amount: number | null;
-  note: string;
-  status: ApprovalStatus;
-  raised_by: string;
-  raised_at: string;
-  decided_by: string;
-  decided_at: string | null;
-  decision_note: string;
-};
 
 function fromRow(r: ApprovalRow): Approval {
   return {

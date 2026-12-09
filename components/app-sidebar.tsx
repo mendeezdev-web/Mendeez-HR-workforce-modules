@@ -1,6 +1,7 @@
 "use client";
 
-import { NAV_CHILDREN, NAV_GROUPS } from "@/lib/constants";
+import { NAV_CHILDREN, NAV_GROUPS, SPINNER } from "@/lib/constants";
+import type { AppSidebarItem } from "@/lib/types";
 import { useState } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
@@ -27,10 +28,6 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 
-type Item = { id: string; title: string; href: string };
-
-const SPINNER = "size-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent";
-
 // Shows the menu icon, or a spinner while the link you clicked is loading.
 // useLinkStatus must sit inside the Link, which is why these are separate components.
 function NavIcon({ Icon }: { Icon: typeof Circle }) {
@@ -55,7 +52,7 @@ function carryQuery(href: string, child: string) {
   return query ? `${child}?${query}` : child;
 }
 
-export function AppSidebar({ email, items }: { email: string; items: Item[] }) {
+export function AppSidebar({ email, items }: { email: string; items: AppSidebarItem[] }) {
   const pathname = usePathname();
   const byId = new Map(items.map((item) => [item.id, item]));
   const here = items.find((item) => NAV_CHILDREN[item.id]?.length && isCurrent(pathname, item.href))?.id ?? "";

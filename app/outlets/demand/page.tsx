@@ -1,4 +1,4 @@
-import { DEMAND_ERROR_TEXT, DEMAND_KINDS, DEMAND_KIND_LABEL, DEMAND_STATUS, DEMAND_VIEWS, DEMAND_VIEW_LABEL, RAISE_KIND, SHOPS } from "@/lib/constants";
+import { DEMAND_ERROR_TEXT, DEMAND_KINDS, DEMAND_KIND_LABEL, DEMAND_STATUS, DEMAND_VIEWS, DEMAND_VIEW_LABEL, RAISED, RAISE_KIND, SHOPS } from "@/lib/constants";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -18,8 +18,6 @@ import { shopByCode } from "@/lib/shops";
 export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK");
-
-const RAISED: Record<string, string> = { raised: "Request sent to the warehouse.", moved: "Request updated." };
 
 function when(day: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day || "—";

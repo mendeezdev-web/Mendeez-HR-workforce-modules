@@ -1,4 +1,5 @@
-import type { CardEntry } from "@/lib/types";
+import { CARD_ENTRIES_PANEL_INPUT, CARD_ENTRIES_PANEL_LABEL, MAX_SHOWN, SMALL } from "@/lib/constants";
+import type { CardEntry, Props } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { addCardEntryAction, deleteCardEntryAction, editCardEntryAction, reviewCardEntryAction } from "@/lib/actions/card-entries";
@@ -9,50 +10,34 @@ import { pktToday } from "@/lib/services/dates";
 
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const rs = (n: number) => `Rs ${Math.round(n).toLocaleString("en-PK")}`;
-const INPUT = "h-9 rounded-md bg-card px-2 text-sm text-foreground ring-1 ring-foreground/10";
-const LABEL = "grid gap-1 text-xs text-muted-foreground";
-const SMALL = "rounded-md border px-2 py-1 text-xs";
-const MAX_SHOWN = 300;
-
-type Props = {
-  entries: CardEntry[];
-  sheetLast: string | null;
-  canEnter: boolean;
-  canReview: boolean;
-  back: string;
-  from?: string;
-  to?: string;
-  error?: string;
-  done?: string;
-};
 
 function EntryFields({ e, kind }: { e?: CardEntry; kind: "charge" | "topup" }) {
   return (
     <>
       <input type="hidden" name="kind" value={kind} />
-      <label className={LABEL}>
+      <label className={CARD_ENTRIES_PANEL_LABEL}>
         Date
-        <input type="date" name="d" required defaultValue={e?.d ?? pktToday()} max={pktToday()} className={INPUT} />
+        <input type="date" name="d" required defaultValue={e?.d ?? pktToday()} max={pktToday()} className={CARD_ENTRIES_PANEL_INPUT} />
       </label>
       {kind === "charge" ? (
-        <label className={LABEL}>
+        <label className={CARD_ENTRIES_PANEL_LABEL}>
           Spent on (merchant)
-          <input name="desc" required maxLength={80} defaultValue={e?.desc ?? ""} placeholder="e.g. Facebook ads, Shopify" className={`${INPUT} w-56`} />
+          <input name="desc" required maxLength={80} defaultValue={e?.desc ?? ""} placeholder="e.g. Facebook ads, Shopify" className={`${CARD_ENTRIES_PANEL_INPUT} w-56`} />
         </label>
       ) : null}
-      <label className={LABEL}>
+      <label className={CARD_ENTRIES_PANEL_LABEL}>
         {kind === "charge" ? "Dollars charged" : "Dollars received"}
-        <input name="usd" required inputMode="decimal" defaultValue={e ? String(e.usd) : ""} placeholder="0.00" className={`${INPUT} w-28`} />
+        <input name="usd" required inputMode="decimal" defaultValue={e ? String(e.usd) : ""} placeholder="0.00" className={`${CARD_ENTRIES_PANEL_INPUT} w-28`} />
       </label>
       {kind === "topup" ? (
-        <label className={LABEL}>
+        <label className={CARD_ENTRIES_PANEL_LABEL}>
           Rupees paid (with commission)
-          <input name="pkr" inputMode="numeric" defaultValue={e?.pkr != null ? String(e.pkr) : ""} placeholder="e.g. 500000" className={`${INPUT} w-36`} />
+          <input name="pkr" inputMode="numeric" defaultValue={e?.pkr != null ? String(e.pkr) : ""} placeholder="e.g. 500000" className={`${CARD_ENTRIES_PANEL_INPUT} w-36`} />
         </label>
       ) : null}
-      <label className={LABEL}>
+      <label className={CARD_ENTRIES_PANEL_LABEL}>
         Note
-        <input name="note" maxLength={200} defaultValue={e?.note ?? ""} placeholder="optional" className={`${INPUT} w-56`} />
+        <input name="note" maxLength={200} defaultValue={e?.note ?? ""} placeholder="optional" className={`${CARD_ENTRIES_PANEL_INPUT} w-56`} />
       </label>
     </>
   );
@@ -198,7 +183,7 @@ export function CardEntriesPanel({ entries, sheetLast, canEnter, canReview, back
                                 <input type="hidden" name="back" value={back} />
                                 <input type="hidden" name="action" value="query" />
                                 <input type="hidden" name="id" value={e.id} />
-                                <input name="question" required maxLength={200} placeholder="What needs fixing?" className={`${INPUT} w-48`} />
+                                <input name="question" required maxLength={200} placeholder="What needs fixing?" className={`${CARD_ENTRIES_PANEL_INPUT} w-48`} />
                                 <button type="submit" className={SMALL}>Send</button>
                               </form>
                             </details>

@@ -1,31 +1,11 @@
 // Campaign plan for the next two months, and its questions and ideas. Port of finance-dashboard/api/marketing/plan.js.
 // The plan is the app_config row `campaign_plan`: written on Ata's side and read-only here. Notes are the app_config
 // row `campaign_plan_notes` (same schema as the legacy handler, so both dashboards see the same notes).
-import { NOTES_FALLBACK, PLAN_FALLBACK } from "@/lib/constants";
-import type { CampaignPlan, PlanNote } from "@/lib/types";
+import { AUTHOR, EMPTY_NOTES, ISO_MONTH_RE, NOTES_FALLBACK, NOTES_KEY, PLAN_FALLBACK, PLAN_KEY } from "@/lib/constants";
+import type { CampaignPlan, NotesDoc, PlanNote, RawNote } from "@/lib/types";
 import { canOpen } from "@/lib/access";
 import { readAppConfig, writeAppConfig } from "./app-config";
 import { clearFallback, markFallback } from "./fallback-state";
-
-const PLAN_KEY = "campaign_plan";
-const NOTES_KEY = "campaign_plan_notes";
-const AUTHOR = "xsatta-commits";
-const MONTH = /^20[0-9][0-9]-(0[1-9]|1[0-2])$/;
-
-type RawNote = {
-  id: number;
-  month: string;
-  text: string;
-  by: string;
-  by_name?: string;
-  at: string;
-  done?: boolean;
-  done_by?: string;
-  done_by_name?: string;
-};
-type NotesDoc = { schema: number; next_id: number; notes: RawNote[] };
-
-const EMPTY_NOTES: NotesDoc = { schema: 1, next_id: 1, notes: [] };
 
 // Same audience as the legacy handler: admins, and the creative, marketing, e-commerce and all-department logins.
 // In this app those map to the access modules: access (admin), creative, marketing, ecom.
@@ -93,7 +73,7 @@ async function updateNotes(mutate: (cur: NotesDoc) => NotesDoc): Promise<void> {
 export async function addPlanNote(email: string, month: string, textIn: string): Promise<PlanNote[]> {
   if (!planAccess(email)) throw new Error("Not for this login");
   const text = textIn.replace(/\s+/g, " ").trim();
-  if (!MONTH.test(month)) throw new Error("month must be YYYY-MM");
+  if (!ISO_MONTH_RE.test(month)) throw new Error("month must be YYYY-MM");
   if (text.length < 3) throw new Error("write the question or idea first");
   if (text.length > 600) throw new Error("keep it under 600 characters");
   const now = new Date().toISOString();

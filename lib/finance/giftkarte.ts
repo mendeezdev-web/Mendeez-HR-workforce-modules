@@ -6,7 +6,7 @@
 // gift part; red when the statement differs from the till by more than Rs 1; otherwise open, amber after
 // `amber_days_after_month` days past the month end and red after `red_days_after_month`.
 
-import { GIFTKARTE_DEFAULT_RULES } from "@/lib/constants";
+import { GIFTKARTE_DEFAULT_RULES, GIFTKARTE_MONTH, ISO_DATE_RE } from "@/lib/constants";
 import type { GiftkarteErrorCode, GiftkarteLevel, GiftkarteMonth, GiftkarteRow, GiftkarteRules, GiftkarteSettlement } from "@/lib/types";
 
 /** First day of the month after `month` (YYYY-MM). */
@@ -57,9 +57,6 @@ export function giftkarteRows(
   };
 }
 
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-
 function amount(raw: string): number | null | "bad" {
   const t = raw.replace(/[,\s]/g, "");
   if (!t) return null;
@@ -77,14 +74,14 @@ export function readGiftkarteForm(input: {
   note: string;
 }): { ok: true; value: GiftkarteSettlement } | { ok: false; error: GiftkarteErrorCode } {
   const month = input.month.trim();
-  if (!MONTH.test(month)) return { ok: false, error: "month" };
+  if (!GIFTKARTE_MONTH.test(month)) return { ok: false, error: "month" };
   const statement = amount(input.statement_pkr);
   if (statement === "bad") return { ok: false, error: "statement" };
   const paid = amount(input.paid_pkr);
   if (paid === "bad") return { ok: false, error: "paid" };
   if (statement == null && paid == null) return { ok: false, error: "empty" };
   const date = input.paid_date.trim();
-  if (date && !DAY.test(date)) return { ok: false, error: "date" };
+  if (date && !ISO_DATE_RE.test(date)) return { ok: false, error: "date" };
   if (paid != null && paid > 0 && !date) return { ok: false, error: "date" };
   return {
     ok: true,

@@ -6,19 +6,14 @@
 //    a past month is admin-only; a future month is open;
 //  * every save is logged with who, when and what moved (last 400).
 
-import { LOCK_DAY } from "@/lib/constants";
+import { HEAD_OFFICE_ROLES, LOCK_DAY, ROSTER_RULES_EDIT_ROLES } from "@/lib/constants";
 import type { RosterChange, RosterPowers, ShopPlacement } from "@/lib/types";
-
-/** Roles that may edit the roster. Head office and admins are added by `rosterPowers`. */
-const EDIT_ROLES = new Set(["area_manager", "regional_manager", "retail", "head_read"]);
-/** Head office: the old app's department 'all' (Asher, Ata). Here the head-office read role and the retail manager. */
-const HEAD_OFFICE_ROLES = new Set(["head_read", "retail"]);
 
 /** `admin` is a login with the CEO module (owner, tech master). */
 export function rosterPowers(role: string | null | undefined, admin: boolean): RosterPowers {
   const r = String(role ?? "");
   const headOffice = admin || HEAD_OFFICE_ROLES.has(r);
-  return { canEdit: headOffice || EDIT_ROLES.has(r), headOffice, admin };
+  return { canEdit: headOffice || ROSTER_RULES_EDIT_ROLES.has(r), headOffice, admin };
 }
 
 export function rosterLock(month: string, today: string, powers: RosterPowers): { locked: boolean; why: string } {

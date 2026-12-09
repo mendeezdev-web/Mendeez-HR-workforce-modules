@@ -1,3 +1,4 @@
+import { CARD, MARKETING_VIEWS } from "@/lib/constants";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
@@ -18,18 +19,6 @@ function money(n: number) {
   return "Rs " + pkr.format(Math.round(n));
 }
 
-const VIEWS = [
-  { id: "overview", label: "Overview" },
-  { id: "pulse", label: "Pulse" },
-  { id: "briefing", label: "Briefing" },
-  { id: "monthly", label: "Monthly report" },
-  { id: "influencers", label: "Influencers" },
-  { id: "spend", label: "Spend" },
-  { id: "policies", label: "Policies" },
-] as const;
-
-const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
-
 export default async function MarketingPage({
   searchParams,
 }: {
@@ -37,12 +26,12 @@ export default async function MarketingPage({
 }) {
   const email = await requireModule("marketing");
   const q = await searchParams;
-  const view = VIEWS.some((v) => v.id === q.view) ? (q.view as string) : "overview";
+  const view = MARKETING_VIEWS.some((v) => v.id === q.view) ? (q.view as string) : "overview";
 
   const tabs = (
     <LinkTabs
       label="Marketing views"
-      items={VIEWS.map((v) => ({ href: v.id === "overview" ? "/marketing" : `/marketing?view=${v.id}`, label: v.label, current: view === v.id }))}
+      items={MARKETING_VIEWS.map((v) => ({ href: v.id === "overview" ? "/marketing" : `/marketing?view=${v.id}`, label: v.label, current: view === v.id }))}
     />
   );
 

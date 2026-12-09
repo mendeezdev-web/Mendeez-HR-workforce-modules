@@ -6,8 +6,8 @@
 //   Shop records        : Cash Deposits and Card Settlements from My Outlet > Cash (app_shop_cash_entries), less voids.
 //   GL account list     : the chart of accounts saved in the app (app_config gl_classification), for the book form.
 // Each read reports its own failure, so one dead source leaves the others on the page.
-import { BANKS, SERVE_STALE } from "@/lib/constants";
-import type { GtechTxn, ShopRecord } from "@/lib/types";
+import { BANKS, FRESH_S_10_MIN, SERVE_STALE } from "@/lib/constants";
+import type { BankReconCashRow, GtechTxn, ShopRecord } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
 import { dbSelect } from "@/lib/api/db";
 import { glAccountTotals, glConfigured } from "@/lib/api/gl";
@@ -16,14 +16,13 @@ import { cached } from "@/lib/services/cache";
 import { shopByCode } from "@/lib/shops";
 import { bankByGl, directBillTxns, isDay, money } from "@/lib/finance/bank-recon";
 
-const FRESH_S = 10 * 60;
 const s = (v: unknown) => (v == null ? "" : String(v).trim());
 
 /** GTech receipts, payments, and journal lines on the two bank ledgers, dated [from, to]. Cancelled receipts are left out. */
 export async function gtechBankTxns(from: string, to: string): Promise<GtechTxn[]> {
   if (!isDay(from) || !isDay(to)) throw new Error("bad dates");
   const codes = BANKS.map((b) => `'${b.gl_code}'`).join(",");
-  return cached(`bank:gtech:${from}:${to}`, FRESH_S, async () => {
+  return cached(`bank:gtech:${from}:${to}`, FRESH_S_10_MIN, async () => {
     const receipts = await gtechRows(`
 SELECT r.EntryNo AS entry_no, ISNULL(r.VoucherNo,'') AS voucher, CONVERT(varchar(10), r.EntryDate, 23) AS d, ISNULL(r.Party,'') AS party,
   ISNULL((SELECT TOP 1 c.ClientName FROM tblClientMaster c WHERE c.ClientCode = r.Party),'') AS party_name,
@@ -75,23 +74,22 @@ WHERE d.AccountCode IN (${codes}) AND m.BillDate >= '${from}' AND m.BillDate < D
 /** GTech's own totals for each bank ledger over the period (GL API). Null when the key is not set. */
 export async function gtechLedgerTotals(from: string, to: string) {
   if (!glConfigured()) return null;
-  return cached(`bank:gl:${from}:${to}`, FRESH_S, async () => {
+  return cached(`bank:gl:${from}:${to}`, FRESH_S_10_MIN, async () => {
     const m = await glAccountTotals(BANKS.map((b) => b.gl_code), from, to);
     return BANKS.map((b) => ({ account: b.id, ...(m.get(b.gl_code) || { name: "", opening: 0, debit: 0, credit: 0, closing: 0 }) }));
   }, SERVE_STALE);
 }
 
-type CashRow = { doc: { id: string; store: string; type: string; date: string; amount: number; void?: boolean; details?: Record<string, unknown> } };
 /** Shop cash deposits and card settlements dated [from, to], less voided ones (a void entry names the one it cancels). */
 export async function shopBankRecords(from: string, to: string): Promise<ShopRecord[]> {
-  const rows: CashRow[] = [];
+  const rows: BankReconCashRow[] = [];
   for (let page = 0; page < 100; page++) {
-    const batch = await dbSelect<CashRow>("app_shop_cash_entries", `select=doc&type=in.(deposit,card_settlement,void)&entry_date=gte.${from}&entry_date=lte.${to}&order=id.asc&limit=1000&offset=${rows.length}`);
+    const batch = await dbSelect<BankReconCashRow>("app_shop_cash_entries", `select=doc&type=in.(deposit,card_settlement,void)&entry_date=gte.${from}&entry_date=lte.${to}&order=id.asc&limit=1000&offset=${rows.length}`);
     rows.push(...batch);
     if (batch.length < 1000) break;
   }
   // a void can be entered after the window closes: read every void that names one of these records
-  const voids = await dbSelect<CashRow>("app_shop_cash_entries", `select=doc&type=eq.void&entry_date=gte.${from}&order=id.asc&limit=5000`);
+  const voids = await dbSelect<BankReconCashRow>("app_shop_cash_entries", `select=doc&type=eq.void&entry_date=gte.${from}&order=id.asc&limit=5000`);
   const cancelled = new Set<string>();
   for (const r of [...rows, ...voids]) if (r.doc.type === "void") cancelled.add(s(r.doc.details?.of_id));
   const out: ShopRecord[] = [];

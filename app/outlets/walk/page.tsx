@@ -1,4 +1,4 @@
-import { SHOPS } from "@/lib/constants";
+import { SHOPS, WALK_WAIT_MS } from "@/lib/constants";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -38,8 +38,6 @@ function dayLabel(stamp: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return stamp || "—";
   return new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }
-
-const WALK_WAIT_MS = 25_000;
 
 /** The shop's walk, or why it is missing. A slow database read gives a note after WALK_WAIT_MS instead of leaving the
  *  phone on "Loading…". */

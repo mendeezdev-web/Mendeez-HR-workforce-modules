@@ -9,7 +9,7 @@
  */
 
 import { PERIODS, PERIOD_KEYS, SHOPS } from "@/lib/constants";
-import type { FeedTier } from "@/lib/types";
+import type { FeedTier, Job } from "@/lib/types";
 import { getBillSales } from "@/lib/api/bill-sales";
 import { getGlMonth, glConfigured } from "@/lib/api/gl";
 import { getAddonReports } from "@/lib/live/addon-reports-feed";
@@ -77,8 +77,6 @@ import { getTargetProgress } from "@/lib/live/target-progress";
 import { getTransportFeed } from "@/lib/live/transport-moves-feed";
 import { getWarehouse } from "@/lib/live/warehouse";
 import { getAirRows } from "@/lib/live/warehouse-air";
-
-type Job = { name: string; run: () => Promise<unknown> };
 
 const job = (name: string, run: () => Promise<unknown>): Job => ({ name, run });
 

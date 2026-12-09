@@ -1,16 +1,9 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { RetailMonth } from "@/lib/types";
+import { FRESH_MS_1_MIN, RETAIL_MONTH_MONTH, SERVE_STALE } from "@/lib/constants";
+import type { RetailMonth, ShopRaw, StaffRaw } from "@/lib/types";
 import { pktToday } from "@/lib/services/dates";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
-
-const FRESH_MS = 60_000;
-const MONTH =
-  "s.BillDate>=DATEFROMPARTS(YEAR(GETDATE()),MONTH(GETDATE()),1) AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))";
-
-type ShopRaw = { loc: string; b: number; u: number; s: number; disc: number; bcd: number; ret: number };
-type StaffRaw = { sp: string; loc: string; b: number; u: number; s: number; disc: number; ret: number };
 
 function n(v: unknown) {
   const x = Number(v);
@@ -28,7 +21,7 @@ function pktStamp() {
 }
 
 export async function getRetailMonth(): Promise<RetailMonth> {
-  return cached(`retail-month:${pktToday()}`, FRESH_MS / 1000, buildMonth, SERVE_STALE);
+  return cached(`retail-month:${pktToday()}`, FRESH_MS_1_MIN / 1000, buildMonth, SERVE_STALE);
 }
 
 async function buildMonth(): Promise<RetailMonth> {
@@ -46,10 +39,10 @@ async function buildMonth(): Promise<RetailMonth> {
       CAST(SUM(CASE WHEN s.NetSale>0 THEN s.NetSale ELSE 0 END) AS bigint) snet,
       CAST(SUM(CASE WHEN s.Qty>0 THEN ISNULL(s.TotalDiscount,0) ELSE 0 END) AS bigint) disc,
       CAST(SUM(CASE WHEN s.Qty>0 THEN ISNULL(s.BarcodeDiscount,0) ELSE 0 END) AS bigint) bcd
-    FROM SalesBI s WHERE ${MONTH}${ex}
+    FROM SalesBI s WHERE ${RETAIL_MONTH_MONTH}${ex}
     GROUP BY s.Location;
     SELECT s.Location loc, CAST(-SUM(s.NetSale) AS bigint) ret
-    FROM SalesBI s WHERE s.Qty<0 AND ${MONTH}${ex}
+    FROM SalesBI s WHERE s.Qty<0 AND ${RETAIL_MONTH_MONTH}${ex}
     GROUP BY s.Location;
     SELECT s.SalesPerson sp, s.Location loc,
       COUNT(DISTINCT CASE WHEN s.NetSale>0 THEN s.BillNo END) b,
@@ -57,11 +50,11 @@ async function buildMonth(): Promise<RetailMonth> {
       CAST(SUM(CASE WHEN s.NetSale>0 THEN s.NetSale ELSE 0 END) AS bigint) snet,
       CAST(SUM(CASE WHEN s.Qty>0 THEN ISNULL(s.TotalDiscount,0) ELSE 0 END) AS bigint) disc
     FROM SalesBI s
-    WHERE s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson))<>'' AND ${MONTH}${ex}
+    WHERE s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson))<>'' AND ${RETAIL_MONTH_MONTH}${ex}
     GROUP BY s.SalesPerson, s.Location;
     SELECT s.SalesPerson sp, s.Location loc, CAST(-SUM(s.NetSale) AS bigint) ret
     FROM SalesBI s
-    WHERE s.Qty<0 AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson))<>'' AND ${MONTH}${ex}
+    WHERE s.Qty<0 AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson))<>'' AND ${RETAIL_MONTH_MONTH}${ex}
     GROUP BY s.SalesPerson, s.Location;
     SELECT Code, Name FROM tblSalesman WHERE ISNULL(Code, '')<>'';
   `);

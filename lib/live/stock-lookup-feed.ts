@@ -1,5 +1,5 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { LookupDesign, LookupVariant, StockLookup } from "@/lib/types";
+import { EXCLUDE_NAMES, EXCLUDE_PATS, EX_SELL, FRESH_MS_5_MIN, SERVE_STALE } from "@/lib/constants";
+import type { LookupDesign, LookupVariant, RawRecord, StockLookup } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 
@@ -14,15 +14,6 @@ import { cached } from "@/lib/services/cache";
  * partner appears in GTech): the 9 retail floors + Factory + E-commerce, minus the non-sellable
  * holdings. Items follow the same exclusion as the outlet inventory so the two never disagree.
  */
-
-const FRESH_MS = 5 * 60_000;
-
-const EXCLUDE_NAMES = ["DEFECT STOCK", "SAMPLING", "PHOTOSHOOT", "EXHIBITION", "TWH INVENTORY"];
-const EXCLUDE_PATS = ["SPAR", "HYDERI", "KIOSK", "PANDA", "BAGALLERY", "CLICKY", "GIFTKARTE", "BUYZILLA", "SUPER MARKET", "SUPERMARKET"];
-const EX_SELL =
-  " AND ISNULL(m.NotforSale,0)=0 AND ISNULL(m.CoBrandName,'')<>'Shopping Bags' AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Hangers','Packaging','Fixture','Fixtures','Mannequin','Mannequins')";
-
-type Raw = Record<string, unknown>;
 
 function text(value: unknown, max = 200) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -52,7 +43,7 @@ HAVING SUM(f.OpQty+f.PurQty+f.StockIn+f.Adjustment-f.NetSales-f.StockOut-f.Hold)
 
   /* ---- the allow list, built from the location master ---- */
   const locations: Record<string, string> = {};
-  for (const raw of (locRows || []) as Raw[]) {
+  for (const raw of (locRows || []) as RawRecord[]) {
     const code = text(raw.code, 40);
     const name = text(raw.name, 80);
     if (!code || !name) continue; // unnamed: cannot vouch for it
@@ -65,7 +56,7 @@ HAVING SUM(f.OpQty+f.PurQty+f.StockIn+f.Adjustment-f.NetSales-f.StockOut-f.Hold)
 
   const designs = new Map<string, LookupDesign>();
   const variants = new Map<string, LookupVariant>();
-  for (const raw of (stockRows || []) as Raw[]) {
+  for (const raw of (stockRows || []) as RawRecord[]) {
     const loc = text(raw.loc, 40);
     const design = text(raw.design, 60);
     if (!allowed.has(loc) || !design) continue;
@@ -117,5 +108,5 @@ HAVING SUM(f.OpQty+f.PurQty+f.StockIn+f.Adjustment-f.NetSales-f.StockOut-f.Hold)
 }
 
 export async function getStockLookup(): Promise<StockLookup> {
-  return cached("stock-lookup-feed", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("stock-lookup-feed", FRESH_MS_5_MIN / 1000, build, SERVE_STALE);
 }

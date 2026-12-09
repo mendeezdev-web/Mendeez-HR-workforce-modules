@@ -1,16 +1,11 @@
-import { RANGES } from "@/lib/constants";
-import type { TeamRow } from "@/lib/types";
+import { FRESH_MS_1_MIN, RANGES } from "@/lib/constants";
+import type { OutletTeamDay, OutletTeamPack, Target, TeamRow } from "@/lib/types";
 import { getTargetProgress } from "@/lib/live/target-progress";
 import { getRetailDaily } from "@/lib/live/retail-daily";
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
 
-const FRESH_MS = 60_000;
-
-type Day = { d: string; sp: string; b: number; u: number; s: number; ret: number; cap: number };
-type Target = { name: string; target: number; achievement: number | null; projected: number | null };
-type Pack = { at: number; month: string; saved: string; through: string; elapsed: number; days: number; basisTo: string; names: Record<string, string>; daysByShop: Map<string, Day[]>; targets: Map<string, Map<string, Target>> };
-let cache: Pack | null = null;
+let cache: OutletTeamPack | null = null;
 
 function text(value: unknown) {
   return String(value ?? "").replace(/\s+/g, " ").trim();
@@ -25,11 +20,11 @@ function shift(day: string, delta: number) {
   return new Date(Date.parse(day + "T00:00:00Z") + delta * 86400000).toISOString().slice(0, 10);
 }
 
-async function load(): Promise<Pack | null> {
+async function load(): Promise<OutletTeamPack | null> {
   try {
     const progress = await getTargetProgress();
     const daily = await getRetailDaily();
-    const daysByShop = new Map<string, Day[]>();
+    const daysByShop = new Map<string, OutletTeamDay[]>();
     for (const item of Array.isArray(daily.staff_day) ? daily.staff_day : []) {
       if (!item || typeof item !== "object") continue;
       const row = item as Record<string, unknown>;
@@ -79,7 +74,7 @@ async function load(): Promise<Pack | null> {
 }
 
 async function held() {
-  if (!cache || Date.now() - cache.at >= FRESH_MS) cache = await load();
+  if (!cache || Date.now() - cache.at >= FRESH_MS_1_MIN) cache = await load();
   return cache;
 }
 

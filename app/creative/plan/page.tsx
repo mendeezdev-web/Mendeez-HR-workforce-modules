@@ -1,5 +1,5 @@
-import { CREATIVE_FORMATS, CREATIVE_STATUSES, SIGNAL_LABEL } from "@/lib/constants";
-import type { CreativePlan, WeekJob, WeekView } from "@/lib/types";
+import { AD_SIGNALS, CARD, CREATIVE_FORMATS, CREATIVE_STATUSES, FIELD, PLAN_STATUS_LABEL, PLAN_TABS, SIGNAL_LABEL } from "@/lib/constants";
+import type { CreativePlan, PlanTab, WeekJob, WeekView } from "@/lib/types";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { FallbackNote } from "@/components/fallback-note";
 import { Shell } from "@/components/shell";
@@ -18,21 +18,8 @@ export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK");
 const rs = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
-const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
-const FIELD = "h-9 rounded-md border bg-background px-2 text-sm";
 
-const STATUS_LABEL: Record<string, string> = { todo: "To do", shot: "Shot", made: "Made", posted: "Posted", skipped: "Skipped" };
-
-// the tabs, as in the legacy app: Today (top three to do now), This week (the plan), Shoot list, Done, Rules
-const TABS = [
-  { key: "today", label: "Today" },
-  { key: "week", label: "This week" },
-  { key: "shoot", label: "Shoot list" },
-  { key: "done", label: "Done" },
-  { key: "rules", label: "Rules" },
-] as const;
-type PlanTab = (typeof TABS)[number]["key"];
-const TAB_KEYS: string[] = TABS.map((t) => t.key);
+const TAB_KEYS: string[] = PLAN_TABS.map((t) => t.key);
 
 // every form posts the tab it sits on, so the save brings the user back to the same tab
 function TabField({ tab }: { tab: PlanTab }) {
@@ -69,7 +56,7 @@ function Mark({ job, tab }: { job: WeekJob; tab: PlanTab }) {
       <TabField tab={tab} />
       <select name="status" defaultValue={job.status} className={FIELD}>
         {CREATIVE_STATUSES.map((s) => (
-          <option key={s} value={s}>{STATUS_LABEL[s]}</option>
+          <option key={s} value={s}>{PLAN_STATUS_LABEL[s]}</option>
         ))}
       </select>
       <Input name="link" placeholder="Link once posted" className="h-9 w-48" />
@@ -94,13 +81,11 @@ function Edit({ job, tab }: { job: WeekJob; tab: PlanTab }) {
   );
 }
 
-// ad jobs (asked for by Usman's team) go to Usman once made, as in the legacy app
-const AD_SIGNALS = new Set(["ad_need", "agency_request"]);
 const isAdJob = (j: WeekJob) => AD_SIGNALS.has(j.signal);
 
 function Pill({ status, ad = false }: { status: string; ad?: boolean }) {
   const tone = status === "posted" ? "text-emerald-700" : status === "skipped" ? "text-muted-foreground" : status === "todo" ? "text-amber-700" : "text-blue-700";
-  const label = ad && status === "made" ? "Ready for Usman" : ad && status === "posted" ? "Live in the ads" : STATUS_LABEL[status] || status;
+  const label = ad && status === "made" ? "Ready for Usman" : ad && status === "posted" ? "Live in the ads" : PLAN_STATUS_LABEL[status] || status;
   return <span className={`text-sm font-medium ${tone}`}>{label}</span>;
 }
 
@@ -135,7 +120,7 @@ function TabBar({ active }: { active: PlanTab }) {
   return (
     <LinkTabs
       label="Creative plan tabs"
-      items={TABS.map((t) => ({ href: t.key === "today" ? "/creative/plan" : `/creative/plan?tab=${t.key}`, label: t.label, current: t.key === active }))}
+      items={PLAN_TABS.map((t) => ({ href: t.key === "today" ? "/creative/plan" : `/creative/plan?tab=${t.key}`, label: t.label, current: t.key === active }))}
     />
   );
 }

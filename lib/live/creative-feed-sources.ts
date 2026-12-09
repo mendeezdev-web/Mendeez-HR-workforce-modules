@@ -1,5 +1,5 @@
-import { TTL } from "@/lib/constants";
-import type { ImageIndex, MetaAd, MetaTree, NewArrival } from "@/lib/types";
+import { CREATIVE_FEED_SOURCES_MAX_PAGES, GRAPH, PRODUCTS_PAGE, SALES_ALL, SELL_FILTER, TTL } from "@/lib/constants";
+import type { ImageIndex, MetaAd, MetaTree, NewArrival, ProductsPage } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
 import { shopifyGraph } from "@/lib/api/shopify";
 import { cached } from "@/lib/services/cache";
@@ -29,8 +29,6 @@ function pktYmd() {
 export function metaTokenSet() {
   return Boolean(process.env.META_ACCESS_TOKEN?.trim());
 }
-
-const GRAPH = "https://graph.facebook.com/v23.0";
 
 async function graphRows(path: string, fields: Record<string, string>): Promise<Record<string, unknown>[]> {
   const token = process.env.META_ACCESS_TOKEN?.trim();
@@ -134,14 +132,6 @@ async function queryMetaTree(): Promise<MetaTree> {
   });
 }
 
-// ---- GTech ----------------------------------------------------------------------------------------------
-const SELL_FILTER =
-  "m.CoBrandName <> 'Shopping Bags' AND ISNULL(m.NotforSale,0)=0 AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Papper Bags') AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa') AND ISNULL(m.DesignNo,'')<>''";
-
-// retail and e-commerce sales, the same union the legacy planning engine used for the lifecycle
-const SALES_ALL =
-  "(SELECT BillDate, Barcode FROM SalesBI WHERE BillDate <= CAST(GETDATE() AS DATE) UNION ALL SELECT BookingDate AS BillDate, SKU AS Barcode FROM tbl_oe_orders WHERE BookingDate IS NOT NULL AND BookingDate <= CAST(GETDATE() AS DATE))";
-
 /** designs whose FIRST sale is within the last 45 days (the legacy "new" stage). Full-history scan, like the planning engine. */
 export async function loadNewArrivals(): Promise<Record<string, NewArrival>> {
   return cached("creative:new-arrivals", TTL.stock, queryNewArrivals, { persist: true });
@@ -169,34 +159,6 @@ HAVING MIN(s.BillDate) >= DATEADD(DAY, -45, CAST(GETDATE() AS DATE))`,
   return out;
 }
 
-// ---- Shopify --------------------------------------------------------------------------------------------
-// Full cursor walk of every product (250 a page). Nothing is dropped silently: a failed page fails the build,
-// and products with more than 100 variants are counted in variants_truncated and reported in the feed note.
-const PRODUCTS_PAGE = `query($cursor: String) {
-  products(first: 250, after: $cursor) {
-    pageInfo { hasNextPage endCursor }
-    nodes {
-      handle
-      featuredMedia { preview { image { url } } }
-      media(first: 1) { nodes { ... on MediaImage { image { url } } } }
-      variants(first: 100) { pageInfo { hasNextPage } nodes { sku barcode } }
-    }
-  }
-}`;
-
-type ProductNode = {
-  handle: string;
-  featuredMedia?: { preview?: { image?: { url?: string | null } | null } | null } | null;
-  media?: { nodes?: { image?: { url?: string | null } | null }[] } | null;
-  variants?: { pageInfo?: { hasNextPage?: boolean }; nodes?: { sku?: string | null; barcode?: string | null }[] } | null;
-};
-
-type ProductsPage = {
-  products: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: ProductNode[] };
-};
-
-const MAX_PAGES = 80; // 20,000 products: far above the ~3,500 listed
-
 export async function loadShopifyImages(): Promise<ImageIndex> {
   return cached("creative:shopify-images", TTL.images, queryShopifyImages, { persist: true });
 }
@@ -210,7 +172,7 @@ async function queryShopifyImages(): Promise<ImageIndex> {
   let cursor: string | null = null;
   let pages = 0;
   do {
-    if (pages >= MAX_PAGES) throw new Error(`Shopify walk stopped after ${MAX_PAGES} pages - refusing an incomplete image index`);
+    if (pages >= CREATIVE_FEED_SOURCES_MAX_PAGES) throw new Error(`Shopify walk stopped after ${CREATIVE_FEED_SOURCES_MAX_PAGES} pages - refusing an incomplete image index`);
     const data: ProductsPage = await shopifyGraph<ProductsPage>(PRODUCTS_PAGE, { cursor });
     pages++;
     for (const p of data.products.nodes) {

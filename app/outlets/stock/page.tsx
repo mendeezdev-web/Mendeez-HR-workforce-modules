@@ -1,4 +1,4 @@
-import { OUTLET_STOCK_LABEL, OUTLET_STOCK_VIEWS, OUTLET_STOCK_WINS, OUTLET_WIN_LABEL, SHOPS } from "@/lib/constants";
+import { OUTLET_STOCK_LABEL, OUTLET_STOCK_VIEWS, OUTLET_STOCK_WINS, OUTLET_WIN_LABEL, PAGE_KEY, SHOPS, STOCK_BANDS } from "@/lib/constants";
 import type { DesignLine, OutletStockView, OutletStockWin } from "@/lib/types";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -15,14 +15,6 @@ export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const num = new Intl.NumberFormat("en-PK");
-const BANDS = ["0–60 days", "61–120 days", "121–180 days", "181–365 days", "365+ days", "Age not known"];
-const PAGE_KEY: Record<string, string> = {
-  "Clothing sizes": "pc",
-  "Waist sizes": "pw",
-  "Shoe sizes": "ps",
-  "Ring / small sizes": "pr",
-  "One size": "po",
-};
 
 function money(value: number | null) {
   if (value == null || !Number.isFinite(value)) return "—";
@@ -116,7 +108,7 @@ function StockTable({ row }: { row: { on: number; value: number; ages: number[];
               <TableHead className="text-right">Pieces</TableHead>
               <TableHead className="text-right">Value</TableHead>
               <TableHead className="text-right">Average price</TableHead>
-              {BANDS.map((band) => <TableHead key={band} className="text-right">{band}</TableHead>)}
+              {STOCK_BANDS.map((band) => <TableHead key={band} className="text-right">{band}</TableHead>)}
               <TableHead className="text-right">Older than 120 days</TableHead>
             </TableRow>
           </TableHeader>
@@ -125,7 +117,7 @@ function StockTable({ row }: { row: { on: number; value: number; ages: number[];
               <TableCell className="text-right">{whole(row.on)}</TableCell>
               <TableCell className="text-right">{money(row.value)}</TableCell>
               <TableCell className="text-right">{money(row.on ? row.value / row.on : null)}</TableCell>
-              {row.ageValue.map((value, index) => <TableCell key={BANDS[index]} className="text-right">{money(value)}</TableCell>)}
+              {row.ageValue.map((value, index) => <TableCell key={STOCK_BANDS[index]} className="text-right">{money(value)}</TableCell>)}
               <TableCell className={`text-right ${row.on && row.older / row.on > 0.5 ? "font-medium text-red-700" : ""}`}>{pct(row.older, row.on)}</TableCell>
             </TableRow>
           </TableBody>
@@ -445,7 +437,7 @@ function AgeTable({ rows, totals, on, categories, q, query, page }: { rows: Desi
               <TableHead>Design</TableHead>
               <TableHead>Name</TableHead>
               <TableHead>Category</TableHead>
-              {BANDS.map((band) => <TableHead key={band} className="text-right">{band}</TableHead>)}
+              {STOCK_BANDS.map((band) => <TableHead key={band} className="text-right">{band}</TableHead>)}
               <TableHead className="text-right">In stock</TableHead>
               <TableHead className="text-right">Older than 120 days</TableHead>
             </TableRow>
@@ -458,7 +450,7 @@ function AgeTable({ rows, totals, on, categories, q, query, page }: { rows: Desi
                   <TableCell>{row.no}</TableCell>
                   <TableCell>{row.name}</TableCell>
                   <TableCell>{row.cat}</TableCell>
-                  {row.ages.map((qty, index) => <TableCell key={BANDS[index]} className="text-right">{qty ? whole(qty) : "·"}</TableCell>)}
+                  {row.ages.map((qty, index) => <TableCell key={STOCK_BANDS[index]} className="text-right">{qty ? whole(qty) : "·"}</TableCell>)}
                   <TableCell className="text-right">{whole(row.on)}</TableCell>
                   <TableCell className={`text-right ${old / row.on > 0.5 ? "font-medium text-red-700" : ""}`}>{pct(old, row.on)}</TableCell>
                 </TableRow>
@@ -468,7 +460,7 @@ function AgeTable({ rows, totals, on, categories, q, query, page }: { rows: Desi
               <TableCell className="font-medium">Total</TableCell>
               <TableCell />
               <TableCell />
-              {totals.map((qty, index) => <TableCell key={BANDS[index]} className="text-right font-medium">{whole(qty)}</TableCell>)}
+              {totals.map((qty, index) => <TableCell key={STOCK_BANDS[index]} className="text-right font-medium">{whole(qty)}</TableCell>)}
               <TableCell className="text-right font-medium">{whole(on)}</TableCell>
               <TableCell className="text-right font-medium">{pct(older, on)}</TableCell>
             </TableRow>

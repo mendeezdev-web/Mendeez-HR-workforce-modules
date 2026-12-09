@@ -1,3 +1,4 @@
+import { MOVES_FLAGS } from "@/lib/constants";
 import type { MoveFlag } from "@/lib/types";
 import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -12,11 +13,6 @@ import { requireModule } from "@/lib/access";
 export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK");
-const FLAGS: { id: MoveFlag; label: string }[] = [
-  { id: "stuck", label: "Stuck, 15 days or more" },
-  { id: "watch", label: "Watch, 4 to 14 days" },
-  { id: "transit", label: "In transit, 3 days or less" },
-];
 
 function dayLabel(iso: string) {
   if (!iso) return "";
@@ -51,7 +47,7 @@ export default async function RetailMovesPage({
   const within = await scopedCodes(email);
   const full = await getRetailMoves();
   const data = within ? scopedMoves(full, within) : full;
-  const flag = FLAGS.some((item) => item.id === query.flag) ? (query.flag as MoveFlag) : "";
+  const flag = MOVES_FLAGS.some((item) => item.id === query.flag) ? (query.flag as MoveFlag) : "";
   const shop = shopByCode(String(query.shop || ""))?.code || data.shops.find((item) => item.transfers)?.code || data.shops[0]?.code || "";
   const air = flag ? data.air.filter((row) => row.flag === flag) : data.air;
   const airSlice = slicePage(air, readPage(query.page));
@@ -93,7 +89,7 @@ export default async function RetailMovesPage({
           <p className="text-xs uppercase tracking-wide opacity-70">In the air</p>
           <p className="mt-1 text-2xl font-semibold">{num.format(data.counts.stis)}</p>
         </Link>
-        {FLAGS.map((item) => (
+        {MOVES_FLAGS.map((item) => (
           <Link key={item.id} href={href({ flag: flag === item.id ? "" : item.id })} className={flag === item.id ? "rounded-xl bg-primary p-4 text-primary-foreground" : "rounded-xl bg-card p-4 ring-1 ring-foreground/10"}>
             <p className="text-xs uppercase tracking-wide opacity-70">{item.label}</p>
             <p className="mt-1 text-2xl font-semibold">{num.format(data.counts[item.id])}</p>

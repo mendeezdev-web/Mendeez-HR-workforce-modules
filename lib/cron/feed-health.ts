@@ -1,7 +1,7 @@
 // Feed health: the live GTech reads (retail and e-commerce) still answer, and their latest day is recent. Pushes to the
 // CEO's phone only when something is wrong, plus a test ping on request. Replaces the old health check, which watched the
 // old app's GitHub commits; the live app has no nightly commits to watch.
-import { FEED_PROBLEM_HINT } from "@/lib/constants";
+import { FEED_PROBLEM_HINT, SCHEDULE_LIMIT_MIN, SHOP_HOURS_PKT } from "@/lib/constants";
 import type { FeedCheck, FeedHealthResult } from "@/lib/types";
 import { notify } from "@/lib/cron/notify";
 import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
@@ -32,11 +32,6 @@ export function judgeFeeds(input: {
     judge("E-commerce (GTech)", input.ecomLatest, input.ecomError),
   ];
 }
-
-/** Shop hours in Pakistan time, when the "today" feeds are rebuilt every 5 minutes (docs/sql/feed_cache.sql). */
-const SHOP_HOURS_PKT = { from: 10, to: 24 };
-/** How long without any saved feed before the schedule counts as stopped: 4 missed runs in shop hours, 1.5 hours at night. */
-const SCHEDULE_LIMIT_MIN = { shop: 20, night: 90 };
 
 /**
  * Pure judgement of the feed schedule (docs/SPEED_PLAN.md, step 3). It is fine when the newest saved feed is recent

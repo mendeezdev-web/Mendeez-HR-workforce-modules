@@ -1,35 +1,10 @@
-import { SERVE_STALE, SHOPS } from "@/lib/constants";
-import type { RetailSale, SaleDesign, SaleShop } from "@/lib/types";
+import { CENTRAL_WAREHOUSE, ECOM, FRESH_MS_1_MIN, RETAIL_SALE_FALLBACK_KEY, RETAIL_SALE_GIFT, SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { RetailSale, RetailSaleConfig, RetailSaleStore, RetailSaleTerritory, SaleDesign, SaleShop, Zone } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { addDays, pktToday } from "@/lib/services/dates";
-
-const FALLBACK_KEY = "retail-sale";
-const FRESH_MS = 60_000;
-const CENTRAL = "00100020001";
-const ECOM = "00100010019";
-const GIFT = "AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
-
-type Zone = "R" | "B" | "F" | "O";
-type Store = { code: string; name: string; targets: Record<string, number> };
-type Territory = { key: string; label: string; shops: string[] };
-type Config = {
-  name: string;
-  from: string;
-  launch: string;
-  to: string;
-  factor: number;
-  weights: number[];
-  months: Record<string, { shops: number; online: number }>;
-  stores: Store[];
-  territories: Territory[];
-  zones: Map<string, Zone>;
-  names: Map<string, string>;
-  /** the red-table price of each design (red_prices in the setup), Rs incl. GST */
-  prices: Map<string, number>;
-};
 
 function n(value: unknown) {
   const x = Number(value);
@@ -59,23 +34,23 @@ function designOk(value: string) {
   return /^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$/.test(value);
 }
 
-async function loadConfig(): Promise<Config | null> {
+async function loadConfig(): Promise<RetailSaleConfig | null> {
   const raw = await readAppConfig<Record<string, unknown>>("red_november");
   if (!raw) return null;
   if (!isDay(raw.from) || !isDay(raw.launch) || !isDay(raw.to)) return null;
   const weights = Array.from({ length: 7 }, (_, index) => n((raw.weekday_weights as Record<string, unknown> | undefined)?.[String(index)]) || 1);
-  const months: Config["months"] = {};
+  const months: RetailSaleConfig["months"] = {};
   for (const [month, row] of Object.entries((raw.months || {}) as Record<string, { shops?: unknown; online?: unknown }>)) {
     if (/^\d{4}-\d{2}$/.test(month)) months[month] = { shops: n(row?.shops), online: n(row?.online) };
   }
-  const stores: Store[] = [];
+  const stores: RetailSaleStore[] = [];
   for (const [code, row] of Object.entries((raw.stores || {}) as Record<string, { name?: unknown; targets?: Record<string, unknown> }>)) {
     if (!isCode(code)) continue;
     const targets: Record<string, number> = {};
     for (const [month, value] of Object.entries(row?.targets || {})) if (/^\d{4}-\d{2}$/.test(month)) targets[month] = n(value);
     stores.push({ code, name: String(row?.name || SHOPS.find((shop) => shop.code === code)?.name || code), targets });
   }
-  const territories: Territory[] = [];
+  const territories: RetailSaleTerritory[] = [];
   for (const [key, row] of Object.entries((raw.territories || {}) as Record<string, { label?: unknown; shops?: unknown[] }>)) {
     const shops = (row?.shops || []).map(String).filter(isCode);
     if (shops.length) territories.push({ key, label: String(row?.label || key), shops });
@@ -109,12 +84,12 @@ async function loadConfig(): Promise<Config | null> {
   };
 }
 
-function weight(cfg: Config, day: string) {
+function weight(cfg: RetailSaleConfig, day: string) {
   const value = cfg.weights[new Date(day + "T00:00:00Z").getUTCDay()] || 1;
   return day < cfg.launch ? value * cfg.factor : value;
 }
 
-function shopDayTarget(cfg: Config, store: Store, day: string) {
+function shopDayTarget(cfg: RetailSaleConfig, store: RetailSaleStore, day: string) {
   const month = day.slice(0, 7);
   const target = store.targets[month];
   if (!target || day < cfg.from || day > cfg.to) return null;
@@ -130,16 +105,16 @@ export async function getRetailSale(codes?: string[]): Promise<RetailSale | null
   // The setup read is itself cached (app-config), so it runs per call: a missing setup is reported and never cached.
   const all = await loadConfig();
   if (!all || !all.stores.length) {
-    markFallback(FALLBACK_KEY, "The Red November sale setup is not available from the app store (or has no shops), so the sale numbers are not shown.");
+    markFallback(RETAIL_SALE_FALLBACK_KEY, "The Red November sale setup is not available from the app store (or has no shops), so the sale numbers are not shown.");
     return null;
   }
-  clearFallback(FALLBACK_KEY);
+  clearFallback(RETAIL_SALE_FALLBACK_KEY);
   // One cached board per shop scope ("all" for head office, or the sorted shop codes for a scoped board).
   const key = codes ? [...codes].sort().join(",") : "all";
-  return cached(`retail-sale:${key}:${pktToday()}`, FRESH_MS / 1000, () => build(all, codes), SERVE_STALE);
+  return cached(`retail-sale:${key}:${pktToday()}`, FRESH_MS_1_MIN / 1000, () => build(all, codes), SERVE_STALE);
 }
 
-async function build(all: Config, codes?: string[]): Promise<RetailSale> {
+async function build(all: RetailSaleConfig, codes?: string[]): Promise<RetailSale> {
   const cfg = codes ? scopedConfig(all, codes) : all;
   const today = pktToday();
   const preview = today < cfg.from;
@@ -153,7 +128,7 @@ async function build(all: Config, codes?: string[]): Promise<RetailSale> {
   const left = preview || closed ? null : monthDays(month).filter((day) => day > today && day <= cfg.to).length;
   const shopIn = cfg.stores.map((store) => `'${store.code}'`).join(",");
   // Stock on hand: a scoped board counts only its shops, not the central warehouse or e-com.
-  const stockIn = codes ? shopIn : `${shopIn},'${CENTRAL}','${ECOM}'`;
+  const stockIn = codes ? shopIn : `${shopIn},'${CENTRAL_WAREHOUSE}','${ECOM}'`;
   const redIn = [...cfg.zones.entries()].filter(([, zone]) => zone === "R").map(([design]) => `'${design}'`).join(",") || "''";
   const db = await getPool();
   const request = db.request();
@@ -164,14 +139,14 @@ async function build(all: Config, codes?: string[]): Promise<RetailSale> {
       CAST(SUM(s.Qty) AS float) units,
       CAST(SUM(s.NetSale) AS bigint) net
     FROM SalesBI s
-    WHERE s.BillDate>='${start}' AND s.BillDate<'${end}' AND s.Location IN (${shopIn}) ${GIFT}
+    WHERE s.BillDate>='${start}' AND s.BillDate<'${end}' AND s.Location IN (${shopIn}) ${RETAIL_SALE_GIFT}
     GROUP BY CONVERT(char(10), s.BillDate, 126), s.Location;
 
     SELECT CONVERT(char(10), s.BillDate, 126) d, s.Location loc, LTRIM(RTRIM(m.design)) dn,
       CAST(SUM(s.NetSale) AS bigint) net, CAST(SUM(s.Qty) AS float) units
     FROM SalesBI s
     JOIN (SELECT Barcode, MAX(NULLIF(LTRIM(RTRIM(DesignNo)),'')) design FROM MasterData GROUP BY Barcode) m ON m.Barcode=s.Barcode
-    WHERE s.BillDate>='${start}' AND s.BillDate<'${end}' AND s.Location IN (${shopIn}) ${GIFT}
+    WHERE s.BillDate>='${start}' AND s.BillDate<'${end}' AND s.Location IN (${shopIn}) ${RETAIL_SALE_GIFT}
     GROUP BY CONVERT(char(10), s.BillDate, 126), s.Location, LTRIM(RTRIM(m.design));
 
     SELECT b.Location loc, LTRIM(RTRIM(m.design)) dn,
@@ -193,7 +168,7 @@ async function build(all: Config, codes?: string[]): Promise<RetailSale> {
 }
 
 function assemble(
-  cfg: Config,
+  cfg: RetailSaleConfig,
   today: string,
   asOf: string,
   preview: boolean,
@@ -231,7 +206,7 @@ function assemble(
     const design = String(row.dn || "");
     const units = n(row.units);
     onDesign.set(design, (onDesign.get(design) || 0) + units);
-    if (loc === CENTRAL) redCentral += units;
+    if (loc === CENTRAL_WAREHOUSE) redCentral += units;
     else if (loc === ECOM) redEcom += units;
     else onhand.set(loc, (onhand.get(loc) || 0) + units);
   }
@@ -248,7 +223,7 @@ function assemble(
     total.units += row.units;
     return total;
   }, { net: 0, bills: 0, units: 0 });
-  const targetOf = (store: Store, list: string[]) => (preview ? null : list.reduce((total, day) => total + (shopDayTarget(cfg, store, day) || 0), 0));
+  const targetOf = (store: RetailSaleStore, list: string[]) => (preview ? null : list.reduce((total, day) => total + (shopDayTarget(cfg, store, day) || 0), 0));
 
   const shops: SaleShop[] = cfg.stores.map((store) => {
     const now = fact(store.code, asOf);
@@ -385,7 +360,7 @@ function assemble(
   };
 }
 
-function visitDays(area: Territory, shops: SaleShop[], preview: boolean) {
+function visitDays(area: RetailSaleTerritory, shops: SaleShop[], preview: boolean) {
   const mine = shops.filter((shop) => area.shops.includes(shop.code));
   const order = mine.slice().sort((a, b) => {
     if (!preview && a.month.pace != null && b.month.pace != null) return a.month.pace - b.month.pace;
@@ -418,9 +393,9 @@ function visitDays(area: Territory, shops: SaleShop[], preview: boolean) {
  * The configuration narrowed to some shops. The month targets are rebuilt from those shops only, and the online
  * target is dropped, because online orders are not recorded per shop.
  */
-function scopedConfig(all: Config, codes: string[]): Config {
+function scopedConfig(all: RetailSaleConfig, codes: string[]): RetailSaleConfig {
   const stores = all.stores.filter((store) => codes.includes(store.code));
-  const months: Config["months"] = {};
+  const months: RetailSaleConfig["months"] = {};
   for (const month of Object.keys(all.months)) {
     months[month] = { shops: stores.reduce((total, store) => total + (store.targets[month] || 0), 0), online: 0 };
   }

@@ -1,7 +1,5 @@
-import type { FinanceInputs } from "@/lib/types";
+import type { DbRow, FinanceInputs } from "@/lib/types";
 import { dbSelect, dbUpsert, eq } from "@/lib/api/db";
-
-type DbRow = { input_gst: number | null; adjustment: number | null; note: string };
 
 export async function inputsFor(month: string): Promise<FinanceInputs> {
   const rows = await dbSelect<DbRow>("app_finance_inputs", `select=input_gst,adjustment,note&month=${eq(month)}`);

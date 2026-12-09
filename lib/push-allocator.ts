@@ -2,14 +2,8 @@
 // Pure functions, no I/O. Given the Factory stock and each shop's own category sales, it sends each shop its number of
 // pieces in complete size runs, biggest share of the shop's own categories first.
 
-import { FACTORY, MIN_SIZES, PILE_COVER_MO, SHOP_ORDER } from "@/lib/constants";
-import type { Agg, AllocResult, Capacity, Colourway, Line, Model, Pools, ShopProfile, ShopResult, StockExplorer } from "@/lib/types";
-
-const SHOP_TYPES = new Set(["retail", "central", "ecom"]);
-const SZ: Record<string, number> = { XXS: 0, XS: 1, S: 2, SM: 3, M: 4, MD: 5, L: 6, LG: 7, XL: 8, XXL: 9, "2XL": 10, XXXL: 11, "3XL": 12, "4XL": 13 };
-const ONE_SIZE = /^(pcs|pc|pair|pairs|mix|free|free size|os|one size|std|standard|\(n\)|n\/a|-)?$/i;
-
-const MAX_ITER = 60000;
+import { FACTORY, MAX_ITER, MIN_SIZES, ONE_SIZE, PILE_COVER_MO, PUSH_ALLOCATOR_SZ, SHOP_ORDER } from "@/lib/constants";
+import type { AllocResult, Capacity, Colourway, Line, Model, Pass, Pools, PushAllocatorAgg, ShopProfile, ShopResult, ShopState, StockExplorer } from "@/lib/types";
 
 const num = (v: unknown) => {
   const x = parseFloat(String(v));
@@ -19,7 +13,7 @@ const num = (v: unknown) => {
 export function sizeRank(s: string) {
   const raw = String(s || "").trim().toUpperCase();
   const k = raw.split("/")[0];
-  if (SZ[k] != null) return SZ[k] + (String(s).includes("/") ? 0.5 : 0);
+  if (PUSH_ALLOCATOR_SZ[k] != null) return PUSH_ALLOCATOR_SZ[k] + (String(s).includes("/") ? 0.5 : 0);
   const n = parseInt(k, 10);
   if (!Number.isNaN(n)) return 100 + n; // 30/32 waists, 10(44) shoes
   return 900;
@@ -50,7 +44,7 @@ export function inPool(c: Pick<Colourway, "offer" | "pct">, pools: Pools) {
 }
 
 /** Recent-weighted monthly demand: 60% of the last 30 days (scaled to 90) and 40% of the 90 days, per month. */
-export function monthly(o: Agg | undefined) {
+export function monthly(o: PushAllocatorAgg | undefined) {
   if (!o) return 0;
   return (0.6 * o.s30 * 3 + 0.4 * o.s90) / 3;
 }
@@ -127,14 +121,6 @@ export function buildModel(se: StockExplorer, offers: Record<string, string>, pc
   });
   return { shops, cw: list, netDesign, netCatSize, generated: se.generated || "" };
 }
-
-type Pass = 0 | 1 | 2 | 3;
-type ShopState = {
-  code: string; name: string; P: ShopProfile; T: number; lo: number; hi: number; got: number; sets: number;
-  share: Record<string, number>; budget: Record<string, number>; catGot: Record<string, number>; lines: Record<string, Line>;
-  byDesign: Record<string, number>; cws: Record<string, 1>; cats: Record<string, 1>; capped: boolean; ptr: Record<string, number>;
-  ranked: Record<string, Colourway[]>; exhausted1: boolean; passes: Record<string, number>;
-};
 
 /** The clearance allocator: each shop is sent a number of pieces spread by its own category sales, in complete size runs. */
 export function allocate(model: Model, requests: Record<string, number>, opts: { tol?: number; pools?: Pools } = {}): AllocResult {

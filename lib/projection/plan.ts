@@ -2,10 +2,9 @@
 // the projection's tiers, with per-shop edits allowed. Pure. Port of applyPlan and the plan checks in
 // finance-dashboard/api/ceo/decision.js. The shops' recommended numbers come from the stored projection, never from the form.
 
-import { TIERS } from "@/lib/constants";
-import type { CeoDecision, PlanInput, PlanRecs, PlanRow, PlanTier, TargetsDoc, ValidPlan } from "@/lib/types";
+import { PLAN_MONTH, TIERS } from "@/lib/constants";
+import type { CeoDecision, MonthTargets, PlanInput, PlanRecs, PlanRow, PlanTier, TargetsDoc, ValidPlan } from "@/lib/types";
 
-const MONTH = /^\d{4}-\d{2}$/;
 const whole = (text: string): number | null => {
   const t = text.replace(/,/g, "").trim();
   return /^\d{1,12}$/.test(t) ? Number(t) : null;
@@ -17,7 +16,7 @@ export function validatePlan(
   recs: PlanRecs,
   storeMap: Record<string, string>,
 ): { ok: true; value: ValidPlan } | { ok: false; error: string } {
-  if (!MONTH.test(input.period) || input.period !== recs.period) return { ok: false, error: "period" };
+  if (!PLAN_MONTH.test(input.period) || input.period !== recs.period) return { ok: false, error: "period" };
   const tier = input.tier as PlanTier;
   if (!(TIERS as readonly string[]).includes(tier)) return { ok: false, error: "tier" };
   const codes = Object.keys(input.stores);
@@ -42,34 +41,6 @@ export function planRetailTotal(plan: ValidPlan): number {
   return Object.values(plan.stores).reduce((a, s) => a + s.decided, 0);
 }
 
-/**
- * Writes an approved month into the targets document. A future month is stored as 'proposed' (the promote-month job
- * activates it on the 1st). The current month activates at once and closes the one before it. A shop's staff split is
- * carried forward from the latest month that has one, scaled to the new target, and marked as pending.
- */
-// The loose shape of one month in the targets document, as far as applyPlan reads and writes it.
-type TargetChange = { prev: number; at: string; by: string };
-type StaffSplit = { code: string; name: string; t100?: number };
-type StoreTarget = {
-  code: string;
-  name?: string;
-  target?: number;
-  recommended?: number | null;
-  staff_count?: number;
-  staff?: StaffSplit[];
-  changes?: TargetChange[];
-  set_by?: string;
-  set_at?: string;
-  split_by?: string;
-  split_at?: string;
-  split_pending?: boolean;
-};
-type MonthTargets = Record<string, unknown> & {
-  status?: string;
-  retail?: { total: number; stores: StoreTarget[] };
-  ecom?: { target?: number; changes?: TargetChange[] } & Record<string, unknown>;
-};
-
 export function applyPlan(
   targets: TargetsDoc,
   plan: ValidPlan,
@@ -89,7 +60,7 @@ export function applyPlan(
   const mo = t.months[period] as MonthTargets;
   if (!future) {
     for (const [k, m] of Object.entries(t.months)) {
-      if (MONTH.test(k) && k !== period && m && (m as { status?: string }).status === "active") (m as { status: string }).status = "closed";
+      if (PLAN_MONTH.test(k) && k !== period && m && (m as { status?: string }).status === "active") (m as { status: string }).status = "closed";
     }
     mo.status = "active";
   } else if (mo.status !== "active") {
@@ -104,7 +75,7 @@ export function applyPlan(
   mo.retail.stores = mo.retail.stores || [];
 
   const rosterMonth = Object.keys(t.months)
-    .filter((k) => MONTH.test(k) && k < period && (t.months![k] as MonthTargets).retail && ((t.months![k] as MonthTargets).retail!.stores || []).some((s) => (s.staff || []).length))
+    .filter((k) => PLAN_MONTH.test(k) && k < period && (t.months![k] as MonthTargets).retail && ((t.months![k] as MonthTargets).retail!.stores || []).some((s) => (s.staff || []).length))
     .sort()
     .pop();
 

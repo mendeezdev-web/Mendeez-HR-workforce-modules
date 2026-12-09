@@ -1,4 +1,4 @@
-import { CARD, MARKETING_TABLE_WRAP, SECTION } from "@/lib/constants";
+import { CARD, MARKETING_TABLE_WRAP, MONTH_ABBRS, SECTION } from "@/lib/constants";
 import { canOpen } from "@/lib/access";
 import Link from "next/link";
 import { getMarketingPulse, getPulseChannelMix } from "@/lib/live/marketing-pulse";
@@ -106,7 +106,6 @@ export async function PulseTab({ email }: { email: string }) {
   );
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function dayMonth(day: string) {
-  return `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
+  return `${Number(day.slice(8, 10))} ${MONTH_ABBRS[Number(day.slice(5, 7)) - 1]}`;
 }

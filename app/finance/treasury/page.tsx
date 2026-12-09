@@ -1,4 +1,4 @@
-import { LISTS } from "@/lib/constants";
+import { BLANK_ROWS, LISTS } from "@/lib/constants";
 import type { TreasuryDoc, TreasuryItem } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
@@ -14,8 +14,6 @@ import { readTreasury } from "@/lib/records/treasury";
 import { treasuryErrorText } from "@/lib/treasury-form";
 
 export const dynamic = "force-dynamic";
-
-const BLANK_ROWS = 3;
 
 // Treasury register: cheques, payables, receivables, the cash collection assumption and notes. Finance module only.
 export default async function TreasuryPage({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string }> }) {

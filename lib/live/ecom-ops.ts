@@ -1,22 +1,7 @@
-import type { EcomDeskOutcome, OpsOrder } from "@/lib/types";
+import { CITIES, FRESH_MS_1_MIN } from "@/lib/constants";
+import type { EcomDeskOutcome, EcomOpsNode, OpsOrder } from "@/lib/types";
 import { deskState } from "@/lib/records/ecom-desk";
 import { shopifyGraph } from "@/lib/api/shopify";
-
-const FRESH_MS = 60_000;
-const CITIES = ["hyderabad", "peshawar", "quetta", "sukkur", "larkana", "mardan", "dera ghazi khan", "rahim yar khan"];
-
-type Node = {
-  name: string;
-  createdAt: string;
-  cancelledAt: string | null;
-  sourceName: string | null;
-  displayFulfillmentStatus: string;
-  displayFinancialStatus: string;
-  paymentGatewayNames: string[];
-  shippingAddress: { city?: string | null; name?: string | null; phone?: string | null } | null;
-  totalPriceSet: { shopMoney: { amount: string } };
-  lineItems: { nodes: { name: string; quantity: number; sku: string | null }[] };
-};
 
 let cache: { at: number; open: OpsOrder[]; refunds: OpsOrder[] } | null = null;
 
@@ -32,10 +17,10 @@ function ageHours(iso: string) {
 }
 
 async function pages(query: string, limit: number) {
-  const out: Node[] = [];
+  const out: EcomOpsNode[] = [];
   let cur: string | null = null;
   for (let i = 0; i < 4 && out.length < limit; i++) {
-    const data: { orders: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Node[] } } = await shopifyGraph(
+    const data: { orders: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: EcomOpsNode[] } } = await shopifyGraph(
       `query($cur:String){ orders(first:50, after:$cur, sortKey:CREATED_AT, reverse:true, query:${JSON.stringify(query)}){ pageInfo{ hasNextPage endCursor } nodes{
         name createdAt cancelledAt sourceName displayFulfillmentStatus displayFinancialStatus paymentGatewayNames
         shippingAddress{ city name phone } totalPriceSet{ shopMoney{ amount } }
@@ -53,7 +38,7 @@ async function pages(query: string, limit: number) {
   return out;
 }
 
-function shape(node: Node, outcomes: Record<string, { s: EcomDeskOutcome }>): OpsOrder {
+function shape(node: EcomOpsNode, outcomes: Record<string, { s: EcomDeskOutcome }>): OpsOrder {
   const qty = node.lineItems.nodes.reduce((s, i) => s + i.quantity, 0);
   const total = n(node.totalPriceSet.shopMoney.amount);
   const city = node.shippingAddress?.city || "";
@@ -84,7 +69,7 @@ export function postexConfigured() {
 
 export async function getEcomOps() {
   const desk = await deskState();
-  if (!cache || Date.now() - cache.at >= FRESH_MS) {
+  if (!cache || Date.now() - cache.at >= FRESH_MS_1_MIN) {
     const since = new Date(Date.now() - 21 * 864e5).toISOString().slice(0, 10);
     const [openNodes, refundNodes] = await Promise.all([
       pages("test:false fulfillment_status:unfulfilled status:open", 150),

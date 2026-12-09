@@ -8,20 +8,13 @@
 //   - publish gap / oversell: null when their live sources both fail.
 //   - weak landings: needs META_ACCESS_TOKEN. Without it the section is null.
 // Aggregates only: units, links and spend. No cost or margin.
-import { SERVE_STALE, TTL } from "@/lib/constants";
-import type { LandingRow, StockAdsGuardFeed, WeakAd } from "@/lib/types";
+import { GRAPH, KEY_STOCK, KEY_WEAK, PURCH, SERVE_STALE, STOCK_ADS_GUARD_KEY, STOCK_ADS_GUARD_WINDOW_DAYS, TTL } from "@/lib/constants";
+import type { LandingRow, StockAdsGuardFeed, StockParts, WeakAd, WeakParts } from "@/lib/types";
 import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getCatalogTriage } from "@/lib/live/catalog-triage";
 import { getOmniSync } from "@/lib/live/site-health-snapshot";
 import { metaAccounts, metaRows, metaToken, reasonOf } from "@/lib/live/new-customers";
-
-const KEY = "marketing:stock-ads-guard";
-const KEY_STOCK = "marketing:stock-ads-guard:stock";
-const KEY_WEAK = "marketing:stock-ads-guard:weak";
-const GRAPH = "https://graph.facebook.com/v23.0";
-const WINDOW_DAYS = 7;
-const PURCH = ["purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase"];
 
 // ---- output shape (the same shape the legacy builder wrote to data/marketing/stock_ads_guard.json) ----------------------
 
@@ -81,8 +74,6 @@ async function metaByIds(ids: string[], fields: string): Promise<Record<string, 
 
 // ---- stock sections (GTech-derived, cached 5 minutes) -----------------------------------------------------------------
 
-type StockParts = { publish_gap: StockAdsGuardFeed["publish_gap"]; oversell: StockAdsGuardFeed["oversell"] };
-
 async function buildStock(): Promise<StockParts> {
   const [tri, omni] = await Promise.all([getCatalogTriage().catch(() => null), getOmniSync().catch(() => null)]);
   if (!tri && !omni) throw new Error("catalog triage and omni sync both returned nothing");
@@ -103,15 +94,10 @@ async function buildStock(): Promise<StockParts> {
 
 // ---- weak landings (Meta-derived, cached 30 minutes) ------------------------------------------------------------------
 
-type WeakParts = {
-  weak_landings: NonNullable<StockAdsGuardFeed["weak_landings"]>;
-  landing_table: LandingRow[];
-};
-
 async function buildWeak(): Promise<WeakParts> {
   const asOf = ymd(pktNow());
   const to = addDays(asOf, -1); // today is partial
-  const from = addDays(to, -(WINDOW_DAYS - 1));
+  const from = addDays(to, -(STOCK_ADS_GUARD_WINDOW_DAYS - 1));
   const accounts = await metaAccounts();
   if (!accounts.length) throw new Error("no Meta ad account (META_AD_ACCOUNT_ID is blank)");
 
@@ -225,8 +211,8 @@ export async function getStockAdsGuard(): Promise<StockAdsGuardFeed | null> {
     }
   }
 
-  if (reasons.length) markFallback(KEY, reasons.join("; ") + ".");
-  else clearFallback(KEY);
+  if (reasons.length) markFallback(STOCK_ADS_GUARD_KEY, reasons.join("; ") + ".");
+  else clearFallback(STOCK_ADS_GUARD_KEY);
 
   if (!stock.publish_gap && !stock.oversell && !weak) return null;
 
@@ -243,6 +229,6 @@ export async function getStockAdsGuard(): Promise<StockAdsGuardFeed | null> {
       "publish_gap = in-stock products not live (found money); oversell = live online with 0 network stock (will cancel or be returned); " +
       "weak_landings = paid clicks CONFIRMED on /search or /cart (waste). unverified_count and unverified_spend_7d = ads whose link is blank or the bare homepage " +
       "(not captured in the feed, or a catalog/DPA default): verify manually, NOT counted as waste. Spend is ad performance only (no cost or margin). " +
-      `Window: the last ${WINDOW_DAYS} days to yesterday (Pakistan time).`,
+      `Window: the last ${STOCK_ADS_GUARD_WINDOW_DAYS} days to yesterday (Pakistan time).`,
   };
 }

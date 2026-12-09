@@ -1,5 +1,5 @@
 import { SHOPS } from "@/lib/constants";
-import type { CommissionFeed } from "@/lib/types";
+import type { CommissionFeed, CommissionRow, CommissionTerritory, Rewards } from "@/lib/types";
 import { NavMenu } from "@/components/nav-menu";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
@@ -33,42 +33,6 @@ function paceTone(value: number | null) {
   return "text-red-700";
 }
 
-type Row = {
-  code: string;
-  name: string;
-  store: string;
-  store_code: string;
-  off_roster?: boolean;
-  target: number;
-  net: number;
-  achievement: number | null;
-  base: number;
-  bounty: number;
-  head_office: number;
-  till_cash: number;
-  proj_achievement: number | null;
-};
-
-type Rewards = {
-  base_tiers: { min_achievement_pct: number; amount: number }[];
-  cash_slabs: { min_bill: number; bonus: number }[];
-  manager_bands: { band: string; min: number; tiers: { min: number; amount: number }[] }[];
-  aged_bounty: { status?: string; tiers?: { min_age_days: number; pct: number }[] } | null;
-};
-
-type Territory = {
-  label: string;
-  manager: string;
-  net: number;
-  target: number;
-  achievement: number | null;
-  shops_at_gate: number;
-  shops_needed: number;
-  gate_met: boolean;
-  tier_reached: number | null;
-  pays: boolean;
-};
-
 export default async function CommissionPage({ searchParams }: { searchParams: Promise<{ shop?: string }> }) {
   const email = await requireModule("outlets");
   const raw = await searchParams;
@@ -86,11 +50,11 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
   }
 
   const inScope = (code: string) => !chosen || code === chosen.code;
-  const staff = ((feed?.staff || []) as unknown as Row[]).filter((row) => inScope(row.store_code));
+  const staff = ((feed?.staff || []) as unknown as CommissionRow[]).filter((row) => inScope(row.store_code));
   const managers = (feed?.managers || []).filter((row) => inScope(row.store_code));
   const warnings = (feed?.roster_warnings || []).filter((row) => inScope(row.shop_code));
   const rewards = (feed?.rewards || {}) as unknown as Rewards;
-  const territories = scope.all && feed?.regions ? Object.entries(feed.regions as unknown as Record<string, Territory>) : [];
+  const territories = scope.all && feed?.regions ? Object.entries(feed.regions as unknown as Record<string, CommissionTerritory>) : [];
 
   const headOffice = sum(staff.map((row) => row.head_office));
   const bounty = sum(staff.map((row) => row.bounty));

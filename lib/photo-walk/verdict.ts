@@ -1,10 +1,8 @@
 // The photo check and the scores, as pure functions. Ported from finance-dashboard/api/_lib/pwalk_defs.js and
 // api/pwalk/walk.js. The prompt and the station wording come from defs-data.ts (generated from the old file).
-import { DEFECT_CATEGORIES, DEFS, KEY_STATIONS, OPTIONAL_STATIONS } from "@/lib/constants";
+import { DEFECT_CATEGORIES, KEY_STATIONS, OPTIONAL_STATIONS, QUIET_STATIONS } from "@/lib/constants";
 import type { Remarks, ScoreWalk, WalkVerdict } from "@/lib/types";
 import { dueByFor, stationDef } from "@/lib/photo-walk/defs";
-
-const QUIET_STATIONS: string[] = [...DEFS.QUIET_STATIONS];
 
 /** The prompt for one station. Image 1 is today's picture; image 2, when given, is the shop's reference picture. */
 export function rubricFor(key: string, date: string, profile: string, referenceDate: string | null, rechecks: string[]): string {

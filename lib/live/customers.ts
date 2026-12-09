@@ -1,25 +1,13 @@
-import { SERVE_STALE } from "@/lib/constants";
+import { CUSTOMERS_LABELS, EX, FRESH_MS_1_MIN, ORDER, SERVE_STALE } from "@/lib/constants";
 import type { CustomersView, Segment } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 
-const FRESH_MS = 60_000;
-const EX = "'00100020001','00100010019','00100010005','00100020005','00100010010','00100010007','00100010006'";
 const NORM = (col: string) => {
   const cl = `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(ISNULL(${col},''),'-',''),' ',''),'+',''),'.',''),'(',''),')',''),'/','')`;
   const dig = `${cl} NOT LIKE '%[^0-9]%'`;
   return `CASE WHEN ${dig} AND LEN(${cl})=11 AND LEFT(${cl},2)='03' THEN ${cl} WHEN ${dig} AND LEN(${cl})=10 AND LEFT(${cl},1)='3' THEN '0'+${cl} WHEN ${dig} AND LEN(${cl})=12 AND LEFT(${cl},3)='923' THEN '0'+RIGHT(${cl},10) END`;
 };
-
-const LABELS: Record<string, string> = {
-  active: "Active · within 90 days",
-  recent: "Recent · 3 to 6 months",
-  lapsing: "Lapsing · 6 to 12 months",
-  react_12_18: "Reactivation · 12 to 18 months",
-  react_18_24: "Reactivation · 18 to 24 months",
-  dormant: "Dormant · over 2 years",
-};
-const ORDER = Object.keys(LABELS);
 
 function n(v: unknown) {
   const x = Number(v);
@@ -27,11 +15,11 @@ function n(v: unknown) {
 }
 
 function seg(key: string): Segment {
-  return { key, label: LABELS[key] || key, size: 0, avg: 0, vip: 0 };
+  return { key, label: CUSTOMERS_LABELS[key] || key, size: 0, avg: 0, vip: 0 };
 }
 
 export async function getCustomers(): Promise<CustomersView> {
-  return cached("customers", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("customers", FRESH_MS_1_MIN / 1000, build, SERVE_STALE);
 }
 
 async function build(): Promise<CustomersView> {

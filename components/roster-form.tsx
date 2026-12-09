@@ -1,7 +1,6 @@
+import { ROSTER_FORM_SELECT } from "@/lib/constants";
 import { saveRoster } from "@/lib/actions/roster";
 import { Button } from "@/components/ui/button";
-
-const SELECT = "rounded-md border bg-background px-2 py-1 text-sm";
 
 /** Messages after a roster save, from the ?saved / ?e flags the action redirects with. */
 export function RosterNotice({ flag }: { flag: string | undefined }) {
@@ -59,7 +58,7 @@ export function RosterForm({
               <tr key={person.code} className="border-t">
                 <td className="py-1.5 pr-3">{person.name || person.code} <span className="text-xs text-muted-foreground">{person.code}</span></td>
                 <td className="py-1.5 pr-3">
-                  <select name={`place_${person.code}`} defaultValue={person.shop} className={SELECT}>
+                  <select name={`place_${person.code}`} defaultValue={person.shop} className={ROSTER_FORM_SELECT}>
                     <option value="">Not placed</option>
                     {shops.map((shop) => (
                       <option key={shop.code} value={shop.code}>{shop.name}</option>

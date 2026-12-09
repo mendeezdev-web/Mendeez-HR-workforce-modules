@@ -1,22 +1,10 @@
 "use client";
 
-import type { Defect } from "@/lib/types";
+import { DEFECT_ACTIONS_CATEGORIES } from "@/lib/constants";
+import type { DefectActionsResult } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
-
-type Result = { ok: true; defect: Defect } | { ok: false; error: string };
-
-// The categories the server accepts for a defect (lib/records/photo-defects.ts defectAction).
-const CATEGORIES: [string, string][] = [
-  ["cleaning", "Cleaning"],
-  ["maintenance", "Maintenance"],
-  ["it_pos", "POS / internet"],
-  ["stock", "Stock"],
-  ["staff", "Staff"],
-  ["safety", "Safety"],
-  ["other", "Other"],
-];
 
 // The buttons on one defect. A shop can say it is fixed; the next picture decides. Head office closes, reopens and
 // sets the category. The server checks all of this again; the buttons only show what the user may do.
@@ -31,7 +19,7 @@ export function DefectActions({
   status: string;
   category: string;
   headOffice: boolean;
-  run: (id: string, action: "fixed" | "close" | "reopen" | "category", note: string, category: string) => Promise<Result>;
+  run: (id: string, action: "fixed" | "close" | "reopen" | "category", note: string, category: string) => Promise<DefectActionsResult>;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState("");
@@ -70,8 +58,8 @@ export function DefectActions({
           disabled={pending}
           onChange={(e) => go("category", e.target.value)}
         >
-          {!CATEGORIES.some(([v]) => v === category) ? <option value={category}>{category || "No category"}</option> : null}
-          {CATEGORIES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+          {!DEFECT_ACTIONS_CATEGORIES.some(([v]) => v === category) ? <option value={category}>{category || "No category"}</option> : null}
+          {DEFECT_ACTIONS_CATEGORIES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
         </select>
       ) : null}
       {message ? <span className="text-sm text-muted-foreground">{message}</span> : null}

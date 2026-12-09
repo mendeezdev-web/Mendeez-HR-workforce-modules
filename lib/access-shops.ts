@@ -1,14 +1,12 @@
 // Server-side helpers that apply the outlet scope (lib/access-scope.ts) to a signed-in person. They load the regional
 // territories from the targets document. If that config cannot be read, the scope is empty (fails closed).
 import { SHOPS } from "@/lib/constants";
-import type { Scope } from "@/lib/types";
+import type { AccessShopsShop, Scope } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { shopScopeOf } from "@/lib/access";
 
 import { inScope } from "@/lib/access-scope";
 import { readTerritories } from "@/lib/live/targets-config";
-
-type Shop = (typeof SHOPS)[number];
 
 export async function scopeFor(email: string): Promise<Scope> {
   let territories = null;
@@ -26,7 +24,7 @@ export async function canSeeShop(email: string, code: string): Promise<boolean> 
 }
 
 /** The shops this person may see, in shop order. If there are none, the person is sent to their phone page. */
-export async function scopedShopsOrLeave(email: string): Promise<Shop[]> {
+export async function scopedShopsOrLeave(email: string): Promise<AccessShopsShop[]> {
   const scope = await scopeFor(email);
   const shops = SHOPS.filter((s) => inScope(scope, s.code));
   if (shops.length === 0) redirect("/app");
@@ -34,7 +32,7 @@ export async function scopedShopsOrLeave(email: string): Promise<Shop[]> {
 }
 
 /** The requested shop if it is in the list the person may see, otherwise the first of that list. */
-export function pickShop(shops: Shop[], requested: string | undefined): Shop {
+export function pickShop(shops: AccessShopsShop[], requested: string | undefined): AccessShopsShop {
   return shops.find((s) => s.code === String(requested || "")) || shops[0];
 }
 
@@ -45,7 +43,7 @@ export function pickShop(shops: Shop[], requested: string | undefined): Shop {
 export async function retailShop(
   email: string,
   requested: string | undefined,
-): Promise<{ code: string; shops: Shop[]; seesAll: boolean }> {
+): Promise<{ code: string; shops: AccessShopsShop[]; seesAll: boolean }> {
   const scope = await scopeFor(email);
   const shops = SHOPS.filter((s) => inScope(scope, s.code));
   if (scope.all) {

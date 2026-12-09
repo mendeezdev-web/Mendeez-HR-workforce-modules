@@ -4,10 +4,7 @@
 // apostrophe, so Excel and Google Sheets show it as text instead of running it as a formula. Numbers are written as
 // they are, so a negative amount stays a number.
 
-const FORMULA_START = /^[=+\-@\t\r]/;
-// Text that is only a number (for example "-500.00", as a driver may return a decimal). It cannot run as a formula, so it
-// is written unchanged and Excel reads it as a number.
-const NUMBER_TEXT = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
+import { FORMULA_START, NUMBER_TEXT } from "@/lib/constants";
 
 export function csvCell(value: unknown): string {
   if (value == null) return "";

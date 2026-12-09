@@ -1,4 +1,4 @@
-import { MODULES, ROLES, SHOPS } from "@/lib/constants";
+import { ACCESS_ERRORS, MODULES, ROLES, SHOPS } from "@/lib/constants";
 import Link from "next/link";
 import { FieldSelect } from "@/components/field-select";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -11,14 +11,6 @@ import { ASSIGNABLE_ROLES } from "@/lib/access-store";
 
 export const dynamic = "force-dynamic";
 
-const ERRORS: Record<string, string> = {
-  "bad-email": "Enter a valid email address.",
-  "bad-role": "Choose a role from the list.",
-  "outlet-needs-shop": "An outlet role must be locked to one shop.",
-  owner: "The owner account is set by LOGIN_EMAIL and cannot be changed here.",
-  save: "That change was not saved. Try again.",
-};
-
 const shopName = (code: string) => (code ? SHOPS.find((s) => s.code === code)?.name || code : "Head office");
 const titleOf = (id: string) => MODULES.find((m) => m.id === id)?.title || id;
 
@@ -30,7 +22,7 @@ export default async function AccessPage({
   const email = await requireModule("access");
   const q = await searchParams;
   const people = slicePage(directory(), readPage(q.page));
-  const error = q.e ? ERRORS[q.e] || "That change was not saved." : "";
+  const error = q.e ? ACCESS_ERRORS[q.e] || "That change was not saved." : "";
 
   return (
     <Shell title="Access" email={email}>

@@ -1,12 +1,12 @@
 "use server";
 
+import { CARD_BACK } from "@/lib/constants";
 import type { CardVerdict } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { answerMerchant, markSeen, NeedsAck, uploadRows } from "@/lib/live/card-ledger";
 
-const BACK = "/finance/card";
-const fail = (msg: string): never => redirect(`${BACK}?error=${encodeURIComponent(msg)}`);
+const fail = (msg: string): never => redirect(`${CARD_BACK}?error=${encodeURIComponent(msg)}`);
 
 // The browser has already cut the sheet down to plain rows (see card-sheet.ts) and sends them as JSON.
 export async function uploadCardSheetAction(formData: FormData) {
@@ -26,7 +26,7 @@ export async function uploadCardSheetAction(formData: FormData) {
     if (e instanceof NeedsAck) fail(e.message);
     fail(e instanceof Error ? e.message.slice(0, 300) : "Upload failed.");
   }
-  redirect(`${BACK}?done=uploaded`);
+  redirect(`${CARD_BACK}?done=uploaded`);
 }
 
 export async function answerMerchantAction(formData: FormData) {
@@ -37,7 +37,7 @@ export async function answerMerchantAction(formData: FormData) {
   } catch (e) {
     fail(e instanceof Error ? e.message : "Could not save the answer.");
   }
-  redirect(BACK);
+  redirect(CARD_BACK);
 }
 
 export async function markSeenAction(formData: FormData) {
@@ -47,5 +47,5 @@ export async function markSeenAction(formData: FormData) {
   } catch (e) {
     fail(e instanceof Error ? e.message : "Could not save.");
   }
-  redirect(BACK);
+  redirect(CARD_BACK);
 }

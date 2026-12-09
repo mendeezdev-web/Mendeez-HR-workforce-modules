@@ -11,8 +11,8 @@
 // sheet and not counted, so nothing is counted twice.
 // Server-only.
 
-import { CARD_ENTRIES_KEY } from "@/lib/constants";
-import type { CardEntry, ReviewAction } from "@/lib/types";
+import { CARD_ENTRIES_KEY, ISO_DATE_STRICT_RE } from "@/lib/constants";
+import type { CardEntriesDoc, CardEntry, ReviewAction } from "@/lib/types";
 import { canOpen, person, shopLock } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 
@@ -21,13 +21,10 @@ export const canEnterCard = (email: string) => !shopLock(email) && canOpen(email
 /** Finance reviews the entries. */
 export const canReviewCard = (email: string) => !shopLock(email) && canOpen(email, "finance");
 
-type Doc = { entries: CardEntry[] };
-
 export class EntryConflict extends Error {}
 
-const DATE = /^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
 export const isDay = (s: unknown) => {
-  if (!DATE.test(String(s))) return false;
+  if (!ISO_DATE_STRICT_RE.test(String(s))) return false;
   const d = new Date(String(s) + "T00:00:00Z");
   return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 };
@@ -36,7 +33,7 @@ const text = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").t
 
 // Keeps only well-formed entries, so a hand edit of the document can never break the ledger.
 function clean(raw: unknown): CardEntry[] {
-  const list = raw && typeof raw === "object" && Array.isArray((raw as Doc).entries) ? (raw as Doc).entries : [];
+  const list = raw && typeof raw === "object" && Array.isArray((raw as CardEntriesDoc).entries) ? (raw as CardEntriesDoc).entries : [];
   return list.filter((e): e is CardEntry =>
     !!e && typeof e === "object" && typeof e.id === "string" && isDay(e.d) && (e.kind === "charge" || e.kind === "topup") &&
     Number.isFinite(Number(e.usd)) && Number(e.usd) > 0,
@@ -44,7 +41,7 @@ function clean(raw: unknown): CardEntry[] {
 }
 
 export async function readEntries(): Promise<{ entries: CardEntry[]; stamp: string | null }> {
-  const row = await readAppConfigRow<Doc>(CARD_ENTRIES_KEY);
+  const row = await readAppConfigRow<CardEntriesDoc>(CARD_ENTRIES_KEY);
   return { entries: clean(row?.value), stamp: row?.updated_at ?? null };
 }
 
@@ -82,7 +79,7 @@ async function change(by: string, fn: (entries: CardEntry[]) => CardEntry[] | st
   const { entries, stamp } = await readEntries();
   const next = fn(entries);
   if (typeof next === "string") throw new Error(next);
-  const saved = await writeAppConfigIf<Doc>(CARD_ENTRIES_KEY, { entries: next }, by, stamp);
+  const saved = await writeAppConfigIf<CardEntriesDoc>(CARD_ENTRIES_KEY, { entries: next }, by, stamp);
   if (!saved) throw new EntryConflict("Someone else saved a card entry at the same moment. Nothing was changed; try again.");
 }
 

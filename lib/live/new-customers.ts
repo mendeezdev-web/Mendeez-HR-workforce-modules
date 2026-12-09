@@ -11,34 +11,15 @@
 // No snapshot fallback: when Shopify is not configured or the build fails, the feed is null and the page says so.
 //   - no META_ACCESS_TOKEN -> the Shopify counts stay live, the Meta cost fields are blank and the feed says why.
 // Month to YESTERDAY only (Pakistan time). Aggregates only: no order names, phones or addresses leave this file.
-import { SERVE_STALE, TTL } from "@/lib/constants";
-import type { CampaignRow, ChannelRow, NewCustomersFeed } from "@/lib/types";
+import { BACKOFF_MS, GRAPH, NEW_CUSTOMERS_KEY, NEW_CUSTOMERS_LABEL, NEW_CUSTOMERS_MAX_ORDER_PAGES, ORDERS_Q, PAID, SERVE_STALE, TTL } from "@/lib/constants";
+import type { CampaignRow, ChannelRow, MetaCamp, MetaSpend, NewCustomersBuilt, NewCustomersFeed, NewCustomersOrderNode, NewCustomersOrdersPage, Order } from "@/lib/types";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 
-const KEY = "marketing:new-customers";
-const GRAPH = "https://graph.facebook.com/v23.0";
-const PAID = ["meta", "google", "snapchat", "tiktok"];
-const LABEL: Record<string, string> = {
-  meta: "Meta",
-  google: "Google",
-  snapchat: "Snapchat",
-  tiktok: "TikTok",
-  direct: "Direct",
-  mergn: "Mergn (email, SMS, push)",
-  other: "Other",
-  unknown: "Unknown",
-};
-const MAX_ORDER_PAGES = 80; // 80 x 100 orders: two months is about 4,000
-const BACKOFF_MS = 2 * 60_000; // after a failed live build, wait before asking Shopify again
-const PURCHASE_TYPES = ["purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase"];
-
 // ---- output shape (the same shape the legacy builder wrote to data/marketing/new_customers.json) -------------------------
 
 // ---- small helpers ------------------------------------------------------------------------------------------------------
-
-type Order = { day: string; cancelled: boolean; idx: number | null; channel: string; utm_campaign: string | null; value: number };
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const pktNow = () => new Date(Date.now() + 5 * 3600e3);
@@ -76,20 +57,7 @@ function classify(s: string): string | null {
 
 // ---- Shopify (read-only) --------------------------------------------------------------------------------------------------
 
-type Money = { shopMoney: { amount: string } } | null;
-type Visit = { source: string | null; utmParameters: { source: string | null; campaign: string | null } | null } | null;
-type OrderNode = {
-  createdAt: string;
-  cancelledAt: string | null;
-  subtotalPriceSet: Money;
-  totalPriceSet: Money;
-  customerJourneySummary: { customerOrderIndex: number | null; firstVisit: Visit; lastVisit: Visit } | null;
-};
-type OrdersPage = { orders: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: OrderNode[] } };
-
-const ORDERS_Q = `query($q:String!,$after:String){ orders(first:100, after:$after, sortKey:CREATED_AT, query:$q){ pageInfo{ hasNextPage endCursor } nodes{ createdAt cancelledAt subtotalPriceSet{ shopMoney{ amount } } totalPriceSet{ shopMoney{ amount } } customerJourneySummary{ customerOrderIndex firstVisit{ source utmParameters{ source campaign } } lastVisit{ source utmParameters{ source campaign } } } } } }`;
-
-function toOrder(n: OrderNode): Order {
+function toOrder(n: NewCustomersOrderNode): Order {
   const j = n.customerJourneySummary;
   const visit = j?.lastVisit || j?.firstVisit || null;
   const src = low(visit?.source);
@@ -114,9 +82,9 @@ function toOrder(n: OrderNode): Order {
 async function fetchOrders(fromDay: string): Promise<Order[]> {
   const orders: Order[] = [];
   let after: string | null = null;
-  for (let page = 0; page <= MAX_ORDER_PAGES; page++) {
-    if (page === MAX_ORDER_PAGES) throw new Error(`Shopify order walk stopped after ${MAX_ORDER_PAGES} pages - refusing an incomplete count`);
-    const d: OrdersPage = await shopifyGraph<OrdersPage>(ORDERS_Q, { q: `created_at:>=${fromDay}`, after });
+  for (let page = 0; page <= NEW_CUSTOMERS_MAX_ORDER_PAGES; page++) {
+    if (page === NEW_CUSTOMERS_MAX_ORDER_PAGES) throw new Error(`Shopify order walk stopped after ${NEW_CUSTOMERS_MAX_ORDER_PAGES} pages - refusing an incomplete count`);
+    const d: NewCustomersOrdersPage = await shopifyGraph<NewCustomersOrdersPage>(ORDERS_Q, { q: `created_at:>=${fromDay}`, after });
     for (const node of d.orders.nodes) orders.push(toOrder(node));
     if (!d.orders.pageInfo.hasNextPage) break;
     after = d.orders.pageInfo.endCursor;
@@ -175,9 +143,6 @@ export async function metaAccounts(): Promise<{ id: string; name: string }[]> {
   return [...found.entries()].map(([id, name]) => ({ id, name }));
 }
 
-type MetaCamp = { name: string; account: string | null; status: string | null };
-type MetaSpend = { camps: Map<string, MetaCamp>; thisSpend: Map<string, number>; prevSpend: Map<string, number> };
-
 async function addSpend(acct: string, since: string, until: string, into: Map<string, number>, camps: Map<string, MetaCamp>) {
   const rows = await metaRows(`/act_${acct}/insights`, {
     level: "campaign",
@@ -210,9 +175,7 @@ async function loadMeta(from: string, to: string, prevFrom: string, prevTo: stri
 
 // ---- the build -----------------------------------------------------------------------------------------------------------
 
-type Built = { feed: NewCustomersFeed; metaReason: string | null };
-
-async function build(): Promise<Built> {
+async function build(): Promise<NewCustomersBuilt> {
   const asOf = ymd(pktNow());
   const to = addDays(asOf, -1); // today is partial
   const month = to.slice(0, 7);
@@ -259,7 +222,7 @@ async function build(): Promise<Built> {
     const spend = paid ? spendOf[key] ?? null : null;
     const row: ChannelRow = {
       key,
-      label: LABEL[key] || key,
+      label: NEW_CUSTOMERS_LABEL[key] || key,
       paid,
       orders: rows.length,
       new: n,
@@ -469,7 +432,7 @@ async function build(): Promise<Built> {
 let lastFail: { at: number; reason: string } | null = null;
 
 function unavailable(reason: string): null {
-  markFallback(KEY, `Live new-customer data is not available (${reason}). Nothing is shown until the live build works.`);
+  markFallback(NEW_CUSTOMERS_KEY, `Live new-customer data is not available (${reason}). Nothing is shown until the live build works.`);
   return null;
 }
 
@@ -481,13 +444,13 @@ export async function getNewCustomers(): Promise<NewCustomersFeed | null> {
   if (!shopifyConfigured()) return unavailable("SHOPIFY_API_KEY is not set");
   if (lastFail && Date.now() - lastFail.at < BACKOFF_MS) return unavailable(lastFail.reason);
   try {
-    const built = await cached(KEY, TTL.ads, build, SERVE_STALE);
+    const built = await cached(NEW_CUSTOMERS_KEY, TTL.ads, build, SERVE_STALE);
     lastFail = null;
     // re-mark on every read: a cached value never reaches the build again, so the banner must come from here
     if (built.metaReason) {
-      markFallback(KEY, `Meta spend is not live (${built.metaReason}), so cost per new customer is blank. The Shopify counts are live.`);
+      markFallback(NEW_CUSTOMERS_KEY, `Meta spend is not live (${built.metaReason}), so cost per new customer is blank. The Shopify counts are live.`);
     } else {
-      clearFallback(KEY);
+      clearFallback(NEW_CUSTOMERS_KEY);
     }
     return built.feed;
   } catch (e) {

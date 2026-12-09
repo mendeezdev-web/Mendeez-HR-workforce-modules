@@ -1,21 +1,9 @@
-import { REQUEST_CATEGORIES, REQUEST_STATUS, SHOPS } from "@/lib/constants";
+import { OPEN_REQUEST_STATUSES, PLACES, PRIORITY, REQUEST_CATEGORIES, REQUEST_STATUS, WALK_CAT, WALK_OPEN, retailRequestsHeld } from "@/lib/constants";
 import type { RequestRow, RetailRequests } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { defectDocs } from "@/lib/records/photo-walks";
 import { listShopRequestDocs } from "@/lib/records/shop-requests";
 import { addDays, pktToday } from "@/lib/services/dates";
-
-/** the request book and its SLA config are authored state written by this app, not a generated feed */
-const OFFICES = [
-  { code: "90000000001", name: "Head office" },
-  { code: "90000000002", name: "Warehouse" },
-  { code: "90000000003", name: "E-commerce" },
-] as const;
-const PLACES = [...SHOPS, ...OFFICES];
-const WALK_CAT: Record<string, string> = { maintenance: "store", it_pos: "it", safety: "safety" };
-const WALK_OPEN = ["open", "fixed_claimed", "evidence"];
-const PRIORITY: Record<string, string> = { critical: "urgent", high: "normal", medium: "normal", low: "low" };
-const OPEN = ["new", "assigned"];
 
 function placeName(code: string, fallback = "") {
   return PLACES.find((place) => place.code === code)?.name || fallback || code;
@@ -31,7 +19,7 @@ function scrub(value: unknown) {
 }
 
 function looksFixed(row: { status?: string; walk?: { status?: string } | null }) {
-  return !!row.walk && (row.walk.status === "evidence" || row.walk.status === "closed") && OPEN.includes(String(row.status || ""));
+  return !!row.walk && (row.walk.status === "evidence" || row.walk.status === "closed") && OPEN_REQUEST_STATUSES.includes(String(row.status || ""));
 }
 
 function isBacklog(row: { source?: string; status?: string; created_at?: string; reopened_at?: string; walk?: { status?: string } | null }, before: string) {
@@ -39,7 +27,7 @@ function isBacklog(row: { source?: string; status?: string; created_at?: string;
 }
 
 function isOverdue(row: { status?: string; due?: string; priority?: string; reopened_at?: string; created_at?: string; source?: string; walk?: { status?: string } | null }, sla: Record<string, number>, before: string, today: string) {
-  if (!OPEN.includes(String(row.status || "")) || looksFixed(row) || isBacklog(row, before)) return false;
+  if (!OPEN_REQUEST_STATUSES.includes(String(row.status || "")) || looksFixed(row) || isBacklog(row, before)) return false;
   if (row.status === "assigned") return !!row.due && String(row.due) < today;
   const made = String(row.reopened_at || row.created_at || "").slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(made)) return false;
@@ -116,7 +104,7 @@ function fromDefect(row: Record<string, unknown>) {
   };
 }
 
-async function loadRows(today: string, all: boolean, codes: string[] | null) {
+export async function loadRows(today: string, all: boolean, codes: string[] | null) {
   // SLA and backlog settings live in the app_config row "requests_config" (edited on /config).
   const cfg = (await readAppConfig<Record<string, unknown>>("requests_config")) || {};
   const slaRaw = (cfg.sla_days || {}) as Record<string, number>;
@@ -136,7 +124,7 @@ async function loadRows(today: string, all: boolean, codes: string[] | null) {
   const extra = defects.filter((row) => WALK_CAT[String(row.category || "")] && WALK_OPEN.includes(String(row.status || "")) && !taken.has(String(row.id || "")) && PLACES.some((place) => place.code === String(row.store || ""))).map(fromDefect);
   const rows = [...merged, ...extra].map((row) => present(row, sla, before, today)).filter((row) => !codes || codes.includes(row.code));
   const month = today.slice(0, 7);
-  const open = rows.filter((row) => OPEN.includes(row.status));
+  const open = rows.filter((row) => OPEN_REQUEST_STATUSES.includes(row.status));
   const counts = {
     open: open.length,
     fresh: rows.filter((row) => row.status === "new" && !row.backlog && !row.looksFixed).length,
@@ -154,37 +142,35 @@ async function loadRows(today: string, all: boolean, codes: string[] | null) {
     return {
       code: place.code,
       name: place.name,
-      open: mine.filter((row) => OPEN.includes(row.status)).length,
-      overdue: mine.filter((row) => OPEN.includes(row.status) && row.overdue).length,
-      urgent: mine.filter((row) => OPEN.includes(row.status) && row.priority === "urgent").length,
+      open: mine.filter((row) => OPEN_REQUEST_STATUSES.includes(row.status)).length,
+      overdue: mine.filter((row) => OPEN_REQUEST_STATUSES.includes(row.status) && row.overdue).length,
+      urgent: mine.filter((row) => OPEN_REQUEST_STATUSES.includes(row.status) && row.priority === "urgent").length,
       done: mine.filter((row) => row.status === "done" && row.closed.slice(0, 7) === month).length,
       spend: mine.filter((row) => row.status === "done" && row.closed.slice(0, 7) === month).reduce((sum, row) => sum + (row.cost || 0), 0),
     };
   });
   const cutoff = addDays(today, -60);
-  const listed = all ? rows : rows.filter((row) => OPEN.includes(row.status) || (row.closed || row.opened) >= cutoff);
+  const listed = all ? rows : rows.filter((row) => OPEN_REQUEST_STATUSES.includes(row.status) || (row.closed || row.opened) >= cutoff);
   const pile = (row: RequestRow) => (row.looksFixed ? 2 : row.backlog ? 1 : 0);
   const rank = { urgent: 0, normal: 1, low: 2 } as Record<string, number>;
-  const live = listed.filter((row) => OPEN.includes(row.status)).sort((a, b) => pile(a) - pile(b) || Number(b.overdue) - Number(a.overdue) || (rank[a.priority] ?? 1) - (rank[b.priority] ?? 1) || a.opened.localeCompare(b.opened));
-  const closed = listed.filter((row) => !OPEN.includes(row.status)).sort((a, b) => b.closed.localeCompare(a.closed));
+  const live = listed.filter((row) => OPEN_REQUEST_STATUSES.includes(row.status)).sort((a, b) => pile(a) - pile(b) || Number(b.overdue) - Number(a.overdue) || (rank[a.priority] ?? 1) - (rank[b.priority] ?? 1) || a.opened.localeCompare(b.opened));
+  const closed = listed.filter((row) => !OPEN_REQUEST_STATUSES.includes(row.status)).sort((a, b) => b.closed.localeCompare(a.closed));
   return { counts, places, rows: [...live, ...closed] };
 }
 
-const held = new Map<string, { at: number; data: Awaited<ReturnType<typeof loadRows>> & { today: string } }>();
-
 /** Drops the 60-second memo so the next read shows a save made just now. Call it after any write to the book. */
 export function forgetRequests() {
-  held.clear();
+  retailRequestsHeld.clear();
 }
 
 /** The request book. With `codes`, only requests and places at those shops (a regional manager's scope). */
 export async function getRetailRequests(all = false, codes: string[] | null = null): Promise<RetailRequests> {
   const today = pktToday();
   const key = `${all}|${codes ? [...codes].sort().join(",") : "*"}`;
-  const hit = held.get(key);
+  const hit = retailRequestsHeld.get(key);
   if (hit && Date.now() - hit.at < 60_000) return { ...hit.data, today };
   const data = await loadRows(today, all, codes);
-  held.set(key, { at: Date.now(), data: { today, ...data } });
+  retailRequestsHeld.set(key, { at: Date.now(), data: { today, ...data } });
   return { today, ...data };
 }
 
@@ -193,7 +179,7 @@ export function requestPlaces() {
 }
 
 export function requestMatch(row: RequestRow, filter: { status?: string; shop?: string; cat?: string; src?: string; q?: string }) {
-  const live = OPEN.includes(row.status);
+  const live = OPEN_REQUEST_STATUSES.includes(row.status);
   if (filter.shop && row.code !== filter.shop) return false;
   if (filter.cat && row.category !== filter.cat) return false;
   if (filter.src === "walk" && row.source !== "walk") return false;

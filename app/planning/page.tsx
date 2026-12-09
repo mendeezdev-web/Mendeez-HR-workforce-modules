@@ -1,5 +1,5 @@
-import { BUY_RANKS, BUY_RANK_LABEL, DAILY_WINDOWS, DAILY_WINDOW_LABEL, EX_GROUPS, EX_GROUP_LABEL, MOVE_STAGES, MOVE_STAGE_LABEL, MOVE_STAGE_NOTE, PRICE_OFFER_LABEL, PRICE_SHOWS, PRICE_SHOW_LABEL, THROUGH_BANDS, THROUGH_BAND_LABEL } from "@/lib/constants";
-import type { PlanningView } from "@/lib/types";
+import { BUY_RANKS, BUY_RANK_LABEL, DAILY_WINDOWS, DAILY_WINDOW_LABEL, EX_GROUPS, EX_GROUP_LABEL, MOVE_STAGES, MOVE_STAGE_LABEL, MOVE_STAGE_NOTE, PLANNING_VIEWS, PRICE_OFFER_LABEL, PRICE_SHOWS, PRICE_SHOW_LABEL, THROUGH_BANDS, THROUGH_BAND_LABEL } from "@/lib/constants";
+import type { PlanningPlanningView, PlanningView } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
 import Link from "next/link";
@@ -31,24 +31,6 @@ import { AskPanel } from "@/components/ask-panel";
 export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK");
-const VIEWS = [
-  ["command", "Stock command"],
-  ["moves", "Moves"],
-  ["transfers", "Transfers"],
-  ["buy", "Buy"],
-  ["cutting", "Cutting"],
-  ["po", "6-month plan"],
-  ["accuracy", "PO accuracy"],
-  ["prices", "Prices"],
-  ["exhausted", "Exhausted"],
-  ["restock", "Restock"],
-  ["slow", "Slow movers"],
-  ["through", "Sell-through"],
-  ["daily", "Daily sales"],
-  ["sizes", "Size sets"],
-  ["sourcing", "Sourcing"],
-] as const;
-type View = (typeof VIEWS)[number][0];
 
 function dbError(e: unknown) {
   return e instanceof Error && e.message === "missing-db-env"
@@ -59,7 +41,7 @@ function dbError(e: unknown) {
 export default async function PlanningPage({ searchParams }: { searchParams: Promise<{ view?: string; page?: string; q?: string; stage?: string; shop?: string; gap?: string; rank?: string; cat?: string; sup?: string; show?: string; group?: string; cut?: string; sku?: string; when?: string; under?: string; band?: string; win?: string }> }) {
   const email = await requireUser();
   const q = await searchParams;
-  const view = (VIEWS.some((v) => v[0] === q.view) ? q.view : "command") as View;
+  const view = (PLANNING_VIEWS.some((v) => v[0] === q.view) ? q.view : "command") as PlanningPlanningView;
   let error = "";
   if (view !== "command" && view !== "moves" && view !== "transfers" && view !== "buy" && view !== "cutting" && view !== "po" && view !== "accuracy" && view !== "restock" && view !== "slow" && view !== "through" && view !== "daily" && view !== "prices" && view !== "exhausted" && !dbConfigured()) error = "The database login is not set.";
 
@@ -73,7 +55,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
       <div className="mt-3">
         <NavMenu
           label="View"
-          items={VIEWS.map(([id, label]) => ({
+          items={PLANNING_VIEWS.map(([id, label]) => ({
             href: id === "command" ? "/planning" : `/planning?view=${id}`,
             label,
             current: view === id,
@@ -86,7 +68,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
         <Link href="/planning/push" className="underline">Push to shops</Link>
       </p>
       {/* keyed on the view: the header and the view menu show at once, and a new view shows its own loading block */}
-      <Suspense key={view} fallback={<BlockLoading label={VIEWS.find((v) => v[0] === view)?.[1] || "this view"} />}>
+      <Suspense key={view} fallback={<BlockLoading label={PLANNING_VIEWS.find((v) => v[0] === view)?.[1] || "this view"} />}>
       {view === "command" ? <Command page={readPage(q.page)} q={q.q} /> : null}
       {view === "moves" ? <Movement page={readPage(q.page)} gapPage={readPage(q.gap)} stage={q.stage} shop={q.shop} q={q.q} /> : null}
       {view === "transfers" ? <Transfers page={readPage(q.page)} q={q.q} /> : null}
@@ -292,7 +274,7 @@ async function load() {
   }
 }
 
-async function Board({ view, page }: { view: Exclude<View, "sourcing" | "command" | "moves" | "transfers" | "buy" | "cutting" | "po" | "accuracy" | "restock" | "slow" | "through" | "daily" | "prices" | "exhausted">; page: number }) {
+async function Board({ view, page }: { view: Exclude<PlanningPlanningView, "sourcing" | "command" | "moves" | "transfers" | "buy" | "cutting" | "po" | "accuracy" | "restock" | "slow" | "through" | "daily" | "prices" | "exhausted">; page: number }) {
   const { data, error } = await load();
   if (error || !data) return <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p>;
   return (

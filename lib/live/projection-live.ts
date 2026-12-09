@@ -5,15 +5,12 @@
 // while one rebuild runs behind the page (SERVE_STALE); only the very first visit after a deploy waits.
 // The 15th freeze happens here too: the first computation on or after the 15th (by the data date) adds next month's snapshot
 // to app_config 'projection_log'. That write is write-once: the log is re-read just before writing, a month that is already there is never replaced, and the write is refused if anyone saved the log in between.
-import { SERVE_STALE } from "@/lib/constants";
+import { PROJECTION_LIVE_KEY, PROJECTION_LIVE_TTL_S, SERVE_STALE } from "@/lib/constants";
 import type { LiveProjection, ProjectionLog } from "@/lib/types";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { gatherProjectionInput } from "@/lib/live/projection-inputs";
 import { buildProjection } from "@/lib/projection/engine";
 import { cached } from "@/lib/services/cache";
-
-const KEY = "feed:projection";
-const TTL_S = 30 * 60;
 
 function pktStamp(): string {
   return new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
@@ -49,5 +46,5 @@ async function build(): Promise<LiveProjection> {
 
 /** The current projection. Throws when the retail feed cannot be read (the projection cannot run without it). */
 export function getLiveProjection(): Promise<LiveProjection> {
-  return cached(KEY, TTL_S, build, SERVE_STALE);
+  return cached(PROJECTION_LIVE_KEY, PROJECTION_LIVE_TTL_S, build, SERVE_STALE);
 }

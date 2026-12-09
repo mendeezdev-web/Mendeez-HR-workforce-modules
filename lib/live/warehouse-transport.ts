@@ -1,34 +1,17 @@
-import { WAREHOUSE_TRANSPORT_KINDS, WAREHOUSE_TRANSPORT_STATUSES, WAREHOUSE_TRANSPORT_VIEWS } from "@/lib/constants";
-import type { Bill, WarehouseTransportLine } from "@/lib/types";
+import { FRESH_MS_1_MIN, WAREHOUSE_TRANSPORT_KINDS, WAREHOUSE_TRANSPORT_STATUSES, WAREHOUSE_TRANSPORT_VIEWS } from "@/lib/constants";
+import type { Loose, Rate, RawRecord, Trip, WarehouseTransportBill, WarehouseTransportEntry, WarehouseTransportLine, WarehouseTransportMove, WarehouseTransportPack } from "@/lib/types";
 import { readAppConfigRow } from "@/lib/live/app-config";
 import { getTransportFeed } from "@/lib/live/transport-moves-feed";
 import { listTransportTrips } from "@/lib/records/transport";
 import { listTransportBills } from "@/lib/records/transport-bills";
 import { pktToday } from "@/lib/services/dates";
 
-/** The logged trips, the rate card and the vendor bills come from Supabase; the gate passes are live. A read that fails is
- *  named on the page. It is never shown as an empty list. */
-const FRESH_MS = 60_000;
-
 /** Drops the cached pack so the next read shows a trip saved or removed just now. */
 export function forgetTransport() {
   cache = null;
 }
 
-type Raw = Record<string, unknown>;
-type Sti = { issue: string; date: string; from: string; to: string; units: number; received: string; receipt: string; status: string };
-type Move = {
-  gp: string; date: string; type: string; kind: string; carrier: string; vehicle: string; driver: string;
-  destination: string; client: string; remarks: string; description: string; pcs: number; cartons: number; units: number;
-  status: string; received: string; days: number; expected: string; by: string; stis: Sti[]; keys: string[];
-};
-type Loose = { issue: string; date: string; from: string; to: string; units: number; received: string; vehicle: string; driver: string };
-type Entry = { id: number; date: string; pickup: string; destination: string; goods: string; kind: string; gp: string; charges: number; vehicle: string; remarks: string; by: string };
-type Rate = { destination: string; rate: number };
-type Trip = { id: string; date: string; destination: string; keys: string[]; groupKeys: string[]; gps: string[]; entries: number[]; stis: string[]; origins: string[]; pcs: number; charges: number; kinds: string[]; billed: { bill: string; amount: number; status: string }[] };
-
-type Pack = { at: number; generated: string; window: number; moves: Move[]; loose: Loose[]; entries: Entry[]; rates: Rate[]; rateAt: string; bills: Raw[]; storeErrors: string[] };
-let cache: Pack | null = null;
+let cache: WarehouseTransportPack | null = null;
 
 function text(value: unknown, max = 120) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -91,16 +74,16 @@ function isDate(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
 }
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<WarehouseTransportPack | null> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   try {
     const feed = await getTransportFeed();
     const today = pktToday();
-    const moves = (Array.isArray(feed.moves) ? feed.moves as Raw[] : []).map((row) => {
+    const moves = (Array.isArray(feed.moves) ? feed.moves as RawRecord[] : []).map((row) => {
       const date = text(row.date, 10);
       const received = text(row.received_on, 10);
       const status = text(row.status, 30);
-      const stis = (Array.isArray(row.stis) ? row.stis as Raw[] : []).map((item) => ({
+      const stis = (Array.isArray(row.stis) ? row.stis as RawRecord[] : []).map((item) => ({
         issue: text(item.issue_no, 30),
         date: text(item.issue_date, 10),
         from: text(item.from, 60),
@@ -143,7 +126,7 @@ async function load(): Promise<Pack | null> {
         keys: [...keys],
       };
     });
-    const loose = (Array.isArray(feed.stis_without_gatepass) ? feed.stis_without_gatepass as Raw[] : []).map((row) => ({
+    const loose = (Array.isArray(feed.stis_without_gatepass) ? feed.stis_without_gatepass as RawRecord[] : []).map((row) => ({
       issue: text(row.issue_no, 30),
       date: text(row.issue_date, 10),
       from: text(row.from, 60),
@@ -153,14 +136,14 @@ async function load(): Promise<Pack | null> {
       vehicle: text(row.vehicle, 40),
       driver: text(row.driver, 40),
     }));
-    let entries: Entry[] = [];
+    let entries: WarehouseTransportEntry[] = [];
     let rates: Rate[] = [];
     let rateAt = "";
-    let bills: Raw[] = [];
+    let bills: RawRecord[] = [];
     const storeErrors: string[] = [];
     try {
       const book: Record<string, unknown> = { entries: await listTransportTrips() };
-      entries = (Array.isArray(book.entries) ? book.entries as Raw[] : []).filter((row) => !row.deleted).map((row) => ({
+      entries = (Array.isArray(book.entries) ? book.entries as RawRecord[] : []).filter((row) => !row.deleted).map((row) => ({
         id: Math.round(num(row.id)),
         date: text(row.date, 10),
         pickup: text(row.pickup, 80),
@@ -175,9 +158,9 @@ async function load(): Promise<Pack | null> {
       }));
     } catch { entries = []; storeErrors.push("logged trips"); }
     try {
-      const row = await readAppConfigRow<Raw>("transport_rates");
-      const book: Raw = row?.value ?? {};
-      rates = (Array.isArray(book.rates) ? book.rates as Raw[] : []).map((item) => ({ destination: text(item.destination, 80), rate: Math.max(0, Math.round(num(item.rate))) })).filter((item) => item.destination);
+      const row = await readAppConfigRow<RawRecord>("transport_rates");
+      const book: RawRecord = row?.value ?? {};
+      rates = (Array.isArray(book.rates) ? book.rates as RawRecord[] : []).map((item) => ({ destination: text(item.destination, 80), rate: Math.max(0, Math.round(num(item.rate))) })).filter((item) => item.destination);
       rateAt = text(book.updated_at, 10);
     } catch { rates = []; storeErrors.push("rate card"); }
     try {
@@ -190,11 +173,11 @@ async function load(): Promise<Pack | null> {
   }
 }
 
-function groupKey(row: Move) {
+function groupKey(row: WarehouseTransportMove) {
   return key(row.client) || key(row.destination) || key(row.remarks) || "unknown";
 }
 
-function tripsFor(month: string, pack: Pack): Trip[] {
+function tripsFor(month: string, pack: WarehouseTransportPack): Trip[] {
   const groups = new Map<string, Trip & { kindSet: Set<string> }>();
   const put = (date: string, label: string, group: string, match: string[], fill: (row: Trip & { kindSet: Set<string> }) => void) => {
     const id = `${date}|${group}`;
@@ -246,7 +229,7 @@ function tripsFor(month: string, pack: Pack): Trip[] {
   }).sort((a, b) => a.date.localeCompare(b.date) || a.destination.localeCompare(b.destination));
 }
 
-function checkBill(bill: Raw, trips: Trip[], rates: Rate[]): Bill {
+function checkBill(bill: RawRecord, trips: Trip[], rates: Rate[]): WarehouseTransportBill {
   const byGp = new Map<string, Trip[]>();
   for (const trip of trips) for (const gp of trip.gps) for (const value of gpVariants(gp)) {
     if (!byGp.has(value)) byGp.set(value, []);
@@ -262,7 +245,7 @@ function checkBill(bill: Raw, trips: Trip[], rates: Rate[]): Bill {
     return null;
   };
   const used = new Map<string, number>();
-  const lines = (Array.isArray(bill.lines) ? bill.lines as Raw[] : []).map((raw, index) => {
+  const lines = (Array.isArray(bill.lines) ? bill.lines as RawRecord[] : []).map((raw, index) => {
     const line = { n: index + 1, date: text(raw.date, 10), destination: text(raw.destination, 80), amount: num(raw.amount), ref: text(raw.ref, 40), note: text(raw.note, 160), status: "unknown", how: "", trip: "", gps: [] as string[], entries: [] as number[], expected: null as number | null, from: "", hint: "" };
     let trip: Trip | null = null;
     const ref = line.ref.toUpperCase().replace(/\s+/g, "");
@@ -375,7 +358,7 @@ export async function getWarehouseTransport(raw: { month?: string; view?: string
   const status = (WAREHOUSE_TRANSPORT_STATUSES as readonly string[]).includes(raw.status || "") ? String(raw.status || "") : "";
   const kind = (WAREHOUSE_TRANSPORT_KINDS as readonly string[]).includes(raw.kind || "") ? String(raw.kind || "") : "";
   const q = text(raw.q, 80).toLowerCase();
-  const empty = { view, month: current, status, kind, q, today, generated: "", window: 120, error: "", passes30: 0, trips30: 0, shops30: 0, units30: 0, pieces30: 0, transit: 0, transitPieces: 0, late: 0, received30: 0, avgDays: 0, months: [current], monthPasses: 0, monthOpen: 0, monthPieces: 0, moves: [] as Move[], loose: [] as Loose[], entries: [] as Entry[], trips: [] as Trip[], bills: [] as Bill[], rates: [] as Rate[], rateAt: "", loggedCharges: 0 };
+  const empty = { view, month: current, status, kind, q, today, generated: "", window: 120, error: "", passes30: 0, trips30: 0, shops30: 0, units30: 0, pieces30: 0, transit: 0, transitPieces: 0, late: 0, received30: 0, avgDays: 0, months: [current], monthPasses: 0, monthOpen: 0, monthPieces: 0, moves: [] as WarehouseTransportMove[], loose: [] as Loose[], entries: [] as WarehouseTransportEntry[], trips: [] as Trip[], bills: [] as WarehouseTransportBill[], rates: [] as Rate[], rateAt: "", loggedCharges: 0 };
   const pack = await load();
   if (!pack) return { ...empty, error: "The transport list is not on this server." };
   const months = new Set<string>([current]);
@@ -437,7 +420,7 @@ export async function getWarehouseTransport(raw: { month?: string; view?: string
  * bill or a logged trip. For finance: the warehouse page shows one month at a time. Null when the transport list cannot
  * be read at all.
  */
-export async function getTransportBillBook(): Promise<{ bills: Bill[]; logged: Record<string, number>; generated: string; error: string } | null> {
+export async function getTransportBillBook(): Promise<{ bills: WarehouseTransportBill[]; logged: Record<string, number>; generated: string; error: string } | null> {
   const pack = await load();
   if (!pack) return null;
   const bills = pack.bills.map((bill) => checkBill(bill, tripsFor(text(bill.month, 7), pack), pack.rates));

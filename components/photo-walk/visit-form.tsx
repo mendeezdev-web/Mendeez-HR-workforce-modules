@@ -1,13 +1,11 @@
 "use client";
 
-import type { ComplaintCount, ShelfTarget, Visit, WalkResult } from "@/lib/types";
+import { selectClass } from "@/lib/constants";
+import type { ComplaintCount, ShelfTarget, Visit, WalkResult, YesNo } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-
-type YesNo = "" | "yes" | "no";
-const selectClass = "rounded-md border bg-background px-2 py-1.5 text-sm";
 
 function YesNoSelect({ label, value, onChange }: { label: string; value: YesNo; onChange: (v: YesNo) => void }) {
   return (

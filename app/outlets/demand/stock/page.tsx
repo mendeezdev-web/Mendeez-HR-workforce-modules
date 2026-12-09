@@ -1,4 +1,4 @@
-import { DEMAND_ERROR_TEXT, MAX_STOCK_DESIGNS, MAX_STOCK_QTY, STOCK_ERROR_TEXT } from "@/lib/constants";
+import { DEMAND_ERROR_TEXT, MAX_STOCK_DESIGNS, MAX_STOCK_QTY, STOCK_ERROR_TEXT, STOCK_SIZE_ORDER } from "@/lib/constants";
 import type { StockVariant } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
@@ -17,11 +17,9 @@ import { searchVariants } from "@/lib/stock-request-rules";
 
 export const dynamic = "force-dynamic";
 
-const SIZE_ORDER = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "3XL", "4XL"];
-
 function sizeRank(size: string) {
-  const i = SIZE_ORDER.indexOf(size);
-  return i === -1 ? SIZE_ORDER.length : i;
+  const i = STOCK_SIZE_ORDER.indexOf(size);
+  return i === -1 ? STOCK_SIZE_ORDER.length : i;
 }
 
 function sizesOf(v: StockVariant): string[] {

@@ -1,7 +1,7 @@
+import { SESSION_MS } from "@/lib/constants";
+import type { Payload } from "@/lib/types";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { assertAuthSecret, getConfig } from "@/lib/config";
-
-const SESSION_MS = 12 * 60 * 60 * 1000;
 
 /**
  * How the session cookie is set. Secure in production, so the browser only sends it over HTTPS there. Outside
@@ -26,8 +26,6 @@ export function signSession(email: string, sid?: string) {
   const sig = createHmac("sha256", secret()).update(body).digest("base64url");
   return `${body}.${sig}`;
 }
-
-type Payload = { email?: string; exp?: number; sid?: string };
 
 /** The signed payload, or null when the token is missing, forged, or expired. */
 function openSession(token: string | undefined | null): Payload | null {

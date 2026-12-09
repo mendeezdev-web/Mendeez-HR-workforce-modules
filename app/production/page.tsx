@@ -1,5 +1,5 @@
-import { APPROVAL_STAGES, APPROVAL_STAGE_LABEL, APPROVED_RECEIPTS, APPROVED_RECEIPT_LABEL, COMPLAINT_SHOWS, COMPLAINT_SHOW_LABEL, FABRIC_DECISIONS, FABRIC_DECISION_LABEL, FABRIC_STATES, FABRIC_STATE_LABEL, FABRIC_STOCK_SHOWS, FABRIC_STOCK_SHOW_LABEL, OPEN_STATUSES, OPEN_STATUS_LABEL, STOCK_GROUPS, STOCK_GROUP_LABEL, TRIM_SECTIONS, TRIM_SECTION_LABEL, TRIM_SHOWS, TRIM_SHOW_LABEL } from "@/lib/constants";
-import type { ProductionView, PurchaseKind } from "@/lib/types";
+import { APPROVAL_STAGES, APPROVAL_STAGE_LABEL, APPROVED_RECEIPTS, APPROVED_RECEIPT_LABEL, COMPLAINT_SHOWS, COMPLAINT_SHOW_LABEL, FABRIC_DECISIONS, FABRIC_DECISION_LABEL, FABRIC_STATES, FABRIC_STATE_LABEL, FABRIC_STOCK_SHOWS, FABRIC_STOCK_SHOW_LABEL, OPEN_STATUSES, OPEN_STATUS_LABEL, PRODUCTION_VIEWS, STOCK_GROUPS, STOCK_GROUP_LABEL, TRIM_SECTIONS, TRIM_SECTION_LABEL, TRIM_SHOWS, TRIM_SHOW_LABEL } from "@/lib/constants";
+import type { ProductionProductionView, ProductionView, PurchaseKind } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
 import Link from "next/link";
@@ -27,20 +27,6 @@ import { requireModule } from "@/lib/access";
 export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK");
-const VIEWS = [
-  ["open", "Open POs"],
-  ["summary", "Summary"],
-  ["stock", "Stock"],
-  ["complaints", "Complaints"],
-  ["approval", "PO approval"],
-  ["approved", "Approved POs"],
-  ["fabric", "Fabric POs"],
-  ["trims", "Trims POs"],
-  ["fabricstock", "Fabric stock"],
-  ["trimsstock", "Trims stock"],
-] as const;
-
-type View = (typeof VIEWS)[number][0];
 
 function qty(n: number) {
   return Number.isInteger(n) ? num.format(n) : n.toLocaleString("en-PK", { maximumFractionDigits: 1 });
@@ -56,7 +42,7 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
   const email = await requireModule("production");
   const q = await searchParams;
   const page = readPage(q.page);
-  const view = (VIEWS.some((v) => v[0] === q.view) ? q.view : "open") as View;
+  const view = (PRODUCTION_VIEWS.some((v) => v[0] === q.view) ? q.view : "open") as ProductionProductionView;
   const needsDb = view !== "complaints" && view !== "stock";
   let error = "";
   if (needsDb && !dbConfigured()) {
@@ -71,7 +57,7 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
       <div className="mt-3">
         <NavMenu
           label="View"
-          items={VIEWS.map(([id, label]) => ({
+          items={PRODUCTION_VIEWS.map(([id, label]) => ({
             href: id === "open" ? "/production" : `/production?view=${id}`,
             label,
             current: view === id,
@@ -81,7 +67,7 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
       {q.e ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">That could not be saved. Check the shop, the item, or the purchase order number.</p> : null}
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {/* keyed on the view: the header and the view menu show at once, and a new view shows its own loading block */}
-      <Suspense key={view} fallback={<BlockLoading label={VIEWS.find((v) => v[0] === view)?.[1] || "this view"} />}>
+      <Suspense key={view} fallback={<BlockLoading label={PRODUCTION_VIEWS.find((v) => v[0] === view)?.[1] || "this view"} />}>
       {view === "open" ? <Open page={page} status={q.status} vendor={q.vendor} q={q.q} /> : null}
       {view === "summary" ? <Summary page={page} incoming={readPage(q.in)} /> : null}
       {view === "stock" ? <Stock page={page} group={q.group} q={q.q} /> : null}

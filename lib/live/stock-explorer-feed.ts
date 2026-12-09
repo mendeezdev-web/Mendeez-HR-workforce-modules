@@ -1,5 +1,5 @@
-import { EXPLORER_COLS, SERVE_STALE } from "@/lib/constants";
-import type { StockExplorer } from "@/lib/types";
+import { ALLOC, DEFECT, ECOM, EXPLORER_COLS, FOREIGN, FRESH_MS_10_MIN, SERVE_STALE, STOCK_EXPLORER_FEED_CENTRAL, STOCK_EXPLORER_FEED_RETAIL, THIRD } from "@/lib/constants";
+import type { RawRecord, StockExplorer } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 
@@ -17,18 +17,6 @@ import { cached } from "@/lib/services/cache";
  * Dictionary-encoded and columnar on purpose: ~20k rows filter client-side far faster than any
  * server round-trip would answer.
  */
-
-const FRESH_MS = 10 * 60_000;
-const ECOM = "00100010019";
-const FOREIGN = "LTRIM(RTRIM(ISNULL(BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')";
-
-const RETAIL = ["00100010001", "00100010002", "00100010003", "00100010004", "00100010008", "00100010009", "00100010017", "00100010018", "00100010023"];
-const CENTRAL = ["00100020001"];
-const DEFECT = ["00100020005"];
-const ALLOC = ["00100010006", "00100010007"];
-const THIRD = ["00100010012", "00100010014"];
-
-type Raw = Record<string, unknown>;
 
 function text(value: unknown, max = 200) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -49,8 +37,8 @@ function flag(value: unknown) {
 }
 
 function locType(code: string) {
-  if (RETAIL.includes(code)) return "retail";
-  if (CENTRAL.includes(code)) return "central";
+  if (STOCK_EXPLORER_FEED_RETAIL.includes(code)) return "retail";
+  if (STOCK_EXPLORER_FEED_CENTRAL.includes(code)) return "central";
   if (code === ECOM) return "ecom";
   if (DEFECT.includes(code)) return "defect";
   if (ALLOC.includes(code)) return "allocated";
@@ -149,20 +137,20 @@ GROUP BY m.LocationTo, d.Barcode`,
     300_000,
   );
 
-  const master = new Map<string, Raw>();
-  for (const row of (mdRows || []) as Raw[]) master.set(raw(row.bc), row);
+  const master = new Map<string, RawRecord>();
+  for (const row of (mdRows || []) as RawRecord[]) master.set(raw(row.bc), row);
 
-  const locs = new Map<string, Raw>();
-  for (const row of (locRows || []) as Raw[]) locs.set(raw(row.code), row);
+  const locs = new Map<string, RawRecord>();
+  for (const row of (locRows || []) as RawRecord[]) locs.set(raw(row.code), row);
 
   const age = new Map<string, number>();
-  for (const row of (ageRows || []) as Raw[]) age.set(`${raw(row.loc)}|${raw(row.bc)}`, num(row.days_here));
+  for (const row of (ageRows || []) as RawRecord[]) age.set(`${raw(row.loc)}|${raw(row.bc)}`, num(row.days_here));
 
   const velocity = new Map<string, [number, number]>();
-  for (const row of (velRows || []) as Raw[]) velocity.set(`${raw(row.loc)}|${raw(row.bc)}`, [num(row.s30), num(row.s90)]);
+  for (const row of (velRows || []) as RawRecord[]) velocity.set(`${raw(row.loc)}|${raw(row.bc)}`, [num(row.s30), num(row.s90)]);
 
   const transit = new Map<string, number>();
-  for (const row of (transitRows || []) as Raw[]) transit.set(`${raw(row.loc)}|${raw(row.bc)}`, num(row.q));
+  for (const row of (transitRows || []) as RawRecord[]) transit.set(`${raw(row.loc)}|${raw(row.bc)}`, num(row.q));
 
   const dLoc = dict();
   const dDn = dict();
@@ -182,7 +170,7 @@ GROUP BY m.LocationTo, d.Barcode`,
   let totCost = 0;
   let totRetail = 0;
 
-  for (const b of (balRows || []) as Raw[]) {
+  for (const b of (balRows || []) as RawRecord[]) {
     const loc = raw(b.loc);
     const bc = raw(b.bc);
     const qty = num(b.qty);
@@ -297,5 +285,5 @@ GROUP BY m.LocationTo, d.Barcode`,
 }
 
 export async function getStockExplorer(): Promise<StockExplorer> {
-  return cached("feed:stock-explorer", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("feed:stock-explorer", FRESH_MS_10_MIN / 1000, build, SERVE_STALE);
 }

@@ -1,4 +1,4 @@
-import { DUP_BITS, SESSION_COOKIE, SYSTEM_PROMPT } from "@/lib/constants";
+import { DUP_BITS, FINGERPRINT, SESSION_COOKIE, SYSTEM_PROMPT } from "@/lib/constants";
 import type { Attempt } from "@/lib/types";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
@@ -33,8 +33,6 @@ async function signedInEmail(): Promise<string | null> {
   if (!isSignInAllowed(email) || !canOpen(email, "outlets")) return null;
   return email;
 }
-
-const FINGERPRINT = /^[0-9a-f]{16}$/;
 
 // POST /api/walk/photo?walk=<walk id>&station=<key>&hash=<16 hex picture fingerprint>   body: the JPEG bytes
 // The phone computes the fingerprint (average hash) from the picture it is sending; it is used only for the duplicate check.

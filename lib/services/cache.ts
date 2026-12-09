@@ -22,41 +22,17 @@
  * have to run per user, so the page itself must stay dynamic.
  */
 
+import { MAX_CELLS, SAVED_CHECK_MS, SAVED_MIN_TTL_MS, cacheStore, savedChecks } from "@/lib/constants";
 import type { CacheOptions, RebuildResult } from "@/lib/types";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { cache as perRequest } from "react";
 import { after } from "next/server";
 import { inFeed, logTiming, timed } from "@/lib/services/timing";
 
-type Cell = { at: number; value: unknown };
-
-type Store = {
-  cells: Map<string, Cell>;
-  running: Map<string, Promise<unknown>>;
-  /** the last builder seen for each key, so the refresh button can rebuild a feed without the page's arguments */
-  builders: Map<string, Builder>;
-  /** saved copies being read from the feed store, so one cold key is read once */
-  loading: Map<string, Promise<void>>;
-  /** keys cleared by a save: their saved copy predates the save and must not be read back */
-  dropped: Set<string>;
-};
-
-type Builder = { build: () => Promise<unknown>; persist: boolean };
-
-/** held on globalThis so a dev HMR reload does not strand the store */
-const SLOT = "__mendeez_cache__";
-
-const store: Store = ((globalThis as Record<string, unknown>)[SLOT] ??= {
-  cells: new Map(),
-  running: new Map(),
-  builders: new Map(),
-  loading: new Map(),
-  dropped: new Set(),
-}) as Store;
 // a store made before these maps existed (dev HMR) gets them added
-store.builders ??= new Map();
-store.loading ??= new Map();
-store.dropped ??= new Set();
+cacheStore.builders ??= new Map();
+cacheStore.loading ??= new Map();
+cacheStore.dropped ??= new Set();
 
 /**
  * The feeds the current page read. React's cache() is scoped to one server render, so each request gets its own set;
@@ -73,20 +49,17 @@ const forcing = new AsyncLocalStorage<number>();
 /** The saved-feed module, loaded on first use: importing it here directly would make an import cycle through lib/api/db. */
 const feedStore = () => import("@/lib/services/feed-store");
 
-/** a safety rail, not a tuning knob - there are only a few dozen distinct feed keys */
-const MAX_CELLS = 512;
-
 /** drop expired cells first, then the oldest quarter, so the map cannot grow forever */
 function trim() {
-  if (store.cells.size <= MAX_CELLS) return;
+  if (cacheStore.cells.size <= MAX_CELLS) return;
   const now = Date.now();
-  for (const [key, cell] of store.cells) {
-    if (now - cell.at > 86_400_000) store.cells.delete(key);
+  for (const [key, cell] of cacheStore.cells) {
+    if (now - cell.at > 86_400_000) cacheStore.cells.delete(key);
   }
-  if (store.cells.size <= MAX_CELLS) return;
-  const oldest = [...store.cells.entries()].sort((a, b) => a[1].at - b[1].at);
-  for (const [key] of oldest.slice(0, Math.ceil(store.cells.size / 4))) store.cells.delete(key);
-  for (const key of [...store.builders.keys()]) if (!store.cells.has(key) && !store.running.has(key)) store.builders.delete(key);
+  if (cacheStore.cells.size <= MAX_CELLS) return;
+  const oldest = [...cacheStore.cells.entries()].sort((a, b) => a[1].at - b[1].at);
+  for (const [key] of oldest.slice(0, Math.ceil(cacheStore.cells.size / 4))) cacheStore.cells.delete(key);
+  for (const key of [...cacheStore.builders.keys()]) if (!cacheStore.cells.has(key) && !cacheStore.running.has(key)) cacheStore.builders.delete(key);
 }
 
 function start<T>(key: string, fn: () => Promise<T>, persist = false): Promise<T> {
@@ -94,10 +67,10 @@ function start<T>(key: string, fn: () => Promise<T>, persist = false): Promise<T
     try {
       const value = await fn();
       // an invalidate() during the run means this value may predate a save, so it is not kept
-      if (store.running.get(key) === promise) {
+      if (cacheStore.running.get(key) === promise) {
         const at = Date.now();
-        store.cells.set(key, { at, value });
-        store.dropped.delete(key);
+        cacheStore.cells.set(key, { at, value });
+        cacheStore.dropped.delete(key);
         trim();
         if (persist) {
           const save = feedStore().then((m) => m.saveFeed(key, value, at));
@@ -110,10 +83,10 @@ function start<T>(key: string, fn: () => Promise<T>, persist = false): Promise<T
       }
       return value;
     } finally {
-      if (store.running.get(key) === promise) store.running.delete(key);
+      if (cacheStore.running.get(key) === promise) cacheStore.running.delete(key);
     }
   });
-  store.running.set(key, promise);
+  cacheStore.running.set(key, promise);
   // A page that stops waiting (a deadline race, like the E-com Ops board's 25 s) must not strand the build: on Vercel
   // the function is frozen when the response ends unless the work is handed to after(), and the board never appeared.
   try {
@@ -146,28 +119,18 @@ function runBehind(key: string, run: Promise<unknown>) {
  */
 /** Puts the saved copy of `key` in memory if there is one and memory has nothing newer. One read per cold key. */
 function loadSavedOnce(key: string): Promise<void> {
-  if (store.dropped.has(key)) return Promise.resolve();
-  let loading = store.loading.get(key);
+  if (cacheStore.dropped.has(key)) return Promise.resolve();
+  let loading = cacheStore.loading.get(key);
   if (!loading) {
     loading = timed("cache", `${key} saved copy`, async () => {
       const saved = await (await feedStore()).loadSaved(key);
-      const now = store.cells.get(key);
-      if (saved && !store.dropped.has(key) && (!now || now.at < saved.at)) store.cells.set(key, saved);
-    }).finally(() => store.loading.delete(key));
-    store.loading.set(key, loading);
+      const now = cacheStore.cells.get(key);
+      if (saved && !cacheStore.dropped.has(key) && (!now || now.at < saved.at)) cacheStore.cells.set(key, saved);
+    }).finally(() => cacheStore.loading.delete(key));
+    cacheStore.loading.set(key, loading);
   }
   return loading;
 }
-
-/** when each key last asked the feed store for a newer copy, so a busy page does not ask on every request */
-const savedChecks = new Map<string, number>();
-const SAVED_CHECK_MS = 20_000;
-/**
- * The shortest life of a feed that keeps a saved copy (the heavy GTech feeds). The schedule rebuilds them every 5
- * minutes in shop hours, and the Refresh button rebuilds at once, so pages never need to rebuild them sooner: with many
- * servers running, a 1-minute life meant GTech rebuilding the same heavy queries all day.
- */
-const SAVED_MIN_TTL_MS = 5 * 60_000;
 
 /**
  * A feed this server holds has gone out of date. Before it is rebuilt from GTech, the copy saved by the schedule (or by
@@ -176,7 +139,7 @@ const SAVED_MIN_TTL_MS = 5 * 60_000;
  * the copy's age first; the copy itself only when it is newer. At most one check per key every 20 s on this server.
  */
 async function takeNewerSaved(key: string, have: number): Promise<void> {
-  if (store.dropped.has(key)) return;
+  if (cacheStore.dropped.has(key)) return;
   const now = Date.now();
   if (now - (savedChecks.get(key) ?? 0) < SAVED_CHECK_MS) return;
   savedChecks.set(key, now);
@@ -198,20 +161,20 @@ export async function cached<T>(key: string, ttlSeconds: number, fn: () => Promi
       // no render in progress
     }
   }
-  store.builders.set(key, { build, persist });
+  cacheStore.builders.set(key, { build, persist });
 
   // Cold (this server has never built it): read the saved copy first, if the feed keeps one.
-  if (persist && !store.cells.has(key) && !store.running.has(key)) await loadSavedOnce(key);
+  if (persist && !cacheStore.cells.has(key) && !cacheStore.running.has(key)) await loadSavedOnce(key);
 
   const forceAfter = nested ? undefined : forcing.getStore();
   // Out of date here (or due for the schedule's rebuild): a newer saved copy may already exist.
   {
-    const held = store.cells.get(key);
+    const held = cacheStore.cells.get(key);
     const limit = forceAfter != null ? Math.min(forceAfter, ttlMs) : ttlMs;
-    if (persist && held && Date.now() - held.at >= limit && !store.running.has(key)) await takeNewerSaved(key, held.at);
+    if (persist && held && Date.now() - held.at >= limit && !cacheStore.running.has(key)) await takeNewerSaved(key, held.at);
   }
 
-  const cell = store.cells.get(key);
+  const cell = cacheStore.cells.get(key);
   const age = cell ? Date.now() - cell.at : Infinity;
   // only the heavy feeds (the ones that keep a saved copy) are forced; small helper reads keep their own timers
   const forced = forceAfter != null && persist && age >= forceAfter;
@@ -222,7 +185,7 @@ export async function cached<T>(key: string, ttlSeconds: number, fn: () => Promi
     return cell.value as T;
   }
 
-  const running = store.running.get(key) as Promise<T> | undefined;
+  const running = cacheStore.running.get(key) as Promise<T> | undefined;
 
   const staleMs = (options?.staleSeconds ?? 0) * 1000;
   if (cell && staleMs > 0 && age < ttlMs + staleMs && !nested && !forced) {
@@ -257,7 +220,7 @@ export function pageFeedState(): { keys: string[]; oldest: number | null } {
   }
   let oldest: number | null = null;
   for (const key of keys) {
-    const at = store.cells.get(key)?.at;
+    const at = cacheStore.cells.get(key)?.at;
     if (at != null && (oldest == null || at < oldest)) oldest = at;
   }
   return { keys, oldest };
@@ -275,15 +238,15 @@ export async function rebuildNow(keys: string[], cooldownMs: number, waitMs: num
   const jobs: Promise<unknown>[] = [];
   let known = 0;
   for (const key of [...new Set(keys)].slice(0, 20)) {
-    const builder = store.builders.get(key);
+    const builder = cacheStore.builders.get(key);
     if (!builder) continue;
     known++;
-    const running = store.running.get(key);
+    const running = cacheStore.running.get(key);
     if (running) {
       jobs.push(running);
       continue;
     }
-    const cell = store.cells.get(key);
+    const cell = cacheStore.cells.get(key);
     if (cell && Date.now() - cell.at < cooldownMs) continue;
     jobs.push(timed("cache", `${key} refresh asked`, () => start(key, builder.build, builder.persist)));
   }
@@ -303,14 +266,14 @@ export async function rebuildNow(keys: string[], cooldownMs: number, waitMs: num
 
 /** drop one key - call from a server action right after it writes its book */
 export function invalidate(key: string) {
-  store.cells.delete(key);
-  store.running.delete(key);
-  if (store.builders.get(key)?.persist) dropSaved(key, false);
+  cacheStore.cells.delete(key);
+  cacheStore.running.delete(key);
+  if (cacheStore.builders.get(key)?.persist) dropSaved(key, false);
 }
 
 /** A save made the saved copy wrong: never read it back here, and delete it so other servers do not read it either. */
 function dropSaved(keyOrPrefix: string, prefix: boolean) {
-  if (!prefix) store.dropped.add(keyOrPrefix);
+  if (!prefix) cacheStore.dropped.add(keyOrPrefix);
   const job = feedStore().then((m) => m.dropSaved(keyOrPrefix, prefix));
   try {
     after(() => job);
@@ -321,9 +284,9 @@ function dropSaved(keyOrPrefix: string, prefix: boolean) {
 
 /** drop every key under a prefix, e.g. invalidatePrefix("outlets:") after a shop edit */
 export function invalidatePrefix(prefix: string) {
-  for (const key of [...store.cells.keys()]) if (key.startsWith(prefix)) store.cells.delete(key);
-  for (const key of [...store.running.keys()]) if (key.startsWith(prefix)) store.running.delete(key);
-  for (const [key, b] of store.builders) if (key.startsWith(prefix) && b.persist) store.dropped.add(key);
+  for (const key of [...cacheStore.cells.keys()]) if (key.startsWith(prefix)) cacheStore.cells.delete(key);
+  for (const key of [...cacheStore.running.keys()]) if (key.startsWith(prefix)) cacheStore.running.delete(key);
+  for (const [key, b] of cacheStore.builders) if (key.startsWith(prefix) && b.persist) cacheStore.dropped.add(key);
   // keys under the prefix this server has not read yet may still have a saved copy: delete them all
   dropSaved(prefix, true);
 }

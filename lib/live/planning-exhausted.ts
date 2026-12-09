@@ -1,47 +1,8 @@
-import { PLANNING_EXHAUSTED_GROUPS } from "@/lib/constants";
+import { CHANNEL_LABEL, FRESH_MS_1_MIN, GROUP_OF, PLANNING_EXHAUSTED_GROUPS, PLANNING_EXHAUSTED_STATUS_LABEL } from "@/lib/constants";
+import type { PlanningExhaustedPack, PlanningExhaustedRow, RawRecord } from "@/lib/types";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
 
-const FRESH_MS = 60_000;
-
-const GROUP_OF: Record<string, (typeof PLANNING_EXHAUSTED_GROUPS)[number]> = {
-  firm: "firm",
-  basics_check: "basics",
-  winter_excluded: "winter",
-};
-const STATUS_LABEL: Record<string, string> = {
-  proposed: "Waiting",
-  kept: "Kept sellable",
-  confirmed: "Confirmed out",
-};
-const CHANNEL_LABEL: Record<string, string> = {
-  factory_outlet: "Factory outlet",
-  wholesale_lot: "Wholesale lot",
-  spar: "SPAR consignment",
-  ecom_only: "Online only",
-};
-
-type Raw = Record<string, unknown>;
-type Row = {
-  design: string;
-  name: string;
-  category: string;
-  cls: string;
-  group: (typeof PLANNING_EXHAUSTED_GROUPS)[number];
-  pieces: number;
-  rate: number;
-  cover: number | null;
-  age: number;
-  central: number;
-  shops: number;
-  online: number;
-  floor: boolean;
-  status: string;
-  channel: string;
-  decided: string;
-};
-type Rule = { minUnits: number; minAge: number; maxRate: number; minCover: number; tried: boolean; winter: boolean; basics: boolean; comebackRate: number; comebackMonths: number };
-type Pack = { at: number; generated: string; rule: Rule; rows: Row[]; comeback: { design: string; name: string; rate: number }[] };
-let cache: Pack | null = null;
+let cache: PlanningExhaustedPack | null = null;
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -54,13 +15,13 @@ function num(value: unknown) {
   return Number.isFinite(n) ? Math.round(n) : 0;
 }
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<PlanningExhaustedPack | null> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   try {
-    const data = (await getStockPicture()) as unknown as Raw;
-    const exhausted = data.exhausted && typeof data.exhausted === "object" ? data.exhausted as Raw : {};
-    const ruleRaw = exhausted.rule && typeof exhausted.rule === "object" ? exhausted.rule as Raw : {};
-    const rows = (Array.isArray(exhausted.list) ? exhausted.list as Raw[] : []).map((row) => {
+    const data = (await getStockPicture()) as unknown as RawRecord;
+    const exhausted = data.exhausted && typeof data.exhausted === "object" ? data.exhausted as RawRecord : {};
+    const ruleRaw = exhausted.rule && typeof exhausted.rule === "object" ? exhausted.rule as RawRecord : {};
+    const rows = (Array.isArray(exhausted.list) ? exhausted.list as RawRecord[] : []).map((row) => {
       const cover = Number(row.cover);
       const group = GROUP_OF[text(row.group, 24)] || "firm";
       return {
@@ -83,7 +44,7 @@ async function load(): Promise<Pack | null> {
       };
     }).filter((row) => row.design);
     rows.sort((a, b) => b.pieces - a.pieces || a.design.localeCompare(b.design));
-    const comeback = (Array.isArray(exhausted.comeback) ? exhausted.comeback as Raw[] : []).map((row) => ({
+    const comeback = (Array.isArray(exhausted.comeback) ? exhausted.comeback as RawRecord[] : []).map((row) => ({
       design: text(row.design, 40),
       name: text(row.desc, 80) || text(row.design, 40),
       rate: Number.isFinite(Number(row.rate)) ? Math.round(Number(row.rate) * 10) / 10 : 0,
@@ -120,7 +81,7 @@ export function exhaustedHref(next: { group?: string; q?: string }) {
 }
 
 export function statusLabel(status: string) {
-  return STATUS_LABEL[status] || status;
+  return PLANNING_EXHAUSTED_STATUS_LABEL[status] || status;
 }
 
 export function channelLabel(channel: string) {
@@ -134,7 +95,7 @@ export async function getExhausted(raw: { group?: string; q?: string }) {
   const q = text(raw.q, 40).toLowerCase();
   const rows = pack.rows.filter((row) => row.group === group && (!q || `${row.name} ${row.category} ${row.design}`.toLowerCase().includes(q)));
   const of = (id: (typeof PLANNING_EXHAUSTED_GROUPS)[number], status?: string) => pack.rows.filter((row) => row.group === id && (!status || row.status === status));
-  const sum = (list: Row[]) => list.reduce((total, row) => total + row.pieces, 0);
+  const sum = (list: PlanningExhaustedRow[]) => list.reduce((total, row) => total + row.pieces, 0);
   return {
     error: "",
     ...pack,

@@ -1,11 +1,8 @@
-import type { PlanningTransfersRow, TransfersFail, TransfersPack } from "@/lib/types";
+import { FRESH_MS_1_MIN } from "@/lib/constants";
+import type { PlanningTransfersPack, TransfersFail, TransfersPack } from "@/lib/types";
 import { getRecentTransfers as getTransferFeed } from "@/lib/live/planning-lists-feed";
 
-const FRESH_MS = 60_000;
-
-type Pack = { at: number; refreshed: string; rows: PlanningTransfersRow[] };
-
-let cache: Pack | null = null;
+let cache: PlanningTransfersPack | null = null;
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -18,8 +15,8 @@ function num(value: unknown) {
   return Number.isFinite(n) ? Math.round(n) : 0;
 }
 
-async function load(): Promise<Pack> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<PlanningTransfersPack> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   const feed = await getTransferFeed();
   const rows = feed.rows.map((row) => ({
     date: text(row.issue_date, 10),
@@ -43,7 +40,7 @@ export function transferHref(next: { q?: string }) {
 }
 
 export async function getRecentTransfers(raw: { q?: string }): Promise<TransfersPack | TransfersFail> {
-  let pack: Pack;
+  let pack: PlanningTransfersPack;
   try {
     pack = await load();
   } catch {

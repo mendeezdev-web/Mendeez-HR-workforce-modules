@@ -1,23 +1,10 @@
 import { SHOPS } from "@/lib/constants";
-import type { AuditCategory, AuditDetail, AuditMix, AuditRepeat, AuditShop, AuditVariance, Feed, RetailAudit, RoundView } from "@/lib/types";
+import type { AuditCategory, AuditDetail, AuditMix, AuditRepeat, AuditShop, AuditVariance, Bundle, RetailAudit, RetailAuditBook, RetailAuditCard, RetailAuditCfg, RetailAuditFeed, RoundView } from "@/lib/types";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
 import { keysFor, monthKey, roundKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
 import { addDays, pktToday } from "@/lib/services/dates";
 
 /** authored state (config + saved counts + variances) that lives in this repo, not a generated feed */
-
-type Cfg = {
-  start: string;
-  cards: number;
-  deadline: string;
-  friday: string;
-  unresolved: number;
-  working: number[];
-  holidays: string[];
-  tolerance: { min: number; pieces: number };
-};
-type Size = { bc: string; adj: number };
-type Card = { id: string; design: string; price: number; sizes: Size[] };
 
 function weekday(date: string) {
   const day = new Date(date + "T00:00:00Z").getUTCDay();
@@ -32,7 +19,7 @@ function monthEnd(month: string) {
   return new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).toISOString().slice(0, 10);
 }
 
-function config(): Cfg {
+function config(): RetailAuditCfg {
   const file = selfAuditConfig();
   const tolerance = (file.tolerance || {}) as { min_system?: number; pieces?: number };
   const working = Array.isArray(file.working_days) ? file.working_days.map(Number).filter((day) => day >= 1 && day <= 7) : [];
@@ -48,11 +35,11 @@ function config(): Cfg {
   };
 }
 
-function workingDay(date: string, cfg: Cfg) {
+function workingDay(date: string, cfg: RetailAuditCfg) {
   return date >= cfg.start && cfg.working.includes(weekday(date)) && !cfg.holidays.includes(date);
 }
 
-function workingDays(from: string, to: string, cfg: Cfg) {
+function workingDays(from: string, to: string, cfg: RetailAuditCfg) {
   const out: string[] = [];
   for (let day = from; day <= to; day = addDays(day, 1)) if (workingDay(day, cfg)) out.push(day);
   return out;
@@ -65,11 +52,11 @@ function dayStatus(day: Record<string, unknown> | null, date: string, today: str
   return date < today ? "missed" : day.started_at ? "counting" : "pending";
 }
 
-async function cardsOf(code: string) {
+export async function cardsOf(code: string) {
   const feed = await getSelfAuditCards(code);
   const list = feed && Array.isArray(feed.cards) ? feed.cards as unknown as Record<string, unknown>[] : null;
   if (!feed || !list) return null;
-  const cards = new Map<string, Card>();
+  const cards = new Map<string, RetailAuditCard>();
   const byDesign = new Map<string, number>();
   for (const row of list) {
     const id = String(row.id || "");
@@ -86,13 +73,11 @@ async function cardsOf(code: string) {
   return {
     cards,
     byDesign,
-    feed: { generated: String(feed.generated || "").slice(0, 16), cards: list.length, units: Number(totals.units) || 0 } satisfies Feed,
+    feed: { generated: String(feed.generated || "").slice(0, 16), cards: list.length, units: Number(totals.units) || 0 } satisfies RetailAuditFeed,
   };
 }
 
-type Book = Awaited<ReturnType<typeof cardsOf>>;
-
-function priceOf(row: Record<string, unknown>, book: Book) {
+function priceOf(row: Record<string, unknown>, book: RetailAuditBook) {
   const stored = Number(row.price_each) || 0;
   if (stored > 0) return stored;
   const card = book?.cards.get(String(row.card || ""));
@@ -100,7 +85,7 @@ function priceOf(row: Record<string, unknown>, book: Book) {
   return book?.byDesign.get(String(row.design || "")) || 0;
 }
 
-function settle(rows: Record<string, unknown>[], book: Book, today: string) {
+function settle(rows: Record<string, unknown>[], book: RetailAuditBook, today: string) {
   if (!book) return rows;
   return rows.map((row) => {
     if (row.status !== "open" || !row.adj_base || typeof row.adj_base !== "object") return row;
@@ -135,7 +120,7 @@ function roundOf(file: Record<string, unknown> | null, ids: Set<string>): RoundV
   return { no: Number(round.no) || 0, pct: present.length ? Math.round((done / present.length) * 100) : 0, counted: done, of: present.length, areas: null, areasDone: null };
 }
 
-function compliance(file: Record<string, unknown> | null, month: string, cfg: Cfg, today: string) {
+function compliance(file: Record<string, unknown> | null, month: string, cfg: RetailAuditCfg, today: string) {
   const last = today.slice(0, 7) === month ? today : monthEnd(month);
   const first = month + "-01" < cfg.start ? cfg.start : month + "-01";
   const days = (file?.days || {}) as Record<string, Record<string, unknown>>;
@@ -180,7 +165,7 @@ function diffNow(row: Record<string, unknown>) {
   return recount ? Number(recount.diff) || 0 : Number(row.diff) || 0;
 }
 
-function shrinkage(rows: Record<string, unknown>[], book: Book) {
+function shrinkage(rows: Record<string, unknown>[], book: RetailAuditBook) {
   const counted = rows.filter((row) => row.status === "open" || row.status === "adjusted");
   let short = 0;
   let over = 0;
@@ -231,7 +216,7 @@ function sizesOf(row: Record<string, unknown>) {
   return sizes.filter((size) => size.counted !== size.expected).map((size) => `${size.size} ${size.counted}/${size.expected}`).join(", ");
 }
 
-function varianceOf(row: Record<string, unknown>, book: Book, today: string, unresolved: number): AuditVariance {
+function varianceOf(row: Record<string, unknown>, book: RetailAuditBook, today: string, unresolved: number): AuditVariance {
   const recount = (row.recount || null) as { date?: string; diff?: number } | null;
   const price = priceOf(row, book);
   const opened = String(row.opened_at || row.date || "").slice(0, 10);
@@ -266,15 +251,13 @@ function varianceOf(row: Record<string, unknown>, book: Book, today: string, unr
   };
 }
 
-type Bundle = RetailAudit & { details: Map<string, AuditDetail> };
-
 async function load(month: string): Promise<Bundle> {
   const today = pktToday();
   await warmSelfAudit(keysFor(SHOPS.map((shop) => shop.code), [month, today.slice(0, 7)]));
   const cfg = config();
   const details = new Map<string, AuditDetail>();
   // one live GTech batch builds every shop's card book; the per-shop call is a map lookup
-  const books = new Map<string, Book>();
+  const books = new Map<string, RetailAuditBook>();
   for (const shop of SHOPS) books.set(shop.code, await cardsOf(shop.code));
   const shops: AuditShop[] = SHOPS.map((shop) => {
     const book = books.get(shop.code) || null;

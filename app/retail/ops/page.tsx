@@ -1,4 +1,4 @@
-import { OPS_CHECKS, OPS_LABEL, OPS_MAX_DAYS } from "@/lib/constants";
+import { OPS_CHECKS, OPS_LABEL, OPS_MAX_DAYS, OPS_PERIODS } from "@/lib/constants";
 import type { OpsCheck, OpsShop } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
@@ -13,13 +13,6 @@ import { retailShop } from "@/lib/access-shops";
 import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
-
-const PERIODS = [
-  { id: "week", label: "This week" },
-  { id: "14", label: "Last 14 days" },
-  { id: "month", label: "This month" },
-  { id: "lastmonth", label: "Last month" },
-] as const;
 
 function dayLabel(iso: string) {
   return new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -74,7 +67,7 @@ export default async function RetailOpsPage({
   const ranked = data ? [...data.shops].sort((a, b) => (b[metric] ?? -1) - (a[metric] ?? -1)) : [];
   const best = ranked[0];
   const worst = ranked[ranked.length - 1];
-  const currentPeriod = PERIODS.find((item) => {
+  const currentPeriod = OPS_PERIODS.find((item) => {
     const [from, to] = quickOps(today, item.id);
     return from === range.from && to === range.to;
   })?.id;
@@ -96,7 +89,7 @@ export default async function RetailOpsPage({
       <div className="flex flex-wrap items-center gap-3">
         <NavMenu
           label="Period"
-          items={PERIODS.map((item) => ({ href: item.id === "14" ? "/retail/ops" : `/retail/ops?period=${item.id}`, label: item.label, current: item.id === (currentPeriod || "14") && !q.from }))}
+          items={OPS_PERIODS.map((item) => ({ href: item.id === "14" ? "/retail/ops" : `/retail/ops?period=${item.id}`, label: item.label, current: item.id === (currentPeriod || "14") && !q.from }))}
         />
         <form action="/retail/ops" className="flex flex-wrap items-center gap-2 text-sm">
           <label className="flex items-center gap-2">From <input type="date" name="from" defaultValue={range.from} max={today} className="rounded-lg border bg-background px-2 py-1" /></label>

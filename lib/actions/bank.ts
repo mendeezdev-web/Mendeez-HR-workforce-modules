@@ -1,5 +1,6 @@
 "use server";
 
+import { BANK_BACK } from "@/lib/constants";
 import type { BankId } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireModule, person } from "@/lib/access";
@@ -9,8 +10,7 @@ import { glAccountList } from "@/lib/live/bank-recon";
 import { bankOf, checkEntry, parseStatement } from "@/lib/finance/bank-recon";
 import { pktToday } from "@/lib/services/dates";
 
-const BACK = "/finance/bank";
-const go = (params: Record<string, string>): never => redirect(`${BACK}?${new URLSearchParams(params).toString()}`);
+const go = (params: Record<string, string>): never => redirect(`${BANK_BACK}?${new URLSearchParams(params).toString()}`);
 const msg = (e: unknown) => (e instanceof Error ? e.message : "failed").slice(0, 300);
 const keep = (formData: FormData) => {
   const out: Record<string, string> = {};

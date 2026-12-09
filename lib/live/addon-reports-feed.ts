@@ -1,5 +1,5 @@
-import { EXPLORER_COLS, SERVE_STALE, SHOPS } from "@/lib/constants";
-import type { AddonFeed } from "@/lib/types";
+import { ADDON_REPORTS_FEED_CLEARANCE_KEY, ECOM, EXPLORER_COLS, FOOT, FRESH_MS_10_MIN, KEEP, SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { AddonFeed, Master, RawRecord, Sale } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
@@ -7,8 +7,6 @@ import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
 import { addDays } from "@/lib/services/dates";
-
-const CLEARANCE_KEY = "addon-reports-clearance";
 
 /**
  * The add-on reports feed - the port of finance-dashboard/tools/refresh_addon_reports.ps1 and
@@ -31,29 +29,7 @@ const CLEARANCE_KEY = "addon-reports-clearance";
  * v28,u90,v90,um,vm,uf,vf,last_sale].
  */
 
-const FRESH_MS = 10 * 60_000;
-const ECOM = "00100010019";
-const KEEP = new Set(["retail", "central", "ecom"]);
-const FOOT = new Set(["shoes", "slides", "perfume"]);
 const SHOP_IN = SHOPS.map((shop) => `'${shop.code}'`).join(",");
-
-type Raw = Record<string, unknown>;
-
-type Master = {
-  dn: string;
-  dd: string;
-  cat: string;
-  cb: string;
-  col: string;
-  sz: string;
-  itm: string;
-  price: number;
-  cost: number;
-  rej: string;
-  nfs: string;
-};
-
-type Sale = { uL: number; vL: number; u28: number; v28: number; u90: number; v90: number; um: number; vm: number; uf: number; vf: number; last: string };
 
 const lc = (value: unknown) => String(value ?? "").trim().toLowerCase();
 
@@ -123,8 +99,8 @@ async function build(): Promise<AddonFeed> {
 
   const cls: Record<string, string> = {};
   for (const row of picture?.categories || []) {
-    const cat = lc((row as Raw).cat);
-    const klass = raw((row as Raw).cls);
+    const cat = lc((row as RawRecord).cat);
+    const klass = raw((row as RawRecord).cls);
     if (cat && klass) cls[cat] = klass;
   }
   const reference = await readAppConfig<{ discontinue?: string[] }>("planning_reference");
@@ -133,9 +109,9 @@ async function build(): Promise<AddonFeed> {
   let clearance = new Set<string>();
   let clearanceName = "";
   if (!sale) {
-    markFallback(CLEARANCE_KEY, "The Red November sale list is not available from the app store, so the discounted flags in the stock reports are not set.");
+    markFallback(ADDON_REPORTS_FEED_CLEARANCE_KEY, "The Red November sale list is not available from the app store, so the discounted flags in the stock reports are not set.");
   } else {
-    clearFallback(CLEARANCE_KEY);
+    clearFallback(ADDON_REPORTS_FEED_CLEARANCE_KEY);
     if (today >= String(sale.launch || sale.from || "") && today <= String(sale.to || "")) {
       clearance = new Set(Object.keys(sale.red_prices || {}));
       clearanceName = String(sale.name || "the current sale");
@@ -268,7 +244,7 @@ GROUP BY s.Location, LTRIM(RTRIM(ISNULL(NULLIF(m.CategoryName,''),'')));`,
 
   // ---- sales windows (and the master fields for barcodes that have sold but hold nothing)
   const sales = new Map<string, Sale>();
-  for (const row of (salesRows || []) as Raw[]) {
+  for (const row of (salesRows || []) as RawRecord[]) {
     const loc = raw(row.loc);
     const bc = raw(row.bc);
     if (!loc || !bc) continue;
@@ -305,19 +281,19 @@ GROUP BY s.Location, LTRIM(RTRIM(ISNULL(NULLIF(m.CategoryName,''),'')));`,
   }
 
   const ages = new Map<string, number[]>();
-  for (const row of (ageRows || []) as Raw[]) {
+  for (const row of (ageRows || []) as RawRecord[]) {
     ages.set(`${raw(row.loc)}|${raw(row.bc)}`, [whole(row.a0), whole(row.a1), whole(row.a2), whole(row.a3), whole(row.a4)]);
   }
 
   const firstArrival = new Map<string, string>();
-  for (const row of (firstRows || []) as Raw[]) {
+  for (const row of (firstRows || []) as RawRecord[]) {
     const bc = raw(row.bc);
     const first = text(row.first_in, 10);
     if (bc && first) firstArrival.set(bc, first);
   }
 
   const ly: Record<string, Record<string, number>> = {};
-  for (const row of (lyRows || []) as Raw[]) {
+  for (const row of (lyRows || []) as RawRecord[]) {
     const loc = raw(row.loc);
     const cat = raw(row.cat);
     if (!loc || !cat) continue;
@@ -462,5 +438,5 @@ GROUP BY s.Location, LTRIM(RTRIM(ISNULL(NULLIF(m.CategoryName,''),'')));`,
 }
 
 export async function getAddonReports(): Promise<AddonFeed> {
-  return cached("feed:addon-reports", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("feed:addon-reports", FRESH_MS_10_MIN / 1000, build, SERVE_STALE);
 }

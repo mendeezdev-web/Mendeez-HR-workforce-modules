@@ -1,5 +1,5 @@
-import { DISCOUNT_LABEL, DISCOUNT_PERIODS, SHOPS } from "@/lib/constants";
-import type { DiscountShop, DiscountType, RetailDiscount, TypeStatus } from "@/lib/types";
+import { DISCOUNT_LABEL, DISCOUNT_PERIODS, DISCOUNT_STATUS, SHOPS } from "@/lib/constants";
+import type { DiscountShop, DiscountType, RetailDiscount } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -25,13 +25,6 @@ function money(value: number) {
 function tillOf(discount: number, barcode: number) {
   return Math.max(0, discount - barcode);
 }
-
-const STATUS: Record<TypeStatus, { word: string; className: string }> = {
-  approved: { word: "Approved", className: "text-emerald-700" },
-  markdown: { word: "Price tag", className: "text-muted-foreground" },
-  review: { word: "Review", className: "text-amber-700" },
-  flag: { word: "Not approved", className: "text-red-700" },
-};
 
 export default async function RetailDiscountPage({
   searchParams,
@@ -195,7 +188,7 @@ function Board({
 }
 
 function TypeRow({ row, bills }: { row: DiscountType; bills: number }) {
-  const status = STATUS[row.status];
+  const status = DISCOUNT_STATUS[row.status];
   return (
     <TableRow>
       <TableCell>

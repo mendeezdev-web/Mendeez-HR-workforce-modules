@@ -1,3 +1,4 @@
+import { AUDIT_AUDIT_STATUS } from "@/lib/constants";
 import type { AuditVariance } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
@@ -11,16 +12,6 @@ import { retailShop } from "@/lib/access-shops";
 import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
-
-const STATUS: Record<string, { label: string; tone: string }> = {
-  on_time: { label: "On time", tone: "text-emerald-700" },
-  late: { label: "Late", tone: "text-amber-700" },
-  missed: { label: "Missed", tone: "text-red-700" },
-  incomplete: { label: "Incomplete", tone: "text-amber-700" },
-  pending: { label: "Pending", tone: "text-muted-foreground" },
-  counting: { label: "Counting", tone: "text-muted-foreground" },
-  submitted: { label: "In progress", tone: "text-amber-700" },
-};
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 
@@ -37,7 +28,7 @@ function dayLabel(iso: string) {
 }
 
 function statusText(status: string) {
-  return STATUS[status]?.label || status;
+  return AUDIT_AUDIT_STATUS[status]?.label || status;
 }
 
 function photoText(photo: AuditVariance["photo"]) {
@@ -148,7 +139,7 @@ export default async function RetailAuditPage({
                   <Link href={href({ shop: row.code === shop ? "" : row.code })} className="font-medium underline">{row.name}</Link>
                   <div className="text-xs text-muted-foreground">{row.feed ? `${row.feed.cards} cards · ${pkr.format(row.feed.units)} pcs` : "No stock feed"}</div>
                 </TableCell>
-                <TableCell className={STATUS[row.today]?.tone}>{statusText(row.today)}</TableCell>
+                <TableCell className={AUDIT_AUDIT_STATUS[row.today]?.tone}>{statusText(row.today)}</TableCell>
                 <TableCell className="text-right">{row.onTime}{row.due ? <span className="text-muted-foreground"> / {row.due}</span> : null}</TableCell>
                 <TableCell className="text-right">{row.late}</TableCell>
                 <TableCell className={`text-right ${row.missed ? "text-red-700" : ""}`}>{row.missed}</TableCell>
@@ -201,7 +192,7 @@ export default async function RetailAuditPage({
             {detail.days.map((day) => (
               <div key={day.date} className="min-w-16 rounded-lg px-2 py-1 text-center ring-1 ring-foreground/10">
                 <div className="text-xs text-muted-foreground">{dayLabel(day.date)}</div>
-                <div className={`text-xs ${STATUS[day.status]?.tone || ""}`}>{day.submitted || statusText(day.status)}</div>
+                <div className={`text-xs ${AUDIT_AUDIT_STATUS[day.status]?.tone || ""}`}>{day.submitted || statusText(day.status)}</div>
                 {day.planned ? <div className="text-xs text-muted-foreground">{day.matched}/{day.planned}{day.variances ? ` · ${day.variances}` : ""}</div> : null}
               </div>
             ))}

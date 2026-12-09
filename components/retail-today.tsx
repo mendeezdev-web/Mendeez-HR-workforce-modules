@@ -2,7 +2,7 @@
 // pace by territory, each shop today with its zone split, the red-table best sellers, and where the ASM goes today.
 // Server component. The numbers come from the sale board (lib/live/retail-sale.ts) and the store visits
 // (lib/live/retail-visits.ts); the full views stay on /retail/sale and /retail/visits.
-import type { RetailSale, SaleShop, VisitShop } from "@/lib/types";
+import type { AreaLink, RetailSale, SaleShop, VisitShop } from "@/lib/types";
 import Link from "next/link";
 import { ReadMore } from "@/components/read-more";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -32,8 +32,6 @@ function zoneText(shop: SaleShop) {
   if (!shop.zones) return "—";
   return `Red ${shop.zones.red}% · Buy 2 Get 1 ${shop.zones.b2g1}% · Full ${shop.zones.full}%${shop.zones.other ? ` · Other ${shop.zones.other}%` : ""}`;
 }
-
-type AreaLink = { href: string; label: string; current: boolean };
 
 /** Today's sales board. `sale` is null when the board could not be read (the reason is in `error`). `areas` are the
  *  All shops / territory links (empty when the viewer has one territory or fewer). */

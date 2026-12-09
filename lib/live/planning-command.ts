@@ -1,13 +1,8 @@
-import type { CommandFail, CommandPack } from "@/lib/types";
+import { FRESH_MS_1_MIN } from "@/lib/constants";
+import type { CommandFail, CommandPack, PlanningCommandPack, RawRecord } from "@/lib/types";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
 
-const FRESH_MS = 60_000;
-
-type Raw = Record<string, unknown>;
-
-type Pack = { at: number; data: Raw };
-
-let cache: Pack | null = null;
+let cache: PlanningCommandPack | null = null;
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -25,13 +20,13 @@ function dec(value: unknown) {
 }
 
 function bag(value: unknown) {
-  return value && typeof value === "object" ? value as Raw : {};
+  return value && typeof value === "object" ? value as RawRecord : {};
 }
 
-async function load(): Promise<Raw | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
+async function load(): Promise<RawRecord | null> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache.data;
   try {
-    const data = (await getStockPicture()) as unknown as Raw;
+    const data = (await getStockPicture()) as unknown as RawRecord;
     cache = { at: Date.now(), data };
     return data;
   } catch {
@@ -52,7 +47,7 @@ export async function getStockCommand(raw: { q?: string }): Promise<CommandPack 
   const confirmed = bag(exhausted.confirmed);
   const policy = bag(data.cover_policy);
   const q = text(raw.q, 40).toLowerCase();
-  const categories = (Array.isArray(data.categories) ? data.categories as Raw[] : []).map((row) => ({
+  const categories = (Array.isArray(data.categories) ? data.categories as RawRecord[] : []).map((row) => ({
     category: text(row.cat, 40),
     cls: text(row.cls, 20),
     designs: num(row.designs),
@@ -70,7 +65,7 @@ export async function getStockCommand(raw: { q?: string }): Promise<CommandPack 
     perMonth: num(row.per_mo),
   })).sort((a, b) => (b.gap ?? 0) - (a.gap ?? 0) || b.pieces - a.pieces);
   const rows = q ? categories.filter((row) => row.category.toLowerCase().includes(q)) : categories;
-  const months = (Array.isArray(bag(data.flow).months) ? bag(data.flow).months as Raw[] : []).map((row) => ({
+  const months = (Array.isArray(bag(data.flow).months) ? bag(data.flow).months as RawRecord[] : []).map((row) => ({
     month: text(row.month, 7),
     received: num(row.received_units),
     sold: num(row.sold_units),
@@ -80,7 +75,7 @@ export async function getStockCommand(raw: { q?: string }): Promise<CommandPack 
     basis: text(row.closing_basis, 20),
     gap: row.ecom_gap === true,
   }));
-  const places = (Array.isArray(bag(data.cohort).by_location) ? bag(data.cohort).by_location as Raw[] : []).map((row) => ({
+  const places = (Array.isArray(bag(data.cohort).by_location) ? bag(data.cohort).by_location as RawRecord[] : []).map((row) => ({
     location: text(row.location, 40),
     returned: num(row.returned),
     central: num(row.to_central),
@@ -89,8 +84,8 @@ export async function getStockCommand(raw: { q?: string }): Promise<CommandPack 
     dead: num(row.dead_units),
   }));
   const units = (key: string) => num(bag(buckets[key]).units);
-  const gap = Array.isArray(data.data_gaps) ? bag((data.data_gaps as Raw[])[0]) : {};
-  const gapMonths = Array.isArray(gap.months) ? (gap.months as Raw[]).map((row) => text(row.month, 7)).filter(Boolean) : [];
+  const gap = Array.isArray(data.data_gaps) ? bag((data.data_gaps as RawRecord[])[0]) : {};
+  const gapMonths = Array.isArray(gap.months) ? (gap.months as RawRecord[]).map((row) => text(row.month, 7)).filter(Boolean) : [];
   return {
     error: "",
     generated: text(data.generated, 20),

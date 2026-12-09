@@ -1,4 +1,4 @@
-import { CMP_LABEL, REPORT_CMPS, REPORT_PERIODS, REPORT_PERIOD_LABEL, REPORT_VIEWS, SHOPS, VIEW_LABEL } from "@/lib/constants";
+import { CMP_LABEL, REPORT_CMPS, REPORT_PERIODS, REPORT_PERIOD_LABEL, REPORT_VIEWS, SHOPS, SLOT_LABEL, VIEW_LABEL } from "@/lib/constants";
 import type { CatRow, DayMetrics, DayShop, HourlyRow, KpiRow, ReportCmp, ReportPeriod, ReportQuery, ReportView, ScoreRow, SpaceRow, TargetRow } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
@@ -14,7 +14,6 @@ import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
-const SLOT_LABEL: Record<number, string> = { 14: "2 PM", 16: "4 PM", 18: "6 PM", 20: "8 PM", 24: "Close" };
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const num = new Intl.NumberFormat("en-PK");
 

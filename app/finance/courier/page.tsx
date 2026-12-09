@@ -1,5 +1,5 @@
-import { AMBER, CLEAN, COURIERS, COURIER_FLAGS, FLAG_LABEL, PROBLEM, RED } from "@/lib/constants";
-import type { Flag, PendingItem, RunListItem } from "@/lib/types";
+import { AMBER, CARD, CLEAN, COURIERS, COURIER_FLAGS, FLAG_LABEL, H2, NOTE_CARD, PROBLEM, RED } from "@/lib/constants";
+import type { CourierQ, Flag, PendingItem, RunListItem } from "@/lib/types";
 import Link from "next/link";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -20,13 +20,8 @@ import { LinkTabs } from "@/components/link-tabs";
 
 export const dynamic = "force-dynamic";
 
-const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
-const NOTE = "mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm";
-const H2 = "mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground";
 const pkr = (n: number) => `PKR ${Math.round(n).toLocaleString("en-PK")}`;
 const tone = (f: string) => (RED.includes(f as Flag) ? "text-red-700" : AMBER.includes(f as Flag) ? "text-amber-700" : CLEAN.includes(f as Flag) ? "text-emerald-700" : "text-muted-foreground");
-
-type Q = { view?: string; run?: string; flag?: string; problem?: string; courier?: string; status?: string; page?: string; error?: string; done?: string };
 
 async function attempt<T>(fn: () => Promise<T>): Promise<{ data: T | null; error: string }> {
   try {
@@ -36,7 +31,7 @@ async function attempt<T>(fn: () => Promise<T>): Promise<{ data: T | null; error
   }
 }
 
-export default async function CourierPage({ searchParams }: { searchParams: Promise<Q> }) {
+export default async function CourierPage({ searchParams }: { searchParams: Promise<CourierQ> }) {
   const email = await requireUser();
   const q = await searchParams;
   const view = q.view === "pending" ? "pending" : q.view === "old" ? "old" : "runs";
@@ -61,11 +56,11 @@ export default async function CourierPage({ searchParams }: { searchParams: Prom
           { href: "/finance/courier?view=old", label: "From the old dashboard", current: view === "old" },
         ]}
       />
-      {q.error ? <p className={`${NOTE} text-red-700`}>{q.error}</p> : null}
-      {q.done ? <p className={`${NOTE} text-emerald-700`}>{q.done}</p> : null}
-      {runs.error ? <p className={NOTE}>The runs could not be read: {runs.error}{/404|42P01|PGRST|does not exist|Could not find/i.test(runs.error) ? " The courier tables are not set up in the database yet." : ""}</p> : null}
-      {pend.error ? <p className={NOTE}>The pending list could not be built: {pend.error}</p> : null}
-      {pend.data && !pend.data.live ? <p className={NOTE}>GTech could not be read ({pend.data.error}), so the pending list shows each file as it was judged when uploaded, not today. New runs need GTech.</p> : null}
+      {q.error ? <p className={`${NOTE_CARD} text-red-700`}>{q.error}</p> : null}
+      {q.done ? <p className={`${NOTE_CARD} text-emerald-700`}>{q.done}</p> : null}
+      {runs.error ? <p className={NOTE_CARD}>The runs could not be read: {runs.error}{/404|42P01|PGRST|does not exist|Could not find/i.test(runs.error) ? " The courier tables are not set up in the database yet." : ""}</p> : null}
+      {pend.error ? <p className={NOTE_CARD}>The pending list could not be built: {pend.error}</p> : null}
+      {pend.data && !pend.data.live ? <p className={NOTE_CARD}>GTech could not be read ({pend.data.error}), so the pending list shows each file as it was judged when uploaded, not today. New runs need GTech.</p> : null}
 
       <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Pending now</p><p className="mt-1 text-2xl font-semibold tabular-nums text-red-700">{pendingNow.length}</p><p className="mt-1 text-xs text-muted-foreground">{pkr(pendingNow.reduce((s, i) => s + (i.amount || 0), 0))}{pendingNow.some((i) => i.amount == null) ? ` · ${pendingNow.filter((i) => i.amount == null).length} with no value` : ""}</p></div>
@@ -79,13 +74,13 @@ export default async function CourierPage({ searchParams }: { searchParams: Prom
   );
 }
 
-async function RunsView({ q, runs, perRun }: { q: Q; runs: RunListItem[]; perRun: ReturnType<typeof runStatus> }) {
+async function RunsView({ q, runs, perRun }: { q: CourierQ; runs: RunListItem[]; perRun: ReturnType<typeof runStatus> }) {
   const open = q.run ? await attempt(() => getRun(Number(q.run))) : null;
   const live = runs.filter((r) => !r.removed);
   const removed = runs.filter((r) => r.removed);
   return (
     <>
-      {open?.data ? <RunDetail run={open.data} q={q} /> : open?.error ? <p className={NOTE}>Run #{q.run} could not be read: {open.error}</p> : null}
+      {open?.data ? <RunDetail run={open.data} q={q} /> : open?.error ? <p className={NOTE_CARD}>Run #{q.run} could not be read: {open.error}</p> : null}
 
       <h2 className={H2}>Reconcile a courier file</h2>
       <CourierFileUpload action={runCourierAction} />
@@ -152,7 +147,7 @@ async function RunsView({ q, runs, perRun }: { q: Q; runs: RunListItem[]; perRun
   );
 }
 
-function RunDetail({ run, q }: { run: NonNullable<Awaited<ReturnType<typeof getRun>>>; q: Q }) {
+function RunDetail({ run, q }: { run: NonNullable<Awaited<ReturnType<typeof getRun>>>; q: CourierQ }) {
   const flag = COURIER_FLAGS.includes(q.flag as Flag) ? (q.flag as Flag) : "";
   const lines = run.result.lines.filter((l) => !flag || l.flag === flag);
   const pg = slicePage(lines, readPage(q.page), 50);
@@ -187,7 +182,7 @@ function RunDetail({ run, q }: { run: NonNullable<Awaited<ReturnType<typeof getR
   );
 }
 
-function PendingView({ q, items, email }: { q: Q; items: PendingItem[]; email: string }) {
+function PendingView({ q, items, email }: { q: CourierQ; items: PendingItem[]; email: string }) {
   const status = q.status === "resolved" ? "resolved" : "pending";
   const problem = PROBLEM.has(q.problem as Flag) ? (q.problem as Flag) : "";
   const couriers = [...new Set(items.map((i) => i.courier))].sort();
@@ -209,7 +204,7 @@ function PendingView({ q, items, email }: { q: Q; items: PendingItem[]; email: s
       </form>
 
       {approver && awaiting.length ? (
-        <form action={approveClearAction} className={`${NOTE} grid gap-2`}>
+        <form action={approveClearAction} className={`${NOTE_CARD} grid gap-2`}>
           <p className="font-medium">{awaiting.length} hand clears wait for your approval</p>
           {awaiting.map((i) => <label key={i.key} className="flex gap-2 text-xs"><input type="checkbox" name="key" value={i.key} defaultChecked /> {i.cn || i.order} · {i.courier} · {i.amount == null ? "no value" : pkr(i.amount)} · {i.how}</label>)}
           <div className="flex gap-2"><Button type="submit" size="sm" name="approve" value="yes">Approve</Button><Button type="submit" size="sm" variant="outline" name="approve" value="no">Send back</Button></div>
@@ -254,7 +249,7 @@ function PendingView({ q, items, email }: { q: Q; items: PendingItem[]; email: s
 
 async function OldView() {
   const plan = await attempt(() => oldCourierPlan());
-  if (plan.error) return <p className={NOTE}>The old dashboard could not be read: {plan.error}</p>;
+  if (plan.error) return <p className={NOTE_CARD}>The old dashboard could not be read: {plan.error}</p>;
   const runs = plan.data || [];
   const fresh = runs.filter((r) => r.state === "new");
   return (

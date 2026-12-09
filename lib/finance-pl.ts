@@ -1,18 +1,8 @@
 // Profit and loss by line, from the general-ledger month (lib/api/gl.ts). Pure: no I/O.
 // The ledger groups accounts into sections. This file says which section is revenue, cost of sales, overhead and so on,
 // and works out the subtotals from them. It does not store anything.
+import { GROUP } from "@/lib/constants";
 import type { GlLine, PlGroup, PlRow, PlView } from "@/lib/types";
-
-const GROUP: Record<string, PlGroup> = {
-  Revenue: "revenue",
-  "Other Income": "other",
-  "Cost of Sales": "cogs",
-  "Administrative Expenses": "opex",
-  "Selling Expenses": "opex",
-  "Marketing Expenses": "opex",
-  "Financial Cost": "below",
-  Taxation: "below",
-};
 
 /** The line's group. An unknown ledger section counts as overhead, so it is never dropped from the net. */
 export function groupOf(label: string): PlGroup {

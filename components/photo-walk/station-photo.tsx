@@ -1,15 +1,14 @@
 "use client";
 
+import { QUALITY, STATION_PHOTO_MAX_SIDE } from "@/lib/constants";
+import type { SaveResult } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-
-const MAX_SIDE = 1280;   // px. The phone shrinks the picture before it is sent, so it stays well under the 4 MB cap and the database stays small.
-const QUALITY = 0.85;
 
 // Shrinks a picture to MAX_SIDE on its longer side and encodes it as JPEG.
 async function shrink(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, STATION_PHOTO_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
   canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -46,16 +45,6 @@ async function fingerprint(blob: Blob): Promise<string | null> {
     return null;
   }
 }
-
-type SaveResult = {
-  ok?: boolean;
-  error?: string;
-  status?: "done" | "retake";
-  forced?: boolean;
-  retakesLeft?: number;
-  reason?: string | null;
-  aiError?: string | null;
-};
 
 // What the check said, in words the shop can act on.
 function outcome(label: string, body: SaveResult): string {

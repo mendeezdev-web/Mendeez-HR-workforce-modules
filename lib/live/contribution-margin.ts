@@ -5,17 +5,11 @@
 //
 // Caveat carried over from the legacy: e-com contribution leaves out courier cost on returns, COD fees and
 // overhead, so it is an upper bound. Only the e-com report may import this file; retail staff must not see margin.
+import { CONTRIBUTION_MARGIN_KEY, CONTRIBUTION_MARGIN_TTL_S, CONTRIBUTION_MARGIN_WINDOW_DAYS, ECOM_LOCATION, INTERNAL_BRANCHES, QUERY_TIMEOUT_MS } from "@/lib/constants";
 import type { ContributionMargin, MarginRow } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "./fallback-state";
-
-const KEY = "contribution-margin";
-const WINDOW_DAYS = 90;
-const TTL_S = 6 * 3600; // the GTech query is heavy: a page load reads the cached copy
-const QUERY_TIMEOUT_MS = 180_000; // the legacy script used 180 seconds for this query
-const ECOM_LOCATION = "00100010019";
-const INTERNAL_BRANCHES = ["TWH INVENTORY", "SAMPLING", "PHOTOSHOOT", "EXHIBITION", "FACTORY", "DEFECT STOCK"];
 
 // Pakistan date (UTC+5) `offsetDays` from today.
 function pktDate(offsetDays: number): string {
@@ -61,7 +55,7 @@ GROUP BY s.channel`;
 }
 
 async function build(): Promise<ContributionMargin> {
-  const start = pktDate(-WINDOW_DAYS);
+  const start = pktDate(-CONTRIBUTION_MARGIN_WINDOW_DAYS);
   const end = pktDate(-1);
   const rows = await gtechRows(sqlFor(start, end), QUERY_TIMEOUT_MS);
 
@@ -91,7 +85,7 @@ async function build(): Promise<ContributionMargin> {
   const ecom = by_channel.find((r) => r.channel === "ecom");
   return {
     refreshed_at: new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 16).replace("T", " "),
-    window_days: WINDOW_DAYS,
+    window_days: CONTRIBUTION_MARGIN_WINDOW_DAYS,
     period_start: start,
     period_end: end,
     match_pct: units > 0 ? round1(((units - unmatched) / units) * 100) : 100,
@@ -108,13 +102,13 @@ async function build(): Promise<ContributionMargin> {
  */
 export async function getContributionMargin(): Promise<ContributionMargin | null> {
   try {
-    const value = await cached(KEY, TTL_S, build, { persist: true });
-    clearFallback(KEY);
+    const value = await cached(CONTRIBUTION_MARGIN_KEY, CONTRIBUTION_MARGIN_TTL_S, build, { persist: true });
+    clearFallback(CONTRIBUTION_MARGIN_KEY);
     return value;
   } catch (e) {
     const reason = e instanceof Error ? e.message.slice(0, 160) : "query failed";
     console.warn("[contribution-margin] live build failed:", reason);
-    markFallback(KEY, `Contribution margin is not live (${reason}), so POAS and the cockpit margin are not shown.`);
+    markFallback(CONTRIBUTION_MARGIN_KEY, `Contribution margin is not live (${reason}), so POAS and the cockpit margin are not shown.`);
     return null;
   }
 }

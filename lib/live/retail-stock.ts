@@ -1,5 +1,5 @@
-import { SERVE_STALE, SHOPS, STOCK_VIEWS, STOCK_WINS, WIN_LABEL } from "@/lib/constants";
-import type { Design, RetailStockQuery, StockView, StockWin } from "@/lib/types";
+import { AGE, CENTRAL_WAREHOUSE, ECOM, FRESH_MS_1_MIN, LETTER, MASTER, NEW_DAYS, RETAIL_STOCK_CLEARANCE_KEY, RETAIL_STOCK_SELL, SEGS, SERVE_STALE, SHOPS, STOCK_VIEWS, STOCK_WINS, WIN_LABEL } from "@/lib/constants";
+import type { ColourCell, Design, RetailStockCell, RetailStockFeed, RetailStockQuery, SizeCell, StockView, StockWin } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
@@ -10,80 +10,8 @@ import { shopTarget } from "@/lib/records/outlet-targets";
 import { shopByCode } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
-const CLEARANCE_KEY = "retail-stock-clearance";
-const FRESH_MS = 60_000;
-const NEW_DAYS = 45;
-const CENTRAL = "00100020001";
-const ECOM = "00100010019";
-const LOCS = [...SHOPS.map((shop) => shop.code), CENTRAL, ECOM];
+const LOCS = [...SHOPS.map((shop) => shop.code), CENTRAL_WAREHOUSE, ECOM];
 const LOC_IN = LOCS.map((code) => `'${code}'`).join(",");
-const SEGS = ["Fashion", "Basic", "Accessories", "Footwear & Personal Care"] as const;
-const AGE = ["0-60", "61-120", "121-180", "181-365", "365+", "Age not known"] as const;
-
-const MASTER = `(
-  SELECT Barcode bc,
-    MAX(NULLIF(LTRIM(RTRIM(DesignNo)),'')) design,
-    MAX(ISNULL(DesignDesc,'')) descr,
-    MAX(ISNULL(CategoryName,'')) cat,
-    MAX(ISNULL(CoBrandName,'')) cobrand,
-    MAX(ISNULL(ItemName,'')) article,
-    MAX(ISNULL(ColorName,'')) colour,
-    MAX(NULLIF(LTRIM(RTRIM(Sizes)),'')) size,
-    MAX(ISNULL(Price,0)) price,
-    MAX(LTRIM(RTRIM(ISNULL(CAST(NotforSale AS varchar(12)),'')))) nfs,
-    MAX(LTRIM(RTRIM(ISNULL(CAST(Rejection AS varchar(12)),'')))) rej,
-    MAX(LTRIM(RTRIM(ISNULL(BrandName,'')))) brand
-  FROM MasterData WHERE ISNULL(Barcode,'')<>'' GROUP BY Barcode
-)`;
-
-const SELL = `
-  AND UPPER(m.nfs) NOT IN ('YES','Y','1')
-  AND UPPER(m.rej) NOT IN ('YES','Y','1')
-  AND ISNULL(m.design,'')<>''
-  AND m.design NOT LIKE '%REJ%' AND m.design NOT LIKE '%[0-9]B'
-  AND m.descr NOT LIKE '%reject%' AND m.descr NOT LIKE '%-B' AND m.descr NOT LIKE '% B'
-  AND m.article NOT LIKE '%[0-9]B' AND m.article NOT LIKE '% B'
-  AND m.brand NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa')
-  AND m.cat NOT IN ('Hanger','Papper Bags')
-  AND m.cobrand <> 'Shopping Bags'
-  AND m.cat NOT LIKE '%packag%'
-  AND m.article NOT LIKE '%hanger%' AND m.article NOT LIKE '%paper bag%' AND m.article NOT LIKE '%papper bag%' AND m.article NOT LIKE '%poly bag%'
-`;
-
-type Cell = {
-  loc: string;
-  design: string;
-  desc: string;
-  cat: string;
-  cobrand: string;
-  article: string;
-  on: number;
-  value: number;
-  age: number[];
-  ageValue: number[];
-  uL: number;
-  vL: number;
-  u28: number;
-  v28: number;
-  u90: number;
-  v90: number;
-  um: number;
-  vm: number;
-  uf: number;
-  vf: number;
-  vly: number;
-  last: string;
-  first: string;
-  disc: boolean;
-  clearance: boolean;
-  segment: string;
-  season: string;
-};
-
-type SizeCell = { loc: string; cat: string; article: string; size: string; on: number; u28: number; u90: number; um: number; uf: number };
-type ColourCell = { loc: string; design: string; colour: string; cat: string; group: string; on: number; u28: number; u90: number; um: number; uf: number };
-
-type Feed = { cells: Cell[]; sizes: SizeCell[]; colours: ColourCell[]; today: string; winFrom: Record<StockWin, string>; clearanceName: string; clearanceCount: number };
 
 function dim(year: number, month: number) {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -134,10 +62,10 @@ async function discontinued() {
 async function clearance(today: string) {
   const raw = await readAppConfig<{ name?: string; from?: string; launch?: string; to?: string; red_prices?: Record<string, unknown> }>("red_november");
   if (!raw) {
-    markFallback(CLEARANCE_KEY, "The Red November sale list is not available from the app store, so the discounted and new lines are not told apart.");
+    markFallback(RETAIL_STOCK_CLEARANCE_KEY, "The Red November sale list is not available from the app store, so the discounted and new lines are not told apart.");
     return { name: "", designs: new Set<string>() };
   }
-  clearFallback(CLEARANCE_KEY);
+  clearFallback(RETAIL_STOCK_CLEARANCE_KEY);
   const start = String(raw.launch || raw.from || "");
   const end = String(raw.to || "");
   if (today < start || today > end) return { name: "", designs: new Set<string>() };
@@ -167,12 +95,12 @@ function seasonOf(first: string, segment: string) {
 }
 
 function place(code: string) {
-  if (code === CENTRAL) return "Central warehouse";
+  if (code === CENTRAL_WAREHOUSE) return "Central warehouse";
   if (code === ECOM) return "E-commerce";
   return shopByCode(code)?.name || code;
 }
 
-function blank(loc: string, design: string): Cell {
+function blank(loc: string, design: string): RetailStockCell {
   return {
     loc, design, desc: "", cat: "", cobrand: "", article: "", on: 0, value: 0,
     age: [0, 0, 0, 0, 0, 0] as number[], ageValue: [0, 0, 0, 0, 0, 0] as number[],
@@ -182,11 +110,11 @@ function blank(loc: string, design: string): Cell {
 }
 
 // One query per minute per process; concurrent requests share the running query (single flight in lib/cache.ts).
-async function loadFeed(): Promise<Feed> {
-  return cached("retail-stock:feed", FRESH_MS / 1000, buildFeed, SERVE_STALE);
+async function loadFeed(): Promise<RetailStockFeed> {
+  return cached("retail-stock:feed", FRESH_MS_1_MIN / 1000, buildFeed, SERVE_STALE);
 }
 
-async function buildFeed(): Promise<Feed> {
+async function buildFeed(): Promise<RetailStockFeed> {
   const today = pktToday();
   const end = addDays(today, 1);
   const d28 = addDays(today, -27);
@@ -221,7 +149,7 @@ async function buildFeed(): Promise<Feed> {
       CAST(SUM(CASE WHEN s.dt>='${lyFrom}' AND s.dt<'${lyEnd}' THEN s.v ELSE 0 END) AS float) vly,
       CONVERT(varchar(10), MAX(CASE WHEN s.q>0 THEN s.dt END), 23) lastSale
     FROM sales s JOIN ${MASTER} m ON m.bc=s.bc
-    WHERE 1=1 ${SELL}
+    WHERE 1=1 ${RETAIL_STOCK_SELL}
     GROUP BY s.loc, m.design;
     SELECT f.Location loc, m.design, MIN(m.descr) descr, MIN(m.cat) cat, MIN(m.cobrand) cobrand, MIN(m.article) article,
       CAST(SUM(f.qty) AS float) onhand, CAST(SUM(f.qty * m.price) AS float) value
@@ -231,7 +159,7 @@ async function buildFeed(): Promise<Feed> {
       GROUP BY Location, Barcode
       HAVING SUM(OpQty+PurQty+StockIn+Adjustment-NetSales-StockOut-Hold)>0
     ) f JOIN ${MASTER} m ON m.bc=f.Barcode
-    WHERE 1=1 ${SELL}
+    WHERE 1=1 ${RETAIL_STOCK_SELL}
     GROUP BY f.Location, m.design;
     WITH recv AS (
       SELECT m.LocationTo loc, d.Barcode bc, CAST(m.ReceiveDate AS date) dt, SUM(ISNULL(d.Qty,0)) qty
@@ -270,7 +198,7 @@ async function buildFeed(): Promise<Feed> {
       CAST(SUM(CASE WHEN h.age BETWEEN 181 AND 365 THEN h.take*m.price ELSE 0 END) AS float) v3,
       CAST(SUM(CASE WHEN h.age>365 THEN h.take*m.price ELSE 0 END) AS float) v4
     FROM held h JOIN ${MASTER} m ON m.bc=h.bc
-    WHERE 1=1 ${SELL}
+    WHERE 1=1 ${RETAIL_STOCK_SELL}
     GROUP BY h.loc, m.design;
     SELECT m.design, CONVERT(varchar(10), MIN(x.dt), 23) firstIn
     FROM (
@@ -282,7 +210,7 @@ async function buildFeed(): Promise<Feed> {
       FROM tblReceiveFinishMst rm JOIN tblReceiveFinishDtl rd ON rd.RecNo=rm.RecNo
       WHERE rm.ReceiveType='Receive' AND ISNULL(rd.Barcode,'')<>'' AND rm.RecDate IS NOT NULL AND ISNULL(rd.Qty,0)>0
     ) x JOIN ${MASTER} m ON m.bc=x.bc
-    WHERE 1=1 ${SELL}
+    WHERE 1=1 ${RETAIL_STOCK_SELL}
     GROUP BY m.design;
     SELECT f.Location loc, ISNULL(NULLIF(m.cat,''),'(no category)') cat, ISNULL(NULLIF(m.article,''),'(no article)') article, ISNULL(m.size,'PCS') size,
       CAST(SUM(f.qty) AS float) onhand
@@ -291,7 +219,7 @@ async function buildFeed(): Promise<Feed> {
       FROM FinishGoodsStockBalance WHERE Location IN (${LOC_IN})
       GROUP BY Location, Barcode HAVING SUM(OpQty+PurQty+StockIn+Adjustment-NetSales-StockOut-Hold)>0
     ) f JOIN ${MASTER} m ON m.bc=f.Barcode
-    WHERE 1=1 ${SELL}
+    WHERE 1=1 ${RETAIL_STOCK_SELL}
     GROUP BY f.Location, ISNULL(NULLIF(m.cat,''),'(no category)'), ISNULL(NULLIF(m.article,''),'(no article)'), ISNULL(m.size,'PCS');
     WITH sales AS (
       SELECT s.Location loc, s.Barcode bc, CAST(s.BillDate AS date) dt, CAST(ISNULL(s.Qty,0) AS float) q
@@ -308,7 +236,7 @@ async function buildFeed(): Promise<Feed> {
       CAST(SUM(CASE WHEN s.dt>='${mtd}' THEN s.q ELSE 0 END) AS float) um,
       CAST(SUM(s.q) AS float) uf
     FROM sales s JOIN ${MASTER} m ON m.bc=s.bc
-    WHERE 1=1 ${SELL}
+    WHERE 1=1 ${RETAIL_STOCK_SELL}
     GROUP BY s.loc, ISNULL(NULLIF(m.cat,''),'(no category)'), ISNULL(NULLIF(m.article,''),'(no article)'), ISNULL(m.size,'PCS');
     SELECT f.Location loc, m.design, ISNULL(NULLIF(LTRIM(RTRIM(m.colour)),''),'(no colour)') colour,
       ISNULL(NULLIF(m.cat,''),'(no category)') cat, MIN(m.cobrand) grp, CAST(SUM(f.qty) AS float) onhand
@@ -317,7 +245,7 @@ async function buildFeed(): Promise<Feed> {
       FROM FinishGoodsStockBalance WHERE Location IN (${LOC_IN})
       GROUP BY Location, Barcode HAVING SUM(OpQty+PurQty+StockIn+Adjustment-NetSales-StockOut-Hold)>0
     ) f JOIN ${MASTER} m ON m.bc=f.Barcode
-    WHERE 1=1 ${SELL}
+    WHERE 1=1 ${RETAIL_STOCK_SELL}
     GROUP BY f.Location, m.design, ISNULL(NULLIF(LTRIM(RTRIM(m.colour)),''),'(no colour)'), ISNULL(NULLIF(m.cat,''),'(no category)');
     WITH sales AS (
       SELECT s.Location loc, s.Barcode bc, CAST(s.BillDate AS date) dt, CAST(ISNULL(s.Qty,0) AS float) q
@@ -335,11 +263,11 @@ async function buildFeed(): Promise<Feed> {
       CAST(SUM(CASE WHEN s.dt>='${mtd}' THEN s.q ELSE 0 END) AS float) um,
       CAST(SUM(s.q) AS float) uf
     FROM sales s JOIN ${MASTER} m ON m.bc=s.bc
-    WHERE 1=1 ${SELL}
+    WHERE 1=1 ${RETAIL_STOCK_SELL}
     GROUP BY s.loc, m.design, ISNULL(NULLIF(LTRIM(RTRIM(m.colour)),''),'(no colour)'), ISNULL(NULLIF(m.cat,''),'(no category)');
   `);
   const sets = (batch.recordsets || []) as Record<string, unknown>[][];
-  const by = new Map<string, Cell>();
+  const by = new Map<string, RetailStockCell>();
   const cell = (loc: string, design: string) => {
     const key = `${loc}|${design}`;
     let row = by.get(key);
@@ -349,7 +277,7 @@ async function buildFeed(): Promise<Feed> {
     }
     return row;
   };
-  const text = (row: Cell, descr: unknown, cat: unknown, cobrand: unknown, article: unknown) => {
+  const text = (row: RetailStockCell, descr: unknown, cat: unknown, cobrand: unknown, article: unknown) => {
     row.desc = row.desc || String(descr || "").trim();
     row.cat = row.cat || String(cat || "").trim() || "(no category)";
     row.cobrand = row.cobrand || String(cobrand || "").trim();
@@ -459,7 +387,7 @@ async function buildFeed(): Promise<Feed> {
     item.um += num(row.um);
     item.uf += num(row.uf);
   }
-  const feed: Feed = {
+  const feed: RetailStockFeed = {
     cells: [...by.values()].filter((row) => (row.on > 0 || row.uf !== 0 || row.u90 !== 0) && (row.on > 0 || row.uL !== 0)),
     sizes: [...sizes.values()].filter((row) => row.on > 0 || row.uf !== 0),
     colours: [...colours.values()].filter((row) => row.on > 0 || row.uf !== 0),
@@ -481,7 +409,7 @@ export function readStockQuery(q: { view?: string; win?: string; scope?: string;
 
 function scopeLocs(scope: string) {
   if (scope === "company") return LOCS;
-  if (scope === "central") return [CENTRAL];
+  if (scope === "central") return [CENTRAL_WAREHOUSE];
   if (scope === "ecom") return [ECOM];
   if (shopByCode(scope)) return [scope];
   return SHOPS.map((shop) => shop.code);
@@ -495,7 +423,7 @@ function scopeLabel(scope: string) {
   return "All 9 shops";
 }
 
-function windowOf(row: Cell, win: StockWin) {
+function windowOf(row: RetailStockCell, win: StockWin) {
   if (win === "d90") return { u: row.u90, v: row.v90 };
   if (win === "mtd") return { u: row.um, v: row.vm };
   if (win === "fy") return { u: row.uf, v: row.vf };
@@ -516,7 +444,7 @@ function colourWindow(row: ColourCell, win: StockWin) {
   return row.u28;
 }
 
-function designs(feed: Feed, locs: string[], win: StockWin) {
+function designs(feed: RetailStockFeed, locs: string[], win: StockWin) {
   const picked = new Set(locs);
   const by = new Map<string, Design>();
   for (const row of feed.cells) {
@@ -568,8 +496,6 @@ async function monthTargets(month: string, locs: string[]) {
   }
   return { target, withTarget, shops: codes.size };
 }
-
-const LETTER = ["XS", "S", "S/M", "M", "L", "L/XL", "XL", "XXL", "XXXL", "3XL"];
 
 function family(size: string): [string, number] {
   const label = size.toUpperCase().trim();

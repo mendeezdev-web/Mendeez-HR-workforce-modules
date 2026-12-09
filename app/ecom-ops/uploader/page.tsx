@@ -1,5 +1,4 @@
-import { TEMPLATE_COLUMNS, TEMPLATE_EXAMPLE } from "@/lib/constants";
-import type { UploadProduct } from "@/lib/types";
+import { CARD, TEMPLATE_COLUMNS, TEMPLATE_EXAMPLE, UPLOADER_STATUS_TONE, VERDICT_TONE } from "@/lib/constants";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { SheetField } from "@/components/sheet-field";
@@ -10,16 +9,6 @@ import { canPublish } from "@/lib/live/shopify-publish";
 import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
-
-const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
-const STATUS_TONE: Record<UploadProduct["status"], string> = {
-  ready: "text-emerald-700",
-  draft: "text-emerald-700",
-  live: "text-emerald-700",
-  blocked: "text-red-700",
-  failed: "text-red-700",
-};
-const VERDICT_TONE: Record<string, string> = { pass: "text-emerald-700", fix: "text-amber-700", block: "text-red-700", unavailable: "text-muted-foreground" };
 
 export default async function UploaderPage({ searchParams }: { searchParams: Promise<{ batch?: string; error?: string; done?: string }> }) {
   const email = await requireModule("ecom-ops");
@@ -133,7 +122,7 @@ export default async function UploaderPage({ searchParams }: { searchParams: Pro
                     </TableCell>
                     <TableCell className="text-right">{p.sizes.map((s) => s.size).join(", ") || "—"}</TableCell>
                     <TableCell className="text-right">{p.on_hand}</TableCell>
-                    <TableCell className={STATUS_TONE[p.status]}>{p.status}</TableCell>
+                    <TableCell className={UPLOADER_STATUS_TONE[p.status]}>{p.status}</TableCell>
                     <TableCell className="max-w-xs text-xs">
                       {p.ai ? (
                         <>

@@ -1,10 +1,8 @@
+import { FRESH_MS_1_MIN, MONTH_NAMES } from "@/lib/constants";
 import type { MonthPerson, SalesMonth } from "@/lib/types";
 import { getCommissionV2 } from "@/lib/live/commission-feed";
 import { shopByCode } from "@/lib/shops";
 import { addDays } from "@/lib/services/dates";
-
-const FRESH_MS = 60_000;
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 let cache: { at: number; data: SalesMonth } | null = null;
 
@@ -25,7 +23,7 @@ function optional(value: unknown) {
 
 function monthLabel(month: string) {
   const index = Number(month.slice(5, 7)) - 1;
-  return `${MONTHS[index] || month} ${month.slice(0, 4)}`;
+  return `${MONTH_NAMES[index] || month} ${month.slice(0, 4)}`;
 }
 
 function staleHours(stamp: string) {
@@ -112,7 +110,7 @@ async function load(): Promise<SalesMonth> {
 }
 
 export async function getSalesMonth(): Promise<SalesMonth> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache.data;
   try {
     const data = await load();
     cache = { at: Date.now(), data };

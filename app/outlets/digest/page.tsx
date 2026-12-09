@@ -1,3 +1,4 @@
+import { DAYS_LISTED } from "@/lib/constants";
 import type { Digest } from "@/lib/types";
 import Link from "next/link";
 import { ReadMore } from "@/components/read-more";
@@ -9,8 +10,6 @@ import { getLiveDigest } from "@/lib/live/pwalk-digest-live";
 import { pktToday } from "@/lib/services/dates";
 
 export const dynamic = "force-dynamic";
-
-const DAYS_LISTED = 14;
 
 function daysBefore(date: string, n: number): string {
   return new Date(Date.parse(date + "T00:00:00Z") - n * 864e5).toISOString().slice(0, 10);

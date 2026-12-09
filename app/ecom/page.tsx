@@ -1,3 +1,4 @@
+import type { EcomQuery } from "@/lib/types";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
@@ -20,8 +21,6 @@ const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 function money(n: number) {
   return "Rs " + pkr.format(Math.round(n));
 }
-
-type EcomQuery = { tab?: string; cat?: string; ch?: string; day?: string; city?: string; prod?: string; q?: string; page?: string; from?: string; to?: string; card_error?: string; card_done?: string };
 
 export default async function EcomPage({ searchParams }: { searchParams: Promise<EcomQuery> }) {
   const email = await requireUser();

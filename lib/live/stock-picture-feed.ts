@@ -1,4 +1,4 @@
-import { SERVE_STALE } from "@/lib/constants";
+import { FRESH_MS_10_MIN, SERVE_STALE, STOCK_PICTURE_FEED_SELL } from "@/lib/constants";
 import type { RawRecord, StockPicture } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
@@ -25,9 +25,6 @@ import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
  *
  * Carries cost. Planning/admin only.
  */
-
-const FRESH_MS = 10 * 60_000;
-const SELL = new Set(["retail", "central", "ecom"]);
 
 function num(value: unknown) {
   const n = Number(value);
@@ -166,7 +163,7 @@ GROUP BY CONVERT(char(7), BookingDate, 126);`,
           : locType === "consignment" ? "consignment"
             : locType === "allocated" ? "samples"
               : locType === "other" ? "unnamed"
-                : SELL.has(locType) ? "SELLABLE" : "other";
+                : STOCK_PICTURE_FEED_SELL.has(locType) ? "SELLABLE" : "other";
     bump(bucket, qty, cost);
     if (bucket !== "SELLABLE") continue;
 
@@ -209,7 +206,7 @@ GROUP BY CONVERT(char(7), BookingDate, 126);`,
   // network-dead designs: sold-out barcodes still carry last-90-day sales in the file
   for (const line of explorer.rows) {
     const locType = locTypes[num(line[at("loc")])] || "other";
-    if (!SELL.has(locType) || num(line[at("sellable")]) !== 1 || num(line[at("bgrade")]) === 1 || num(line[at("qty")]) > 0) continue;
+    if (!STOCK_PICTURE_FEED_SELL.has(locType) || num(line[at("sellable")]) !== 1 || num(line[at("bgrade")]) === 1 || num(line[at("qty")]) > 0) continue;
     const dn = String(designDims[num(line[at("design")])] || "").trim();
     const found = designs.get(dn);
     if (found) found.s90 += num(line[at("s90")]);
@@ -790,5 +787,5 @@ GROUP BY CONVERT(char(7), BookingDate, 126);`,
 }
 
 export async function getStockPicture(): Promise<StockPicture> {
-  return cached("feed:stock-picture", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("feed:stock-picture", FRESH_MS_10_MIN / 1000, build, SERVE_STALE);
 }

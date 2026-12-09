@@ -1,6 +1,7 @@
 // The Pulse numbers: yesterday against the 7 days before it. Pure. The daily rows come from the e-com snapshot, which is
 // Shopify's placed orders by Pakistan date.
 
+import { SOURCE_LABEL } from "@/lib/constants";
 import type { ChannelMix, DayRow, Pulse, SourceRow, Span } from "@/lib/types";
 
 /** The date `n` days from `iso` (YYYY-MM-DD). */
@@ -36,16 +37,6 @@ export function pulseFor(rows: DayRow[], today: string): Pulse {
 }
 
 // ---- Channel mix: where the orders were placed (Shopify sourceName) ----
-
-// Shopify's documented source names. Anything else (a number is a sales-channel app's id) is shown as Shopify gives it.
-const SOURCE_LABEL: Record<string, string> = {
-  web: "Online store",
-  pos: "Point of sale",
-  shopify_draft_order: "Draft orders",
-  iphone: "Shopify iPhone app",
-  android: "Shopify Android app",
-  "(none)": "No source given",
-};
 
 export function sourceLabel(source: string): string {
   if (SOURCE_LABEL[source]) return SOURCE_LABEL[source];

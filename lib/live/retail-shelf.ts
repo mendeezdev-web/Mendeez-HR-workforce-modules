@@ -1,25 +1,11 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { RetailShelf, ShelfItem, ShelfProblem, ShelfShop } from "@/lib/types";
+import { CENTRAL_WAREHOUSE, ECOM, FRESH_MS_1_MIN, LAST, RETAIL_SHELF_FALLBACK_KEY, SERVE_STALE, TOL } from "@/lib/constants";
+import type { Lists, Offer, RetailShelf, RetailShelfBuilt, RetailShelfDesign, RetailShelfPromo, ShelfItem, ShelfProblem, ShelfShop, Till } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { shopByCode } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
-
-const FALLBACK_KEY = "retail-shelf";
-const FRESH_MS = 60_000;
-const CENTRAL = "00100020001";
-const ECOM = "00100010019";
-const TOL = 10;
-const LAST = 3;
-
-type Offer = { code: string; label: string; red: boolean };
-type Design = { offer: string; price: number; ticket: number; name: string; category: string };
-type Promo = { entry: string; type: string; name: string; start: string; end: string; per: number; amount: number; flat: number };
-type Till = { kind: "B2G1" | "PRICE"; price: number; label: string; entry: string; rank: number };
-
-type Built = Omit<RetailShelf, "items"> & { byShop: Map<string, ShelfItem[]> };
 
 function n(value: unknown) {
   const x = Number(value);
@@ -57,7 +43,7 @@ function sizeText(sizes: Record<string, number>) {
   return keys.sort((a, b) => sizeRank(a) - sizeRank(b)).map((size) => `${size} ${sizes[size]}`).join(" · ");
 }
 
-async function loadLists() {
+export async function loadLists() {
   const sale = await readAppConfig<Record<string, unknown>>("red_november");
   const book = await readAppConfig<Record<string, unknown>>("red_november_offers");
   if (!sale || !book) return null;
@@ -81,7 +67,7 @@ async function loadLists() {
       return a.code.localeCompare(b.code);
     });
   const known = new Set(offers.map((offer) => offer.code));
-  const designs = new Map<string, Design>();
+  const designs = new Map<string, RetailShelfDesign>();
   for (const [design, row] of Object.entries((book.designs || {}) as Record<string, { o?: unknown; p?: unknown; t?: unknown; n?: unknown; c?: unknown }>)) {
     const offer = String(row?.o || "");
     if (!designOk(design) || !known.has(offer)) continue;
@@ -90,7 +76,7 @@ async function loadLists() {
   return { launch, stores, territories, offers, designs };
 }
 
-function tillOffer(promos: Promo[], ticket: number, day: string): Till | null {
+function tillOffer(promos: RetailShelfPromo[], ticket: number, day: string): Till | null {
   const live = promos.filter((promo) => promo.start <= day && promo.end >= day && isShelf(promo.type));
   let best: Till | null = null;
   for (const promo of live) {
@@ -106,7 +92,7 @@ function tillOffer(promos: Promo[], ticket: number, day: string): Till | null {
   return best;
 }
 
-function verdict(design: Design, till: Till | null, ticket: number) {
+function verdict(design: RetailShelfDesign, till: Till | null, ticket: number) {
   if (design.offer === "HOLD") return null;
   if (design.offer === "FULL") return till ? { status: "full" as const, got: till.label, entry: till.entry } : { status: "ok" as const, got: "", entry: null };
   if (design.offer === "B2G1") {
@@ -123,22 +109,20 @@ function verdict(design: Design, till: Till | null, ticket: number) {
     : { status: "wrong" as const, got: till.label, entry: till.entry };
 }
 
-type Lists = NonNullable<Awaited<ReturnType<typeof loadLists>>>;
-
 export async function getRetailShelf(shop = ""): Promise<RetailShelf | null> {
   // The lists come from app-config (itself cached), so this runs per call: a missing list is reported and never cached.
   const lists = await loadLists();
   if (!lists) {
-    markFallback(FALLBACK_KEY, "The Red November sale list is not available from the app store, so the sale tables are not shown.");
+    markFallback(RETAIL_SHELF_FALLBACK_KEY, "The Red November sale list is not available from the app store, so the sale tables are not shown.");
     return null;
   }
-  clearFallback(FALLBACK_KEY);
+  clearFallback(RETAIL_SHELF_FALLBACK_KEY);
   // One cached pack for every shop; the per-shop item list is picked out per call.
-  const { byShop, ...board } = await cached("retail-shelf", FRESH_MS / 1000, () => buildShelf(lists), SERVE_STALE);
+  const { byShop, ...board } = await cached("retail-shelf", FRESH_MS_1_MIN / 1000, () => buildShelf(lists), SERVE_STALE);
   return { ...board, items: shop ? byShop.get(shop) || [] : [] };
 }
 
-async function buildShelf(lists: Lists): Promise<Built> {
+async function buildShelf(lists: Lists): Promise<RetailShelfBuilt> {
   const { launch, stores, territories, offers, designs } = lists;
   const today = pktToday();
   const checkDay = today < launch ? launch : today;
@@ -156,7 +140,7 @@ async function buildShelf(lists: Lists): Promise<Built> {
       SELECT Barcode, MAX(NULLIF(LTRIM(RTRIM(DesignNo)),'')) design, MAX(NULLIF(LTRIM(RTRIM(Sizes)),'')) size
       FROM MasterData GROUP BY Barcode
     ) m ON m.Barcode=b.Barcode
-    WHERE b.Location IN (${shopIn},'${CENTRAL}','${ECOM}') AND LTRIM(RTRIM(m.design)) IN (${list})
+    WHERE b.Location IN (${shopIn},'${CENTRAL_WAREHOUSE}','${ECOM}') AND LTRIM(RTRIM(m.design)) IN (${list})
     GROUP BY b.Location, LTRIM(RTRIM(m.design)), LTRIM(RTRIM(ISNULL(m.size,'')))
     HAVING SUM(b.OpQty+b.PurQty+b.StockIn+b.Adjustment-b.NetSales-b.StockOut-b.Hold)>0;
 
@@ -186,7 +170,7 @@ async function buildShelf(lists: Lists): Promise<Built> {
   }
   const tickets = new Map<string, number>();
   for (const row of sets[1] || []) tickets.set(String(row.dn || ""), n(row.ticket));
-  const promos = new Map<string, Promo[]>();
+  const promos = new Map<string, RetailShelfPromo[]>();
   const promoInfo = new Map<string, { name: string; type: string; ends: string }>();
   for (const row of sets[2] || []) {
     const design = String(row.dn || "");
@@ -222,7 +206,7 @@ async function buildShelf(lists: Lists): Promise<Built> {
     else if (result.status === "full") counts.full += 1;
     else counts.noTicket += 1;
     if (result.status === "ok") continue;
-    const pieces = stores.reduce((sum, store) => sum + piecesOf(store.code, design), 0) + piecesOf(CENTRAL, design) + piecesOf(ECOM, design);
+    const pieces = stores.reduce((sum, store) => sum + piecesOf(store.code, design), 0) + piecesOf(CENTRAL_WAREHOUSE, design) + piecesOf(ECOM, design);
     problems.push({ design, name: row.name, list: labelOf.get(row.offer) || row.offer, till: result.got, status: result.status, pieces, entry: result.entry });
     if (result.entry) entryCount.set(result.entry, (entryCount.get(result.entry) || 0) + 1);
   }
@@ -275,7 +259,7 @@ async function buildShelf(lists: Lists): Promise<Built> {
   });
   const central = red.map((offer) => {
     let total = 0;
-    for (const [design, row] of designs) if (row.offer === offer.code) total += piecesOf(CENTRAL, design);
+    for (const [design, row] of designs) if (row.offer === offer.code) total += piecesOf(CENTRAL_WAREHOUSE, design);
     return total;
   });
   return {

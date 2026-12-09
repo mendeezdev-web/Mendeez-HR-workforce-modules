@@ -5,12 +5,10 @@
 // Each account is read on its own. A failing primary account fails the pull; a failing other account is left out and
 // named in ad_accounts[].error.
 import { CAMPAIGN_PERIODS, INSIGHT_FIELDS, SERVE_STALE, TTL } from "@/lib/constants";
-import type { MetaCampaignInfo, MetaCampaignSnap, MetaCampaignsFile, MetaCore, MetaDailyRow } from "@/lib/types";
+import type { MetaCampaignInfo, MetaCampaignSnap, MetaCampaignsFile, MetaCore, MetaDailyRow, RawRecord } from "@/lib/types";
 import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { graphRows, metaAccounts, metaGate, purchases, scrubMeta } from "@/lib/api/meta";
-
-type Row = Record<string, unknown>;
 
 export const r2 = (x: number) => Math.round(x * 100) / 100;
 export const num = (v: unknown) => {
@@ -69,7 +67,7 @@ export async function campaignInfo(accountId: string): Promise<Map<string, MetaC
   return out;
 }
 
-function snapOf(row: Row, info: MetaCampaignInfo | undefined, account: { id: string; name: string }): MetaCampaignSnap {
+function snapOf(row: RawRecord, info: MetaCampaignInfo | undefined, account: { id: string; name: string }): MetaCampaignSnap {
   const spend = num(row.spend);
   const revenue = purchases(row.action_values);
   return {
@@ -92,7 +90,7 @@ function snapOf(row: Row, info: MetaCampaignInfo | undefined, account: { id: str
   };
 }
 
-function dailyOf(row: Row, info: MetaCampaignInfo | undefined, account: { id: string; name: string }): MetaDailyRow {
+function dailyOf(row: RawRecord, info: MetaCampaignInfo | undefined, account: { id: string; name: string }): MetaDailyRow {
   return {
     date: String(row.date_start || ""),
     campaign_id: String(row.campaign_id || ""),

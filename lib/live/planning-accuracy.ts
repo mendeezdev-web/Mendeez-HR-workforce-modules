@@ -1,12 +1,8 @@
+import { FRESH_MS_1_MIN } from "@/lib/constants";
+import type { PlanningAccuracyLine, PlanningAccuracyPack, RawRecord } from "@/lib/types";
 import { getPoAccuracyFeed } from "@/lib/live/po-accuracy-feed";
 
-const FRESH_MS = 60_000;
-
-type Raw = Record<string, unknown>;
-type Band = { id: string; label: string; designs: number; received: number; sold: number; through: number };
-type Line = { design: string; name: string; category: string; received: number; sold: number; through: number; here: number; short: number; gap: boolean };
-type Pack = { at: number; generated: string; judged: number; ordered: number; received: number; sold: number; through: number; here: number; gapDesigns: number; gapLabel: string; bands: Band[]; over: Line[]; under: Line[] };
-let cache: Pack | null = null;
+let cache: PlanningAccuracyPack | null = null;
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -19,7 +15,7 @@ function num(value: unknown) {
   return Number.isFinite(n) ? Math.round(n) : 0;
 }
 
-function line(row: Raw): Line {
+function line(row: RawRecord): PlanningAccuracyLine {
   const received = num(row.received);
   const sold = num(row.sold_180);
   return {
@@ -35,8 +31,8 @@ function line(row: Raw): Line {
   };
 }
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<PlanningAccuracyPack | null> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   try {
     const data = await getPoAccuracyFeed();
     const totals = data.totals;
@@ -48,9 +44,9 @@ async function load(): Promise<Pack | null> {
       const sold = num(row.sold);
       return { id, label: text(row.label, 80), designs: num(row.designs), received, sold, through: received > 0 ? Math.round(100 * sold / received) : 0 };
     });
-    const over = (data.worst_over as unknown as Raw[]).map(line).filter((row) => row.design);
+    const over = (data.worst_over as unknown as RawRecord[]).map(line).filter((row) => row.design);
     over.sort((a, b) => b.here - a.here || b.received - a.received);
-    const under = (data.top_under as unknown as Raw[]).map(line).filter((row) => row.design);
+    const under = (data.top_under as unknown as RawRecord[]).map(line).filter((row) => row.design);
     under.sort((a, b) => b.short - a.short || b.sold - a.sold);
     cache = {
       at: Date.now(),
@@ -77,7 +73,7 @@ export async function getPoAccuracy(raw: { q?: string }) {
   const pack = await load();
   if (!pack) return { error: "The order score could not be read." };
   const q = text(raw.q, 40).toLowerCase();
-  const match = (row: Line) => !q || `${row.name} ${row.design} ${row.category}`.toLowerCase().includes(q);
+  const match = (row: PlanningAccuracyLine) => !q || `${row.name} ${row.design} ${row.category}`.toLowerCase().includes(q);
   const judged = pack.judged || 1;
   const of = (ids: string[]) => pack.bands.filter((band) => ids.includes(band.id)).reduce((sum, band) => sum + band.designs, 0);
   return {

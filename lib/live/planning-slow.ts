@@ -1,11 +1,8 @@
-import type { PlanningSlowRow, SlowFail, SlowPack } from "@/lib/types";
+import { FRESH_MS_1_MIN } from "@/lib/constants";
+import type { PlanningSlowPack, SlowFail, SlowPack } from "@/lib/types";
 import { getSlowMovers as getSlowFeed } from "@/lib/live/planning-lists-feed";
 
-const FRESH_MS = 60_000;
-
-type Pack = { at: number; refreshed: string; rows: PlanningSlowRow[] };
-
-let cache: Pack | null = null;
+let cache: PlanningSlowPack | null = null;
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -18,8 +15,8 @@ function num(value: unknown) {
   return Number.isFinite(n) ? Math.round(n) : 0;
 }
 
-async function load(): Promise<Pack> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<PlanningSlowPack> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   const feed = await getSlowFeed();
   const rows = feed.rows.map((row) => ({
     barcode: text(row.barcode, 20),
@@ -36,7 +33,7 @@ async function load(): Promise<Pack> {
 }
 
 export async function getSlowMovers(raw: { q?: string }): Promise<SlowPack | SlowFail> {
-  let pack: Pack;
+  let pack: PlanningSlowPack;
   try {
     pack = await load();
   } catch {

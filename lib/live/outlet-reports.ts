@@ -1,5 +1,5 @@
-import { CMP_LABEL, OUTLET_VIEWS, REPORT_PERIOD_LABEL, SHOPS } from "@/lib/constants";
-import type { OutletReport, OutletReportView, ReportCmp, ReportPeriod, ReportQuery } from "@/lib/types";
+import { CMP_LABEL, FRESH_MS_1_MIN, MONTH_NAMES, OUTLET_VIEWS, REPORT_PERIOD_LABEL, SHOPS, caches } from "@/lib/constants";
+import type { Hour, OutletReport, OutletReportView, OutletReportsCat, OutletReportsDay, OutletReportsPack, ReportCmp, ReportPeriod, ReportQuery } from "@/lib/types";
 import { readReportQuery } from "@/lib/live/retail-reports";
 import { getOutletReportFeed } from "@/lib/live/outlet-report-feed";
 import { listRosterMonths } from "@/lib/records/roster";
@@ -9,28 +9,7 @@ import { shopTarget } from "@/lib/records/outlet-targets";
 import { addDays } from "@/lib/services/dates";
 import { dayMetrics, dayTargetFor, hourlySlots, perStaffPerDay, reachedHour, slotCurve } from "@/lib/live/outlet-report-calc";
 
-/** the numbers come from the live outlet feed; the saved roster placements come from Supabase */
-const FRESH_MS = 60_000;
 const EQUAL = [0, 1, 2, 3, 4, 5, 6].map(() => +(1 / 7).toFixed(4));
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-type Day = { s: number; b: number; disc: number; pu: number; fu: number };
-type Hour = { h: number; s: number; b: number; pu: number };
-type Cat = { d: string; cat: string; group: string; qty: number; sales: number };
-
-type Pack = {
-  at: number;
-  saved: string;
-  asOf: string;
-  days: Map<string, Map<string, Day>>;
-  hours: Map<string, Map<string, Hour[]>>;
-  cats: Map<string, Cat[]>;
-  targets: Record<string, Record<string, { target: number; staff: number }>>;
-  managers: Record<string, Record<string, string>>;
-  billers: Map<string, number>;
-};
-
-const caches = new Map<string, Pack>();
 
 function text(value: unknown) {
   return String(value ?? "").trim();
@@ -49,12 +28,12 @@ function dim(year: number, month: number) {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
-async function load(code: string): Promise<Pack> {
+async function load(code: string): Promise<OutletReportsPack> {
   const feed = await getOutletReportFeed(code);
   const targetsFile = (await readTargetsConfig()) || {};
-  const days = new Map<string, Map<string, Day>>();
+  const days = new Map<string, Map<string, OutletReportsDay>>();
   // one shop per page, so every map holds a single entry - the shape the views already read
-  const shopDays = new Map<string, Day>();
+  const shopDays = new Map<string, OutletReportsDay>();
   for (const row of feed.days) {
     if (!row.d) continue;
     shopDays.set(row.d, { s: Math.round(row.s - row.ret), b: row.b, disc: row.disc, pu: row.pu, fu: row.fu });
@@ -68,14 +47,14 @@ async function load(code: string): Promise<Pack> {
     byDay.set(row.d, list);
   }
   hours.set(code, byDay);
-  const cats = new Map<string, Cat[]>();
-  const shopCats: Cat[] = [];
+  const cats = new Map<string, OutletReportsCat[]>();
+  const shopCats: OutletReportsCat[] = [];
   for (const row of feed.cats) {
     const cat = feed.categories[row.cat] || "(no category)";
     shopCats.push({ d: row.d, cat, group: text(feed.groups[cat]), qty: row.qty, sales: row.sales });
   }
   cats.set(code, shopCats);
-  const targets: Pack["targets"] = {};
+  const targets: OutletReportsPack["targets"] = {};
   const months = targetsFile.months && typeof targetsFile.months === "object" ? (targetsFile.months as Record<string, unknown>) : {};
   for (const [month, value] of Object.entries(months)) {
     if (!value || typeof value !== "object") continue;
@@ -101,7 +80,7 @@ async function load(code: string): Promise<Pack> {
       /* the database is unreachable: keep the file's target */
     }
   }
-  const managers: Pack["managers"] = {};
+  const managers: OutletReportsPack["managers"] = {};
   try {
     const overrides: Record<string, unknown> = { months: await listRosterMonths() };
     const saved = overrides.months && typeof overrides.months === "object" ? (overrides.months as Record<string, unknown>) : {};
@@ -136,13 +115,13 @@ async function load(code: string): Promise<Pack> {
 
 async function held(code: string) {
   const hit = caches.get(code);
-  if (hit && Date.now() - hit.at < FRESH_MS) return hit;
+  if (hit && Date.now() - hit.at < FRESH_MS_1_MIN) return hit;
   const pack = await load(code);
   caches.set(code, pack);
   return pack;
 }
 
-function weightsFor(days: Map<string, Day>, today: string) {
+function weightsFor(days: Map<string, OutletReportsDay>, today: string) {
   const from = addDays(today, -56);
   const weights = [0, 0, 0, 0, 0, 0, 0];
   for (const [day, row] of days) if (day >= from && day < today) weights[dow(day)] += row.s;
@@ -158,7 +137,7 @@ function monthWeight(weights: number[], month: string) {
   return total || 1;
 }
 
-function sumRange(days: Map<string, Day>, from: string, to: string) {
+function sumRange(days: Map<string, OutletReportsDay>, from: string, to: string) {
   const total = { s: 0, b: 0, disc: 0, pu: 0, fu: 0, days: 0 };
   if (from > to) return total;
   for (const [day, row] of days) {
@@ -173,7 +152,7 @@ function sumRange(days: Map<string, Day>, from: string, to: string) {
   return total;
 }
 
-function targetFor(days: Map<string, Day>, targets: Pack["targets"], weights: number[], code: string, from: string, to: string) {
+function targetFor(days: Map<string, OutletReportsDay>, targets: OutletReportsPack["targets"], weights: number[], code: string, from: string, to: string) {
   const monthSum: Record<string, number> = {};
   const out = { t: 0, covered: 0, days: 0, sales: 0 };
   for (let day = from; day <= to; day = addDays(day, 1)) {
@@ -189,7 +168,7 @@ function targetFor(days: Map<string, Day>, targets: Pack["targets"], weights: nu
   return out;
 }
 
-function staffCount(pack: Pack, code: string, month: string) {
+function staffCount(pack: OutletReportsPack, code: string, month: string) {
   const roster = pack.targets[month]?.[code]?.staff || 0;
   if (roster) return { n: roster, flagged: false };
   const billed = pack.billers.get(`${month}|${code}`) || 0;
@@ -252,13 +231,13 @@ export async function getOutletReport(code: string, raw: { view?: string; period
     targets: null,
   });
   if (!shop) return empty("Pick a shop.");
-  let pack: Pack;
+  let pack: OutletReportsPack;
   try {
     pack = await held(shop.code);
   } catch {
     return empty("This shop's reports are not on this server.");
   }
-  const days = pack.days.get(shop.code) || new Map<string, Day>();
+  const days = pack.days.get(shop.code) || new Map<string, OutletReportsDay>();
   const view = (OUTLET_VIEWS as readonly string[]).includes(query.view) ? (query.view as OutletReportView) : "score";
   const weights = weightsFor(days, query.today);
   const month = query.to.slice(0, 7);
@@ -328,7 +307,7 @@ export async function getOutletReport(code: string, raw: { view?: string; period
       rows.push(kpi(label, `${start}–${Math.min(end, last)}`, sumRange(days, from, to), staff));
     }
     rows.push(kpi("Month so far", "", sumRange(days, `${month}-01`, done), staff));
-    base.weeks = { month: `${MONTHS[m - 1]} ${year}`, through: month === query.today.slice(0, 7) ? done : "", rows, flagged: staff.flagged };
+    base.weeks = { month: `${MONTH_NAMES[m - 1]} ${year}`, through: month === query.today.slice(0, 7) ? done : "", rows, flagged: staff.flagged };
     return base;
   }
   if (view === "month") {
@@ -340,17 +319,17 @@ export async function getOutletReport(code: string, raw: { view?: string; period
       const from = `${ym}-01`;
       let to = `${ym}-${String(dim(year, index)).padStart(2, "0")}`;
       if (from > query.today) {
-        rows.push(kpi(MONTHS[index - 1], "", sumRange(days, from, addDays(from, -1)), { n: null, flagged: false }, "—"));
+        rows.push(kpi(MONTH_NAMES[index - 1], "", sumRange(days, from, addDays(from, -1)), { n: null, flagged: false }, "—"));
         continue;
       }
       if (to >= query.today) to = addDays(query.today, -1);
       if (to < "2025-05-15") {
-        rows.push(kpi(MONTHS[index - 1], "", sumRange(days, from, addDays(from, -1)), { n: null, flagged: false }, "No sales before 15 May 2025"));
+        rows.push(kpi(MONTH_NAMES[index - 1], "", sumRange(days, from, addDays(from, -1)), { n: null, flagged: false }, "No sales before 15 May 2025"));
         continue;
       }
       const staff = staffCount(pack, shop.code, ym);
       if (staff.flagged) flagged = true;
-      rows.push(kpi(MONTHS[index - 1], ym === query.today.slice(0, 7) ? "so far" : "", sumRange(days, from, to), staff));
+      rows.push(kpi(MONTH_NAMES[index - 1], ym === query.today.slice(0, 7) ? "so far" : "", sumRange(days, from, to), staff));
     }
     base.months = { year, rows, flagged };
     return base;
@@ -366,7 +345,7 @@ export async function getOutletReport(code: string, raw: { view?: string; period
       const end = `${ym}-${String(last).padStart(2, "0")}`;
       const target = pack.targets[ym]?.[shop.code]?.target || null;
       if (from > query.today) {
-        rows.push({ label: MONTHS[index - 1], detail: "", current: false, future: true, target, mtd: null, sales: 0, ach: null, mtdAch: null, remaining: null, perDayRequired: null, perDayGoing: null });
+        rows.push({ label: MONTH_NAMES[index - 1], detail: "", current: false, future: true, target, mtd: null, sales: 0, ach: null, mtdAch: null, remaining: null, perDayRequired: null, perDayGoing: null });
         continue;
       }
       const current = ym === query.today.slice(0, 7);
@@ -387,7 +366,7 @@ export async function getOutletReport(code: string, raw: { view?: string; period
       }
       const daysLeft = current ? last - +query.today.slice(8) + 1 : 0;
       rows.push({
-        label: MONTHS[index - 1],
+        label: MONTH_NAMES[index - 1],
         detail: current ? done : "",
         current,
         future: false,

@@ -1,5 +1,5 @@
-import { SHOPS } from "@/lib/constants";
-import type { RetailShelf, ShelfProblem, ShelfShop } from "@/lib/types";
+import { SHOPS, TABLES_STATUS } from "@/lib/constants";
+import type { RetailShelf, ShelfShop } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -14,12 +14,6 @@ import { requireModule } from "@/lib/access";
 export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK");
-const STATUS: Record<ShelfProblem["status"], string> = {
-  missing: "Not keyed",
-  wrong: "Does not match",
-  full: "Should be full price",
-  noTicket: "No ticket price",
-};
 
 export default async function SaleTablesPage({
   searchParams,
@@ -205,7 +199,7 @@ function Board({
                 <TableCell>{row.design}</TableCell>
                 <TableCell>{row.name || "—"}</TableCell>
                 <TableCell>{row.list}</TableCell>
-                <TableCell>{STATUS[row.status]}{row.till ? ` · ${row.till}` : ""}</TableCell>
+                <TableCell>{TABLES_STATUS[row.status]}{row.till ? ` · ${row.till}` : ""}</TableCell>
                 <TableCell className="text-right">{num.format(row.pieces)}</TableCell>
               </TableRow>
             )) : (

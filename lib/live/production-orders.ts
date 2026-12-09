@@ -1,5 +1,5 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { OrderDesign, OrderSummary, OrdersPack, PurchaseOrder, SizeQty } from "@/lib/types";
+import { FRESH_MS_1_MIN, HEADS, MONTH_BY_SUPPLIER, MONTH_RECEIPTS, PRODUCTION_ORDERS_LINES, PRODUCTION_ORDERS_RECEIPTS, SERVE_STALE, SIZE_SETS, WINDOW_DAYS_400 } from "@/lib/constants";
+import type { OrderDesign, OrderSummary, OrdersPack, PurchaseOrder, RawRecord, SizeQty } from "@/lib/types";
 import { gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 
@@ -11,57 +11,6 @@ import { cached } from "@/lib/services/cache";
  * approval stamps GTech records on the PO, and the month's deliveries.
  * No rates, amounts or costs are selected anywhere - by design.
  */
-
-const WINDOW_DAYS = 400;
-const FRESH_MS = 60_000;
-
-type Raw = Record<string, unknown>;
-
-const HEADS = `
-SELECT m.PoNo, m.PoDate, ISNULL(s.Name, m.Supplier) supplier, ISNULL(m.SizeSet,'') sizeset, m.ETA, m.ETD, ISNULL(m.Description,'') descr,
-       ISNULL(m.Finalized,0) finalized, m.FinalizeDate, ISNULL(m.Closed,0) closed, m.ClosedDate, ISNULL(m.Cancel,0) cancel, ISNULL(m.CancelRemarks,'') cancel_remarks,
-       ISNULL(m.GeneratedBy,'') generated_by, ISNULL(m.ApprovedBy,'') approved_by,
-       ISNULL(m.FirstApproval,0) fa, m.FirstApprovalDate fa_date, ISNULL(m.FirstApprovalUser,'') fa_user,
-       ISNULL(m.SecondApproval,0) sa, m.SecondApprovalDate sa_date, ISNULL(m.SecondApprovalUser,'') sa_user
-FROM tblPurOrdDesignMst m LEFT JOIN tblSupplier s ON s.Code = m.Supplier
-WHERE m.PoDate >= DATEADD(DAY, -${WINDOW_DAYS}, CAST(GETDATE() AS DATE))
-ORDER BY m.PoDate DESC, m.PoNo DESC`;
-
-const LINES = `
-SELECT d.PoNo, d.DesignNo, ISNULL(d.DesignDesc,'') design_desc, ISNULL(d.Color,'') color, ISNULL(d.Style,'') style, CAST(ISNULL(d.TotalPcs,0) AS int) pcs, ISNULL(d.Comment,'') comment,
-       ISNULL(d.Size1,0) s1, ISNULL(d.Size2,0) s2, ISNULL(d.Size3,0) s3, ISNULL(d.Size4,0) s4, ISNULL(d.Size5,0) s5, ISNULL(d.Size6,0) s6, ISNULL(d.Size7,0) s7, ISNULL(d.Size8,0) s8, ISNULL(d.Size9,0) s9, ISNULL(d.Size10,0) s10,
-       ISNULL(d.Size11,0) s11, ISNULL(d.Size12,0) s12, ISNULL(d.Size13,0) s13, ISNULL(d.Size14,0) s14, ISNULL(d.Size15,0) s15, ISNULL(d.Size16,0) s16, ISNULL(d.Size17,0) s17, ISNULL(d.Size18,0) s18, ISNULL(d.Size19,0) s19,
-       ISNULL(md.ColorName,'') color_name, ISNULL(md.CategoryName,'') category, ISNULL(md.CoBrandName,'') cobrand
-FROM tblPurOrdDesignDtl d JOIN tblPurOrdDesignMst m ON m.PoNo = d.PoNo
-LEFT JOIN (SELECT DesignNo, Color, MAX(ISNULL(ColorName,'')) ColorName, MAX(ISNULL(CategoryName,'')) CategoryName, MAX(ISNULL(CoBrandName,'')) CoBrandName FROM MasterData GROUP BY DesignNo, Color) md ON md.DesignNo = d.DesignNo AND md.Color = d.Color
-WHERE m.PoDate >= DATEADD(DAY, -${WINDOW_DAYS}, CAST(GETDATE() AS DATE))
-ORDER BY d.PoNo, d.Seq`;
-
-const SIZE_SETS = `SELECT Code, Size1, Size2, Size3, Size4, Size5, Size6, Size7, Size8, Size9, Size10, Size11, Size12, Size13, Size14, Size15, Size16, Size17, Size18, Size19 FROM tblSizeSet`;
-
-const RECEIPTS = `
-SELECT rm.PoNo, rd.DesignNo, ISNULL(rd.Color,'') color, CAST(SUM(rd.Qty) AS int) qty, MIN(rm.RecDate) first_rec, MAX(rm.RecDate) last_rec
-FROM tblReceiveFinishMst rm JOIN tblReceiveFinishDtl rd ON rd.RecNo = rm.RecNo
-WHERE rm.ReceiveType = 'Receive' AND rm.PoNo IN (SELECT PoNo FROM tblPurOrdDesignMst WHERE PoDate >= DATEADD(DAY, -${WINDOW_DAYS}, CAST(GETDATE() AS DATE)))
-GROUP BY rm.PoNo, rd.DesignNo, rd.Color`;
-
-const MONTH_RECEIPTS = `
-SELECT CASE WHEN rm.RecDate >= DATEADD(DAY, 1 - DAY(GETDATE()), CAST(GETDATE() AS date)) THEN 'this' ELSE 'last' END period,
-       CAST(SUM(rd.Qty) AS int) qty, COUNT(DISTINCT rm.RecNo) receipts,
-       CAST(SUM(CASE WHEN rm.PoNo LIKE 'CND%' THEN rd.Qty ELSE 0 END) AS int) production_qty
-FROM tblReceiveFinishMst rm JOIN tblReceiveFinishDtl rd ON rd.RecNo = rm.RecNo
-WHERE rm.ReceiveType = 'Receive'
-  AND rm.RecDate >= DATEADD(MONTH, -1, DATEADD(DAY, 1 - DAY(GETDATE()), CAST(GETDATE() AS date)))
-  AND rm.RecDate < DATEADD(DAY, 1, CAST(GETDATE() AS date))
-GROUP BY CASE WHEN rm.RecDate >= DATEADD(DAY, 1 - DAY(GETDATE()), CAST(GETDATE() AS date)) THEN 'this' ELSE 'last' END`;
-
-const MONTH_BY_SUPPLIER = `
-SELECT ISNULL(s.Name, ISNULL(rm.Supplier,'')) supplier, CAST(SUM(rd.Qty) AS int) qty, COUNT(DISTINCT rm.RecNo) receipts
-FROM tblReceiveFinishMst rm JOIN tblReceiveFinishDtl rd ON rd.RecNo = rm.RecNo LEFT JOIN tblSupplier s ON s.Code = rm.Supplier
-WHERE rm.ReceiveType = 'Receive'
-  AND rm.RecDate >= DATEADD(DAY, 1 - DAY(GETDATE()), CAST(GETDATE() AS date))
-  AND rm.RecDate < DATEADD(DAY, 1, CAST(GETDATE() AS date))
-GROUP BY ISNULL(s.Name, ISNULL(rm.Supplier,'')) ORDER BY SUM(rd.Qty) DESC`;
 
 function pktNow() {
   return new Date(Date.now() + 5 * 3600 * 1000);
@@ -115,25 +64,25 @@ async function build(): Promise<OrdersPack> {
   const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
 
   const sets = await gtechBatch(
-    `${HEADS};\n${LINES};\n${SIZE_SETS};\n${RECEIPTS};\n${MONTH_RECEIPTS};\n${MONTH_BY_SUPPLIER}`,
+    `${HEADS};\n${PRODUCTION_ORDERS_LINES};\n${SIZE_SETS};\n${PRODUCTION_ORDERS_RECEIPTS};\n${MONTH_RECEIPTS};\n${MONTH_BY_SUPPLIER}`,
     240_000,
   );
   const [heads, lines, sizeRows, receipts, monthRows, supplierRows] = sets;
 
   const sizeNames = new Map<string, string[]>();
-  for (const row of (sizeRows || []) as Raw[]) {
+  for (const row of (sizeRows || []) as RawRecord[]) {
     const names: string[] = [];
     for (let i = 1; i <= 19; i += 1) names.push(text(row[`Size${i}`], 12));
     sizeNames.set(text(row.Code, 30), names);
   }
 
-  const receiptKey = new Map<string, Raw>();
-  for (const row of (receipts || []) as Raw[]) {
+  const receiptKey = new Map<string, RawRecord>();
+  for (const row of (receipts || []) as RawRecord[]) {
     receiptKey.set(key(text(row.PoNo, 30), text(row.DesignNo, 40), text(row.color, 40)), row);
   }
 
-  const linesByPo = new Map<string, Raw[]>();
-  for (const row of (lines || []) as Raw[]) {
+  const linesByPo = new Map<string, RawRecord[]>();
+  for (const row of (lines || []) as RawRecord[]) {
     const key = text(row.PoNo, 30);
     const list = linesByPo.get(key);
     if (list) list.push(row);
@@ -159,7 +108,7 @@ async function build(): Promise<OrdersPack> {
 
   const pos: PurchaseOrder[] = [];
 
-  for (const head of (heads || []) as Raw[]) {
+  for (const head of (heads || []) as RawRecord[]) {
     const po = text(head.PoNo, 30);
     const names = sizeNames.get(text(head.sizeset, 30));
     const designs = new Map<string, OrderDesign>();
@@ -278,7 +227,7 @@ async function build(): Promise<OrdersPack> {
     });
   }
 
-  for (const row of (monthRows || []) as Raw[]) {
+  for (const row of (monthRows || []) as RawRecord[]) {
     if (text(row.period, 10) === "this") {
       summary.delivered_this_month = num(row.qty);
       summary.delivered_this_month_receipts = num(row.receipts);
@@ -288,7 +237,7 @@ async function build(): Promise<OrdersPack> {
     }
   }
 
-  const bySupplier = ((supplierRows || []) as Raw[])
+  const bySupplier = ((supplierRows || []) as RawRecord[])
     .map((row) => ({
       supplier: text(row.supplier, 120),
       qty: num(row.qty),
@@ -298,7 +247,7 @@ async function build(): Promise<OrdersPack> {
 
   return {
     generated: pktStamp(now),
-    window: WINDOW_DAYS,
+    window: WINDOW_DAYS_400,
     month,
     month_end: monthEnd,
     summary,
@@ -308,5 +257,5 @@ async function build(): Promise<OrdersPack> {
 }
 
 export async function getProductionOrders(): Promise<OrdersPack> {
-  return cached("feed:production-orders", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("feed:production-orders", FRESH_MS_1_MIN / 1000, build, SERVE_STALE);
 }

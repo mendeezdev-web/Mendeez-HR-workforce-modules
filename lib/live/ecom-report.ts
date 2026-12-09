@@ -1,32 +1,6 @@
-import type { EcomDay, EcomReport } from "@/lib/types";
+import { ECOM_REPORT_MAX_ORDER_PAGES, FRESH_MS_1_MIN, MAX_LINE_PAGES } from "@/lib/constants";
+import type { EcomDay, EcomReport, EcomReportOrderNode, LinePage } from "@/lib/types";
 import { shopifyGraph, shopifyQl } from "@/lib/api/shopify";
-
-const FRESH_MS = 60_000;
-// Page through every order in the window. These limits are only a runaway guard (50,000 and 48,000 orders);
-// if one is reached the report says its figures are short instead of showing a partial total as the whole.
-const MAX_ORDER_PAGES = 250;
-const MAX_LINE_PAGES = 600;
-
-type OrderNode = {
-  createdAt: string;
-  cancelledAt: string | null;
-  sourceName: string | null;
-  totalPriceSet: { shopMoney: { amount: string } };
-  paymentGatewayNames: string[];
-  shippingAddress?: { city: string | null } | null;
-  customer?: { numberOfOrders: number | null } | null;
-};
-
-type LinePage = {
-  orders: {
-    pageInfo: { hasNextPage: boolean; endCursor: string };
-    nodes: {
-      cancelledAt: string | null;
-      sourceName: string | null;
-      lineItems: { nodes: { quantity: number; title: string; discountedTotalSet: { shopMoney: { amount: string } }; product: { productType: string | null } | null; customAttributes: { key: string; value: string }[] }[] };
-    }[];
-  };
-};
 
 let cache: { at: number; data: EcomReport } | null = null;
 
@@ -87,7 +61,7 @@ function roll(days: Map<string, { orders: number; revenue: number }>, from: stri
 }
 
 export async function getEcomReport(): Promise<EcomReport> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.data;
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache.data;
   const since = new Date(Date.now() - 32 * 86400000).toISOString();
   const query = `test:false status:any created_at:>=${since}`;
   const days = new Map<string, { orders: number; revenue: number }>();
@@ -109,12 +83,12 @@ export async function getEcomReport(): Promise<EcomReport> {
 
   let ordersCut = false;
   for (let page = 0; ; page++) {
-    if (page >= MAX_ORDER_PAGES) {
+    if (page >= ECOM_REPORT_MAX_ORDER_PAGES) {
       ordersCut = true;
       break;
     }
     const fields = includeCustomer ? `${baseFields} ${withCustomer}` : baseFields;
-    let data: { orders: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: OrderNode[] } };
+    let data: { orders: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: EcomReportOrderNode[] } };
     try {
       data = await shopifyGraph(
         `query($cur:String){ orders(first:200, after:$cur, sortKey:CREATED_AT, query:${JSON.stringify(query)}){ pageInfo{ hasNextPage endCursor } nodes{ ${fields} } } }`,

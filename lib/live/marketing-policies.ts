@@ -1,4 +1,4 @@
-import type { MarketingPolicy } from "@/lib/types";
+import type { MarketingPoliciesRawPolicy, MarketingPolicy } from "@/lib/types";
 import { dbDelete, dbInsert, dbSelect } from "@/lib/api/db";
 import { readAppConfig } from "@/lib/live/app-config";
 import { policiesFor } from "@/lib/live/policies";
@@ -9,16 +9,13 @@ import { policiesFor } from "@/lib/live/policies";
 // Nothing on this tab changes a policy. Every answer or change is saved as a PENDING record in the
 // app_policy_changes table. A person reviews it later.
 
-type RawGap = { field?: unknown; prompt?: unknown; answer?: unknown };
-type RawPolicy = { id?: unknown; version?: unknown; gaps?: RawGap[] };
-
-async function rawPolicies(): Promise<RawPolicy[]> {
-  const j = await readAppConfig<{ policies?: RawPolicy[] }>("policy_marketing");
+async function rawPolicies(): Promise<MarketingPoliciesRawPolicy[]> {
+  const j = await readAppConfig<{ policies?: MarketingPoliciesRawPolicy[] }>("policy_marketing");
   return j?.policies ?? [];
 }
 
 export async function marketingPolicies(): Promise<MarketingPolicy[]> {
-  const raw = new Map<string, RawPolicy>();
+  const raw = new Map<string, MarketingPoliciesRawPolicy>();
   for (const p of await rawPolicies()) raw.set(String(p.id ?? ""), p);
 
   return (await policiesFor("marketing")).map((doc) => {

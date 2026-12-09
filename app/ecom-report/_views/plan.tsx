@@ -1,4 +1,4 @@
-import { NOTES_FALLBACK, PLAN_FALLBACK } from "@/lib/constants";
+import { BTN, NOTES_FALLBACK, PLAN_FALLBACK, TEXTAREA } from "@/lib/constants";
 import type { PlanMonth } from "@/lib/types";
 import Link from "next/link";
 import { FallbackNote } from "@/components/fallback-note";
@@ -7,9 +7,6 @@ import { addPlanNoteAction, closePlanNoteAction } from "@/lib/actions/ecom-repor
 import { isAdminEmail, loadCampaignPlan, loadPlanNotes, planAccess } from "@/lib/live/ecom-plan";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { Banner, DataTable, Panel, int } from "./common";
-
-const TEXTAREA = "mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm";
-const BTN = "rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground";
 
 function pktMonth() {
   return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 7);

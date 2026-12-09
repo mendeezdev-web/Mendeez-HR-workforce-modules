@@ -2,10 +2,8 @@
 // Monthly totals come from the Shopify daily rows (placed orders, by Pakistan date). A month is only summed when every
 // day of it is present, so a partial month is never reported as a whole one.
 
-import { KEEP_REPORTS } from "@/lib/constants";
+import { KEEP_REPORTS, MONTH_NAMES } from "@/lib/constants";
 import type { DayRow, MarketingMonthSummary, MonthBounds, MonthlyDoc, MonthlyReport, ReportBlock } from "@/lib/types";
-
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /** First and last day of a YYYY-MM month, its length and a label such as "November 2026". Null for a bad month. */
 export function monthBounds(month: string): MonthBounds | null {
@@ -14,7 +12,7 @@ export function monthBounds(month: string): MonthBounds | null {
   const m = Number(month.slice(5, 7));
   if (m < 1 || m > 12) return null;
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return { month, first: `${month}-01`, last: `${month}-${String(days).padStart(2, "0")}`, days, label: `${MONTHS[m - 1]} ${y}` };
+  return { month, first: `${month}-01`, last: `${month}-${String(days).padStart(2, "0")}`, days, label: `${MONTH_NAMES[m - 1]} ${y}` };
 }
 
 /** The month before a YYYY-MM month. */

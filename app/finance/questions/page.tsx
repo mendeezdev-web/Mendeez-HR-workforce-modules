@@ -1,4 +1,4 @@
-import { QUESTION_ERRORS, QUESTION_ORDER } from "@/lib/constants";
+import { OK, QUESTION_ERRORS, QUESTION_ORDER, STATUS_CLASS } from "@/lib/constants";
 import type { QuestionErrorCode, QuestionRow } from "@/lib/types";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
@@ -13,18 +13,6 @@ import { listQuestions } from "@/lib/records/questions";
 import { FinanceNav } from "../_nav";
 
 export const dynamic = "force-dynamic";
-
-const STATUS_CLASS: Record<string, string> = {
-  answered: "text-emerald-700",
-  open: "text-amber-700",
-  sent: "text-amber-700",
-  queued: "text-amber-700",
-  failed: "text-red-700",
-  blocked: "text-red-700",
-  withdrawn: "text-muted-foreground",
-};
-
-const OK: Record<string, string> = { asked: "Question added.", answered: "Answer saved.", withdrawn: "Question withdrawn." };
 
 // The questions register: questions to owners and the answers, kept against the question. Finance module only.
 export default async function QuestionsPage({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string; q?: string }> }) {

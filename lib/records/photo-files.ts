@@ -1,11 +1,10 @@
 // Photo-walk photos in the database (app_photo_files, bytea). Server-only.
 // A photo is checked before it is stored: JPEG only, not empty, at most 4.4 MB, and the file really starts with a JPEG marker.
+import { PHOTO_FILES_STATION, WALK_ID } from "@/lib/constants";
 import { createHash } from "node:crypto";
 import { dbInsert, dbSelect, eq } from "@/lib/api/db";
 
 export const MAX_PHOTO_BYTES = Math.floor(4.4 * 1024 * 1024);
-const WALK_ID = /^(PW|PWA)-(\d{11})-(\d{4}-\d{2}-\d{2})$/;
-const STATION = /^[a-z0-9_]{1,40}$/;
 
 /** The shop code in a walk id ("PW-00100010009-2026-11-01" -> "00100010009"), or null when the id is not a walk id. */
 export function walkStore(walkId: string): string | null {
@@ -14,7 +13,7 @@ export function walkStore(walkId: string): string | null {
 }
 
 export function validStation(key: string): boolean {
-  return STATION.test(key);
+  return PHOTO_FILES_STATION.test(key);
 }
 
 /** The reason a photo is refused, or null when it may be stored. */

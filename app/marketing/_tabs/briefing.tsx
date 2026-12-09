@@ -1,4 +1,4 @@
-import { CARD } from "@/lib/constants";
+import { BRIEFING_ERRORS, CARD } from "@/lib/constants";
 import { regenerateBriefing } from "@/lib/actions/marketing-briefing";
 import { anthropicConfigured } from "@/lib/api/anthropic";
 import { canOpen } from "@/lib/access";
@@ -7,13 +7,6 @@ import { briefingFor } from "@/lib/live/marketing-briefing";
 import { addDay } from "@/lib/marketing/pulse-rules";
 import { pktToday } from "@/lib/services/dates";
 import { Button } from "@/components/ui/button";
-
-const ERRORS: Record<string, string> = {
-  key: "Add ANTHROPIC_API_KEY to mendeez-live/.env.local, then restart. Nothing is written without it.",
-  orders: "Shopify orders did not answer, so today's briefing cannot be written. Try again in a minute.",
-  changed: "Someone else wrote today's briefing at the same moment. Reload to see it.",
-  failed: "The briefing did not write. Try again in a minute.",
-};
 
 function Inline({ text }: { text: string }) {
   return (
@@ -29,16 +22,16 @@ export async function BriefingTab({ email, ok, error }: { email: string; ok?: st
     return <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">The briefing is not open to this login.</p>;
   }
   const today = pktToday();
-  const notice = ok ? "Written again from today's numbers." : error ? ERRORS[error] ?? ERRORS.failed : "";
+  const notice = ok ? "Written again from today's numbers." : error ? BRIEFING_ERRORS[error] ?? BRIEFING_ERRORS.failed : "";
   let entry: Awaited<ReturnType<typeof briefingFor>> | null = null;
   let failure = "";
-  if (!anthropicConfigured()) failure = ERRORS.key;
+  if (!anthropicConfigured()) failure = BRIEFING_ERRORS.key;
   else {
     try {
       entry = await briefingFor(today);
     } catch (e) {
       const code = e instanceof Error ? e.message : "";
-      failure = ERRORS[code === "no-orders" ? "orders" : code === "changed" ? "changed" : "failed"];
+      failure = BRIEFING_ERRORS[code === "no-orders" ? "orders" : code === "changed" ? "changed" : "failed"];
     }
   }
   const generated = entry

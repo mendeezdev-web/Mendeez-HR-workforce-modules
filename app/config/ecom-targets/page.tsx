@@ -1,4 +1,4 @@
-import { FIELD_GROUPS } from "@/lib/constants";
+import { ECOM_TARGETS_INPUT, FIELD_GROUPS } from "@/lib/constants";
 import type { EcomTargets, FieldDef } from "@/lib/types";
 import Link from "next/link";
 import { saveEcomTargets } from "@/lib/actions/ecom-targets";
@@ -8,8 +8,6 @@ import { readAppConfigRow } from "@/lib/live/app-config";
 import { ALL_FIELDS, fieldName, valueAt } from "@/lib/ecom-targets-form";
 
 export const dynamic = "force-dynamic";
-
-const INPUT = "mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm";
 
 function errorText(code: string | undefined): string {
   if (!code) return "";
@@ -41,7 +39,7 @@ function Field({ field, value }: { field: FieldDef; value: string }) {
       <input
         name={name}
         defaultValue={value}
-        className={INPUT}
+        className={ECOM_TARGETS_INPUT}
         inputMode={field.kind === "text" ? "text" : "decimal"}
         required={field.kind !== "text"}
       />

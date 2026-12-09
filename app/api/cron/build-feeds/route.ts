@@ -1,4 +1,5 @@
-import type { FeedTier } from "@/lib/types";
+import { BUILD_FEEDS_BUDGET_MS, runningTiers } from "@/lib/constants";
+import type { BuildFeedsOutcome, FeedTier } from "@/lib/types";
 import { after } from "next/server";
 import { cronAuthorized } from "@/lib/cron/auth";
 import { TIERS, isTier } from "@/lib/cron/feed-schedule";
@@ -8,30 +9,12 @@ import { loadSaved, saveFeed } from "@/lib/services/feed-store";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Rebuilds one tier of the heavy feeds and saves them (docs/SPEED_PLAN.md, step 3). Called by Supabase Cron:
- *   GET /api/cron/build-feeds?tier=today|stock|slow   with   Authorization: Bearer <CRON_SECRET>
- *
- * It answers at once (202) and builds after the reply, so the caller's short HTTP timeout never cuts a build off.
- * Add ?wait=1 to wait and get each job's time and result (for a manual check). A tier already running on this server
- * is not started a second time.
- */
-const runningTiers = new Set<FeedTier>();
-
-type Outcome = { name: string; ms: number; ok: boolean; error?: string };
-
-/**
- * Vercel stops a function after 300 s. A cold tier takes longer than that, and a run cut off in the middle always lost
- * the same jobs: the ones at the end of the list. So no job is started after BUDGET_MS, and the run saves where it
- * stopped; the next run of the tier starts there and goes round the list.
- */
-const BUDGET_MS = 200_000;
 const cursorKey = (tier: FeedTier) => `build-feeds:cursor:${tier}`;
 
-async function runTier(tier: FeedTier): Promise<Outcome[]> {
+async function runTier(tier: FeedTier): Promise<BuildFeedsOutcome[]> {
   const { minAgeMinutes, jobs } = TIERS[tier];
   const list = jobs();
-  const out: Outcome[] = [];
+  const out: BuildFeedsOutcome[] = [];
   const began = Date.now();
   runningTiers.add(tier);
   const saved = (await loadSaved(cursorKey(tier)))?.value as { next?: number } | undefined;
@@ -39,7 +22,7 @@ async function runTier(tier: FeedTier): Promise<Outcome[]> {
   let done = 0;
   try {
     for (; done < list.length; done++) {
-      if (Date.now() - began > BUDGET_MS) break;
+      if (Date.now() - began > BUILD_FEEDS_BUDGET_MS) break;
       const { name, run } = list[(first + done) % list.length];
       const t0 = Date.now();
       try {

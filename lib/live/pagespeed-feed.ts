@@ -1,4 +1,5 @@
-import type { SiteSpeed } from "@/lib/types";
+import { CACHE_TTL_S, PAGESPEED_FEED_CALL_TIMEOUT_MS, PAGESPEED_FEED_RETRY_MS, SPEED_URL, STRATEGIES, failures } from "@/lib/constants";
+import type { Psi, SiteSpeed, SpeedRow, Strategy } from "@/lib/types";
 import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 
@@ -7,26 +8,7 @@ import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 // Cached per URL and strategy for 6 hours. A failed call is not cached; it is retried after 10 minutes.
 // One strategy failing shows its error in its own panel. Both failing returns null with the reason.
 
-const SPEED_URL = "https://mendeez.com";
-const STRATEGIES = ["mobile", "desktop"] as const;
-const CACHE_TTL_S = 6 * 3600;
-const RETRY_MS = 10 * 60_000;
-const CALL_TIMEOUT_MS = 90_000; // PageSpeed runs a full page test, which can take well over 20 seconds
-
-type SpeedRow = Record<string, unknown> & { error?: string };
-type Strategy = (typeof STRATEGIES)[number];
-type Psi = {
-  error?: { message?: string };
-  loadingExperience?: { overall_category?: string; metrics?: Record<string, { percentile?: number }> };
-  lighthouseResult?: {
-    fetchTime?: string;
-    categories?: { performance?: { score?: number | null } };
-    audits?: Record<string, { numericValue?: number }>;
-  };
-};
-
 const pktOf = (ms: number) => new Date(ms + 5 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
-const failures = new Map<string, { at: number; reason: string }>();
 
 // Turns one PageSpeed response into the rows the report shows (labels are the row names).
 function rowOf(j: Psi): SpeedRow {
@@ -65,7 +47,7 @@ async function callPageSpeed(strategy: Strategy): Promise<SpeedRow> {
   if (key) params.set("key", key);
   const res = await fetch(`https://www.googleapis.com/pagespeedonline/v5/runPagespeed?${params.toString()}`, {
     cache: "no-store",
-    signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+    signal: AbortSignal.timeout(PAGESPEED_FEED_CALL_TIMEOUT_MS),
   });
   const body = (await res.json().catch(() => null)) as Psi | null;
   if (!res.ok || !body || body.error || !body.lighthouseResult) {
@@ -77,7 +59,7 @@ async function callPageSpeed(strategy: Strategy): Promise<SpeedRow> {
 async function strategyRow(strategy: Strategy): Promise<SpeedRow> {
   const key = `site-speed:${strategy}:${SPEED_URL}`;
   const last = failures.get(key);
-  if (last && Date.now() - last.at < RETRY_MS) return { error: last.reason };
+  if (last && Date.now() - last.at < PAGESPEED_FEED_RETRY_MS) return { error: last.reason };
   try {
     const row = await cached<SpeedRow>(key, CACHE_TTL_S, () => callPageSpeed(strategy));
     failures.delete(key);

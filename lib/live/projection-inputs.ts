@@ -1,22 +1,13 @@
 // Gathers the projection engine's inputs from the live feeds and app_config. Server-only. Any feed that cannot be read
 // becomes null (the engine handles that: no stock check, no current-month figure), except the retail feed, which the
 // projection cannot run without.
-import type { ProjectionInput, ProjectionLog, Scenario } from "@/lib/types";
+import { EMPTY_LOG, RETAIL_DAYS } from "@/lib/constants";
+import type { ProjectionInput, ProjectionInputsTargetsDoc, ProjectionLog, Scenario } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
 import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
 import { getRetailDailyWindow } from "@/lib/live/retail-daily";
 import { getTargetProgress } from "@/lib/live/target-progress";
-
-// From April 2025 to today: the 2025 Eid windows, plus 12 complete months and the 364-day look-back. 660 days covers it.
-const RETAIL_DAYS = 660;
-
-const EMPTY_LOG: ProjectionLog = {
-  note: "Frozen recommendations, one per month, written on the first run on or after the 15th of the previous month. Never edited by hand.",
-  snapshots: {},
-};
-
-type TargetsDoc = { store_map?: Record<string, string>; months?: ProjectionInput["targetMonths"] };
 
 export async function gatherProjectionInput(generated: string): Promise<ProjectionInput> {
   // Every input is read at the same time: they are independent, and one after another they added up to over a minute
@@ -38,7 +29,7 @@ export async function gatherProjectionInput(generated: string): Promise<Projecti
     .catch(() => null);
 
   const [targetsDoc, retail, stock, ecomDaily, progress, scenarioDoc, ecomHistory, logDoc] = await Promise.all([
-    readAppConfig<TargetsDoc>("targets"),
+    readAppConfig<ProjectionInputsTargetsDoc>("targets"),
     getRetailDailyWindow(RETAIL_DAYS),
     stockP,
     ecomP,

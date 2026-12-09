@@ -1,4 +1,4 @@
-import { GT_OUTLETS, TTL } from "@/lib/constants";
+import { GT_OUTLETS, ON_HAND, TIMEOUT_MS, TTL } from "@/lib/constants";
 import type { DemandLine, DemandResult, InventoryHit, StockHit, StockSummaryRow } from "@/lib/types";
 import sql from "mssql";
 import { getPool } from "@/lib/api/gtech";
@@ -10,9 +10,6 @@ import { cached } from "@/lib/services/cache";
 // The legacy page called a Cloudflare worker per outlet; here one query covers all outlets.
 
 const LOCS_IN = GT_OUTLETS.map((o) => `'${o.loc}'`).join(",");
-// On hand, the same formula the rest of this app uses for FinishGoodsStockBalance.
-const ON_HAND = "OpQty+PurQty+StockIn+Adjustment-NetSales-StockOut-Hold";
-const TIMEOUT_MS = 90_000;
 
 export function outletOf(loc: string) {
   return GT_OUTLETS.find((o) => o.loc === loc) || null;

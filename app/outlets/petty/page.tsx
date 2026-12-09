@@ -1,3 +1,4 @@
+import { PETTY_KINDS } from "@/lib/constants";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CashEntriesTable } from "@/components/cash-entries";
@@ -17,7 +18,6 @@ import { pktToday } from "@/lib/services/dates";
 export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
-const PETTY_KINDS = new Set(["petty_topup", "petty_in", "petty_deposit", "expense"]);
 
 function money(value: number | null | undefined) {
   if (value == null || !Number.isFinite(value)) return "—";

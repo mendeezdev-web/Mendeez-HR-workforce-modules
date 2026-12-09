@@ -1,15 +1,10 @@
-import { ROLES } from "@/lib/constants";
-import type { LoginRow } from "@/lib/types";
+import { ONLINE_MS, ROLES, TZ, USERS_TONE, WEEK_MS } from "@/lib/constants";
+import type { LoginRow, UsersStatus } from "@/lib/types";
 import { Shell } from "@/components/shell";
 import { directory, requireModule } from "@/lib/access";
 import { loginsSince } from "@/lib/services/login-log";
 
 export const dynamic = "force-dynamic";
-
-/** A session with no sign-out is still open. Seen within this long counts as signed in right now. */
-const ONLINE_MS = 15 * 60 * 1000;
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-const TZ = "Asia/Karachi";
 
 const stamp = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
 
@@ -30,22 +25,13 @@ function endOf(row: LoginRow, now: number) {
   return Math.min(new Date(row.last_seen_at).getTime(), now);
 }
 
-type Status = { label: string; tone: "on" | "idle" | "off" | "none" };
-
-function statusOf(latest: LoginRow | undefined, now: number): Status {
+function statusOf(latest: LoginRow | undefined, now: number): UsersStatus {
   if (!latest) return { label: "No sign-in in the last 7 days", tone: "none" };
   const seen = now - new Date(latest.last_seen_at).getTime();
   if (!latest.signed_out_at && seen < ONLINE_MS) return { label: "Signed in now", tone: "on" };
   if (!latest.signed_out_at) return { label: "Not signed out (idle)", tone: "idle" };
   return { label: "Signed out", tone: "off" };
 }
-
-const TONE: Record<Status["tone"], string> = {
-  on: "text-emerald-700 dark:text-emerald-400",
-  idle: "text-amber-700 dark:text-amber-400",
-  off: "text-muted-foreground",
-  none: "text-muted-foreground",
-};
 
 /** The time this request is served. Read once per request: the page is rendered per request on the server. */
 function requestTime() {
@@ -118,7 +104,7 @@ export default async function UsersPage() {
                   <td className="px-3 py-2 text-muted-foreground">
                     {p.role === "owner" ? "Owner" : ROLES[p.role as keyof typeof ROLES]?.label || p.role}
                   </td>
-                  <td className={`px-3 py-2 font-medium ${TONE[status.tone]}`}>{status.label}</td>
+                  <td className={`px-3 py-2 font-medium ${USERS_TONE[status.tone]}`}>{status.label}</td>
                   <td className="px-3 py-2">{when(latest?.signed_in_at)}</td>
                   <td className="px-3 py-2">{when(latest?.last_seen_at)}</td>
                   <td className="px-3 py-2">{lastSession}</td>

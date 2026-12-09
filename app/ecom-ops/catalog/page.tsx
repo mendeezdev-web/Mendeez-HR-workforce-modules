@@ -1,3 +1,4 @@
+import { CARD } from "@/lib/constants";
 import type { CatalogCheck, Triage } from "@/lib/types";
 import Link from "next/link";
 import { FallbackNote } from "@/components/fallback-note";
@@ -15,7 +16,6 @@ export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const num = new Intl.NumberFormat("en-PK");
-const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
 
 function money(n: number | null | undefined) {
   return n == null ? "—" : "Rs " + pkr.format(Math.round(n));

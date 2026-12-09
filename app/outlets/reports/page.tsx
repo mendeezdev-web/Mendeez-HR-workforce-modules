@@ -1,4 +1,4 @@
-import { OUTLET_VIEWS, OUTLET_VIEW_LABEL, REPORT_CMPS, REPORT_PERIODS, SHOPS } from "@/lib/constants";
+import { OUTLET_VIEWS, OUTLET_VIEW_LABEL, REPORTS_SLOT, REPORT_CMPS, REPORT_PERIODS, SHOPS } from "@/lib/constants";
 import type { OutletReportView, ReportCmp, ReportPeriod } from "@/lib/types";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -13,7 +13,6 @@ import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 
-const SLOT: Record<number, string> = { 14: "2 PM", 16: "4 PM", 18: "6 PM", 20: "8 PM", 24: "Close" };
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const num = new Intl.NumberFormat("en-PK");
 
@@ -145,7 +144,7 @@ export default async function OutletReportsPage({
               <TableBody>
                 {data.hourly.slots.map((slot) => (
                   <TableRow key={slot.slot}>
-                    <TableCell>{SLOT[slot.slot] || slot.slot}</TableCell>
+                    <TableCell>{REPORTS_SLOT[slot.slot] || slot.slot}</TableCell>
                     <TableCell className="text-right">{money(slot.target)}</TableCell>
                     <TableCell className="text-right">{slot.reached ? money(slot.actual) : <span className="text-muted-foreground">pending</span>}</TableCell>
                     <TableCell className="text-right">{slot.reached ? money(slot.gain) : "—"}</TableCell>

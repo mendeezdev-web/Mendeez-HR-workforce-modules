@@ -1,15 +1,9 @@
 "use server";
 
+import { RETURN } from "@/lib/constants";
 import { redirect } from "next/navigation";
 import { saveInputs } from "@/lib/records/finance-inputs";
 import { requireModule } from "@/lib/access";
-
-// Where to return after saving. The forms say which screen they came from; anything else goes to the ledger screen.
-const RETURN: Record<string, string> = {
-  pl: "/finance/pl",
-  inputs: "/finance/pl/inputs",
-  ledger: "/finance/ledger",
-};
 
 export async function saveFinanceInputs(formData: FormData) {
   await requireModule("finance");

@@ -2,14 +2,8 @@
 // needs no chart library and renders on the server. Lines: 7-day rolling delivered POAS, daily delivered POAS,
 // the target floor and break-even. Bars: ad spend on the right axis.
 
+import { B, H, L, R, T, W } from "@/lib/constants";
 import type { PoasPoint } from "@/lib/types";
-
-const W = 720;
-const H = 240;
-const L = 48;
-const R = 56;
-const T = 12;
-const B = 28;
 
 export function PoasTrendChart({ series, floor, breakeven }: { series: PoasPoint[]; floor: number | null; breakeven: number | null }) {
   const n = series.length;

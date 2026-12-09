@@ -1,43 +1,18 @@
-import { OFFERS, OUTLET_INVENTORY_STAGES } from "@/lib/constants";
-import type { InventoryOffer, InventoryStage } from "@/lib/types";
+import { FRESH_MS_1_MIN, OFFERS, OUTLET_INVENTORY_STAGES, STAGE_RANK } from "@/lib/constants";
+import type { InventoryOffer, InventoryStage, OutletInventoryItem, OutletInventoryPack, OutletInventorySize } from "@/lib/types";
 import { monthKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
 import { shopByCode } from "@/lib/shops";
 import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
 
-/** authored state (config + saved counts) that lives in this repo, not a generated feed */
-const FRESH_MS = 60_000;
-
-const STAGE_RANK: Record<string, number> = { new: 0, fast: 1, medium: 2, slow: 3, dead: 4 };
-
-type Size = { s: string; q: number };
-type Item = {
-  design: string;
-  name: string;
-  cat: string;
-  sku: string;
-  price: number;
-  now: number;
-  off: number;
-  disc: string;
-  oh: number;
-  s30: number;
-  s90: number;
-  arr: number | null;
-  stage: string;
-  sizes: Size[];
-  colours: { c: string; sizes: Size[] }[];
-};
-
-type Pack = { at: number; saved: string; shops: Record<string, Item[]> };
-let cache: Pack | null = null;
+let cache: OutletInventoryPack | null = null;
 
 function pktNow() {
   const stamp = new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace("T", " ");
   return { today: stamp.slice(0, 10), hm: stamp.slice(11, 16) };
 }
 
-function sizes(value: unknown): Size[] {
+function sizes(value: unknown): OutletInventorySize[] {
   if (!Array.isArray(value)) return [];
   return value.map((row) => {
     const item = row as { s?: string; q?: number };
@@ -45,10 +20,10 @@ function sizes(value: unknown): Size[] {
   }).filter((row) => row.s);
 }
 
-async function load(): Promise<Pack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<OutletInventoryPack | null> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   const feed = await getOutletInventoryFeed();
-  const shops: Record<string, Item[]> = {};
+  const shops: Record<string, OutletInventoryItem[]> = {};
   for (const [code, rows] of Object.entries(feed.items)) {
     if (!shopByCode(code)) continue;
     shops[code] = rows.map((row) => ({
@@ -110,13 +85,13 @@ export async function getOutletInventory(code: string, raw: { offer?: string; st
   const stage = (OUTLET_INVENTORY_STAGES as readonly string[]).includes(raw.stage || "") ? (raw.stage as InventoryStage) : "all";
   const sort = ["oh", "s30", "s90", "price", "stage"].includes(raw.sort || "") ? String(raw.sort) : "oh";
   const q = String(raw.q || "").trim().slice(0, 80);
-  const base = { code, name: shop?.name || code, saved: "", locked: false, error: "", offer, stage, cat: "", q, sort, pieces: 0, designs: 0, offers: {} as Record<string, { designs: number; pieces: number }>, stages: {} as Record<string, { designs: number; pieces: number }>, categories: [] as { name: string; n: number }[], rows: [] as Item[] };
+  const base = { code, name: shop?.name || code, saved: "", locked: false, error: "", offer, stage, cat: "", q, sort, pieces: 0, designs: 0, offers: {} as Record<string, { designs: number; pieces: number }>, stages: {} as Record<string, { designs: number; pieces: number }>, categories: [] as { name: string; n: number }[], rows: [] as OutletInventoryItem[] };
   const pack = await load();
   if (!pack) return { ...base, error: "The saved shelf is not on this server." };
   const hide = await locked(code, today, hm);
   const stock = (pack.shops[code] || []).filter((row) => (hide ? true : row.oh > 0));
-  const fresh = (row: Item) => row.arr != null && row.arr <= 30;
-  const offerOf = (row: Item) => {
+  const fresh = (row: OutletInventoryItem) => row.arr != null && row.arr <= 30;
+  const offerOf = (row: OutletInventoryItem) => {
     if (offer === "b2g1") return row.disc === "b2g1";
     if (offer === "sale") return row.disc === "sale";
     if (offer === "full") return row.disc !== "b2g1" && row.disc !== "sale";
@@ -154,7 +129,7 @@ export async function getOutletInventory(code: string, raw: { offer?: string; st
   const rows = narrowed
     .filter((row) => stage === "all" || row.stage === stage)
     .sort((a, b) => {
-      const value = (row: Item) => sort === "s30" ? row.s30 : sort === "s90" ? row.s90 : sort === "price" ? row.price : sort === "stage" ? (STAGE_RANK[row.stage] ?? 9) : row.oh;
+      const value = (row: OutletInventoryItem) => sort === "s30" ? row.s30 : sort === "s90" ? row.s90 : sort === "price" ? row.price : sort === "stage" ? (STAGE_RANK[row.stage] ?? 9) : row.oh;
       const diff = value(b) - value(a);
       return diff || b.s30 - a.s30 || b.oh - a.oh;
     })

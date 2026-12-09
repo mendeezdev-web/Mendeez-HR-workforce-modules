@@ -1,41 +1,8 @@
-import { SHOPS } from "@/lib/constants";
-import type { PhotoWalksWalkDoc, RetailVisits, VisitDefect, VisitShop } from "@/lib/types";
+import { ESCALATE_DAYS, FRESH_MS_1_MIN, RED_AFTER, RETAIL_VISITS_STALE_MS, RULE_DAYS, SHOPS } from "@/lib/constants";
+import type { DefectRaw, PhotoWalksWalkDoc, RetailVisits, RetailVisitsIssue, RetailVisitsWalk, VisitDefect, VisitShop } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { defectSummaries, pinsByStore, walkSummariesBetween } from "@/lib/records/photo-walks";
 import { addDays, pktToday } from "@/lib/services/dates";
-
-const RULE_DAYS = 7;
-const RED_AFTER = 3;
-const ESCALATE_DAYS = 7;
-
-type Issue = { station: string; severity: string; text: string };
-type Walk = {
-  role?: string;
-  store?: string;
-  date?: string;
-  status?: string;
-  finished_at?: string;
-  gps?: { flag?: string };
-  scores?: { condition?: number | null; critical?: number; issues?: { station?: string; severity?: string; text?: string }[] };
-  visit?: {
-    obs?: { footfall?: string; staff_present?: unknown[]; staff_expected?: number; blocker?: string; targets_known?: boolean | null };
-    complaints?: { open?: number };
-  };
-};
-type DefectRaw = {
-  id?: string;
-  store?: string;
-  date?: string;
-  station?: string;
-  severity?: string;
-  category?: string;
-  text?: string;
-  status?: string;
-  opened_at?: string;
-  last_seen?: string;
-  seen_count?: number;
-  closed_at?: string;
-};
 
 function dueBy(day: string) {
   return new Date(day + "T00:00:00Z").getUTCDay() === 5 ? "17:00" : "13:00";
@@ -47,14 +14,12 @@ function ageOf(opened: string, today: string) {
   return Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(day + "T00:00:00Z")) / 86400000));
 }
 
-function issuesOf(walk: Walk): Issue[] {
+function issuesOf(walk: RetailVisitsWalk): RetailVisitsIssue[] {
   return (walk.scores?.issues || [])
     .map((issue) => ({ station: String(issue.station || ""), severity: String(issue.severity || ""), text: String(issue.text || "").slice(0, 140) }))
     .filter((issue) => issue.text);
 }
 
-const FRESH_MS = 60_000;
-const STALE_MS = 15 * 60_000;
 let held: { at: number; day: string; data: RetailVisits } | null = null;
 let running: Promise<RetailVisits> | null = null;
 /** Bumped by forgetRetailVisits, so a read that started before a save never becomes the held copy. */
@@ -91,8 +56,8 @@ export function forgetRetailVisits() {
 export async function getRetailVisits(): Promise<RetailVisits> {
   const age = held ? Date.now() - held.at : Infinity;
   if (held && held.day === pktToday()) {
-    if (age < FRESH_MS) return held.data;
-    if (age < STALE_MS) {
+    if (age < FRESH_MS_1_MIN) return held.data;
+    if (age < RETAIL_VISITS_STALE_MS) {
       refresh().catch(() => null);
       return held.data;
     }
@@ -112,7 +77,7 @@ async function loadRetailVisits(): Promise<RetailVisits> {
     readAppConfig<{ complaints?: { store_code?: string; closed?: boolean }[] }>("complaints"),
     defectSummaries() as Promise<DefectRaw[]>,
   ]);
-  const walks: Walk[] = summaries.filter((walk: PhotoWalksWalkDoc) => walk.store) as Walk[];
+  const walks: RetailVisitsWalk[] = summaries.filter((walk: PhotoWalksWalkDoc) => walk.store) as RetailVisitsWalk[];
   const complaints = new Map<string, number>();
   for (const row of Array.isArray(book?.complaints) ? book.complaints : []) {
     if (row.closed || !row.store_code) continue;

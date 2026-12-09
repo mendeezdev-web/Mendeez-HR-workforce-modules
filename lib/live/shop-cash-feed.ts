@@ -1,5 +1,5 @@
-import { SERVE_STALE, SHOPS } from "@/lib/constants";
-import type { ShopCashBank, ShopCashCardTerminal, ShopCashDay, ShopCashExpense, ShopCashFeed, ShopCashShop, ShopCashTerminal } from "@/lib/types";
+import { FRESH_MS_5_MIN, SERVE_STALE, SHOPS } from "@/lib/constants";
+import type { RawRecord, ShopCashBank, ShopCashCardTerminal, ShopCashDay, ShopCashExpense, ShopCashFeed, ShopCashShop, ShopCashTerminal } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { pastDays } from "@/lib/services/history";
@@ -22,10 +22,6 @@ import { getCommissionLedger } from "@/lib/live/commission-feed";
  *
  * No cost, no margin - cash, card and counts only.
  */
-
-const FRESH_MS = 5 * 60_000;
-
-type Raw = Record<string, unknown>;
 
 function text(value: unknown, max = 400) {
   if (value == null) return "";
@@ -151,7 +147,7 @@ JOIN (SELECT Location, MAX(SaleDate) md FROM tblDailyCashActivity WHERE Location
   );
 
   /* ------------------------------------------------------------ pos */
-  const posBy = new Map<string, Raw>();
+  const posBy = new Map<string, RawRecord>();
   for (const row of posRows || []) posBy.set(key(row.loc, row.d), row);
 
   const posTermBy = new Map<string, Record<string, ShopCashCardTerminal>>();
@@ -164,7 +160,7 @@ JOIN (SELECT Location, MAX(SaleDate) md FROM tblDailyCashActivity WHERE Location
 
   const termNames = (termNameRows || []).map((row) => ({ code: text(row.Code), name: text(row.Name) }));
 
-  const todayBy = new Map<string, Raw>();
+  const todayBy = new Map<string, RawRecord>();
   for (const row of posTodayRows || []) todayBy.set(text(row.loc), row);
 
   const todayTermBy = new Map<string, Record<string, ShopCashCardTerminal>>();
@@ -176,7 +172,7 @@ JOIN (SELECT Location, MAX(SaleDate) md FROM tblDailyCashActivity WHERE Location
   }
 
   /* ------------------------------------------------------------ dsr */
-  const dsrBy = new Map<string, Raw>();
+  const dsrBy = new Map<string, RawRecord>();
   for (const row of dsrRows || []) dsrBy.set(key(row.loc, row.d), row);
 
   const expBy = new Map<string, ShopCashExpense[]>();
@@ -203,7 +199,7 @@ JOIN (SELECT Location, MAX(SaleDate) md FROM tblDailyCashActivity WHERE Location
     bankBy.set(k, list);
   }
 
-  const legacyBy = new Map<string, Raw>();
+  const legacyBy = new Map<string, RawRecord>();
   for (const row of legacyRows || []) legacyBy.set(text(row.loc), row);
 
   /* ------------------------------------------------------- till rewards */
@@ -321,7 +317,7 @@ JOIN (SELECT Location, MAX(SaleDate) md FROM tblDailyCashActivity WHERE Location
 }
 
 export async function getShopCash(): Promise<ShopCashFeed> {
-  return cached("feed:shop-cash", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("feed:shop-cash", FRESH_MS_5_MIN / 1000, build, SERVE_STALE);
 }
 
 export function shopCashShop(feed: ShopCashFeed, code: string) {

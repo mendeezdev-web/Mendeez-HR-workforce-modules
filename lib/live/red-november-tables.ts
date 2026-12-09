@@ -1,11 +1,10 @@
-import type { ShopTables, TableGroup, TableItem } from "@/lib/types";
+import { BARCODE_RE, COLD_WAIT_MS, DESIGN_RE, LIVE_MS, NEVER_IN_SHOP, OFFER_RE, PHOTO_BATCH, PHOTO_HIT_MS, PHOTO_MISS_MS, PHOTO_ROUNDS, RED_NOVEMBER_TABLES_FALLBACK_KEY, RED_NOVEMBER_TABLES_RETRY_MS, SHOP_RE, photoCache } from "@/lib/constants";
+import type { LiveData, LiveDesign, OfferBook, RedNovemberTablesRow, SaleSetup, ShopTables, TableGroup, TableItem } from "@/lib/types";
 import { dbConfigured, getPool } from "@/lib/api/gtech";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { sqlText } from "@/lib/services/sql";
-
-const FALLBACK_KEY = "red-november-tables";
 
 // Red November tables for one outlet: which product sits on which table, with its photo, price and what the warehouse
 // is sending. Port of api/retail/red-november-shelf.js (shopView) from the legacy app.
@@ -23,46 +22,6 @@ const FALLBACK_KEY = "red-november-tables";
 // Shop quantities are NOT returned: the legacy stock-count lock hides them, and the new app has no stock count yet.
 // Offers that never go on a shop floor (online-only and held stock) are left out, as in the legacy app.
 
-const LIVE_MS = 5 * 60_000;
-const RETRY_MS = 60_000;
-const PHOTO_HIT_MS = 6 * 3600_000;
-const PHOTO_MISS_MS = 30 * 60_000;
-const PHOTO_BATCH = 40;
-const PHOTO_ROUNDS = 3;
-const NEVER_IN_SHOP = new Set(["ECOM50", "HOLD"]);
-const OFFER_RE = /^[A-Z][A-Z0-9]{1,8}$/;
-const DESIGN_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$/;
-const SHOP_RE = /^\d{11}$/;
-const BARCODE_RE = /^[0-9A-Za-z-]{3,30}$/;
-
-type Row = {
-  design: string;
-  offer: string;
-  name: string;
-  category: string;
-  price: number;
-  ticket: number;
-  img: string | null;
-  coming: number;
-  comingStatus: string | null;
-};
-
-type LiveDesign = { offer: string; name: string; category: string; price: number; ticket: number; img: string | null };
-
-type LiveData = {
-  built: string;
-  launch: string;
-  offerNames: Record<string, string>;
-  designs: Map<string, LiveDesign>;
-  shopQty: Map<string, number>; // `${shop}|${design}` -> pieces on the shop floor
-};
-
-type SaleSetup = { launch?: string; stores?: Record<string, unknown> };
-type OfferBook = {
-  offers?: Record<string, unknown>;
-  designs?: Record<string, { o?: unknown; p?: unknown; t?: unknown; n?: unknown; c?: unknown }>;
-};
-
 // A failure whose message is already written for the page (it is shown as the reason). Anything else is logged and
 // shown as a generic reason, so raw GTech or Shopify error text never reaches the page.
 class PlainError extends Error {}
@@ -71,7 +30,6 @@ let live: { at: number; data: LiveData } | null = null;
 let building: Promise<void> | null = null;
 let failedAt = 0;
 let failure = "";
-const photoCache = new Map<string, { url: string | null; at: number }>();
 
 const n = (value: unknown) => {
   const x = Number(value);
@@ -207,12 +165,12 @@ async function buildLive(): Promise<LiveData> {
 }
 
 function startRebuild() {
-  if (building || Date.now() - failedAt < RETRY_MS || !dbConfigured()) return;
+  if (building || Date.now() - failedAt < RED_NOVEMBER_TABLES_RETRY_MS || !dbConfigured()) return;
   building = buildLive()
     .then((data) => {
       live = { at: Date.now(), data };
       failure = "";
-      clearFallback(FALLBACK_KEY);
+      clearFallback(RED_NOVEMBER_TABLES_FALLBACK_KEY);
     })
     .catch((e) => {
       live = null;
@@ -236,8 +194,8 @@ function unavailableReason() {
   return "the GTech pull has not finished";
 }
 
-function liveRows(data: LiveData, shopCode: string): Row[] {
-  const rows: Row[] = [];
+function liveRows(data: LiveData, shopCode: string): RedNovemberTablesRow[] {
+  const rows: RedNovemberTablesRow[] = [];
   for (const [design, d] of data.designs) {
     const onShop = data.shopQty.get(`${shopCode}|${design}`) || 0;
     if (onShop <= 0) continue;
@@ -248,7 +206,7 @@ function liveRows(data: LiveData, shopCode: string): Row[] {
 
 // ---- shared shaping (same grouping and order as the legacy shopView) --------------------------------------------------
 
-function toTables(rows: Row[], names: Record<string, string>, generated: string, launch: string): ShopTables {
+function toTables(rows: RedNovemberTablesRow[], names: Record<string, string>, generated: string, launch: string): ShopTables {
   const byOffer = new Map<string, TableItem[]>();
   let coming = 0;
   let count = 0;
@@ -278,11 +236,8 @@ function toTables(rows: Row[], names: Record<string, string>, generated: string,
   return { generated, launch, groups, designs: count, coming };
 }
 
-// One shop's tables. Live copy when GTech has built one. Once a live copy exists it is served at once and refreshed in
-// the background. On a cold start it waits up to 45 seconds for the first live build. With no live copy: null.
-const COLD_WAIT_MS = 45_000;
 export async function getShopTables(shopCode: string): Promise<ShopTables | null> {
-  if (!live && (building || Date.now() - failedAt >= RETRY_MS)) {
+  if (!live && (building || Date.now() - failedAt >= RED_NOVEMBER_TABLES_RETRY_MS)) {
     startRebuild();
     if (building) {
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -293,7 +248,7 @@ export async function getShopTables(shopCode: string): Promise<ShopTables | null
   const current = liveCopy();
   if (current) return toTables(liveRows(current, shopCode), current.offerNames, current.built, current.launch);
   markFallback(
-    FALLBACK_KEY,
+    RED_NOVEMBER_TABLES_FALLBACK_KEY,
     `Live Red November tables are not available (${unavailableReason()}). Nothing is shown until the live build works.`,
   );
   return null;

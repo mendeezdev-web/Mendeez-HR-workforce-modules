@@ -21,11 +21,8 @@
 // never be rewritten by later data. The accuracy table compares frozen numbers (and backtests before the log existed)
 // with what the shops sold.
 
-import { CONFIG, FIRST_DAY } from "@/lib/constants";
-import type { ComputeResult, EidWindow, ProjectionInput, ProjectionLog, ProjectionLogSnapshot, ProjectionOutput } from "@/lib/types";
-
-const EVENT_KEYS = ["fitr_peak", "fitr_eid", "ramadan_trough", "adha_peak", "adha_eid"] as const;
-const SHARED = ["fitr_eid", "adha_eid"]; // shut days are the same for every shop: they take the network figure
+import { CONFIG, EVENT_KEYS, FIRST_DAY, SHARED, YEARS } from "@/lib/constants";
+import type { ComputeResult, EidWindow, Multipliers, ProjectionInput, ProjectionLog, ProjectionLogSnapshot, ProjectionOutput, Series } from "@/lib/types";
 
 // ---------------------------------------------------------------------------------------------
 // Dates and small helpers (pure)
@@ -67,8 +64,6 @@ export function windowsFor(y: string): EidWindow[] {
   return w;
 }
 
-const YEARS = Object.keys(CONFIG.eid.fitr);
-
 /** Every date in an Eid window -> its window key. */
 export function eidCalendar(): Record<string, string> {
   const cal: Record<string, string> = {};
@@ -77,10 +72,6 @@ export function eidCalendar(): Record<string, string> {
   return cal;
 }
 const CAL = eidCalendar();
-
-// ---------------------------------------------------------------------------------------------
-// Series helpers (pure)
-type Series = Record<string, number>;
 
 function avgDays(series: Series, from: string, to: string, filter?: (d: string) => boolean) {
   let s = 0,
@@ -102,8 +93,6 @@ function windowBase(series: Series, from: string, to: string): number | null {
   const base = [b1, b2].filter((b): b is { avg: number; n: number; sum: number } => !!b && b.n >= 7);
   return base.length ? base.reduce((a, b) => a + b.avg, 0) / base.length : null;
 }
-
-type Multipliers = Record<(typeof EVENT_KEYS)[number], number | null>;
 
 /** Window total over calendar days / the normal rate, clamped 0.1..4, averaged over the years seen. */
 function measureMultipliers(series: Series, asOf: string): Multipliers {

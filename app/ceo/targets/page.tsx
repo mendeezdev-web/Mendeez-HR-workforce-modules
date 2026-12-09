@@ -1,3 +1,4 @@
+import { TARGETS_ERRORS } from "@/lib/constants";
 import type { CeoDecision, LiveProjection } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
@@ -18,23 +19,11 @@ export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 
-const ERRORS: Record<string, string> = {
-  noprojection: "There is no projection to approve. The sales feed could not be read, so the projection could not be computed. Try again in a minute.",
-  save: "The save failed. Nothing was changed. Check that Supabase is reachable and try again.",
-  changed: "Someone saved the targets or the decisions after you opened this page. Nothing was saved. Reload and check the numbers.",
-  apply: "The decision was recorded, but the month did not reach the targets. Reload and approve again: approving replaces the same month, so it is safe to repeat.",
-  period: "The month on this page is not the month the projection proposes. Reload the page.",
-  tier: "Choose low, rec, high or custom.",
-  empty: "Enter a target for at least one shop.",
-  ecom: "The e-com target must be a whole number of rupees, or blank.",
-  nothing: "There is no current plan for that month to withdraw. Nothing was changed.",
-};
-
 function errorText(code: string | undefined): string {
   if (!code) return "";
   if (code.startsWith("store:")) return `Shop ${code.slice(6)} is not in the store list. Nothing was saved.`;
   if (code.startsWith("amount:")) return `The target for shop ${code.slice(7)} must be a whole number of rupees above zero. Nothing was saved.`;
-  return ERRORS[code] ?? "";
+  return TARGETS_ERRORS[code] ?? "";
 }
 
 export default async function CeoTargetsPage({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string; w?: string }> }) {

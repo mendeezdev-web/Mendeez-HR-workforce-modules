@@ -1,28 +1,11 @@
-import { SHOPS } from "@/lib/constants";
-import type { RetailRoster, RetailRosterShop, RosterPerson } from "@/lib/types";
+import { FRESH_MS_1_MIN, LOCK_DAY, MONTH_NAMES, SHOPS } from "@/lib/constants";
+import type { RawPerson, RetailRoster, RetailRosterShop, RosterPerson } from "@/lib/types";
 import { latestSavedBefore } from "@/lib/roster-placement";
 import { getRetailPeople } from "@/lib/live/retail-people-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { listRosterMonths } from "@/lib/records/roster";
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
-
-const FRESH_MS = 60_000;
-const LOCK_DAY = 5;
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-type RawPerson = {
-  code: string;
-  name: string;
-  bills: number;
-  net: number;
-  designation: string;
-  home: string;
-  active: boolean | null;
-  shop: string | null;
-  manager: boolean;
-  suggested: boolean;
-};
 
 let cache: { at: number; built: Record<string, RetailRoster> } | null = null;
 
@@ -42,7 +25,7 @@ export function forgetRoster() {
 
 export function monthLabel(month: string) {
   const index = Number(month.slice(5, 7)) - 1;
-  return `${MONTHS[index] || month} ${month.slice(0, 4)}`;
+  return `${MONTH_NAMES[index] || month} ${month.slice(0, 4)}`;
 }
 
 function isManagerTitle(name: string, designation: string) {
@@ -287,7 +270,7 @@ function empty(month: string, error: string): RetailRoster {
 
 export async function getRetailRoster(requested?: string): Promise<RetailRoster> {
   try {
-    if (!cache || Date.now() - cache.at >= FRESH_MS) cache = { at: Date.now(), built: await load() };
+    if (!cache || Date.now() - cache.at >= FRESH_MS_1_MIN) cache = { at: Date.now(), built: await load() };
   } catch {
     return empty(pktToday().slice(0, 7), "The roster could not be read just now. Refresh in a minute.");
   }

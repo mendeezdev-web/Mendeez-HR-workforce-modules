@@ -1,5 +1,5 @@
-import { COD_WINDOW_DAYS } from "@/lib/constants";
-import type { CardStatus, FinanceToday } from "@/lib/types";
+import { CARD_TONE, COD_WINDOW_DAYS, FINANCE_TONE } from "@/lib/constants";
+import type { CardStatus, FinanceToday, FinanceTone } from "@/lib/types";
 import Link from "next/link";
 import { AskPanel } from "@/components/ask-panel";
 import { Shell } from "@/components/shell";
@@ -19,10 +19,7 @@ const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const money = (n: number) => (n < 0 ? "-Rs " : "Rs ") + pkr.format(Math.abs(Math.round(n)));
 const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
-type Tone = "good" | "warn" | "bad" | "";
-const TONE: Record<Tone, string> = { good: "text-emerald-700", warn: "text-amber-700", bad: "text-red-700", "": "" };
-const tone = (pct: number | null): Tone => (pct == null ? "" : pct >= 100 ? "good" : pct >= 90 ? "warn" : "bad");
-const CARD_TONE: Record<CardStatus, string> = { red: "text-red-700", amber: "text-amber-700", green: "text-emerald-700", grey: "text-muted-foreground" };
+const tone = (pct: number | null): FinanceTone => (pct == null ? "" : pct >= 100 ? "good" : pct >= 90 ? "warn" : "bad");
 
 // Finance Today: the opening screen. Yesterday's sales, month to date against last month and against target, cash in
 // the shops, cash on delivery with the couriers, and the red and amber control cards. Finance module only.
@@ -222,11 +219,11 @@ export default async function FinanceTodayPage() {
   );
 }
 
-function Kpi({ label, value, sub, tone = "", href }: { label: string; value: string; sub?: string; tone?: Tone; href?: string }) {
+function Kpi({ label, value, sub, tone = "", href }: { label: string; value: string; sub?: string; tone?: FinanceTone; href?: string }) {
   const body = (
     <>
       <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={`mt-1 text-xl font-semibold tabular-nums ${TONE[tone]}`}>{value}</p>
+      <p className={`mt-1 text-xl font-semibold tabular-nums ${FINANCE_TONE[tone]}`}>{value}</p>
       {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
     </>
   );

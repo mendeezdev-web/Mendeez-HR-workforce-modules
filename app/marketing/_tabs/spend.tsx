@@ -1,4 +1,4 @@
-import { CARD, MARKETING_TABLE_WRAP, SECTION, SELECT, SPEND_CATEGORIES, SPEND_CURRENCIES, SPEND_CYCLES, SPEND_STATUSES, USD_TO_PKR } from "@/lib/constants";
+import { CARD, CATEGORY_LABEL, CYCLE_LABEL, MARKETING_TABLE_WRAP, SECTION, SELECT, SPEND_CATEGORIES, SPEND_CURRENCIES, SPEND_CYCLES, SPEND_STATUSES, SPEND_STATUS_LABEL, USD_TO_PKR } from "@/lib/constants";
 import type { SpendItem } from "@/lib/types";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -8,16 +8,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { deleteSpendItemAction, saveSpendItemAction } from "@/lib/actions/marketing";
 import { loadSpend, monthlyPkr, spendSummary } from "@/lib/live/marketing-spend";
 import { Field, money, Notice, pkr } from "./ui";
-
-const CATEGORY_LABEL: Record<string, string> = {
-  ad_spend: "Ad spend",
-  subscription: "Subscription",
-  usage: "Usage / metered",
-  fees: "Fees",
-  one_time: "One-time",
-};
-const CYCLE_LABEL: Record<string, string> = { monthly: "Monthly", annual: "Annual", usage: "Usage", one_time: "One-time" };
-const STATUS_LABEL: Record<string, string> = { active: "Active", upcoming: "Upcoming", forecast: "Forecast", cancelled: "Cancelled" };
 
 function amountText(it: SpendItem) {
   if (it.amount === null || it.amount === undefined) return "no amount";
@@ -97,7 +87,7 @@ export async function SpendTab({ edit, ok, error }: { edit?: string; ok?: string
                     {it.amount === null || it.amount === undefined ? <span className="text-amber-700">no amount</span> : amountText(it)}
                   </TableCell>
                   <TableCell>{it.card_label || <span className="text-amber-700">tag card</span>}</TableCell>
-                  <TableCell>{STATUS_LABEL[it.status] ?? it.status}</TableCell>
+                  <TableCell>{SPEND_STATUS_LABEL[it.status] ?? it.status}</TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">{it.next_charge_date || "—"}</TableCell>
                 </TableRow>
               ))
@@ -147,7 +137,7 @@ function SpendEditor({ item }: { item: SpendItem | null }) {
           <select name="status" defaultValue={item?.status ?? "active"} className={SELECT}>
             {SPEND_STATUSES.map((st) => (
               <option key={st} value={st}>
-                {STATUS_LABEL[st]}
+                {SPEND_STATUS_LABEL[st]}
               </option>
             ))}
           </select>

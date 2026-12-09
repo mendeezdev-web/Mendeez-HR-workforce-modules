@@ -1,22 +1,10 @@
-import { ASK_MAX_CHARS } from "@/lib/constants";
+import { ASK_MAX_CHARS, SYSTEM } from "@/lib/constants";
 import type { AskDept } from "@/lib/types";
 import { anthropicConfigured, anthropicText } from "@/lib/api/anthropic";
 import { getBillSales } from "@/lib/api/bill-sales";
 import { getGlMonth, glConfigured } from "@/lib/api/gl";
 import { inputsFor } from "@/lib/records/finance-inputs";
 import { getStockCommand } from "@/lib/live/planning-command";
-
-const SYSTEM: Record<AskDept, string> = {
-  finance:
-    "You are the finance assistant for Mendeez, a Karachi menswear retailer. Money is PKR. Use only the numbers in the context. " +
-    "If a source is null, say it did not answer and do not guess its figures. The ledger is pre-close. Bill sales include GiftKarte, which is also " +
-    "given as its own figure. Ex-GST sales are not shown, so do not work out GST as 18% of a total. The trial-balance gap is the ledger's own. " +
-    "Do not invent sales, cash or profit. Be direct and short.",
-  planning:
-    "You are the stock and buying assistant for Mendeez, a Karachi menswear retailer. Quantities are pieces. Use only the numbers in the context. " +
-    "If the stock picture is null, say it is not available. Everything you say is a suggestion: nothing you write places an order or changes GTech. " +
-    "Be direct and short.",
-};
 
 const money = (n: number) => Math.round(n);
 

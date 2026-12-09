@@ -8,7 +8,7 @@
 // (LOGIN_EMAIL) gets in: the failure closes access rather than opening it.
 //
 // Server-only: uses the service key through lib/live/app-config.ts.
-import { ROLE_IDS, SHOPS } from "@/lib/constants";
+import { ACCESS_STORE_KEY, ACCESS_STORE_TABLE, COLUMNS, EMAIL_RE, ROLE_IDS, SHOPS, TTL_S_1_MIN, accessStoreStore } from "@/lib/constants";
 import type { UserInput, UserRow } from "@/lib/types";
 import { getConfig } from "@/lib/config";
 import { cached, invalidate } from "@/lib/services/cache";
@@ -16,19 +16,9 @@ import { isRole } from "@/lib/access-roles";
 import { supabaseConfigured } from "@/lib/api/supabase";
 import { supabaseBase, supabaseRequest, supabaseServiceAuth } from "@/lib/live/app-config";
 
-const KEY = "access:users";
-const TTL_S = 60;
-const TABLE = "app_users";
-const COLUMNS = "email,full_name,role,shop_code,territory,active,updated_by,updated_at";
-
-const SLOT = "__mendeez_access__";
-const store: { rows: UserRow[] | null } = ((globalThis as Record<string, unknown>)[SLOT] ??= { rows: null }) as {
-  rows: UserRow[] | null;
-};
-
 /** The last good read of app_users. Empty until the first successful refresh. */
 export function usersSnapshot(): UserRow[] {
-  return store.rows ?? [];
+  return accessStoreStore.rows ?? [];
 }
 
 /** True for the owner (LOGIN_EMAIL) and for an active row in the snapshot. Call refreshAccess() first. */
@@ -40,7 +30,7 @@ export function isSignInAllowed(email: string): boolean {
 }
 
 async function fetchUsers(): Promise<UserRow[]> {
-  const res = await supabaseRequest(`${supabaseBase()}/rest/v1/${TABLE}?select=${COLUMNS}&order=email.asc`, () => ({
+  const res = await supabaseRequest(`${supabaseBase()}/rest/v1/${ACCESS_STORE_TABLE}?select=${COLUMNS}&order=email.asc`, () => ({
     headers: supabaseServiceAuth(),
   }));
   if (!res.ok) throw new Error(`app_users read failed (${res.status})`);
@@ -51,18 +41,16 @@ async function fetchUsers(): Promise<UserRow[]> {
 export async function refreshAccess(): Promise<void> {
   if (!supabaseConfigured()) return;
   try {
-    store.rows = await cached<UserRow[]>(KEY, TTL_S, fetchUsers);
+    accessStoreStore.rows = await cached<UserRow[]>(ACCESS_STORE_KEY, TTL_S_1_MIN, fetchUsers);
   } catch (e) {
     console.warn("[access] users read failed:", e instanceof Error ? e.message : "unknown error");
   }
 }
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 /** Checks one person's details. Throws with a plain reason when the details are not allowed. */
 export function validateUser(input: UserInput) {
   const email = input.email.trim().toLowerCase();
-  if (!EMAIL.test(email)) throw new Error("bad-email");
+  if (!EMAIL_RE.test(email)) throw new Error("bad-email");
   if (!isRole(input.role) || input.role === "aisha") throw new Error("bad-role");
   const shop = SHOPS.some((s) => s.code === input.shop) ? input.shop : "";
   // An outlet login must be locked to one shop; the outlet screens are not safe for head office.
@@ -73,7 +61,7 @@ export function validateUser(input: UserInput) {
 /** Adds or changes one person (upsert on email). `by` is the signed-in owner, written to updated_by. */
 export async function saveUser(input: UserInput, by: string): Promise<void> {
   const clean = validateUser(input);
-  const res = await supabaseRequest(`${supabaseBase()}/rest/v1/${TABLE}?on_conflict=email`, () => ({
+  const res = await supabaseRequest(`${supabaseBase()}/rest/v1/${ACCESS_STORE_TABLE}?on_conflict=email`, () => ({
     method: "POST",
     headers: {
       ...supabaseServiceAuth(),
@@ -85,21 +73,21 @@ export async function saveUser(input: UserInput, by: string): Promise<void> {
     ]),
   }));
   if (!res.ok) throw new Error(`app_users write failed (${res.status})`);
-  invalidate(KEY);
+  invalidate(ACCESS_STORE_KEY);
   await refreshAccess();
 }
 
 /** Turns one person's access on or off without changing their role or shop. */
 export async function setUserActive(email: string, active: boolean, by: string): Promise<void> {
   const addr = email.trim().toLowerCase();
-  if (!EMAIL.test(addr)) throw new Error("bad-email");
-  const res = await supabaseRequest(`${supabaseBase()}/rest/v1/${TABLE}?email=eq.${encodeURIComponent(addr)}`, () => ({
+  if (!EMAIL_RE.test(addr)) throw new Error("bad-email");
+  const res = await supabaseRequest(`${supabaseBase()}/rest/v1/${ACCESS_STORE_TABLE}?email=eq.${encodeURIComponent(addr)}`, () => ({
     method: "PATCH",
     headers: { ...supabaseServiceAuth(), "Content-Type": "application/json", Prefer: "return=minimal" },
     body: JSON.stringify({ active, updated_by: by, updated_at: new Date().toISOString() }),
   }));
   if (!res.ok) throw new Error(`app_users update failed (${res.status})`);
-  invalidate(KEY);
+  invalidate(ACCESS_STORE_KEY);
   await refreshAccess();
 }
 

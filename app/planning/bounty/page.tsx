@@ -1,5 +1,5 @@
-import { BOUNTY_FILTERS, CLASS_LABEL } from "@/lib/constants";
-import type { BountyFilter, LiveStatus } from "@/lib/types";
+import { BOUNTY_FILTERS, BOUNTY_STATUS_LABEL, CLASS_LABEL } from "@/lib/constants";
+import type { BountyFilter } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -16,14 +16,6 @@ export const dynamic = "force-dynamic";
 const num = new Intl.NumberFormat("en-PK");
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const money = (n: number) => "Rs " + pkr.format(Math.round(n));
-
-const STATUS_LABEL: Record<LiveStatus, string> = {
-  live: "Live",
-  nosell: "Live, nothing sellable",
-  zero: "On list, 0%",
-  soldout: "Sold out",
-  off: "Not on list",
-};
 
 export default async function BountyPage({
   searchParams,
@@ -135,7 +127,7 @@ export default async function BountyPage({
                         <span className="block text-muted-foreground">{row.band}</span>
                       </TableCell>
                       <TableCell>{row.offer || <span className="text-muted-foreground">—</span>}</TableCell>
-                      <TableCell>{STATUS_LABEL[row.status]}</TableCell>
+                      <TableCell>{BOUNTY_STATUS_LABEL[row.status]}</TableCell>
                       <TableCell className="text-right tabular-nums">{row.reco ? `${row.reco}%` : "0%"}</TableCell>
                       <TableCell>
                         <select name={`pct:${row.design}`} defaultValue={row.livePct == null ? "" : String(row.livePct)} disabled={!view.canEdit} className="rounded-md border bg-background px-1 py-1 text-sm">

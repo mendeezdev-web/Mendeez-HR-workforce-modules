@@ -1,6 +1,8 @@
 // What a shop can record in its cash book, and which fields each kind of entry needs. Plain data, no server imports,
 // so the client form and the server action read the same list.
 
+import type { DupEntry, RewardEntry } from "@/lib/types";
+
 /**
  * One sales day's cash to deposit: till cash, less cash refunds, less cash moved into the petty box, less deposits
  * already recorded for that day. Expenses and staff till rewards are paid from the petty box, so they are not deducted
@@ -32,8 +34,6 @@ export function openDeposits(days: { date: string; still: number }[]) {
   return sorted.filter((day) => day.still >= 10).reverse();
 }
 
-type RewardEntry = { type: string; amount: number; date: string; category: string; purchaseDate: string };
-
 /** Is this expense a staff till-cash reward. */
 export function isReward(entry: { type: string; category: string }) {
   return entry.type === "expense" && entry.category === "reward";
@@ -51,8 +51,6 @@ export function rewardTotals(days: { d: string; rewards: { n: number; amt: numbe
   const paid = paidList.reduce((sum, entry) => sum + entry.amount, 0);
   return { earned, earnedCount, paid, paidCount: paidList.length, unpaid: Math.max(0, earned - paid) };
 }
-
-type DupEntry = { type: string; date: string; amount: number; at: string; ref?: string; void?: boolean };
 
 /**
  * Whether a new entry repeats one already in the book: a deposit with the same day, amount and bank reference, or any

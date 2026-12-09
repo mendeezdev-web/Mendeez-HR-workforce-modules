@@ -1,35 +1,10 @@
-import { SERVE_STALE, WAREHOUSE_AIR_FLAGS } from "@/lib/constants";
+import { ECOM, FRESH_MS_1_MIN, SERVE_STALE, WAREHOUSE_AIR_FLAGS, WAREHOUSE_AIR_LOOKBACK } from "@/lib/constants";
+import type { Saved, WarehouseAirPack, WarehouseAirRow } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { loadShopNames } from "@/lib/live/retail-scope";
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
-
-/**
- * Stock-transfer invoices in the air - the port of finance-dashboard/tools/refresh_intransit.ps1.
- * An STI is in the air when it was issued (stock left the sender) and no receive row ever pointed
- * back at it, so the inventory is floating and unaccounted. Value at MasterData.PrimeCost, because
- * the line cost on the transfer is mostly zero. Aged: transit <=3d, watch 4-14d, stuck >=15d.
- */
-const LOOKBACK = 365;
-const FRESH_MS = 60_000;
-const ECOM = "00100010019";
-
-type Row = {
-  issue: string;
-  date: string;
-  age: number;
-  fromCode: string;
-  from: string;
-  toCode: string;
-  to: string;
-  units: number;
-  flag: "stuck" | "watch" | "transit";
-  note: string;
-};
-
-type Saved = Omit<Row, "age" | "flag" | "note">;
-type Pack = { refreshed: string; lookback: number; rows: Saved[] };
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -52,14 +27,14 @@ function place(code: string, fallback: string) {
   return shopByCode(code)?.name || fallback || code;
 }
 
-async function build(): Promise<Pack> {
+async function build(): Promise<WarehouseAirPack> {
   const names = await loadShopNames(await getPool());
   const [sets] = await gtechBatch(
     `;WITH recv AS (SELECT DISTINCT RefIssueNo FROM tblTransferReceiveDesignMst WHERE RefIssueNo IS NOT NULL),
 air AS (
   SELECT m.IssueNo, m.IssueDate, m.LocationFrm, m.LocationTo
   FROM tblTransferIssueDesignMst m LEFT JOIN recv r ON r.RefIssueNo=m.IssueNo
-  WHERE ISNULL(m.Cancel,0)<>1 AND m.IssueDate>=DATEADD(DAY,-${LOOKBACK},CAST(GETDATE() AS DATE)) AND r.RefIssueNo IS NULL)
+  WHERE ISNULL(m.Cancel,0)<>1 AND m.IssueDate>=DATEADD(DAY,-${WAREHOUSE_AIR_LOOKBACK},CAST(GETDATE() AS DATE)) AND r.RefIssueNo IS NULL)
 SELECT a.IssueNo AS issue_no, CONVERT(varchar(10),a.IssueDate,120) AS issue_date,
   DATEDIFF(DAY,a.IssueDate,GETDATE()) AS age_days, a.LocationFrm AS frm, a.LocationTo AS dest,
   SUM(d.Qty) AS units
@@ -83,19 +58,19 @@ ORDER BY a.IssueDate ASC`,
     };
   });
   const stamp = new Date(Date.now() + 5 * 3600 * 1000);
-  return { refreshed: stamp.toISOString().slice(0, 16).replace("T", " "), lookback: LOOKBACK, rows };
+  return { refreshed: stamp.toISOString().slice(0, 16).replace("T", " "), lookback: WAREHOUSE_AIR_LOOKBACK, rows };
 }
 
 /** null when GTech could not be read - a failed build is not cached, so the next call tries again */
-async function load(): Promise<Pack | null> {
+async function load(): Promise<WarehouseAirPack | null> {
   try {
-    return await cached("warehouse-air", FRESH_MS / 1000, build, SERVE_STALE);
+    return await cached("warehouse-air", FRESH_MS_1_MIN / 1000, build, SERVE_STALE);
   } catch {
     return null;
   }
 }
 
-function flagOf(age: number): Row["flag"] {
+function flagOf(age: number): WarehouseAirRow["flag"] {
   if (age >= 15) return "stuck";
   if (age >= 4) return "watch";
   return "transit";
@@ -104,7 +79,7 @@ function flagOf(age: number): Row["flag"] {
 /** the raw in-air rows, shared with the outlet transfer tab */
 export async function getAirRows() {
   const pack = await load();
-  return { refreshed: pack?.refreshed || "", lookback: pack?.lookback || LOOKBACK, rows: pack?.rows || ([] as Saved[]) };
+  return { refreshed: pack?.refreshed || "", lookback: pack?.lookback || WAREHOUSE_AIR_LOOKBACK, rows: pack?.rows || ([] as Saved[]) };
 }
 
 function options(rows: Saved[], key: "fromCode" | "toCode", label: "from" | "to") {
@@ -127,7 +102,7 @@ export async function getWarehouseAir(raw: { flag?: string; from?: string; to?: 
   const flag = (WAREHOUSE_AIR_FLAGS as readonly string[]).includes(raw.flag || "") ? raw.flag as (typeof WAREHOUSE_AIR_FLAGS)[number] : "all";
   const q = text(raw.q, 80).toLowerCase();
   const today = pktToday();
-  const empty = { flag, from: "", to: "", q, today, refreshed: "", lookback: 365, error: "", count: 0, pieces: 0, stuck: 0, watch: 0, transit: 0, oldest: 0, froms: [] as { code: string; name: string }[], tos: [] as { code: string; name: string }[], rows: [] as Row[] };
+  const empty = { flag, from: "", to: "", q, today, refreshed: "", lookback: 365, error: "", count: 0, pieces: 0, stuck: 0, watch: 0, transit: 0, oldest: 0, froms: [] as { code: string; name: string }[], tos: [] as { code: string; name: string }[], rows: [] as WarehouseAirRow[] };
   const pack = await load();
   if (!pack) return { ...empty, error: "The in-air list is not on this server." };
   const from = pack.rows.some((row) => row.fromCode === raw.from) ? String(raw.from) : "";

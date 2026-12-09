@@ -1,4 +1,4 @@
-import { CARD, FALLBACK_KEYS } from "@/lib/constants";
+import { CALL_ORDER, CALL_TONE, CAMPAIGNS_WINDOWS, CARD, CREATIVE_TONE, DEAD_SPEND, DIRECTIVE_TONE, FALLBACK_KEYS, FATIGUE, FLOOR, GATE, SALES_WINDOW, SCALE, TAG_CLS } from "@/lib/constants";
 import type { MetaCampaignSnap, OtherChannelFile, Tone } from "@/lib/types";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -20,26 +20,6 @@ function NotLive({ name, reason }: { name: string; reason: string | null }) {
   );
 }
 
-// Rules shown on the Meta rows: same thresholds as the legacy Cockpit (scale, cut, refresh, gate).
-const GATE = 3.5;
-const SCALE = 5;
-const FLOOR = 3;
-const DEAD_SPEND = 5000;
-const FATIGUE = 3.5;
-
-const WINDOWS = [
-  { key: "today", label: "Today" },
-  { key: "yesterday", label: "Yesterday" },
-  { key: "last_7d", label: "Last 7 days" },
-  { key: "last_14d", label: "Last 14 days" },
-  { key: "last_30d", label: "Last 30 days" },
-  { key: "this_month", label: "This month" },
-  { key: "last_month", label: "Last month" },
-] as const;
-
-// Shopify net revenue for the same window (ecom snapshot). this_month uses the month-to-date figure.
-const SALES_WINDOW: Record<string, "last_7d" | "last_30d" | "mtd"> = { last_7d: "last_7d", last_30d: "last_30d", this_month: "mtd" };
-
 function metaRead(c: MetaCampaignSnap): { label: string; tone: Tone } {
   if (c.effective_status !== "ACTIVE") return { label: "Off", tone: "dim" };
   if (c.spend_pkr >= DEAD_SPEND && c.roas < FLOOR) return { label: "Cut: below floor", tone: "bad" };
@@ -56,20 +36,6 @@ function toneCls(t: Tone) {
 function fmtDate(s: string | null | undefined) {
   return s ? s.slice(0, 16).replace("T", " ") : "—";
 }
-
-// Tags on the curated MENDEEZ directives (legacy renderTriage colours).
-const DIRECTIVE_TONE: Record<string, Tone> = { SCALE: "good", CUT: "bad", FIX: "bad", FOCUS: "info", PUSH: "info", HOLD: "warn", REVIEW: "warn" };
-const TAG_CLS: Record<Tone, string> = {
-  good: "bg-emerald-100 text-emerald-800",
-  warn: "bg-amber-100 text-amber-800",
-  bad: "bg-red-100 text-red-800",
-  info: "bg-sky-100 text-sky-800",
-  dim: "bg-muted text-muted-foreground",
-  "": "bg-muted text-muted-foreground",
-};
-const CALL_ORDER: Record<string, number> = { scale: 0, fix: 1, cut: 1, review: 2, watch: 2, hold: 3 };
-const CALL_TONE: Record<string, Tone> = { scale: "good", fix: "bad", cut: "bad", review: "warn", watch: "warn", hold: "" };
-const CREATIVE_TONE: Record<string, Tone> = { SCALE: "good", HOLD: "info", WATCH: "warn", CUT: "bad", FATIGUE: "warn", LOW: "dim" };
 
 function Tag({ tone, children }: { tone: Tone; children: ReactNode }) {
   return <span className={`mr-2 inline-block rounded px-1.5 py-0.5 text-xs ${TAG_CLS[tone]}`}>{children}</span>;
@@ -93,8 +59,8 @@ export async function CampaignsView({ period }: { period?: string }) {
   const meta = d.meta;
   const metaOff = !metaConfigured();
   const metaReason = fallbackFor(FALLBACK_KEYS.meta);
-  const key = period && WINDOWS.some((w) => w.key === period) ? period : "this_month";
-  const label = WINDOWS.find((w) => w.key === key)?.label ?? key;
+  const key = period && CAMPAIGNS_WINDOWS.some((w) => w.key === period) ? period : "this_month";
+  const label = CAMPAIGNS_WINDOWS.find((w) => w.key === key)?.label ?? key;
   const metaWin = meta?.periods?.[key] ?? null;
   const gWin = d.google?.periods?.[key] ?? null;
   const sWin = d.snapchat?.periods?.[key] ?? null;
@@ -170,7 +136,7 @@ export async function CampaignsView({ period }: { period?: string }) {
       ) : null}
 
       <nav className="mt-4 flex flex-wrap gap-1" aria-label="Campaign windows">
-        {WINDOWS.map((w) => (
+        {CAMPAIGNS_WINDOWS.map((w) => (
           <Link
             key={w.key}
             href={`/ecom-report?view=campaigns&period=${w.key}`}

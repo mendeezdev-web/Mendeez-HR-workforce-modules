@@ -1,17 +1,6 @@
 import { TASK_STATUSES, TEAMS } from "@/lib/constants";
-import type { Task } from "@/lib/types";
+import type { Task, TaskRow } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-
-type TaskRow = {
-  id: string;
-  title: string;
-  team: Task["team"];
-  owner: string;
-  due: string;
-  priority: Task["priority"];
-  status: Task["status"];
-  at: string;
-};
 
 function fromRow(r: TaskRow): Task {
   return {

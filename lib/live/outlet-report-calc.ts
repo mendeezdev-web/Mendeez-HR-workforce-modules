@@ -4,9 +4,7 @@
  */
 
 import { SLOTS } from "@/lib/constants";
-import type { DayTotals, HourlySlot } from "@/lib/types";
-
-type HourSales = { h: number; s: number };
+import type { DayTotals, HourSales, HourlySlot } from "@/lib/types";
 
 /** sales rung before the given hour (24 = the whole day) */
 export function salesBefore(rows: HourSales[] | undefined, slot: number) {

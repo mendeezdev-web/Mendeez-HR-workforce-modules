@@ -1,5 +1,5 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { TransportFeed, TransportLoose, TransportMove, TransportSti } from "@/lib/types";
+import { COURIER_RX, FRESH_MS_5_MIN, INTERNAL_RX, SERVE_STALE, TRANSPORT_MOVES_FEED_WINDOW_DAYS } from "@/lib/constants";
+import type { RawRecord, TransportFeed, TransportLoose, TransportMove, TransportSti } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { loadShopNames } from "@/lib/live/retail-scope";
@@ -12,13 +12,6 @@ import { pktToday } from "@/lib/services/dates";
  * courier recon. Also lists the STIs between factory, warehouse and shops that no gate pass names
  * (shops raise no gate passes, so that is the only trace of a shop-origin trip). Units only.
  */
-
-const WINDOW_DAYS = 120;
-const FRESH_MS = 5 * 60_000;
-const COURIER_RX = /^(postex|post ex|m&p|mnp|m and p|blueex|blue ex|tcs|leopard|trax|daewoo|call ?courier|swyft)/i;
-const INTERNAL_RX = /e-?commerce|ecom|defect|sampling|photoshoot|online/i;
-
-type Raw = Record<string, unknown>;
 
 function text(value: unknown, max = 120) {
   return String(value ?? "")
@@ -44,43 +37,43 @@ async function build(): Promise<TransportFeed> {
   const [gpRows, dtlRows, stiRows, strRows] = await gtechBatch(
     `SELECT m.GPNo, m.GPDate, m.Type, m.GPType, m.VehicleNo, m.Remarks, m.Courier, m.TrackingNo, m.UserID, m.EDDate, m.GPRefNo, s.Name carrier
 FROM tblGatePassMst m LEFT JOIN tblSupplier s ON s.Code = m.Courier
-WHERE m.GPDate >= DATEADD(DAY, -${WINDOW_DAYS}, CAST(GETDATE() AS DATE)) AND ISNULL(m.Type,'') <> 'DC'
+WHERE m.GPDate >= DATEADD(DAY, -${TRANSPORT_MOVES_FEED_WINDOW_DAYS}, CAST(GETDATE() AS DATE)) AND ISNULL(m.Type,'') <> 'DC'
 ORDER BY m.GPDate DESC, m.GPNo DESC;
 
 SELECT d.GPNo, d.RefNo, d.Description, d.Pcs, d.Cartons, d.Client, l.LocationName client_loc, s.Name client_sup
 FROM tblGatePassDtl d JOIN tblGatePassMst m ON m.GPNo = d.GPNo
 LEFT JOIN tblLocation l ON l.LocationCode = d.Client LEFT JOIN tblSupplier s ON s.Code = d.Client
-WHERE m.GPDate >= DATEADD(DAY, -${WINDOW_DAYS}, CAST(GETDATE() AS DATE)) AND ISNULL(m.Type,'') <> 'DC';
+WHERE m.GPDate >= DATEADD(DAY, -${TRANSPORT_MOVES_FEED_WINDOW_DAYS}, CAST(GETDATE() AS DATE)) AND ISNULL(m.Type,'') <> 'DC';
 
 SELECT i.IssueNo, i.IssueDate, i.LocationFrm frm, i.LocationTo tol, i.VehicleNo vehicle, i.Driver driver,
   i.ExpDlvDate, ISNULL(i.Cancel,0) cancel, ISNULL(u.units,0) units
 FROM tblTransferIssueDesignMst i
 LEFT JOIN (SELECT IssueNo, CAST(SUM(Qty) AS int) units FROM tblTransferIssueDesignDtl GROUP BY IssueNo) u ON u.IssueNo = i.IssueNo
-WHERE i.IssueDate >= DATEADD(DAY, -(${WINDOW_DAYS} + 45), CAST(GETDATE() AS DATE));
+WHERE i.IssueDate >= DATEADD(DAY, -(${TRANSPORT_MOVES_FEED_WINDOW_DAYS} + 45), CAST(GETDATE() AS DATE));
 
 SELECT RefIssueNo, MIN(ReceiveDate) received, MIN(ReceiveNo) receive_no
 FROM tblTransferReceiveDesignMst
-WHERE ReceiveDate >= DATEADD(DAY, -(${WINDOW_DAYS} + 45), CAST(GETDATE() AS DATE)) AND ISNULL(RefIssueNo,'') <> ''
+WHERE ReceiveDate >= DATEADD(DAY, -(${TRANSPORT_MOVES_FEED_WINDOW_DAYS} + 45), CAST(GETDATE() AS DATE)) AND ISNULL(RefIssueNo,'') <> ''
 GROUP BY RefIssueNo`,
     240_000,
   );
 
   const today = pktToday();
   const d30 = new Date(Date.parse(today + "T00:00:00Z") - 30 * 86400000).toISOString().slice(0, 10);
-  const dWin = new Date(Date.parse(today + "T00:00:00Z") - WINDOW_DAYS * 86400000).toISOString().slice(0, 10);
+  const dWin = new Date(Date.parse(today + "T00:00:00Z") - TRANSPORT_MOVES_FEED_WINDOW_DAYS * 86400000).toISOString().slice(0, 10);
 
   const place = (code: unknown) => {
     const key = text(code, 40);
     return names[key] || key;
   };
 
-  const stiBy = new Map<string, Raw>();
-  for (const row of (stiRows || []) as Raw[]) stiBy.set(text(row.IssueNo, 40), row);
-  const strBy = new Map<string, Raw>();
-  for (const row of (strRows || []) as Raw[]) strBy.set(text(row.RefIssueNo, 40), row);
+  const stiBy = new Map<string, RawRecord>();
+  for (const row of (stiRows || []) as RawRecord[]) stiBy.set(text(row.IssueNo, 40), row);
+  const strBy = new Map<string, RawRecord>();
+  for (const row of (strRows || []) as RawRecord[]) strBy.set(text(row.RefIssueNo, 40), row);
 
-  const dtlBy = new Map<string, Raw[]>();
-  for (const row of (dtlRows || []) as Raw[]) {
+  const dtlBy = new Map<string, RawRecord[]>();
+  for (const row of (dtlRows || []) as RawRecord[]) {
     const key = text(row.GPNo, 40);
     const list = dtlBy.get(key) || [];
     list.push(row);
@@ -90,7 +83,7 @@ GROUP BY RefIssueNo`,
   const referenced = new Set<string>();
   const moves: TransportMove[] = [];
 
-  for (const g of (gpRows || []) as Raw[]) {
+  for (const g of (gpRows || []) as RawRecord[]) {
     const vehicle = text(g.VehicleNo, 40);
     const driver = text(g.TrackingNo, 40);
     const remarks = text(g.Remarks, 160);
@@ -205,7 +198,7 @@ GROUP BY RefIssueNo`,
 
   /* ---- STIs that travelled without any gate pass naming them ---- */
   const loose: TransportLoose[] = [];
-  for (const x of (stiRows || []) as Raw[]) {
+  for (const x of (stiRows || []) as RawRecord[]) {
     const no = text(x.IssueNo, 40);
     if (!no || referenced.has(no) || Number(x.cancel) !== 0) continue;
     const issueDate = day(x.IssueDate);
@@ -230,12 +223,12 @@ GROUP BY RefIssueNo`,
   const iso = new Date(Date.now() + 5 * 3600 * 1000);
   return {
     generated: iso.toISOString().slice(0, 16).replace("T", " "),
-    window_days: WINDOW_DAYS,
+    window_days: TRANSPORT_MOVES_FEED_WINDOW_DAYS,
     moves,
     stis_without_gatepass: loose,
   };
 }
 
 export async function getTransportFeed(): Promise<TransportFeed> {
-  return cached("transport-moves-feed", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("transport-moves-feed", FRESH_MS_5_MIN / 1000, build, SERVE_STALE);
 }

@@ -1,11 +1,9 @@
-import { BILL_LINE_ROWS, RATE_ROWS, TRIP_KINDS } from "@/lib/constants";
+import { BILL_LINE_ROWS, RATE_ROWS, SELECT_SM, TRIP_KINDS } from "@/lib/constants";
 import type { BillDoc } from "@/lib/types";
 import { addTransportBill, addTransportTrip, removeTransportTrip, setBillStatus, setRateCard, updateTransportBill } from "@/lib/actions/transport";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { pktToday } from "@/lib/services/dates";
-
-const SELECT = "rounded-md border bg-background px-2 py-1.5 text-sm";
 
 /** Messages after a trip, bill or rate card save, from the ?saved / ?e flags the actions redirect with. The bill and rate
  *  messages come from the check that refused the form, passed as `message`. */
@@ -38,7 +36,7 @@ export function TripForm() {
       </label>
       <label className="flex flex-col gap-1 text-sm">
         Kind of trip
-        <select name="kind" required className={SELECT} defaultValue="shop">
+        <select name="kind" required className={SELECT_SM} defaultValue="shop">
           {TRIP_KINDS.map((k) => (
             <option key={k.id} value={k.id}>{k.label}</option>
           ))}

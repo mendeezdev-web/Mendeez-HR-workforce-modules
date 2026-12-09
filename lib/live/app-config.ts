@@ -3,12 +3,10 @@
 // Seed the rows from the files with scripts/seed-app-config.mjs (idempotent). Keys are listed in that script.
 //
 // Server-only: uses the service key through lib/api/supabase.ts.
+import { APP_CONFIG_TABLE, TTL_S_1_MIN } from "@/lib/constants";
 import { supabaseConfigured } from "@/lib/api/supabase";
 import { cached, invalidate } from "@/lib/services/cache";
 import { supabaseLabel, timed } from "@/lib/services/timing";
-
-const TABLE = "app_config";
-const TTL_S = 60; // a save shows within a minute; the value is small
 
 function base() {
   return process.env.SUPABASE_URL!.trim().replace(/\/$/, "");
@@ -61,7 +59,7 @@ export async function readAppConfig<T>(key: string, opts?: { fresh?: boolean }):
   }
   if (!supabaseConfigured()) return null;
   try {
-    return await cached<T | null>(`app-config:${key}`, TTL_S, () => fetchRow<T>(key));
+    return await cached<T | null>(`app-config:${key}`, TTL_S_1_MIN, () => fetchRow<T>(key));
   } catch (e) {
     console.warn(`[app-config] ${key}:`, e instanceof Error ? e.message : "read failed");
     return null;
@@ -69,7 +67,7 @@ export async function readAppConfig<T>(key: string, opts?: { fresh?: boolean }):
 }
 
 async function fetchRow<T>(key: string): Promise<T | null> {
-  const res = await request(`${base()}/rest/v1/${TABLE}?select=value&key=eq.${encodeURIComponent(key)}&limit=1`, () => ({
+  const res = await request(`${base()}/rest/v1/${APP_CONFIG_TABLE}?select=value&key=eq.${encodeURIComponent(key)}&limit=1`, () => ({
     headers: auth(),
   }));
   if (!res.ok) throw new Error(`app_config ${key} read failed (${res.status})`);
@@ -81,7 +79,7 @@ async function fetchRow<T>(key: string): Promise<T | null> {
 export async function readAppConfigRow<T>(key: string): Promise<{ value: T; updated_at: string; updated_by: string | null } | null> {
   if (!supabaseConfigured()) throw new Error("Supabase is not configured");
   const res = await request(
-    `${base()}/rest/v1/${TABLE}?select=value,updated_at,updated_by&key=eq.${encodeURIComponent(key)}&limit=1`,
+    `${base()}/rest/v1/${APP_CONFIG_TABLE}?select=value,updated_at,updated_by&key=eq.${encodeURIComponent(key)}&limit=1`,
     () => ({ headers: auth() }),
   );
   if (!res.ok) throw new Error(`app_config ${key} read failed (${res.status})`);
@@ -93,7 +91,7 @@ export async function readAppConfigRow<T>(key: string): Promise<{ value: T; upda
 export async function writeAppConfig<T>(key: string, value: T, by: string): Promise<void> {
   if (!supabaseConfigured()) throw new Error("Supabase is not configured");
   const body = JSON.stringify([{ key, value, updated_by: by, updated_at: new Date().toISOString() }]);
-  const res = await request(`${base()}/rest/v1/${TABLE}?on_conflict=key`, () => ({
+  const res = await request(`${base()}/rest/v1/${APP_CONFIG_TABLE}?on_conflict=key`, () => ({
     method: "POST",
     headers: {
       ...auth(),
@@ -116,7 +114,7 @@ export async function writeAppConfigIf<T>(key: string, value: T, by: string, see
   const headers = { ...auth(), "Content-Type": "application/json", Prefer: "return=representation" };
   let rows: unknown[];
   if (seenUpdatedAt == null) {
-    const res = await request(`${base()}/rest/v1/${TABLE}?on_conflict=key`, () => ({
+    const res = await request(`${base()}/rest/v1/${APP_CONFIG_TABLE}?on_conflict=key`, () => ({
       method: "POST",
       headers: { ...headers, Prefer: "resolution=ignore-duplicates,return=representation" },
       body: JSON.stringify([{ key, value, updated_by: by, updated_at: now }]),
@@ -124,7 +122,7 @@ export async function writeAppConfigIf<T>(key: string, value: T, by: string, see
     if (!res.ok) throw new Error(`app_config ${key} write failed (${res.status})`);
     rows = (await res.json()) as unknown[];
   } else {
-    const res = await request(`${base()}/rest/v1/${TABLE}?key=eq.${encodeURIComponent(key)}&updated_at=eq.${encodeURIComponent(seenUpdatedAt)}`, () => ({
+    const res = await request(`${base()}/rest/v1/${APP_CONFIG_TABLE}?key=eq.${encodeURIComponent(key)}&updated_at=eq.${encodeURIComponent(seenUpdatedAt)}`, () => ({
       method: "PATCH",
       headers,
       body: JSON.stringify({ value, updated_by: by, updated_at: now }),

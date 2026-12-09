@@ -1,5 +1,5 @@
-import { TTL } from "@/lib/constants";
-import type { SeoGsc } from "@/lib/types";
+import { API_BASE, DAY_MS, LAG_DAYS, NOT_CONNECTED, SCOPE, SEARCH_CONSOLE_FEED_CALL_TIMEOUT_MS, SEARCH_CONSOLE_FEED_WINDOW_DAYS, TOKEN_URL, TTL } from "@/lib/constants";
+import type { GscResponse, GscRow, SeoGsc, ServiceAccount } from "@/lib/types";
 import { createSign } from "node:crypto";
 import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
@@ -11,19 +11,6 @@ import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 // The service account must be added as a user on that property in Search Console.
 // Not connected: null with the reason. Results are cached for an hour; the access token for 50 minutes.
 // Status: written but not verified against Google. No credentials exist yet, so this has not run against the live API.
-
-const NOT_CONNECTED = "Search Console is not connected (GSC_SERVICE_ACCOUNT_JSON and GSC_SITE_URL are not set).";
-const SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
-const TOKEN_URL = "https://oauth2.googleapis.com/token";
-const API_BASE = "https://www.googleapis.com/webmasters/v3/sites";
-const WINDOW_DAYS = 28;
-const LAG_DAYS = 3; // Search Console data trails by a few days
-const DAY_MS = 86_400_000;
-const CALL_TIMEOUT_MS = 30_000;
-
-type ServiceAccount = { client_email: string; private_key: string };
-type GscRow = { keys?: string[]; clicks: number; impressions: number; ctr: number; position: number };
-type GscResponse = { rows?: GscRow[]; error?: { message?: string } };
 
 function serviceAccount(raw: string): ServiceAccount {
   let parsed: { client_email?: string; private_key?: string } | null = null;
@@ -57,7 +44,7 @@ async function accessToken(sa: ServiceAccount): Promise<string> {
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: signAssertion(sa) }).toString(),
       cache: "no-store",
-      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+      signal: AbortSignal.timeout(SEARCH_CONSOLE_FEED_CALL_TIMEOUT_MS),
     });
     const body = (await res.json().catch(() => ({}))) as { access_token?: string; error?: string; error_description?: string };
     if (!res.ok || !body.access_token) {
@@ -73,7 +60,7 @@ async function search(token: string, siteUrl: string, body: Record<string, unkno
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
     cache: "no-store",
-    signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+    signal: AbortSignal.timeout(SEARCH_CONSOLE_FEED_CALL_TIMEOUT_MS),
   });
   const j = (await res.json().catch(() => ({}))) as GscResponse;
   if (!res.ok) throw new Error(`Search Console query failed: ${j.error?.message?.slice(0, 160) || `HTTP ${res.status}`}`);
@@ -96,7 +83,7 @@ const byClicks = (rows: GscRow[]) => [...rows].sort((a, b) => b.clicks - a.click
 async function fetchSeo(sa: ServiceAccount, siteUrl: string): Promise<SeoGsc> {
   const token = await accessToken(sa);
   const end = new Date(Date.now() - LAG_DAYS * DAY_MS);
-  const start = new Date(end.getTime() - (WINDOW_DAYS - 1) * DAY_MS);
+  const start = new Date(end.getTime() - (SEARCH_CONSOLE_FEED_WINDOW_DAYS - 1) * DAY_MS);
   const range = { startDate: ymd(start), endDate: ymd(end) };
   const [totals, queries, pages] = await Promise.all([
     search(token, siteUrl, range), // no dimensions: one row with the property totals
@@ -106,7 +93,7 @@ async function fetchSeo(sa: ServiceAccount, siteUrl: string): Promise<SeoGsc> {
   const t: GscRow = totals[0] ?? { clicks: 0, impressions: 0, ctr: 0, position: 0 };
   return {
     as_of: ymd(new Date()),
-    window: `${range.startDate} to ${range.endDate} (${WINDOW_DAYS} days)`,
+    window: `${range.startDate} to ${range.endDate} (${SEARCH_CONSOLE_FEED_WINDOW_DAYS} days)`,
     source:
       "Google Search Console searchanalytics.query, live (mendeez property). Not verified against Google yet: no Search Console credentials exist, so this path has not run against the live API.",
     note: "GSC anonymizes low-volume queries, so the query rows add up to less than the totals. CTR and position are GSC averages.",

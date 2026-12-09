@@ -1,22 +1,16 @@
-import { BOUNTY_KEY, BOUNTY_PCTS, CLASS_LABEL, DEFAULT_RULES } from "@/lib/constants";
-import type { BountyChanges, BountyDoc, BountyFilter, BountyRow, BountyView, StockExplorer } from "@/lib/types";
+import { BOUNTY_KEY, BOUNTY_PCTS, BOUNTY_PLAN_EDIT_ROLES, CLASS_LABEL, DEFAULT_RULES, SHOP_TYPES, SOON_DAYS } from "@/lib/constants";
+import type { Aged, BountyChanges, BountyDoc, BountyFilter, BountyRow, BountyView, StockExplorer } from "@/lib/types";
 import { person } from "@/lib/access";
 import { bandLabel, judge, minAge, needsDecision, rulesFrom, isExcluded, statusOf, validDesignCode } from "@/lib/bounty-rules";
 import { getDiscountLive } from "@/lib/live/discount-feed";
 import { readAppConfig, writeAppConfig } from "@/lib/live/app-config";
 import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
 
-const EDIT_ROLES = ["planning", "area_manager", "techmaster", "owner"];
-const SHOP_TYPES = new Set(["retail", "central", "ecom"]);
-const SOON_DAYS = 30;
-
 /** Planning, the ASM and an admin may change the list. Everyone else may read it. */
 export function canEditBounty(email: string) {
   const p = person(email);
-  return !!p && p.active && EDIT_ROLES.includes(p.role);
+  return !!p && p.active && BOUNTY_PLAN_EDIT_ROLES.includes(p.role);
 }
-
-type Aged = { desc: string; cat: string; held: number; sellable: number; age: number | null; value: number; sold90: number };
 
 /** Per design: units a shop can sell, the oldest of them, their retail value and 90-day sales. */
 export function agedByDesign(se: StockExplorer): Map<string, Aged> {

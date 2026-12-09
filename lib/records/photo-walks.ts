@@ -1,24 +1,22 @@
 // Photo walks, pins and the defect book, read from Supabase (app_photo_walks, app_photo_walk_pins, app_photo_walk_defects).
 // Server-only. The API returns at most 1000 rows per request, so every read pages through the whole result.
 // Each read throws when the database cannot be read, so a page shows an error instead of looking empty.
+import { PHOTO_WALKS_DATE, SHOP, SUPABASE_PAGE } from "@/lib/constants";
 import type { PhotoWalksPinDoc, PhotoWalksWalkDoc } from "@/lib/types";
 import { dbSelect } from "@/lib/api/db";
 
-const PAGE = 1000;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-
 async function allRows<T>(table: string, query: string): Promise<T[]> {
   const out: T[] = [];
-  for (let offset = 0; ; offset += PAGE) {
-    const page = await dbSelect<T>(table, `${query}&limit=${PAGE}&offset=${offset}`);
+  for (let offset = 0; ; offset += SUPABASE_PAGE) {
+    const page = await dbSelect<T>(table, `${query}&limit=${SUPABASE_PAGE}&offset=${offset}`);
     out.push(...page);
-    if (page.length < PAGE) return out;
+    if (page.length < SUPABASE_PAGE) return out;
   }
 }
 
 /** Walks dated from `from` to `to` inclusive, both YYYY-MM-DD. */
 export async function walksBetween(from: string, to: string): Promise<PhotoWalksWalkDoc[]> {
-  if (!DATE.test(from) || !DATE.test(to)) throw new Error("walksBetween needs YYYY-MM-DD dates");
+  if (!PHOTO_WALKS_DATE.test(from) || !PHOTO_WALKS_DATE.test(to)) throw new Error("walksBetween needs YYYY-MM-DD dates");
   const rows = await allRows<{ doc: PhotoWalksWalkDoc }>(
     "app_photo_walks",
     `select=doc&walk_date=gte.${from}&walk_date=lte.${to}&order=id.asc`,
@@ -26,13 +24,11 @@ export async function walksBetween(from: string, to: string): Promise<PhotoWalks
   return rows.map((row) => row.doc);
 }
 
-const SHOP = /^\d{11}$/;
-
 /** One shop's walks (its own and the ASM visits) dated from `from` to `to` inclusive. A whole walk is about 50 KB
  *  (every picture's AI verdict), so a page about one shop reads only that shop's rows. */
 export async function walksOfShop(code: string, from: string, to: string): Promise<PhotoWalksWalkDoc[]> {
   if (!SHOP.test(code)) throw new Error("walksOfShop needs a shop code");
-  if (!DATE.test(from) || !DATE.test(to)) throw new Error("walksOfShop needs YYYY-MM-DD dates");
+  if (!PHOTO_WALKS_DATE.test(from) || !PHOTO_WALKS_DATE.test(to)) throw new Error("walksOfShop needs YYYY-MM-DD dates");
   const rows = await allRows<{ doc: PhotoWalksWalkDoc }>(
     "app_photo_walks",
     `select=doc&shop_code=eq.${code}&walk_date=gte.${from}&walk_date=lte.${to}&order=id.asc`,
@@ -43,7 +39,7 @@ export async function walksOfShop(code: string, from: string, to: string): Promi
 /** Walks dated from `from` to `to`, without the pictures: store, date, role, status, finish time, GPS, scores and the
  *  visit form. About 3 KB a walk instead of 50 KB, for the pages that rank every shop. */
 export async function walkSummariesBetween(from: string, to: string): Promise<PhotoWalksWalkDoc[]> {
-  if (!DATE.test(from) || !DATE.test(to)) throw new Error("walkSummariesBetween needs YYYY-MM-DD dates");
+  if (!PHOTO_WALKS_DATE.test(from) || !PHOTO_WALKS_DATE.test(to)) throw new Error("walkSummariesBetween needs YYYY-MM-DD dates");
   return allRows<PhotoWalksWalkDoc>(
     "app_photo_walks",
     "select=store:doc->>store,date:doc->>date,role:doc->>role,status:doc->>status,finished_at:doc->>finished_at,gps:doc->gps,scores:doc->scores,visit:doc->visit" +

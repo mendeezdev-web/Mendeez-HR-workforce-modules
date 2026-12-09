@@ -9,14 +9,9 @@
 // Memory is bounded. Expired keys are swept about once a minute, and when MAX_KEYS keys are being tracked, new keys are
 // refused (fail closed) until old ones expire. A flood of made-up emails can therefore block new sign-ins for a window.
 
-const WINDOW_MS = 15 * 60_000;
-const MAX_ATTEMPTS = 8;
-const MAX_KEYS = 10_000;
-const SWEEP_EVERY_MS = 60_000;
+import { MAX_ATTEMPTS, MAX_KEYS, SWEEP_EVERY_MS, WINDOW_MS, attempts } from "@/lib/constants";
+import type { RateLimitEntry } from "@/lib/types";
 
-type Entry = { count: number; since: number };
-
-const attempts = new Map<string, Entry>();
 let lastSweep = 0;
 
 function sweep(now: number) {
@@ -27,7 +22,7 @@ function sweep(now: number) {
   }
 }
 
-function current(key: string, now: number): Entry | undefined {
+function current(key: string, now: number): RateLimitEntry | undefined {
   const hit = attempts.get(key);
   if (!hit) return undefined;
   if (now - hit.since > WINDOW_MS) {

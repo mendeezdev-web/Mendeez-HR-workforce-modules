@@ -1,4 +1,4 @@
-import { SHOPS } from "@/lib/constants";
+import { AUDIT_STATUS, SHOPS } from "@/lib/constants";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -16,25 +16,6 @@ import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
 
-const STATUS: Record<string, string> = {
-  on_time: "On time",
-  late: "Late",
-  missed: "Missed",
-  explain: "Needs a reason",
-  recount: "Recount",
-  incomplete: "Not closed",
-  submitted: "Submitted",
-  counting: "Counting",
-  pending: "Not started",
-  rest: "No count",
-  match: "Matched",
-  tolerance: "Within tolerance",
-  size_mix: "Size mix",
-  off: "Off",
-  waiting: "Still blind",
-  counted: "Counted",
-};
-
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 
 function money(value: number | null) {
@@ -50,7 +31,7 @@ function dayLabel(iso: string) {
 }
 
 function label(status: string) {
-  return STATUS[status] || status;
+  return AUDIT_STATUS[status] || status;
 }
 
 export default async function OutletAuditPage({

@@ -1,11 +1,10 @@
 "use server";
 
+import { TREASURY_PAGE } from "@/lib/constants";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { readTreasury, saveTreasury } from "@/lib/records/treasury";
 import { readTreasuryForm } from "@/lib/treasury-form";
-
-const PAGE = "/finance/treasury";
 
 // Saves the treasury register. Finance module only. Refused when someone saved first (version check).
 export async function saveTreasuryRegister(formData: FormData) {
@@ -15,12 +14,12 @@ export async function saveTreasuryRegister(formData: FormData) {
   try {
     current = await readTreasury();
   } catch {
-    redirect(`${PAGE}?e=save`);
+    redirect(`${TREASURY_PAGE}?e=save`);
   }
-  if (!current) redirect(`${PAGE}?e=save`);
+  if (!current) redirect(`${TREASURY_PAGE}?e=save`);
   // The version the form was opened at. If the row has moved on since, someone else saved first.
   const opened = Number(formData.get("seen"));
-  if (!Number.isInteger(opened) || current.version !== opened) redirect(`${PAGE}?e=changed`);
+  if (!Number.isInteger(opened) || current.version !== opened) redirect(`${TREASURY_PAGE}?e=changed`);
 
   const result = readTreasuryForm(
     {
@@ -31,14 +30,14 @@ export async function saveTreasuryRegister(formData: FormData) {
     },
     current.doc,
   );
-  if (!result.ok) redirect(`${PAGE}?e=${encodeURIComponent(result.error)}`);
+  if (!result.ok) redirect(`${TREASURY_PAGE}?e=${encodeURIComponent(result.error)}`);
 
   let saved: boolean;
   try {
     saved = await saveTreasury(result.value, opened, email);
   } catch {
-    redirect(`${PAGE}?e=save`);
+    redirect(`${TREASURY_PAGE}?e=save`);
   }
-  if (!saved) redirect(`${PAGE}?e=changed`);
-  redirect(`${PAGE}?ok=1`);
+  if (!saved) redirect(`${TREASURY_PAGE}?e=changed`);
+  redirect(`${TREASURY_PAGE}?ok=1`);
 }

@@ -1,9 +1,8 @@
+import { SELECT_SM } from "@/lib/constants";
 import { createShopRequest, updateShopRequest } from "@/lib/actions/requests";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-
-const SELECT = "rounded-md border bg-background px-2 py-1.5 text-sm";
 
 /** Messages shown after a save, from the ?sent / ?saved / ?e query flags the actions redirect with. */
 export function RequestMessage({ flag }: { flag: string | undefined }) {
@@ -48,7 +47,7 @@ export function NewShopRequestForm({
       ) : (
         <label className="flex flex-col gap-1 text-sm">
           Shop
-          <select name="store" required className={SELECT} defaultValue={defaultCode}>
+          <select name="store" required className={SELECT_SM} defaultValue={defaultCode}>
             {shops.map((shop) => (
               <option key={shop.code} value={shop.code}>{shop.name}</option>
             ))}
@@ -57,7 +56,7 @@ export function NewShopRequestForm({
       )}
       <label className="flex flex-col gap-1 text-sm">
         What kind
-        <select name="category" required className={SELECT} defaultValue="">
+        <select name="category" required className={SELECT_SM} defaultValue="">
           <option value="" disabled>Choose</option>
           {categories.map(([id, label]) => (
             <option key={id} value={id}>{label}</option>
@@ -74,7 +73,7 @@ export function NewShopRequestForm({
       </label>
       <label className="flex flex-col gap-1 text-sm">
         How urgent
-        <select name="priority" className={SELECT} defaultValue="normal">
+        <select name="priority" className={SELECT_SM} defaultValue="normal">
           <option value="urgent">Urgent (fix in 1 day)</option>
           <option value="normal">Normal (3 days)</option>
           <option value="low">Low (7 days)</option>
@@ -105,7 +104,7 @@ export function OwnerRequestForm({ options, back }: { options: { id: string; lab
       <p className="text-sm font-medium sm:col-span-2 xl:col-span-3">Act on a request</p>
       <label className="flex flex-col gap-1 text-sm sm:col-span-2 xl:col-span-3">
         Request
-        <select name="id" required className={SELECT} defaultValue="">
+        <select name="id" required className={SELECT_SM} defaultValue="">
           <option value="" disabled>Choose an open request</option>
           {options.map((opt) => (
             <option key={opt.id} value={opt.id}>{opt.label}</option>
@@ -114,7 +113,7 @@ export function OwnerRequestForm({ options, back }: { options: { id: string; lab
       </label>
       <label className="flex flex-col gap-1 text-sm">
         What to do
-        <select name="action" required className={SELECT} defaultValue="assign">
+        <select name="action" required className={SELECT_SM} defaultValue="assign">
           <option value="assign">Assign to someone (uses name and due date)</option>
           <option value="done">Mark done (uses cost)</option>
           <option value="reject">Not approved (uses note)</option>

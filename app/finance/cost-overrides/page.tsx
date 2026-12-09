@@ -1,4 +1,5 @@
 import { MAX_RESULTS, MAX_SEARCH_LENGTH } from "@/lib/constants";
+import type { CostOverridesQ } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
@@ -12,9 +13,7 @@ import { searchCosts } from "@/lib/records/cost-overrides";
 
 export const dynamic = "force-dynamic";
 
-type Q = { q?: string; e?: string; n?: string; saved?: string; refused?: string };
-
-function flagText(q: Q): string {
+function flagText(q: CostOverridesQ): string {
   if (q.e === "saved") return `Saved ${q.n ?? "the"} row${q.n === "1" ? "" : "s"}.`;
   if (q.e === "partial") return `Saved ${q.saved ?? "0"} row(s). ${q.refused ?? "Some"} row(s) were not saved because someone changed them after you opened the list. Search again and check them.`;
   if (q.e === "added") return "Barcode added.";
@@ -24,7 +23,7 @@ function flagText(q: Q): string {
 }
 
 // Barcode costs for the margin reports. Finance only: cost is margin data and is never shown to shop logins.
-export default async function CostOverridesPage({ searchParams }: { searchParams: Promise<Q> }) {
+export default async function CostOverridesPage({ searchParams }: { searchParams: Promise<CostOverridesQ> }) {
   const email = await requireModule("finance");
   const q = await searchParams;
 

@@ -1,5 +1,5 @@
-import { DATA_FROM, PACK, SERVE_STALE } from "@/lib/constants";
-import type { FeedCat, FeedDay, FeedHour, OutletReportFeed } from "@/lib/types";
+import { FRESH_MS_5_MIN, HIST_START, HOURLY_DAYS, PACK, SERVE_STALE } from "@/lib/constants";
+import type { FeedCat, FeedDay, FeedHour, OutletReportFeed, RawRecord } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
@@ -22,16 +22,6 @@ import { joinSets, pastDays } from "@/lib/services/history";
  *  - category: paid qty and NetSale per MasterData category, first non-empty CoBrandName as group.
  *  - billers : distinct salespeople with at least one sale, per month - the staff-count denominator.
  */
-
-const HIST_START = DATA_FROM;
-const HOURLY_DAYS = 70;
-/**
- * Five minutes, matching the retail daily feed: the history half walks ~18 months of one shop's
- * sale lines, so a cold build costs seconds and the page is read by one manager at a time.
- */
-const FRESH_MS = 5 * 60_000;
-
-type Raw = Record<string, unknown>;
 
 function text(value: unknown, max = 120) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -154,12 +144,12 @@ WHERE s.BillDate>=DATEADD(day,-1,CAST(GETDATE() AS date))${ex}`;
   const [asOfRows, nameRows] = [live[5], live[6]];
 
   const days = new Map<string, FeedDay>();
-  for (const raw of (dayRows || []) as Raw[]) {
+  for (const raw of (dayRows || []) as RawRecord[]) {
     const d = day(raw.d);
     if (!d) continue;
     days.set(d, { d, s: int(raw.snet), ret: int(raw.ret), b: int(raw.b), disc: int(raw.disc), pu: 0, fu: 0 });
   }
-  for (const raw of (unitRows || []) as Raw[]) {
+  for (const raw of (unitRows || []) as RawRecord[]) {
     const d = day(raw.d);
     if (!d) continue;
     const row = days.get(d) || { d, s: 0, ret: 0, b: 0, disc: 0, pu: 0, fu: 0 };
@@ -169,7 +159,7 @@ WHERE s.BillDate>=DATEADD(day,-1,CAST(GETDATE() AS date))${ex}`;
   }
 
   const hours: FeedHour[] = [];
-  for (const raw of (hourRows || []) as Raw[]) {
+  for (const raw of (hourRows || []) as RawRecord[]) {
     const d = day(raw.d);
     if (!d) continue;
     hours.push({ d, h: int(raw.h), s: int(raw.sales), b: int(raw.b), pu: int(raw.pu) });
@@ -180,7 +170,7 @@ WHERE s.BillDate>=DATEADD(day,-1,CAST(GETDATE() AS date))${ex}`;
   const index = new Map<string, number>();
   const groups: Record<string, string> = {};
   const cats: FeedCat[] = [];
-  for (const raw of (catRows || []) as Raw[]) {
+  for (const raw of (catRows || []) as RawRecord[]) {
     const d = day(raw.d);
     if (!d) continue;
     const cat = text(raw.cat, 80) || "(no category)";
@@ -199,18 +189,18 @@ WHERE s.BillDate>=DATEADD(day,-1,CAST(GETDATE() AS date))${ex}`;
   }
 
   const billers: Record<string, number> = {};
-  for (const raw of (billerRows || []) as Raw[]) {
+  for (const raw of (billerRows || []) as RawRecord[]) {
     const month = text(raw.m, 7);
     if (month) billers[month] = int(raw.n);
   }
 
   const staffNames: Record<string, string> = {};
-  for (const raw of (nameRows || []) as Raw[]) {
+  for (const raw of (nameRows || []) as RawRecord[]) {
     const code = text(raw.Code, 40);
     if (code) staffNames[code] = text(raw.Name, 80);
   }
 
-  const first = (asOfRows || [])[0] as Raw | undefined;
+  const first = (asOfRows || [])[0] as RawRecord | undefined;
 
   return {
     generated: pktStamp(),
@@ -226,5 +216,5 @@ WHERE s.BillDate>=DATEADD(day,-1,CAST(GETDATE() AS date))${ex}`;
 }
 
 export async function getOutletReportFeed(shop: string): Promise<OutletReportFeed> {
-  return cached(`outlet-report-feed:${shop}`, FRESH_MS / 1000, () => build(shop), SERVE_STALE);
+  return cached(`outlet-report-feed:${shop}`, FRESH_MS_5_MIN / 1000, () => build(shop), SERVE_STALE);
 }

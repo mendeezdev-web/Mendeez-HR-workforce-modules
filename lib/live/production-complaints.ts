@@ -1,32 +1,30 @@
 import { PRODUCTION_COMPLAINTS_SHOWS, SHOPS } from "@/lib/constants";
+import type { ProductionComplaintsRow, RawRecord } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { shopByCode } from "@/lib/shops";
-
-type Raw = Record<string, unknown>;
-type Row = { id: string; raised: string; shop: string; shopCode: string; bill: string; products: string; problem: string; verdict: string; care: string; status: string; note: string };
 
 function text(value: unknown, max = 160) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
   return raw.includes("@") ? "" : raw.slice(0, max);
 }
 
-async function load(): Promise<Raw[]> {
-  const file = await readAppConfig<{ complaints?: Raw[] }>("complaints");
+async function load(): Promise<RawRecord[]> {
+  const file = await readAppConfig<{ complaints?: RawRecord[] }>("complaints");
   return Array.isArray(file?.complaints) ? file.complaints : [];
 }
 
-function products(row: Raw) {
+function products(row: RawRecord) {
   const items = Array.isArray(row.items) ? row.items : [];
   return items.map((item) => {
     if (!item || typeof item !== "object") return text(item, 80);
-    const line = item as Raw;
+    const line = item as RawRecord;
     const name = text(line.item || line.design || line.name, 80);
     const size = text(line.size, 20);
     return size ? `${name} ${size}` : name;
   }).filter(Boolean).slice(0, 4).join(", ");
 }
 
-function slim(row: Raw): Row {
+function slim(row: RawRecord): ProductionComplaintsRow {
   const code = text(row.store_code, 20);
   const types = Array.isArray(row.types) ? row.types.map((item) => text(item, 40)).filter(Boolean) : [];
   const other = text(row.other_text, 160);

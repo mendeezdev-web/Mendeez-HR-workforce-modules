@@ -1,5 +1,5 @@
-import { BANKS, DEPTS, MODES, SIDE_LABEL, TYPES } from "@/lib/constants";
-import type { BankId, BankSide, BookEntry, GtechTxn, LineMatch, LineStatus, ShopRecord, StatementLine } from "@/lib/types";
+import { BANKS, BANK_STATUS, BANK_VIEWS, CARD, DEPTS, H2, MODES, NOTE_CARD, SIDE_LABEL, TYPES } from "@/lib/constants";
+import type { BankId, BankQ, BankSide, BookEntry, GtechTxn, LineMatch, LineStatus, ShopRecord, StatementLine } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
 import Link from "next/link";
@@ -24,26 +24,9 @@ import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
-const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
-const NOTE = "mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm";
 const rs = (v: number | null | undefined) => (v == null ? "" : `Rs ${Math.round(v).toLocaleString("en-PK")}`);
-const H2 = "mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground";
 
-const STATUS: Record<LineStatus, { label: string; tone: string }> = {
-  matched: { label: "Matched", tone: "bg-emerald-100 text-emerald-800" },
-  amount_mismatch: { label: "Amount mismatch", tone: "bg-amber-100 text-amber-800" },
-  date_mismatch: { label: "Date mismatch", tone: "bg-amber-100 text-amber-800" },
-  missing_in_gtech: { label: "Missing in GTech", tone: "bg-red-100 text-red-800" },
-};
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{children}</span>;
-
-type Q = { view?: string; account?: string; from?: string; to?: string; status?: string; page?: string; error?: string; done?: string; re?: string; month?: string; side?: string; old?: string };
-const VIEWS = [
-  { id: "recon", label: "Reconciliation" },
-  { id: "cashflow", label: "Cash flow" },
-  { id: "book", label: "Bank book" },
-  { id: "import", label: "Statements" },
-] as const;
 
 async function attempt<T>(fn: () => Promise<T>): Promise<{ data: T | null; error: string }> {
   try {
@@ -53,11 +36,11 @@ async function attempt<T>(fn: () => Promise<T>): Promise<{ data: T | null; error
   }
 }
 
-export default async function BankPage({ searchParams }: { searchParams: Promise<Q> }) {
+export default async function BankPage({ searchParams }: { searchParams: Promise<BankQ> }) {
   const email = await requireModule("finance");
   const q = await searchParams;
   const today = pktToday();
-  const view = VIEWS.some((v) => v.id === q.view) ? (q.view as (typeof VIEWS)[number]["id"]) : "recon";
+  const view = BANK_VIEWS.some((v) => v.id === q.view) ? (q.view as (typeof BANK_VIEWS)[number]["id"]) : "recon";
   const account: BankId | "all" = bankOf(q.account || "") ? (q.account as BankId) : "all";
   const from = isDay(q.from) ? q.from! : monthStart(today, 0);
   const to = isDay(q.to) && q.to! >= from ? q.to! : today;
@@ -77,9 +60,9 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
         lines={2}
         text="HBL and HMB, reconciled three ways. The bank statement (uploaded under Statements; until one covers the dates, finance's bank book stands in for it, and says so) against GTech's bank ledger (receipt vouchers, payment vouchers, and journal lines on 01020110020002 and 01020110020005, with the GTech customer each receipt was credited to), against the shops' Cash Deposits and Card Settlements from My Outlet > Cash, and against finance's own bank book. Nothing is posted to GTech. A side that cannot be read shows blank, never an estimate."
       />
-      <LinkTabs label="Bank views" items={VIEWS.map((v) => ({ href: href({ view: v.id, page: undefined }), label: v.label, current: v.id === view }))} />
-      {q.error ? <p className={`${NOTE} text-red-700`}>{q.error}</p> : null}
-      {q.done ? <p className={`${NOTE} text-emerald-700`}>{q.done}</p> : null}
+      <LinkTabs label="Bank views" items={BANK_VIEWS.map((v) => ({ href: href({ view: v.id, page: undefined }), label: v.label, current: v.id === view }))} />
+      {q.error ? <p className={`${NOTE_CARD} text-red-700`}>{q.error}</p> : null}
+      {q.done ? <p className={`${NOTE_CARD} text-emerald-700`}>{q.done}</p> : null}
 
       {view === "recon" || view === "cashflow" ? (
         // keyed on the choice, so the date boxes show the dates in the address after Show (an unkeyed form kept the old ones)
@@ -107,7 +90,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
       ) : null}
 
       {/* the tabs and the date form show at once; the figures stream in. Keyed on the choice so a new one shows loading. */}
-      <Suspense key={`${view}:${account}:${from}:${to}:${side || ""}:${q.status || ""}:${q.page || ""}`} fallback={<BlockLoading label={VIEWS.find((v) => v.id === view)?.label || "the figures"} />}>
+      <Suspense key={`${view}:${account}:${from}:${to}:${side || ""}:${q.status || ""}:${q.page || ""}`} fallback={<BlockLoading label={BANK_VIEWS.find((v) => v.id === view)?.label || "the figures"} />}>
       {view === "recon" ? <ReconView account={account} from={from} to={to} side={side === "gtech" ? undefined : side} status={q.status} page={readPage(q.page)} href={href} /> : null}
       {view === "cashflow" ? <CashFlowView account={account} from={from} to={to} side={side} /> : null}
       {view === "book" ? <BookView q={q} today={today} href={href} /> : null}
@@ -160,12 +143,12 @@ async function ReconView({ account, from, to, side, status, page, href }: { acco
 
   return (
     <>
-      {[lines, gtech, shop, book].map((x, i) => x.error ? <p key={i} className={NOTE}>{["Statement lines", "GTech bank ledger (SQL)", "Shop cash records", "Bank book"][i]} could not be read: {x.error}</p> : null)}
-      <p className={NOTE}>
+      {[lines, gtech, shop, book].map((x, i) => x.error ? <p key={i} className={NOTE_CARD}>{["Statement lines", "GTech bank ledger (SQL)", "Shop cash records", "Bank book"][i]} could not be read: {x.error}</p> : null)}
+      <p className={NOTE_CARD}>
         Bank side: {banks.map((b) => `${bankOf(b)?.short} - ${SIDE_LABEL[sides[b]]}`).join("; ")}.
         {banks.some((b) => sides[b] !== "statement") ? <> Upload the statement under <Link className="underline" href={href({ view: "import", status: undefined })}>Statements</Link> to reconcile against the bank&apos;s own record.</> : null}
       </p>
-      {!inRange.length && !lines.error ? <p className={NOTE}>No statement lines and no bank book entries for these dates, so every GTech voucher has nothing to pair with. The vouchers are listed below.</p> : null}
+      {!inRange.length && !lines.error ? <p className={NOTE_CARD}>No statement lines and no bank book entries for these dates, so every GTech voucher has nothing to pair with. The vouchers are listed below.</p> : null}
 
       <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-8">
         {tile("matched", "Matched", recon.counts.matched, "text-emerald-700", "same date, amount, bank")}
@@ -207,9 +190,9 @@ async function ReconView({ account, from, to, side, status, page, href }: { acco
         {gl.error ? `GTech ledger totals could not be read (GL API): ${gl.error}. ` : gl.data ? "" : "GTech ledger totals: GTECH_API_KEY is not set. "}
         Ledger debits and credits are every posting on the bank GL. The GTech columns are receipt vouchers, payment vouchers, and journal lines from direct bills. Bank side in {rs(totals("credit"))}, out {rs(totals("debit"))}.
       </p>
-      {breaks.length ? <p className={NOTE}>{breaks.length} place{breaks.length === 1 ? "" : "s"} where the running balance does not follow the line before (a missing or doubled line in the statement): {breaks.slice(0, 5).map((b) => `${b.account.toUpperCase()} ${b.date} expected ${rs(b.expected)} found ${rs(b.found)}`).join("; ")}</p> : null}
+      {breaks.length ? <p className={NOTE_CARD}>{breaks.length} place{breaks.length === 1 ? "" : "s"} where the running balance does not follow the line before (a missing or doubled line in the statement): {breaks.slice(0, 5).map((b) => `${b.account.toUpperCase()} ${b.date} expected ${rs(b.expected)} found ${rs(b.found)}`).join("; ")}</p> : null}
 
-      <h2 className={H2}>Statement lines{status ? ` · ${STATUS[status as LineStatus]?.label || (status === "shop" ? "with a shop record" : status)}` : ""}</h2>
+      <h2 className={H2}>Statement lines{status ? ` · ${BANK_STATUS[status as LineStatus]?.label || (status === "shop" ? "with a shop record" : status)}` : ""}</h2>
       <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
         <Table>
           <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Bank</TableHead><TableHead>Narration</TableHead><TableHead className="text-right">In</TableHead><TableHead className="text-right">Out</TableHead><TableHead>GTech</TableHead><TableHead>Shop record</TableHead><TableHead>Book · note</TableHead></TableRow></TableHeader>
@@ -237,7 +220,7 @@ async function ReconView({ account, from, to, side, status, page, href }: { acco
 
 function LineRow({ x, from, to, account, editable }: { x: LineMatch; from: string; to: string; account: BankId | "all"; editable: boolean }) {
   const l = x.line;
-  const st = STATUS[x.status];
+  const st = BANK_STATUS[x.status];
   return (
     <TableRow>
       <TableCell className="whitespace-nowrap">{l.date}</TableCell>
@@ -326,7 +309,7 @@ function ShopTable({ rows, empty }: { rows: ShopRecord[]; empty: string }) {
 async function CashFlowView({ account, from, to, side }: { account: BankId | "all"; from: string; to: string; side?: BankSide }) {
   const { lines, gtech, shop, book } = await loadSides(from, to);
   const [opening, everythingRead, glList] = await Promise.all([attempt(() => readOpening()), attempt(() => statementLines(undefined, to)), attempt(() => glAccountList())]);
-  if (lines.error) return <p className={NOTE}>Statement lines could not be read: {lines.error}</p>;
+  if (lines.error) return <p className={NOTE_CARD}>Statement lines could not be read: {lines.error}</p>;
   // the opening needs the lines before the window too
   const everything = everythingRead.data || lines.data || [];
   const banks = account === "all" ? BANKS.map((b) => b.id) : [account];
@@ -353,19 +336,19 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
   );
   return (
     <>
-      {gtError ? <p className={NOTE}>GTech could not be read, so receipts are not named by customer and GTech cannot stand in for a missing statement: {gtError}</p> : null}
-      {book.error ? <p className={NOTE}>The bank book could not be read: {book.error}</p> : null}
-      <p className={NOTE}>
+      {gtError ? <p className={NOTE_CARD}>GTech could not be read, so receipts are not named by customer and GTech cannot stand in for a missing statement: {gtError}</p> : null}
+      {book.error ? <p className={NOTE_CARD}>The bank book could not be read: {book.error}</p> : null}
+      <p className={NOTE_CARD}>
         Built from: {banks.map((b) => `${bankOf(b)?.short} - ${SIDE_LABEL[sides[b]]}`).join("; ")}.
         {banks.some((b) => sides[b] !== "statement") ? " Once a statement covering these dates is uploaded, it is used instead." : ""}
       </p>
       {gaps.length ? (
-        <p className={`${NOTE} text-amber-800`}>
+        <p className={`${NOTE_CARD} text-amber-800`}>
           Not complete: {gaps.map((b) => `${bankOf(b)?.short} has no bank book entries after ${short(coverage[b].lastBook)}`).join("; ")}, so money in and out after that is missing and the closing balance is only as of that day.
           Enter the bank book up to {short(to)}, or upload the bank statement under Statements. GTech is not used to fill the gap, because its December receipts are not fully posted yet.
         </p>
       ) : null}
-      {!anyLines ? <p className={NOTE}>Nothing for these dates: no statement lines, no bank book entries{gtError ? "" : " and no GTech vouchers"}.</p> : null}
+      {!anyLines ? <p className={NOTE_CARD}>Nothing for these dates: no statement lines, no bank book entries{gtError ? "" : " and no GTech vouchers"}.</p> : null}
       <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
         <Table>
           <TableHeader><TableRow><TableHead>Cash flow · {account === "all" ? "HBL + HMB" : bankOf(account)?.label} · {from} to {to} · {banks.every((b) => sides[b] === "statement") ? "statement" : banks.map((b) => `${bankOf(b)?.short}: ${sides[b] === "statement" ? "statement" : sides[b] === "book" ? "bank book" : "GTech vouchers"}`).join(", ")}</TableHead><TableHead className="text-right">PKR</TableHead></TableRow></TableHeader>
@@ -391,9 +374,9 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
 
 // ---------------------------------------------------------------- bank book
 
-async function BookView({ q, today, href }: { q: Q; today: string; href: (x: Record<string, string | undefined>) => string }) {
+async function BookView({ q, today, href }: { q: BankQ; today: string; href: (x: Record<string, string | undefined>) => string }) {
   const [book, opening, gl, lines] = await Promise.all([attempt(() => listBook()), attempt(() => readOpening()), attempt(() => glAccountList()), attempt(() => statementLines())]);
-  if (book.error) return <p className={NOTE}>The bank book could not be read: {book.error}</p>;
+  if (book.error) return <p className={NOTE_CARD}>The bank book could not be read: {book.error}</p>;
   const entries = (book.data || []).slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.seq - a.seq));
   const bal = bookBalances(entries, opening.data || {});
   const byLine = matchBook(entries, lines.data || []);
@@ -537,7 +520,7 @@ async function ImportView({ href, old }: { href: (x: Record<string, string | und
         </p>
       )}
 
-      {lines.error ? <p className={NOTE}>Statement lines could not be read: {lines.error}</p> : null}
+      {lines.error ? <p className={NOTE_CARD}>Statement lines could not be read: {lines.error}</p> : null}
       <h2 className={H2}>What is kept</h2>
       <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
         <Table>
@@ -568,7 +551,7 @@ async function ImportView({ href, old }: { href: (x: Record<string, string | und
 
 async function OldDashboardPreview({ href }: { href: (x: Record<string, string | undefined>) => string }) {
   const plan = await attempt(() => oldBankPlan());
-  if (plan.error) return <p className={NOTE}>The old dashboard could not be read: {plan.error}</p>;
+  if (plan.error) return <p className={NOTE_CARD}>The old dashboard could not be read: {plan.error}</p>;
   const p = plan.data!;
   const lines = p.statements.reduce((s, x) => s + x.fresh, 0);
   const book = p.book;
@@ -605,7 +588,7 @@ async function OldDashboardPreview({ href }: { href: (x: Record<string, string |
             </p>
           ) : null}
         </div>
-      ) : <p className={NOTE}>The old dashboard has no bank book file.</p>}
+      ) : <p className={NOTE_CARD}>The old dashboard has no bank book file.</p>}
       {lines || bookChanges ? (
         <form action={importOldBankAction} className="flex flex-wrap items-center gap-3">
           {lines ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="statements" value="yes" defaultChecked /> {lines} statement lines</label> : null}

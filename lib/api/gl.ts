@@ -1,29 +1,8 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { GlGroup, GlMonth, GlTrialRow } from "@/lib/types";
+import { FRESH_MS_1_MIN, GL_SECTIONS, SERVE_STALE } from "@/lib/constants";
+import type { Account, GlGroup, GlMonth, GlTrialRow, TrialRow } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { cached } from "@/lib/services/cache";
 import { timed } from "@/lib/services/timing";
-
-const FRESH_MS = 60_000;
-
-const SECTIONS: Record<number, { label: string; stmt: "BS" | "PL"; kind: "asset" | "equity" | "liab" | "income" | "expense" }> = {
-  1000: { label: "Non-Current Assets", stmt: "BS", kind: "asset" },
-  1100: { label: "Current Assets", stmt: "BS", kind: "asset" },
-  1200: { label: "Equity", stmt: "BS", kind: "equity" },
-  1300: { label: "Non-Current Liabilities", stmt: "BS", kind: "liab" },
-  1400: { label: "Current Liabilities", stmt: "BS", kind: "liab" },
-  1500: { label: "Revenue", stmt: "PL", kind: "income" },
-  1600: { label: "Other Income", stmt: "PL", kind: "income" },
-  1700: { label: "Cost of Sales", stmt: "PL", kind: "expense" },
-  1800: { label: "Administrative Expenses", stmt: "PL", kind: "expense" },
-  1900: { label: "Selling Expenses", stmt: "PL", kind: "expense" },
-  2000: { label: "Marketing Expenses", stmt: "PL", kind: "expense" },
-  2100: { label: "Financial Cost", stmt: "PL", kind: "expense" },
-  2200: { label: "Taxation", stmt: "PL", kind: "expense" },
-};
-
-type Account = { sort?: number; c2?: string; desc?: string };
-type TrialRow = { AccountCode?: string | number; ActBal?: number; ClosingBal?: number };
 
 function pad(code: unknown) {
   const c = String(code ?? "").trim();
@@ -120,7 +99,7 @@ export function glConfigured() {
  * the 1st never shows last month's figures.
  */
 export function getGlMonth(): Promise<GlMonth> {
-  return cached(`gl:month:${pktParts().month}`, FRESH_MS / 1000, buildGlMonth, SERVE_STALE);
+  return cached(`gl:month:${pktParts().month}`, FRESH_MS_1_MIN / 1000, buildGlMonth, SERVE_STALE);
 }
 
 async function buildGlMonth(): Promise<GlMonth> {
@@ -140,7 +119,7 @@ async function buildGlMonth(): Promise<GlMonth> {
     const act = Number(row.ActBal) || 0;
     const close = Number(row.ClosingBal) || 0;
     const cls = map[code];
-    const section = cls?.sort != null ? SECTIONS[cls.sort] : undefined;
+    const section = cls?.sort != null ? GL_SECTIONS[cls.sort] : undefined;
     if (!section) {
       if (!seen.has(code) && (Math.abs(act) > 0.5 || Math.abs(close) > 0.5)) {
         seen.add(code);
@@ -160,7 +139,7 @@ async function buildGlMonth(): Promise<GlMonth> {
 
   const lines = [...pl.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([sort, amount]) => ({ label: SECTIONS[sort].label, amount }));
+    .map(([sort, amount]) => ({ label: GL_SECTIONS[sort].label, amount }));
   const income = lines.filter((l) => l.label === "Revenue" || l.label === "Other Income").reduce((s, l) => s + l.amount, 0);
   const expense = lines.filter((l) => l.label !== "Revenue" && l.label !== "Other Income").reduce((s, l) => s + l.amount, 0);
   const data: GlMonth = {
@@ -187,7 +166,7 @@ async function buildGlMonth(): Promise<GlMonth> {
  * Sign as the ledger carries it: assets positive, liabilities negative. Pre-close and unreconciled.
  */
 export function getGlGroups(groups: string[]): Promise<{ to: string; generated: string; groups: GlGroup[] }> {
-  return cached(`gl:groups:${pktParts().month}:${groups.join("|")}`, FRESH_MS / 1000, () => buildGlGroups(groups), SERVE_STALE);
+  return cached(`gl:groups:${pktParts().month}:${groups.join("|")}`, FRESH_MS_1_MIN / 1000, () => buildGlGroups(groups), SERVE_STALE);
 }
 
 async function buildGlGroups(groups: string[]): Promise<{ to: string; generated: string; groups: GlGroup[] }> {

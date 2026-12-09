@@ -1,6 +1,6 @@
 "use server";
 
-import { DEMAND_STATUSES } from "@/lib/constants";
+import { DEMAND_STATUSES, WAREHOUSE_PAGE } from "@/lib/constants";
 import type { DemandStatus } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
@@ -9,10 +9,8 @@ import { pktStamp } from "@/lib/demand-rules";
 import { moveDemandRow } from "@/lib/records/demands";
 import { invalidatePrefix } from "@/lib/services/cache";
 
-const PAGE = "/warehouse/inbox";
-
 function back(flag: string): never {
-  redirect(`${PAGE}?e=${encodeURIComponent(flag)}`);
+  redirect(`${WAREHOUSE_PAGE}?e=${encodeURIComponent(flag)}`);
 }
 
 // The warehouse's decision on a shop's request: approve, decline (with a reason), mark on the way (with the dispatch

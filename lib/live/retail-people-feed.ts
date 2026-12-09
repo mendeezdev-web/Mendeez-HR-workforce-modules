@@ -1,4 +1,4 @@
-import { SERVE_STALE, SHOPS } from "@/lib/constants";
+import { FRESH_MS_1_MIN, SERVE_STALE, SHOPS, WINDOW_DAYS_180 } from "@/lib/constants";
 import type { RetailPeopleFeed, RetailPerson } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
@@ -16,10 +16,6 @@ import { cached } from "@/lib/services/cache";
  *
  * Fields: code, name, bills, net, last_sold (null if never), active (1/0), home (shop code), designation.
  */
-
-const WINDOW_DAYS = 180;
-/** The salesman master changes rarely and the window is half a year wide, so a minute is plenty. */
-const FRESH_MS = 60_000;
 
 function pktStamp() {
   return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ");
@@ -45,7 +41,7 @@ async function load(): Promise<RetailPeopleFeed> {
 SELECT LTRIM(RTRIM(s.SalesPerson)) AS code, COUNT(DISTINCT s.BillNo) AS bills,
   CAST(SUM(s.NetSale) AS float) AS net, MAX(s.BillDate) AS last_sold
 FROM SalesBI s
-WHERE s.BillDate >= DATEADD(day,-${WINDOW_DAYS},GETDATE()) AND s.Location IN (${codes})
+WHERE s.BillDate >= DATEADD(day,-${WINDOW_DAYS_180},GETDATE()) AND s.Location IN (${codes})
   AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson)) <> ''
 GROUP BY LTRIM(RTRIM(s.SalesPerson));
 
@@ -95,9 +91,9 @@ FROM tblSalesman;
   }
 
   people.sort((a, b) => b.net - a.net || b.code.localeCompare(a.code));
-  return { generated: pktStamp(), window_days: WINDOW_DAYS, people };
+  return { generated: pktStamp(), window_days: WINDOW_DAYS_180, people };
 }
 
 export async function getRetailPeople(): Promise<RetailPeopleFeed> {
-  return cached("feed:retail-people", FRESH_MS / 1000, load, SERVE_STALE);
+  return cached("feed:retail-people", FRESH_MS_1_MIN / 1000, load, SERVE_STALE);
 }

@@ -2,36 +2,12 @@
 // renderReturns / renderRtoChannel, and the courier card). Everything is computed live: rto_metrics comes from GTech
 // (read-only SELECTs on tblGoodsDeliveryMst) with the same rules as finance-dashboard/tools/refresh_courier.ps1 and
 // tools/rto_adjust.mjs. No snapshot fallback: a failed read is null.
-import { SERVE_STALE } from "@/lib/constants";
-import type { RtoMetrics } from "@/lib/types";
+import { DAY_MS, FAIL_TTL_MS, LIVE_TTL_MS, MIN_COURIER_N, RESOLVE_LAG_DAYS, RTO_METRICS_KEY, SERVE_STALE, SHIPMENTS_SQL } from "@/lib/constants";
+import type { EcomReturnsShip, RtoMetrics } from "@/lib/types";
 import { gtechBatch } from "@/lib/api/gtech";
 import { clearFallback, markFallback } from "./fallback-state";
 import { cached } from "@/lib/services/cache";
 import { loadReturnsFeeds } from "./rto-builder";
-
-const RTO_METRICS_KEY = "rto-metrics";
-
-const DAY_MS = 864e5;
-const RESOLVE_LAG_DAYS = 105; // a cohort is settled once ~all its returns have posted (p95 return lag is ~101 days)
-const MIN_COURIER_N = 200;
-const RTO_WINDOW_FROM = "2026-01-01"; // same start as refresh_courier.ps1
-const LIVE_TTL_MS = 15 * 60_000;
-const FAIL_TTL_MS = 2 * 60_000;
-
-// Read-only. Shipments: e-com delivery challans (SalesReturn = 0, DCNo ONV...). Returns: the ONVR rows (SalesReturn = 1).
-const SHIPMENTS_SQL = `
-SELECT d.DCNo AS dc, CONVERT(varchar(10), d.Dated, 23) AS dt, ISNULL(d.OrderNo,'') AS order_no,
-  ISNULL(d.CourierName,'') AS courier, ISNULL(d.CNNumber,'') AS cn, ISNULL(d.Cancel,0) AS cancel
-FROM tblGoodsDeliveryMst d
-WHERE d.Dated >= '${RTO_WINDOW_FROM}' AND ISNULL(d.SalesReturn,0) = 0 AND d.DCNo LIKE 'ONV%'
-ORDER BY d.Dated DESC, d.DCNo DESC;
-SELECT r.DCNo AS ret_dc, CONVERT(varchar(10), r.Dated, 23) AS ret_date, ISNULL(r.OrderNo,'') AS order_no,
-  ISNULL(r.RefInvNo,'') AS ref_dc, ISNULL(r.CNNumber,'') AS cn
-FROM tblGoodsDeliveryMst r
-WHERE r.Dated >= '${RTO_WINDOW_FROM}' AND ISNULL(r.SalesReturn,0) = 1 AND r.DCNo LIKE 'ONV%'
-ORDER BY r.Dated, r.DCNo;`;
-
-type Ship = { date: string; cancelled: boolean; courier: string; retDate: string };
 
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -42,7 +18,7 @@ function normCn(v: unknown) {
   return /^(DOESNOTEXIST|NA|NONE|NULL|NIL|0+)$/.test(c) ? "" : c;
 }
 
-function rate(rows: Ship[]) {
+function rate(rows: EcomReturnsShip[]) {
   const n = rows.length;
   const ret = rows.filter((s) => s.retDate !== "").length;
   return { n, ret, delivered: n - ret, rto_pct: n ? +((100 * ret) / n).toFixed(1) : null };
@@ -63,7 +39,7 @@ function buildRto(shipRows: Record<string, unknown>[], retRows: Record<string, u
     const kOrder = str(r.order_no);
     if (kOrder && !retByOrder.has(kOrder)) retByOrder.set(kOrder, date);
   }
-  const sh: Ship[] = shipRows.map((s) => {
+  const sh: EcomReturnsShip[] = shipRows.map((s) => {
     const dc = str(s.dc);
     const cnKey = normCn(s.cn);
     const order = str(s.order_no);
@@ -99,7 +75,7 @@ function buildRto(shipRows: Record<string, unknown>[], retRows: Record<string, u
     const [y, m] = ym.split("-").map(Number);
     return iso(new Date(Date.UTC(y, m, 0)));
   };
-  const monthRows = new Map<string, Ship[]>();
+  const monthRows = new Map<string, EcomReturnsShip[]>();
   for (const s of sh) {
     if (!s.date || s.cancelled) continue;
     const k = s.date.slice(0, 7);
@@ -113,7 +89,7 @@ function buildRto(shipRows: Record<string, unknown>[], retRows: Record<string, u
   // By courier, settled cohort only; courier names normalised so "blueEX" and "Blue ex" merge.
   const norm = (c: string) => String(c || "?").toLowerCase().replace(/\s+/g, "").replace("courier", "");
   const label = new Map<string, string>();
-  const groups = new Map<string, Ship[]>();
+  const groups = new Map<string, EcomReturnsShip[]>();
   for (const s of settled) {
     const k = norm(s.courier);
     const list = groups.get(k) ?? [];

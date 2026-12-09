@@ -1,5 +1,5 @@
-import { ONLINE_GAP, SERVE_STALE } from "@/lib/constants";
-import type { PoAccuracy, PoAccuracyLine } from "@/lib/types";
+import { FRESH_MS_10_MIN, ONLINE_GAP, PO_ACCURACY_FEED_LABELS, SERVE_STALE, WINDOW_START } from "@/lib/constants";
+import type { PoAccuracy, PoAccuracyLine, RawRecord } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { windowTouchesOnlineGap } from "@/lib/online-gap";
@@ -15,11 +15,6 @@ import { windowTouchesOnlineGap } from "@/lib/online-gap";
  *
  * Pieces and rupees. Planning only.
  */
-
-const FRESH_MS = 10 * 60_000;
-const WINDOW_START = "2025-01-01";
-
-type Raw = Record<string, unknown>;
 
 function num(value: unknown) {
   const n = Number(value);
@@ -37,13 +32,6 @@ function text(value: unknown, max = 80) {
 function stamp() {
   return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ");
 }
-
-const LABELS: Record<string, string> = {
-  severe_over: "Severe over-order (sold <25% in 180d)",
-  over: "Over-order (25-60%)",
-  about_right: "About right (60-115%)",
-  under: "Under-ordered (sold >115% of received)",
-};
 
 async function build(): Promise<PoAccuracy> {
   await getPool();
@@ -91,13 +79,13 @@ WHERE po.DesignNo IS NOT NULL AND LTRIM(RTRIM(po.DesignNo))<>'';`,
 
   const totals = { ordered: 0, received: 0, sold: 0, onhand: 0, onhandValue: 0 };
   const buckets: Record<string, { label: string; designs: number; received: number; sold: number; stuck_value_pkr: number }> = {};
-  for (const key of Object.keys(LABELS)) buckets[key] = { label: LABELS[key], designs: 0, received: 0, sold: 0, stuck_value_pkr: 0 };
+  for (const key of Object.keys(PO_ACCURACY_FEED_LABELS)) buckets[key] = { label: PO_ACCURACY_FEED_LABELS[key], designs: 0, received: 0, sold: 0, stuck_value_pkr: 0 };
   let judged = 0;
   let gapDesigns = 0;
   const severeOrOver: PoAccuracyLine[] = [];
   const under: PoAccuracyLine[] = [];
 
-  for (const raw of (rows || []) as Raw[]) {
+  for (const raw of (rows || []) as RawRecord[]) {
     const received = whole(raw.received_pcs);
     const firstRec = text(raw.first_rec, 10);
     if (received <= 0 || !firstRec) continue;
@@ -162,5 +150,5 @@ WHERE po.DesignNo IS NOT NULL AND LTRIM(RTRIM(po.DesignNo))<>'';`,
 }
 
 export async function getPoAccuracyFeed(): Promise<PoAccuracy> {
-  return cached("feed:po-accuracy", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("feed:po-accuracy", FRESH_MS_10_MIN / 1000, build, SERVE_STALE);
 }

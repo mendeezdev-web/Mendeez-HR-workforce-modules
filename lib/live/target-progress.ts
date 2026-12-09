@@ -1,5 +1,5 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { RosterShop, StoreStaff, TargetProgress } from "@/lib/types";
+import { FRESH_MS_1_MIN, RET_FLAG_PCT, SERVE_STALE } from "@/lib/constants";
+import type { RawRecord, RosterShop, StoreStaff, TargetProgress, TargetProgressConfig } from "@/lib/types";
 import { gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
@@ -24,23 +24,6 @@ import { placeRoster } from "@/lib/roster-placement";
  *  - Returns attach to whoever RANG the return, so a person over RET_FLAG_PCT of gross is flagged
  *    for ASM/finance to eyeball before payout.
  */
-
-const FRESH_MS = 60_000;
-const RET_FLAG_PCT = 5.0;
-
-type Month = {
-  status?: string;
-  label?: string;
-  retail?: { total?: number; stores?: { code: string; name: string; target?: number; staff?: { code: string; name?: string; t100?: number }[] }[] };
-  ecom?: { target?: number };
-};
-
-type Config = {
-  months?: Record<string, Month>;
-  commission?: { bands?: { min_achievement_pct: number; rate_pct: number }[]; big_bill_bonuses?: { min_bill: number; bonus: number }[] };
-};
-
-type Raw = Record<string, unknown>;
 
 function text(value: unknown, max = 200) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -68,8 +51,8 @@ function isoDate(d: Date) {
   return d.toISOString().slice(0, 10);
 }
 
-async function config(): Promise<Config> {
-  return (await readAppConfig<Config>("targets")) ?? {};
+async function config(): Promise<TargetProgressConfig> {
+  return (await readAppConfig<TargetProgressConfig>("targets")) ?? {};
 }
 
 async function rosterFor(month: string): Promise<Record<string, RosterShop> | null> {
@@ -86,7 +69,7 @@ async function rosterFor(month: string): Promise<Record<string, RosterShop> | nu
 }
 
 export async function getTargetProgress(): Promise<TargetProgress> {
-  return cached("feed:target-progress", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("feed:target-progress", FRESH_MS_1_MIN / 1000, build, SERVE_STALE);
 }
 
 export async function build(): Promise<TargetProgress> {
@@ -158,10 +141,10 @@ SELECT CAST(SUM(ISNULL(ItemNetSale,0)) AS float) AS revenue, COUNT(DISTINCT orde
 FROM tbl_oe_orders WHERE BookingDate >= '${fmtS}' AND BookingDate < '${fmtE}'`;
 
   const sets = await gtechBatch(`${storeSql};\n${staffSql};\n${billSql};\n${ecomSql}`, 200_000);
-  const storeRows = (sets[0] || []) as Raw[];
-  const staffRows = (sets[1] || []) as Raw[];
-  const billRows = (sets[2] || []) as Raw[];
-  const ecomRow = ((sets[3] || []) as Raw[])[0] || {};
+  const storeRows = (sets[0] || []) as RawRecord[];
+  const staffRows = (sets[1] || []) as RawRecord[];
+  const billRows = (sets[2] || []) as RawRecord[];
+  const ecomRow = ((sets[3] || []) as RawRecord[])[0] || {};
 
   const storeMtd = new Map<string, { net: number; bills: number; units: number }>();
   for (const row of storeRows) {

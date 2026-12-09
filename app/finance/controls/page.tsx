@@ -1,4 +1,4 @@
-import { TEAMS } from "@/lib/constants";
+import { CONTROLS_STATUS, RESULT, TEAMS } from "@/lib/constants";
 import type { CardStatus, ControlReviewDoc } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
@@ -13,24 +13,6 @@ import { readControlReviews } from "@/lib/records/control-reviews";
 import { FinanceNav } from "../_nav";
 
 export const dynamic = "force-dynamic";
-
-const STATUS: Record<CardStatus, { label: string; ring: string; text: string }> = {
-  red: { label: "Red", ring: "border-l-red-600", text: "text-red-700" },
-  amber: { label: "Amber", ring: "border-l-amber-500", text: "text-amber-700" },
-  green: { label: "OK", ring: "border-l-emerald-600", text: "text-emerald-700" },
-  grey: { label: "Not measured", ring: "border-l-muted-foreground/40", text: "text-muted-foreground" },
-};
-
-const RESULT: Record<string, { text: string; ok: boolean }> = {
-  reviewed: { text: "Marked reviewed.", ok: true },
-  escalated: { text: "Escalated. It is on the owner's task list as high priority. Nothing was sent on WhatsApp.", ok: true },
-  assigned: { text: "Task created.", ok: true },
-  note: { text: "Write what you checked before marking the card reviewed.", ok: false },
-  who: { text: "Choose an active person to assign the task to.", ok: false },
-  team: { text: "Choose a team for the task.", ok: false },
-  what: { text: "Say what should be done.", ok: false },
-  save: { text: "The database did not answer. Nothing was saved.", ok: false },
-};
 
 // Control cards, red first: each control's value from the live feeds, its rule and its owner, with three actions:
 // mark reviewed, escalate to the owner, assign a task. Finance module only.
@@ -61,7 +43,7 @@ export default async function ControlsPage({ searchParams }: { searchParams: Pro
 
       <div className="mt-4 grid gap-3">
         {cards.map((c) => {
-          const st = STATUS[c.status];
+          const st = CONTROLS_STATUS[c.status];
           const r = reviews.cards?.[c.key];
           const days = r ? (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${r.reviewed_at.slice(0, 10)}T00:00:00Z`)) / 864e5 : null;
           const mine = q.c === c.key && result;

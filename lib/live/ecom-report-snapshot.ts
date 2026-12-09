@@ -1,5 +1,5 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { EcomDaily, EcomDailyRow, EcomFunnel, EcomPeriod, EcomSnapshot, FunnelStage, SalesQuality } from "@/lib/types";
+import { BASELINE, CATALOG_NOTE, CUSTOMERS_NOTE, DAY_MS, ECOM_REPORT_SNAPSHOT_BUDGET_MS, EDIT_NOTE, FAIL_TTL_MS, FUNNEL_NOTE, LIVE_TTL_MS, NO_PII_NOTE, NO_SESSIONS_NOTE, PARALLEL, PKT_MS, QB, QL_VERSION, RECON_NOTE, SALES_NOTE, SERVE_STALE, STAGES_NOTE } from "@/lib/constants";
+import type { EcomDaily, EcomDailyRow, EcomFunnel, EcomPeriod, EcomReportSnapshotAgg, EcomReportSnapshotConn, EcomReportSnapshotRow, EcomReportSnapshotTotals, EcomSnapshot, FunnelStage, OrderA, OrderB, OrdersA, SalesQuality } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
 import { shopifyGraph } from "@/lib/api/shopify";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
@@ -12,52 +12,6 @@ import { cached } from "@/lib/services/cache";
 // Read-only: queries only. Kept 15 minutes and saved for other servers (2-minute pause after a failed pull).
 // No snapshot fallback. A failed order pass (pass A) makes the whole report null. Any other section that cannot be read
 // live is null, and the reason is set with markFallback() so the page shows it as not available.
-
-const LIVE_TTL_MS = 15 * 60_000;
-const FAIL_TTL_MS = 2 * 60_000;
-const BUDGET_MS = 50_000; // Shopify order paging stops after this; sections it did not reach are not available
-const DAY_MS = 86_400_000;
-const PKT_MS = 5 * 3_600_000;
-const QL_VERSION = "2026-10"; // ShopifyQL version the legacy pull used
-
-const BASELINE = { note: "Sep 2026 pre-launch (old theme)", orders_per_day: 30.5, revenue_per_day: 116000, aov: 3800 };
-const SALES_NOTE =
-  "Shopify Analytics sales dataset. returns = sales_reversals (shown negative). net = gross - discounts - returns. Headline cards elsewhere use gross placed revenue; this shows revenue quality incl. returns.";
-const STAGES_NOTE = "Sessions -> added to cart -> reached checkout -> completed. Percentages are of sessions. Source: Shopify Analytics (read_reports).";
-const FUNNEL_NOTE = "Sessions from Shopify Analytics (read_reports). Conversion = orders / sessions. Mid-funnel cart/checkout/completed stages are in funnel.stages.";
-const NO_SESSIONS_NOTE = "Not available: the Shopify sessions report did not answer, so sessions, conversion and the funnel are not shown.";
-const EDIT_NOTE = "Lookbook bundle sales via hidden line-item tag _LookId. Launched 2026-10-31, so near-zero until orders come in.";
-const CATALOG_NOTE = "Active products on Shopify vs published (live on the website). Unpublished = backlog not on the site.";
-const RECON_NOTE =
-  "Shopify = gross placed by true order date. GTech tbl_oe_orders = actual-paid, dated by manual entry (its daily dates are entry dates, not order dates — see ecom_summary.daily_caveat). A gap is expected; watch the trend, not the exact match.";
-const NO_PII_NOTE =
-  "Unavailable — the app lacks protected-customer-data access (needed to read customer + city). Enable it on the custom app to populate new/repeat + cities.";
-const CUSTOMERS_NOTE =
-  "From live Shopify, last 30d. New = customer whose lifetime order count is 1 (first & only order). Returning = has >=2 lifetime orders.";
-
-type Money = { shopMoney: { amount: string } };
-type OrderA = {
-  createdAt: string;
-  cancelledAt: string | null;
-  sourceName: string | null;
-  paymentGatewayNames: string[];
-  totalPriceSet: Money;
-  totalDiscountsSet: Money;
-  customer?: { id: string; numberOfOrders: number | null } | null;
-  shippingAddress?: { city: string | null } | null;
-};
-type LineNode = {
-  quantity: number;
-  title: string;
-  discountedTotalSet: Money;
-  product: { productType: string | null } | null;
-  customAttributes: { key: string; value: string }[];
-};
-type OrderB = { createdAt: string; cancelledAt: string | null; lineItems: { nodes: LineNode[] } };
-type Conn<N> = { orders: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: N[] } };
-type Row = Record<string, string>;
-type Agg = { orders: number; revenue: number; discount: number };
-type Totals = { units: number; revenue: number };
 
 const round = (n: number) => Math.round(n);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -75,7 +29,6 @@ const orderFieldsA = (pii: boolean) =>
   `createdAt cancelledAt sourceName totalPriceSet{shopMoney{amount}} totalDiscountsSet{shopMoney{amount}} paymentGatewayNames${pii ? " customer{id numberOfOrders} shippingAddress{city}" : ""}`;
 const QA = (pii: boolean) =>
   `query($cur:String,$q:String){ orders(first:250, after:$cur, sortKey:CREATED_AT, query:$q){ pageInfo{hasNextPage endCursor} nodes{ ${orderFieldsA(pii)} } } }`;
-const QB = `query($cur:String,$q:String){ orders(first:40, after:$cur, sortKey:CREATED_AT, query:$q){ pageInfo{hasNextPage endCursor} nodes{ createdAt cancelledAt lineItems(first:30){ nodes{ quantity title discountedTotalSet{shopMoney{amount}} product{productType} customAttributes{key value} } } } } }`;
 
 async function probePii(): Promise<boolean> {
   try {
@@ -92,7 +45,7 @@ async function eachPage<N>(query: string, search: string, deadline: number, onNo
   let pages = 0;
   for (;;) {
     if (Date.now() > deadline) throw new Error("time budget reached");
-    const data: Conn<N> = await shopifyGraph<Conn<N>>(query, { cur: cursor, q: search });
+    const data: EcomReportSnapshotConn<N> = await shopifyGraph<EcomReportSnapshotConn<N>>(query, { cur: cursor, q: search });
     pages += 1;
     for (const node of data.orders.nodes) onNode(node);
     const info = data.orders.pageInfo;
@@ -119,9 +72,6 @@ export function orderWindows(days: number, parts: number, now: number = Date.now
   return out;
 }
 
-// Ranges paged at the same time. Shopify's client retries when it is throttled; four keeps well inside the rate limit.
-const PARALLEL = 4;
-
 /** Pages several searches, at most PARALLEL at a time. `onNode` only adds up totals, so the order rows arrive in does not matter. */
 async function eachPageParallel<N>(query: string, searches: string[], deadline: number, onNode: (n: N) => void): Promise<number> {
   let pages = 0;
@@ -139,8 +89,8 @@ async function eachPageParallel<N>(query: string, searches: string[], deadline: 
 }
 
 // Pass A: 120 days of orders, no line items. Daily totals, periods, payments, cities and customers.
-async function passA(deadline: number, pii: boolean, today: string) {
-  const daily = new Map<string, Agg>();
+export async function passA(deadline: number, pii: boolean, today: string) {
+  const daily = new Map<string, EcomReportSnapshotAgg>();
   const cities = new Map<string, { orders: number; revenue: number }>();
   const customers = new Map<string, { orders30: number; lifetime: number }>();
   const c30 = pktShift(29);
@@ -273,7 +223,7 @@ async function passA(deadline: number, pii: boolean, today: string) {
   };
 }
 
-function addTo(m: Map<string, Totals>, key: string, qty: number, revenue: number) {
+function addTo(m: Map<string, EcomReportSnapshotTotals>, key: string, qty: number, revenue: number) {
   const v = m.get(key) ?? { units: 0, revenue: 0 };
   v.units += qty;
   v.revenue += revenue;
@@ -283,10 +233,10 @@ function addTo(m: Map<string, Totals>, key: string, qty: number, revenue: number
 // Pass B: 30 days with line items. Products, categories and The Edit (the bundle tagged _LookId).
 async function passB(deadline: number, today: string) {
   const monthStart = `${today.slice(0, 7)}-01`;
-  const prod = new Map<string, Totals>();
-  const cat = new Map<string, Totals>();
-  const catMtd = new Map<string, Totals>();
-  const byLook = new Map<string, Totals>();
+  const prod = new Map<string, EcomReportSnapshotTotals>();
+  const cat = new Map<string, EcomReportSnapshotTotals>();
+  const catMtd = new Map<string, EcomReportSnapshotTotals>();
+  const byLook = new Map<string, EcomReportSnapshotTotals>();
   let units = 0;
   let editOrders = 0;
   let editUnits = 0;
@@ -315,7 +265,7 @@ async function passB(deadline: number, today: string) {
     if (isEdit) editOrders += 1;
   });
 
-  const sorted = (m: Map<string, Totals>) =>
+  const sorted = (m: Map<string, EcomReportSnapshotTotals>) =>
     [...m.entries()].map(([k, v]) => ({ k, units: v.units, revenue: round(v.revenue) })).sort((a, b) => b.revenue - a.revenue);
   return {
     units,
@@ -346,7 +296,7 @@ async function catalogCounts() {
 
 // ---- Shopify: ShopifyQL (sales and sessions reports) -----------------------------------------------------------
 
-async function ql(q: string): Promise<Row[] | null> {
+async function ql(q: string): Promise<EcomReportSnapshotRow[] | null> {
   const token = process.env.SHOPIFY_API_KEY?.trim();
   if (!token) return null;
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -360,7 +310,7 @@ async function ql(q: string): Promise<Row[] | null> {
       });
       const body = (await res.json()) as {
         errors?: { message?: string }[];
-        data?: { shopifyqlQuery?: { parseErrors?: unknown[]; tableData?: { rows?: Row[] } } | null };
+        data?: { shopifyqlQuery?: { parseErrors?: unknown[]; tableData?: { rows?: EcomReportSnapshotRow[] } } | null };
       };
       if ((body.errors || []).some((e) => /throttl/i.test(e.message || ""))) {
         await sleep(1500 * (attempt + 1));
@@ -410,7 +360,7 @@ async function qlAll(today: string) {
   };
 }
 
-function salesOf(rows: Row[] | null): SalesQuality | null {
+function salesOf(rows: EcomReportSnapshotRow[] | null): SalesQuality | null {
   const r = rows?.[0];
   if (!r) return null;
   const gross = Number(r.gross_sales) || 0;
@@ -427,7 +377,7 @@ function salesOf(rows: Row[] | null): SalesQuality | null {
   };
 }
 
-function stageOf(rows: Row[] | null): FunnelStage | undefined {
+function stageOf(rows: EcomReportSnapshotRow[] | null): FunnelStage | undefined {
   const r = rows?.[0];
   if (!r) return undefined;
   const s = Number(r.sessions) || 0;
@@ -438,7 +388,7 @@ function stageOf(rows: Row[] | null): FunnelStage | undefined {
   return { sessions: s, carts: cart, reached_checkout: chk, completed: done, cart_pct: p(cart), checkout_pct: p(chk), completed_pct: p(done) };
 }
 
-function channelsOf(rows: Row[] | null) {
+function channelsOf(rows: EcomReportSnapshotRow[] | null) {
   return (rows ?? [])
     .map((r) => ({
       channel: r.referring_channel || "(none)",
@@ -460,11 +410,6 @@ async function gtechRevenue30d(): Promise<number> {
   return Number(rows[0].revenue) || 0;
 }
 
-// Pass A on its own, cached like the snapshot (15 minutes, and per Pakistan day). The full report builds on it, and the
-// readers that need only daily totals (Pulse, projection, feed check, morning brief) take it through getEcomDaily without
-// waiting for pass B and the analytics queries. A failed pull is remembered for two minutes so a down Shopify is not
-// asked again on every page.
-type OrdersA = { at: number; today: string; generated: string; pii: boolean; data: Awaited<ReturnType<typeof passA>> };
 let aCache: OrdersA | null = null;
 let aFailedAt = 0;
 let aInflight: Promise<OrdersA> | null = null;
@@ -477,7 +422,7 @@ async function ordersA(): Promise<OrdersA> {
     aInflight = (async () => {
       try {
         const pii = await probePii();
-        const data = await passA(Date.now() + BUDGET_MS, pii, today);
+        const data = await passA(Date.now() + ECOM_REPORT_SNAPSHOT_BUDGET_MS, pii, today);
         aCache = { at: Date.now(), today, generated: pktStamp(), pii, data };
         return aCache;
       } catch (e) {
@@ -507,7 +452,7 @@ async function buildLive(): Promise<EcomSnapshot> {
   const today = pktDate(Date.now());
   const { pii, data: A } = await ordersA();
   const [B, catalog, Q, gRevenue] = await Promise.all([
-    passB(Date.now() + BUDGET_MS, today).catch(() => null),
+    passB(Date.now() + ECOM_REPORT_SNAPSHOT_BUDGET_MS, today).catch(() => null),
     catalogCounts().catch(() => null),
     qlAll(today),
     gtechRevenue30d().catch(() => null),

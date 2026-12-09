@@ -1,4 +1,5 @@
-import type { CashRecon, CashReconFlag } from "@/lib/types";
+import { FLAG } from "@/lib/constants";
+import type { CashRecon } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -11,13 +12,6 @@ export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const money = (n: number) => (n < 0 ? "-Rs " : "Rs ") + pkr.format(Math.abs(Math.round(n)));
-
-const FLAG: Record<CashReconFlag, { text: string; cls: string }> = {
-  investigate: { text: "investigate", cls: "text-red-700 font-medium" },
-  watch: { text: "watch", cls: "text-amber-700 font-medium" },
-  ok: { text: "ok", cls: "text-emerald-700" },
-  low_volume: { text: "low volume", cls: "text-muted-foreground" },
-};
 
 // Reconciliation: the same money from two sources. Cash collected at the till against cash banked, per shop, from the
 // daily sales reports (GTech). Finance module only.

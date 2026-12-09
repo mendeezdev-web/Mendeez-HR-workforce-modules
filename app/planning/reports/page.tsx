@@ -1,3 +1,4 @@
+import { DESK } from "@/lib/constants";
 import type { Tile } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
@@ -19,17 +20,6 @@ function value(tile: Tile) {
   if (tile.kind === "pct") return `${tile.value}%`;
   return pkr.format(tile.value);
 }
-
-const DESK: [string, string][] = [
-  ["command", "Stock command"],
-  ["moves", "Moves"],
-  ["restock", "Restock"],
-  ["slow", "Slow movers"],
-  ["through", "Sell-through"],
-  ["daily", "Daily sales"],
-  ["sizes", "Size sets"],
-  ["sourcing", "Sourcing"],
-];
 
 export default async function PlanningReportsPage() {
   const email = await requireModule("planning");

@@ -1,5 +1,5 @@
-import { SERVE_STALE } from "@/lib/constants";
-import type { GtechStamp, LivePurchaseOrder, PurchaseLine, PurchasePack } from "@/lib/types";
+import { FABRIC_GRN, FABRIC_HEADS, FABRIC_LINES, FRESH_MS_1_MIN, SERVE_STALE, TRIMS_GRN, TRIMS_HEADS, TRIMS_LINES, WINDOW_DAYS_400 } from "@/lib/constants";
+import type { Header, LivePurchaseOrder, Pool, PurchaseLine, PurchasePack, RawRecord } from "@/lib/types";
 import { gtechBatch, gtechRows } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 
@@ -13,52 +13,6 @@ import { cached } from "@/lib/services/cache";
  * No rates, amounts, tax or advance are selected anywhere - by design.
  * The dashboard's own approve / hold / reject decision is a separate store.
  */
-
-const WINDOW_DAYS = 400;
-const FRESH_MS = 60_000;
-
-type Raw = Record<string, unknown>;
-
-const HDR = `m.PoNo, m.Supplier AS sup_code, s.Name AS supplier, dp.Name AS dept, cu.Name AS currency, m.ETA, m.ETD, m.Description, m.GeneratedBy,
-  m.Finalized, m.FirstApproval, m.FirstApprovalUser, m.FirstApprovalDate, m.SecondApproval, m.SecondApprovalUser, m.SecondApprovalDate,
-  m.Closed, m.ClosedDate, m.Cancel, m.CancelRemarks`;
-
-const FABRIC_HEADS = `
-SELECT ${HDR}, m.PODate AS po_date, m.POType AS po_type
-FROM tblPurOrdFabricMst m LEFT JOIN tblSupplier s ON s.Code=m.Supplier LEFT JOIN tblDepartment dp ON dp.Code=m.Department LEFT JOIN tblCurrency cu ON cu.Code=m.Currency
-WHERE m.PODate >= DATEADD(day,-${WINDOW_DAYS},CAST(GETDATE() AS date))
-ORDER BY m.PODate DESC, m.PoNo DESC`;
-
-const FABRIC_LINES = `
-SELECT d.PoNo, d.Article, ISNULL(a.Name,'') AS art_name, ISNULL(a.Type,'') AS art_type, ISNULL(a.Uom,'') AS uom, ISNULL(d.Style,'') AS style, ISNULL(d.Color,'') AS color, CAST(SUM(d.Qty) AS float) AS qty
-FROM tblPurOrdFabricDtl d JOIN tblPurOrdFabricMst m ON m.PoNo=d.PoNo LEFT JOIN tblArticleFile a ON a.Code=d.Article
-WHERE m.PODate >= DATEADD(day,-${WINDOW_DAYS},CAST(GETDATE() AS date))
-GROUP BY d.PoNo, d.Article, a.Name, a.Type, a.Uom, d.Style, d.Color`;
-
-const FABRIC_GRN = `
-SELECT g.PoNo, g.Article, ISNULL(g.Color,'') AS color, CAST(SUM(g.Qty) AS float) AS qty, MAX(gm.GRNDate) AS last_grn
-FROM tblGRNFabricDtl g JOIN tblGRNFabricMst gm ON gm.GRNNo=g.GRNNo
-WHERE g.PoNo IN (SELECT PoNo FROM tblPurOrdFabricMst WHERE PODate >= DATEADD(day,-${WINDOW_DAYS},CAST(GETDATE() AS date)))
-GROUP BY g.PoNo, g.Article, ISNULL(g.Color,'')`;
-
-const TRIMS_HEADS = `
-SELECT ${HDR}, m.PoDate AS po_date, m.PoType AS po_type
-FROM tblPurOrdProductMst m LEFT JOIN tblSupplier s ON s.Code=m.Supplier LEFT JOIN tblDepartment dp ON dp.Code=m.Department LEFT JOIN tblCurrency cu ON cu.Code=m.Currency
-WHERE m.PoDate >= DATEADD(day,-${WINDOW_DAYS},CAST(GETDATE() AS date))
-ORDER BY m.PoDate DESC, m.PoNo DESC`;
-
-const TRIMS_LINES = `
-SELECT d.PoNo, d.ProductCode, ISNULL(pm.ProductName,'') AS pname, ISNULL(pg.ProductName,'') AS pgroup, ISNULL(pm.UoM,'') AS uom, ISNULL(d.Color,'') AS color, ISNULL(d.Sizes,'') AS sizes, CAST(SUM(d.Qty) AS float) AS qty
-FROM tblPurOrdProductDtl d JOIN tblPurOrdProductMst m ON m.PoNo=d.PoNo LEFT JOIN tblProductMaster pm ON pm.ProductCode=d.ProductCode LEFT JOIN tblProductMaster pg ON pg.ProductCode=pm.GroupProduct
-WHERE m.PoDate >= DATEADD(day,-${WINDOW_DAYS},CAST(GETDATE() AS date))
-GROUP BY d.PoNo, d.ProductCode, pm.ProductName, pg.ProductName, pm.UoM, d.Color, d.Sizes
-ORDER BY d.PoNo, d.ProductCode, d.Color, d.Sizes`;
-
-const TRIMS_GRN = `
-SELECT g.PoNo, g.ProductCode, CAST(SUM(g.Qty) AS float) AS qty, MAX(gm.GRNDate) AS last_grn
-FROM tblGRNProductDtl g JOIN tblGRNProductMst gm ON gm.GRNNo=g.GRNNo
-WHERE g.PoNo IN (SELECT PoNo FROM tblPurOrdProductMst WHERE PoDate >= DATEADD(day,-${WINDOW_DAYS},CAST(GETDATE() AS date)))
-GROUP BY g.PoNo, g.ProductCode`;
 
 function text(value: unknown, max = 200) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -100,28 +54,7 @@ function key(...parts: string[]) {
   return parts.join("|").toUpperCase();
 }
 
-type Header = {
-  po: string;
-  date: string;
-  supplier: string;
-  supplierCode: string;
-  department: string;
-  currency: string;
-  eta: string;
-  etd: string;
-  description: string;
-  generatedBy: string;
-  poType: string;
-  finalized: boolean;
-  first: GtechStamp;
-  second: GtechStamp;
-  closed: boolean;
-  closedDate: string;
-  cancel: boolean;
-  cancelRemarks: string;
-};
-
-function header(row: Raw): Header {
+function header(row: RawRecord): Header {
   return {
     po: text(row.PoNo, 30),
     date: dateStr(row.po_date),
@@ -191,9 +124,7 @@ function finish(head: Header, lines: PurchaseLine[], lastReceipt: string, today:
   };
 }
 
-type Pool = Map<string, number>;
-
-function collect(pool: Pool, last: Map<string, string>, rows: Raw[], parts: (row: Raw) => string[]) {
+function collect(pool: Pool, last: Map<string, string>, rows: RawRecord[], parts: (row: RawRecord) => string[]) {
   for (const row of rows) {
     const po = text(row.PoNo, 30);
     pool.set(key(...parts(row)), num(row.qty));
@@ -216,21 +147,21 @@ async function build(): Promise<PurchasePack> {
 
   const [sets, colourRows] = await Promise.all([
     gtechBatch(`${FABRIC_HEADS};\n${FABRIC_LINES};\n${FABRIC_GRN};\n${TRIMS_HEADS};\n${TRIMS_LINES};\n${TRIMS_GRN}`, 240_000),
-    gtechRows("SELECT Code, Name FROM tblColor", 30_000).catch(() => [] as Raw[]),
+    gtechRows("SELECT Code, Name FROM tblColor", 30_000).catch(() => [] as RawRecord[]),
   ]);
   const [fabricHeads, fabricLines, fabricGrn, trimHeads, trimLines, trimGrn] = sets;
 
   const colourName = new Map<string, string>();
-  for (const row of colourRows as Raw[]) colourName.set(text(row.Code, 30).toUpperCase(), text(row.Name, 60));
+  for (const row of colourRows as RawRecord[]) colourName.set(text(row.Code, 30).toUpperCase(), text(row.Name, 60));
   const colour = (code: string) => colourName.get(code.toUpperCase()) || code;
 
   // ---- fabric: a receipt is shared over the PO's lines of that article + colour
   const fPool: Pool = new Map();
   const fLast = new Map<string, string>();
-  collect(fPool, fLast, (fabricGrn || []) as Raw[], (row) => [text(row.PoNo, 30), text(row.Article, 40), text(row.color, 40)]);
+  collect(fPool, fLast, (fabricGrn || []) as RawRecord[], (row) => [text(row.PoNo, 30), text(row.Article, 40), text(row.color, 40)]);
 
   const fLines = new Map<string, PurchaseLine[]>();
-  for (const row of (fabricLines || []) as Raw[]) {
+  for (const row of (fabricLines || []) as RawRecord[]) {
     const po = text(row.PoNo, 30);
     const article = text(row.Article, 40);
     const colourCode = text(row.color, 40);
@@ -253,7 +184,7 @@ async function build(): Promise<PurchasePack> {
     else fLines.set(po, [line]);
   }
 
-  const fabric = ((fabricHeads || []) as Raw[]).map((row) => {
+  const fabric = ((fabricHeads || []) as RawRecord[]).map((row) => {
     const head = header(row);
     return finish(head, fLines.get(head.po) || [], fLast.get(head.po) || "", today);
   });
@@ -261,10 +192,10 @@ async function build(): Promise<PurchasePack> {
   // ---- trims: GTech receives a product per PO, shared over its lines in query order
   const tPool: Pool = new Map();
   const tLast = new Map<string, string>();
-  collect(tPool, tLast, (trimGrn || []) as Raw[], (row) => [text(row.PoNo, 30), text(row.ProductCode, 40)]);
+  collect(tPool, tLast, (trimGrn || []) as RawRecord[], (row) => [text(row.PoNo, 30), text(row.ProductCode, 40)]);
 
   const tLines = new Map<string, PurchaseLine[]>();
-  for (const row of (trimLines || []) as Raw[]) {
+  for (const row of (trimLines || []) as RawRecord[]) {
     const po = text(row.PoNo, 30);
     const code = text(row.ProductCode, 40);
     const qty = num(row.qty);
@@ -286,14 +217,14 @@ async function build(): Promise<PurchasePack> {
     else tLines.set(po, [line]);
   }
 
-  const trims = ((trimHeads || []) as Raw[]).map((row) => {
+  const trims = ((trimHeads || []) as RawRecord[]).map((row) => {
     const head = header(row);
     return finish(head, tLines.get(head.po) || [], tLast.get(head.po) || "", today);
   });
 
-  return { generated: pktStamp(now), window: WINDOW_DAYS, fabric, trims };
+  return { generated: pktStamp(now), window: WINDOW_DAYS_400, fabric, trims };
 }
 
 export async function getPurchaseOrderPack(): Promise<PurchasePack> {
-  return cached("feed:purchase-orders", FRESH_MS / 1000, build, SERVE_STALE);
+  return cached("feed:purchase-orders", FRESH_MS_1_MIN / 1000, build, SERVE_STALE);
 }

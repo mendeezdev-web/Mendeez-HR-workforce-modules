@@ -1,17 +1,14 @@
 "use server";
 
-import { TEAMS } from "@/lib/constants";
+import { ACTIONS_FINANCE_CONTROLS_KEY, FINANCE_CONTROLS_PAGE, TEAMS } from "@/lib/constants";
 import type { ControlReviewDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { directory, person, requireModule } from "@/lib/access";
 import { readControlReviews, saveControlReviews } from "@/lib/records/control-reviews";
 import { addTask } from "@/lib/records/tasks";
 
-const PAGE = "/finance/controls";
-const KEY = /^[a-z]{2,20}$/;
-
 function back(card: string, code: string): never {
-  redirect(`${PAGE}?r=${code}&c=${encodeURIComponent(card)}#card-${card}`);
+  redirect(`${FINANCE_CONTROLS_PAGE}?r=${code}&c=${encodeURIComponent(card)}#card-${card}`);
 }
 
 /** Reads the review document, applies `change`, saves at the version read. Retries once if someone saved in between. */
@@ -37,7 +34,7 @@ export async function reviewCard(formData: FormData) {
   const email = await requireModule("finance");
   const card = String(formData.get("card") ?? "");
   const note = String(formData.get("note") ?? "").trim().slice(0, 500);
-  if (!KEY.test(card)) redirect(PAGE);
+  if (!ACTIONS_FINANCE_CONTROLS_KEY.test(card)) redirect(FINANCE_CONTROLS_PAGE);
   if (!note) back(card, "note");
   const name = person(email)?.name || email;
   const result = await update(email, (doc) => ({
@@ -55,7 +52,7 @@ export async function escalateCard(formData: FormData) {
   const title = String(formData.get("title") ?? "").slice(0, 120);
   const value = String(formData.get("value") ?? "").slice(0, 400);
   const note = String(formData.get("note") ?? "").trim().slice(0, 500);
-  if (!KEY.test(card)) redirect(PAGE);
+  if (!ACTIONS_FINANCE_CONTROLS_KEY.test(card)) redirect(FINANCE_CONTROLS_PAGE);
   const owner = ownerEmail();
   try {
     await addTask({ title: `Escalated: ${title}${note ? `: ${note}` : ""}`, team: "finance", owner: owner || "Ata", due: "", priority: "high" });
@@ -80,7 +77,7 @@ export async function assignCard(formData: FormData) {
   const what = String(formData.get("what") ?? "").trim().slice(0, 120);
   const due = String(formData.get("due") ?? "");
   const status = String(formData.get("status") ?? "");
-  if (!KEY.test(card)) redirect(PAGE);
+  if (!ACTIONS_FINANCE_CONTROLS_KEY.test(card)) redirect(FINANCE_CONTROLS_PAGE);
   if (!to || !person(to)?.active) back(card, "who");
   if (!(TEAMS as readonly string[]).includes(team)) back(card, "team");
   if (!what) back(card, "what");

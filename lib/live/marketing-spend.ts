@@ -1,27 +1,10 @@
-import { SPEND_CATEGORIES, SPEND_CURRENCIES, SPEND_CYCLES, SPEND_STATUSES, USD_TO_PKR } from "@/lib/constants";
-import type { SpendDoc, SpendInput, SpendItem } from "@/lib/types";
+import { SPEND_CATEGORIES, SPEND_CURRENCIES, SPEND_CYCLES, SPEND_STATUSES, SUPABASE_PAGE, USD_TO_PKR } from "@/lib/constants";
+import type { SpendDoc, SpendInput, SpendItem, SpendRow } from "@/lib/types";
 import { dbDelete, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 
 // Marketing billing ledger (subscriptions, usage and ad-spend lines). This is the legacy Spend tab.
 // Lines are stored in the app table app_spend_items. No legacy snapshot is
 // read: with no lines the list is empty and the page says so.
-
-type SpendRow = {
-  id: number;
-  platform: string;
-  category: string;
-  amount: number | null;
-  currency: string;
-  billing_cycle: string;
-  card_label: string | null;
-  status: string;
-  next_charge_date: string | null;
-  notes: string | null;
-  entered_by: string;
-  entered_at: string;
-  updated_at: string | null;
-  updated_by: string | null;
-};
 
 function fromRow(r: SpendRow): SpendItem {
   return {
@@ -42,15 +25,13 @@ function fromRow(r: SpendRow): SpendItem {
   };
 }
 
-const PAGE = 1000;
-
 // Pages through the table so a read is never silently cut at the API's row cap.
 async function readAll(): Promise<SpendRow[]> {
   const rows: SpendRow[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const page = await dbSelect<SpendRow>("app_spend_items", `select=*&order=id.asc&limit=${PAGE}&offset=${from}`);
+  for (let from = 0; ; from += SUPABASE_PAGE) {
+    const page = await dbSelect<SpendRow>("app_spend_items", `select=*&order=id.asc&limit=${SUPABASE_PAGE}&offset=${from}`);
     rows.push(...page);
-    if (page.length < PAGE) return rows;
+    if (page.length < SUPABASE_PAGE) return rows;
   }
 }
 

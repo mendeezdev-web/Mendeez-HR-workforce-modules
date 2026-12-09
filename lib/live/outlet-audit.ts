@@ -1,25 +1,19 @@
-import type { CountCard, CountDay } from "@/lib/types";
+import { FRESH_MS_1_MIN } from "@/lib/constants";
+import type { CountCard, CountDay, DayFile, OutletAuditCard, OutletAuditCfg } from "@/lib/types";
 import { getSelfAuditCards } from "@/lib/live/self-audit-feed";
 import { monthKey, roundKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
 import { shopByCode } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
-/** the config and saved counts come from Supabase (see lib/records/self-audit.ts) */
-const FRESH_MS = 60_000;
-
-type Cfg = { start: string; cards: number; deadline: string; friday: string; unresolved: number; working: number[]; holidays: string[] };
-type Card = { design: string; desc: string; colour: string; category: string; price: number };
-type DayFile = Record<string, unknown>;
-
-let cache: { at: number; cfg: Cfg } | null = null;
+let cache: { at: number; cfg: OutletAuditCfg } | null = null;
 
 function weekday(date: string) {
   const day = new Date(date + "T00:00:00Z").getUTCDay();
   return day === 0 ? 7 : day;
 }
 
-function config(): Cfg {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache.cfg;
+function config(): OutletAuditCfg {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache.cfg;
   const file = selfAuditConfig();
   const working = Array.isArray(file.working_days) ? file.working_days.map(Number).filter((day) => day >= 1 && day <= 7) : [];
   const cfg = {
@@ -35,7 +29,7 @@ function config(): Cfg {
   return cfg;
 }
 
-function workingDay(date: string, cfg: Cfg) {
+function workingDay(date: string, cfg: OutletAuditCfg) {
   return date >= cfg.start && cfg.working.includes(weekday(date)) && !cfg.holidays.includes(date);
 }
 
@@ -55,7 +49,7 @@ function revealed(final: string) {
 async function bookOf(code: string) {
   const file = await getSelfAuditCards(code);
   const list = Array.isArray(file?.cards) ? file.cards : [];
-  const cards = new Map<string, Card>();
+  const cards = new Map<string, OutletAuditCard>();
   for (const row of list) {
     const id = String(row.id || "");
     if (!id) continue;
@@ -70,7 +64,7 @@ async function bookOf(code: string) {
   return cards;
 }
 
-function cardsOf(day: DayFile, book: Map<string, Card>): CountCard[] {
+function cardsOf(day: DayFile, book: Map<string, OutletAuditCard>): CountCard[] {
   const plan = Array.isArray(day.plan) ? day.plan as Record<string, unknown>[] : [];
   const counts = (day.counts || {}) as Record<string, { n?: number }>;
   const results = (day.results || {}) as Record<string, Record<string, unknown>>;
@@ -116,7 +110,7 @@ export async function getOutletAudit(code: string, rawDate?: string) {
   const asked = /^\d{4}-\d{2}-\d{2}$/.test(String(rawDate || "")) ? String(rawDate) : "";
   const date = asked && asked <= today && days[asked] ? asked : saved.filter((day) => day <= today).at(-1) || today;
   const day = days[date] || null;
-  const book = day ? await bookOf(code) : new Map<string, Card>();
+  const book = day ? await bookOf(code) : new Map<string, OutletAuditCard>();
   const cards = day ? cardsOf(day, book) : [];
   const first = month + "-01" < cfg.start ? cfg.start : month + "-01";
   const monthDays: CountDay[] = [];

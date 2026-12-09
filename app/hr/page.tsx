@@ -1,4 +1,5 @@
-import type { HrBankMasked, HrBankRevealLog, HrEmployee, HrSnapshot } from "@/lib/types";
+import { CARD, FIELD, HR_TABS, SEVERITY_TONE, WRAP } from "@/lib/constants";
+import type { Filter, HrBankMasked, HrBankRevealLog, HrEmployee, HrSnapshot, Tab } from "@/lib/types";
 import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
@@ -15,21 +16,6 @@ import { LinkTabs } from "@/components/link-tabs";
 export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
-const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
-const FIELD = "h-9 rounded-md border bg-background px-2 text-sm";
-const WRAP = "mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10";
-
-// the legacy page's tabs (Exec overview, Workforce explorer, Payroll workbench, Leave and attendance, Red flags,
-// Automation roadmap). Hiring was a placeholder there and Policies live on /policy.
-const TABS = [
-  { key: "overview", label: "Overview" },
-  { key: "workforce", label: "Workforce" },
-  { key: "payroll", label: "Payroll" },
-  { key: "leave", label: "Leave and attendance" },
-  { key: "flags", label: "Red flags" },
-  { key: "roadmap", label: "Roadmap" },
-] as const;
-type Tab = (typeof TABS)[number]["key"];
 
 const SORTS: Record<string, [string, (a: HrEmployee, b: HrEmployee) => number]> = {
   "gross-desc": ["Gross, high to low", (a, b) => b.gross - a.gross],
@@ -37,13 +23,6 @@ const SORTS: Record<string, [string, (a: HrEmployee, b: HrEmployee) => number]> 
   "late-desc": ["Late days, most first", (a, b) => (b.att_days_late || 0) - (a.att_days_late || 0)],
   "tenure-desc": ["Tenure, longest first", (a, b) => (b.tenure_years || 0) - (a.tenure_years || 0)],
   "tenure-asc": ["Tenure, shortest first", (a, b) => (a.tenure_years || 0) - (b.tenure_years || 0)],
-};
-
-const SEVERITY_TONE: Record<string, string> = {
-  Critical: "border-red-600 bg-red-50 text-red-900",
-  High: "border-orange-600 bg-orange-50 text-orange-900",
-  Medium: "border-amber-600 bg-amber-50 text-amber-900",
-  Low: "border-blue-600 bg-blue-50 text-blue-900",
 };
 
 const rs = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? "—" : num.format(Math.round(n)));
@@ -68,7 +47,7 @@ function TabBar({ active }: { active: Tab }) {
   return (
     <LinkTabs
       label="HR tabs"
-      items={TABS.map((t) => ({ href: t.key === "overview" ? "/hr" : `/hr?tab=${t.key}`, label: t.label, current: t.key === active }))}
+      items={HR_TABS.map((t) => ({ href: t.key === "overview" ? "/hr" : `/hr?tab=${t.key}`, label: t.label, current: t.key === active }))}
     />
   );
 }
@@ -242,8 +221,6 @@ function Overview({ d }: { d: HrSnapshot }) {
     </>
   );
 }
-
-type Filter = { q: string; branch: string; dept: string; sort: string };
 
 function Workforce({ d, f, page }: { d: HrSnapshot; f: Filter; page: number }) {
   const branches = [...new Set(d.employees.map((e) => e.branch).filter(Boolean))].sort();
@@ -593,7 +570,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
 
   const d = hr.data;
   const uploaded = d.meta.source === "upload";
-  const tab: Tab = full && TABS.some((t) => t.key === q.tab) ? (q.tab as Tab) : "overview";
+  const tab: Tab = full && HR_TABS.some((t) => t.key === q.tab) ? (q.tab as Tab) : "overview";
   const page = readPage(q.page);
   const filter: Filter = {
     q: String(q.q || "").slice(0, 60),

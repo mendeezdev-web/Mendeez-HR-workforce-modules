@@ -1,29 +1,6 @@
+import { WAREHOUSE_POLICIES_STATUS } from "@/lib/constants";
+import type { Policy, RawRecord, WarehousePoliciesPack } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
-
-const STATUS: Record<string, string> = {
-  approved: "Live and binding",
-  draft: "Draft",
-  needs_input: "Not written yet",
-};
-
-type Raw = Record<string, unknown>;
-type Gap = { field: string; prompt: string };
-type Policy = {
-  id: string;
-  title: string;
-  status: string;
-  label: string;
-  version: number;
-  rule: string;
-  lines: string[];
-  gaps: Gap[];
-  chosen: string;
-  options: { key: string; title: string; chosen: boolean }[];
-  why: string;
-  evidence: string[];
-};
-
-type Pack = { updated: string; policies: Policy[] };
 
 function text(value: unknown, max = 500) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -43,32 +20,32 @@ function paragraphs(value: unknown) {
     .slice(0, 80);
 }
 
-async function load(): Promise<Pack | null> {
+async function load(): Promise<WarehousePoliciesPack | null> {
   try {
-    const file = await readAppConfig<Raw>("policy_warehouse");
+    const file = await readAppConfig<RawRecord>("policy_warehouse");
     if (!file) return null;
-    const policies = (Array.isArray(file.policies) ? file.policies as Raw[] : []).map((row) => {
-      const gaps = (Array.isArray(row.gaps) ? row.gaps as Raw[] : [])
+    const policies = (Array.isArray(file.policies) ? file.policies as RawRecord[] : []).map((row) => {
+      const gaps = (Array.isArray(row.gaps) ? row.gaps as RawRecord[] : [])
         .filter((gap) => text(gap.answer, 20) === "")
         .map((gap) => ({ field: text(gap.field, 80), prompt: text(gap.prompt, 400) }))
         .filter((gap) => gap.field || gap.prompt);
-      const advice = (row.recommendation || {}) as Raw;
+      const advice = (row.recommendation || {}) as RawRecord;
       const decision = text(advice.decision, 8);
-      const options = (Array.isArray(advice.options) ? advice.options as Raw[] : []).map((option) => ({
+      const options = (Array.isArray(advice.options) ? advice.options as RawRecord[] : []).map((option) => ({
         key: text(option.key, 8),
         title: text(option.title, 80),
         chosen: text(option.key, 8) === decision && decision !== "",
       })).filter((option) => option.title);
-      const history = Array.isArray(row.history) ? row.history as Raw[] : [];
+      const history = Array.isArray(row.history) ? row.history as RawRecord[] : [];
       const chosen = text(history[history.length - 1]?.change, 200) || (options.find((option) => option.chosen) ? `Chosen: ${options.find((option) => option.chosen)?.title}` : "");
-      const sources = Array.isArray(row.sources) ? row.sources as Raw[] : [];
+      const sources = Array.isArray(row.sources) ? row.sources as RawRecord[] : [];
       const written = sources.flatMap((source) => paragraphs(source.text));
       const status = text(row.status, 20);
       return {
         id: text(row.id, 24),
         title: text(row.title, 80) || text(row.id, 24),
         status,
-        label: STATUS[status] || status || "—",
+        label: WAREHOUSE_POLICIES_STATUS[status] || status || "—",
         version: Number(row.version) || 0,
         rule: text(row.rule, 500),
         lines: written,

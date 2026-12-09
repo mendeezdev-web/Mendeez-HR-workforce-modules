@@ -1,43 +1,11 @@
-import { OUTLET_STOCK_VIEWS, OUTLET_STOCK_WINS, OUTLET_WIN_LABEL } from "@/lib/constants";
-import type { AddonFeed, DesignLine, OutletStockQuery, OutletStockView, OutletStockWin } from "@/lib/types";
+import { FAMILIES, FRESH_MS_1_MIN, LETTER, NEW_DAYS, OUTLET_STOCK_STATUSES, OUTLET_STOCK_VIEWS, OUTLET_STOCK_WINS, OUTLET_WIN_LABEL, SEGS, STATUS_NEW_DAYS, WIN_AT } from "@/lib/constants";
+import type { AddonFeed, DesignLine, OutletStockFeed, OutletStockPack, OutletStockQuery, OutletStockView, OutletStockWin, SegTarget } from "@/lib/types";
 import { getAddonReports } from "@/lib/live/addon-reports-feed";
 import { readAppConfig } from "@/lib/live/app-config";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { shopByCode } from "@/lib/shops";
 
-const FRESH_MS = 60_000;
-const NEW_DAYS = 45;
-const STATUS_NEW_DAYS = 28;
-const SEGS = ["Fashion", "Basic", "Accessories", "Footwear & Personal Care"] as const;
-const LETTER = ["XS", "S", "S/M", "M", "L", "L/XL", "XL", "XXL", "XXXL", "3XL"];
-const FAMILIES = ["Clothing sizes", "Waist sizes", "Shoe sizes", "Ring / small sizes", "One size"];
-const WIN_AT: Record<OutletStockWin, [number, number]> = { d28: [11, 12], d90: [13, 14], mtd: [15, 16], fy: [17, 18] };
-
-const STATUSES = ["Fast", "Normal", "Slow", "Dead", "New", "Sold out"] as const;
-
-type Design = [string, string, string, string, string, string, number, string, string, number];
-type Item = [number, string, string, number, number];
-type Feed = {
-  generated: string;
-  today: string;
-  win: Record<OutletStockWin, string>;
-  stock_as_of: string;
-  clearance_name: string;
-  clearance_designs: number;
-  locs: [string, string, string][];
-  designs: Design[];
-  items: Item[];
-  rows: (number | string)[][];
-};
-
-type SegTarget = { share: number; monthTarget: number; target: number };
-type Pack = {
-  at: number;
-  feed: Feed | null;
-  targets: Record<string, { month: string; lyMonth: string; basis: string; by: Record<string, SegTarget> } | null>;
-};
-
-let cache: Pack | null = null;
+let cache: OutletStockPack | null = null;
 
 function num(value: unknown) {
   const n = Number(value);
@@ -53,7 +21,7 @@ function daysBetween(from: string, to: string) {
   return Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86400000);
 }
 
-async function segmentTargets(feed: Feed & { ly?: Record<string, Record<string, number>> }) {
+async function segmentTargets(feed: OutletStockFeed & { ly?: Record<string, Record<string, number>> }) {
   const month = feed.today.slice(0, 7);
   const year = Number(month.slice(0, 4));
   const monthNo = Number(month.slice(5, 7));
@@ -86,7 +54,7 @@ async function segmentTargets(feed: Feed & { ly?: Record<string, Record<string, 
   const ov = override?.override_share_pct;
   const ovSum = SEGS.reduce((sum, seg) => sum + num(ov?.[seg]), 0);
   const useOverride = !!ov && SEGS.every((seg) => num(ov[seg]) >= 0) && Math.abs(ovSum - 100) < 0.5;
-  const out: Pack["targets"] = {};
+  const out: OutletStockPack["targets"] = {};
   for (const [code, monthTarget] of byCode) {
     const sales = ly.get(code) || {};
     const total = SEGS.reduce((sum, seg) => sum + (sales[seg] || 0), 0);
@@ -104,8 +72,8 @@ async function segmentTargets(feed: Feed & { ly?: Record<string, Record<string, 
   return out;
 }
 
-async function load(): Promise<Pack> {
-  if (cache && Date.now() - cache.at < FRESH_MS) return cache;
+async function load(): Promise<OutletStockPack> {
+  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   let raw: AddonFeed | null = null;
   try {
     raw = (await getAddonReports()) as unknown as AddonFeed;
@@ -117,7 +85,7 @@ async function load(): Promise<Pack> {
     return cache;
   }
   for (const item of raw.items) item[4] = 0;
-  cache = { at: Date.now(), feed: raw as unknown as Feed, targets: await segmentTargets(raw as unknown as Feed) };
+  cache = { at: Date.now(), feed: raw as unknown as OutletStockFeed, targets: await segmentTargets(raw as unknown as OutletStockFeed) };
   return cache;
 }
 
@@ -125,7 +93,7 @@ export function readOutletStockQuery(code: string, raw: { view?: string; win?: s
   const view = (OUTLET_STOCK_VIEWS as readonly string[]).includes(raw.view || "") ? (raw.view as OutletStockView) : "stock";
   const win = (OUTLET_STOCK_WINS as readonly string[]).includes(raw.win || "") ? (raw.win as OutletStockWin) : "d28";
   const n = [10, 20, 50].includes(Number(raw.n)) ? Number(raw.n) : 10;
-  const status = (STATUSES as readonly string[]).includes(raw.status || "") ? String(raw.status) : "";
+  const status = (OUTLET_STOCK_STATUSES as readonly string[]).includes(raw.status || "") ? String(raw.status) : "";
   return { shop: code, view, win, cat: text(raw.cat), status, q: text(raw.q).trim().slice(0, 80), n, by: raw.by === "art" ? "art" : "cat" };
 }
 

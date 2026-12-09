@@ -1,22 +1,18 @@
 // The defect book (app_photo_walk_defects, doc = the defect). One row per problem. Server-only.
 // A finding from a finished walk either re-checks an old defect (still there, or gone = evidence), adds to an open one
 // (seen again), reopens a closed one (recurrence), or opens a new one. Writes are compare-and-set on each row's version.
-import type { Defect, Finding } from "@/lib/types";
+import { PHOTO_DEFECTS_TABLE, SUPABASE_PAGE } from "@/lib/constants";
+import type { Defect, Finding, PhotoDefectsRow } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { categorise, norm, similar } from "@/lib/photo-walk/verdict";
 import { PhotoWalkError } from "@/lib/records/photo-errors";
 
-const TABLE = "app_photo_walk_defects";
-const PAGE = 1000;
-
-type Row = { id: string; doc: Defect; version: number };
-
-async function allRows(query: string): Promise<Row[]> {
-  const out: Row[] = [];
-  for (let offset = 0; ; offset += PAGE) {
-    const page = await dbSelect<Row>(TABLE, `${query}&limit=${PAGE}&offset=${offset}`);
+async function allRows(query: string): Promise<PhotoDefectsRow[]> {
+  const out: PhotoDefectsRow[] = [];
+  for (let offset = 0; ; offset += SUPABASE_PAGE) {
+    const page = await dbSelect<PhotoDefectsRow>(PHOTO_DEFECTS_TABLE, `${query}&limit=${SUPABASE_PAGE}&offset=${offset}`);
     out.push(...page);
-    if (page.length < PAGE) return out;
+    if (page.length < SUPABASE_PAGE) return out;
   }
 }
 
@@ -49,12 +45,12 @@ export async function openDefects(store: string, station?: string): Promise<Defe
 // Change a defect row. Compare-and-set on its version; three tries, then the caller is told to retry.
 async function changeDefect(id: string, by: string, change: (d: Defect) => void): Promise<Defect> {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const rows = await dbSelect<Row>(TABLE, `select=id,doc,version&id=${eq(id)}&limit=1`);
+    const rows = await dbSelect<PhotoDefectsRow>(PHOTO_DEFECTS_TABLE, `select=id,doc,version&id=${eq(id)}&limit=1`);
     const row = rows[0];
     if (!row) throw new PhotoWalkError(404, "Defect not found.");
     const doc = structuredClone(row.doc);
     change(doc);
-    const saved = await dbUpdate<{ id: string }>(TABLE, `id=${eq(id)}&version=eq.${row.version}`, { doc, updated_by: by });
+    const saved = await dbUpdate<{ id: string }>(PHOTO_DEFECTS_TABLE, `id=${eq(id)}&version=eq.${row.version}`, { doc, updated_by: by });
     if (saved.length) return doc;
   }
   throw new PhotoWalkError(409, "The defect changed while saving. Try again.");
@@ -170,11 +166,11 @@ export async function applyFindings(input: { store: string; date: string; walkId
     const row = byId.get(id);
     const original = rows.find((r) => r.id === id);
     if (!row || !original) continue;
-    const saved = await dbUpdate<{ id: string }>(TABLE, `id=${eq(id)}&version=eq.${original.version}`, { doc: row.doc, updated_by: input.by });
+    const saved = await dbUpdate<{ id: string }>(PHOTO_DEFECTS_TABLE, `id=${eq(id)}&version=eq.${original.version}`, { doc: row.doc, updated_by: input.by });
     if (!saved.length) throw new PhotoWalkError(409, "A defect changed while the walk was being saved. Try again.");
   }
   if (created.length) {
-    await dbInsert(TABLE, created.map((d) => ({ id: d.id, shop_code: d.store, status: d.status, doc: d, updated_by: input.by })));
+    await dbInsert(PHOTO_DEFECTS_TABLE, created.map((d) => ({ id: d.id, shop_code: d.store, status: d.status, doc: d, updated_by: input.by })));
   }
   return { opened, confirmed, evidenced };
 }

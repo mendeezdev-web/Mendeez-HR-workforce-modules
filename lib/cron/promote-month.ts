@@ -4,9 +4,8 @@
 // close the previous active month. The commission feed reads the ACTIVE month, so a future month must never be activated
 // the moment it is approved. Idempotent: a month that is already active is left alone.
 
+import { MONTH_KEY } from "@/lib/constants";
 import type { MonthRow, PromotionPlan, Targets } from "@/lib/types";
-
-const MONTH_KEY = /^\d{4}-\d{2}$/;
 
 // `month` is the Pakistan calendar month (YYYY-MM) and `stamp` the Pakistan wall-clock time (YYYY-MM-DD HH:mm).
 export function planPromotion(targets: Targets, month: string, stamp: string): PromotionPlan {

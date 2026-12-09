@@ -1,11 +1,7 @@
 import { SERVE_STALE, TTL, WAREHOUSE_MERGES_KINDS } from "@/lib/constants";
-import type { MergeRow } from "@/lib/types";
+import type { MergeRow, WarehouseMergesPack } from "@/lib/types";
 import { cached } from "@/lib/services/cache";
 import { getMoveFeed } from "@/lib/live/planning-move-feed";
-
-type Raw = Record<string, unknown>;
-
-type Pack = { rows: MergeRow[]; refreshed: string };
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -17,7 +13,7 @@ function num(value: unknown) {
   return Number.isFinite(n) ? n : 0;
 }
 
-async function load(): Promise<Pack | null> {
+async function load(): Promise<WarehouseMergesPack | null> {
   try {
     const data = await getMoveFeed();
     const nameOf = (code: string) => text(data.locations[code]?.name, 60) || code;

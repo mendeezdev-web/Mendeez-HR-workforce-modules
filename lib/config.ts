@@ -7,9 +7,7 @@
 // when the server starts, so a missing or weak secret stops the server instead of failing on the first sign-in.
 
 import { MIN_AUTH_SECRET_LENGTH } from "@/lib/constants";
-import type { AppConfig, DbConfig } from "@/lib/types";
-
-type Env = Record<string, string | undefined>;
+import type { AppConfig, DbConfig, Env } from "@/lib/types";
 
 function flag(value: string | undefined, fallback: boolean): boolean {
   if (value === undefined || value.trim() === "") return fallback;

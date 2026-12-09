@@ -1,76 +1,7 @@
-import { PRODUCTION_FABRIC_STOCK_SHOWS, SERVE_STALE } from "@/lib/constants";
+import { ARTICLES, FRESH_MS_1_MIN, GRN_POS, LEDGER, LOCATIONS, PRODUCTION_FABRIC_STOCK_CARDS, PRODUCTION_FABRIC_STOCK_SHOWS, SERVE_STALE } from "@/lib/constants";
+import type { Made, ProductionFabricStockItem, ProductionFabricStockPack, ProductionFabricStockPlace, ProductionFabricStockRow, RawRecord } from "@/lib/types";
 import { gtechBatch, gtechRows } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
-
-const FRESH_MS = 60_000;
-
-// GTech view FabricAllocateBalance is the ledger GTech's own Fabric Stock Report reads:
-// RecQty in, AllocQty out, BalQty left. Not tblGRNFabricDtl.AvailableQty, which GTech
-// does not maintain (most of that fabric has been issued but the column still equals the
-// received quantity). Same query as the old tools/refresh_fabric_stock.ps1, run live.
-const LEDGER = `
-SELECT ISNULL(f.Location,'') AS loc, ISNULL(f.Article,'') AS art, ISNULL(f.ArticleName,'') AS art_name,
-       ISNULL(f.Color,'') AS color, ISNULL(f.ColorName,'') AS color_name, ISNULL(f.Grade,'') AS grade,
-       ISNULL(f.RefNo,'') AS ref, ISNULL(f.ProductionCardNo,'') AS card,
-       CAST(ISNULL(f.RecQty,0) AS float) AS rec, CAST(ISNULL(f.AllocQty,0) AS float) AS alloc,
-       g.GRNDate AS grn_date, ISNULL(g.LotNo,'') AS lot, ISNULL(s.Name,'') AS supplier,
-       i.EntryDate AS iss_date, al.EntryDate AS alloc_date
-FROM FabricAllocateBalance f
-LEFT JOIN tblGRNFabricMst g ON g.GRNNo = f.RefNo
-LEFT JOIN tblSupplier s ON s.Code = g.Supplier
-LEFT JOIN tblFabricIssueGeneralMst i ON i.EntryNo = f.RefNo
-LEFT JOIN tblAllocateFabricMst al ON al.EntryNo = f.RefNo`;
-
-const ARTICLES = `
-SELECT Code, ISNULL(Name,'') AS nm, ISNULL(Type,'') AS typ, ISNULL(Construction,'') AS cons,
-       ISNULL(GSM,'') AS gsm, ISNULL(FinishWidth,'') AS fw, ISNULL(Width,'') AS w, ISNULL(Uom,'') AS uom
-FROM tblArticleFile`;
-
-const GRN_POS = `SELECT DISTINCT GRNNo, ISNULL(PoNo,'') AS po FROM tblGRNFabricDtl`;
-
-// Which article the fabric went into, and which unit is making it: a production-card
-// allocation names the card, the card names the design, the cutting issue names the CMT unit.
-const CARDS = `
-SELECT p.EntryNo AS card, MIN(p.EntryDate) AS card_date, MIN(ISNULL(p.DesignNo,'')) AS design,
-       MIN(ISNULL(p.CategoryName,'')) AS cat, MIN(ISNULL(cs.Name,'')) AS cut_unit,
-       MIN(ISNULL(ws.Name,'')) AS wop_unit, MIN(ISNULL(p.UnitName,'')) AS card_unit
-FROM ProductionCard p
-LEFT JOIN tblIssueCuttingMst ct ON ct.ProductionCardNo = p.EntryNo
-LEFT JOIN tblSupplier cs ON cs.Code = ct.Supplier
-LEFT JOIN (SELECT d.ProdCardNo, MIN(m.Supplier) AS sup FROM tblPurOrdDyeingDtl d JOIN tblPurOrdDyeingMst m ON m.PoNo = d.PoNo GROUP BY d.ProdCardNo) w ON w.ProdCardNo = p.EntryNo
-LEFT JOIN tblSupplier ws ON ws.Code = w.sup
-GROUP BY p.EntryNo`;
-
-const LOCATIONS = `SELECT LocationCode, BranchName FROM LocationBI`;
-
-type Raw = Record<string, unknown>;
-type Receipt = { grn: string; date: string; qty: number; lot: string; supplier: string; po: string };
-type Made = { article: string; design: string; category: string; unit: string; card: string; date: string; qty: number };
-type Row = {
-  id: string;
-  article: string;
-  name: string;
-  type: string;
-  gsm: string;
-  width: string;
-  colour: string;
-  grade: string;
-  unit: string;
-  onHand: number;
-  received: number;
-  issued: number;
-  lastIn: string;
-  lastOut: string;
-  negative: boolean;
-  suppliers: string;
-  unlinked: number;
-  receipts: Receipt[];
-  made: Made[];
-  hay: string;
-  location: string;
-};
-type Place = { code: string; name: string; stock: number; negative: number; last: string; dormant: boolean; units: string };
-type Pack = { at: number; generated: string; places: Place[]; rows: Row[] };
 
 function text(value: unknown, max = 80) {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -106,40 +37,18 @@ function pktStamp(date: Date) {
   return date.toISOString().slice(0, 16).replace("T", " ");
 }
 
-type Item = {
-  location: string;
-  article: string;
-  name: string;
-  type: string;
-  gsm: string;
-  width: string;
-  uom: string;
-  colour: string;
-  grade: string;
-  received: number;
-  out: number;
-  last_receipt: string;
-  last_out: string;
-  receipts: Receipt[];
-  cards: string[];
-  lots: string[];
-  suppliers: string[];
-  pos: string[];
-  use: Map<string, { qty: number; date: string }>;
-};
-
-function load(): Promise<Pack> {
-  return cached("feed:production-fabric-stock", FRESH_MS / 1000, build, SERVE_STALE);
+function load(): Promise<ProductionFabricStockPack> {
+  return cached("feed:production-fabric-stock", FRESH_MS_1_MIN / 1000, build, SERVE_STALE);
 }
 
-async function build(): Promise<Pack> {
+async function build(): Promise<ProductionFabricStockPack> {
 
   // tblColor and MasterData.DesignDesc are cosmetic fallbacks in the old script and were
   // wrapped in try/catch there; a missing one must never fail the page.
   const [sets, colourRows, designRows] = await Promise.all([
-    gtechBatch(`${LEDGER};\n${ARTICLES};\n${GRN_POS};\n${CARDS};\n${LOCATIONS}`, 180_000),
-    gtechRows("SELECT Code, Name FROM tblColor", 30_000).catch(() => [] as Raw[]),
-    gtechRows("SELECT DesignNo, MIN(ISNULL(DesignDesc,'')) AS nm FROM MasterData GROUP BY DesignNo", 60_000).catch(() => [] as Raw[]),
+    gtechBatch(`${LEDGER};\n${ARTICLES};\n${GRN_POS};\n${PRODUCTION_FABRIC_STOCK_CARDS};\n${LOCATIONS}`, 180_000),
+    gtechRows("SELECT Code, Name FROM tblColor", 30_000).catch(() => [] as RawRecord[]),
+    gtechRows("SELECT DesignNo, MIN(ISNULL(DesignDesc,'')) AS nm FROM MasterData GROUP BY DesignNo", 60_000).catch(() => [] as RawRecord[]),
   ]);
   const [ledger, articles, grnPos, cards, locations] = sets;
 
@@ -149,7 +58,7 @@ async function build(): Promise<Pack> {
   for (const row of designRows) designName.set(text(row.DesignNo, 40), text(row.nm, 80));
 
   const poByGrn = new Map<string, string[]>();
-  for (const row of grnPos as Raw[]) {
+  for (const row of grnPos as RawRecord[]) {
     const grn = text(row.GRNNo, 30);
     const po = text(row.po, 40);
     if (!grn) continue;
@@ -158,21 +67,21 @@ async function build(): Promise<Pack> {
     poByGrn.set(grn, list);
   }
 
-  const art = new Map<string, Raw>();
-  for (const row of articles as Raw[]) art.set(text(row.Code, 40), row);
+  const art = new Map<string, RawRecord>();
+  for (const row of articles as RawRecord[]) art.set(text(row.Code, 40), row);
 
   type CardInfo = { design: string; category: string; unit: string; card_date: string };
   const cardInfo = new Map<string, CardInfo>();
-  for (const row of cards as Raw[]) {
+  for (const row of cards as RawRecord[]) {
     const unit = text(row.cut_unit, 80) || text(row.wop_unit, 80) || text(row.card_unit, 80);
     cardInfo.set(text(row.card, 30), { design: text(row.design, 40), category: text(row.cat, 40), unit, card_date: day(row.card_date) });
   }
 
   const placeName = new Map<string, string>();
-  for (const row of locations as Raw[]) placeName.set(text(row.LocationCode, 20), text(row.BranchName, 60));
+  for (const row of locations as RawRecord[]) placeName.set(text(row.LocationCode, 20), text(row.BranchName, 60));
 
-  const items = new Map<string, Item>();
-  for (const row of ledger as Raw[]) {
+  const items = new Map<string, ProductionFabricStockItem>();
+  for (const row of ledger as RawRecord[]) {
     const loc = text(row.loc, 20);
     const article = text(row.art, 40);
     const colour = text(row.colour, 40);
@@ -238,7 +147,7 @@ async function build(): Promise<Pack> {
     }
   }
 
-  const rows: Row[] = [];
+  const rows: ProductionFabricStockRow[] = [];
   for (const item of items.values()) {
     const received = num(item.received);
     const issued = num(item.out);
@@ -292,13 +201,13 @@ async function build(): Promise<Pack> {
 
   const now = pktNow();
   const dormantBefore = new Date(now.getTime() - 365 * 24 * 3600 * 1000).toISOString().slice(0, 10);
-  const byLocation = new Map<string, Row[]>();
+  const byLocation = new Map<string, ProductionFabricStockRow[]>();
   for (const row of rows) {
     const list = byLocation.get(row.location) || [];
     list.push(row);
     byLocation.set(row.location, list);
   }
-  const places: Place[] = [];
+  const places: ProductionFabricStockPlace[] = [];
   for (const [code, list] of byLocation) {
     const last = list.reduce((best, row) => (row.lastIn > best ? row.lastIn : best), "");
     const byUnit = new Map<string, number>();
@@ -333,7 +242,7 @@ export function fabricStockHref(next: { loc?: string; show?: string; q?: string;
 }
 
 export async function getFabricStock(raw: { loc?: string; show?: string; q?: string; line?: string }) {
-  let pack: Pack | null = null;
+  let pack: ProductionFabricStockPack | null = null;
   let error = "";
   try {
     pack = await load();

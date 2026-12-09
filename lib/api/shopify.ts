@@ -1,4 +1,4 @@
-const API = "2025-01";
+import { API } from "@/lib/constants";
 
 export function shopifyConfigured() {
   return Boolean(process.env.SHOPIFY_API_KEY?.trim());
