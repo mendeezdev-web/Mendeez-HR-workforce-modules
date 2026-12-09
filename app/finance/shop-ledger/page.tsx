@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { addDays, isDay, pktToday } from "@/lib/services/dates";
-import { daysBetween, summariseShops } from "@/lib/finance/shop-ledger";
+import { daysBetween, shopProblem, summariseShops } from "@/lib/finance/shop-ledger";
 import { getShopLedger } from "@/lib/live/shop-ledger";
 import { FinanceNav } from "../_nav";
 
@@ -38,7 +38,7 @@ export default async function ShopLedgerPage({ searchParams }: { searchParams: P
       <ReadMore
         className="mt-3 text-sm text-muted-foreground"
         lines={3}
-        text={`Each shop, each day, twice. Sales in the sales module (SalesBI, incl. GST) against the posted finance invoice (voucher type Invoice, document INVI). Sales returns in the sales module against the posted finance sales return (voucher type SRB, document SRBI). Difference is the sales module minus finance. A missing document on either side is a mismatch for the full amount. Within Rs ${TOLERANCE} counts as matched. The check also runs on the hourly schedule for the last 7 days. The e-commerce customers (PostEx, Dex, Advance Customer, Staff Sale) are still checked together against the MENDEEZ ECOMM ledger, because that ledger is not split into Invoice and SRB. Up to ${MAX_DAYS} days at a time.`}
+        text={`Each shop, each day, three checks. Sales in the sales module (SalesBI, incl. GST) against the posted finance invoice (voucher type Invoice, document INVI). Sales returns in the sales module against the posted finance sales return (voucher type SRB, document SRBI). Net: A = sales less returns in the sales module, against B = Invoice less SRB in finance. Difference is the sales module minus finance (A − B). A missing document on either side is a mismatch for the full amount. Within Rs ${TOLERANCE} counts as matched. The check also runs on the hourly schedule for the last 7 days. The e-commerce customers (PostEx, Dex, Advance Customer, Staff Sale) are still checked together against the MENDEEZ ECOMM ledger, because that ledger is not split into Invoice and SRB. Up to ${MAX_DAYS} days at a time.`}
       />
       <form key={`${from}:${to}:${shop}`} method="get" action="/finance/shop-ledger" className="mt-4 flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-xs text-muted-foreground">From<Input type="date" name="from" defaultValue={from} max={today} /></label>
@@ -67,24 +67,26 @@ async function Body({ from, to, shop }: { from: string; to: string; shop: string
   }
   const rows = data.shops.filter((r) => !shop || r.key === shop);
   const sum = summariseShops(rows);
-  const problems = rows.filter((r) => r.sale.status === "mismatch" || r.sale.status === "missing" || r.sale.status === "additional" || r.ret.status === "mismatch" || r.ret.status === "missing" || r.ret.status === "additional");
+  const problems = rows.filter(shopProblem);
 
   return (
     <>
       {data.ecomError ? <p className={`${NOTE_CARD} text-red-700`}>{data.ecomError} The shop rows below are complete.</p> : null}
       {data.failedDays.length ? <p className={`${NOTE_CARD} text-red-700`}>The e-commerce ledger could not be read for {data.failedDays.map(dayLabel).join(", ")}. Those e-commerce days are left out. The shop rows are complete. Reload to try again.</p> : null}
-      <section className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Net matched</p><p className="mt-1 text-2xl font-semibold text-emerald-700">{sum.netMatched}</p><p className="text-xs text-muted-foreground">shop-days, A = B</p></div>
+        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Net mismatch</p><p className={`mt-1 text-2xl font-semibold ${sum.netProblem ? "text-red-700" : ""}`}>{sum.netProblem}</p><p className="text-xs text-muted-foreground">{rs(sum.netDiff)} A − B</p></div>
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Sales matched</p><p className="mt-1 text-2xl font-semibold text-emerald-700">{sum.saleMatched}</p><p className="text-xs text-muted-foreground">shop-days, Invoice</p></div>
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Sales mismatch</p><p className={`mt-1 text-2xl font-semibold ${sum.saleProblem ? "text-red-700" : ""}`}>{sum.saleProblem}</p><p className="text-xs text-muted-foreground">{rs(sum.saleDiff)} sales module − invoice</p></div>
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Returns matched</p><p className="mt-1 text-2xl font-semibold text-emerald-700">{sum.retMatched}</p><p className="text-xs text-muted-foreground">shop-days, SRB</p></div>
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Returns mismatch</p><p className={`mt-1 text-2xl font-semibold ${sum.retProblem ? "text-red-700" : ""}`}>{sum.retProblem}</p><p className="text-xs text-muted-foreground">{rs(sum.retDiff)} sales module − SRB</p></div>
       </section>
       <p className="mt-2 text-xs text-muted-foreground">
-        {from} to {to} · {sum.days} shop-days · {sum.clear} clear on both sides · read {data.generated} PKT.
+        {from} to {to} · {sum.days} shop-days · {sum.clear} clear on sales, returns and net · read {data.generated} PKT.
       </p>
 
       <h2 className={H2}>Not matched ({problems.length})</h2>
-      <Rows rows={problems} empty="Every shop-day in this range matches on sales and on returns." />
+      <Rows rows={problems} empty="Every shop-day in this range matches on sales, on returns and on the net." />
 
       <h2 className={H2}>Every shop-day</h2>
       <Rows rows={rows} empty="No sales and no finance documents for these dates." />
@@ -136,6 +138,12 @@ function Rows({ rows, empty }: { rows: (LedgerShopDay & { name: string; gtech: s
       <Table>
         <TableHeader>
           <TableRow>
+            <TableHead colSpan={2} />
+            <TableHead colSpan={4} className="border-l text-center">Sales: sales module vs Invoice</TableHead>
+            <TableHead colSpan={4} className="border-l text-center">Returns: sales module vs SRB</TableHead>
+            <TableHead colSpan={4} className="border-l text-center">Net: A (sales − returns) vs B (Invoice − SRB)</TableHead>
+          </TableRow>
+          <TableRow>
             <TableHead>Date</TableHead>
             <TableHead>Shop</TableHead>
             <TableHead className="text-right">Sales module</TableHead>
@@ -146,6 +154,10 @@ function Rows({ rows, empty }: { rows: (LedgerShopDay & { name: string; gtech: s
             <TableHead className="text-right">Finance SRB</TableHead>
             <TableHead className="text-right">Difference</TableHead>
             <TableHead>Return</TableHead>
+            <TableHead className="text-right">A: sales module</TableHead>
+            <TableHead className="text-right">B: finance</TableHead>
+            <TableHead className="text-right">A − B</TableHead>
+            <TableHead>Net</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -155,6 +167,7 @@ function Rows({ rows, empty }: { rows: (LedgerShopDay & { name: string; gtech: s
               <TableCell className="whitespace-nowrap">{r.name} <span className="text-xs text-muted-foreground">{r.gtech}</span></TableCell>
               <SideCells side={r.sale} />
               <SideCells side={r.ret} />
+              <SideCells side={r.net} />
             </TableRow>
           ))}
         </TableBody>

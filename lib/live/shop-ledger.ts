@@ -103,7 +103,8 @@ export async function getShopLedger(from: string, to: string): Promise<ShopLedge
   if (!isDay(from) || !isDay(to) || to < from) throw new Error("bad dates");
   const ttl = to >= addDays(pktToday(), -2) ? 3600 : 6 * 3600;
   // past its life the last copy is shown at once while one rebuild runs behind the page
-  return cached(`shop-ledger:${from}:${to}`, ttl, () => loadShopLedger(from, to), { persist: true, staleSeconds: 6 * 3600 });
+  // v2: rows carry the net side; copies saved before that do not, so they are not read back
+  return cached(`shop-ledger:v2:${from}:${to}`, ttl, () => loadShopLedger(from, to), { persist: true, staleSeconds: 6 * 3600 });
 }
 
 async function loadShopLedger(from: string, to: string): Promise<ShopLedger> {

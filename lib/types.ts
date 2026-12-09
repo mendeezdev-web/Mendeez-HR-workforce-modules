@@ -1166,6 +1166,7 @@ export type LedgerShopDay = {
   key: string; // shop location
   sale: Side;
   ret: Side;
+  net: Side; // writeup V2 section 4: A = sales − returns, B = Invoice − SRB
 };
 
 // ---- lib/finance/today ----

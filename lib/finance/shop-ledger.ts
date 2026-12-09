@@ -32,9 +32,23 @@ export function compareSide(moduleAmount: number, financeAmount: number): Side {
   return { module: a, finance: b, difference: a - b, status };
 }
 
-/** One shop's day: sales against the Invoice document, returns against the SRB document. */
+/**
+ * The day's net (writeup V2, section 4): A = sales − returns in the sales module, B = Invoice − SRB in finance.
+ * Matched when A and B agree within the tolerance, mismatch otherwise. A net of 0 is a real figure (sales equal to
+ * returns), so the status comes from whether the day has anything at all, not from the net being non-zero.
+ */
+export function compareNet(sale: Side, ret: Side): Side {
+  const a = sale.module - ret.module;
+  const b = sale.finance - ret.finance;
+  const any = sale.status !== "none" || ret.status !== "none";
+  return { module: a, finance: b, difference: a - b, status: !any ? "none" : Math.abs(a - b) <= TOLERANCE ? "matched" : "mismatch" };
+}
+
+/** One shop's day: sales against the Invoice document, returns against the SRB document, and the net of the two. */
 export function compareShop(day: string, key: string, sales: number, returns: number, invoice: number, srb: number): LedgerShopDay {
-  return { day, key, sale: compareSide(sales, invoice), ret: compareSide(returns, srb) };
+  const sale = compareSide(sales, invoice);
+  const ret = compareSide(returns, srb);
+  return { day, key, sale, ret, net: compareNet(sale, ret) };
 }
 
 export function shopOpen(row: LedgerShopDay) {
@@ -42,6 +56,9 @@ export function shopOpen(row: LedgerShopDay) {
 }
 
 const sideProblem = (s: Side) => s.status === "mismatch" || s.status === "missing" || s.status === "additional";
+
+/** A shop-day that needs a look: sales, returns or the net is off. */
+export const shopProblem = (r: LedgerShopDay) => sideProblem(r.sale) || sideProblem(r.ret) || sideProblem(r.net);
 
 export function summariseShops(rows: LedgerShopDay[]) {
   const count = (pick: (r: LedgerShopDay) => Status, s: Status) => rows.filter((r) => pick(r) === s).length;
@@ -54,7 +71,10 @@ export function summariseShops(rows: LedgerShopDay[]) {
     retMatched: count((r) => r.ret.status, "matched"),
     retProblem: rows.filter((r) => sideProblem(r.ret)).length,
     retDiff: diffOf((r) => r.ret),
-    clear: rows.filter((r) => !sideProblem(r.sale) && !sideProblem(r.ret)).length,
+    netMatched: count((r) => r.net.status, "matched"),
+    netProblem: rows.filter((r) => sideProblem(r.net)).length,
+    netDiff: diffOf((r) => r.net),
+    clear: rows.filter((r) => !shopProblem(r)).length,
   };
 }
 
