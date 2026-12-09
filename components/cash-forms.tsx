@@ -94,6 +94,8 @@ export function CashNotice({ flag }: { flag: string | undefined }) {
     nobill: ["red", "That bill is not in this shop's till figures for this month. Check the number, or try after the next refresh. A bill from an earlier month is recorded by finance."],
     noreward: ["red", "That purchase is below the lowest reward slab, so it earns no till reward."],
     paid: ["red", "The reward on that purchase is already recorded in full."],
+    review: ["red", "Only finance and the area or regional managers review staff till rewards."],
+    reviewnote: ["red", "Say in a few words why the reward is not right (at least 4 letters)."],
   };
   const hit = messages[flag];
   if (!hit) return null;

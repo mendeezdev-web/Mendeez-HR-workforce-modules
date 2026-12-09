@@ -27,6 +27,7 @@ function detail(entry: SlimEntry) {
   if (isReward(entry) && entry.purchaseDate && entry.purchaseDate !== entry.date) parts.push(`for sales of ${day(entry.purchaseDate)}`);
   if (entry.type === "card_settlement") parts.push(`Batch ${entry.batch || "—"}`);
   if (entry.type === "count") parts.push(`Drawer ${money(entry.drawer)}, box ${money(entry.petty)}`);
+  if (entry.type === "reward_review") return [`${entry.ok === false ? "Not right" : "Looks right"} (reward ${entry.ofId})`, entry.note].filter(Boolean).join(" · ");
   if (entry.note) parts.push(entry.note);
   return parts.filter(Boolean).join(" · ") || "—";
 }
@@ -56,7 +57,7 @@ export function CashEntriesTable({ entries, empty }: { entries: SlimEntry[]; emp
               <TableCell>{day(entry.date)}</TableCell>
               <TableCell className="tabular-nums">{entry.id}</TableCell>
               <TableCell>{kind(entry)}</TableCell>
-              <TableCell className="text-right tabular-nums">{entry.type === "count" ? "—" : money(entry.amount)}</TableCell>
+              <TableCell className="text-right tabular-nums">{entry.type === "count" || entry.type === "reward_review" ? "—" : money(entry.amount)}</TableCell>
               <TableCell className="max-w-80 whitespace-normal">{detail(entry)}</TableCell>
               <TableCell>{entry.by || "—"}</TableCell>
               <TableCell>

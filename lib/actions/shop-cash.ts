@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { person, requireModule, shopLock } from "@/lib/access";
 import { canSeeShop } from "@/lib/access-shops";
-import { forgetOutletCash } from "@/lib/live/outlet-cash";
+import { canReviewRewards, forgetOutletCash } from "@/lib/live/outlet-cash";
 import { getCashDoc, insertCashDoc, nextCashId, replaceCashDoc, type CashDoc } from "@/lib/records/shop-cash";
 import { cashText, pktStamp, saveCashEntry } from "@/lib/shop-cash-save";
 import { SHOPS } from "@/lib/shops";
@@ -69,4 +69,51 @@ export async function voidCashEntry(formData: FormData) {
   }
   forgetOutletCash();
   redirect(`/outlets/cash?shop=${shopCode}&saved=1`);
+}
+
+/**
+ * The area manager's or finance's verdict on a staff till reward: "looks right", or "not right" with a few words why.
+ * Saved as its own entry (type reward_review, amount 0) that names the reward entry; the reward itself is never edited.
+ * A later review of the same entry replaces the earlier one on the page; both stay in the book.
+ */
+export async function reviewReward(formData: FormData) {
+  const email = await requireModule("outlets");
+  const id = text(formData.get("id"), 20);
+  const back = String(formData.get("back") || "");
+  const ok = formData.get("ok") === "1";
+  const note = text(formData.get("note"), 300);
+  const to = (flag: string, shopCode: string): never => {
+    const safe = back.startsWith("/outlets/cash?") ? back : `/outlets/cash?shop=${encodeURIComponent(shopCode)}`;
+    redirect(`${safe}&${flag}#rewards`);
+  };
+  if (!canReviewRewards(email)) to("e=review", "");
+  let doc: CashDoc | null = null;
+  try {
+    doc = await getCashDoc(id);
+  } catch {
+    to("e=2", "");
+  }
+  const details = (doc?.details || {}) as Record<string, unknown>;
+  if (!doc || doc.void || doc.type !== "expense" || details.category !== "reward") to("e=1", "");
+  const shopCode = String(doc!.store);
+  if (!(await canSeeShop(email, shopCode))) to("e=1", shopCode);
+  if (!ok && note.length < 4) to("e=reviewnote", shopCode);
+  try {
+    await insertCashDoc({
+      id: await nextCashId(shopCode),
+      type: "reward_review",
+      at: pktStamp(),
+      by: email,
+      by_name: person(email)?.name || email.split("@")[0],
+      store: shopCode,
+      date: doc!.date,
+      amount: 0,
+      details: { of_id: doc!.id, ok, note, bills: details.bills || [], seller_name: details.seller_name || "" },
+      note: "",
+    });
+  } catch {
+    to("e=2", shopCode);
+  }
+  forgetOutletCash();
+  to("saved=1", shopCode);
 }

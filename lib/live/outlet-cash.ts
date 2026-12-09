@@ -1,3 +1,4 @@
+import { canOpen, person, shopLock } from "@/lib/access";
 import { getShopCash } from "@/lib/live/shop-cash-feed";
 import { listCashStores } from "@/lib/records/shop-cash";
 import { depositFigure, openDeposits, rewardTotals } from "@/lib/shop-cash-rules";
@@ -32,6 +33,11 @@ export type SlimEntry = {
   slipId: string;
   /** pictures the old app stored in its own file store; they are not served from here */
   oldPhotos: number;
+  /** a staff till reward: the bills of the purchase it pays */
+  bills: string[];
+  /** a reward review: the reward entry it is about, and the verdict */
+  ofId: string;
+  ok: boolean | null;
 };
 type FeedDay = { d: string; bills: number; net: number; cash: number; card: number; loyalty: number; refund: number; filed: boolean; dsrDep: number | null; dsrExp: number | null; settledGtech: number; rewards: { n: number; amt: number } };
 type ShopPack = { days: FeedDay[]; entries: SlimEntry[]; today: { d: string; asOf: string; bills: number; net: number; cash: number; card: number } | null; legacy: { lastFiled: string; net: number } | null };
@@ -55,6 +61,10 @@ export type CashDay = {
   settledHere: boolean;
   filed: boolean;
   dsrDeposit: number | null;
+  /** expenses on the shop's Daily Sales Report for the day (null when it was not punched) */
+  dsrExpenses: number | null;
+  /** staff till rewards earned on the day (commission ledger) */
+  rewards: { n: number; amt: number };
   depositMissing: boolean;
   drawer: number | null;
   petty: number | null;
@@ -64,6 +74,16 @@ let cache: Pack | null = null;
 
 function money(value: unknown) {
   return Math.round(Number(value) || 0);
+}
+
+/**
+ * Who may mark a staff till reward "looks right" or "not right": finance and the area or regional managers (the old
+ * app's rule: finance or the ASM), and the owner and tech admin. Never a shop-locked login.
+ */
+export function canReviewRewards(email: string) {
+  if (shopLock(email)) return false;
+  const role = person(email)?.role || "";
+  return canOpen(email, "finance") || ["area_manager", "regional_manager", "owner", "techmaster"].includes(role);
 }
 
 /** Drops the cached book so the next read shows a save made just now. */
@@ -114,6 +134,9 @@ async function load(): Promise<Pack | null> {
         note: String(row.note || details.note || ""),
         slipId: typeof slip.id === "string" ? slip.id : "",
         oldPhotos: photos,
+        bills: Array.isArray(details.bills) ? details.bills.map(String) : details.bill ? [String(details.bill)] : [],
+        ofId: String(details.of_id || ""),
+        ok: typeof details.ok === "boolean" ? details.ok : null,
       });
     }
     const days: FeedDay[] = raw.days.map((row) => ({
@@ -182,6 +205,10 @@ export async function getOutletCash(code: string) {
     /** deposits and petty top-ups dated a day the till has no full figures for yet (usually today): they count once it has */
     waiting: [] as { id: string; type: string; date: string; amount: number }[],
     days: [] as CashDay[],
+    /** every full day the feed holds, oldest first, for the period views */
+    allDays: [] as CashDay[],
+    /** every live entry of the shop, for the period views */
+    allEntries: [] as SlimEntry[],
     notFiled: 0,
     legacy: null as null | { lastFiled: string; net: number },
   };
@@ -253,6 +280,8 @@ export async function getOutletCash(code: string) {
       settledHere: settledHere > 0,
       filed: day.filed,
       dsrDeposit: day.dsrDep,
+      dsrExpenses: day.dsrExp,
+      rewards: day.rewards,
       depositMissing: deposited > 0 && !(day.dsrDep != null && Math.abs(day.dsrDep - deposited) <= 1),
       drawer: live || countDay ? drawerAt.get(day.d) ?? null : null,
       petty: live || countDay ? pettyAt.get(day.d) ?? null : null,
@@ -331,6 +360,8 @@ export async function getOutletCash(code: string) {
     monthStill,
     waiting,
     days: monthDays,
+    allDays: figured,
+    allEntries: held.entries,
     notFiled: monthDays.filter((day) => !day.filed && day.net > 0).length,
     legacy: held.legacy,
   };

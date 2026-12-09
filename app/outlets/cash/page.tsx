@@ -6,10 +6,13 @@ import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CashEntriesTable } from "@/components/cash-entries";
 import { CashEntryForm, CashNotice, VoidEntryForm } from "@/components/cash-forms";
-import { addCashEntry, voidCashEntry } from "@/lib/actions/shop-cash";
+import { Button } from "@/components/ui/button";
+import { addCashEntry, reviewReward, voidCashEntry } from "@/lib/actions/shop-cash";
+import { PRESETS, cardRecon, cashRecon, expenseRecon, readPeriod, rewardAudit } from "@/lib/cash-period";
+import { getCommissionLedger } from "@/lib/live/commission-feed";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
-import { getOutletCash } from "@/lib/live/outlet-cash";
+import { canReviewRewards, getOutletCash } from "@/lib/live/outlet-cash";
 import { pktToday } from "@/lib/services/dates";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +23,15 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 function money(value: number | null) {
   if (value == null || !Number.isFinite(value)) return "—";
   return "Rs " + pkr.format(Math.round(value));
+}
+
+function num(value: number) {
+  return pkr.format(Math.round(value));
+}
+
+function signed(value: number) {
+  const n = Math.round(value);
+  return (n > 0 ? "+" : n < 0 ? "−" : "") + pkr.format(Math.abs(n));
 }
 
 function dayLabel(stamp: string) {
@@ -38,22 +50,38 @@ function monthLabel(month: string) {
 export default async function OutletCashPage({
   searchParams,
 }: {
-  searchParams: Promise<{ shop?: string; page?: string; open?: string; list?: string; saved?: string; e?: string }>;
+  searchParams: Promise<{ shop?: string; page?: string; open?: string; list?: string; exp?: string; rw?: string; saved?: string; e?: string; p?: string; from?: string; to?: string }>;
 }) {
   const email = await requireModule("outlets");
   const raw = await searchParams;
   const locked = shopLock(email);
   const shops = await scopedShopsOrLeave(email);
   const shop = pickShop(shops, raw.shop);
-  const data = await getOutletCash(shop.code);
-  const days = slicePage(data.days, readPage(raw.page));
+  const [data, ledger] = await Promise.all([
+    getOutletCash(shop.code),
+    getCommissionLedger().catch((e) => {
+      console.warn("[outlets/cash] commission ledger:", e instanceof Error ? e.message : "read failed");
+      return null;
+    }),
+  ]);
+  // the look-back period (the old app's period bar): a preset, or any from-to inside the three months the feed holds
+  const period = readPeriod(raw, data.today, data.feedFrom);
+  const periodLabel = period.from === period.to ? dayLabel(period.from) : `${dayLabel(period.from)} – ${dayLabel(period.to)}`;
+  const cash = cashRecon(data.allDays, period.from, period.to);
+  const card = cardRecon(data.allDays, period.from, period.to);
+  const expenses = expenseRecon(data.allEntries, data.allDays, period.from, period.to);
+  const rewards = ledger ? rewardAudit(ledger.till, shop.code, data.allEntries, period.from, period.to) : null;
+  const reviewer = canReviewRewards(email);
+  const notFiled = data.allDays.filter((day) => day.date >= period.from && day.date <= period.to && !day.filed && day.net > 0).length;
+  const inPeriod = data.allEntries
+    .filter((entry) => (entry.date >= period.from && entry.date <= period.to) || (entry.at.slice(0, 10) >= period.from && entry.at.slice(0, 10) <= period.to))
+    .sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at));
   const earlier = slicePage(data.earlier, readPage(raw.open));
-  const entries = slicePage(data.entries, readPage(raw.list));
-  const monthTotals = data.days.reduce(
-    (sum, row) => ({ cash: sum.cash + row.cash - row.refund, topups: sum.topups + row.topups, deposited: sum.deposited + row.deposited, still: sum.still + Math.max(0, row.still) }),
-    { cash: 0, topups: 0, deposited: 0, still: 0 },
-  );
-  const query = { shop: shop.code };
+  const entries = slicePage(inPeriod, readPage(raw.list));
+  const expenseRows = slicePage([...expenses.rows].reverse(), readPage(raw.exp));
+  const rewardRows = slicePage(rewards?.rows || [], readPage(raw.rw));
+  const query = { shop: shop.code, from: period.from, to: period.to };
+  const backHref = pageHref("/outlets/cash", query, readPage(raw.rw), "rw");
 
   return (
     <Shell title="Cash" email={email}>
@@ -136,19 +164,6 @@ export default async function OutletCashPage({
         </>
       ) : null}
 
-      {data.rewards ? (
-        <>
-          <h2 className="mt-6 text-sm font-medium">Staff till-cash rewards and expenses, {monthLabel(data.month)}</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Tile label="Rewards earned" value={money(data.rewards.earned)} detail={`${data.rewards.earnedCount} ${data.rewards.earnedCount === 1 ? "purchase" : "purchases"}, from the commission ledger`} />
-            <Tile label="Rewards paid" value={money(data.rewards.paid)} detail={`${data.rewards.paidCount} recorded here`} />
-            <Tile label="Rewards still to pay" value={money(data.rewards.unpaid)} detail={data.rewards.unpaid > 0 ? "Record each as an expense, category reward" : "Nothing outstanding"} />
-            <Tile label="Other expenses" value={money(data.entries.filter((entry) => entry.type === "expense" && entry.category !== "reward").reduce((sum, entry) => sum + entry.amount, 0))} detail={`${data.entries.filter((entry) => entry.type === "expense" && entry.category !== "reward").length} recorded this month`} />
-          </div>
-          <p className="mt-2 text-sm text-muted-foreground">Rewards are paid from the petty box. Earned is by the day of the sale; paid is by the day of the purchase the reward is for. Each payment and expense is listed under Entries below.</p>
-        </>
-      ) : null}
-
       <h2 className="mt-6 text-sm font-medium">Daily close count</h2>
       <ReadMore
         text={`${data.drawer == null ? "No count is saved, so there is no figure for what the drawer should hold." : `The drawer should hold ${money(data.drawer)}. The petty box should hold ${data.petty ? money(data.petty.balance) : "—"}.`}${data.lastCount ? ` Last count ${dayLabel(data.lastCount.date)}: drawer ${money(data.lastCount.drawer)}, box ${money(data.lastCount.petty)}.` : " No count is saved yet."}${data.lastCount?.variance ? ` The drawer count was ${data.lastCount.variance > 0 ? "over" : "short"} by ${money(Math.abs(data.lastCount.variance))} against the expected figure.` : ""}`}
@@ -183,65 +198,302 @@ export default async function OutletCashPage({
         </>
       ) : null}
 
-      <h2 className="mt-6 text-sm font-medium">{monthLabel(data.month)}</h2>
-      {days.total ? (
+      <section id="period" className="mt-8 scroll-mt-4">
+        <h2 className="text-base font-semibold">Reconciliation, {periodLabel}</h2>
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          {PRESETS.map((item) => (
+            <Link
+              key={item.id}
+              href={`/outlets/cash?shop=${shop.code}&p=${item.id}#period`}
+              className={`rounded-md px-3 py-1.5 text-sm ring-1 ${period.preset === item.id ? "bg-foreground text-background ring-foreground" : "bg-card ring-foreground/15 hover:ring-foreground/40"}`}
+            >
+              {item.label}
+            </Link>
+          ))}
+          <form method="get" action="/outlets/cash#period" className="flex flex-wrap items-end gap-2">
+            <input type="hidden" name="shop" value={shop.code} />
+            <label className="grid gap-1 text-xs text-muted-foreground">
+              From
+              <input type="date" name="from" defaultValue={period.from} min={data.feedFrom || undefined} max={data.today} className="h-9 rounded-md bg-card px-2 text-sm text-foreground ring-1 ring-foreground/15" />
+            </label>
+            <label className="grid gap-1 text-xs text-muted-foreground">
+              To
+              <input type="date" name="to" defaultValue={period.to} min={data.feedFrom || undefined} max={data.today} className="h-9 rounded-md bg-card px-2 text-sm text-foreground ring-1 ring-foreground/15" />
+            </label>
+            <Button type="submit" size="sm">Apply</Button>
+          </form>
+          <a href={`/outlets/cash/export?shop=${shop.code}&from=${period.from}&to=${period.to}`} className="ml-auto rounded-md px-3 py-1.5 text-sm ring-1 ring-foreground/15 hover:ring-foreground/40">Download CSV, all sections</a>
+        </div>
         <p className="mt-2 text-sm text-muted-foreground">
-          This month: cash sales less refunds {money(monthTotals.cash)} − {money(monthTotals.topups)} taken into the petty box = {money(monthTotals.cash - monthTotals.topups)} to deposit. Recorded {money(monthTotals.deposited)}; still to deposit {money(data.monthStill)}{data.monthStill !== monthTotals.still ? " (a deposit recorded on a later day is counted against the earlier days still open)" : ""}. Petty expenses, staff till rewards included, are paid from the petty box, so they are shown for reference and not deducted again.
+          Every figure below is worked out from the till and from what is recorded here; nothing in it is typed in.{period.note ? ` ${period.note}` : ""}{data.feedFrom ? ` The cash figures go back to ${dayLabel(data.feedFrom)}; full days run through ${dayLabel(data.feedTo)}.` : ""}
         </p>
-      ) : null}
-      {data.notFiled ? <p className="mt-2 text-sm text-amber-700">{data.notFiled} {data.notFiled === 1 ? "day has" : "days have"} sales and no Daily Sales Report yet.</p> : null}
-      <div className="mt-3 overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Day</TableHead>
-              <TableHead className="text-right">Cash sales</TableHead>
-              <TableHead className="text-right">Cash refunds</TableHead>
-              <TableHead className="text-right">To petty box</TableHead>
-              <TableHead className="text-right">Petty expenses</TableHead>
-              <TableHead className="text-right">Expected deposit</TableHead>
-              <TableHead className="text-right">Recorded</TableHead>
-              <TableHead className="text-right">Still to deposit</TableHead>
-              <TableHead className="text-right">Card sales</TableHead>
-              <TableHead className="text-right">Card settled</TableHead>
-              <TableHead>Daily Sales Report</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {days.rows.map((row) => (
-              <TableRow key={row.date}>
-                <TableCell>{dayLabel(row.date)}</TableCell>
-                <TableCell className="text-right">{money(row.cash)}</TableCell>
-                <TableCell className="text-right">{row.refund ? money(row.refund) : "—"}</TableCell>
-                <TableCell className="text-right">{row.topups ? money(row.topups) : "—"}</TableCell>
-                <TableCell className="text-right text-muted-foreground">{row.expenses ? money(row.expenses) : "—"}</TableCell>
-                <TableCell className="text-right">{money(row.expected)}</TableCell>
-                <TableCell className="text-right">{money(row.deposited)}</TableCell>
-                <TableCell className={`text-right ${row.still > 0 ? "font-medium text-amber-700" : ""}`}>{money(row.still)}</TableCell>
-                <TableCell className="text-right">{money(row.card)}</TableCell>
-                <TableCell className={`text-right ${row.card > 0 && row.settled === 0 ? "font-medium text-amber-700" : ""}`}>{row.card > 0 || row.settled ? money(row.settled) : "—"}</TableCell>
-                <TableCell>{row.net > 0 ? (row.filed ? "Punched" : "Not punched") : "—"}</TableCell>
+
+        <h3 className="mt-6 text-sm font-medium">Cash reconciliation</h3>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <Tile label="Cash sales (till)" value={money(cash.tot.sales)} />
+          <Tile label="− Refunds − to petty box" value={money(cash.tot.refunds + cash.tot.topups)} detail={`refunds ${money(cash.tot.refunds)} · petty ${money(cash.tot.topups)}`} />
+          <Tile label="= Should be deposited" value={money(cash.tot.should)} />
+          <Tile label="Deposited (recorded here)" value={money(cash.tot.deposited)} detail={`in GTech DSR ${money(cash.tot.gtech)}`} />
+          <Tile label="Difference" value={signed(cash.tot.diff)} detail={cash.tot.diff > 0 ? "not yet deposited" : cash.tot.diff < 0 ? "more recorded than the period's cash" : "all deposited"} tone={cash.tot.diff > 9 ? "text-amber-700" : cash.tot.diff < -9 ? "text-red-700" : "text-emerald-700"} />
+        </div>
+        {period.preset === "this" ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            After a deposit recorded on a later day is set against the earlier days still open, this month still has {money(data.monthStill)} to deposit.
+          </p>
+        ) : null}
+        {notFiled ? <p className="mt-2 text-sm text-amber-700">{notFiled} {notFiled === 1 ? "day has" : "days have"} sales and no Daily Sales Report yet.</p> : null}
+        <div className="mt-3 overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Day</TableHead>
+                <TableHead className="text-right">Cash sales</TableHead>
+                <TableHead className="text-right">− Refunds</TableHead>
+                <TableHead className="text-right">− To petty box</TableHead>
+                <TableHead className="text-right">= Should deposit</TableHead>
+                <TableHead className="text-right">Deposited here</TableHead>
+                <TableHead className="text-right">In GTech DSR</TableHead>
+                <TableHead className="text-right">Difference (day)</TableHead>
+                <TableHead className="text-right">Not yet deposited (running)</TableHead>
               </TableRow>
-            ))}
-            {!days.total ? <TableRow><TableCell colSpan={11} className="text-muted-foreground">No full days in this month yet.</TableCell></TableRow> : null}
-          </TableBody>
-        </Table>
-      </div>
-      <Pager {...days} href={(n) => pageHref("/outlets/cash", query, n)} />
-      <h2 className="mt-6 text-sm font-medium">Entries, {monthLabel(data.month)}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Every entry for this month or recorded in it, newest first. Use the entry number to void one recorded in error.</p>
-      <CashEntriesTable entries={entries.rows} empty="Nothing recorded for this month yet." />
-      <Pager {...entries} href={(n) => pageHref("/outlets/cash", query, n, "list")} />
+            </TableHeader>
+            <TableBody>
+              {cash.rows.map((row) => (
+                <TableRow key={row.d}>
+                  <TableCell>{dayLabel(row.d)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{num(row.sales)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{row.refunds ? num(row.refunds) : "—"}</TableCell>
+                  <TableCell className="text-right tabular-nums">{row.topups ? num(row.topups) : "—"}</TableCell>
+                  <TableCell className="text-right font-medium tabular-nums">{num(row.should)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{row.deposited ? num(row.deposited) : "—"}</TableCell>
+                  <TableCell className="text-right tabular-nums">{row.filed ? num(row.gtech || 0) : <span className="text-muted-foreground">not punched</span>}</TableCell>
+                  <TableCell className={`text-right tabular-nums ${row.diff > 9 ? "text-amber-700" : row.diff < -9 ? "text-red-700" : "text-emerald-700"}`}>{signed(row.diff)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{num(row.running)}</TableCell>
+                </TableRow>
+              ))}
+              {cash.rows.length ? (
+                <TableRow className="border-t-2 font-semibold">
+                  <TableCell>Total</TableCell>
+                  <TableCell className="text-right tabular-nums">{num(cash.tot.sales)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{num(cash.tot.refunds)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{num(cash.tot.topups)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{num(cash.tot.should)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{num(cash.tot.deposited)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{num(cash.tot.gtech)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{signed(cash.tot.diff)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{num(cash.tot.diff)}</TableCell>
+                </TableRow>
+              ) : (
+                <TableRow><TableCell colSpan={9} className="text-muted-foreground">No cash in this period.</TableCell></TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+        <p className="mt-2 text-sm text-muted-foreground">Should deposit = cash sales − cash refunds − cash moved into the petty box. Petty expenses, staff till rewards included, are paid from the petty box, so they are not deducted again. A deposit is dated by the sales day its cash came from.</p>
+
+        <h3 className="mt-8 text-sm font-medium">Card reconciliation</h3>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Tile label="Card sales (till)" value={money(card.tot.sales)} />
+          <Tile label="Settled" value={money(card.tot.settled)} detail="batch slips here, else the DSR terminal rows" />
+          <Tile label="Difference" value={signed(card.tot.diff)} tone={Math.abs(card.tot.diff) > 9 ? "text-amber-700" : "text-emerald-700"} />
+          <Tile label="Days not settled" value={String(card.tot.unsettled)} tone={card.tot.unsettled ? "text-amber-700" : ""} />
+        </div>
+        <div className="mt-3 overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Day</TableHead>
+                <TableHead className="text-right">Card sales</TableHead>
+                <TableHead className="text-right">Settled</TableHead>
+                <TableHead className="text-right">Difference</TableHead>
+                <TableHead>From</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {card.rows.map((row) => (
+                <TableRow key={row.d}>
+                  <TableCell>{dayLabel(row.d)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{num(row.sales)}</TableCell>
+                  <TableCell className={`text-right tabular-nums ${row.sales > 0 && !row.settled ? "font-medium text-amber-700" : ""}`}>{row.settled ? num(row.settled) : "not settled"}</TableCell>
+                  <TableCell className={`text-right tabular-nums ${Math.abs(row.diff) > 9 ? "text-amber-700" : "text-emerald-700"}`}>{signed(row.diff)}</TableCell>
+                  <TableCell className="text-muted-foreground">{row.source === "here" ? "Slip recorded here" : row.source === "gtech" ? "GTech DSR" : "—"}</TableCell>
+                </TableRow>
+              ))}
+              {card.rows.length ? (
+                <TableRow className="border-t-2 font-semibold">
+                  <TableCell>Total</TableCell>
+                  <TableCell className="text-right tabular-nums">{num(card.tot.sales)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{num(card.tot.settled)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{signed(card.tot.diff)}</TableCell>
+                  <TableCell />
+                </TableRow>
+              ) : (
+                <TableRow><TableCell colSpan={5} className="text-muted-foreground">No card sales in this period.</TableCell></TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+
+        <h3 className="mt-8 text-sm font-medium">Expenses from the petty box</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {money(expenses.total)} recorded here in {expenses.rows.length} {expenses.rows.length === 1 ? "entry" : "entries"}, against {money(expenses.topups)} taken into the box from sales. The Daily Sales Reports for these days carry {money(expenses.gtech)} of expenses.
+        </p>
+        {expenses.heads.length ? (
+          <div className="mt-3 overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Head</TableHead>
+                  <TableHead className="text-right">Entries</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {expenses.heads.map((row) => (
+                  <TableRow key={row.head}>
+                    <TableCell>{row.head}</TableCell>
+                    <TableCell className="text-right tabular-nums">{row.n}</TableCell>
+                    <TableCell className="text-right tabular-nums">{num(row.amount)}</TableCell>
+                  </TableRow>
+                ))}
+                <TableRow className="border-t-2 font-semibold">
+                  <TableCell>Total</TableCell>
+                  <TableCell className="text-right tabular-nums">{expenses.rows.length}</TableCell>
+                  <TableCell className="text-right tabular-nums">{num(expenses.total)}</TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </div>
+        ) : null}
+        <div className="mt-3 overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Day</TableHead>
+                <TableHead>Entry</TableHead>
+                <TableHead>Head</TableHead>
+                <TableHead>What</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+                <TableHead>By</TableHead>
+                <TableHead>Receipt</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {expenseRows.rows.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell>{dayLabel(row.d)}</TableCell>
+                  <TableCell className="tabular-nums">{row.id}</TableCell>
+                  <TableCell>{row.head}</TableCell>
+                  <TableCell className="max-w-80 whitespace-normal">{row.what || "—"}</TableCell>
+                  <TableCell className="text-right tabular-nums">{num(row.amount)}</TableCell>
+                  <TableCell>{row.by || "—"}</TableCell>
+                  <TableCell>{row.slipId ? <a href={`/api/cash/slip?id=${encodeURIComponent(row.slipId)}`} target="_blank" rel="noopener" className="underline">View</a> : row.oldPhotos ? <span className="text-muted-foreground">In the old app</span> : "—"}</TableCell>
+                </TableRow>
+              ))}
+              {!expenseRows.total ? <TableRow><TableCell colSpan={7} className="text-muted-foreground">No expenses recorded in this period.</TableCell></TableRow> : null}
+            </TableBody>
+          </Table>
+        </div>
+        <Pager {...expenseRows} href={(n) => pageHref("/outlets/cash", query, n, "exp")} />
+
+        <h3 id="rewards" className="mt-8 scroll-mt-4 text-sm font-medium">Staff till-cash rewards</h3>
+        {rewards ? (
+          <>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Earned on the till against recorded here, purchase by purchase.{rewards.flagged ? ` ${rewards.flagged} flagged for review (${rewards.flaggedOpen} recorded and not yet reviewed).` : ""}
+              {rewards.detailFrom && (period.from < rewards.detailFrom || period.to > rewards.detailTo) ? ` Purchase detail is kept for the commission month only (${dayLabel(rewards.detailFrom)} to ${dayLabel(rewards.detailTo)}); other days are not listed.` : ""}
+            </p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <Tile label="Earned (till, purchase rule)" value={money(rewards.earned)} detail={`${rewards.rows.length} ${rewards.rows.length === 1 ? "purchase" : "purchases"}`} />
+              <Tile label="Recorded here" value={money(rewards.recorded)} detail="with the bill photos" />
+              <Tile label="Not recorded" value={money(rewards.notRecorded)} detail={`${rewards.notRecordedCount} of ${rewards.rows.length} purchases`} tone={rewards.notRecorded > 0 ? "text-red-700" : ""} />
+              <Tile label="Other expenses" value={money(expenses.rows.filter((row) => !row.reward).reduce((sum, row) => sum + row.amount, 0))} detail={`${expenses.rows.filter((row) => !row.reward).length} in this period`} />
+            </div>
+            <div className="mt-3 overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Day</TableHead>
+                    <TableHead>Seller</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Bills</TableHead>
+                    <TableHead>Flags and review</TableHead>
+                    <TableHead className="text-right">Purchase net</TableHead>
+                    <TableHead className="text-right">Reward</TableHead>
+                    <TableHead className="text-right">Recorded</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rewardRows.rows.map((row) => (
+                    <TableRow key={row.bills.join("+")}>
+                      <TableCell className="align-top">{dayLabel(row.d)}</TableCell>
+                      <TableCell className="max-w-56 whitespace-normal align-top">{row.seller}</TableCell>
+                      <TableCell className="align-top">{row.customer || "—"}</TableCell>
+                      <TableCell className="align-top tabular-nums">{row.bills.join(" + ")}{row.bills.length > 1 ? <span className="text-amber-700"> split</span> : null}</TableCell>
+                      <TableCell className="max-w-72 whitespace-normal align-top">
+                        {row.flags.map((flag) => <p key={flag} className="text-amber-700">⚑ {flag}</p>)}
+                        {row.review ? (
+                          <p className={row.review.ok ? "text-emerald-700" : "text-red-700"}>
+                            {row.review.ok ? "Looks right" : "Not right"}{row.review.note ? `: ${row.review.note}` : ""} · {row.review.by}
+                          </p>
+                        ) : row.paid && reviewer ? (
+                          <form action={reviewReward} className="mt-1 flex flex-wrap items-center gap-1">
+                            <input type="hidden" name="id" value={row.paid.id} />
+                            <input type="hidden" name="back" value={backHref} />
+                            <input name="note" maxLength={300} placeholder="Note (needed for not right)" className="h-7 w-44 rounded-md bg-card px-2 text-xs ring-1 ring-foreground/15" />
+                            <Button type="submit" name="ok" value="1" size="sm" variant="outline" className="h-7 px-2 text-xs">Looks right</Button>
+                            <Button type="submit" name="ok" value="0" size="sm" variant="outline" className="h-7 px-2 text-xs">Not right</Button>
+                          </form>
+                        ) : !row.flags.length ? "—" : null}
+                      </TableCell>
+                      <TableCell className="text-right align-top tabular-nums">
+                        {num(row.net)}
+                        {row.redeem ? <p className="text-xs text-muted-foreground">incl. loyalty points {num(row.redeem)}</p> : null}
+                      </TableCell>
+                      <TableCell className="text-right align-top tabular-nums">{num(row.reward)}</TableCell>
+                      <TableCell className="text-right align-top tabular-nums">
+                        {row.paid ? (
+                          <>
+                            <span className={row.paid.amount < row.reward ? "text-amber-700" : ""}>{num(row.paid.amount)}</span>
+                            <p className="text-xs text-muted-foreground">
+                              {row.paid.id}
+                              {row.paid.slipId ? <> · <a href={`/api/cash/slip?id=${encodeURIComponent(row.paid.slipId)}`} target="_blank" rel="noopener" className="underline">photo</a></> : row.paid.oldPhotos ? " · photo in the old app" : " · no photo"}
+                            </p>
+                          </>
+                        ) : (
+                          <span className="font-medium text-red-700">Not recorded</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {!rewardRows.total ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">No purchase earned a till reward in this period.</TableCell></TableRow> : null}
+                </TableBody>
+              </Table>
+            </div>
+            <Pager {...rewardRows} href={(n) => pageHref("/outlets/cash", query, n, "rw")} />
+            <p className="mt-2 text-sm text-muted-foreground">
+              Rewards are paid from the petty box and recorded above as an expense of the reward kind, naming the bill.{reviewer ? " A flagged reward is reviewed here: Looks right, or Not right with a few words why." : " Finance or the area manager reviews the flagged ones."}
+            </p>
+          </>
+        ) : (
+          <p className="mt-2 text-sm text-muted-foreground">The commission ledger could not be read just now, so the purchases are not listed. Refresh in a minute.</p>
+        )}
+
+        <h3 className="mt-8 text-sm font-medium">Entries, {periodLabel}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">Every entry dated in the period or recorded in it, newest first. Use the entry number to void one recorded in error.</p>
+        <CashEntriesTable entries={entries.rows} empty="Nothing recorded in this period." />
+        <Pager {...entries} href={(n) => pageHref("/outlets/cash", query, n, "list")} />
+      </section>
       {data.legacy ? <ReadMore text={`The running cash on the Daily Sales Report is separate: ${money(data.legacy.net)} as of ${dayLabel(data.legacy.lastFiled)}. The figures above start from the first count recorded here.`} lines={2} className="mt-3 text-sm text-muted-foreground" /> : null}
     </Shell>
   );
 }
 
-function Tile({ label, value, detail }: { label: string; value: string; detail?: string }) {
+function Tile({ label, value, detail, tone = "" }: { label: string; value: string; detail?: string; tone?: string }) {
   return (
     <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
       <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+      <p className={`mt-1 text-2xl font-semibold tabular-nums ${tone}`}>{value}</p>
       {detail ? <p className="mt-1 text-sm text-muted-foreground">{detail}</p> : null}
     </div>
   );
