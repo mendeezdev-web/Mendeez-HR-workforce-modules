@@ -4,7 +4,7 @@ import { Shell } from "@/components/shell";
 import { getBillSales } from "@/lib/api/bill-sales";
 import { inputsFor } from "@/lib/records/finance-inputs";
 import { getGlMonth, glConfigured } from "@/lib/api/gl";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ function money(n: number) {
 }
 
 export default async function FinanceReportsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("finance");
   const q = await searchParams;
   let error = "";
   let data = null as Awaited<ReturnType<typeof getGlMonth>> | null;

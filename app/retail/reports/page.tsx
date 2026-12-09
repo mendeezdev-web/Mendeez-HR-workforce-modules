@@ -29,8 +29,8 @@ import {
   type TargetRow,
 } from "@/lib/live/retail-reports";
 import { SHOPS } from "@/lib/shops";
-import { requireUser } from "@/lib/session";
 import { scopedCodes } from "@/lib/access-shops";
+import { requireModule } from "@/lib/access";
 
 
 export const dynamic = "force-dynamic";
@@ -118,7 +118,7 @@ export default async function RetailReportsPage({
 }: {
   searchParams: Promise<{ view?: string; period?: string; cmp?: string; shop?: string; from?: string; to?: string; page?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("retail");
   const raw = await searchParams;
   const within = await scopedCodes(email);
   const q = readReportQuery(raw, within ?? null);

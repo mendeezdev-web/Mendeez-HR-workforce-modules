@@ -3,7 +3,7 @@ import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { getPlanningReports, type Tile } from "@/lib/live/planning-reports";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +31,7 @@ const DESK: [string, string][] = [
 ];
 
 export default async function PlanningReportsPage() {
-  const email = await requireUser();
+  const email = await requireModule("planning");
   const data = await getPlanningReports();
   const pack = "tiles" in data && !data.error ? data : null;
 

@@ -5,14 +5,14 @@ import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { consultantWork, getConsultantOps } from "@/lib/live/consultant";
 import { dbConfigured } from "@/lib/api/gtech";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 
 export default async function ConsultantPage({ searchParams }: { searchParams: Promise<{ page?: string; work?: string; leak?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("consultant");
   const q = await searchParams;
   const work = await consultantWork();
   let error = "";

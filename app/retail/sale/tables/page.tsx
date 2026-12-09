@@ -6,8 +6,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { dbConfigured } from "@/lib/api/gtech";
 import { getRetailShelf, type RetailShelf, type ShelfProblem, type ShelfShop } from "@/lib/live/retail-shelf";
 import { SHOPS, shopByCode } from "@/lib/shops";
-import { requireUser } from "@/lib/session";
 import { retailShop } from "@/lib/access-shops";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +24,7 @@ export default async function SaleTablesPage({
 }: {
   searchParams: Promise<{ area?: string; shop?: string; band?: string; page?: string; prob?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("retail");
   const q = await searchParams;
   let error = "";
   let data: RetailShelf | null = null;

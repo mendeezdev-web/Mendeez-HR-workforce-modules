@@ -18,8 +18,8 @@ import {
   type RetailCustomers,
 } from "@/lib/live/retail-customers";
 import { SHOPS, shopByCode } from "@/lib/shops";
-import { requireUser } from "@/lib/session";
 import { retailShop } from "@/lib/access-shops";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +52,7 @@ export default async function RetailCustomersPage({
 }: {
   searchParams: Promise<{ period?: string; shop?: string; from?: string; to?: string; staff?: string; redeem?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("retail");
   const q = await searchParams;
   const period = readCustomerPeriod(q.period);
   const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);

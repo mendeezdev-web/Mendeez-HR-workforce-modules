@@ -2,7 +2,7 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { getWarehousePolicies } from "@/lib/live/warehouse-policies";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,7 @@ function tone(status: string) {
 }
 
 export default async function WarehousePoliciesPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("warehouse");
   const raw = await searchParams;
   const data = await getWarehousePolicies();
   const rows = slicePage(data.policies, readPage(raw.page));

@@ -6,12 +6,12 @@ import { createLook, updateLook } from "@/lib/actions/looks";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { listLooks } from "@/lib/records/looks";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
 export default async function LooksPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("creative");
   const q = await searchParams;
   const looks = slicePage(await listLooks(), readPage(q.page));
 

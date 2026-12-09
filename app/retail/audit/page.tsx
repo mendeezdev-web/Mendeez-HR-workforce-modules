@@ -6,8 +6,8 @@ import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { auditMonths, getRetailAudit, getRetailAuditShop, monthLabel, type AuditVariance } from "@/lib/live/retail-audit";
 import { shopByCode } from "@/lib/shops";
-import { requireUser } from "@/lib/session";
 import { retailShop } from "@/lib/access-shops";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +51,7 @@ export default async function RetailAuditPage({
 }: {
   searchParams: Promise<{ month?: string; shop?: string; page?: string; mix?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("retail");
   const q = await searchParams;
   const data = await getRetailAudit(q.month || "");
   const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);

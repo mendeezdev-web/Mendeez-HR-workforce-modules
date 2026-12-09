@@ -20,8 +20,8 @@ import {
   type BankId, type BankSide, type BookEntry, type GtechTxn, type LineMatch, type LineStatus, type ShopRecord, type StatementLine,
 } from "@/lib/finance/bank-recon";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
-import { requireUser } from "@/lib/session";
 import { LinkTabs } from "@/components/link-tabs";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +55,7 @@ async function attempt<T>(fn: () => Promise<T>): Promise<{ data: T | null; error
 }
 
 export default async function BankPage({ searchParams }: { searchParams: Promise<Q> }) {
-  const email = await requireUser();
+  const email = await requireModule("finance");
   const q = await searchParams;
   const today = pktToday();
   const view = VIEWS.some((v) => v.id === q.view) ? (q.view as (typeof VIEWS)[number]["id"]) : "recon";

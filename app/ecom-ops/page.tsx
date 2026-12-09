@@ -10,9 +10,8 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 import { finishIssue, recordIssue, recordOutcome } from "@/lib/actions/ecom-ops";
 import { Shell } from "@/components/shell";
 import { getEcomOps, type OpsOrder } from "@/lib/live/ecom-ops";
-import { requireUser } from "@/lib/session";
 import { shopifyConfigured } from "@/lib/api/shopify";
-import { shopLock } from "@/lib/access";
+import { shopLock, requireModule } from "@/lib/access";
 import { getBoard, type Board } from "@/lib/live/ecom-board";
 import { CouriersView, TodayView } from "./board";
 
@@ -57,7 +56,7 @@ async function loadBoard(): Promise<{ board: Board | null; note: string }> {
 type OpsQuery = { view?: string; page?: string; card?: string; clock?: string; courier?: string; state?: string };
 
 export default async function EcomOpsPage({ searchParams }: { searchParams: Promise<OpsQuery> }) {
-  const email = await requireUser();
+  const email = await requireModule("ecom-ops");
   const q = await searchParams;
   const page = readPage(q.page);
   const view = (VIEWS.some((v) => v[0] === q.view) ? q.view : "today") as View;

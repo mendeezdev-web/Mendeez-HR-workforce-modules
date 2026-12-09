@@ -17,11 +17,10 @@ import {
   type PeriodStaff,
 } from "@/lib/live/retail-period";
 import { shopByCode } from "@/lib/shops";
-import { requireUser } from "@/lib/session";
 import { retailShop, scopedCodes } from "@/lib/access-shops";
 import { ReadMore } from "@/components/read-more";
 import { RetailTodayBoard, ShopChecks, WhereToGo } from "@/components/retail-today";
-import { person, shopLock } from "@/lib/access";
+import { person, shopLock, requireModule } from "@/lib/access";
 import { getRetailSale, type RetailSale } from "@/lib/live/retail-sale";
 import { getRetailVisits, type RetailVisits } from "@/lib/live/retail-visits";
 
@@ -75,7 +74,7 @@ type PeriodData = {
 };
 
 export default async function RetailPage({ searchParams }: { searchParams: Promise<Query> }) {
-  const email = await requireUser();
+  const email = await requireModule("retail");
   const q = await searchParams;
   const period = readPeriod(q.period);
   const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);

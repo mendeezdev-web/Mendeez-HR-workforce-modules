@@ -7,7 +7,7 @@ import { decide, raise } from "@/lib/actions/approvals";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { APPROVAL_TYPES, listApprovals } from "@/lib/records/approvals";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +15,9 @@ const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const label = Object.fromEntries(APPROVAL_TYPES.map((t) => [t.id, t.label]));
 
 export default async function ApprovalsPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; closed?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("approvals");
   const q = await searchParams;
+  const mine = (raisedBy: string) => raisedBy.trim().toLowerCase() === email.trim().toLowerCase();
   const items = await listApprovals();
   const open = slicePage(items.filter((a) => a.status === "pending"), readPage(q.page));
   const closed = slicePage(items.filter((a) => a.status !== "pending"), readPage(q.closed));
@@ -28,7 +29,13 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
         lines={2}
         text="FOC, purchase orders, petty cash, and refunds are saved on this server. Approving a purchase order here does not change GTech. A refund needs a reason. Do not put a phone number in the note."
       />
-      {q.e ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">That request was not saved. A refund needs a reason, and a closed request cannot be decided again.</p> : null}
+      {q.e ? (
+        <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
+          {q.e === "own"
+            ? "You raised that request, so someone else must approve or reject it. You can still cancel it."
+            : "That request was not saved. A refund needs a reason, and a closed request cannot be decided again."}
+        </p>
+      ) : null}
       <form action={raise} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 grid gap-3 sm:grid-cols-2">
         <FieldSelect name="type" defaultValue="foc" options={APPROVAL_TYPES.map((t) => ({ value: t.id, label: t.label }))} />
         <Input name="amount" inputMode="numeric" placeholder="Amount in Rs, optional" />
@@ -46,7 +53,14 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
             <form id={`approval-${a.id}`} action={decide} className="mt-3 flex flex-wrap items-center gap-2">
               <input type="hidden" name="id" value={a.id} />
               <Input name="note" placeholder="Decision note" className="w-56" />
-              <SubmitMenu form={`approval-${a.id}`} label="Decide" name="status" items={[{ value: "approved", label: "Approve" }, { value: "rejected", label: "Reject", destructive: true }, { value: "cancelled", label: "Cancel" }]} />
+              {mine(a.raisedBy) ? (
+                <>
+                  <SubmitMenu form={`approval-${a.id}`} label="Decide" name="status" items={[{ value: "cancelled", label: "Cancel" }]} />
+                  <span className="text-xs text-muted-foreground">You raised this. Someone else must approve it.</span>
+                </>
+              ) : (
+                <SubmitMenu form={`approval-${a.id}`} label="Decide" name="status" items={[{ value: "approved", label: "Approve" }, { value: "rejected", label: "Reject", destructive: true }, { value: "cancelled", label: "Cancel" }]} />
+              )}
             </form>
           </li>
         ))}

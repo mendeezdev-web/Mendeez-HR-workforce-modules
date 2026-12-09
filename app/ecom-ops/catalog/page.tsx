@@ -8,7 +8,7 @@ import { publishCatalogAction } from "@/lib/actions/catalog";
 import { checkCatalogProduct, type CatalogCheck } from "@/lib/live/catalog-publish";
 import { canPublish } from "@/lib/live/shopify-publish";
 import { getCatalogTriage, type Triage } from "@/lib/live/catalog-triage";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +30,7 @@ async function load(): Promise<Triage | null> {
 }
 
 export default async function CatalogSorterPage({ searchParams }: { searchParams: Promise<{ handle?: string; error?: string; done?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("ecom-ops");
   const q = await searchParams;
   const t = await load();
   const approver = canPublish(email);

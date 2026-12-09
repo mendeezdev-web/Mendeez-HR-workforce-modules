@@ -4,15 +4,15 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { dbConfigured } from "@/lib/api/gtech";
-import { requireUser } from "@/lib/session";
 import { getWarehouse } from "@/lib/live/warehouse";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK");
 
 export default async function WarehousePage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; air?: string; loc?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("warehouse");
   const q = await searchParams;
 
   let error = "";

@@ -1,3 +1,4 @@
+import { requireModule } from "@/lib/access";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Shell } from "@/components/shell";
@@ -6,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { requireUser } from "@/lib/session";
 import { addDays, isDay, pktToday } from "@/lib/services/dates";
 import { LEDGER_ACCOUNTS, TOLERANCE, daysBetween, summariseShops, type ReconRow, type ShopDay, type Side, type Status } from "@/lib/finance/shop-ledger";
 import { getShopLedger, type ShopLedger } from "@/lib/live/shop-ledger";
@@ -40,7 +40,7 @@ const dayLabel = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("e
 type Q = { from?: string; to?: string; shop?: string };
 
 export default async function ShopLedgerPage({ searchParams }: { searchParams: Promise<Q> }) {
-  const email = await requireUser();
+  const email = await requireModule("finance");
   const q = await searchParams;
   const today = pktToday();
   const yesterday = addDays(today, -1);

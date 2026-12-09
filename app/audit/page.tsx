@@ -5,7 +5,7 @@ import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { auditLocations, getAuditLoc, getAuditStart } from "@/lib/live/audit";
 import { dbConfigured } from "@/lib/api/gtech";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ const num = new Intl.NumberFormat("en-PK");
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<{ loc?: string; page?: string; move?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("audit");
   const q = await searchParams;
   const loc = auditLocations().find((l) => l.code === q.loc);
   let error = "";

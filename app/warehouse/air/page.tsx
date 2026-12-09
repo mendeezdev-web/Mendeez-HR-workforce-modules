@@ -5,7 +5,7 @@ import { ReadMore } from "@/components/read-more";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AIR_FLAG_LABEL, AIR_FLAGS, airHref, getWarehouseAir } from "@/lib/live/warehouse-air";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +28,7 @@ export default async function WarehouseAirPage({
 }: {
   searchParams: Promise<{ flag?: string; from?: string; to?: string; q?: string; page?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("warehouse");
   const raw = await searchParams;
   const data = await getWarehouseAir(raw);
   const rows = slicePage(data.rows, readPage(raw.page));

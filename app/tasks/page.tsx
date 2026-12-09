@@ -5,13 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createTask, moveTask } from "@/lib/actions/tasks";
 import { Shell } from "@/components/shell";
-import { requireUser } from "@/lib/session";
 import { STATUSES, TEAMS, listTasks } from "@/lib/records/tasks";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
 export default async function TasksPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; done?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("tasks");
   const q = await searchParams;
   const tasks = await listTasks();
   const open = slicePage(tasks.filter((t) => t.status !== "done"), readPage(q.page));

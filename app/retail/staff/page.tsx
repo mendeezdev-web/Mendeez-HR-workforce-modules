@@ -7,8 +7,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { dbConfigured } from "@/lib/api/gtech";
 import { PERIODS, PERIOD_LABEL, getRetailCompare, getRetailPeriod, readPeriod, type CompareShop, type PeriodStaff } from "@/lib/live/retail-period";
 import { SHOPS, shopByCode } from "@/lib/shops";
-import { requireUser } from "@/lib/session";
 import { retailShop } from "@/lib/access-shops";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +38,7 @@ export default async function RetailStaffPage({
 }: {
   searchParams: Promise<{ view?: string; period?: string; shop?: string; page?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("retail");
   const q = await searchParams;
   const view = readView(q.view);
   const period = readPeriod(q.period);

@@ -1,10 +1,10 @@
+import { requireModule } from "@/lib/access";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { MERGE_KIND_LABEL, MERGE_KINDS, getWarehouseMerges, mergeHref } from "@/lib/live/warehouse-merges";
-import { requireUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,7 @@ export default async function WarehouseMergesPage({
 }: {
   searchParams: Promise<{ kind?: string; from?: string; to?: string; q?: string; page?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("warehouse");
   const raw = await searchParams;
   const data = await getWarehouseMerges(raw);
   const rows = slicePage(data.rows, readPage(raw.page));

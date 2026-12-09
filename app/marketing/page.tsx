@@ -2,7 +2,6 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { getMeta, metaConfigured } from "@/lib/api/meta";
-import { requireUser } from "@/lib/session";
 import { BriefingTab } from "./_tabs/briefing";
 import { PulseTab } from "./_tabs/pulse";
 import { MonthlyTab } from "./_tabs/monthly";
@@ -10,6 +9,7 @@ import { InfluencersTab } from "./_tabs/influencers";
 import { PoliciesTab } from "./_tabs/policies";
 import { SpendTab } from "./_tabs/spend";
 import { LinkTabs } from "@/components/link-tabs";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +35,7 @@ export default async function MarketingPage({
 }: {
   searchParams: Promise<{ page?: string; view?: string; edit?: string; ok?: string; e?: string; m?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("marketing");
   const q = await searchParams;
   const view = VIEWS.some((v) => v.id === q.view) ? (q.view as string) : "overview";
 

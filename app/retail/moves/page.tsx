@@ -5,8 +5,8 @@ import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getRetailMoves, scopedMoves, type MoveFlag } from "@/lib/live/retail-moves";
 import { shopByCode } from "@/lib/shops";
-import { requireUser } from "@/lib/session";
 import { scopedCodes } from "@/lib/access-shops";
+import { requireModule } from "@/lib/access";
 
 
 export const dynamic = "force-dynamic";
@@ -46,7 +46,7 @@ export default async function RetailMovesPage({
 }: {
   searchParams: Promise<{ flag?: string; shop?: string; page?: string; ledger?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("retail");
   const query = await searchParams;
   const within = await scopedCodes(email);
   const full = await getRetailMoves();

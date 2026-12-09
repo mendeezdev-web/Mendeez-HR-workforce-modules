@@ -6,11 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { readAppConfig } from "@/lib/live/app-config";
 import { REQUEST_CATEGORIES, REQUEST_FILTERS, getRetailRequests, requestMatch, requestPlaces, type RequestRow } from "@/lib/live/retail-requests";
-import { requireUser } from "@/lib/session";
 import { scopedCodes } from "@/lib/access-shops";
 
 import { ReadMore } from "@/components/read-more";
 import { OwnerRequestForm, RequestMessage } from "@/components/request-forms";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +37,7 @@ export default async function RetailRequestsPage({
 }: {
   searchParams: Promise<{ status?: string; shop?: string; cat?: string; src?: string; q?: string; page?: string; id?: string; saved?: string; e?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("retail");
   const query = await searchParams;
   const within = await scopedCodes(email);
   const data = await getRetailRequests(false, within ?? null);

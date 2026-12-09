@@ -2,15 +2,15 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { Shell } from "@/components/shell";
 import { dbConfigured } from "@/lib/api/gtech";
-import { requireUser } from "@/lib/session";
 import { getWarehouse } from "@/lib/live/warehouse";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK");
 
 export default async function WarehouseReportsPage({ searchParams }: { searchParams: Promise<{ page?: string; loc?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("warehouse");
   const q = await searchParams;
   let error = "";
   let data = null as Awaited<ReturnType<typeof getWarehouse>> | null;

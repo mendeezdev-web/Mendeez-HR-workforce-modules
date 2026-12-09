@@ -87,8 +87,21 @@ export async function raiseApproval(input: { type: string; title: string; amount
   return id;
 }
 
+/** Thrown when the person who raised a request tries to approve or reject it. They may only cancel it. */
+export class OwnApprovalError extends Error {
+  constructor() {
+    super("A request must be approved or rejected by someone other than the person who raised it");
+  }
+}
+
 export async function decideApproval(id: string, status: "approved" | "rejected" | "cancelled", note: string, by: string) {
-  const rows = await dbUpdate<ApprovalRow>("app_approvals", `id=${eq(id)}&status=${eq("pending")}`, {
+  const who = by.trim().toLowerCase();
+  // Approve and reject need a second person. The raiser may still cancel their own request.
+  // The raiser check is also in the update filter, so a hand-made form post cannot get round it.
+  const [row] = await dbSelect<ApprovalRow>("app_approvals", `select=raised_by&id=${eq(id)}`);
+  if (status !== "cancelled" && row && row.raised_by.trim().toLowerCase() === who) throw new OwnApprovalError();
+  const notMine = status === "cancelled" ? "" : `&raised_by=neq.${encodeURIComponent(row?.raised_by ?? who)}`;
+  const rows = await dbUpdate<ApprovalRow>("app_approvals", `id=${eq(id)}&status=${eq("pending")}${notMine}`, {
     status,
     decision_note: note.trim().slice(0, 500),
     decided_by: by,

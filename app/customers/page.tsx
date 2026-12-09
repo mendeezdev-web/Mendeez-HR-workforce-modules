@@ -4,7 +4,7 @@ import { Shell } from "@/components/shell";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { getCustomers, type Segment } from "@/lib/live/customers";
 import { dbConfigured } from "@/lib/api/gtech";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +41,7 @@ function table(rows: Segment[], page: number, param: string, keep: Record<string
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const q = await searchParams;
-  const email = await requireUser();
+  const email = await requireModule("customers");
   let error = "";
   let data = null as Awaited<ReturnType<typeof getCustomers>> | null;
   if (!dbConfigured()) error = "Add DB_HOST, DB_PORT, DB_USER and DB_PASSWORD to mendeez-live/.env.local, then restart.";

@@ -3,14 +3,14 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 import { Shell } from "@/components/shell";
 import { dbConfigured } from "@/lib/api/gtech";
 import { getProduction } from "@/lib/live/production";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK");
 
 export default async function ProductionReportsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("production");
   const q = await searchParams;
   let error = "";
   let data = null as Awaited<ReturnType<typeof getProduction>> | null;

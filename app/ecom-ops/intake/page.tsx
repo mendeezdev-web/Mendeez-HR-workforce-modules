@@ -1,8 +1,8 @@
+import { requireModule } from "@/lib/access";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { supabaseConfigured } from "@/lib/api/supabase";
 import { getIntake } from "@/lib/live/ecom-intake";
-import { requireUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,7 @@ function dayLabel(iso: string) {
 }
 
 export default async function EcomIntakePage() {
-  const email = await requireUser();
+  const email = await requireModule("ecom-ops");
   let error = "";
   let data: Awaited<ReturnType<typeof getIntake>> | null = null;
   if (!supabaseConfigured()) {

@@ -7,8 +7,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { OPS_CHECKS, OPS_LABEL, OPS_MAX_DAYS, getRetailOps, quickOps, readOpsRange, type OpsCheck, type OpsShop } from "@/lib/live/retail-ops";
 import { pktToday } from "@/lib/services/dates";
 import { shopByCode } from "@/lib/shops";
-import { requireUser } from "@/lib/session";
 import { retailShop } from "@/lib/access-shops";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -60,7 +60,7 @@ export default async function RetailOpsPage({
 }: {
   searchParams: Promise<{ period?: string; from?: string; to?: string; shop?: string; day?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("retail");
   const q = await searchParams;
   const range = readOpsRange(q);
   const data = range.error ? null : await getRetailOps(range.from, range.to, range.custom);

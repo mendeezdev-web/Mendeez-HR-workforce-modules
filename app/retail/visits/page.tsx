@@ -1,3 +1,4 @@
+import { requireModule } from "@/lib/access";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -6,7 +7,6 @@ import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { MAINT_CATEGORIES, getRetailVisits, visitDays, type RetailVisits, type VisitDefect, type VisitShop } from "@/lib/live/retail-visits";
 import { SHOPS, shopByCode } from "@/lib/shops";
-import { requireUser } from "@/lib/session";
 import { retailShop } from "@/lib/access-shops";
 
 export const dynamic = "force-dynamic";
@@ -74,7 +74,7 @@ export default async function RetailVisitsPage({
 }: {
   searchParams: Promise<{ shop?: string; tab?: string; page?: string; maint?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("retail");
   const q = await searchParams;
   const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
   const read = await readVisits();

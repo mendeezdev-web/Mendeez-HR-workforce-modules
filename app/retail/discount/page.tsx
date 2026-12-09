@@ -19,8 +19,8 @@ import {
   type TypeStatus,
 } from "@/lib/live/retail-discount";
 import { SHOPS, shopByCode } from "@/lib/shops";
-import { requireUser } from "@/lib/session";
 import { retailShop } from "@/lib/access-shops";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +47,7 @@ export default async function RetailDiscountPage({
 }: {
   searchParams: Promise<{ period?: string; shop?: string; from?: string; to?: string; page?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("retail");
   const q = await searchParams;
   const period = readDiscountPeriod(q.period);
   const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);

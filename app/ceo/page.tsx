@@ -12,9 +12,9 @@ import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { ceoConfigured, ceoNotes, ceoSnapshot } from "@/lib/live/ceo";
 import { glConfigured } from "@/lib/api/gl";
-import { requireUser } from "@/lib/session";
 import { TargetBanner } from "./_target-banner";
 import { FeedStrip } from "@/components/feed-strip";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +36,7 @@ function pktTime(iso: string) {
 }
 
 export default async function CeoPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; note?: string; brief?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("ceo");
   const q = await searchParams;
   let error = "";
   let snap = null as Awaited<ReturnType<typeof ceoSnapshot>> | null;

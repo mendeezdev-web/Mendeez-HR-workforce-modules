@@ -10,8 +10,8 @@ import { FORMATS, STATUSES, getCreativeWeek, type WeekJob, type WeekView } from 
 import { SIGNAL_LABEL, type CreativePlan } from "@/lib/live/creative-plan";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { isApprover } from "@/lib/live/shopify-publish";
-import { requireUser } from "@/lib/session";
 import { LinkTabs } from "@/components/link-tabs";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -471,7 +471,7 @@ function DoneTab({ jobs }: { jobs: WeekJob[] }) {
 }
 
 export default async function CreativePlanPage({ searchParams }: { searchParams: Promise<{ page?: string; e?: string; tab?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("creative");
   const q = await searchParams;
   const tab: PlanTab = q.tab && TAB_KEYS.includes(q.tab) ? (q.tab as PlanTab) : "today";
   const editor = isApprover(email);

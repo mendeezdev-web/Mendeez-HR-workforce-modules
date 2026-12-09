@@ -24,8 +24,8 @@ import {
   type StockWin,
 } from "@/lib/live/retail-stock";
 import { SHOPS } from "@/lib/shops";
-import { requireUser } from "@/lib/session";
 import { scopedCodes } from "@/lib/access-shops";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -102,7 +102,7 @@ export default async function RetailStockPage({
 }: {
   searchParams: Promise<{ view?: string; win?: string; scope?: string; cat?: string; status?: string; q?: string; n?: string; by?: string; page?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("retail");
   const raw = await searchParams;
   // A scoped person sees only their own shops in this report: the scope is forced to one of them.
   const visible = await scopedCodes(email);

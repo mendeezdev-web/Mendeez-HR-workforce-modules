@@ -20,7 +20,7 @@ import { COMPLAINT_SHOW_LABEL, COMPLAINT_SHOWS, complaintShowHref, getProduction
 import { APPROVAL_STAGE_LABEL, APPROVAL_STAGES, APPROVED_RECEIPT_LABEL, APPROVED_RECEIPTS, approvalHref, approvedHref, getApprovedOrders, getProductionApproval } from "@/lib/live/production-approval";
 import { FABRIC_DECISION_LABEL, FABRIC_DECISIONS, FABRIC_STATE_LABEL, FABRIC_STATES, getPurchaseOrders, purchaseHref, type PurchaseKind } from "@/lib/live/production-purchase";
 import { FABRIC_STOCK_SHOW_LABEL, FABRIC_STOCK_SHOWS, fabricStockHref, getFabricStock } from "@/lib/live/production-fabric-stock";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +51,7 @@ function dbError(e: unknown) {
 }
 
 export default async function ProductionPage({ searchParams }: { searchParams: Promise<{ view?: string; e?: string; page?: string; in?: string; status?: string; vendor?: string; q?: string; group?: string; show?: string; shop?: string; stage?: string; receipt?: string; supplier?: string; state?: string; decision?: string; line?: string; loc?: string; section?: string; grp?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("production");
   const q = await searchParams;
   const page = readPage(q.page);
   const view = (VIEWS.some((v) => v[0] === q.view) ? q.view : "open") as View;

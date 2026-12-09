@@ -7,14 +7,14 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 import { Shell } from "@/components/shell";
 import { dbConfigured } from "@/lib/api/gtech";
 import { policiesFor, policyChecks, policyDepts } from "@/lib/live/policies";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 
 export default async function PolicyPage({ searchParams }: { searchParams: Promise<{ dept?: string; e?: string; page?: string; check?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("policy");
   const q = await searchParams;
   const depts = await policyDepts();
   const dept = depts.find((d) => d.id === q.dept)?.id || depts[0]?.id || "";

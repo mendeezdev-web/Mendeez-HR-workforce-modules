@@ -1,3 +1,4 @@
+import { requireModule } from "@/lib/access";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -6,7 +7,6 @@ import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
 import { getRetailSale, type RetailSale, type SaleShop } from "@/lib/live/retail-sale";
-import { requireUser } from "@/lib/session";
 import { scopedCodes } from "@/lib/access-shops";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export default async function RetailSalePage({
 }: {
   searchParams: Promise<{ area?: string; day?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("retail");
   const q = await searchParams;
   let error = "";
   let data: RetailSale | null = null;

@@ -3,9 +3,9 @@ import { Shell } from "@/components/shell";
 import { SheetField } from "@/components/sheet-field";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { checkSheetAction, createDraftsAction, publishBatchAction } from "@/lib/actions/uploader";
-import { requireUser } from "@/lib/session";
 import { getBatch, listBatches, TEMPLATE_COLUMNS, TEMPLATE_EXAMPLE, type UploadProduct } from "@/lib/live/product-uploader";
 import { canPublish } from "@/lib/live/shopify-publish";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,7 @@ const STATUS_TONE: Record<UploadProduct["status"], string> = {
 const VERDICT_TONE: Record<string, string> = { pass: "text-emerald-700", fix: "text-amber-700", block: "text-red-700", unavailable: "text-muted-foreground" };
 
 export default async function UploaderPage({ searchParams }: { searchParams: Promise<{ batch?: string; error?: string; done?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("ecom-ops");
   const q = await searchParams;
   const batchId = Number(q.batch);
   const batch = batchId ? await getBatch(batchId) : null;

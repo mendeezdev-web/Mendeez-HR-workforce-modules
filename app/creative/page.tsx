@@ -2,14 +2,14 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { getShots } from "@/lib/live/creative";
 import { dbConfigured } from "@/lib/api/gtech";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
 const num = new Intl.NumberFormat("en-PK");
 
 export default async function CreativePage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("creative");
   const q = await searchParams;
   let error = "";
   let shots = null as Awaited<ReturnType<typeof getShots>> | null;

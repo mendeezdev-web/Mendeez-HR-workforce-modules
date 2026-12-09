@@ -4,8 +4,8 @@ import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { getSalesMonth, scopedSalesMonth, type MonthPerson } from "@/lib/live/retail-month-person";
-import { requireUser } from "@/lib/session";
 import { scopedCodes } from "@/lib/access-shops";
+import { requireModule } from "@/lib/access";
 
 
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ function nextGoal(person: MonthPerson, rungs: number[]) {
 }
 
 export default async function RetailMonthPersonPage({ searchParams }: { searchParams: Promise<{ who?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("retail");
   const query = await searchParams;
   const within = await scopedCodes(email);
   const full = await getSalesMonth();

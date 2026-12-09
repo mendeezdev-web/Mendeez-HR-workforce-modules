@@ -5,7 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { answerMerchantAction, markSeenAction, uploadCardSheetAction } from "@/lib/actions/card";
 import { canEnterCard, canReviewCard } from "@/lib/live/card-entries";
 import { readStore, summarize } from "@/lib/live/card-ledger";
-import { requireUser } from "@/lib/session";
+import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits
 const pkr = (n: number) => `Rs ${Math.round(n).toLocaleString("en-PK")}`;
 
 export default async function CardPage({ searchParams }: { searchParams: Promise<{ error?: string; done?: string; card_error?: string; card_done?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("finance");
   const q = await searchParams;
   const store = await readStore();
   const s = summarize(store);

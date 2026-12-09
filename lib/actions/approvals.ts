@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { decideApproval, raiseApproval } from "@/lib/records/approvals";
+import { decideApproval, OwnApprovalError, raiseApproval } from "@/lib/records/approvals";
 import { requireModule } from "@/lib/access";
 
 export async function raise(formData: FormData) {
@@ -26,8 +26,8 @@ export async function decide(formData: FormData) {
   if (status !== "approved" && status !== "rejected" && status !== "cancelled") redirect("/approvals?e=1");
   try {
     await decideApproval(String(formData.get("id") || ""), status, String(formData.get("note") || ""), email);
-  } catch {
-    redirect("/approvals?e=1");
+  } catch (e) {
+    redirect(e instanceof OwnApprovalError ? "/approvals?e=own" : "/approvals?e=1");
   }
   redirect("/approvals");
 }
