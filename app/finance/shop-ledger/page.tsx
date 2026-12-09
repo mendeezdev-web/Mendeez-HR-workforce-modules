@@ -1,5 +1,5 @@
 import { CARD, H2, LEDGER_ACCOUNTS, MAX_DAYS, NOTE_CARD, SHOP_LEDGER_STATUS, SHOP_STATUS, TOLERANCE } from "@/lib/constants";
-import type { LedgerShopDay, ReconRow, ShopLedger, ShopLedgerQ, Side } from "@/lib/types";
+import type { LedgerShopDay, ShopLedger, ShopLedgerQ, Side } from "@/lib/types";
 import { requireModule } from "@/lib/access";
 import Link from "next/link";
 import { Suspense } from "react";

@@ -1,4 +1,4 @@
-import { INVENTORY_OFFERS, INVENTORY_OFFER_LABEL, INVENTORY_STAGES, SHOPS, STAGE_LABEL } from "@/lib/constants";
+import { INVENTORY_OFFERS, INVENTORY_OFFER_LABEL, INVENTORY_STAGES, STAGE_LABEL } from "@/lib/constants";
 import type { InventoryStage } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";

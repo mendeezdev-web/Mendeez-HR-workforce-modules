@@ -1768,8 +1768,6 @@ export type CompactRow = { id: number; courier: string; label: string; file_name
 
 export type OldRunPlan = { id: number; courier: string; label: string; file_name: string; at: string; rows: number; state: "new" | "here" | "conflict"; removed: boolean; recheck_of: number | null };
 
-// ---- lib/live/creative-feed-build ----
-
 // ---- types ------------------------------------------------------------------------------------------
 export type CreativeFeedBuildSignals = Record<"clear_it" | "ride_it" | "new_arrival" | "category_push" | "shoot", number>;
 
@@ -2497,8 +2495,6 @@ export type ThinkActions = {
   open_items: { data_date: string; campaign: string; action: string; status: string; spend_7d: number | null; hours_open: number | null; reason: string }[];
   note: string;
 };
-
-export type StockAdsGuard = StockAdsGuardFeed;
 
 // Daily engine: the campaign judgement built from the live Meta pull (lib/live/meta-ads-daily.ts).
 export type AdsDailyFile = {
@@ -7216,16 +7212,6 @@ export type OmniSync = {
   health: { in_sync: number; real_under_push: number; real_under_push_units: number; real_under_push_pct_of_matched: number; thin_buffered: number; oversell: number; both_zero: number };
   retail_only?: { count: number; hidden_beyond_buffer: number; hidden_units: number };
 };
-
-export type TheEdit = {
-  orders: number;
-  units: number;
-  revenue: number;
-  by_look: { look: string; units: number; revenue: number }[];
-  note: string;
-};
-
-export type ReconGtech = { shopify_30d: number; gtech_30d: number; diff: number; diff_pct: number; gtech_as_of?: string; note: string };
 
 export type SiteHealthRun = { reachable: boolean; value: SiteHealth };
 

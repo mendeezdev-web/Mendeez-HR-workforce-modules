@@ -1,4 +1,3 @@
-import { SHOPS } from "@/lib/constants";
 import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";

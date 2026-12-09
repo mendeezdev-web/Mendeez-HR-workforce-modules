@@ -1,4 +1,4 @@
-import { OUTLET_VIEWS, OUTLET_VIEW_LABEL, REPORTS_SLOT, REPORT_CMPS, REPORT_PERIODS, SHOPS } from "@/lib/constants";
+import { OUTLET_VIEWS, OUTLET_VIEW_LABEL, REPORTS_SLOT, REPORT_CMPS, REPORT_PERIODS } from "@/lib/constants";
 import type { OutletReportView, ReportCmp, ReportPeriod } from "@/lib/types";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";

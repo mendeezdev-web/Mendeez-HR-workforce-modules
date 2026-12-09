@@ -1,4 +1,4 @@
-import { CUSTOMER_LABEL, CUSTOMER_PERIODS, SHOPS } from "@/lib/constants";
+import { CUSTOMER_LABEL, CUSTOMER_PERIODS } from "@/lib/constants";
 import type { CustomerPerson, CustomerShop, RetailCustomers } from "@/lib/types";
 import type { ReactNode } from "react";
 import Link from "next/link";

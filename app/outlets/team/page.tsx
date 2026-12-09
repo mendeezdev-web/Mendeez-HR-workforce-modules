@@ -1,4 +1,4 @@
-import { SHOPS, TEAM_RANGES, TEAM_RANGE_LABEL } from "@/lib/constants";
+import { TEAM_RANGES, TEAM_RANGE_LABEL } from "@/lib/constants";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";

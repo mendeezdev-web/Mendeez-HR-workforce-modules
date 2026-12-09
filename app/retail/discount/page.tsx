@@ -1,4 +1,4 @@
-import { DISCOUNT_LABEL, DISCOUNT_PERIODS, DISCOUNT_STATUS, SHOPS } from "@/lib/constants";
+import { DISCOUNT_LABEL, DISCOUNT_PERIODS, DISCOUNT_STATUS } from "@/lib/constants";
 import type { DiscountShop, DiscountType, RetailDiscount } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";

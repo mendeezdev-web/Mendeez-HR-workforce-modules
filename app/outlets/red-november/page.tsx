@@ -1,4 +1,3 @@
-import { SHOPS } from "@/lib/constants";
 import type { RetailSale, SaleShop } from "@/lib/types";
 import { NavMenu } from "@/components/nav-menu";
 import { FallbackNote } from "@/components/fallback-note";

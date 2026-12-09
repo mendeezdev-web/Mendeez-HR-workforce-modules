@@ -1,4 +1,3 @@
-import { SHOPS } from "@/lib/constants";
 import type { CommissionFeed, CommissionRow, CommissionTerritory, Rewards } from "@/lib/types";
 import { NavMenu } from "@/components/nav-menu";
 import { ReadMore } from "@/components/read-more";

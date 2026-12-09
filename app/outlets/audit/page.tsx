@@ -1,4 +1,4 @@
-import { AUDIT_STATUS, SHOPS } from "@/lib/constants";
+import { AUDIT_STATUS } from "@/lib/constants";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";

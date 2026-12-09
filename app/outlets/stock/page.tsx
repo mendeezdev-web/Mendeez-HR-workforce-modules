@@ -1,4 +1,4 @@
-import { OUTLET_STOCK_LABEL, OUTLET_STOCK_VIEWS, OUTLET_STOCK_WINS, OUTLET_WIN_LABEL, PAGE_KEY, SHOPS, STOCK_BANDS } from "@/lib/constants";
+import { OUTLET_STOCK_LABEL, OUTLET_STOCK_VIEWS, OUTLET_STOCK_WINS, OUTLET_WIN_LABEL, PAGE_KEY, STOCK_BANDS } from "@/lib/constants";
 import type { DesignLine, OutletStockView, OutletStockWin } from "@/lib/types";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";

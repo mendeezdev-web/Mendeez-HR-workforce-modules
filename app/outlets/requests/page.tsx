@@ -1,4 +1,4 @@
-import { REQUESTS_VIEWS, REQUEST_CATEGORIES, REQUEST_STATUS, SHOPS } from "@/lib/constants";
+import { REQUESTS_VIEWS, REQUEST_CATEGORIES, REQUEST_STATUS } from "@/lib/constants";
 import type { RequestRow } from "@/lib/types";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";

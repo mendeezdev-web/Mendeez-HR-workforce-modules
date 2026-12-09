@@ -2218,8 +2218,6 @@ export const RULES = {
   formulas: FORMULAS,
 };
 
-// ---- lib/live/creative-feed-sources ----
-
 // ---- GTech ----------------------------------------------------------------------------------------------
 export const SELL_FILTER =
   "m.CoBrandName <> 'Shopping Bags' AND ISNULL(m.NotforSale,0)=0 AND ISNULL(m.CategoryName,'') NOT IN ('Hanger','Papper Bags') AND LTRIM(RTRIM(ISNULL(m.BrandName,''))) NOT IN ('Jevele','TWH','Jewele (UAE)','Zoto','ZipZaa') AND ISNULL(m.DesignNo,'')<>''";
@@ -2780,8 +2778,6 @@ export const NEW_CUSTOMERS_MAX_ORDER_PAGES = 80; // 80 x 100 orders: two months 
 
 export const BACKOFF_MS = 2 * 60_000; // after a failed live build, wait before asking Shopify again
 
-export const PURCHASE_TYPES = ["purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase"];
-
 export const ORDERS_Q = `query($q:String!,$after:String){ orders(first:100, after:$after, sortKey:CREATED_AT, query:$q){ pageInfo{ hasNextPage endCursor } nodes{ createdAt cancelledAt subtotalPriceSet{ shopMoney{ amount } } totalPriceSet{ shopMoney{ amount } } customerJourneySummary{ customerOrderIndex firstVisit{ source utmParameters{ source campaign } } lastVisit{ source utmParameters{ source campaign } } } } } }`;
 
 // ---- lib/live/outlet-bonus ----
@@ -3191,8 +3187,6 @@ export const ANALYSIS_MONTHS = 24;
 export const LEAD_MONTHS = 3.5;
 
 export const TARGET_COVER_LEGACY = 5.0;
-
-export const ST_TARGET_COVER = 3.0;
 
 export const PLANNING_PLAN_FEED_SALES =
   "(SELECT BillDate, Location, Barcode, Qty, NetSale, 'retail' AS SaleChannel FROM SalesBI WHERE BillDate <= CAST(GETDATE() AS DATE) UNION ALL SELECT BookingDate AS BillDate, '00100010019' AS Location, SKU AS Barcode, Qty, ISNULL(ItemNetSale,0) AS NetSale, 'ecom' AS SaleChannel FROM tbl_oe_orders WHERE BookingDate IS NOT NULL AND BookingDate <= CAST(GETDATE() AS DATE))";
@@ -4183,8 +4177,6 @@ export const APPROVERS = new Set(["ata@mendeez.com", "xsatta@gmail.com"]);
 // Central holdings: Factory, E-commerce, TWH inventory (the same three locations as the warehouse inbox)
 export const CENTRAL_CODES = ["00100020001", "00100010019", "00100010005"] as const;
 
-// ---- lib/live/site-health-snapshot ----
-
 // ---- site health: live -----------------------------------------------------------------------------------------------
 // Port of finance-dashboard/tools/pull_site_health.mjs. Read-only: plain GET requests to the public storefront, no auth.
 // Cached in memory for 5 minutes. A run where no page got any answer means this server could not reach the store at
@@ -5001,16 +4993,11 @@ export const VISIT_PLAN: Record<string, string[]> = {
   store: ["washroom", "counter", "stockroom", ...VISIT_EXTRA],
 };
 
-/** Each shop gets a visit at least once every this many days (the digest flags a shop not visited in time). */
-export const VISIT_RULE_DAYS = 7;
-
 // ---- lib/photo-walk/verdict ----
 
 export const SYSTEM_PROMPT: string = DEFS.SYSTEM_PROMPT;
 
 export const DEFECT_CATEGORIES: string[] = [...DEFS.DEFECT_CATEGORIES];
-
-export const RED_AFTER_SEEN: number = DEFS.RED_AFTER_SEEN;
 
 export const DUP_BITS: number = DEFS.DUP_BITS;
 
@@ -5392,8 +5379,6 @@ export const ENTRY_LABELS: Record<string, string> = {
 
 /** The staff till-cash reward, recorded as a petty-box expense that names the purchase's bills. */
 export const REWARD_CATEGORY = { code: "reward", name: "Staff till-cash reward (bill)" };
-
-// ---- lib/shops ----
 
 // ---- lib/stock-request-rules ----
 

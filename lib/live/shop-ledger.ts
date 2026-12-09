@@ -6,7 +6,7 @@
 // Server-only.
 
 import { DEBTORS_GL, ECOM_SECTOR, LEDGER_ACCOUNTS } from "@/lib/constants";
-import type { DayLedger, DaySales, EcomPartyDay, ReconRow, ShopLedger } from "@/lib/types";
+import type { DayLedger, EcomPartyDay, ReconRow, ShopLedger } from "@/lib/types";
 import { gtechBatch } from "@/lib/api/gtech";
 import { glConfigured, glTrialRows } from "@/lib/api/gl";
 import { cached } from "@/lib/services/cache";

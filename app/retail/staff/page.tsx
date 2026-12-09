@@ -1,4 +1,4 @@
-import { PERIODS, PERIOD_LABEL, SHOPS, STAFF_VIEWS, STAFF_VIEW_LABEL } from "@/lib/constants";
+import { PERIODS, PERIOD_LABEL, STAFF_VIEWS, STAFF_VIEW_LABEL } from "@/lib/constants";
 import type { CompareShop, PeriodStaff, StaffView } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";

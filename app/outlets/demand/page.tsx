@@ -1,4 +1,4 @@
-import { DEMAND_ERROR_TEXT, DEMAND_KINDS, DEMAND_KIND_LABEL, DEMAND_STATUS, DEMAND_VIEWS, DEMAND_VIEW_LABEL, RAISED, RAISE_KIND, SHOPS } from "@/lib/constants";
+import { DEMAND_ERROR_TEXT, DEMAND_KINDS, DEMAND_KIND_LABEL, DEMAND_STATUS, DEMAND_VIEWS, DEMAND_VIEW_LABEL, RAISED, RAISE_KIND } from "@/lib/constants";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";

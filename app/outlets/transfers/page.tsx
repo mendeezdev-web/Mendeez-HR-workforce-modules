@@ -1,4 +1,4 @@
-import { DIR_LABEL, SHOPS, TRANSFER_DIRS, TRANSFER_PERIODS, TRANSFER_PERIOD_LABEL } from "@/lib/constants";
+import { DIR_LABEL, TRANSFER_DIRS, TRANSFER_PERIODS, TRANSFER_PERIOD_LABEL } from "@/lib/constants";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";

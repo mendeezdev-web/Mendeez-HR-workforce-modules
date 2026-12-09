@@ -1,4 +1,4 @@
-import { MAINT_CATEGORIES, SHOPS, VISITS_TABS, VISITS_VISITS_WAIT_MS } from "@/lib/constants";
+import { MAINT_CATEGORIES, VISITS_TABS, VISITS_VISITS_WAIT_MS } from "@/lib/constants";
 import type { RetailVisits, VisitDefect, VisitShop } from "@/lib/types";
 import { requireModule } from "@/lib/access";
 import Link from "next/link";

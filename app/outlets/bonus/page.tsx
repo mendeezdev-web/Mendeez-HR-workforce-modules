@@ -1,4 +1,4 @@
-import { BONUS_LABEL, BONUS_VIEWS, SHOPS } from "@/lib/constants";
+import { BONUS_LABEL, BONUS_VIEWS } from "@/lib/constants";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
