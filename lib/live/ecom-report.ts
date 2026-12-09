@@ -1,6 +1,10 @@
 import { shopifyGraph, shopifyQl } from "@/lib/api/shopify";
 
 const FRESH_MS = 60_000;
+// Page through every order in the window. These limits are only a runaway guard (50,000 and 48,000 orders);
+// if one is reached the report says its figures are short instead of showing a partial total as the whole.
+const MAX_ORDER_PAGES = 250;
+const MAX_LINE_PAGES = 600;
 
 export type EcomDay = { day: string; orders: number; revenue: number; aov: number };
 export type EcomReport = {
@@ -17,6 +21,8 @@ export type EcomReport = {
   products: { title: string; units: number; revenue: number }[];
   catalog: { active: number; published: number; unpublished: number } | null;
   customersNote: string | null;
+  /** Set when paging stopped before the last order, so the totals are short. */
+  pagingNote?: string | null;
   newCustomers: number | null;
   returningCustomers: number | null;
   categories: { category: string; units: number; revenue: number }[];
@@ -134,7 +140,12 @@ export async function getEcomReport(): Promise<EcomReport> {
   const withCustomer = `customer { numberOfOrders } shippingAddress { city }`;
   const baseFields = `createdAt cancelledAt sourceName totalPriceSet { shopMoney { amount } } paymentGatewayNames`;
 
-  for (let page = 0; page < 20; page++) {
+  let ordersCut = false;
+  for (let page = 0; ; page++) {
+    if (page >= MAX_ORDER_PAGES) {
+      ordersCut = true;
+      break;
+    }
     const fields = includeCustomer ? `${baseFields} ${withCustomer}` : baseFields;
     let data: { orders: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: OrderNode[] } };
     try {
@@ -196,7 +207,12 @@ export async function getEcomReport(): Promise<EcomReport> {
   let editOrders = 0;
   let editRevenue = 0;
   cursor = null;
-  for (let page = 0; page < 12; page++) {
+  let linesCut = false;
+  for (let page = 0; ; page++) {
+    if (page >= MAX_LINE_PAGES) {
+      linesCut = true;
+      break;
+    }
     const data: LinePage = await shopifyGraph<LinePage>(
       `query($cur:String){ orders(first:80, after:$cur, sortKey:CREATED_AT, query:${JSON.stringify(query)}){ pageInfo{ hasNextPage endCursor } nodes{ cancelledAt sourceName lineItems(first:40){ nodes{ quantity title discountedTotalSet{ shopMoney{ amount } } product{ productType } customAttributes{ key value } } } } } }`,
       { cur: cursor },
@@ -322,6 +338,10 @@ export async function getEcomReport(): Promise<EcomReport> {
     site: await siteChecks(),
     catalog,
     customersNote,
+    pagingNote:
+      ordersCut || linesCut
+        ? `Shopify had more orders than this report reads in one go, so ${ordersCut ? "the order totals" : ""}${ordersCut && linesCut ? " and " : ""}${linesCut ? "the product and category figures" : ""} are short. Do not use them as the full month.`
+        : null,
     newCustomers: sawCustomers ? newCustomers : null,
     returningCustomers: sawCustomers ? returningCustomers : null,
   };

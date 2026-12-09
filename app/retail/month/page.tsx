@@ -58,7 +58,7 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
         className="mt-3 text-sm text-muted-foreground"
       />
       <ReadMore
-        text={`A big bill is one purchase of ${data.bigBill ? money(data.bigBill) : "the set minimum"} or more. Bills at the same shop, on the same day, within 10 minutes, for the same customer, are one purchase. Each seller on it is counted. Share of shop is this person’s sales divided by the people listed at that shop. A shop manager is left out of this list. A month-end pace appears after 5 full days.`}
+        text={`A big bill is one purchase of ${data.bigBill ? money(data.bigBill) : "the set minimum"} or more. ${within ? "" : "Bills at the same shop, on the same day, within 10 minutes, for the same customer, are one purchase. "}Each seller on it is counted. Share of shop is this person’s sales divided by the people listed at that shop. A shop manager is left out of this list. A month-end pace appears after 5 full days.`}
         lines={3}
         className="mt-2 text-sm text-muted-foreground"
       />

@@ -58,6 +58,7 @@ export default async function EcomPage({ searchParams }: { searchParams: Promise
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {data ? (
         <>
+          {data.pagingNote ? <p className="mb-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">{data.pagingNote}</p> : null}
           <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Stat label="Today" value={money(data.today.revenue)} sub={`${data.today.orders} orders · AOV ${money(data.today.aov)}`} />
             <Stat label="Yesterday" value={money(data.yesterday.revenue)} sub={`${data.yesterday.orders} orders`} />

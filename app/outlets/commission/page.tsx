@@ -271,7 +271,8 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
                   <li key={slab.min_bill}>Purchase from {money(slab.min_bill)}: {money(slab.bonus)}</li>
                 ))}
               </ul>
-              <p className="mt-1 text-xs text-muted-foreground">Several bills from one customer within 10 minutes count as one purchase.</p>
+              {/* The bill-merge rule is for head office only: shown to shop staff it invites splitting bills. */}
+              {scope.all ? <p className="mt-1 text-xs text-muted-foreground">Several bills from one customer within 10 minutes count as one purchase.</p> : null}
             </div>
             <div className="rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
               <p className="font-medium">Manager reward by shop size</p>
