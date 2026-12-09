@@ -1,5 +1,6 @@
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached, SERVE_STALE } from "@/lib/services/cache";
+import { ONLINE_GAP, windowTouchesOnlineGap } from "@/lib/online-gap";
 
 /**
  * PO accuracy back-test - the port of the [phase3b] slice of
@@ -28,6 +29,8 @@ export type PoAccuracyLine = {
   onhand_now: number;
   stuck_value_pkr: number;
   first_rec: string;
+  /** Its 180 days touch the months GTech is missing online orders, so sold_180 leaves those online sales out. */
+  online_gap?: boolean;
 };
 
 export type PoAccuracy = {
@@ -43,6 +46,9 @@ export type PoAccuracy = {
     still_onhand_pcs: number;
     still_onhand_value_pkr: number;
   };
+  /** Designs judged whose 180 days touch the online-order gap. Missing on copies saved before this field existed. */
+  gap_designs?: number;
+  gap_label?: string;
   buckets: Record<string, { label: string; designs: number; received: number; sold: number; stuck_value_pkr: number }>;
   worst_over: PoAccuracyLine[];
   top_under: PoAccuracyLine[];
@@ -120,6 +126,7 @@ WHERE po.DesignNo IS NOT NULL AND LTRIM(RTRIM(po.DesignNo))<>'';`,
   const buckets: Record<string, { label: string; designs: number; received: number; sold: number; stuck_value_pkr: number }> = {};
   for (const key of Object.keys(LABELS)) buckets[key] = { label: LABELS[key], designs: 0, received: 0, sold: 0, stuck_value_pkr: 0 };
   let judged = 0;
+  let gapDesigns = 0;
   const severeOrOver: PoAccuracyLine[] = [];
   const under: PoAccuracyLine[] = [];
 
@@ -138,6 +145,8 @@ WHERE po.DesignNo IS NOT NULL AND LTRIM(RTRIM(po.DesignNo))<>'';`,
     totals.onhand += onHand;
     totals.onhandValue += stuck;
     judged += 1;
+    const onlineGap = windowTouchesOnlineGap(firstRec, 180);
+    if (onlineGap) gapDesigns += 1;
 
     const line: PoAccuracyLine = {
       design_no: text(raw.DesignNo, 40),
@@ -149,6 +158,7 @@ WHERE po.DesignNo IS NOT NULL AND LTRIM(RTRIM(po.DesignNo))<>'';`,
       onhand_now: onHand,
       stuck_value_pkr: stuck,
       first_rec: firstRec,
+      online_gap: onlineGap,
     };
     const key = through < 0.25 ? "severe_over" : through < 0.6 ? "over" : through <= 1.15 ? "about_right" : "under";
     const bucket = buckets[key];
@@ -165,8 +175,10 @@ WHERE po.DesignNo IS NOT NULL AND LTRIM(RTRIM(po.DesignNo))<>'';`,
 
   return {
     generated: stamp(),
-    note: "Every design ordered since Jan-2025 whose first receipt is at least 180 days old, scored by units sold in the 180 days after that first receipt (network, retail and e-commerce). Under 25% is a severe over-order, 25-60% is over, 60-115% is about right, above that is under-ordered. B-grade designs are excluded. The window rolls forward daily.",
+    note: `Every design ordered since Jan-2025 whose first receipt is at least 180 days old, scored by units sold in the 180 days after that first receipt (network, retail and e-commerce). GTech is missing online orders from ${ONLINE_GAP.label}: designs whose 180 days touch those months are flagged, and their missing online sales are not estimated. Under 25% is a severe over-order, 25-60% is over, 60-115% is about right, above that is under-ordered. B-grade designs are excluded. The window rolls forward daily.`,
     window_start: WINDOW_START,
+    gap_designs: gapDesigns,
+    gap_label: ONLINE_GAP.label,
     designs: judged,
     totals: {
       ordered_pcs: totals.ordered,

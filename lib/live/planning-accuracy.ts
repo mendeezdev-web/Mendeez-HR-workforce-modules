@@ -4,8 +4,8 @@ const FRESH_MS = 60_000;
 
 type Raw = Record<string, unknown>;
 type Band = { id: string; label: string; designs: number; received: number; sold: number; through: number };
-type Line = { design: string; name: string; category: string; received: number; sold: number; through: number; here: number; short: number };
-type Pack = { at: number; generated: string; judged: number; ordered: number; received: number; sold: number; through: number; here: number; bands: Band[]; over: Line[]; under: Line[] };
+type Line = { design: string; name: string; category: string; received: number; sold: number; through: number; here: number; short: number; gap: boolean };
+type Pack = { at: number; generated: string; judged: number; ordered: number; received: number; sold: number; through: number; here: number; gapDesigns: number; gapLabel: string; bands: Band[]; over: Line[]; under: Line[] };
 let cache: Pack | null = null;
 
 function text(value: unknown, max = 80) {
@@ -31,6 +31,7 @@ function line(row: Raw): Line {
     through: received > 0 ? Math.round(100 * sold / received) : 0,
     here: Math.max(0, num(row.onhand_now)),
     short: Math.max(0, sold - received),
+    gap: row.online_gap === true,
   };
 }
 
@@ -60,6 +61,8 @@ async function load(): Promise<Pack | null> {
       sold: num(totals.sold_180_pcs),
       through: Number.isFinite(Number(totals.sold_pct)) ? Math.round(Number(totals.sold_pct) * 10) / 10 : 0,
       here: num(totals.still_onhand_pcs),
+      gapDesigns: num(data.gap_designs),
+      gapLabel: text(data.gap_label, 60),
       bands,
       over,
       under,

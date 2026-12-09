@@ -553,6 +553,11 @@ async function Accuracy({ page, underPage, q }: { page: number; underPage: numbe
         lines={2}
         text={`How the orders turned out, saved ${data.generated || "earlier"}. Every design ordered since January 2025 whose first receipt is at least six months old, scored by what sold in the 180 days after it arrived. Under 25% sold is a severe over-order, 25 to 60% is over, 60 to 115% is about right, and above 115% means the buy was too small. Pieces only. Nothing here writes to GTech.`}
       />
+      {data.gapDesigns > 0 ? (
+        <p className="mt-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
+          {num.format(data.gapDesigns)} of the {num.format(data.judged)} designs had part of their 180 days in {data.gapLabel || "the months"} when GTech is missing online orders. Their sold figures leave out those online sales, so they look more over-ordered than they were. The missing sales are not estimated. These designs are marked &ldquo;online gap&rdquo; below.
+        </p>
+      ) : null}
       <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Designs judged" value={num.format(data.judged)} />
         <Stat label="Sold within 6 months" value={`${data.through}%`} />
@@ -609,7 +614,7 @@ async function Accuracy({ page, underPage, q }: { page: number; underPage: numbe
           <TableBody>
             {over.rows.map((row) => (
               <TableRow key={row.design}>
-                <TableCell>{row.name || row.design}<span className="block text-muted-foreground">{row.design}{row.category ? ` · ${row.category}` : ""}</span></TableCell>
+                <TableCell>{row.name || row.design}<span className="block text-muted-foreground">{row.design}{row.category ? ` · ${row.category}` : ""}{row.gap ? <span className="text-amber-700"> · online gap</span> : null}</span></TableCell>
                 <TableCell className="text-right tabular-nums">{num.format(row.received)}</TableCell>
                 <TableCell className="text-right tabular-nums">{num.format(row.sold)}</TableCell>
                 <TableCell className="text-right tabular-nums">{row.through}%</TableCell>
@@ -637,7 +642,7 @@ async function Accuracy({ page, underPage, q }: { page: number; underPage: numbe
           <TableBody>
             {under.rows.map((row) => (
               <TableRow key={row.design}>
-                <TableCell>{row.name || row.design}<span className="block text-muted-foreground">{row.design}{row.category ? ` · ${row.category}` : ""}</span></TableCell>
+                <TableCell>{row.name || row.design}<span className="block text-muted-foreground">{row.design}{row.category ? ` · ${row.category}` : ""}{row.gap ? <span className="text-amber-700"> · online gap</span> : null}</span></TableCell>
                 <TableCell className="text-right tabular-nums">{num.format(row.received)}</TableCell>
                 <TableCell className="text-right tabular-nums">{num.format(row.sold)}</TableCell>
                 <TableCell className="text-right tabular-nums">{row.through}%</TableCell>
