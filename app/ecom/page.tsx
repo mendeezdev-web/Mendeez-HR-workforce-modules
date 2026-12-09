@@ -10,6 +10,7 @@ import { canOpen } from "@/lib/access";
 import { canSeeCardBalances } from "./_tabs/cards";
 import { requireUser } from "@/lib/session";
 import { CardsTab } from "./_tabs/cards";
+import { AedTab } from "./_tabs/aed";
 import { GtechTab } from "./_tabs/gtech";
 import { GtechInventoryTab } from "./_tabs/gtech-inventory";
 import { EcomTabs, ecomTab } from "./_tabs/tabs";
@@ -45,13 +46,14 @@ export default async function EcomPage({ searchParams }: { searchParams: Promise
 
   return (
     <Shell title="E-commerce" email={email}>
-      <EcomTabs active={tab} hide={canSeeCardBalances(email) ? [] : ["cards"]} />
+      <EcomTabs active={tab} hide={canSeeCardBalances(email) ? [] : ["cards", "aed"]} />
       {canOpen(email, "access") ? (
         <p className="mt-3 text-sm"><Link href="/config/ecom-targets" className="underline">Set the e-com targets</Link></p>
       ) : null}
       {tab === "gtech" ? <GtechTab /> : null}
       {tab === "gtechinv" ? <GtechInventoryTab q={q.q} page={q.page} /> : null}
       {tab === "cards" ? <CardsTab email={email} from={q.from} to={q.to} error={q.card_error} done={q.card_done} /> : null}
+      {tab === "aed" ? <AedTab email={email} vendor={q.vendor} from={q.from} to={q.to} page={q.page} error={q.aed_error} done={q.aed_done} /> : null}
       {tab === "overview" ? (
         <>
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}

@@ -345,6 +345,7 @@ export const ECOM_TABS = [
   { key: "gtech", label: "G-Tech Data & Demand" },
   { key: "gtechinv", label: "G-Tech Inventory" },
   { key: "cards", label: "Card Balances" },
+  { key: "aed", label: "AED card vendors" },
 ] as const;
 
 // ---- app/finance/bank/page ----
@@ -2026,6 +2027,9 @@ export const BOUNTY_FILTERS: { id: BountyFilter; label: string }[] = [
 // ---- lib/live/card-entries ----
 
 export const CARD_ENTRIES_KEY = "card_entries";
+export const AED_KEY = "aed_card_vendors"; // app_config document of lib/live/aed-vendors.ts
+export const AED_PER_USD = 3.6725; // the dirham's fixed peg to the dollar
+export const AED_MAX_ROWS = 20_000;
 
 export const ISO_DATE_STRICT_RE = /^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
 

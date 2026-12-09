@@ -120,7 +120,7 @@ export type EcomTab = (typeof ECOM_TABS)[number]["key"];
 
 // ---- app/ecom/page ----
 
-export type EcomQuery = { tab?: string; cat?: string; ch?: string; day?: string; city?: string; prod?: string; q?: string; page?: string; from?: string; to?: string; card_error?: string; card_done?: string };
+export type EcomQuery = { tab?: string; cat?: string; ch?: string; day?: string; city?: string; prod?: string; q?: string; page?: string; from?: string; to?: string; card_error?: string; card_done?: string; vendor?: string; aed_error?: string; aed_done?: string };
 
 // ---- app/finance/bank/page ----
 
@@ -1424,6 +1424,71 @@ export type CardEntry = {
 };
 
 export type CardEntriesDoc = { entries: CardEntry[] };
+
+// ---- lib/live/aed-vendors ----
+
+/** A person or company the e-commerce team buys AED card balance from. Only the last 4 digits of the card are kept. */
+export type AedVendor = {
+  id: string;
+  name: string;
+  commission_pct: number; // taken out of the rupees paid on a top-up
+  card4: string; // last 4 digits of the card, or ""
+  opening_aed: number; // balance carried in before the first row here ("previous balance")
+  note: string;
+  by: string;
+  at: string;
+  edited_by?: string;
+  edited_at?: string;
+  deleted_by?: string;
+  deleted_at?: string;
+};
+
+/** One line on a vendor's card: a credit (top-up) or a debit (spend), in AED. */
+export type AedRow = {
+  id: string;
+  vendor: string;
+  d: string; // YYYY-MM-DD
+  kind: "credit" | "debit";
+  desc: string;
+  aed: number;
+  ref: string; // the statement's tracking id, if any
+  pkr: number | null; // credits: rupees paid to the vendor, commission included
+  src: "typed" | "statement";
+  note: string;
+  by: string;
+  at: string;
+  edited_by?: string;
+  edited_at?: string;
+  reviewed_by?: string;
+  reviewed_at?: string;
+  query?: string;
+  query_by?: string;
+  deleted_by?: string;
+  deleted_at?: string;
+};
+
+/** A rupees-per-AED rate set by hand ("Adjust rate"), in force from its date until the next top-up or rate. */
+export type AedRate = { vendor: string; d: string; rate: number; by: string; at: string };
+
+export type AedDoc = { vendors: AedVendor[]; rows: AedRow[]; rates: AedRate[] };
+
+/** A row with what the ledger works out for it. */
+export type AedLine = AedRow & { balance: number; rate: number | null; pkr_value: number | null; after_comm: number | null; usd: number };
+
+export type AedPlatform = { label: string; n: number; aed: number; pkr: number | null };
+
+export type AedVendorSummary = {
+  vendor: AedVendor;
+  balance: number; // all dates, opening included
+  debits: { n: number; aed: number; pkr: number | null };
+  credits: { n: number; aed: number; pkr_paid: number; after_comm: number; n_paid: number };
+  rate: { rate: number; d: string } | null; // latest
+  mtd: { aed: number; pkr: number | null; month: string };
+  platforms: AedPlatform[];
+  lines: AedLine[]; // in the date range, newest first
+  open: number; // rows not yet reviewed by finance
+  last: string; // last row date
+};
 
 export type ReviewAction = "review" | "reopen" | "query";
 
