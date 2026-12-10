@@ -71,6 +71,8 @@ export default async function OutletCashPage({
   const card = cardRecon(data.allDays, period.from, period.to);
   const expenses = expenseRecon(data.allEntries, data.allDays, period.from, period.to);
   const rewards = ledger ? rewardAudit(ledger.till, shop.code, data.allEntries, period.from, period.to) : null;
+  const rewardExpenses = expenses.rows.filter((row) => row.reward);
+  const otherExpenses = expenses.rows.filter((row) => !row.reward);
   const reviewer = canReviewRewards(email);
   const notFiled = data.allDays.filter((day) => day.date >= period.from && day.date <= period.to && !day.filed && day.net > 0).length;
   const inPeriod = data.allEntries
@@ -163,6 +165,18 @@ export default async function OutletCashPage({
           />
         </>
       ) : null}
+
+      <h2 className="mt-6 text-sm font-medium">Expenses and staff till rewards, {periodLabel}</h2>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Tile label="Expenses recorded" value={money(otherExpenses.reduce((sum, row) => sum + row.amount, 0))} detail={`${otherExpenses.length} ${otherExpenses.length === 1 ? "entry" : "entries"}, staff till rewards not included`} />
+        <Tile label="Staff till rewards recorded" value={money(rewardExpenses.reduce((sum, row) => sum + row.amount, 0))} detail={`${rewardExpenses.length} ${rewardExpenses.length === 1 ? "entry" : "entries"}`} />
+        <Tile label="Staff till rewards earned (till)" value={rewards ? money(rewards.earned) : "—"} detail={rewards ? `${rewards.rows.length} ${rewards.rows.length === 1 ? "purchase" : "purchases"}` : "could not be read just now"} />
+        <Tile label="Rewards not recorded yet" value={rewards ? money(rewards.notRecorded) : "—"} detail={rewards ? `${rewards.notRecordedCount} of ${rewards.rows.length} purchases` : ""} tone={rewards && rewards.notRecorded > 0 ? "text-red-700" : ""} />
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">
+        To record one, choose Expense from the petty box or Staff till reward under “What is it” in the form above. Full lists:{" "}
+        <a href="#expenses" className="underline">expenses</a> · <a href="#rewards" className="underline">staff till rewards</a>. The period is changed in the Reconciliation section below.
+      </p>
 
       <h2 className="mt-6 text-sm font-medium">Daily close count</h2>
       <ReadMore
@@ -334,7 +348,7 @@ export default async function OutletCashPage({
           </Table>
         </div>
 
-        <h3 className="mt-8 text-sm font-medium">Expenses from the petty box</h3>
+        <h3 id="expenses" className="mt-8 scroll-mt-4 text-sm font-medium">Expenses from the petty box</h3>
         <p className="mt-1 text-sm text-muted-foreground">
           {money(expenses.total)} recorded here in {expenses.rows.length} {expenses.rows.length === 1 ? "entry" : "entries"}, against {money(expenses.topups)} taken into the box from sales. The Daily Sales Reports for these days carry {money(expenses.gtech)} of expenses.
         </p>

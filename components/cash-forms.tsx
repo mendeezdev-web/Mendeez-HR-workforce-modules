@@ -152,10 +152,27 @@ export function CashEntryForm({
       )}
       <label className="flex flex-col gap-1 text-sm">
         What is it
-        <select name="type" required className={SELECT_SM} value={type} onChange={(e) => setType(e.target.value as CashType)}>
-          {CASH_TYPES.map((t) => (
-            <option key={t.id} value={t.id}>{t.label}</option>
-          ))}
+        {/* "Staff till reward" is an expense of the reward kind: offered here by name so the shop does not have to find it under Category */}
+        <input type="hidden" name="type" value={type} />
+        <select
+          required
+          className={SELECT_SM}
+          value={reward ? "reward" : type}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === "reward") {
+              setType("expense");
+              setCategory(REWARD_CATEGORY.code);
+            } else {
+              setType(v as CashType);
+              if (category === REWARD_CATEGORY.code) setCategory("");
+            }
+          }}
+        >
+          {CASH_TYPES.map((t) => [
+            <option key={t.id} value={t.id}>{t.label}</option>,
+            t.id === "expense" ? <option key="reward" value="reward">Staff till reward</option> : null,
+          ])}
         </select>
       </label>
       {type === "deposit" ? (
