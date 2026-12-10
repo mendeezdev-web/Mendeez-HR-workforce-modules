@@ -3,8 +3,12 @@
 //
 // Shops, checked on live data (Dec 2026): the sales module is SalesBI. Finance posts each shop-day as an internal invoice
 // (tblInvoiceInternalMst, document INVI, voucher type Invoice) and, separately, a sales return (tblInvoiceReturnInternalMst,
-// document SRBI, voucher type SRB). The client on those documents is the shop's location code. Sales and returns are
-// compared on their own: a return netted into the invoice shows up as a sale difference and a return difference.
+// document SRBI, voucher type SRB). The client on those documents is the shop's location code.
+//
+// A shop-day is judged on ONE figure, the net (finance, 10 Dec 2026): A = sales − returns in the sales module against
+// B = Invoice − SRB in finance. In the sales module a return is a negative line on the same kind of bill, and GTech's
+// finance invoice is raised for the day's net, so sales and returns are NOT judged separately: that counted every
+// return twice (once as a sale difference, once as a return difference). The two sides are still shown as figures.
 //
 // E-commerce is outside that writeup. Those customers (PostEx, Dex, Advance Customer, Staff Sale) post to one GL sector,
 // MENDEEZ ECOMM, under Trade Debtors - Local Customers (01020030010001): sales as debits, returns as credits.
@@ -57,8 +61,25 @@ export function shopOpen(row: LedgerShopDay) {
 
 const sideProblem = (s: Side) => s.status === "mismatch" || s.status === "missing" || s.status === "additional";
 
-/** A shop-day that needs a look: sales, returns or the net is off. */
-export const shopProblem = (r: LedgerShopDay) => sideProblem(r.sale) || sideProblem(r.ret) || sideProblem(r.net);
+/** A shop-day that needs a look: the net (A against B) is off. Sales and returns on their own are not judged. */
+export const shopProblem = (r: LedgerShopDay) => sideProblem(r.net);
+
+/**
+ * Why a shop-day's net is off, in plain words, where the figures show it. "" when they do not.
+ * Checked on GTech's ledger (Nov 2026): on a day with an SRB the invoice was already raised for sales − returns, so
+ * the ledger took the return off twice.
+ */
+export function shopReason(r: LedgerShopDay, tolerance: number): string {
+  if (!sideProblem(r.net)) return "";
+  const a = r.net.module;
+  const q = r.sale.finance;
+  const srb = r.ret.finance;
+  if (a !== 0 && q === 0 && srb === 0) return "No finance invoice posted for this day";
+  if (r.sale.module === 0 && r.ret.module === 0) return "Finance documents on a day with no sales in the sales module";
+  if (srb > 0 && Math.abs(q - a) <= tolerance) return "The invoice is already net of the returns, and an SRB was posted as well: the return is taken off twice in finance";
+  if (q > 0 && srb === 0) return "The invoice amount is not this day's net sales (it may carry another day's sales)";
+  return "";
+}
 
 export function summariseShops(rows: LedgerShopDay[]) {
   const count = (pick: (r: LedgerShopDay) => Status, s: Status) => rows.filter((r) => pick(r) === s).length;
