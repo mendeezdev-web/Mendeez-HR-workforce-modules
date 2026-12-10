@@ -4,7 +4,7 @@
 // them. The order value shown on a pending item is the challan's NetSales in GTech (the old page used the Shopify
 // order value from its CN index, which this app does not have).
 import { COURIER_RECON_FRESH_S, FEED_FROM } from "@/lib/constants";
-import type { Clear, CompactRow, FileRow, OldRun, OldRunPlan, PendingItem, RunLine, RunListItem, RunMeta, RunResult, RunRow, Shipment } from "@/lib/types";
+import type { Clear, CompactRow, CourierCat, FileRow, OldRun, OldRunPlan, PendingItem, RunLine, RunListItem, RunMeta, RunResult, RunRow, Shipment } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
 import { dbInsert, dbSelect, dbUpdate, dbUpsert, dbDelete, eq } from "@/lib/api/db";
 import { cached, invalidatePrefix } from "@/lib/services/cache";
@@ -119,6 +119,17 @@ export async function pendingItems(): Promise<{ items: PendingItem[]; live: bool
     }));
     return { items: judgeAll(input, shipments, shipments ? feedStart(shipments) : "", pktToday(), clears), live: !!shipments, error };
   });
+}
+
+/**
+ * The courier's own word on each GTech challan: the status category in the latest saved file that lists the parcel
+ * (by CN, else order no). Used by E-com Ops > Couriers for couriers with no live feed (blueEX, M&P).
+ */
+export async function fileStatusByChallan(): Promise<{ shipments: Shipment[]; cat: Map<string, CourierCat> }> {
+  const [shipments, pending] = await Promise.all([courierShipments(), pendingItems()]);
+  const cat = new Map<string, CourierCat>();
+  for (const it of pending.items) if (it.gtech_dc) cat.set(it.gtech_dc, it.cat);
+  return { shipments, cat };
 }
 
 // ---------------------------------------------------------------- runs saved by the old dashboard

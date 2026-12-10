@@ -2439,7 +2439,12 @@ export type CourierHistory = {
   first: string;
   last: string;
   return_rate: number | null;
+  /** what the courier's own files (Finance > Courier runs) say about these dispatches; absent when no file lists any */
+  file?: CourierFileCount;
 };
+
+/** Dispatches of one courier by the status in the courier's latest file that lists them. listed = delivered + returned + open. */
+export type CourierFileCount = { listed: number; delivered: number; returned: number; open: number };
 
 export type Board = {
   built: string;

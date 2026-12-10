@@ -13,12 +13,13 @@
 // Read-only everywhere. The delivery name and phone are read for the desk that calls the customer (no address); the
 // saved copy of the board (app_feed_cache) is readable only with the service key.
 import { BOARD_DAYS, CARDS, COURIER_HISTORY_FROM, CFG, CLOCK_STEPS, DETAIL_WAIT_MS, ECOM_BOARD_DAY, ECOM_BOARD_QUERY, ECOM_BOARD_STAGES, HOUR, OWNER, PX_ACTIVE, STORE_DAYS, STORE_REFRESH_MS } from "@/lib/constants";
-import type { Board, BoardRow, CardKey, CardOut, Clock, CourierCard, CourierHistory, CourierShip, CourierState, EcomBoardNode, Ff, Ord, Page, PostexMoney, Px, Ship } from "@/lib/types";
+import type { Board, BoardRow, CardKey, CardOut, Clock, CourierCard, CourierFileCount, CourierHistory, CourierShip, CourierState, EcomBoardNode, Ff, Ord, Page, PostexMoney, Px, Ship } from "@/lib/types";
 import { gtechBatch, dbConfigured } from "@/lib/api/gtech";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { cached } from "@/lib/services/cache";
 import { deskState } from "@/lib/records/ecom-desk";
 import { getStockLookup } from "./stock-lookup-feed";
+import { fileStatusByChallan } from "./courier-recon";
 import { detailProgress, historyOf, payOf, postexDeskConfigured, pxTime, readDeskPostex, refreshDetails } from "./ecom-postex-desk";
 
 export const CARD_KEYS = CARDS.map((c) => c[0]) as CardKey[];
@@ -529,9 +530,31 @@ GROUP BY ISNULL(d.CourierName,'');`, 60_000);
     if (str(r.last) > c.last) c.last = str(r.last);
     by.set(name, c);
   }
+  // the couriers' own files (Finance > Courier runs): the only delivered / returned word for blueEX and M&P. A failed
+  // read only leaves these lines off the cards.
+  const files = await courierFileCounts(from, to).catch(() => new Map<string, CourierFileCount>());
   return [...by.values()]
-    .map((c) => ({ ...c, return_rate: c.dispatched ? Math.round((1000 * c.returned) / c.dispatched) / 10 : null }))
+    .map((c) => ({ ...c, return_rate: c.dispatched ? Math.round((1000 * c.returned) / c.dispatched) / 10 : null, file: files.get(c.courier) }))
     .sort((a, b) => b.last.localeCompare(a.last));
+}
+
+/** Per courier (GTech's courier name), the dispatches of from..to by their status in the courier's latest file. */
+async function courierFileCounts(from: string, to: string): Promise<Map<string, CourierFileCount>> {
+  const { shipments, cat } = await fileStatusByChallan();
+  const by = new Map<string, CourierFileCount>();
+  for (const sh of shipments) {
+    if (sh.cancelled || sh.date < from || sh.date > to) continue;
+    const c = cat.get(sh.dc);
+    if (!c) continue;
+    const name = courierName(sh.courier);
+    const f = by.get(name) ?? { listed: 0, delivered: 0, returned: 0, open: 0 };
+    f.listed++;
+    if (c === "delivered") f.delivered++;
+    else if (c === "returned") f.returned++;
+    else f.open++;
+    by.set(name, f);
+  }
+  return by;
 }
 
 /** GTech e-com totals per courier for dispatch days from..to (YYYY-MM-DD, checked by the caller; default
