@@ -87,9 +87,10 @@ export function shopReason(r: LedgerShopDay, tolerance: number): string {
   const twice = takenOffTwice(r);
   if (twice > 0) {
     const rest = Math.abs(r.net.difference - twice) <= tolerance ? "" : ` That explains Rs ${fmt(twice)} of the difference.`;
-    return `Finance took the return off twice: the invoice already has Rs ${fmt(r.invReturns ?? 0)} of return lines in it (sales lines Rs ${fmt(q + (r.invReturns ?? 0))}), and an SRB of Rs ${fmt(srb)} was posted as well. The sales module net is right; finance is short.${rest}`;
+    const sales = fmt(q + (r.invReturns ?? 0));
+    return `The same return is counted twice in finance. The sales module has Rs ${fmt(r.ret.module)} of returns, taken off once. In finance, the invoice already takes off Rs ${fmt(r.invReturns ?? 0)} as return lines (sales lines Rs ${sales}, less returns = Rs ${fmt(q)}), and an SRB of Rs ${fmt(srb)} was then posted for the same return. The SRB repeats the return already in the invoice; it is not a second return. The sales module figure is right, and finance is short by Rs ${fmt(twice)}.${rest}`;
   }
-  if (srb > 0 && Math.abs(q - a) <= tolerance) return "The invoice is already net of the returns, and an SRB was posted as well: the return is taken off twice in finance";
+  if (srb > 0 && Math.abs(q - a) <= tolerance) return "The same return is counted twice in finance: the invoice is already net of the day's returns, and an SRB was then posted for the same returns. The sales module figure is right; finance is short.";
   if (r.ret.module > 0 && srb === 0 && !r.invReturns && Math.abs(r.net.difference + r.ret.module) <= tolerance) return "Finance has not taken off this day's returns: no return lines in the invoice and no SRB";
   if (q > 0 && srb === 0) return "The invoice amount is not this day's net sales (it may carry another day's sales)";
   return "";

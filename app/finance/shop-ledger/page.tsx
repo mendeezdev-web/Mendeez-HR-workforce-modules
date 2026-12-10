@@ -92,7 +92,7 @@ async function Body({ from, to, shop }: { from: string; to: string; shop: string
 
       {twice.length ? (
         <p className={`${NOTE_CARD} text-amber-800`}>
-          On {twice.length} shop-day{twice.length === 1 ? "" : "s"} finance took the returns off twice ({rs(twiceAmount)}): the GTech invoice was already raised for sales less returns (it has the return lines in it), and an SRB was posted for the same returns. The sales module net (A) already has every return subtracted once and is the right figure; the finance ledger is short by that amount until the SRB or the invoice is corrected in GTech.
+          On {twice.length} shop-day{twice.length === 1 ? "" : "s"} finance counted the same returns twice ({rs(twiceAmount)}): the GTech invoice was already raised for sales less returns (it has the return lines in it), and an SRB was then posted for those same returns. Each return happened once; it is not two returns. The sales module net (A) already has every return subtracted once and is the right figure; the finance ledger is short by that amount until the SRB or the invoice is corrected in GTech.
         </p>
       ) : null}
 
