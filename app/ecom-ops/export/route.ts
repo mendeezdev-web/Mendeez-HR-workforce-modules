@@ -1,24 +1,47 @@
-import { BOARD_CSV_HEAD, COURIER_STATES } from "@/lib/constants";
+import { BOARD_CSV_HEAD, COURIER_HISTORY_FROM, COURIER_STATES, OLDER_COURIER_STATES } from "@/lib/constants";
 import { requireModule } from "@/lib/access";
-import { csvResponse } from "@/lib/services/csv";
-import { boardCsvRow, cardRows, courierRows, getBoard } from "@/lib/live/ecom-board";
+import { sheetResponse } from "@/lib/services/xlsx";
+import { pktToday } from "@/lib/services/dates";
+import { boardCsvRow, cardRows, courierRows, getBoard, getOlderCourierParcels } from "@/lib/live/ecom-board";
 
 export const dynamic = "force-dynamic";
 
-// CSV of the orders behind one E-com Ops card (?card=<key>[&clock=late|soon]) or one courier card
-// (?courier=<name>[&state=<state>]). Same rows as the page, with the delivery name and phone.
+// The orders behind one E-com Ops card (?card=<key>[&clock=late|soon]) or one courier card
+// (?courier=<name>[&state=<state>]), as CSV, or as Excel with &format=xlsx. Same rows as the page, with the delivery
+// name and phone. A courier with no dispatch in the board's 60 days (blueEX) is listed from GTech and the courier's
+// uploaded file for &from=..&to=.., the same as its page.
 export async function GET(request: Request) {
   await requireModule("ecom-ops");
   const url = new URL(request.url);
+  const format = url.searchParams.get("format");
   const board = await getBoard();
   const day = board.built.slice(0, 10);
   const courier = url.searchParams.get("courier");
+  if (courier && !board.couriers.some((c) => c.courier === courier)) {
+    const today = pktToday();
+    const ok = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && v <= today && v >= "2020-01-01" ? v : "");
+    let from = ok(url.searchParams.get("from")) || COURIER_HISTORY_FROM;
+    let to = ok(url.searchParams.get("to")) || today;
+    if (from > to) [from, to] = [to, from];
+    const st = OLDER_COURIER_STATES.find((s) => s.key === url.searchParams.get("state"));
+    let all;
+    try {
+      all = await getOlderCourierParcels(courier, from, to);
+    } catch {
+      return new Response("GTech or the courier files did not answer. Try again in a minute.", { status: 503 });
+    }
+    const rows = !st ? all : st.key === "posted" ? all.filter((r) => r.retDc) : all.filter((r) => r.file === st.key);
+    const word = { delivered: "Delivered", returned: "Returned", other: "Other or no status", unlisted: "Not in any file" };
+    const head = ["courier", "dispatched", "gtech_challan", "order", "cn", "courier_file", "amount_rs", "gtech_return_challan", "gtech_return_date"];
+    const body = rows.map((r) => [courier, r.date, r.dc, r.order, r.cn, word[r.file], r.amount ?? "", r.retDc, r.retDate]);
+    return sheetResponse([head, ...body], `courier-${courier}-${st?.key || "all"}-${from}-to-${to}`, format);
+  }
   if (courier) {
     const state = COURIER_STATES.find((s) => s.key === url.searchParams.get("state"))?.key;
     const rows = courierRows(board, courier, state);
     const head = ["courier", "dispatched", "gtech_challan", "order", "name", "phone", "cn", "state", "courier_status", "shopify", "days", "amount_rs", "gtech_return_challan", "gtech_return_date"];
     const body = rows.map((s) => [s.courier, s.date, s.dc, s.order, s.contact, s.phone, s.cn, s.state, s.status, s.shopify, s.days, s.amount ?? "", s.retDc, s.retDate]);
-    return csvResponse([head, ...body], `courier-${courier}-${state || "all"}-${day}.csv`);
+    return sheetResponse([head, ...body], `courier-${courier}-${state || "all"}-${day}`, format);
   }
   const card = String(url.searchParams.get("card") || "");
   const clock = url.searchParams.get("clock") || undefined;
@@ -26,5 +49,5 @@ export async function GET(request: Request) {
   if (!got) return new Response("Unknown card", { status: 404 });
   const head = card === "dispatch_lag" ? [...BOARD_CSV_HEAD, "dispatch_took_hours"] : BOARD_CSV_HEAD;
   const body = got.rows.map((r) => (card === "dispatch_lag" ? [...boardCsvRow(r), r.dispatchLagH ?? ""] : boardCsvRow(r)));
-  return csvResponse([head, ...body], `ecom-${card}${clock ? `-${clock}` : ""}-${day}.csv`);
+  return sheetResponse([head, ...body], `ecom-${card}${clock ? `-${clock}` : ""}-${day}`, format);
 }

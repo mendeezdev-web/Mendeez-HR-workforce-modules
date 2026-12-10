@@ -102,7 +102,7 @@ function CardList({ board, card, clock, page }: { board: Board; card: string; cl
         <h2 className="text-lg font-semibold">{got.title}</h2>
         <span className="text-2xl font-semibold tabular-nums">{n0(got.rows.length)}</span>
         <span className="text-sm text-muted-foreground">Owner: {got.owner}</span>
-        <a href={`/ecom-ops/export?card=${card}${cl ? `&clock=${cl}` : ""}`} className="ml-auto text-sm underline">Download CSV</a>
+        <Downloads href={`/ecom-ops/export?card=${card}${cl ? `&clock=${cl}` : ""}`} />
       </div>
       <p className="mt-1 text-sm text-muted-foreground">{got.help}</p>
       {timed && card !== "dispatch_lag" ? <nav className="mt-2 flex flex-wrap gap-2">{chip("All")}{chip("Late", "late")}{chip("Due in 4 h", "soon")}</nav> : null}
@@ -341,6 +341,16 @@ export function CouriersView({ board, courier, state, page, showMoney, history =
   );
 }
 
+/** CSV and Excel downloads of the list on screen (every row, not only this page). */
+function Downloads({ href }: { href: string }) {
+  return (
+    <span className="ml-auto flex gap-3 text-sm">
+      <a href={href} className="underline">Download CSV</a>
+      <a href={`${href}&format=xlsx`} className="underline">Download Excel</a>
+    </span>
+  );
+}
+
 function Stat({ href, label, n, bad }: { href: string; label: string; n: number; bad?: boolean }) {
   return (
     <>
@@ -364,6 +374,7 @@ function OlderCourierList({ courier, rows: all, state, page, range }: { courier:
       <div className="mt-2 flex flex-wrap items-baseline gap-x-3">
         <h2 className="text-lg font-semibold">{courier} · {st ? st.label : "All dispatches"}</h2>
         <span className="text-2xl font-semibold tabular-nums">{n0(rows.length)}</span>
+        <Downloads href={`/ecom-ops/export?courier=${encodeURIComponent(courier)}${st ? `&state=${st.key}` : ""}&from=${range.from}&to=${range.to}`} />
       </div>
       <p className="mt-1 text-sm text-muted-foreground">GTech e-com dispatches from {range.from} to {range.to}. The courier status is from the latest file finance uploaded in Finance &gt; Courier that lists the parcel; this courier has no live feed.</p>
       <nav className="mt-2 flex flex-wrap gap-2">
@@ -407,7 +418,7 @@ function CourierList({ board, courier, state, page }: { board: Board; courier: s
       <div className="mt-2 flex flex-wrap items-baseline gap-x-3">
         <h2 className="text-lg font-semibold">{courier} · {st ? st.label : "All dispatches"}</h2>
         <span className="text-2xl font-semibold tabular-nums">{n0(rows.length)}</span>
-        <a href={`/ecom-ops/export?courier=${encodeURIComponent(courier)}${st ? `&state=${st.key}` : ""}`} className="ml-auto text-sm underline">Download CSV</a>
+        <Downloads href={`/ecom-ops/export?courier=${encodeURIComponent(courier)}${st ? `&state=${st.key}` : ""}`} />
       </div>
       <nav className="mt-2 flex flex-wrap gap-2">
         {[{ key: "", label: "All" }, ...COURIER_STATES].map((s) => (
