@@ -270,6 +270,29 @@ export function CouriersView({ board, courier, state, page, showMoney, history =
             </dl>
           </div>
         ))}
+        {/* couriers with no dispatch in the last 60 days (blueEX): GTech totals for the chosen dates + the courier's uploaded file */}
+        {history.filter((h) => !board.couriers.some((c) => c.courier === h.courier)).map((h) => (
+          <div key={h.courier} className={BOARD_BOX}>
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="text-lg font-semibold">{h.courier}</p>
+              <span className="text-xs text-muted-foreground">{h.first} to {h.last}</span>
+            </div>
+            <p className="text-xs text-muted-foreground">GTech dispatch + the courier&apos;s uploaded file (no live courier feed) · not used in the last 60 days, dates set below</p>
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+              <dt>Dispatched</dt><dd className="text-right tabular-nums">{n0(h.dispatched)}</dd>
+              {h.file ? (
+                <>
+                  <dt>Delivered (courier&apos;s file)</dt><dd className="text-right tabular-nums">{n0(h.file.delivered)}</dd>
+                  <dt>Returned (courier&apos;s file)</dt><dd className="text-right tabular-nums">{n0(h.file.returned)}</dd>
+                  {h.file.open ? (<><dt>Other or no status in the file</dt><dd className="text-right tabular-nums">{n0(h.file.open)}</dd></>) : null}
+                  <dt>Not in any courier file</dt><dd className="text-right tabular-nums">{n0(Math.max(0, h.dispatched - h.file.listed))}</dd>
+                </>
+              ) : (<><dt>Delivered</dt><dd className="text-right text-muted-foreground">no courier file</dd></>)}
+              <dt>Returned, posted in GTech</dt><dd className="text-right tabular-nums">{n0(h.returned)}</dd>
+              <dt>Return rate</dt><dd className="text-right tabular-nums">{h.return_rate == null ? "—" : `${h.return_rate}%`}</dd>
+            </dl>
+          </div>
+        ))}
       </div>
 
       <CouriersByRange history={history} from={range.from} to={range.to} live={board.couriers.map((c) => c.courier)} />
