@@ -1,5 +1,5 @@
-import { BOARD_BOX, CFG, COURIER_STATES, OUTCOMES, OUTCOME_CARDS } from "@/lib/constants";
-import type { Board, BoardRow, CardOut, CourierHistory } from "@/lib/types";
+import { BOARD_BOX, CFG, COURIER_STATES, OLDER_COURIER_STATES, OUTCOMES, OUTCOME_CARDS } from "@/lib/constants";
+import type { Board, BoardRow, CardOut, CourierHistory, OlderParcel } from "@/lib/types";
 import Link from "next/link";
 import { Pager, pageHref, slicePage } from "@/components/pager";
 import { SubmitMenu } from "@/components/submit-menu";
@@ -242,8 +242,10 @@ function CouriersByRange({ history, from, to, live }: { history: CourierHistory[
   );
 }
 
-export function CouriersView({ board, courier, state, page, showMoney, history = [], range }: { board: Board; courier?: string; state?: string; page: number; showMoney: boolean; history?: CourierHistory[]; range: { from: string; to: string } }) {
+export function CouriersView({ board, courier, state, page, showMoney, history = [], range, older = null }: { board: Board; courier?: string; state?: string; page: number; showMoney: boolean; history?: CourierHistory[]; range: { from: string; to: string }; older?: OlderParcel[] | null }) {
+  if (courier && older) return <OlderCourierList courier={courier} rows={older} state={state} page={page} range={range} />;
   if (courier) return <CourierList board={board} courier={courier} state={state} page={page} />;
+  const olderLink = (c: string, s?: string) => `/ecom-ops?view=couriers&courier=${encodeURIComponent(c)}${s ? `&state=${s}` : ""}&from=${range.from}&to=${range.to}`;
   const p = board.postex;
   const link = (c: string, s?: string) => `/ecom-ops?view=couriers&courier=${encodeURIComponent(c)}${s ? `&state=${s}` : ""}`;
   return (
@@ -274,21 +276,21 @@ export function CouriersView({ board, courier, state, page, showMoney, history =
         {history.filter((h) => !board.couriers.some((c) => c.courier === h.courier)).map((h) => (
           <div key={h.courier} className={BOARD_BOX}>
             <div className="flex items-baseline justify-between gap-2">
-              <p className="text-lg font-semibold">{h.courier}</p>
+              <Link href={olderLink(h.courier)} className="text-lg font-semibold underline-offset-2 hover:underline">{h.courier}</Link>
               <span className="text-xs text-muted-foreground">{h.first} to {h.last}</span>
             </div>
             <p className="text-xs text-muted-foreground">GTech dispatch + the courier&apos;s uploaded file (no live courier feed) · not used in the last 60 days, dates set below</p>
             <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-              <dt>Dispatched</dt><dd className="text-right tabular-nums">{n0(h.dispatched)}</dd>
+              <dt><Link href={olderLink(h.courier)} className="underline">Dispatched</Link></dt><dd className="text-right tabular-nums">{n0(h.dispatched)}</dd>
               {h.file ? (
                 <>
-                  <dt>Delivered (courier&apos;s file)</dt><dd className="text-right tabular-nums">{n0(h.file.delivered)}</dd>
-                  <dt>Returned (courier&apos;s file)</dt><dd className="text-right tabular-nums">{n0(h.file.returned)}</dd>
-                  {h.file.open ? (<><dt>Other or no status in the file</dt><dd className="text-right tabular-nums">{n0(h.file.open)}</dd></>) : null}
-                  <dt>Not in any courier file</dt><dd className="text-right tabular-nums">{n0(Math.max(0, h.dispatched - h.file.listed))}</dd>
+                  <Stat href={olderLink(h.courier, "delivered")} label="Delivered (courier's file)" n={h.file.delivered} />
+                  <Stat href={olderLink(h.courier, "returned")} label="Returned (courier's file)" n={h.file.returned} />
+                  {h.file.open ? <Stat href={olderLink(h.courier, "other")} label="Other or no status in the file" n={h.file.open} /> : null}
+                  <Stat href={olderLink(h.courier, "unlisted")} label="Not in any courier file" n={Math.max(0, h.dispatched - h.file.listed)} />
                 </>
               ) : (<><dt>Delivered</dt><dd className="text-right text-muted-foreground">no courier file</dd></>)}
-              <dt>Returned, posted in GTech</dt><dd className="text-right tabular-nums">{n0(h.returned)}</dd>
+              <Stat href={olderLink(h.courier, "posted")} label="Returned, posted in GTech" n={h.returned} />
               <dt>Return rate</dt><dd className="text-right tabular-nums">{h.return_rate == null ? "—" : `${h.return_rate}%`}</dd>
             </dl>
           </div>
@@ -344,6 +346,52 @@ function Stat({ href, label, n, bad }: { href: string; label: string; n: number;
     <>
       <dt><Link href={href} className="underline">{label}</Link></dt>
       <dd className={`text-right tabular-nums ${bad ? "font-semibold text-red-700" : ""}`}>{n0(n)}</dd>
+    </>
+  );
+}
+
+/** The parcels behind an older courier's card (blueEX): GTech dispatches of the chosen dates with the courier file's word. */
+function OlderCourierList({ courier, rows: all, state, page, range }: { courier: string; rows: OlderParcel[]; state?: string; page: number; range: { from: string; to: string } }) {
+  const st = OLDER_COURIER_STATES.find((s) => s.key === state);
+  const rows = !st ? all : st.key === "posted" ? all.filter((r) => r.retDc) : all.filter((r) => r.file === st.key);
+  const list = slicePage(rows, page);
+  const keep = { view: "couriers", courier, state: st?.key, from: range.from, to: range.to };
+  const href = (s: string) => `/ecom-ops?view=couriers&courier=${encodeURIComponent(courier)}${s ? `&state=${s}` : ""}&from=${range.from}&to=${range.to}`;
+  const word = { delivered: "Delivered", returned: "Returned", other: "Other or no status", unlisted: "Not in any file" };
+  return (
+    <>
+      <p className="mt-4 text-sm"><Link href={`/ecom-ops?view=couriers&from=${range.from}&to=${range.to}`} className="underline">← All couriers</Link></p>
+      <div className="mt-2 flex flex-wrap items-baseline gap-x-3">
+        <h2 className="text-lg font-semibold">{courier} · {st ? st.label : "All dispatches"}</h2>
+        <span className="text-2xl font-semibold tabular-nums">{n0(rows.length)}</span>
+      </div>
+      <p className="mt-1 text-sm text-muted-foreground">GTech e-com dispatches from {range.from} to {range.to}. The courier status is from the latest file finance uploaded in Finance &gt; Courier that lists the parcel; this courier has no live feed.</p>
+      <nav className="mt-2 flex flex-wrap gap-2">
+        {[{ key: "", label: "All" }, ...OLDER_COURIER_STATES].map((s) => (
+          <Link key={s.key || "all"} href={href(s.key)} className={(st?.key ?? "") === s.key ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}>{s.label}</Link>
+        ))}
+      </nav>
+      <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Dispatched</TableHead><TableHead>GTech challan</TableHead><TableHead>Order</TableHead><TableHead>CN</TableHead>
+              <TableHead>Courier&apos;s file</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>GTech return</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {list.rows.length === 0 ? <TableRow><TableCell colSpan={7} className="text-muted-foreground">Nothing in this list.</TableCell></TableRow> : list.rows.map((r) => (
+              <TableRow key={r.dc}>
+                <TableCell className="whitespace-nowrap">{r.date}</TableCell><TableCell>{r.dc}</TableCell><TableCell>{r.order || "—"}</TableCell><TableCell>{r.cn || "—"}</TableCell>
+                <TableCell className={r.file === "unlisted" ? "text-muted-foreground" : ""}>{word[r.file]}</TableCell>
+                <TableCell className="text-right tabular-nums">{rs(r.amount)}</TableCell>
+                <TableCell className="whitespace-nowrap">{r.retDc ? `${r.retDc} · ${r.retDate}` : "—"}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <Pager {...list} href={(n) => pageHref("/ecom-ops", keep, n)} />
     </>
   );
 }

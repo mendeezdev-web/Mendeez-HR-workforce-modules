@@ -2407,6 +2407,15 @@ export const COURIER_STATES: { key: CourierState; label: string }[] = [
   { key: "missing", label: "Missing (30+ days, not delivered or returned)" },
 ];
 
+/** The lists behind an older courier's card (blueEX): by the courier's uploaded file, and returns posted in GTech. */
+export const OLDER_COURIER_STATES: { key: string; label: string }[] = [
+  { key: "delivered", label: "Delivered (courier's file)" },
+  { key: "returned", label: "Returned (courier's file)" },
+  { key: "other", label: "Other or no status in the file" },
+  { key: "unlisted", label: "Not in any courier file" },
+  { key: "posted", label: "Returned, posted in GTech" },
+];
+
 export const BOARD_CSV_HEAD = [
   "order", "placed_pkt", "age_hours", "customer", "name", "phone", "city", "payment", "total_rs", "items", "stage", "courier", "cn", "courier_status", "booked",
   "days_on_road", "gtech_dispatch", "gtech_return", "last_failed_attempt", "postex_last_step", "postex_payment", "cod_rs", "flags", "desk_outcome",

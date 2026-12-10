@@ -13,7 +13,7 @@
 // Read-only everywhere. The delivery name and phone are read for the desk that calls the customer (no address); the
 // saved copy of the board (app_feed_cache) is readable only with the service key.
 import { BOARD_DAYS, CARDS, COURIER_HISTORY_FROM, CFG, CLOCK_STEPS, DETAIL_WAIT_MS, ECOM_BOARD_DAY, ECOM_BOARD_QUERY, ECOM_BOARD_STAGES, HOUR, OWNER, PX_ACTIVE, STORE_DAYS, STORE_REFRESH_MS } from "@/lib/constants";
-import type { Board, BoardRow, CardKey, CardOut, Clock, CourierCard, CourierFileCount, CourierHistory, CourierShip, CourierState, EcomBoardNode, Ff, Ord, Page, PostexMoney, Px, Ship } from "@/lib/types";
+import type { Board, BoardRow, CardKey, CardOut, Clock, CourierCard, CourierFileCount, CourierHistory, CourierShip, OlderParcel, CourierState, EcomBoardNode, Ff, Ord, Page, PostexMoney, Px, Ship } from "@/lib/types";
 import { gtechBatch, dbConfigured } from "@/lib/api/gtech";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { cached } from "@/lib/services/cache";
@@ -521,7 +521,7 @@ GROUP BY ISNULL(d.CourierName,'');`, 60_000);
   for (const r of rows) {
     const raw = str(r.courier);
     // only real couriers: GTech's courier column also holds "Advance Customer", "Staff Sale", tests and typos
-    if (!/postex|blue|m ?& ?p|mnp|dex|leopard|tcs/i.test(raw)) continue;
+    if (!REAL_COURIER.test(raw)) continue;
     const name = courierName(raw);
     const c = by.get(name) ?? { courier: name, dispatched: 0, returned: 0, first: str(r.first), last: str(r.last), return_rate: null };
     c.dispatched += Number(r.n) || 0;
@@ -536,6 +536,33 @@ GROUP BY ISNULL(d.CourierName,'');`, 60_000);
   return [...by.values()]
     .map((c) => ({ ...c, return_rate: c.dispatched ? Math.round((1000 * c.returned) / c.dispatched) / 10 : null, file: files.get(c.courier) }))
     .sort((a, b) => b.last.localeCompare(a.last));
+}
+
+const REAL_COURIER = /postex|blue|m ?& ?p|mnp|dex|leopard|tcs/i;
+
+/**
+ * The parcels behind an older courier's card: every GTech e-com dispatch of that courier in from..to, with what the
+ * courier's latest uploaded file says about it. Newest first. "Returned, posted in GTech" on the card counts returns
+ * that name the dispatch challan (RefInvNo), the same rule as here.
+ */
+export async function getOlderCourierParcels(courier: string, from: string, to: string): Promise<OlderParcel[]> {
+  const [{ shipments, cat }, [posted = []]] = await Promise.all([
+    fileStatusByChallan(),
+    gtechBatch(`
+SELECT r.RefInvNo dc, MIN(r.DCNo) ret_dc, CONVERT(varchar(10), MIN(r.Dated), 23) ret_date
+FROM tblGoodsDeliveryMst r
+WHERE ISNULL(r.SalesReturn,0) = 1 AND r.DCNo LIKE 'ONV%' AND r.Dated >= '${from}' AND ISNULL(r.RefInvNo,'') <> ''
+GROUP BY r.RefInvNo;`, 60_000),
+  ]);
+  const ret = new Map(posted.map((r) => [str(r.dc), { dc: str(r.ret_dc), date: str(r.ret_date) }]));
+  return shipments
+    .filter((sh) => !sh.cancelled && sh.date >= from && sh.date <= to && REAL_COURIER.test(sh.courier) && courierName(sh.courier) === courier)
+    .map((sh): OlderParcel => {
+      const c = cat.get(sh.dc);
+      const r = ret.get(sh.dc);
+      return { dc: sh.dc, date: sh.date, order: sh.order, cn: sh.cn, amount: sh.net, file: !c ? "unlisted" : c === "delivered" || c === "returned" ? c : "other", retDc: r?.dc || "", retDate: r?.date || "" };
+    })
+    .sort((a, b) => b.date.localeCompare(a.date) || b.dc.localeCompare(a.dc));
 }
 
 /** Per courier (GTech's courier name), the dispatches of from..to by their status in the courier's latest file. */

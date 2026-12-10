@@ -1,5 +1,5 @@
 import { BOARD_WAIT_MS, COURIER_HISTORY_FROM, ECOM_OPS_VIEWS, OUTCOMES } from "@/lib/constants";
-import type { Board, CourierHistory, EcomOpsView, OpsOrder, OpsQuery } from "@/lib/types";
+import type { Board, CourierHistory, EcomOpsView, OlderParcel, OpsOrder, OpsQuery } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
 import { FieldSelect } from "@/components/field-select";
@@ -14,7 +14,7 @@ import { Shell } from "@/components/shell";
 import { getEcomOps } from "@/lib/live/ecom-ops";
 import { shopifyConfigured } from "@/lib/api/shopify";
 import { shopLock, requireModule } from "@/lib/access";
-import { getBoard, getCourierHistory } from "@/lib/live/ecom-board";
+import { getBoard, getCourierHistory, getOlderCourierParcels } from "@/lib/live/ecom-board";
 import { CouriersView, TodayView } from "./board";
 import { pktToday } from "@/lib/services/dates";
 
@@ -72,6 +72,7 @@ async function OpsBody({ view, q, page, email }: { view: EcomOpsView; q: OpsQuer
   let data = null as Awaited<ReturnType<typeof getEcomOps>> | null;
   let board: Board | null = null;
   let history: CourierHistory[] = [];
+  let olderParcels: OlderParcel[] | null = null;
   // the courier date range: any dates, default 1 Jan 2026 to today
   const today = pktToday();
   const day = (v: string | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && v <= today && v >= "2020-01-01" ? v : "");
@@ -84,6 +85,11 @@ async function OpsBody({ view, q, page, email }: { view: EcomOpsView; q: OpsQuer
     board = got.board;
     history = older;
     error = got.note;
+    // a courier with no dispatch in the board's 60 days (blueEX): its parcels come from GTech and the courier's file
+    if (board && view === "couriers" && q.courier && !board.couriers.some((c) => c.courier === q.courier)) {
+      olderParcels = await getOlderCourierParcels(q.courier, range.from, range.to).catch(() => null);
+      if (!olderParcels) error = "GTech or the courier files did not answer, so the parcels could not be listed. Try again in a minute.";
+    }
   } else {
     try {
       data = await getEcomOps();
@@ -96,7 +102,7 @@ async function OpsBody({ view, q, page, email }: { view: EcomOpsView; q: OpsQuer
     <>
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {board && view === "today" ? <TodayView board={board} card={q.card} clock={q.clock} page={page} /> : null}
-      {board && view === "couriers" ? <CouriersView board={board} courier={q.courier} state={q.state} page={page} showMoney={!shopLock(email)} history={history} range={range} /> : null}
+      {board && view === "couriers" ? <CouriersView board={board} courier={q.courier} state={q.state} page={page} showMoney={!shopLock(email)} history={history} range={range} older={olderParcels} /> : null}
       {data && !data.postex ? (
         <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
           Tracking, failed deliveries, and courier settlement stay blank until POSTEX_API_TOKEN is in mendeez-live/.env.local. They are not filled from an old file.

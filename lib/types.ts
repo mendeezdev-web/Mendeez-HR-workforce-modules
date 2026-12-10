@@ -2446,6 +2446,11 @@ export type CourierHistory = {
 /** Dispatches of one courier by the status in the courier's latest file that lists them. listed = delivered + returned + open. */
 export type CourierFileCount = { listed: number; delivered: number; returned: number; open: number };
 
+/** What the courier's latest uploaded file says about a dispatch; "unlisted" = in no file. */
+export type OlderParcelFile = "delivered" | "returned" | "other" | "unlisted";
+/** One GTech dispatch of a courier with no live feed, for the parcel list behind its card. */
+export type OlderParcel = { dc: string; date: string; order: string; cn: string; amount: number | null; file: OlderParcelFile; retDc: string; retDate: string };
+
 export type Board = {
   built: string;
   ordersInWindow: number;
