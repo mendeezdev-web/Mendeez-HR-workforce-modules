@@ -17,6 +17,7 @@ import { TOLERANCE } from "@/lib/constants";
 import type { DayLedger, DaySales, LedgerShopDay, ReconRow, Side, Status } from "@/lib/types";
 
 const r0 = (n: number) => Math.round(n);
+const fmt = (n: number) => r0(n).toLocaleString("en-US");
 
 /**
  * Sales module against one finance voucher type. Missing: the sales module has the amount and finance has no document.
@@ -49,11 +50,18 @@ export function compareNet(sale: Side, ret: Side): Side {
 }
 
 /** One shop's day: sales against the Invoice document, returns against the SRB document, and the net of the two. */
-export function compareShop(day: string, key: string, sales: number, returns: number, invoice: number, srb: number): LedgerShopDay {
+export function compareShop(day: string, key: string, sales: number, returns: number, invoice: number, srb: number, invReturns = 0): LedgerShopDay {
   const sale = compareSide(sales, invoice);
   const ret = compareSide(returns, srb);
-  return { day, key, sale, ret, net: compareNet(sale, ret) };
+  return { day, key, sale, ret, net: compareNet(sale, ret), invReturns: r0(Math.abs(invReturns)) };
 }
+
+/**
+ * The amount of a day's returns that finance took off twice: once as return lines inside the invoice and again as an
+ * SRB. 0 when only one of the two carries the returns. Checked on GTech (Oct-Dec 2026): the invoice normally carries
+ * the return lines and no SRB is posted; in Nov 2026 SRBs were posted on top of such invoices on 37 shop-days.
+ */
+export const takenOffTwice = (r: LedgerShopDay) => Math.min(r.invReturns ?? 0, Math.max(r.ret.finance, 0));
 
 export function shopOpen(row: LedgerShopDay) {
   return row.sale.status !== "none" || row.ret.status !== "none";
@@ -67,7 +75,7 @@ export const shopProblem = (r: LedgerShopDay) => sideProblem(r.net);
 /**
  * Why a shop-day's net is off, in plain words, where the figures show it. "" when they do not.
  * Checked on GTech's ledger (Nov 2026): on a day with an SRB the invoice was already raised for sales − returns, so
- * the ledger took the return off twice.
+ * the ledger took the return off twice. The return lines inside the invoice are read (invReturns), not inferred.
  */
 export function shopReason(r: LedgerShopDay, tolerance: number): string {
   if (!sideProblem(r.net)) return "";
@@ -76,7 +84,13 @@ export function shopReason(r: LedgerShopDay, tolerance: number): string {
   const srb = r.ret.finance;
   if (a !== 0 && q === 0 && srb === 0) return "No finance invoice posted for this day";
   if (r.sale.module === 0 && r.ret.module === 0) return "Finance documents on a day with no sales in the sales module";
+  const twice = takenOffTwice(r);
+  if (twice > 0) {
+    const rest = Math.abs(r.net.difference - twice) <= tolerance ? "" : ` That explains Rs ${fmt(twice)} of the difference.`;
+    return `Finance took the return off twice: the invoice already has Rs ${fmt(r.invReturns ?? 0)} of return lines in it (sales lines Rs ${fmt(q + (r.invReturns ?? 0))}), and an SRB of Rs ${fmt(srb)} was posted as well. The sales module net is right; finance is short.${rest}`;
+  }
   if (srb > 0 && Math.abs(q - a) <= tolerance) return "The invoice is already net of the returns, and an SRB was posted as well: the return is taken off twice in finance";
+  if (r.ret.module > 0 && srb === 0 && !r.invReturns && Math.abs(r.net.difference + r.ret.module) <= tolerance) return "Finance has not taken off this day's returns: no return lines in the invoice and no SRB";
   if (q > 0 && srb === 0) return "The invoice amount is not this day's net sales (it may carry another day's sales)";
   return "";
 }

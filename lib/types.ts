@@ -1167,6 +1167,8 @@ export type LedgerShopDay = {
   sale: Side;
   ret: Side;
   net: Side; // writeup V2 section 4: A = sales − returns, B = Invoice − SRB
+  /** Return lines (negative lines) inside the day's finance invoice, as a positive amount. The invoice is already net of these. */
+  invReturns?: number;
 };
 
 // ---- lib/finance/today ----

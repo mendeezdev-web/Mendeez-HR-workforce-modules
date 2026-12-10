@@ -76,6 +76,10 @@ GROUP BY Client, CONVERT(varchar(10), InvoiceDate, 23);
 SELECT Client client, CONVERT(varchar(10), InvoiceDate, 23) d, CAST(SUM(ISNULL(NetSales,0)) AS float) net
 FROM tblInvoiceReturnInternalMst WHERE InvoiceDate >= '${from}' AND InvoiceDate < ${end} AND ISNULL(Posting,0) <> 0 AND Client IN (${locs})
 GROUP BY Client, CONVERT(varchar(10), InvoiceDate, 23);
+SELECT m.Client client, CONVERT(varchar(10), m.InvoiceDate, 23) d, CAST(-SUM(ISNULL(x.NetSales,0)) AS float) net
+FROM tblInvoiceInternalMst m JOIN tblInvoiceInternalDtl x ON x.InvoiceNo = m.InvoiceNo
+WHERE m.InvoiceDate >= '${from}' AND m.InvoiceDate < ${end} AND ISNULL(m.Posting,0) <> 0 AND m.Client IN (${locs}) AND x.NetSales < 0
+GROUP BY m.Client, CONVERT(varchar(10), m.InvoiceDate, 23);
 SELECT Client client, CONVERT(varchar(10), Dated, 23) d, ISNULL(SalesReturn,0) ret, COUNT(*) docs, CAST(SUM(ISNULL(NetSales,0)) AS float) net
 FROM tblGoodsDeliveryMst WHERE Dated >= '${from}' AND Dated < ${end} AND ISNULL(Cancel,0) = 0 AND Client IN (${clients})
 GROUP BY Client, CONVERT(varchar(10), Dated, 23), ISNULL(SalesReturn,0);`,
@@ -88,7 +92,10 @@ GROUP BY Client, CONVERT(varchar(10), Dated, 23), ISNULL(SalesReturn,0);`,
   for (const r of sets[1] || []) invoice.set(`${str(r.client)}|${str(r.d)}`, n(r.net));
   for (const r of sets[2] || []) srb.set(`${str(r.client)}|${str(r.d)}`, n(r.net));
   const ecom = new Map<string, { sales: number; returns: number; docs: number }>(); // `${client}|${day}`
-  for (const r of sets[3] || []) {
+  // return lines inside the invoices: the invoice amount is already net of these
+  const invReturns = new Map<string, number>();
+  for (const r of sets[3] || []) invReturns.set(`${str(r.client)}|${str(r.d)}`, n(r.net));
+  for (const r of sets[4] || []) {
     const k = `${str(r.client)}|${str(r.d)}`;
     const x = ecom.get(k) || { sales: 0, returns: 0, docs: 0 };
     if (n(r.ret)) x.returns += Math.abs(n(r.net));
@@ -96,15 +103,15 @@ GROUP BY Client, CONVERT(varchar(10), Dated, 23), ISNULL(SalesReturn,0);`,
     x.docs += n(r.docs);
     ecom.set(k, x);
   }
-  return { shop, invoice, srb, ecom };
+  return { shop, invoice, srb, invReturns, ecom };
 }
 
 export async function getShopLedger(from: string, to: string): Promise<ShopLedger> {
   if (!isDay(from) || !isDay(to) || to < from) throw new Error("bad dates");
   const ttl = to >= addDays(pktToday(), -2) ? 3600 : 6 * 3600;
   // past its life the last copy is shown at once while one rebuild runs behind the page
-  // v2: rows carry the net side; copies saved before that do not, so they are not read back
-  return cached(`shop-ledger:v2:${from}:${to}`, ttl, () => loadShopLedger(from, to), { persist: true, staleSeconds: 6 * 3600 });
+  // v3: rows carry the net side and the invoice's own return lines; copies saved before that do not, so they are not read back
+  return cached(`shop-ledger:v3:${from}:${to}`, ttl, () => loadShopLedger(from, to), { persist: true, staleSeconds: 6 * 3600 });
 }
 
 async function loadShopLedger(from: string, to: string): Promise<ShopLedger> {
@@ -131,7 +138,7 @@ async function loadShopLedger(from: string, to: string): Promise<ShopLedger> {
     for (const a of LEDGER_ACCOUNTS.filter((x) => x.kind === "shop")) {
       const k = `${a.location}|${day}`;
       const s = sales.shop.get(k);
-      const row = compareShop(day, a.location!, s?.sales ?? 0, s?.returns ?? 0, sales.invoice.get(k) ?? 0, sales.srb.get(k) ?? 0);
+      const row = compareShop(day, a.location!, s?.sales ?? 0, s?.returns ?? 0, sales.invoice.get(k) ?? 0, sales.srb.get(k) ?? 0, sales.invReturns.get(k) ?? 0);
       if (shopOpen(row)) shops.push({ ...row, name: a.name, gtech: a.gtech });
     }
     const l = ledger?.get(day);

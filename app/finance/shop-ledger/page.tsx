@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { addDays, isDay, pktToday } from "@/lib/services/dates";
-import { daysBetween, shopProblem, shopReason, summariseShops } from "@/lib/finance/shop-ledger";
+import { daysBetween, shopProblem, shopReason, summariseShops, takenOffTwice } from "@/lib/finance/shop-ledger";
 import { getShopLedger } from "@/lib/live/shop-ledger";
 import { FinanceNav } from "../_nav";
 
@@ -38,7 +38,7 @@ export default async function ShopLedgerPage({ searchParams }: { searchParams: P
       <ReadMore
         className="mt-3 text-sm text-muted-foreground"
         lines={3}
-        text={`Each shop, each day, one check on the net. A = sales less returns in the sales module (SalesBI, incl. GST; a return is a negative line and is subtracted). B = the posted finance invoice (voucher type Invoice, document INVI) less the posted finance sales return (voucher type SRB, document SRBI). Matched when A = B; otherwise the difference is A − B. Sales and returns are shown as figures but are not judged on their own, because GTech raises the invoice for the day's net. A missing document on either side is a mismatch for the full amount. Within Rs ${TOLERANCE} counts as matched. The check also runs on the hourly schedule for the last 7 days. The e-commerce customers (PostEx, Dex, Advance Customer, Staff Sale) are still checked together against the MENDEEZ ECOMM ledger, because that ledger is not split into Invoice and SRB. Up to ${MAX_DAYS} days at a time.`}
+        text={`Each shop, each day, one check on the net. A = sales less returns in the sales module (SalesBI, incl. GST; a return is a negative line and is subtracted). B = the posted finance invoice (voucher type Invoice, document INVI) less the posted finance sales return (voucher type SRB, document SRBI). Matched when A = B; otherwise the difference is A − B. Sales and returns are shown as figures but are not judged on their own, because GTech raises the invoice for the day's net. Where the invoice has return lines in it, that amount is shown under the invoice; if an SRB was posted for the same returns as well, finance has taken them off twice and the row says so. A missing document on either side is a mismatch for the full amount. Within Rs ${TOLERANCE} counts as matched. The check also runs on the hourly schedule for the last 7 days. The e-commerce customers (PostEx, Dex, Advance Customer, Staff Sale) are still checked together against the MENDEEZ ECOMM ledger, because that ledger is not split into Invoice and SRB. Up to ${MAX_DAYS} days at a time.`}
       />
       <form key={`${from}:${to}:${shop}`} method="get" action="/finance/shop-ledger" className="mt-4 flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-xs text-muted-foreground">From<Input type="date" name="from" defaultValue={from} max={today} /></label>
@@ -73,6 +73,8 @@ async function Body({ from, to, shop }: { from: string; to: string; shop: string
   const totQ = rows.reduce((a, r) => a + r.sale.finance, 0);
   const totR = rows.reduce((a, r) => a + r.ret.finance, 0);
   const totA = totX - totY;
+  const twice = problems.filter((r) => takenOffTwice(r) > 0);
+  const twiceAmount = twice.reduce((a, r) => a + takenOffTwice(r), 0);
 
   return (
     <>
@@ -87,6 +89,12 @@ async function Body({ from, to, shop }: { from: string; to: string; shop: string
       <p className="mt-2 text-xs text-muted-foreground">
         {from} to {to} · {sum.days} shop-days · read {data.generated} PKT.
       </p>
+
+      {twice.length ? (
+        <p className={`${NOTE_CARD} text-amber-800`}>
+          On {twice.length} shop-day{twice.length === 1 ? "" : "s"} finance took the returns off twice ({rs(twiceAmount)}): the GTech invoice was already raised for sales less returns (it has the return lines in it), and an SRB was posted for the same returns. The sales module net (A) already has every return subtracted once and is the right figure; the finance ledger is short by that amount until the SRB or the invoice is corrected in GTech.
+        </p>
+      ) : null}
 
       <h2 className={H2}>Not matched ({problems.length})</h2>
       <Rows rows={problems} empty="Every shop-day in this range matches: A = B." />
@@ -151,7 +159,7 @@ function Rows({ rows, empty }: { rows: (LedgerShopDay & { name: string; gtech: s
                 <TableCell className="border-l text-right tabular-nums">{rs(r.sale.module)}</TableCell>
                 <TableCell className="text-right tabular-nums text-muted-foreground">{minus(r.ret.module)}</TableCell>
                 <TableCell className="text-right font-medium tabular-nums">{rs(r.net.module)}</TableCell>
-                <TableCell className="border-l text-right tabular-nums">{rs(r.sale.finance)}</TableCell>
+                <TableCell className="border-l text-right tabular-nums">{rs(r.sale.finance)}{r.invReturns ? <span className="block text-xs font-normal text-muted-foreground">incl. −{rs(r.invReturns)} returns</span> : null}</TableCell>
                 <TableCell className="text-right tabular-nums text-muted-foreground">{minus(r.ret.finance)}</TableCell>
                 <TableCell className="text-right font-medium tabular-nums">{rs(r.net.finance)}</TableCell>
                 <TableCell className={`border-l text-right tabular-nums ${off ? "font-medium" : "text-muted-foreground"}`}>{r.net.difference ? rs(r.net.difference) : "0"}</TableCell>
