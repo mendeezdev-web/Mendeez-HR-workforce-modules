@@ -18,6 +18,7 @@ import { canOpen, person, requireModule, shopLock } from "@/lib/access";
 import { scopeFor } from "@/lib/access-shops";
 import { inScope } from "@/lib/access-scope";
 import { shopByCode } from "@/lib/shops";
+import { TasksScore } from "./_tasks";
 
 export const dynamic = "force-dynamic";
 
@@ -101,6 +102,9 @@ async function OutletBody({ code, canSetTargets, q }: { code: string; canSetTarg
     return (
       <>
         <ShopBoard board={board} canSetTargets={canSetTargets} />
+        <Suspense fallback={<TasksSkeleton />}>
+          <TasksScore code={code} q={q} />
+        </Suspense>
         <Suspense fallback={<StockSkeleton />}>
           <StockSection view={view} q={q} />
         </Suspense>
@@ -116,6 +120,9 @@ async function OutletBody({ code, canSetTargets, q }: { code: string; canSetTarg
       {data ? (
         <>
           <FallbackView data={data} q={q} />
+          <Suspense fallback={<TasksSkeleton />}>
+            <TasksScore code={code} q={q} />
+          </Suspense>
           <StockBlock data={data} q={q} />
         </>
       ) : null}
@@ -196,7 +203,7 @@ function FallbackView({ data, q }: { data: OutletView; q: OutletsQuery }) {
           </TableBody>
         </Table>
       </div>
-      <Pager {...team} href={(n) => pageHref("/outlets", { shop: data.code, e: q.e, stock: q.stock }, n)} />
+      <Pager {...team} href={(n) => pageHref("/outlets", { shop: data.code, e: q.e, stock: q.stock, tp: q.tp, tfrom: q.tfrom, tto: q.tto }, n)} />
     </>
   );
 }
@@ -245,7 +252,7 @@ function StockBlock({ data, q }: { data: OutletView; q: OutletsQuery }) {
           </TableBody>
         </Table>
       </div>
-      <Pager {...stock} href={(n) => pageHref("/outlets", { shop: data.code, e: q.e, page: q.page }, n, "stock")} />
+      <Pager {...stock} href={(n) => pageHref("/outlets", { shop: data.code, e: q.e, page: q.page, tp: q.tp, tfrom: q.tfrom, tto: q.tto }, n, "stock")} />
     </>
   );
 }
@@ -263,6 +270,19 @@ function OutletSkeleton() {
         ))}
       </div>
       <div className="h-64 animate-pulse rounded-xl bg-card ring-1 ring-foreground/10" />
+    </div>
+  );
+}
+
+function TasksSkeleton() {
+  return (
+    <div className="mt-8 flex flex-col gap-3" role="status" aria-live="polite">
+      <h2 className="text-lg font-semibold">Daily tasks score</h2>
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+        Reading the walk, stock count and cash records…
+      </div>
+      <div className="h-48 animate-pulse rounded-xl bg-card ring-1 ring-foreground/10" />
     </div>
   );
 }

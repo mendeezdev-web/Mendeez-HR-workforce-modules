@@ -195,7 +195,7 @@ export type CommissionTerritory = {
 
 // ---- app/outlets/page ----
 
-export type OutletsQuery = { shop?: string; e?: string; page?: string; stock?: string };
+export type OutletsQuery = { shop?: string; e?: string; page?: string; stock?: string; /** daily tasks score period */ tp?: string; tfrom?: string; tto?: string };
 
 export type OutletsView = { data: OutletView | null; error: string };
 
