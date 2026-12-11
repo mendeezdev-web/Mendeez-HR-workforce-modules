@@ -3,7 +3,7 @@ import { requireModule } from "@/lib/access";
 import { sheetResponse } from "@/lib/services/xlsx";
 import { COURIER_UPLOAD_HEAD } from "@/lib/finance/courier-recon";
 import { pktToday } from "@/lib/services/dates";
-import { boardCsvRow, cardRows, courierRows, getBoard, getOlderCourierParcels } from "@/lib/live/ecom-board";
+import { boardCsvRow, cardRows, courierRows, getBoard, getOlderCourierParcels, olderRows } from "@/lib/live/ecom-board";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +31,7 @@ export async function GET(request: Request) {
     } catch {
       return new Response("GTech or the courier files did not answer. Try again in a minute.", { status: 503 });
     }
-    const rows = !st ? all : st.key === "posted" ? all.filter((r) => r.retDc) : all.filter((r) => r.file === st.key);
+    const rows = olderRows(all, st?.key);
     const word = { delivered: "Delivered", returned: "Returned", other: "Other or no status", unlisted: "Not in any file" };
     // The standard upload format: the last column, Actual Status, is the one to fill in and upload back. It starts as
     // what the courier's files already say (delivered or returned), and blank where no file has the parcel.

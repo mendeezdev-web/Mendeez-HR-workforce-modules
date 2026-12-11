@@ -2416,6 +2416,8 @@ export type CourierCard = {
   returned: number;
   coming_back: number;
   not_posted: number;
+  /** Amount of the stuck returns (courier says returned, no return posted in GTech). Absent on a board saved before this was added. */
+  not_posted_value?: number;
   in_transit: number;
   missing: number;
   missing_value: number;
@@ -2450,7 +2452,7 @@ export type CourierHistory = {
 };
 
 /** Dispatches of one courier by the status in the courier's latest file that lists them. listed = delivered + returned + open. */
-export type CourierFileCount = { listed: number; delivered: number; returned: number; open: number };
+export type CourierFileCount = { listed: number; delivered: number; returned: number; open: number; /** stuck returns: returned in the courier's file, no return posted in GTech against the challan */ stuck?: number; stuck_value?: number };
 
 /** What the courier's latest uploaded file says about a dispatch; "unlisted" = in no file. */
 export type OlderParcelFile = "delivered" | "returned" | "other" | "unlisted";

@@ -423,7 +423,7 @@ async function buildBoard(): Promise<Board> {
   const byCourier = new Map<string, CourierCard>();
   for (const s of courierShips) {
     const c = byCourier.get(s.courier) ?? {
-      courier: s.courier, dispatched: 0, delivered: 0, returned: 0, coming_back: 0, not_posted: 0, in_transit: 0, missing: 0, missing_value: 0,
+      courier: s.courier, dispatched: 0, delivered: 0, returned: 0, coming_back: 0, not_posted: 0, not_posted_value: 0, in_transit: 0, missing: 0, missing_value: 0,
       return_rate: null, first: s.date, last: s.date,
       source: s.courier !== "PostEx" ? "GTech dispatch + Shopify delivery status (no live courier feed)"
         : pxRead.live ? "GTech dispatch + PostEx live status" : "PostEx not read now: delivered and returned from Shopify and GTech only, so these lag",
@@ -431,6 +431,7 @@ async function buildBoard(): Promise<Board> {
     c.dispatched++;
     c[s.state]++;
     if (s.state === "missing") c.missing_value += s.amount ?? 0;
+    if (s.state === "not_posted") c.not_posted_value = (c.not_posted_value ?? 0) + (s.amount ?? 0);
     if (s.date < c.first) c.first = s.date;
     if (s.date > c.last) c.last = s.date;
     byCourier.set(s.courier, c);
@@ -546,15 +547,7 @@ const REAL_COURIER = /postex|blue|m ?& ?p|mnp|dex|leopard|tcs/i;
  * that name the dispatch challan (RefInvNo), the same rule as here.
  */
 export async function getOlderCourierParcels(courier: string, from: string, to: string): Promise<OlderParcel[]> {
-  const [{ shipments, cat }, [posted = []]] = await Promise.all([
-    fileStatusByChallan(),
-    gtechBatch(`
-SELECT r.RefInvNo dc, MIN(r.DCNo) ret_dc, CONVERT(varchar(10), MIN(r.Dated), 23) ret_date
-FROM tblGoodsDeliveryMst r
-WHERE ISNULL(r.SalesReturn,0) = 1 AND r.DCNo LIKE 'ONV%' AND r.Dated >= '${from}' AND ISNULL(r.RefInvNo,'') <> ''
-GROUP BY r.RefInvNo;`, 60_000),
-  ]);
-  const ret = new Map(posted.map((r) => [str(r.dc), { dc: str(r.ret_dc), date: str(r.ret_date) }]));
+  const [{ shipments, cat }, ret] = await Promise.all([fileStatusByChallan(), postedReturns(from)]);
   return shipments
     .filter((sh) => !sh.cancelled && sh.date >= from && sh.date <= to && REAL_COURIER.test(sh.courier) && courierName(sh.courier) === courier)
     .map((sh): OlderParcel => {
@@ -565,19 +558,43 @@ GROUP BY r.RefInvNo;`, 60_000),
     .sort((a, b) => b.date.localeCompare(a.date) || b.dc.localeCompare(a.dc));
 }
 
-/** Per courier (GTech's courier name), the dispatches of from..to by their status in the courier's latest file. */
+/** The returns posted in GTech since `from`, by the dispatch challan they name (RefInvNo). */
+async function postedReturns(from: string): Promise<Map<string, { dc: string; date: string }>> {
+  const [posted = []] = await gtechBatch(`
+SELECT r.RefInvNo dc, MIN(r.DCNo) ret_dc, CONVERT(varchar(10), MIN(r.Dated), 23) ret_date
+FROM tblGoodsDeliveryMst r
+WHERE ISNULL(r.SalesReturn,0) = 1 AND r.DCNo LIKE 'ONV%' AND r.Dated >= '${from}' AND ISNULL(r.RefInvNo,'') <> ''
+GROUP BY r.RefInvNo;`, 60_000);
+  return new Map(posted.map((r) => [str(r.dc), { dc: str(r.ret_dc), date: str(r.ret_date) }]));
+}
+
+/** The rows of one list behind an older courier's card (OLDER_COURIER_STATES); every row when the key is not one. */
+export function olderRows(all: OlderParcel[], key?: string): OlderParcel[] {
+  if (key === "posted") return all.filter((r) => r.retDc);
+  if (key === "stuck") return all.filter((r) => r.file === "returned" && !r.retDc);
+  if (key === "delivered" || key === "returned" || key === "other" || key === "unlisted") return all.filter((r) => r.file === key);
+  return all;
+}
+
+/**
+ * Per courier (GTech's courier name), the dispatches of from..to by their status in the courier's latest file.
+ * stuck = returned in the file with no return posted in GTech against the challan (the same rule as the parcel list).
+ */
 async function courierFileCounts(from: string, to: string): Promise<Map<string, CourierFileCount>> {
-  const { shipments, cat } = await fileStatusByChallan();
+  const [{ shipments, cat }, ret] = await Promise.all([fileStatusByChallan(), postedReturns(from)]);
   const by = new Map<string, CourierFileCount>();
   for (const sh of shipments) {
     if (sh.cancelled || sh.date < from || sh.date > to) continue;
     const c = cat.get(sh.dc);
     if (!c) continue;
     const name = courierName(sh.courier);
-    const f = by.get(name) ?? { listed: 0, delivered: 0, returned: 0, open: 0 };
+    const f = by.get(name) ?? { listed: 0, delivered: 0, returned: 0, open: 0, stuck: 0, stuck_value: 0 };
     f.listed++;
     if (c === "delivered") f.delivered++;
-    else if (c === "returned") f.returned++;
+    else if (c === "returned") {
+      f.returned++;
+      if (!ret.has(sh.dc)) { f.stuck = (f.stuck ?? 0) + 1; f.stuck_value = (f.stuck_value ?? 0) + (sh.net ?? 0); }
+    }
     else f.open++;
     by.set(name, f);
   }

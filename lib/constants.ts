@@ -2411,6 +2411,7 @@ export const COURIER_STATES: { key: CourierState; label: string }[] = [
 export const OLDER_COURIER_STATES: { key: string; label: string }[] = [
   { key: "delivered", label: "Delivered (courier's file)" },
   { key: "returned", label: "Returned (courier's file)" },
+  { key: "stuck", label: "Stuck returns (returned in the file, not posted in GTech)" },
   { key: "other", label: "Other or no status in the file" },
   { key: "unlisted", label: "Not in any courier file" },
   { key: "posted", label: "Returned, posted in GTech" },

@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { recordOutcome } from "@/lib/actions/ecom-ops";
 import { importCourierFileAction } from "@/lib/actions/courier";
 import { CourierFileUpload } from "@/components/courier-file-upload";
-import { cardRows, courierRows } from "@/lib/live/ecom-board";
+import { cardRows, courierRows, olderRows } from "@/lib/live/ecom-board";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const rs = (n: number | null | undefined) => (n == null ? "—" : "Rs " + pkr.format(Math.round(n)));
@@ -220,7 +220,7 @@ function ImportCourierFile({ note }: { note?: ImportNote }) {
 }
 
 /** Every courier's GTech e-com totals for a chosen date range: blueEX and other couriers no longer in use included. */
-function CouriersByRange({ history, from, to, live }: { history: CourierHistory[]; from: string; to: string; live: string[] }) {
+function CouriersByRange({ history, from, to, live, showMoney }: { history: CourierHistory[]; from: string; to: string; live: string[]; showMoney: boolean }) {
   return (
     <>
       <h2 id="by-range" className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">All couriers by date range</h2>
@@ -250,6 +250,7 @@ function CouriersByRange({ history, from, to, live }: { history: CourierHistory[
               </dl>
               {h.file ? (
                 <>
+                  <StuckAlarm href={live.includes(h.courier) ? undefined : `/ecom-ops?view=couriers&courier=${encodeURIComponent(h.courier)}&state=stuck&from=${from}&to=${to}`} n={h.file.stuck ?? 0} value={h.file.stuck_value} showMoney={showMoney} byFile />
                   <p className="mt-3 border-t pt-2 text-xs text-muted-foreground">Courier&apos;s own files (Finance &gt; Courier)</p>
                   <dl className="mt-1 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
                     <dt>Delivered</dt><dd className="text-right tabular-nums">{n0(h.file.delivered)}</dd>
@@ -273,8 +274,29 @@ export function CouriersView({ board, courier, state, page, showMoney, history =
   const olderLink = (c: string, s?: string) => `/ecom-ops?view=couriers&courier=${encodeURIComponent(c)}${s ? `&state=${s}` : ""}&from=${range.from}&to=${range.to}`;
   const p = board.postex;
   const link = (c: string, s?: string) => `/ecom-ops?view=couriers&courier=${encodeURIComponent(c)}${s ? `&state=${s}` : ""}`;
+  const isLive = (c: string) => board.couriers.some((x) => x.courier === c);
+  // stuck returns: the courier says returned, GTech has no return. Live cards by the courier's feed, older cards by its file.
+  const stuck = [
+    ...board.couriers.filter((c) => c.not_posted > 0).map((c) => ({ courier: c.courier, n: c.not_posted, value: c.not_posted_value ?? 0, href: link(c.courier, "not_posted") })),
+    // a courier with no live feed has only its uploaded file: on a live card (M&P) the parcels are under the date-range cards
+    ...history.filter((h) => h.courier !== "PostEx" && (h.file?.stuck ?? 0) > 0).map((h) => ({ courier: `${h.courier} (courier's file)`, n: h.file!.stuck!, value: h.file!.stuck_value ?? 0, href: isLive(h.courier) ? "#by-range" : olderLink(h.courier, "stuck") })),
+  ];
+  const stuckN = stuck.reduce((a, s) => a + s.n, 0);
+  const stuckValue = stuck.reduce((a, s) => a + s.value, 0);
   return (
     <>
+      {stuckN ? (
+        <div role="alert" className="mt-4 flex items-start gap-3 rounded-xl bg-red-50 px-4 py-3 text-red-800 ring-1 ring-red-300">
+          <span aria-hidden className="text-2xl leading-7">⚠</span>
+          <div className="min-w-0 text-sm">
+            <p className="font-semibold">{n0(stuckN)} return{stuckN === 1 ? " is" : "s are"} stuck{showMoney && stuckValue ? ` · ${rs(stuckValue)}` : ""}</p>
+            <p className="text-xs">The courier says these parcels were returned, but no return is posted in GTech. Either the parcel has not come back to the warehouse or its return has not been entered.</p>
+            <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+              {stuck.map((s) => <Link key={s.courier} href={s.href} className="font-medium underline">{s.courier}: {n0(s.n)}</Link>)}
+            </p>
+          </div>
+        </div>
+      ) : null}
       <p className="mt-4 text-sm text-muted-foreground">
         Every courier, from {board.window.couriers}. Each GTech dispatch is checked against PostEx (live status) and Shopify. Delivered = the courier says so, Shopify shows it delivered, or Shopify marked the cash-on-delivery order paid. Missing = neither delivered nor returned 30+ days after dispatch. Open a number to see the parcels.
       </p>
@@ -287,6 +309,7 @@ export function CouriersView({ board, courier, state, page, showMoney, history =
               <span className="text-xs text-muted-foreground">{c.first} to {c.last}</span>
             </div>
             <p className="text-xs text-muted-foreground">{c.source}</p>
+            <StuckAlarm href={link(c.courier, "not_posted")} n={c.not_posted} value={c.not_posted_value} showMoney={showMoney} />
             <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
               <dt><Link href={link(c.courier)} className="underline">Dispatched</Link></dt><dd className="text-right tabular-nums">{n0(c.dispatched)}</dd>
               {COURIER_STATES.map((s) => (
@@ -305,6 +328,7 @@ export function CouriersView({ board, courier, state, page, showMoney, history =
               <span className="text-xs text-muted-foreground">{h.first} to {h.last}</span>
             </div>
             <p className="text-xs text-muted-foreground">GTech dispatch + the courier&apos;s uploaded file (no live courier feed) · not used in the last 60 days, dates set below</p>
+            <StuckAlarm href={olderLink(h.courier, "stuck")} n={h.file?.stuck ?? 0} value={h.file?.stuck_value} showMoney={showMoney} byFile />
             <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
               <dt><Link href={olderLink(h.courier)} className="underline">Dispatched</Link></dt><dd className="text-right tabular-nums">{n0(h.dispatched)}</dd>
               {h.file ? (
@@ -322,7 +346,7 @@ export function CouriersView({ board, courier, state, page, showMoney, history =
         ))}
       </div>
 
-      <CouriersByRange history={history} from={range.from} to={range.to} live={board.couriers.map((c) => c.courier)} />
+      <CouriersByRange history={history} from={range.from} to={range.to} live={board.couriers.map((c) => c.courier)} showMoney={showMoney} />
       <ImportCourierFile note={imported} />
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">PostEx money (PostEx system, live)</h2>
@@ -377,6 +401,22 @@ function Downloads({ href }: { href: string }) {
   );
 }
 
+/** The alarm on a courier card: returns the courier says came back that GTech has no return for. Opens the parcels. */
+function StuckAlarm({ href, n, value, showMoney, byFile }: { href?: string; n: number; value?: number; showMoney: boolean; byFile?: boolean }) {
+  if (!n) return null;
+  const box = "mt-3 flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-red-800 ring-1 ring-red-300";
+  const body = (
+    <>
+      <span aria-hidden className="text-lg leading-6">⚠</span>
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold">{n0(n)} return{n === 1 ? "" : "s"} stuck{showMoney && value ? ` · ${rs(value)}` : ""}</span>
+        <span className="block text-xs">{byFile ? "The courier's file says returned" : "The courier says returned"}, but no return is posted in GTech.{href ? " Open the parcels →" : " The parcels are listed in Finance > Courier."}</span>
+      </span>
+    </>
+  );
+  return href ? <Link href={href} role="alert" className={`${box} transition hover:ring-red-500`}>{body}</Link> : <div role="alert" className={box}>{body}</div>;
+}
+
 function Stat({ href, label, n, bad }: { href: string; label: string; n: number; bad?: boolean }) {
   return (
     <>
@@ -389,7 +429,7 @@ function Stat({ href, label, n, bad }: { href: string; label: string; n: number;
 /** The parcels behind an older courier's card (blueEX): GTech dispatches of the chosen dates with the courier file's word. */
 function OlderCourierList({ courier, rows: all, state, page, range }: { courier: string; rows: OlderParcel[]; state?: string; page: number; range: { from: string; to: string } }) {
   const st = OLDER_COURIER_STATES.find((s) => s.key === state);
-  const rows = !st ? all : st.key === "posted" ? all.filter((r) => r.retDc) : all.filter((r) => r.file === st.key);
+  const rows = olderRows(all, st?.key);
   const list = slicePage(rows, page);
   const keep = { view: "couriers", courier, state: st?.key, from: range.from, to: range.to };
   const href = (s: string) => `/ecom-ops?view=couriers&courier=${encodeURIComponent(courier)}${s ? `&state=${s}` : ""}&from=${range.from}&to=${range.to}`;
