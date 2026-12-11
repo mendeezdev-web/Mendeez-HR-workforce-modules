@@ -47,10 +47,11 @@ function Fact({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * One request in the Admin and IT list. The card opens a dialog with the whole request and its history; a desk owner
+ * One request in the Admin and IT list (`as="card"`) or in the Retail > Shop requests table (`as="link"`: only the
+ * item, as a link). It opens a dialog with the whole request and its history; a desk owner
  * (`canAct`) can assign it, close it or reopen it there. `row` is what the list already shows, nothing more is fetched.
  */
-export function RequestCard({ row: r, canAct }: { row: RequestRow; canAct: boolean }) {
+export function RequestCard({ row: r, canAct, from, as = "card" }: { row: RequestRow; canAct: boolean; from: "/admin-desk" | "/retail/requests"; as?: "card" | "link" }) {
   const router = useRouter();
   const live = OPEN_REQUEST_STATUSES.includes(r.status);
   const [open, setOpen] = useState(false);
@@ -65,7 +66,7 @@ export function RequestCard({ row: r, canAct }: { row: RequestRow; canAct: boole
     const get = (k: string) => String(data.get(k) ?? "");
     setError("");
     start(async () => {
-      const res = await requestDialogAction(r.id, mode, { assignee: get("assignee"), due: get("due"), cost: get("cost"), note: get("note") });
+      const res = await requestDialogAction(from, r.id, mode, { assignee: get("assignee"), due: get("due"), cost: get("cost"), note: get("note") });
       if (!res.ok) {
         setError(res.error);
         return;
@@ -96,6 +97,9 @@ export function RequestCard({ row: r, canAct }: { row: RequestRow; canAct: boole
         }
       }}
     >
+      {as === "link" ? (
+        <DialogTrigger render={<button type="button" className="cursor-pointer text-left font-medium underline outline-none focus-visible:ring-2 focus-visible:ring-ring" />}>{r.item}</DialogTrigger>
+      ) : (
       <DialogTrigger
         render={<button type="button" className={`${ADMIN_DESK_CARD} w-full cursor-pointer text-left text-sm outline-none hover:ring-foreground/25 focus-visible:ring-2 focus-visible:ring-ring ${live ? "p-4" : "px-4 py-3"}`} />}
       >
@@ -116,6 +120,7 @@ export function RequestCard({ row: r, canAct }: { row: RequestRow; canAct: boole
           </>
         )}
       </DialogTrigger>
+      )}
 
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>

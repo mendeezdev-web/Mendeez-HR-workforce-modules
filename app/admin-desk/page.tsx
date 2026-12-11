@@ -146,7 +146,7 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
           <p className="mt-1 text-sm text-muted-foreground">Click a request to see all of it{access.owner ? ", and to assign, close or reopen it" : ""}.</p>
           <ul className="mt-2 grid gap-3">
             {open.total === 0 ? <li className="text-sm text-muted-foreground">{filtered ? "Nothing open matches." : "Nothing open."}</li> : open.rows.map((r) => (
-              <li key={r.id}><RequestCard row={r} canAct={access.owner} /></li>
+              <li key={r.id}><RequestCard row={r} canAct={access.owner} from="/admin-desk" /></li>
             ))}
           </ul>
           <Pager {...open} href={(n) => pageHref("/admin-desk", { ...keep, closed: q.closed }, n)} />
@@ -154,7 +154,7 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Closed in the last 60 days · {closed.total}</h2>
           <ul className="mt-2 grid gap-2">
             {closed.total === 0 ? <li className="text-sm text-muted-foreground">{filtered ? "Nothing closed matches." : "Nothing closed yet."}</li> : closed.rows.map((r) => (
-              <li key={r.id}><RequestCard row={r} canAct={access.owner} /></li>
+              <li key={r.id}><RequestCard row={r} canAct={access.owner} from="/admin-desk" /></li>
             ))}
           </ul>
           <Pager {...closed} href={(n) => pageHref("/admin-desk", { ...keep, page: q.page }, n, "closed")} />

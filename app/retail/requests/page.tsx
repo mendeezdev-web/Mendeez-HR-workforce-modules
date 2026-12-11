@@ -11,6 +11,7 @@ import { getRetailRequests, requestMatch, requestPlaces } from "@/lib/live/retai
 import { scopedCodes } from "@/lib/access-shops";
 
 import { ReadMore } from "@/components/read-more";
+import { RequestCard } from "@/components/request-dialog";
 import { OwnerRequestForm, RequestMessage } from "@/components/request-forms";
 import { requireModule } from "@/lib/access";
 
@@ -37,7 +38,7 @@ function tone(row: RequestRow) {
 export default async function RetailRequestsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; shop?: string; cat?: string; src?: string; q?: string; page?: string; id?: string; saved?: string; e?: string }>;
+  searchParams: Promise<{ status?: string; shop?: string; cat?: string; src?: string; q?: string; page?: string; saved?: string; e?: string }>;
 }) {
   const email = await requireModule("retail");
   const query = await searchParams;
@@ -52,9 +53,8 @@ export default async function RetailRequestsPage({
   const q = String(query.q || "").slice(0, 80);
   const matched = data.rows.filter((row) => requestMatch(row, { status, shop, cat, src, q }));
   const page = slicePage(matched, readPage(query.page));
-  const focus = data.rows.find((row) => row.id === query.id) || page.rows.find((row) => row.id === query.id) || null;
-  const keep = { status: status || undefined, shop: shop || undefined, cat: cat || undefined, src: src || undefined, q: q || undefined, id: focus ? focus.id : undefined };
-  const href = (next: { status?: string; shop?: string; cat?: string; src?: string; id?: string }) => {
+  const keep = { status: status || undefined, shop: shop || undefined, cat: cat || undefined, src: src || undefined, q: q || undefined };
+  const href = (next: { status?: string; shop?: string; cat?: string; src?: string }) => {
     const params = new URLSearchParams();
     const nextStatus = next.status !== undefined ? next.status : status;
     const nextShop = next.shop !== undefined ? next.shop : shop;
@@ -65,7 +65,6 @@ export default async function RetailRequestsPage({
     if (nextCat) params.set("cat", nextCat);
     if (nextSrc) params.set("src", nextSrc);
     if (q) params.set("q", q);
-    if (next.id) params.set("id", next.id);
     const text = params.toString();
     return text ? `/retail/requests?${text}` : "/retail/requests";
   };
@@ -85,7 +84,7 @@ export default async function RetailRequestsPage({
       <div className="flex flex-wrap items-center gap-3">
         <Link href={csv} className="text-sm underline">Download CSV</Link>
       </div>
-      <ReadMore text="Repairs, IT faults, and shop supplies, plus maintenance findings from the daily walk. Shops send requests from their own Requests page. The desk owners assign, finish or decline them below. Finished rows here are the last 60 days." lines={3} className="mt-3 text-sm text-muted-foreground" />
+      <ReadMore text="Repairs, IT faults, and shop supplies, plus maintenance findings from the daily walk. Shops send requests from their own Requests page. Click a request to see all of it; the desk owners assign, close or reopen it there. Finished rows here are the last 60 days." lines={3} className="mt-3 text-sm text-muted-foreground" />
       <RequestMessage flag={query.saved ? "saved" : query.e} />
       {isDeskOwner ? (
         <OwnerRequestForm
@@ -180,10 +179,10 @@ export default async function RetailRequestsPage({
           </TableHeader>
           <TableBody>
             {page.rows.map((row) => (
-              <TableRow key={row.id} className={row.id === focus?.id ? "bg-muted" : undefined}>
+              <TableRow key={row.id}>
                 <TableCell>{row.shop}</TableCell>
                 <TableCell>
-                  <Link href={href({ id: row.id === focus?.id ? "" : row.id })} className="font-medium underline">{row.item}</Link>
+                  <RequestCard as="link" row={row} canAct={isDeskOwner} from="/retail/requests" />
                   <div className="text-xs text-muted-foreground">{row.source === "walk" ? "From the daily walk" : row.id}{row.qty ? ` · qty ${row.qty}` : ""}{row.overdue ? " · overdue" : ""}{row.priority === "urgent" && !row.looksFixed ? " · urgent" : ""}</div>
                 </TableCell>
                 <TableCell>{row.categoryLabel}</TableCell>
@@ -198,37 +197,6 @@ export default async function RetailRequestsPage({
       </div>
       <Pager {...page} href={(n) => pageHref("/retail/requests", keep, n)} />
 
-      {focus ? (
-        <div className="mt-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="font-medium">{focus.item}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{focus.shop} · {focus.categoryLabel} · {focus.statusLabel}{focus.raisedBy ? ` · raised by ${focus.raisedBy}` : ""}</p>
-          {focus.description && focus.description !== focus.item ? <ReadMore text={focus.description} lines={3} className="mt-3 text-sm" /> : null}
-          <ReadMore
-            lines={3}
-            className="mt-3 text-sm text-muted-foreground"
-            text={[
-              focus.photos ? `${focus.photos} photo${focus.photos === 1 ? "" : "s"} on file` : "",
-              focus.vendor ? `Vendor ${focus.vendor}` : "",
-              focus.estimate != null && focus.status !== "done" ? `Estimate ${money(focus.estimate)}` : "",
-              focus.cost != null ? `Cost ${money(focus.cost)}` : "",
-              focus.approval === "pending" ? "Cost waiting for approval" : "",
-              focus.approval === "rejected" ? "Cost not approved" : "",
-              focus.approval === "approved" ? "Cost approved" : "",
-              focus.walkSeen ? `Seen again ${focus.walkSeen}` : "",
-              focus.walkLast ? `Last seen ${dayLabel(focus.walkLast)}` : "",
-              focus.cameBack ? "Came back" : "",
-              focus.reopened ? "Reopened" : "",
-              focus.reject ? `Not approved: ${focus.reject}` : "",
-            ].filter(Boolean).join(" · ") || "No further detail."}
-          />
-          {focus.approvalNote ? <ReadMore text={focus.approvalNote} lines={3} className="mt-2 text-sm" /> : null}
-          {focus.history.length ? (
-            <ul className="mt-3 space-y-1 text-sm text-muted-foreground">
-              {focus.history.map((entry, index) => <li key={entry.at + index}>{entry.at.slice(5)} · {entry.name} {entry.action}{entry.note ? `: ${entry.note}` : ""}</li>)}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
     </Shell>
   );
 }
