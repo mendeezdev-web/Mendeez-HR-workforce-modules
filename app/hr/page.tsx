@@ -1,5 +1,5 @@
 import { CARD, FIELD, HR_TABS, SEVERITY_TONE, WRAP } from "@/lib/constants";
-import type { Filter, HrBankMasked, HrBankRevealLog, HrEmployee, HrSnapshot, Tab } from "@/lib/types";
+import type { Filter, HrBankMasked, HrBankRevealLog, HrEmployee, HrEntryTab, HrSnapshot, Tab } from "@/lib/types";
 import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getHr, hrFullAccess } from "@/lib/live/hr";
 import { BankReveal } from "@/components/hr/bank-reveal";
+import { TabEntry } from "@/components/hr/tab-entry";
 import { revealBankAction } from "@/lib/actions/hr-bank";
 import { getHrBank, recentBankReveals } from "@/lib/live/hr-bank";
 import { requireModule } from "@/lib/access";
@@ -39,6 +40,15 @@ function Tile({ label, value, sub, tone = "" }: { label: string; value: string; 
       <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
       <p className={`mt-1 text-2xl font-semibold tabular-nums ${tone}`}>{value}</p>
       {sub ? <p className="mt-1 text-sm text-muted-foreground">{sub}</p> : null}
+    </div>
+  );
+}
+
+// the tab's form and CSV upload: they change the cycle on screen (components/hr/tab-entry.tsx)
+function Entry({ tab, period }: { tab: HrEntryTab; period: string }) {
+  return (
+    <div className="mt-4 flex justify-end">
+      <TabEntry tab={tab} period={period} periodLabel={monthLabel(period)} />
     </div>
   );
 }
@@ -222,7 +232,7 @@ function Overview({ d }: { d: HrSnapshot }) {
   );
 }
 
-function Workforce({ d, f, page }: { d: HrSnapshot; f: Filter; page: number }) {
+function Workforce({ d, f, page, period }: { d: HrSnapshot; f: Filter; page: number; period: string }) {
   const branches = [...new Set(d.employees.map((e) => e.branch).filter(Boolean))].sort();
   const depts = [...new Set(d.employees.map((e) => e.department).filter(Boolean))].sort();
   const needle = f.q.toLowerCase();
@@ -233,7 +243,8 @@ function Workforce({ d, f, page }: { d: HrSnapshot; f: Filter; page: number }) {
   const rows = slicePage(list, page);
   return (
     <>
-      <form action="/hr" className="mt-4 flex flex-wrap items-center gap-2">
+      <Entry tab="workforce" period={period} />
+      <form action="/hr" className="mt-2 flex flex-wrap items-center gap-2">
         <input type="hidden" name="tab" value="workforce" />
         <Input name="q" defaultValue={f.q} placeholder="Name, ID or role" className="h-9 w-56" />
         <select name="branch" defaultValue={f.branch} className={FIELD}>
@@ -362,7 +373,7 @@ function Reveals({ log }: { log: HrBankRevealLog[] | null }) {
   );
 }
 
-function Payroll({ d, page, bank, reveals }: { d: HrSnapshot; page: number; bank: Map<string, HrBankMasked> | null; reveals: HrBankRevealLog[] | null }) {
+function Payroll({ d, page, bank, reveals, period }: { d: HrSnapshot; page: number; bank: Map<string, HrBankMasked> | null; reveals: HrBankRevealLog[] | null; period: string }) {
   const t = d.employees.reduce(
     (a, e) => ({ gross: a.gross + (e.gross || 0), net: a.net + (e.net || 0), ded: a.ded + (e.penalty || 0) + (e.loan || 0) + (e.advance || 0), ot: a.ot + (e.ot_amount || 0) }),
     { gross: 0, net: 0, ded: 0, ot: 0 },
@@ -370,7 +381,8 @@ function Payroll({ d, page, bank, reveals }: { d: HrSnapshot; page: number; bank
   const rows = slicePage([...d.employees].sort((a, b) => a.name.localeCompare(b.name)), page);
   return (
     <>
-      <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <Entry tab="payroll" period={period} />
+      <section className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Tile label="Headcount" value={num.format(d.employees.length)} />
         <Tile label="Gross" value={`Rs ${rs(t.gross)}`} />
         <Tile label="Deductions" value={`Rs ${rs(t.ded)}`} sub="penalties, advances and loans" />
@@ -431,11 +443,13 @@ function Payroll({ d, page, bank, reveals }: { d: HrSnapshot; page: number; bank
   );
 }
 
-function Leave({ d }: { d: HrSnapshot }) {
+function Leave({ d, period }: { d: HrSnapshot; period: string }) {
   const low = d.employees.filter((e) => e.leave_balance != null && e.leave_balance <= 5).sort((a, b) => (a.leave_balance ?? 0) - (b.leave_balance ?? 0));
   const late = d.employees.filter((e) => e.att_days_late).sort((a, b) => b.att_days_late - a.att_days_late).slice(0, 20);
   return (
-    <div className="mt-4 grid gap-6 lg:grid-cols-2">
+    <>
+    <Entry tab="leave" period={period} />
+    <div className="mt-2 grid gap-6 lg:grid-cols-2">
       <section>
         <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Low leave balance (5 days or less)</h2>
         <div className={WRAP}>
@@ -489,16 +503,20 @@ function Leave({ d }: { d: HrSnapshot }) {
         </div>
       </section>
     </div>
+    </>
   );
 }
 
-function Flags({ d }: { d: HrSnapshot }) {
+function Flags({ d, period }: { d: HrSnapshot; period: string }) {
   const count = (s: string) => d.red_flags.filter((f) => f.severity === s).length;
   return (
     <>
-      <p className="mt-4 text-sm text-muted-foreground">
-        {d.meta.source === "upload"
-          ? `Red flags were worked out by hand for the old payroll file and are not rebuilt from an uploaded month, so ${monthLabel(d.meta.latest_period || "")} has none listed.`
+      <Entry tab="flags" period={period} />
+      <p className="mt-2 text-sm text-muted-foreground">
+        {d.meta.source === "upload" && !d.red_flags.length
+          ? `Red flags are not rebuilt from an uploaded payroll month, so ${monthLabel(d.meta.latest_period || "")} has none listed until they are added here.`
+          : d.meta.source === "upload"
+            ? `Added by hand for ${monthLabel(d.meta.latest_period || "")} · Critical ${count("Critical")} · High ${count("High")} · Medium ${count("Medium")}`
           : `Found in the ${monthLabel(d.meta.latest_period || "")} data · Critical ${count("Critical")} · High ${count("High")} · Medium ${count("Medium")}`}
       </p>
       <ul className="mt-2 grid gap-2">
@@ -518,10 +536,11 @@ function Flags({ d }: { d: HrSnapshot }) {
   );
 }
 
-function Roadmap({ d }: { d: HrSnapshot }) {
+function Roadmap({ d, period }: { d: HrSnapshot; period: string }) {
   return (
     <>
-      <p className="mt-4 text-sm text-muted-foreground">Show, then recommend, then automate. Hire, fire, final settlement, increment and promotion always stay with a person.</p>
+      <Entry tab="roadmap" period={period} />
+      <p className="mt-2 text-sm text-muted-foreground">Show, then recommend, then automate. Hire, fire, final settlement, increment and promotion always stay with a person.</p>
       <div className={WRAP}>
         <Table>
           <TableHeader>
@@ -586,6 +605,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
         {uploaded ? `uploaded ${d.meta.generated_at || hr.importedAt} from ${d.meta.file || "the payroll file"}` : `from the payroll file the old dashboard showed, built ${d.meta.generated_at || "—"}`}.
         {" "}There is no live HR or TimeTrax connection, so this changes when HR uploads the next month. CNIC is not on this page, and bank details are for the HR role only.
         {uploaded ? ` Exits and final settlements are not in a payroll file: the exit list stops at ${monthLabel(d.fnf_monthly.at(-1)?.period || "") || "the old file"}.` : ""}
+        {d.meta.edited_at ? ` Changed on this page ${d.meta.edited_at}${d.meta.edited_by ? ` by ${d.meta.edited_by}` : ""}.` : ""}
         {full ? (
           <>
             {" "}
@@ -597,11 +617,11 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
         <>
           <TabBar active={tab} />
           {tab === "overview" ? <Overview d={d} /> : null}
-          {tab === "workforce" ? <Workforce d={d} f={filter} page={page} /> : null}
-          {tab === "payroll" ? <Payroll d={d} page={page} bank={await getHrBank(email, hr.period)} reveals={await recentBankReveals()} /> : null}
-          {tab === "leave" ? <Leave d={d} /> : null}
-          {tab === "flags" ? <Flags d={d} /> : null}
-          {tab === "roadmap" ? <Roadmap d={d} /> : null}
+          {tab === "workforce" ? <Workforce d={d} f={filter} page={page} period={hr.period} /> : null}
+          {tab === "payroll" ? <Payroll d={d} page={page} bank={await getHrBank(email, hr.period)} reveals={await recentBankReveals()} period={hr.period} /> : null}
+          {tab === "leave" ? <Leave d={d} period={hr.period} /> : null}
+          {tab === "flags" ? <Flags d={d} period={hr.period} /> : null}
+          {tab === "roadmap" ? <Roadmap d={d} period={hr.period} /> : null}
         </>
       ) : (
         <>

@@ -198,7 +198,7 @@ export function payrollSummary(rows: PayrollRow[], prev: HrSnapshot | null) {
   };
 }
 
-function tenure(doj: string | null, period: string) {
+export function tenure(doj: string | null, period: string) {
   if (!doj) return null;
   const end = Date.UTC(+period.slice(0, 4), +period.slice(5, 7), 0);
   const years = (end - Date.parse(doj + "T00:00:00Z")) / (365.25 * 86400e3);

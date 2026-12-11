@@ -378,6 +378,36 @@ export type PayrollCheck =
 
 export type PayrollSave = { ok: true; period: string; bankSaved: number | null } | { ok: false; error: string };
 
+// ---- lib/hr/tab-entry ----
+
+/** The HR tabs that take a form and a CSV upload. */
+export type HrEntryTab = "workforce" | "payroll" | "leave" | "flags" | "roadmap";
+
+export type HrEntryKind = "text" | "long" | "money" | "count" | "date" | "choice";
+
+export type HrEntryField = { key: string; label: string; kind: HrEntryKind; required?: boolean; aliases: string[]; options?: string[]; hint?: string };
+
+export type HrEntrySpec = {
+  /** the heading on the panel */
+  title: string;
+  /** what a saved row does, in a sentence or two */
+  help: string;
+  fields: HrEntryField[];
+  /** rows of the example file, one cell per field, in field order */
+  example: string[][];
+  /** true when the tab keeps a list (red flags, roadmap) that a file may replace whole */
+  list?: boolean;
+};
+
+/** One row from the form or the file. A field that was left blank is not on the row, and is left as it is. */
+export type HrEntryRow = Record<string, string | number>;
+
+export type HrEntryRead =
+  | { ok: true; rows: HrEntryRow[]; found: string[]; ignored: string[]; dropped: string[]; notes: string[] }
+  | { ok: false; problems: string[] };
+
+export type HrEntrySave = { ok: true; added: number; updated: number; period: string } | { ok: false; error: string };
+
 // ---- lib/actions/photo-walk ----
 
 export type WalkResult = { ok: true } | { ok: false; error: string };
@@ -3401,6 +3431,9 @@ export type HrSnapshot = {
     source?: string;
     file?: string;
     uploaded_by?: string;
+    /** set when a form or a tab file on /hr changed the cycle after it was stored: when (PKT) and who */
+    edited_at?: string;
+    edited_by?: string;
   };
   kpi: {
     active_headcount?: number;

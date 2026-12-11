@@ -25,6 +25,8 @@ import type {
   FinanceControls,
   FinanceTone,
   Flag,
+  HrEntrySpec,
+  HrEntryTab,
   GiftkarteRules,
   InventoryOffer,
   LedgerAccount,
@@ -1875,6 +1877,112 @@ export const PAYROLL_PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 export const PAYROLL_FILE_MAX_ROWS = 2000;
 
 export const MONTH_NUMBER_BY_ABBR: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+
+// ---- lib/hr/tab-entry ----
+
+export const HR_FLAG_SEVERITIES = ["Critical", "High", "Medium"];
+
+const HR_ENTRY_ID_ALIASES = ["employee id", "emp id", "employee code", "emp code", "employee no", "emp no", "id", "code"];
+
+const HR_ENTRY_ID: HrEntrySpec["fields"][number] = { key: "id", label: "Employee ID", kind: "text", required: true, aliases: HR_ENTRY_ID_ALIASES };
+
+/**
+ * The form and the CSV file each HR tab takes (components/hr/tab-entry.tsx). The form shows these fields, the file is
+ * read by these headings (other spellings in `aliases`, matched without case, spaces or dots), and `example` is the
+ * example file the tab offers. The names in the examples are made up.
+ */
+export const HR_ENTRY: Record<HrEntryTab, HrEntrySpec> = {
+  workforce: {
+    title: "Add or update staff",
+    help: "Changes the staff list of the month HR shows. An Employee ID already on the list is updated; a new ID is added as a new person (Name is needed) with pay 0 until it is filled on the Payroll tab.",
+    fields: [
+      HR_ENTRY_ID,
+      { key: "name", label: "Name", kind: "text", aliases: ["name", "employee name", "emp name", "full name"], hint: "needed for a new person" },
+      { key: "designation", label: "Designation", kind: "text", aliases: ["designation", "role", "position"] },
+      { key: "branch", label: "Branch", kind: "text", aliases: ["branch", "location", "store", "shop"] },
+      { key: "department", label: "Department", kind: "text", aliases: ["department", "dept"] },
+      { key: "category", label: "Category", kind: "text", aliases: ["category", "staff category"] },
+      { key: "doj", label: "Date of joining", kind: "date", aliases: ["date of joining", "doj", "joining date", "join date"], hint: "2025-01-07 or 07-Jan-2025" },
+    ],
+    example: [
+      ["EX-1001", "Example Person One", "Sales Associate", "Example Branch A", "Retail", "Permanent", "2025-01-07"],
+      ["EX-1002", "Example Person Two", "Store Manager", "Example Branch B", "Retail", "Permanent", "15-Mar-2023"],
+      ["EX-1003", "Example Person Three", "Accountant", "Head Office", "Finance", "Contract", "2024-09-01"],
+    ],
+  },
+  payroll: {
+    title: "Correct pay for staff on the list",
+    help: "Changes pay figures for people already on the staff list of the month HR shows, and the month's totals with them. For a whole new month, or for bank details, use Upload payroll.",
+    fields: [
+      HR_ENTRY_ID,
+      { key: "gross", label: "Gross", kind: "money", aliases: ["gross", "gross salary", "gross pay", "salary"] },
+      { key: "net", label: "Net", kind: "money", aliases: ["net", "net pay", "net salary", "net payable"] },
+      { key: "ot_hours", label: "OT hours", kind: "count", aliases: ["ot hours", "overtime hours"] },
+      { key: "ot_amount", label: "OT amount", kind: "money", aliases: ["ot amount", "overtime amount", "overtime", "ot"] },
+      { key: "penalty", label: "Penalty", kind: "money", aliases: ["penalty", "penalties", "fine", "fines"] },
+      { key: "advance", label: "Advance", kind: "money", aliases: ["advance", "advances", "advance deduction"] },
+      { key: "loan", label: "Loan", kind: "money", aliases: ["loan", "loan deduction"] },
+      { key: "absent_days", label: "Absent days", kind: "count", aliases: ["absent days", "absent", "absents"] },
+    ],
+    example: [
+      ["EX-1001", "45000", "43500", "0", "0", "1500", "0", "0", "1"],
+      ["EX-1002", "85000", "80000", "6", "3000", "0", "5000", "3000", "0"],
+      ["EX-1003", "70000", "70000", "", "", "", "", "", ""],
+    ],
+  },
+  leave: {
+    title: "Update leave and attendance",
+    help: "Changes leave and lateness figures for people already on the staff list of the month HR shows.",
+    fields: [
+      HR_ENTRY_ID,
+      { key: "leave_balance", label: "Leave balance", kind: "count", aliases: ["leave balance", "leaves balance", "leave left"], hint: "days left" },
+      { key: "leave_entitlement", label: "Leave entitlement", kind: "count", aliases: ["leave entitlement", "leaves entitled", "annual leave", "entitled"], hint: "days a year" },
+      { key: "att_days_late", label: "Late days", kind: "count", aliases: ["late days", "days late", "late"] },
+      { key: "att_total_late_mins", label: "Late minutes", kind: "count", aliases: ["late minutes", "late mins", "total late mins", "total late minutes"] },
+    ],
+    example: [
+      ["EX-1001", "4", "14", "6", "185"],
+      ["EX-1002", "12", "14", "0", "0"],
+      ["EX-1003", "9", "14", "2", "40"],
+    ],
+  },
+  flags: {
+    title: "Add red flags",
+    help: "Adds to the red flag list of the month HR shows. With an Employee ID from the staff list, a blank Name and Branch are filled from it.",
+    list: true,
+    fields: [
+      { key: "flag_name", label: "Flag", kind: "text", required: true, aliases: ["flag", "flag name", "red flag", "issue"] },
+      { key: "severity", label: "Severity", kind: "choice", required: true, options: HR_FLAG_SEVERITIES, aliases: ["severity", "level"] },
+      { key: "employee_id", label: "Employee ID", kind: "text", aliases: HR_ENTRY_ID_ALIASES },
+      { key: "name", label: "Name", kind: "text", aliases: ["name", "employee name", "emp name", "full name", "who"], hint: "needed without an Employee ID" },
+      { key: "branch", label: "Branch", kind: "text", aliases: ["branch", "location", "store", "shop"] },
+      { key: "evidence", label: "Evidence", kind: "long", required: true, aliases: ["evidence", "detail", "details"] },
+      { key: "recommended_action", label: "Recommended action", kind: "long", aliases: ["recommended action", "recommended", "action"] },
+    ],
+    example: [
+      ["Repeated late arrival", "High", "EX-1001", "Example Person One", "Example Branch A", "Late on 6 of 26 working days, 185 minutes in total", "Written warning from the branch manager"],
+      ["Advance above one month of pay", "Critical", "EX-1002", "Example Person Two", "Example Branch B", "Advance and loan together are more than the monthly gross", "Finance to review before the next advance"],
+      ["No leave taken in 12 months", "Medium", "", "Example Branch B team", "Example Branch B", "Three staff with a full leave balance at year end", "Plan leave with the store manager"],
+    ],
+  },
+  roadmap: {
+    title: "Add or update roadmap tasks",
+    help: "A task name already on the roadmap is updated; a new one is added at the end.",
+    list: true,
+    fields: [
+      { key: "task", label: "HR task", kind: "text", required: true, aliases: ["hr task", "task"] },
+      { key: "v1", label: "v1, show", kind: "long", aliases: ["v1", "v1 show", "show"] },
+      { key: "v2", label: "v2, recommend", kind: "long", aliases: ["v2", "v2 recommend", "recommend"] },
+      { key: "v3", label: "v3, automate", kind: "long", aliases: ["v3", "v3 automate", "automate"] },
+    ],
+    example: [
+      ["Attendance review", "Late days and minutes per person on the Leave tab", "Suggest who needs a warning", "Send the warning letter draft to HR for sign-off"],
+      ["Leave planning", "Leave balance per person", "Suggest leave dates that keep a shop covered", "Book approved leave on the roster"],
+    ],
+  },
+};
+
+export const HR_ENTRY_TEXT_MAX = { text: 120, long: 600 };
 
 // ---- lib/live/addon-reports-feed ----
 
