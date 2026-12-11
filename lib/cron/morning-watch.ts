@@ -130,6 +130,50 @@ export function computeSignals({ shopDay, ecomDaily, asOf }: { shopDay: DailySho
   return signals;
 }
 
+/** Why the model call failed, in words a reader can act on. */
+function degradedWords(code: string): string {
+  if (code === "missing-key") return "the AI key is not set on the server";
+  if (code === "anthropic-400") return "the AI service refused the request, which usually means the account's monthly usage limit is reached";
+  if (code === "anthropic-401" || code === "anthropic-403") return "the AI key was not accepted";
+  if (code === "anthropic-429") return "the AI service is rate-limiting this account";
+  if (/^anthropic-5/.test(code)) return "the AI service is down";
+  return `the AI summary could not be written (${code})`;
+}
+
+/**
+ * The brief in plain sentences from the computed facts, for when the model cannot write it. The same numbers the
+ * model would be given; nothing is judged or added.
+ */
+export function plainBrief(signals: Signals): string {
+  type Retail = { net: number; units: number; bills: number; same_weekday_avg_net: number | null; vs_same_weekday_pct: number | null; last28d_avg_net: number | null; vs_28d_pct: number | null };
+  type Returns = { yesterday_pkr: number; last14d_avg_pkr: number | null; vs_avg_pct: number | null };
+  type Store = { store: string; sales: number; units: number; bills: number; avg14d: number | null; vs_avg_pct: number | null };
+  type Stores = { best: Store | null; worst: Store | null; zero_sales_yesterday: string[]; count: number };
+  type Ecom = { orders: number; revenue: number; same_weekday_avg_revenue: number | null; vs_same_weekday_pct: number | null };
+  const rs = (n: number) => "Rs " + Math.round(n).toLocaleString("en-US");
+  const pct = (p: number | null) => (p == null ? "" : `${Math.abs(p)}% ${p >= 0 ? "above" : "below"}`);
+  if (!signals.report_day) return "No completed retail day was found, so there are no numbers to report.";
+  const lines: string[] = [`Numbers for ${signals.report_day_label ?? signals.report_day}.`];
+  const r = signals.retail as Retail | undefined;
+  if (r) {
+    const vs = [
+      r.vs_same_weekday_pct != null && r.same_weekday_avg_net != null ? `${pct(r.vs_same_weekday_pct)} the same weekday's average (${rs(r.same_weekday_avg_net)})` : "",
+      r.vs_28d_pct != null && r.last28d_avg_net != null ? `${pct(r.vs_28d_pct)} the last 28 days' average (${rs(r.last28d_avg_net)})` : "",
+    ].filter(Boolean).join(", and ");
+    lines.push(`Shops: ${rs(r.net)} net from ${r.bills.toLocaleString("en-US")} bills and ${r.units.toLocaleString("en-US")} units${vs ? `. That is ${vs}` : ""}.`);
+  }
+  const ret = signals.returns as Returns | undefined;
+  if (ret) lines.push(`Returns: ${rs(ret.yesterday_pkr)}${ret.vs_avg_pct != null && ret.last14d_avg_pkr != null ? `, ${pct(ret.vs_avg_pct)} the 14-day average (${rs(ret.last14d_avg_pkr)})` : ""}.`);
+  const st = signals.stores as Stores | undefined;
+  const shop = (s: Store) => `${s.store}, ${rs(s.sales)} from ${s.bills} bills${s.vs_avg_pct != null && s.avg14d != null ? `, ${pct(s.vs_avg_pct)} its 14-day average (${rs(s.avg14d)})` : ""}`;
+  if (st?.best) lines.push(`Best shop against its own average: ${shop(st.best)}.`);
+  if (st?.worst && st.worst.store !== st.best?.store) lines.push(`Weakest shop against its own average: ${shop(st.worst)}.`);
+  if (st?.zero_sales_yesterday?.length) lines.push(`No sales at: ${st.zero_sales_yesterday.join(", ")}.`);
+  const e = signals.ecom as Ecom | undefined;
+  if (e) lines.push(`Online: ${e.orders.toLocaleString("en-US")} Shopify orders, ${rs(e.revenue)} gross${e.vs_same_weekday_pct != null && e.same_weekday_avg_revenue != null ? `, ${pct(e.vs_same_weekday_pct)} the same weekday's average (${rs(e.same_weekday_avg_revenue)})` : ""}. This is orders placed, not comparable with the shops' net figure.`);
+  return lines.join("\n");
+}
+
 export function buildUserPrompt(signals: Signals): string {
   return `Write the CEO morning brief from these computed FACTS, following your rules exactly.\n\nFACTS:\n${JSON.stringify(signals, null, 1)}`;
 }
@@ -153,8 +197,7 @@ export async function runMorningWatch({ dryRun = false, now = new Date(), push =
   } catch (e) {
     // The numbers still reach the phone when the model is down.
     degraded = e instanceof Error ? e.message.slice(0, 160) : "model call failed";
-    const facts = JSON.stringify(signals, null, 1);
-    brief = `(numbers only, the AI summary is unavailable: ${degraded})\n\n` + (facts.length > 2500 ? facts.slice(0, 2500) + "\n… (truncated)" : facts);
+    brief = `Numbers only: ${degradedWords(degraded)}.\n\n${plainBrief(signals)}`;
   }
 
   if (dryRun) return { report_day: signals.report_day as string | null, degraded, brief, pushed: false, saved: false, dryRun, signals };
