@@ -88,7 +88,7 @@ export type PlanTab = (typeof PLAN_TABS)[number]["key"];
 
 export type EcomOpsView = (typeof ECOM_OPS_VIEWS)[number][0];
 
-export type OpsQuery = { view?: string; page?: string; card?: string; clock?: string; courier?: string; state?: string; from?: string; to?: string };
+export type OpsQuery = { view?: string; page?: string; card?: string; clock?: string; courier?: string; state?: string; from?: string; to?: string; imported?: string; rows?: string; co?: string; err?: string };
 
 // ---- app/ecom-report/_views/common ----
 

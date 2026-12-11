@@ -13,7 +13,7 @@ import { finishIssue, recordIssue, recordOutcome } from "@/lib/actions/ecom-ops"
 import { Shell } from "@/components/shell";
 import { getEcomOps } from "@/lib/live/ecom-ops";
 import { shopifyConfigured } from "@/lib/api/shopify";
-import { shopLock, requireModule } from "@/lib/access";
+import { canOpen, shopLock, requireModule } from "@/lib/access";
 import { getBoard, getCourierHistory, getOlderCourierParcels } from "@/lib/live/ecom-board";
 import { CouriersView, TodayView } from "./board";
 import { pktToday } from "@/lib/services/dates";
@@ -102,7 +102,7 @@ async function OpsBody({ view, q, page, email }: { view: EcomOpsView; q: OpsQuer
     <>
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {board && view === "today" ? <TodayView board={board} card={q.card} clock={q.clock} page={page} /> : null}
-      {board && view === "couriers" ? <CouriersView board={board} courier={q.courier} state={q.state} page={page} showMoney={!shopLock(email)} history={history} range={range} older={olderParcels} /> : null}
+      {board && view === "couriers" ? <CouriersView board={board} courier={q.courier} state={q.state} page={page} showMoney={!shopLock(email)} history={history} range={range} older={olderParcels} imported={{ id: q.imported, rows: q.rows, courier: q.co, error: q.err?.slice(0, 300), finance: canOpen(email, "finance") }} /> : null}
       {data && !data.postex ? (
         <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
           Tracking, failed deliveries, and courier settlement stay blank until POSTEX_API_TOKEN is in mendeez-live/.env.local. They are not filled from an old file.

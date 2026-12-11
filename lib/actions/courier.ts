@@ -7,6 +7,7 @@ import { canOpen, person, requireModule } from "@/lib/access";
 import { deleteClear, getRun, importOldRuns, pendingItems, readClears, removeRun, saveRun, writeClears } from "@/lib/live/courier-recon";
 import { needsApproval, parseCourierFile } from "@/lib/finance/courier-recon";
 import { parseDelimited } from "@/lib/finance/bank-recon";
+import { invalidatePrefix } from "@/lib/services/cache";
 
 const go = (params: Record<string, string>): never => redirect(`${COURIER_BACK}?${new URLSearchParams(params).toString()}`);
 const msg = (e: unknown) => (e instanceof Error ? e.message : "failed").slice(0, 300);
@@ -28,6 +29,29 @@ export async function runCourierAction(formData: FormData) {
     go({ error: `Not saved: ${msg(e)}` });
   }
   go({ run: String(id), done: `Run #${id} saved.` });
+}
+
+/**
+ * The same courier file import, from E-com Ops > Couriers (anyone with E-com Ops). It saves a run exactly as Finance >
+ * Courier does, so the file's delivered/returned show on the courier cards and the per-parcel checks stay in Finance.
+ */
+export async function importCourierFileAction(formData: FormData) {
+  const email = await requireModule("ecom-ops");
+  const back = (params: Record<string, string>): never => redirect(`/ecom-ops?${new URLSearchParams({ view: "couriers", ...params }).toString()}#import`);
+  const courier = clean(formData.get("courier"), 40);
+  if (!COURIERS.includes(courier)) back({ err: "Pick the courier." });
+  const parsed = parseCourierFile(parseDelimited(String(formData.get("csv") || "")));
+  if (parsed.error) back({ err: parsed.error });
+  if (parsed.rows.length > 10000) back({ err: `${parsed.rows.length} rows is more than one import can take (10,000): split the file.` });
+  let id = 0;
+  try {
+    id = (await saveRun(courier, clean(formData.get("label"), 80), clean(formData.get("file"), 120), parsed.rows, email, person(email)?.name || email, null)).id;
+  } catch (e) {
+    back({ err: `Not saved: ${msg(e)}` });
+  }
+  // the date-range totals read the files; the live cards pick the file up on their own refresh (2 minutes)
+  invalidatePrefix("ecom-courier-history");
+  back({ imported: String(id), rows: String(parsed.rows.length), co: courier });
 }
 
 /** Copies the ticked runs from the old dashboard (shown first on the "From the old dashboard" view). */

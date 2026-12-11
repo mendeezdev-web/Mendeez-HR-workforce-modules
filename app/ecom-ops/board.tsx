@@ -5,6 +5,8 @@ import { Pager, pageHref, slicePage } from "@/components/pager";
 import { SubmitMenu } from "@/components/submit-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { recordOutcome } from "@/lib/actions/ecom-ops";
+import { importCourierFileAction } from "@/lib/actions/courier";
+import { CourierFileUpload } from "@/components/courier-file-upload";
 import { cardRows, courierRows } from "@/lib/live/ecom-board";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
@@ -194,6 +196,29 @@ function Row({ r, card, back, withOutcome }: { r: BoardRow; card: string; back: 
   );
 }
 
+export type ImportNote = { id?: string; rows?: string; courier?: string; error?: string; finance: boolean };
+
+/** Import a courier's own status file (Excel or CSV): saved as a run, the same as Finance > Courier. */
+function ImportCourierFile({ note }: { note?: ImportNote }) {
+  const run = note?.id && /^\d+$/.test(note.id) ? note.id : "";
+  return (
+    <>
+      <h2 id="import" className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Import a courier file</h2>
+      <p className="mt-2 text-sm text-muted-foreground">
+        For couriers with no live feed (blueEX, M&amp;P, TCS, Leopards…): upload the courier&apos;s own status file as Excel or CSV. Check the four columns it found and what the statuses read as, then import. The file is checked against GTech and saved as a courier run, the same as in Finance &gt; Courier, so its delivered and returned show on the cards above (the live cards within about 2 minutes).
+      </p>
+      {note?.error ? <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">Not imported: {note.error}</p> : null}
+      {run ? (
+        <p className="mt-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          Imported {note?.rows ? `${Number(note.rows).toLocaleString()} rows` : "the file"}{note?.courier ? ` for ${note.courier}` : ""} as run #{run}.{" "}
+          {note?.finance ? <Link href={`/finance/courier?run=${run}`} className="underline">See the per-parcel check</Link> : "Finance can see the per-parcel check in Finance > Courier."}
+        </p>
+      ) : null}
+      <CourierFileUpload action={importCourierFileAction} />
+    </>
+  );
+}
+
 /** Every courier's GTech e-com totals for a chosen date range: blueEX and other couriers no longer in use included. */
 function CouriersByRange({ history, from, to, live }: { history: CourierHistory[]; from: string; to: string; live: string[] }) {
   return (
@@ -207,7 +232,7 @@ function CouriersByRange({ history, from, to, live }: { history: CourierHistory[
         <Link href="/ecom-ops?view=couriers#by-range" className="px-2 py-2 underline">Reset</Link>
       </form>
       <p className="mt-2 text-sm text-muted-foreground">
-        E-com dispatches in GTech from {from} to {to}, by courier, with the returns posted against them. Any date works, so blueEX (used up to July 2026) shows here. Only PostEx has a live feed; for the other couriers, delivered and returned come from the courier&apos;s own files that finance uploaded in Finance &gt; Courier (the latest file that lists a parcel), where the per-parcel checks are.
+        E-com dispatches in GTech from {from} to {to}, by courier, with the returns posted against them. Any date works, so blueEX (used up to July 2026) shows here. Only PostEx has a live feed; for the other couriers, delivered and returned come from the courier&apos;s own files uploaded in Finance &gt; Courier or under Import a courier file below (the latest file that lists a parcel); the per-parcel checks are in Finance &gt; Courier.
       </p>
       {history.length ? (
         <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -242,7 +267,7 @@ function CouriersByRange({ history, from, to, live }: { history: CourierHistory[
   );
 }
 
-export function CouriersView({ board, courier, state, page, showMoney, history = [], range, older = null }: { board: Board; courier?: string; state?: string; page: number; showMoney: boolean; history?: CourierHistory[]; range: { from: string; to: string }; older?: OlderParcel[] | null }) {
+export function CouriersView({ board, courier, state, page, showMoney, history = [], range, older = null, imported }: { board: Board; courier?: string; state?: string; page: number; showMoney: boolean; history?: CourierHistory[]; range: { from: string; to: string }; older?: OlderParcel[] | null; imported?: ImportNote }) {
   if (courier && older) return <OlderCourierList courier={courier} rows={older} state={state} page={page} range={range} />;
   if (courier) return <CourierList board={board} courier={courier} state={state} page={page} />;
   const olderLink = (c: string, s?: string) => `/ecom-ops?view=couriers&courier=${encodeURIComponent(c)}${s ? `&state=${s}` : ""}&from=${range.from}&to=${range.to}`;
@@ -298,6 +323,7 @@ export function CouriersView({ board, courier, state, page, showMoney, history =
       </div>
 
       <CouriersByRange history={history} from={range.from} to={range.to} live={board.couriers.map((c) => c.courier)} />
+      <ImportCourierFile note={imported} />
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">PostEx money (PostEx system, live)</h2>
       {!p ? <p className={`mt-2 text-sm ${BOARD_BOX}`}>PostEx is {board.sources.postex}. Nothing is filled from an old file.</p> : !showMoney ? (
