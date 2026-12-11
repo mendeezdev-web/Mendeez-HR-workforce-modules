@@ -5,11 +5,22 @@ import type { CourierCat, CourierCols } from "@/lib/types";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { readSheet } from "@/lib/finance/sheet-file";
-import { courierCsv, guessCourier, parseCourierFile, statusCat } from "@/lib/finance/courier-recon";
+import { COURIER_UPLOAD_EXAMPLE, courierCsv, guessCourier, parseCourierFile, statusCat } from "@/lib/finance/courier-recon";
+import { xlsxBytes } from "@/lib/services/xlsx";
 
 // The courier's file (.xlsx or .csv from PostEx, blueEX, M&P...), read HERE in the browser. Finance checks the four
 // columns found (CN, status, order no, booking date; each can be changed, as on the old screen) and what the statuses
 // read as, then runs it. Only those four columns go to the server.
+
+/** Saves the example upload file (made in the browser, made-up parcels). */
+function downloadExample() {
+  const url = URL.createObjectURL(new Blob([xlsxBytes(COURIER_UPLOAD_EXAMPLE, "Courier upload") as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "courier-upload-example.xlsx";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export function CourierFileUpload({ action }: { action: (formData: FormData) => void | Promise<void> }) {
   const [name, setName] = useState("");
@@ -52,6 +63,10 @@ export function CourierFileUpload({ action }: { action: (formData: FormData) => 
         <span className="text-muted-foreground">Excel or CSV from the courier (.xlsx, .csv; an old binary .xls must be saved as .xlsx first)</span>
         <input type="file" accept=".xlsx,.xls,.csv,.txt,.htm,.html" className="text-sm" onChange={(e) => onPick(e.target.files?.[0])} />
       </label>
+      <p className="text-xs text-muted-foreground">
+        Standard format: the Excel downloaded from a courier&apos;s page in E-com Ops, with the courier&apos;s status typed in its last column, <b>Actual Status</b> (Delivered, Returned, In transit…). The columns read are <b>cn</b>, <b>order</b>, <b>Actual Status</b> and <b>dispatched</b>; the others can stay as they are. The courier&apos;s own export also works.{" "}
+        <button type="button" className="underline" onClick={downloadExample}>Download an example file</button>
+      </p>
       {reading ? <p className="text-muted-foreground">Reading…</p> : null}
       {error ? <p className="rounded-md bg-red-50 px-3 py-2 text-red-700">{error}</p> : null}
 

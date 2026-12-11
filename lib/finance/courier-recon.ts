@@ -204,14 +204,18 @@ export function needsApproval(items: Pick<PendingItem, "now" | "amount">[]) {
   return big.length > 0 && (big.some((it) => it.amount == null) || big.reduce((a, it) => a + (it.amount || 0), 0) > APPROVAL_OVER);
 }
 
-/** The courier file's columns from its header row (the old upload screen's guesses). -1 = not present. */
+/**
+ * The courier file's columns from its header row (the old upload screen's guesses). -1 = not present.
+ * The dashboard's own courier download is the standard upload format (COURIER_UPLOAD_HEAD): its "Actual Status" column
+ * is the status, and "dispatched" is the booking date (not "gtech_return_date", which is also a date column).
+ */
 export function guessCourierCols(header: string[]): CourierCols {
   const h = header.map((x) => String(x ?? "").toLowerCase().trim());
   const find = (res: RegExp[], not: number[] = []) => { for (const re of res) { const i = h.findIndex((x, j) => !not.includes(j) && re.test(x)); if (i >= 0) return i; } return -1; };
   const cn = find([/^cn$/, /^cn ?(no|number|#)/, /consignment/, /tracking ?(no|number|id|#)?$/, /^awb/, /airway/, /waybill/, /\bcn\b/, /tracking/]);
-  const status = find([/^status$/, /delivery status/, /current status/, /last status/, /status/, /remarks/], [cn]);
+  const status = find([/^actual[ _]?status$/, /^status$/, /delivery status/, /current status/, /last status/, /status/, /remarks/, /^courier[ _]file$/], [cn]);
   const order = find([/order ?(no|number|id|ref|#)?$/, /merchant ?ref/, /customer ?ref/, /^ref/, /reference/, /invoice/, /order/], [cn, status]);
-  const date = find([/book(ing)? ?date/, /booked/, /dispatch ?date/, /pickup ?date/, /^date$/, /created/, /date/], [cn, status, order]);
+  const date = find([/book(ing)? ?date/, /booked/, /^dispatched$/, /dispatch ?date/, /pickup ?date/, /^date$/, /created/, /date/], [cn, status, order]);
   return { cn, status, order, date };
 }
 
@@ -264,6 +268,17 @@ export function guessCourier(name: string, header: string[] = []): string {
   if (/\btrax\b/.test(t)) return "Trax";
   return "";
 }
+
+/** The standard upload file: the columns of the courier download in E-com Ops, with the courier's status in the last one. */
+export const COURIER_UPLOAD_HEAD = ["courier", "dispatched", "gtech_challan", "order", "cn", "courier_file", "amount_rs", "gtech_return_challan", "gtech_return_date", "Actual Status"];
+
+/** A filled-in example of the standard upload file (made-up parcels). */
+export const COURIER_UPLOAD_EXAMPLE: (string | number)[][] = [
+  COURIER_UPLOAD_HEAD,
+  ["blueEX", "2026-06-19", "ONVD-0000001", "MND-000001", "5000000001", "Returned", 2691, "ONVR-000001", "2026-07-29", "Returned"],
+  ["blueEX", "2026-06-20", "ONVD-0000002", "MND-000002", "5000000002", "Not in any file", 4490, "", "", "Delivered"],
+  ["blueEX", "2026-06-21", "ONVD-0000003", "MND-000003", "5000000003", "Not in any file", 3735, "", "", "In transit"],
+];
 
 /** The four columns the server needs, as CSV (the upload screen sends only these). */
 export function courierCsv(rows: FileRow[]): string {

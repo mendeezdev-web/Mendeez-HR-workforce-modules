@@ -1,6 +1,7 @@
 import { BOARD_CSV_HEAD, COURIER_HISTORY_FROM, COURIER_STATES, OLDER_COURIER_STATES } from "@/lib/constants";
 import { requireModule } from "@/lib/access";
 import { sheetResponse } from "@/lib/services/xlsx";
+import { COURIER_UPLOAD_HEAD } from "@/lib/finance/courier-recon";
 import { pktToday } from "@/lib/services/dates";
 import { boardCsvRow, cardRows, courierRows, getBoard, getOlderCourierParcels } from "@/lib/live/ecom-board";
 
@@ -32,9 +33,10 @@ export async function GET(request: Request) {
     }
     const rows = !st ? all : st.key === "posted" ? all.filter((r) => r.retDc) : all.filter((r) => r.file === st.key);
     const word = { delivered: "Delivered", returned: "Returned", other: "Other or no status", unlisted: "Not in any file" };
-    const head = ["courier", "dispatched", "gtech_challan", "order", "cn", "courier_file", "amount_rs", "gtech_return_challan", "gtech_return_date"];
-    const body = rows.map((r) => [courier, r.date, r.dc, r.order, r.cn, word[r.file], r.amount ?? "", r.retDc, r.retDate]);
-    return sheetResponse([head, ...body], `courier-${courier}-${st?.key || "all"}-${from}-to-${to}`, format);
+    // The standard upload format: the last column, Actual Status, is the one to fill in and upload back. It starts as
+    // what the courier's files already say (delivered or returned), and blank where no file has the parcel.
+    const body = rows.map((r) => [courier, r.date, r.dc, r.order, r.cn, word[r.file], r.amount ?? "", r.retDc, r.retDate, r.file === "delivered" || r.file === "returned" ? word[r.file] : ""]);
+    return sheetResponse([COURIER_UPLOAD_HEAD, ...body], `courier-${courier}-${st?.key || "all"}-${from}-to-${to}`, format);
   }
   if (courier) {
     const state = COURIER_STATES.find((s) => s.key === url.searchParams.get("state"))?.key;
