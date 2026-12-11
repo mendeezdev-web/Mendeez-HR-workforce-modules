@@ -1166,7 +1166,11 @@ export type LedgerShopDay = {
   key: string; // shop location
   sale: Side;
   ret: Side;
-  net: Side; // writeup V2 section 4: A = sales − returns, B = Invoice − SRB
+  net: Side; // writeup V2 section 4: A = sales − returns − loyalty redeemed, B = Invoice − SRB
+  /** Loyalty points redeemed on the day's bills in the sales module (SalesBI AmountRedeem, once per bill). Taken off A. */
+  redeem?: number;
+  /** Loyalty redemption on the finance invoice (RedemptionAmount). `sale.finance` is the invoice already less this: the amount debited to the shop's receivable. */
+  invRedeem?: number;
   /** Return lines (negative lines) inside the day's finance invoice, as a positive amount. The invoice is already net of these. */
   invReturns?: number;
 };

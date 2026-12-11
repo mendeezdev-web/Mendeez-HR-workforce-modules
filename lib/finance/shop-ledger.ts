@@ -6,7 +6,9 @@
 // document SRBI, voucher type SRB). The client on those documents is the shop's location code.
 //
 // A shop-day is judged on ONE figure, the net (finance, 10 Dec 2026): A = sales − returns in the sales module against
-// B = Invoice − SRB in finance. In the sales module a return is a negative line on the same kind of bill, and GTech's
+// B = Invoice − SRB in finance. Loyalty points redeemed are not receivable from the shop: GTech debits the shop for the
+// invoice's NetSales less its RedemptionAmount (checked against the receivable statement, Tariq Road 7 Nov 2026:
+// 144,669 − 7,691 = 136,978), so the redemption is taken off both A and the invoice. In the sales module a return is a negative line on the same kind of bill, and GTech's
 // finance invoice is raised for the day's net, so sales and returns are NOT judged separately: that counted every
 // return twice (once as a sale difference, once as a return difference). The two sides are still shown as figures.
 //
@@ -42,18 +44,24 @@ export function compareSide(moduleAmount: number, financeAmount: number): Side {
  * Matched when A and B agree within the tolerance, mismatch otherwise. A net of 0 is a real figure (sales equal to
  * returns), so the status comes from whether the day has anything at all, not from the net being non-zero.
  */
-export function compareNet(sale: Side, ret: Side): Side {
-  const a = sale.module - ret.module;
+export function compareNet(sale: Side, ret: Side, redeem = 0): Side {
+  const a = sale.module - ret.module - redeem;
   const b = sale.finance - ret.finance;
   const any = sale.status !== "none" || ret.status !== "none";
   return { module: a, finance: b, difference: a - b, status: !any ? "none" : Math.abs(a - b) <= TOLERANCE ? "matched" : "mismatch" };
 }
 
-/** One shop's day: sales against the Invoice document, returns against the SRB document, and the net of the two. */
-export function compareShop(day: string, key: string, sales: number, returns: number, invoice: number, srb: number, invReturns = 0): LedgerShopDay {
-  const sale = compareSide(sales, invoice);
+/**
+ * One shop's day: sales against the Invoice document, returns against the SRB document, and the net of the two.
+ * `invoice` is the invoice's NetSales; its loyalty redemption (`invRedeem`) is taken off it here, and the sales
+ * module's own redemption (`redeem`) is taken off A.
+ */
+export function compareShop(day: string, key: string, sales: number, returns: number, invoice: number, srb: number, invReturns = 0, redeem = 0, invRedeem = 0): LedgerShopDay {
+  const red = r0(Math.abs(redeem));
+  const invRed = r0(Math.abs(invRedeem));
+  const sale = compareSide(sales, r0(invoice) - invRed);
   const ret = compareSide(returns, srb);
-  return { day, key, sale, ret, net: compareNet(sale, ret), invReturns: r0(Math.abs(invReturns)) };
+  return { day, key, sale, ret, net: compareNet(sale, ret, red), invReturns: r0(Math.abs(invReturns)), redeem: red, invRedeem: invRed };
 }
 
 /**
@@ -87,10 +95,13 @@ export function shopReason(r: LedgerShopDay, tolerance: number): string {
   const twice = takenOffTwice(r);
   if (twice > 0) {
     const rest = Math.abs(r.net.difference - twice) <= tolerance ? "" : ` That explains Rs ${fmt(twice)} of the difference.`;
-    const sales = fmt(q + (r.invReturns ?? 0));
-    return `The same return is counted twice in finance. The sales module has Rs ${fmt(r.ret.module)} of returns, taken off once. In finance, the invoice already takes off Rs ${fmt(r.invReturns ?? 0)} as return lines (sales lines Rs ${sales}, less returns = Rs ${fmt(q)}), and an SRB of Rs ${fmt(srb)} was then posted for the same return. The SRB repeats the return already in the invoice; it is not a second return. The sales module figure is right, and finance is short by Rs ${fmt(twice)}.${rest}`;
+    const sales = fmt(q + (r.invReturns ?? 0) + (r.invRedeem ?? 0));
+    const loyalty = r.invRedeem ? `, less loyalty Rs ${fmt(r.invRedeem)}` : "";
+    return `The same return is counted twice in finance. The sales module has Rs ${fmt(r.ret.module)} of returns, taken off once. In finance, the invoice already takes off Rs ${fmt(r.invReturns ?? 0)} as return lines (sales lines Rs ${sales}, less returns${loyalty} = Rs ${fmt(q)}), and an SRB of Rs ${fmt(srb)} was then posted for the same return. The SRB repeats the return already in the invoice; it is not a second return. The sales module figure is right, and finance is short by Rs ${fmt(twice)}.${rest}`;
   }
   if (srb > 0 && Math.abs(q - a) <= tolerance) return "The same return is counted twice in finance: the invoice is already net of the day's returns, and an SRB was then posted for the same returns. The sales module figure is right; finance is short.";
+  const redeemGap = (r.redeem ?? 0) - (r.invRedeem ?? 0);
+  if (redeemGap !== 0 && Math.abs(r.net.difference + redeemGap) <= tolerance) return `Loyalty redemption differs: Rs ${fmt(r.redeem ?? 0)} on the sales module's bills, Rs ${fmt(r.invRedeem ?? 0)} on the finance invoice`;
   if (r.ret.module > 0 && srb === 0 && !r.invReturns && Math.abs(r.net.difference + r.ret.module) <= tolerance) return "Finance has not taken off this day's returns: no return lines in the invoice and no SRB";
   if (q > 0 && srb === 0) return "The invoice amount is not this day's net sales (it may carry another day's sales)";
   return "";

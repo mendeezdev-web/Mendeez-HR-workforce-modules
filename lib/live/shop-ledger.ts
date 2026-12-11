@@ -70,7 +70,7 @@ SELECT Location loc, CONVERT(varchar(10), BillDate, 23) d,
   CAST(-SUM(CASE WHEN NetSale < 0 THEN NetSale ELSE 0 END) AS float) returns_
 FROM SalesBI WHERE BillDate >= '${from}' AND BillDate < ${end} AND Location IN (${locs})
 GROUP BY Location, CONVERT(varchar(10), BillDate, 23);
-SELECT Client client, CONVERT(varchar(10), InvoiceDate, 23) d, CAST(SUM(ISNULL(NetSales,0)) AS float) net
+SELECT Client client, CONVERT(varchar(10), InvoiceDate, 23) d, CAST(SUM(ISNULL(NetSales,0)) AS float) net, CAST(SUM(ISNULL(RedemptionAmount,0)) AS float) redeem
 FROM tblInvoiceInternalMst WHERE InvoiceDate >= '${from}' AND InvoiceDate < ${end} AND ISNULL(Posting,0) <> 0 AND Client IN (${locs})
 GROUP BY Client, CONVERT(varchar(10), InvoiceDate, 23);
 SELECT Client client, CONVERT(varchar(10), InvoiceDate, 23) d, CAST(SUM(ISNULL(NetSales,0)) AS float) net
@@ -82,14 +82,27 @@ WHERE m.InvoiceDate >= '${from}' AND m.InvoiceDate < ${end} AND ISNULL(m.Posting
 GROUP BY m.Client, CONVERT(varchar(10), m.InvoiceDate, 23);
 SELECT Client client, CONVERT(varchar(10), Dated, 23) d, ISNULL(SalesReturn,0) ret, COUNT(*) docs, CAST(SUM(ISNULL(NetSales,0)) AS float) net
 FROM tblGoodsDeliveryMst WHERE Dated >= '${from}' AND Dated < ${end} AND ISNULL(Cancel,0) = 0 AND Client IN (${clients})
-GROUP BY Client, CONVERT(varchar(10), Dated, 23), ISNULL(SalesReturn,0);`,
+GROUP BY Client, CONVERT(varchar(10), Dated, 23), ISNULL(SalesReturn,0);
+SELECT loc, d, CAST(SUM(r) AS float) redeem FROM (
+  SELECT Location loc, CONVERT(varchar(10), BillDate, 23) d, BillNo, MAX(ISNULL(AmountRedeem,0)) r
+  FROM SalesBI WHERE BillDate >= '${from}' AND BillDate < ${end} AND Location IN (${locs})
+  GROUP BY Location, CONVERT(varchar(10), BillDate, 23), BillNo) t
+WHERE r <> 0 GROUP BY loc, d;`,
     120_000,
   );
   const shop = new Map<string, { sales: number; returns: number }>(); // `${loc}|${day}`
   const invoice = new Map<string, number>();
   const srb = new Map<string, number>();
   for (const r of sets[0] || []) shop.set(`${str(r.loc)}|${str(r.d)}`, { sales: n(r.sales), returns: n(r.returns_) });
-  for (const r of sets[1] || []) invoice.set(`${str(r.client)}|${str(r.d)}`, n(r.net));
+  // loyalty points redeemed: on the invoice (RedemptionAmount), and on the sales module's bills (AmountRedeem repeats on
+  // every line of a bill, so it is counted once per bill)
+  const invRedeem = new Map<string, number>();
+  const redeem = new Map<string, number>();
+  for (const r of sets[1] || []) {
+    invoice.set(`${str(r.client)}|${str(r.d)}`, n(r.net));
+    invRedeem.set(`${str(r.client)}|${str(r.d)}`, n(r.redeem));
+  }
+  for (const r of sets[5] || []) redeem.set(`${str(r.loc)}|${str(r.d)}`, n(r.redeem));
   for (const r of sets[2] || []) srb.set(`${str(r.client)}|${str(r.d)}`, n(r.net));
   const ecom = new Map<string, { sales: number; returns: number; docs: number }>(); // `${client}|${day}`
   // return lines inside the invoices: the invoice amount is already net of these
@@ -103,15 +116,15 @@ GROUP BY Client, CONVERT(varchar(10), Dated, 23), ISNULL(SalesReturn,0);`,
     x.docs += n(r.docs);
     ecom.set(k, x);
   }
-  return { shop, invoice, srb, invReturns, ecom };
+  return { shop, invoice, srb, invReturns, redeem, invRedeem, ecom };
 }
 
 export async function getShopLedger(from: string, to: string): Promise<ShopLedger> {
   if (!isDay(from) || !isDay(to) || to < from) throw new Error("bad dates");
   const ttl = to >= addDays(pktToday(), -2) ? 3600 : 6 * 3600;
   // past its life the last copy is shown at once while one rebuild runs behind the page
-  // v3: rows carry the net side and the invoice's own return lines; copies saved before that do not, so they are not read back
-  return cached(`shop-ledger:v3:${from}:${to}`, ttl, () => loadShopLedger(from, to), { persist: true, staleSeconds: 6 * 3600 });
+  // v4: loyalty redemption is taken off both sides; copies saved before that do not have it, so they are not read back
+  return cached(`shop-ledger:v4:${from}:${to}`, ttl, () => loadShopLedger(from, to), { persist: true, staleSeconds: 6 * 3600 });
 }
 
 async function loadShopLedger(from: string, to: string): Promise<ShopLedger> {
@@ -138,7 +151,7 @@ async function loadShopLedger(from: string, to: string): Promise<ShopLedger> {
     for (const a of LEDGER_ACCOUNTS.filter((x) => x.kind === "shop")) {
       const k = `${a.location}|${day}`;
       const s = sales.shop.get(k);
-      const row = compareShop(day, a.location!, s?.sales ?? 0, s?.returns ?? 0, sales.invoice.get(k) ?? 0, sales.srb.get(k) ?? 0, sales.invReturns.get(k) ?? 0);
+      const row = compareShop(day, a.location!, s?.sales ?? 0, s?.returns ?? 0, sales.invoice.get(k) ?? 0, sales.srb.get(k) ?? 0, sales.invReturns.get(k) ?? 0, sales.redeem.get(k) ?? 0, sales.invRedeem.get(k) ?? 0);
       if (shopOpen(row)) shops.push({ ...row, name: a.name, gtech: a.gtech });
     }
     const l = ledger?.get(day);

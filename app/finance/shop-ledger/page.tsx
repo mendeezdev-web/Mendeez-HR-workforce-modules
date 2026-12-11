@@ -38,7 +38,7 @@ export default async function ShopLedgerPage({ searchParams }: { searchParams: P
       <ReadMore
         className="mt-3 text-sm text-muted-foreground"
         lines={3}
-        text={`Each shop, each day, one check on the net. A = sales less returns in the sales module (SalesBI, incl. GST; a return is a negative line and is subtracted). B = the posted finance invoice (voucher type Invoice, document INVI) less the posted finance sales return (voucher type SRB, document SRBI). Matched when A = B; otherwise the difference is A − B. Sales and returns are shown as figures but are not judged on their own, because GTech raises the invoice for the day's net. Where the invoice has return lines in it, that amount is shown under the invoice; if an SRB was posted for the same returns as well, finance has taken them off twice and the row says so. A missing document on either side is a mismatch for the full amount. Within Rs ${TOLERANCE} counts as matched. The check also runs on the hourly schedule for the last 7 days. The e-commerce customers (PostEx, Dex, Advance Customer, Staff Sale) are still checked together against the MENDEEZ ECOMM ledger, because that ledger is not split into Invoice and SRB. Up to ${MAX_DAYS} days at a time.`}
+        text={`Each shop, each day, one check on the net. A = sales less returns less loyalty points redeemed in the sales module (SalesBI, incl. GST; a return is a negative line and is subtracted). B = the posted finance invoice (voucher type Invoice, document INVI) less the posted finance sales return (voucher type SRB, document SRBI). The invoice figure is the amount debited to the shop's receivable: the invoice total less its loyalty redemption, as on GTech's receivable statement. Matched when A = B; otherwise the difference is A − B. Sales and returns are shown as figures but are not judged on their own, because GTech raises the invoice for the day's net. Where the invoice has return lines in it, that amount is shown under the invoice; if an SRB was posted for the same returns as well, finance has taken them off twice and the row says so. A missing document on either side is a mismatch for the full amount. Within Rs ${TOLERANCE} counts as matched. The check also runs on the hourly schedule for the last 7 days. The e-commerce customers (PostEx, Dex, Advance Customer, Staff Sale) are still checked together against the MENDEEZ ECOMM ledger, because that ledger is not split into Invoice and SRB. Up to ${MAX_DAYS} days at a time.`}
       />
       <form key={`${from}:${to}:${shop}`} method="get" action="/finance/shop-ledger" className="mt-4 flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-xs text-muted-foreground">From<Input type="date" name="from" defaultValue={from} max={today} /></label>
@@ -72,7 +72,8 @@ async function Body({ from, to, shop }: { from: string; to: string; shop: string
   const totY = rows.reduce((a, r) => a + r.ret.module, 0);
   const totQ = rows.reduce((a, r) => a + r.sale.finance, 0);
   const totR = rows.reduce((a, r) => a + r.ret.finance, 0);
-  const totA = totX - totY;
+  const totL = rows.reduce((a, r) => a + (r.redeem ?? 0), 0);
+  const totA = totX - totY - totL;
   const twice = problems.filter((r) => takenOffTwice(r) > 0);
   const twiceAmount = twice.reduce((a, r) => a + takenOffTwice(r), 0);
 
@@ -83,7 +84,7 @@ async function Body({ from, to, shop }: { from: string; to: string; shop: string
       <section className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Matched</p><p className="mt-1 text-2xl font-semibold text-emerald-700">{sum.netMatched}</p><p className="text-xs text-muted-foreground">shop-days, A = B</p></div>
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Mismatch</p><p className={`mt-1 text-2xl font-semibold ${sum.netProblem ? "text-red-700" : ""}`}>{sum.netProblem}</p><p className="text-xs text-muted-foreground">{rs(sum.netDiff)} A − B</p></div>
-        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">A: sales module, net</p><p className="mt-1 text-2xl font-semibold">{rs(totA)}</p><p className="text-xs text-muted-foreground">sales {rs(totX)} − returns {rs(totY)}</p></div>
+        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">A: sales module, net</p><p className="mt-1 text-2xl font-semibold">{rs(totA)}</p><p className="text-xs text-muted-foreground">sales {rs(totX)} − returns {rs(totY)}{totL ? <> − loyalty {rs(totL)}</> : null}</p></div>
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">B: finance, net</p><p className="mt-1 text-2xl font-semibold">{rs(totQ - totR)}</p><p className="text-xs text-muted-foreground">Invoice {rs(totQ)} − SRB {rs(totR)}</p></div>
       </section>
       <p className="mt-2 text-xs text-muted-foreground">
@@ -130,7 +131,7 @@ function Rows({ rows, empty }: { rows: (LedgerShopDay & { name: string; gtech: s
         <TableHeader>
           <TableRow>
             <TableHead colSpan={2} />
-            <TableHead colSpan={3} className="border-l text-center">Sales module</TableHead>
+            <TableHead colSpan={4} className="border-l text-center">Sales module</TableHead>
             <TableHead colSpan={3} className="border-l text-center">Finance ledger</TableHead>
             <TableHead colSpan={3} className="border-l text-center">Check</TableHead>
           </TableRow>
@@ -139,6 +140,7 @@ function Rows({ rows, empty }: { rows: (LedgerShopDay & { name: string; gtech: s
             <TableHead>Shop</TableHead>
             <TableHead className="border-l text-right">Sales</TableHead>
             <TableHead className="text-right">− Returns</TableHead>
+            <TableHead className="text-right">− Loyalty</TableHead>
             <TableHead className="text-right">A = net</TableHead>
             <TableHead className="border-l text-right">Invoice</TableHead>
             <TableHead className="text-right">− SRB</TableHead>
@@ -158,8 +160,9 @@ function Rows({ rows, empty }: { rows: (LedgerShopDay & { name: string; gtech: s
                 <TableCell className="whitespace-nowrap">{r.name} <span className="text-xs text-muted-foreground">{r.gtech}</span></TableCell>
                 <TableCell className="border-l text-right tabular-nums">{rs(r.sale.module)}</TableCell>
                 <TableCell className="text-right tabular-nums text-muted-foreground">{minus(r.ret.module)}</TableCell>
+                <TableCell className="text-right tabular-nums text-muted-foreground">{minus(r.redeem ?? 0)}</TableCell>
                 <TableCell className="text-right font-medium tabular-nums">{rs(r.net.module)}</TableCell>
-                <TableCell className="border-l text-right tabular-nums">{rs(r.sale.finance)}{r.invReturns ? <span className="block text-xs font-normal text-muted-foreground">incl. −{rs(r.invReturns)} returns</span> : null}</TableCell>
+                <TableCell className="border-l text-right tabular-nums">{rs(r.sale.finance)}{r.invReturns ? <span className="block text-xs font-normal text-muted-foreground">incl. −{rs(r.invReturns)} returns</span> : null}{r.invRedeem ? <span className="block text-xs font-normal text-muted-foreground">incl. −{rs(r.invRedeem)} loyalty</span> : null}</TableCell>
                 <TableCell className="text-right tabular-nums text-muted-foreground">{minus(r.ret.finance)}</TableCell>
                 <TableCell className="text-right font-medium tabular-nums">{rs(r.net.finance)}</TableCell>
                 <TableCell className={`border-l text-right tabular-nums ${off ? "font-medium" : "text-muted-foreground"}`}>{r.net.difference ? rs(r.net.difference) : "0"}</TableCell>
