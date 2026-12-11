@@ -82,7 +82,7 @@ function present(row: Record<string, unknown>, sla: Record<string, number>, befo
   };
 }
 
-function fromDefect(row: Record<string, unknown>) {
+export function fromDefect(row: Record<string, unknown>) {
   const text = scrub(row.text);
   return {
     id: "W-" + String(row.id || ""),

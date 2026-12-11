@@ -1,8 +1,9 @@
 import { ADMIN_DESK_CARD, CHIPS, OPEN_REQUEST_STATUSES, REQUEST_CATEGORIES, REQUEST_FILTERS } from "@/lib/constants";
-import type { AdminDeskQuery, RequestRow, RetailRequests } from "@/lib/types";
+import type { AdminDeskQuery, RetailRequests } from "@/lib/types";
 import Link from "next/link";
 import { FieldSelect } from "@/components/field-select";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { RequestCard } from "@/components/request-dialog";
 import { OwnerRequestForm, RequestMessage } from "@/components/request-forms";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
@@ -16,17 +17,6 @@ import { requireModule } from "@/lib/access";
 export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
-
-function tone(row: RequestRow) {
-  if (row.overdue || (row.priority === "urgent" && OPEN_REQUEST_STATUSES.includes(row.status) && !row.looksFixed)) return "text-red-700";
-  if (row.looksFixed || row.status === "done") return "text-emerald-700";
-  if (row.status === "assigned" || row.backlog) return "text-amber-700";
-  return "text-muted-foreground";
-}
-
-function money(value: number | null) {
-  return value == null ? "" : ` · Rs ${pkr.format(value)}`;
-}
 
 // The Admin and IT desk reads the same request book as Retail > Shop requests (app_shop_requests, plus the open
 // maintenance findings from the daily walk), as the legacy desk did. Shops raise theirs from My Outlet > Requests.
@@ -153,18 +143,10 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
           </form>
 
           <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Open · {open.total}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Click a request to see all of it{access.owner ? ", and to assign, close or reopen it" : ""}.</p>
           <ul className="mt-2 grid gap-3">
             {open.total === 0 ? <li className="text-sm text-muted-foreground">{filtered ? "Nothing open matches." : "Nothing open."}</li> : open.rows.map((r) => (
-              <li key={r.id} className={`${ADMIN_DESK_CARD} p-4 text-sm`}>
-                <p className="font-medium">{r.item}</p>
-                {r.description ? <p className="mt-1">{r.description}</p> : null}
-                <p className="text-muted-foreground mt-1">
-                  {r.id} · {r.categoryLabel} · {r.shop}{r.qty != null ? ` · qty ${pkr.format(r.qty)}` : ""} · {r.priority} · opened {r.opened}{r.raisedBy ? ` by ${r.raisedBy}` : ""}
-                </p>
-                <p className={`mt-1 ${tone(r)}`}>
-                  {r.statusLabel}{r.assignee ? ` · ${r.assignee}` : ""}{r.vendor ? ` · ${r.vendor}` : ""}{r.due ? ` · due ${r.due}` : ""}{r.overdue ? " · overdue" : ""}{r.backlog ? " · backlog" : ""}{r.looksFixed ? " · looks fixed on the walk" : ""}{money(r.estimate)}{r.approval ? ` · cost ${r.approval}` : ""}
-                </p>
-              </li>
+              <li key={r.id}><RequestCard row={r} canAct={access.owner} /></li>
             ))}
           </ul>
           <Pager {...open} href={(n) => pageHref("/admin-desk", { ...keep, closed: q.closed }, n)} />
@@ -172,9 +154,7 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Closed in the last 60 days · {closed.total}</h2>
           <ul className="mt-2 grid gap-2">
             {closed.total === 0 ? <li className="text-sm text-muted-foreground">{filtered ? "Nothing closed matches." : "Nothing closed yet."}</li> : closed.rows.map((r) => (
-              <li key={r.id} className={`${ADMIN_DESK_CARD} px-4 py-3 text-sm`}>
-                {r.item} <span className="text-muted-foreground">· {r.id} · {r.statusLabel} · {r.shop}{r.assignee ? ` · ${r.assignee}` : ""}{r.closed ? ` · ${r.closed}` : ""}{money(r.cost)}{r.reject ? ` · ${r.reject}` : ""}</span>
-              </li>
+              <li key={r.id}><RequestCard row={r} canAct={access.owner} /></li>
             ))}
           </ul>
           <Pager {...closed} href={(n) => pageHref("/admin-desk", { ...keep, page: q.page }, n, "closed")} />
