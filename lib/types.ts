@@ -120,7 +120,7 @@ export type EcomTab = (typeof ECOM_TABS)[number]["key"];
 
 // ---- app/ecom/page ----
 
-export type EcomQuery = { tab?: string; cat?: string; ch?: string; day?: string; city?: string; prod?: string; q?: string; page?: string; from?: string; to?: string; card_error?: string; card_done?: string; vendor?: string; panel?: string; bal?: string; aed_error?: string; aed_done?: string };
+export type EcomQuery = { tab?: string; cur?: string; cat?: string; ch?: string; day?: string; city?: string; prod?: string; q?: string; page?: string; from?: string; to?: string; card_error?: string; card_done?: string; vendor?: string; panel?: string; bal?: string; aed_error?: string; aed_done?: string };
 
 // ---- app/finance/bank/page ----
 

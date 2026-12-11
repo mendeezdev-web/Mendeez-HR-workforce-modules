@@ -8,10 +8,20 @@ import { CardEntriesPanel } from "@/components/card-entries-panel";
 import { canOpen, shopLock } from "@/lib/access";
 import { canEnterCard, canReviewCard } from "@/lib/live/card-entries";
 import { readStore, summarize } from "@/lib/live/card-ledger";
+import { usdRates } from "@/lib/api/fx";
 import { Notice } from "./tabs";
 
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pkr = (n: number) => `PKR ${Math.round(n).toLocaleString("en-PK")}`;
+
+// The currency the four cards are shown in. The card itself is in dollars; rupees are the main view.
+const CURRENCIES = [
+  { key: "pkr", label: "PKR", name: "rupees" },
+  { key: "usd", label: "USD", name: "US dollars" },
+  { key: "aed", label: "AED", name: "dirhams" },
+] as const;
+type Cur = (typeof CURRENCIES)[number]["key"];
+const aedFmt = (n: number) => `AED ${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // Who sees the Card Balances tab: finance, and the e-commerce team (the card pays their ad platforms).
 // A shop-locked login never does (cost data stays away from shop sessions).
@@ -24,7 +34,7 @@ export function canSeeCardBalances(email: string) {
 // (lib/live/card-ledger.ts) and shows the same summary, without its upload or answer forms. The e-commerce team enters
 // top-ups and spends here (CardEntriesPanel); finance reviews them, and uploads the sheet and answers unknown merchants
 // on the Finance card page.
-export async function CardsTab({ email, from, to, error, done }: { email: string; from?: string; to?: string; error?: string; done?: string }) {
+export async function CardsTab({ email, from, to, cur: curQ, error, done }: { email: string; from?: string; to?: string; cur?: string; error?: string; done?: string }) {
   if (!canSeeCardBalances(email)) {
     return <Notice>
         Card balances (the dollar card that pays the ad platforms and subscriptions) are for finance and the e-commerce team.
@@ -35,7 +45,8 @@ export async function CardsTab({ email, from, to, error, done }: { email: string
 
   const f = from && ISO_DATE_STRICT_RE.test(from) ? from : "";
   const t = to && ISO_DATE_STRICT_RE.test(to) ? to : "";
-  const store: Store = await readStore();
+  const cur: Cur = CURRENCIES.find((c) => c.key === curQ)?.key ?? "pkr";
+  const [store, fx]: [Store, Awaited<ReturnType<typeof usdRates>>] = await Promise.all([readStore(), usdRates()]);
   const filtered = f || t
     ? store.rows.filter((r) => (!f || r.d >= f) && (!t || r.d <= t))
     : store.rows;
@@ -46,12 +57,28 @@ export async function CardsTab({ email, from, to, error, done }: { email: string
   const charged = s.months.reduce((acc, m) => acc + m.usd, 0);
   const aboutPkr = s.months.reduce((acc, m) => acc + m.pkr, 0);
   const uncosted = s.months.reduce((acc, m) => acc + m.uncosted_usd, 0);
+  // Dollars into the chosen currency. Rupees per dollar: what the last top-up really cost when there is one, else
+  // today's market rate. Dirhams per dollar: the market rate (the dirham is pegged, 3.6725).
+  const ownRate = rateRow?.topups.cost_per_usd ?? null;
+  const pkrPerUsd = ownRate ?? fx.pkr;
+  const per = cur === "usd" ? 1 : cur === "aed" ? fx.aed : pkrPerUsd;
+  const money = (dollars: number) => (per == null ? "—" : cur === "usd" ? usd(dollars) : cur === "aed" ? aedFmt(dollars * per) : pkr(dollars * per));
+  const alsoUsd = (dollars: number) => (cur === "usd" ? "" : `${usd(dollars)} · `);
+  const rateNote = cur === "usd" ? "The card is in US dollars: no conversion."
+    : cur === "aed" ? `$1 = AED ${fx.aed.toFixed(4)} (${fx.live ? `market rate${fx.day ? ` of ${fx.day}` : ""}` : "the dirham's fixed peg"}).`
+    : pkrPerUsd == null ? "No rupee rate: there is no top-up to take it from and the market rate could not be read. Try again later."
+    : ownRate != null ? `$1 = Rs ${ownRate.toFixed(2)}, what the last top-up cost.${fx.pkr ? ` Market rate${fx.day ? ` of ${fx.day}` : ""}: Rs ${fx.pkr.toFixed(2)}.` : ""}`
+    : `$1 = Rs ${pkrPerUsd.toFixed(2)}, the market rate${fx.day ? ` of ${fx.day}` : ""} (no top-up to take the real cost from).`;
+  const curHref = (c: Cur) => `/ecom?tab=cards${f ? `&from=${f}` : ""}${t ? `&to=${t}` : ""}${c === "pkr" ? "" : `&cur=${c}`}`;
+  // the real rupee cost of the charges (dollars times the top-up rate in force), shown in the chosen currency
+  const costed = cur === "pkr" ? pkr(aboutPkr) : pkrPerUsd == null ? "—" : cur === "usd" ? usd(aboutPkr / pkrPerUsd) : aedFmt((aboutPkr / pkrPerUsd) * fx.aed);
   const topups = s.months.reduce((acc, m) => ({ n: acc.n + m.topups.n, usd: acc.usd + m.topups.usd, pkr: acc.pkr + m.topups.pkr }), { n: 0, usd: 0, pkr: 0 });
 
   return (
     <>
       <form method="get" action="/ecom" className="mt-4 flex flex-wrap items-end gap-2">
         <input type="hidden" name="tab" value="cards" />
+        {cur !== "pkr" ? <input type="hidden" name="cur" value={cur} /> : null}
         <label className="grid gap-1 text-xs text-muted-foreground">
           From
           <input type="date" name="from" defaultValue={f} className="h-9 rounded-md bg-card px-2 text-sm text-foreground ring-1 ring-foreground/10" />
@@ -61,7 +88,7 @@ export async function CardsTab({ email, from, to, error, done }: { email: string
           <input type="date" name="to" defaultValue={t} className="h-9 rounded-md bg-card px-2 text-sm text-foreground ring-1 ring-foreground/10" />
         </label>
         <Button type="submit" size="sm">Filter</Button>
-        {ranged ? <Link href="/ecom?tab=cards" className="px-2 py-2 text-sm underline">Clear</Link> : null}
+        {ranged ? <Link href={`/ecom?tab=cards${cur === "pkr" ? "" : `&cur=${cur}`}`} className="px-2 py-2 text-sm underline">Clear</Link> : null}
         <span className="ml-auto text-xs text-muted-foreground">{s.rows ? `${s.rows} rows${s.last_date ? `, to ${s.last_date}` : ""}` : "No card rows yet"}</span>
       </form>
 
@@ -69,21 +96,33 @@ export async function CardsTab({ email, from, to, error, done }: { email: string
         <Notice>No card rows yet. Add the top-ups and spends below.</Notice>
       ) : null}
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="text-xs text-muted-foreground">Show the cards in</span>
+        <nav className="flex gap-1" aria-label="Currency">
+          {CURRENCIES.map((c) => (
+            <Link key={c.key} href={curHref(c.key)} title={c.name} aria-current={cur === c.key ? "true" : undefined} className={cur === c.key ? "rounded-lg bg-primary px-3 py-1 text-sm text-primary-foreground" : "rounded-lg px-3 py-1 text-sm ring-1 ring-foreground/10"}>{c.label}</Link>
+          ))}
+        </nav>
+        <span className="text-xs text-muted-foreground">
+          {rateNote}{fx.live && (cur === "aed" || (cur === "pkr" && fx.pkr)) ? <> <a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer" className="underline">Rates by Exchange Rate API</a></> : null}
+        </span>
+      </div>
+
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className={CARD}>
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Card balance</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{!ranged && store.balance_usd != null ? usd(store.balance_usd) : "—"}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{ranged ? "Balance shows only for all dates" : store.balance_note}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{!ranged && store.balance_usd != null ? money(store.balance_usd) : "—"}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{ranged ? "Balance shows only for all dates" : `${store.balance_usd != null ? alsoUsd(store.balance_usd) : ""}${store.balance_note}`}</p>
         </div>
         <div className={CARD}>
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Charged</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{usd(charged)}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{s.months.length ? `${s.months.length} months shown` : "No charges in range"}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{money(charged)}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{alsoUsd(charged)}{s.months.length ? `${s.months.length} months shown` : "No charges in range"}</p>
         </div>
         <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">About in rupees</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{aboutPkr ? pkr(aboutPkr) : "—"}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{uncosted ? `${usd(uncosted)} not costed yet` : "Dollars times the last top-up rate"}</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">{cur === "pkr" ? "About in rupees" : `Costed charges, in ${cur === "usd" ? "dollars" : "dirhams"}`}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{aboutPkr ? costed : "—"}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{cur !== "pkr" && aboutPkr ? `${pkr(aboutPkr)} · ` : ""}{uncosted ? `${usd(uncosted)} not costed yet` : "Dollars times the last top-up rate"}</p>
         </div>
         <div className={CARD}>
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Rs per $ (last top-up)</p>
@@ -165,7 +204,7 @@ export async function CardsTab({ email, from, to, error, done }: { email: string
         sheetLast={store.uploads[0]?.last_date ?? null}
         canEnter={canEnterCard(email)}
         canReview={canReviewCard(email)}
-        back={`/ecom?tab=cards${f ? `&from=${f}` : ""}${t ? `&to=${t}` : ""}`}
+        back={curHref(cur)}
         from={f}
         to={t}
         error={error}
