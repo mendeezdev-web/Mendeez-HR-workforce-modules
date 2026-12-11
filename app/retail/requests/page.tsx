@@ -6,6 +6,7 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { canActOnRequests } from "@/lib/live/admin-desk";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getRetailRequests, requestMatch, requestPlaces } from "@/lib/live/retail-requests";
 import { scopedCodes } from "@/lib/access-shops";
@@ -46,6 +47,7 @@ export default async function RetailRequestsPage({
   const data = await getRetailRequests(false, within ?? null);
   const owners = ((await readAppConfig<{ owners?: string[] }>("requests_config"))?.owners || []).map((o) => String(o).toLowerCase());
   const isDeskOwner = owners.includes(email.toLowerCase());
+  const canAct = await canActOnRequests(email);
   const status = REQUEST_FILTERS.some((item) => item.id === query.status) ? String(query.status || "") : "";
   const shop = requestPlaces().some((place) => place.code === query.shop && (!within || within.includes(place.code))) ? String(query.shop) : "";
   const cat = REQUEST_CATEGORIES[String(query.cat || "")] ? String(query.cat) : "";
@@ -182,7 +184,7 @@ export default async function RetailRequestsPage({
               <TableRow key={row.id}>
                 <TableCell>{row.shop}</TableCell>
                 <TableCell>
-                  <RequestCard as="link" row={row} canAct={isDeskOwner} from="/retail/requests" />
+                  <RequestCard as="link" row={row} canAct={canAct} from="/retail/requests" />
                   <div className="text-xs text-muted-foreground">{row.source === "walk" ? "From the daily walk" : row.id}{row.qty ? ` · qty ${row.qty}` : ""}{row.overdue ? " · overdue" : ""}{row.priority === "urgent" && !row.looksFixed ? " · urgent" : ""}</div>
                 </TableCell>
                 <TableCell>{row.categoryLabel}</TableCell>

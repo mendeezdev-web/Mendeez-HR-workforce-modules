@@ -5,6 +5,7 @@ import type { ShopRequestDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { person, requireModule, shopLock } from "@/lib/access";
 import { canSeeShop } from "@/lib/access-shops";
+import { canActOnRequests } from "@/lib/live/admin-desk";
 import { readAppConfig } from "@/lib/live/app-config";
 import { forgetRequests, fromDefect } from "@/lib/live/retail-requests";
 import { defectDocs } from "@/lib/records/photo-walks";
@@ -184,17 +185,17 @@ export async function updateShopRequest(formData: FormData) {
 
 
 /**
- * The request dialog on the Admin and IT desk and on Retail > Shop requests (components/request-dialog.tsx): a desk owner assigns, closes (done, not
- * approved, cancelled) or reopens one request. It answers instead of redirecting, so the dialog can show what was wrong.
+ * The request dialog on the Admin and IT desk and on Retail > Shop requests (components/request-dialog.tsx): a desk
+ * owner, the owner or the tech master assigns, closes (done, not approved, cancelled) or reopens one request. It answers instead of redirecting, so the dialog can show what was wrong.
  *
  * A finding from the daily walk ("W-" id) is not in the book until someone acts on it: the first action writes it into
  * the book under a new R- id, linked to the finding by defect_id, and then applies the action. The finding itself stays
  * with the daily walk, which closes it when a later walk shows it fixed.
  */
 export async function requestDialogAction(from: string, id: string, action: string, fields: OwnerFields): Promise<{ ok: true } | { ok: false; error: string }> {
-  // as in updateShopRequest: a desk owner may have only one of the two screens. Being a desk owner is the real check.
+  // as in updateShopRequest: a desk owner may have only one of the two screens. canActOnRequests is the real check.
   const email = from === "/admin-desk" ? await requireModule("admin-desk") : await requireModule("retail");
-  if (!(await isDeskOwner(email))) return { ok: false, error: "Only the people who run the desk can change a request." };
+  if (!(await canActOnRequests(email, { fresh: true }))) return { ok: false, error: "Only the people who run the desk, the owner and the tech master can change a request." };
   const reopen = action === "reopen";
   if (!reopen && !(OWNER_ACTIONS as readonly string[]).includes(action)) return { ok: false, error: "Reload the page and try again." };
   const f: OwnerFields = {

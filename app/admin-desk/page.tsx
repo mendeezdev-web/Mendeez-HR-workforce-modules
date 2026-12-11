@@ -9,7 +9,7 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createDeskRequest } from "@/lib/actions/admin-desk";
-import { deskAccess } from "@/lib/live/admin-desk";
+import { canActOnRequests, deskAccess } from "@/lib/live/admin-desk";
 import { getRetailRequests, requestMatch, requestPlaces } from "@/lib/live/retail-requests";
 import { listShopRequestDocs } from "@/lib/records/shop-requests";
 import { requireModule } from "@/lib/access";
@@ -25,6 +25,7 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
   const email = await requireModule("admin-desk");
   const q = await searchParams;
   const access = await deskAccess(email);
+  const canAct = await canActOnRequests(email);
   let book: RetailRequests | null = null;
   let mine: Set<string> | null = null;
   let readError = "";
@@ -143,10 +144,10 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
           </form>
 
           <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Open · {open.total}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Click a request to see all of it{access.owner ? ", and to assign, close or reopen it" : ""}.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Click a request to see all of it{canAct ? ", and to assign, close or reopen it" : ""}.</p>
           <ul className="mt-2 grid gap-3">
             {open.total === 0 ? <li className="text-sm text-muted-foreground">{filtered ? "Nothing open matches." : "Nothing open."}</li> : open.rows.map((r) => (
-              <li key={r.id}><RequestCard row={r} canAct={access.owner} from="/admin-desk" /></li>
+              <li key={r.id}><RequestCard row={r} canAct={canAct} from="/admin-desk" /></li>
             ))}
           </ul>
           <Pager {...open} href={(n) => pageHref("/admin-desk", { ...keep, closed: q.closed }, n)} />
@@ -154,7 +155,7 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Closed in the last 60 days · {closed.total}</h2>
           <ul className="mt-2 grid gap-2">
             {closed.total === 0 ? <li className="text-sm text-muted-foreground">{filtered ? "Nothing closed matches." : "Nothing closed yet."}</li> : closed.rows.map((r) => (
-              <li key={r.id}><RequestCard row={r} canAct={access.owner} from="/admin-desk" /></li>
+              <li key={r.id}><RequestCard row={r} canAct={canAct} from="/admin-desk" /></li>
             ))}
           </ul>
           <Pager {...closed} href={(n) => pageHref("/admin-desk", { ...keep, page: q.page }, n, "closed")} />
