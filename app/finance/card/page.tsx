@@ -4,8 +4,9 @@ import { CardUpload } from "@/components/card-upload";
 import { CardEntriesPanel } from "@/components/card-entries-panel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { answerMerchantAction, markSeenAction, uploadCardSheetAction } from "@/lib/actions/card";
-import { canEnterCard, canReviewCard } from "@/lib/live/card-entries";
-import { readStore, summarize } from "@/lib/live/card-ledger";
+import { activeCards, canEnterCard, canManageCards, canReviewCard, cardLabel } from "@/lib/live/card-entries";
+import { cardBalances, cardStore, readStore, summarize } from "@/lib/live/card-ledger";
+import { PayCardPicker } from "@/components/pay-cards";
 import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
@@ -13,12 +14,16 @@ export const dynamic = "force-dynamic";
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pkr = (n: number) => `Rs ${Math.round(n).toLocaleString("en-PK")}`;
 
-export default async function CardPage({ searchParams }: { searchParams: Promise<{ error?: string; done?: string; card_error?: string; card_done?: string }> }) {
+export default async function CardPage({ searchParams }: { searchParams: Promise<{ error?: string; done?: string; card?: string; card_error?: string; card_done?: string }> }) {
   const email = await requireModule("finance");
   const q = await searchParams;
-  const store = await readStore();
+  const whole = await readStore();
+  // one payment card chosen: the tiles, months and entries below are that card's only
+  const picked = activeCards(whole.cards).find((c) => c.id === q.card) ?? null;
+  const store = picked ? cardStore(whole, picked) : whole;
   const s = summarize(store);
-  const waiting = store.entries.all.filter((e) => !e.deleted_at && !e.reviewed_at).length;
+  const waiting = whole.entries.all.filter((e) => !e.deleted_at && !e.reviewed_at).length;
+  const here = picked ? `/finance/card?card=${picked.id}` : "/finance/card";
   const latest = s.months[0];
 
   return (
@@ -31,9 +36,19 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
       {q.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-red-700 ring-1 ring-foreground/10">{q.error}</p> : null}
       {q.done === "uploaded" ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-emerald-700 ring-1 ring-foreground/10">Card ledger saved.</p> : null}
 
+      <PayCardPicker
+        balances={cardBalances(whole)}
+        selected={picked?.id ?? ""}
+        href={(card) => (card ? `/finance/card?card=${card}` : "/finance/card")}
+        money={usd}
+        allBalance={whole.balance_usd}
+        canManage={canManageCards(email)}
+        back={here}
+      />
+
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Card balance</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">{picked ? `Balance · ${cardLabel(picked)}` : "Card balance"}</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{s.balance_usd == null ? "—" : usd(s.balance_usd)}</p>
           <p className="mt-1 text-xs text-muted-foreground">{store.balance_note}</p>
         </div>
@@ -51,10 +66,12 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
 
       <CardEntriesPanel
         entries={store.entries.all}
-        sheetLast={store.uploads[0]?.last_date ?? null}
+        cards={whole.cards}
+        card={picked?.id}
+        sheetLast={picked ? null : store.uploads[0]?.last_date ?? null}
         canEnter={canEnterCard(email)}
         canReview={canReviewCard(email)}
-        back="/finance/card"
+        back={here}
         error={q.card_error}
         done={q.card_done}
       />

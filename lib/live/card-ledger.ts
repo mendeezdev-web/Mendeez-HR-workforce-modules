@@ -1,7 +1,7 @@
 import { CARD_LEDGER_MAX_ROWS, CHUNK, MERCHANTS, SUPABASE_PAGE } from "@/lib/constants";
-import type { AnswerRow, CardEntry, CardLedgerCardRow, CardMonthSummary, CardVerdict, ChargeStored, IncomingRow, MonthLine, SeenRow, Store, Summary, TopupStored, UploadRow } from "@/lib/types";
+import type { PayCard, AnswerRow, CardEntry, CardLedgerCardRow, CardMonthSummary, CardVerdict, ChargeStored, IncomingRow, MonthLine, SeenRow, Store, Summary, TopupStored, UploadRow } from "@/lib/types";
 import { DbError, dbDelete, dbInsert, dbSelect, dbUpdate, dbUpsert, eq } from "@/lib/api/db";
-import { live, readEntries } from "@/lib/live/card-entries";
+import { activeCards, cardLabel, live, readEntries } from "@/lib/live/card-entries";
 
 // The dollar card that pays ad platforms and subscriptions (port of finance-dashboard/api/spend/card.js).
 // WHO: the finance module only (the /finance layout gates it). WHAT IT HOLDS: one row per charge or top-up: date, merchant
@@ -183,11 +183,14 @@ export function fromEntry(e: CardEntry): ChargeStored | TopupStored {
   return { d: e.d, t: "u", usd: r2(e.usd), pkr: e.pkr && e.pkr > 0 ? Math.round(e.pkr) : null };
 }
 
-/** The sheet rows with the e-com entries added on after the sheet's last date, and the balance that follows. */
+/**
+ * The sheet rows with the e-com entries added on after the sheet's last date, and the balance that follows.
+ * An entry on a named card always counts: the sheet is not tied to a card, so it covers only entries with no card.
+ */
 export function mergeEntries(sheet: (ChargeStored | TopupStored)[], sheetBalance: number | null, sheetLast: string | null, all: CardEntry[]) {
   const active = live(all);
-  const counted = sheetLast ? active.filter((e) => e.d > sheetLast) : active;
-  const covered = sheetLast ? active.filter((e) => e.d <= sheetLast) : [];
+  const counted = sheetLast ? active.filter((e) => e.card || e.d > sheetLast) : active;
+  const covered = sheetLast ? active.filter((e) => !e.card && e.d <= sheetLast) : [];
   const net = counted.reduce((acc, e) => acc + (e.kind === "topup" ? e.usd : -e.usd), 0);
   let balance: number | null;
   let note: string;
@@ -213,7 +216,7 @@ export async function readStore(): Promise<Store> {
     : [];
   const answers = await selectAll<AnswerRow>("app_card_answers", "select=*", "merchant.asc");
   const seen = await selectAll<SeenRow>("app_card_seen", "select=*", "pair_id.asc");
-  const { entries } = await readEntries();
+  const { entries, cards } = await readEntries();
   const m = mergeEntries(sheet, latest?.balance_usd == null ? null : Number(latest.balance_usd), latest?.last_date ?? null, entries);
   return {
     schema: 1,
@@ -225,7 +228,31 @@ export async function readStore(): Promise<Store> {
     uploads: uploads.map(fromUpload),
     sheet_count: sheet.length,
     entries: { counted: m.counted, covered: m.covered, all: entries },
+    cards,
   };
+}
+
+/** The store as one payment card sees it: only the top-ups and spends entered on that card, and their balance. */
+export function cardStore(store: Store, card: PayCard): Store {
+  const mine = live(store.entries.all).filter((e) => e.card === card.id);
+  const net = mine.reduce((acc, e) => acc + (e.kind === "topup" ? e.usd : -e.usd), 0);
+  return {
+    ...store,
+    rows: mine.map(fromEntry),
+    balance_usd: mine.length ? r2(net) : null,
+    balance_note: mine.length ? `Top-ups less spends entered on ${cardLabel(card)}` : `Nothing entered on ${cardLabel(card)} yet`,
+    sheet_count: 0,
+    entries: { counted: mine, covered: [], all: store.entries.all.filter((e) => e.card === card.id) },
+  };
+}
+
+/** Each card in use with its balance (top-ups less spends on it), its entry count and how many await review. */
+export function cardBalances(store: Store): { card: PayCard; balance: number; n: number; waiting: number }[] {
+  const active = live(store.entries.all);
+  return activeCards(store.cards).map((card) => {
+    const mine = active.filter((e) => e.card === card.id);
+    return { card, balance: r2(mine.reduce((acc, e) => acc + (e.kind === "topup" ? e.usd : -e.usd), 0)), n: mine.length, waiting: mine.filter((e) => !e.reviewed_at).length };
+  });
 }
 
 export class NeedsAck extends Error {}

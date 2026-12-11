@@ -9,10 +9,14 @@
 // HOW THEY MEET THE SHEET: finance's sheet upload (card-ledger.ts) is the history up to its last date. Entries dated
 // after that date are added to the ledger and move the balance; entries on or before it are shown as covered by the
 // sheet and not counted, so nothing is counted twice.
+// CARDS: the payment cards are set up by name (a nickname and the last 4 digits; no full card number is ever kept) in
+// the same document. Once a card exists, every new top-up or spend is entered on one card, so each card has its own
+// balance. An entry on a card always counts; the sheet rule above applies only to entries with no card (those made
+// before cards were set up), because the sheet is not tied to a card.
 // Server-only.
 
 import { CARD_ENTRIES_KEY, ISO_DATE_STRICT_RE } from "@/lib/constants";
-import type { CardEntriesDoc, CardEntry, ReviewAction } from "@/lib/types";
+import type { CardEntriesDoc, CardEntry, PayCard, ReviewAction } from "@/lib/types";
 import { canOpen, person, shopLock } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 
@@ -20,6 +24,13 @@ import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 export const canEnterCard = (email: string) => !shopLock(email) && canOpen(email, "ecom") && person(email)?.role !== "head_read";
 /** Finance reviews the entries. */
 export const canReviewCard = (email: string) => !shopLock(email) && canOpen(email, "finance");
+/** The payment cards are set up by the people who enter on them, and by finance. */
+export const canManageCards = (email: string) => canEnterCard(email) || canReviewCard(email);
+
+/** A card as it is written on the page: the nickname and the last 4 digits. */
+export const cardLabel = (c: Pick<PayCard, "name" | "card4">) => `${c.name} ••${c.card4}`;
+/** The cards still in use. */
+export const activeCards = (cards: PayCard[]) => cards.filter((c) => !c.deleted_at);
 
 export class EntryConflict extends Error {}
 
@@ -37,12 +48,17 @@ function clean(raw: unknown): CardEntry[] {
   return list.filter((e): e is CardEntry =>
     !!e && typeof e === "object" && typeof e.id === "string" && isDay(e.d) && (e.kind === "charge" || e.kind === "topup") &&
     Number.isFinite(Number(e.usd)) && Number(e.usd) > 0,
-  ).map((e) => ({ ...e, usd: Number(e.usd), pkr: e.pkr == null ? null : Number(e.pkr), desc: String(e.desc ?? ""), note: String(e.note ?? "") }));
+  ).map((e) => ({ ...e, card: typeof e.card === "string" && e.card ? e.card : undefined, usd: Number(e.usd), pkr: e.pkr == null ? null : Number(e.pkr), desc: String(e.desc ?? ""), note: String(e.note ?? "") }));
 }
 
-export async function readEntries(): Promise<{ entries: CardEntry[]; stamp: string | null }> {
+function cleanCards(raw: unknown): PayCard[] {
+  const list = raw && typeof raw === "object" && Array.isArray((raw as CardEntriesDoc).cards) ? (raw as CardEntriesDoc).cards! : [];
+  return list.filter((c): c is PayCard => !!c && typeof c === "object" && typeof c.id === "string" && !!c.id && typeof c.name === "string" && !!c.name && /^\d{4}$/.test(String(c.card4)));
+}
+
+export async function readEntries(): Promise<{ entries: CardEntry[]; cards: PayCard[]; stamp: string | null }> {
   const row = await readAppConfigRow<CardEntriesDoc>(CARD_ENTRIES_KEY);
-  return { entries: clean(row?.value), stamp: row?.updated_at ?? null };
+  return { entries: clean(row?.value), cards: cleanCards(row?.value), stamp: row?.updated_at ?? null };
 }
 
 /** Entries still counting (not deleted), oldest first. */
@@ -50,10 +66,18 @@ export const live = (entries: CardEntry[]) =>
   entries.filter((e) => !e.deleted_at).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.at < b.at ? -1 : 1));
 
 /** What a person typed, checked. Returns the fields to store, or an error to show. */
-export function checkInput(form: { kind: string; d: string; desc: string; usd: string; pkr: string; note: string }, today: string):
-  { ok: Pick<CardEntry, "kind" | "d" | "desc" | "usd" | "pkr" | "note"> } | { error: string } {
+export function checkInput(form: { kind: string; d: string; desc: string; usd: string; pkr: string; note: string; card?: string }, today: string, cards: PayCard[] = []):
+  { ok: EntryFields } | { error: string } {
   const kind = form.kind === "topup" ? "topup" : form.kind === "charge" ? "charge" : null;
   if (!kind) return { error: "Choose top-up or spend." };
+  // once a card is set up, every entry is on one of the cards in use
+  const inUse = activeCards(cards);
+  let card: string | undefined;
+  if (inUse.length) {
+    if (!form.card) return { error: "Choose the card." };
+    if (!inUse.some((c) => c.id === form.card)) return { error: "That card is not in the list any more. Choose another." };
+    card = form.card;
+  }
   if (!isDay(form.d)) return { error: "The date is not a real date." };
   if (form.d > today) return { error: "The date is in the future." };
   if (form.d < "2020-01-01") return { error: "The date is too far back." };
@@ -71,32 +95,84 @@ export function checkInput(form: { kind: string; d: string; desc: string; usd: s
       pkr = Math.round(n);
     }
   }
-  return { ok: { kind, d: form.d, desc: kind === "topup" ? desc : desc.toUpperCase(), usd: r2(usd), pkr, note: text(form.note, 200) } };
+  return { ok: { kind, d: form.d, desc: kind === "topup" ? desc : desc.toUpperCase(), usd: r2(usd), pkr, note: text(form.note, 200), card } };
 }
 
-// Read, change, save only if nobody saved in between.
-async function change(by: string, fn: (entries: CardEntry[]) => CardEntry[] | string): Promise<void> {
-  const { entries, stamp } = await readEntries();
-  const next = fn(entries);
+/** What a person types for one entry. */
+export type EntryFields = Pick<CardEntry, "kind" | "d" | "desc" | "usd" | "pkr" | "note" | "card">;
+
+// Read, change, save only if nobody saved in between. The cards live in the same document and are carried over.
+async function change(by: string, fn: (entries: CardEntry[], cards: PayCard[]) => CardEntry[] | string): Promise<void> {
+  const { entries, cards, stamp } = await readEntries();
+  const next = fn(entries, cards);
   if (typeof next === "string") throw new Error(next);
-  const saved = await writeAppConfigIf<CardEntriesDoc>(CARD_ENTRIES_KEY, { entries: next }, by, stamp);
+  const saved = await writeAppConfigIf<CardEntriesDoc>(CARD_ENTRIES_KEY, { entries: next, cards }, by, stamp);
   if (!saved) throw new EntryConflict("Someone else saved a card entry at the same moment. Nothing was changed; try again.");
+}
+
+async function changeCards(by: string, fn: (cards: PayCard[], entries: CardEntry[]) => PayCard[] | string): Promise<void> {
+  const { entries, cards, stamp } = await readEntries();
+  const next = fn(cards, entries);
+  if (typeof next === "string") throw new Error(next);
+  const saved = await writeAppConfigIf<CardEntriesDoc>(CARD_ENTRIES_KEY, { entries, cards: next }, by, stamp);
+  if (!saved) throw new EntryConflict("Someone else saved at the same moment. Nothing was changed; try again.");
+}
+
+/** A card's nickname and last 4 digits, checked. */
+export function checkCard(form: { name: string; card4: string }): { ok: { name: string; card4: string } } | { error: string } {
+  const name = text(form.name, 40);
+  if (!name) return { error: "Give the card a name, for example Meta ads card." };
+  const card4 = String(form.card4 ?? "").replace(/\s/g, "");
+  if (!/^\d{4}$/.test(card4)) return { error: "Type the last 4 digits of the card number, and only those 4." };
+  return { ok: { name, card4 } };
+}
+
+const sameCard = (a: Pick<PayCard, "name" | "card4">, b: Pick<PayCard, "name" | "card4">) => a.card4 === b.card4 && a.name.toLowerCase() === b.name.toLowerCase();
+
+export async function addCard(fields: { name: string; card4: string }, by: string): Promise<string> {
+  const id = `PC-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1296).toString(36).toUpperCase().padStart(2, "0")}`;
+  await changeCards(by, (cards) => {
+    if (activeCards(cards).some((c) => sameCard(c, fields))) return `${cardLabel(fields)} is already in the list.`;
+    if (activeCards(cards).length >= 30) return "30 cards at most. Remove one that is no longer used.";
+    return [...cards, { id, ...fields, by, at: now() }];
+  });
+  return id;
+}
+
+export async function editCard(id: string, fields: { name: string; card4: string }, by: string): Promise<void> {
+  await changeCards(by, (cards) => {
+    const c = cards.find((x) => x.id === id);
+    if (!c || c.deleted_at) return "That card is not in the list any more.";
+    if (activeCards(cards).some((x) => x.id !== id && sameCard(x, fields))) return `${cardLabel(fields)} is already in the list.`;
+    return cards.map((x) => (x.id === id ? { ...x, ...fields, edited_by: by, edited_at: now() } : x));
+  });
+}
+
+/** Removes a card from the list. Refused while entries still count on it, so no balance disappears. */
+export async function deleteCard(id: string, by: string): Promise<void> {
+  await changeCards(by, (cards, entries) => {
+    const c = cards.find((x) => x.id === id);
+    if (!c || c.deleted_at) return "That card is not in the list any more.";
+    const used = live(entries).filter((e) => e.card === id).length;
+    if (used) return `${cardLabel(c)} has ${used} ${used === 1 ? "entry" : "entries"} on it. Move or delete them first.`;
+    return cards.map((x) => (x.id === id ? { ...x, deleted_by: by, deleted_at: now() } : x));
+  });
 }
 
 const find = (entries: CardEntry[], id: string) => entries.find((e) => e.id === id) || null;
 const now = () => new Date().toISOString();
 
-export async function addEntry(fields: Pick<CardEntry, "kind" | "d" | "desc" | "usd" | "pkr" | "note">, by: string, confirmDouble: boolean): Promise<string> {
+export async function addEntry(fields: EntryFields, by: string, confirmDouble: boolean): Promise<string> {
   const id = `CE-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1296).toString(36).toUpperCase().padStart(2, "0")}`;
   await change(by, (entries) => {
-    const twin = live(entries).find((e) => e.kind === fields.kind && e.d === fields.d && e.usd === fields.usd && e.desc === fields.desc);
+    const twin = live(entries).find((e) => e.kind === fields.kind && e.d === fields.d && e.usd === fields.usd && e.desc === fields.desc && (e.card ?? "") === (fields.card ?? ""));
     if (twin && !confirmDouble) return `The same ${fields.kind === "topup" ? "top-up" : "spend"} (${fields.d}, $${fields.usd}) is already entered as ${twin.id}. Tick "save anyway" only if it really is a second one.`;
     return [...entries, { id, ...fields, by, at: now() }];
   });
   return id;
 }
 
-export async function editEntry(id: string, fields: Pick<CardEntry, "kind" | "d" | "desc" | "usd" | "pkr" | "note">, by: string): Promise<void> {
+export async function editEntry(id: string, fields: EntryFields, by: string): Promise<void> {
   await change(by, (entries) => {
     const e = find(entries, id);
     if (!e || e.deleted_at) return "That entry is not there any more.";

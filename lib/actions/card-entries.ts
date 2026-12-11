@@ -6,7 +6,7 @@ import { person } from "@/lib/access";
 import { requireUser } from "@/lib/session";
 import { invalidate } from "@/lib/services/cache";
 import { pktToday } from "@/lib/services/dates";
-import { addEntry, canEnterCard, canReviewCard, checkInput, deleteEntry, editEntry, reviewEntry } from "@/lib/live/card-entries";
+import { addCard, addEntry, canEnterCard, canManageCards, canReviewCard, checkCard, checkInput, deleteCard, deleteEntry, editCard, editEntry, readEntries, reviewEntry } from "@/lib/live/card-entries";
 
 // Where to go back to: only the two pages that show the entries, so a form can never redirect elsewhere.
 function backOf(formData: FormData) {
@@ -30,9 +30,64 @@ const fields = (f: FormData) => ({
   usd: String(f.get("usd") || ""),
   pkr: String(f.get("pkr") || ""),
   note: String(f.get("note") || ""),
+  card: String(f.get("card") || ""),
 });
+const cardFields = (f: FormData) => ({ name: String(f.get("name") || ""), card4: String(f.get("card4") || "") });
 // The card summary feeds the App bill card on Site Health; drop its cache after any change.
 const changed = () => invalidate("catalog:app-bill");
+
+// The payment cards as saved now: an entry is checked against these, not against what the form was drawn with.
+async function cardsNow(back: string) {
+  try {
+    return (await readEntries()).cards;
+  } catch (e) {
+    return go(back, "error", msg(e));
+  }
+}
+
+async function manager(formData: FormData) {
+  const email = await requireUser();
+  const back = backOf(formData);
+  if (!canManageCards(email)) go(back, "error", "The cards are set up by the e-commerce team or finance. This login cannot change them.");
+  return { email, back };
+}
+
+export async function addPayCardAction(formData: FormData) {
+  const { email, back } = await manager(formData);
+  const chk = checkCard(cardFields(formData));
+  if ("error" in chk) go(back, "error", chk.error);
+  try {
+    await addCard(chk.ok, who(email));
+  } catch (e) {
+    go(back, "error", msg(e));
+  }
+  go(back, "done", `${chk.ok.name} ••${chk.ok.card4} added. Choose it on each top-up and spend.`);
+}
+
+export async function editPayCardAction(formData: FormData) {
+  const { email, back } = await manager(formData);
+  const chk = checkCard(cardFields(formData));
+  if ("error" in chk) go(back, "error", chk.error);
+  try {
+    await editCard(String(formData.get("id") || ""), chk.ok, who(email));
+  } catch (e) {
+    go(back, "error", msg(e));
+  }
+  go(back, "done", `Card saved as ${chk.ok.name} ••${chk.ok.card4}.`);
+}
+
+export async function deletePayCardAction(formData: FormData) {
+  const { email, back } = await manager(formData);
+  try {
+    await deleteCard(String(formData.get("id") || ""), who(email));
+  } catch (e) {
+    go(back, "error", msg(e));
+  }
+  // the page may be filtered to the card just removed
+  const url = new URL(back, "http://x");
+  url.searchParams.delete("card");
+  go(`${url.pathname}${url.search}`, "done", "Card removed from the list.");
+}
 
 async function enterer(formData: FormData) {
   const email = await requireUser();
@@ -43,7 +98,7 @@ async function enterer(formData: FormData) {
 
 export async function addCardEntryAction(formData: FormData) {
   const { email, back } = await enterer(formData);
-  const chk = checkInput(fields(formData), pktToday());
+  const chk = checkInput(fields(formData), pktToday(), await cardsNow(back));
   if ("error" in chk) go(back, "error", chk.error);
   let id = "";
   try {
@@ -58,7 +113,7 @@ export async function addCardEntryAction(formData: FormData) {
 export async function editCardEntryAction(formData: FormData) {
   const { email, back } = await enterer(formData);
   const id = String(formData.get("id") || "");
-  const chk = checkInput(fields(formData), pktToday());
+  const chk = checkInput(fields(formData), pktToday(), await cardsNow(back));
   if ("error" in chk) go(back, "error", `${id}: ${chk.error}`);
   try {
     await editEntry(id, chk.ok, who(email));

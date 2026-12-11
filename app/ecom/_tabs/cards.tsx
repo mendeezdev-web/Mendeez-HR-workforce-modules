@@ -6,8 +6,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ReadMore } from "@/components/read-more";
 import { CardEntriesPanel } from "@/components/card-entries-panel";
 import { canOpen, shopLock } from "@/lib/access";
-import { canEnterCard, canReviewCard } from "@/lib/live/card-entries";
-import { readStore, summarize } from "@/lib/live/card-ledger";
+import { activeCards, canEnterCard, canManageCards, canReviewCard, cardLabel } from "@/lib/live/card-entries";
+import { cardBalances, cardStore, readStore, summarize } from "@/lib/live/card-ledger";
+import { PayCardPicker } from "@/components/pay-cards";
 import { usdRates } from "@/lib/api/fx";
 import { Notice } from "./tabs";
 
@@ -34,7 +35,7 @@ export function canSeeCardBalances(email: string) {
 // (lib/live/card-ledger.ts) and shows the same summary, without its upload or answer forms. The e-commerce team enters
 // top-ups and spends here (CardEntriesPanel); finance reviews them, and uploads the sheet and answers unknown merchants
 // on the Finance card page.
-export async function CardsTab({ email, from, to, cur: curQ, error, done }: { email: string; from?: string; to?: string; cur?: string; error?: string; done?: string }) {
+export async function CardsTab({ email, from, to, cur: curQ, card: cardQ, error, done }: { email: string; from?: string; to?: string; cur?: string; card?: string; error?: string; done?: string }) {
   if (!canSeeCardBalances(email)) {
     return <Notice>
         Card balances (the dollar card that pays the ad platforms and subscriptions) are for finance and the e-commerce team.
@@ -46,7 +47,10 @@ export async function CardsTab({ email, from, to, cur: curQ, error, done }: { em
   const f = from && ISO_DATE_STRICT_RE.test(from) ? from : "";
   const t = to && ISO_DATE_STRICT_RE.test(to) ? to : "";
   const cur: Cur = CURRENCIES.find((c) => c.key === curQ)?.key ?? "pkr";
-  const [store, fx]: [Store, Awaited<ReturnType<typeof usdRates>>] = await Promise.all([readStore(), usdRates()]);
+  const [whole, fx]: [Store, Awaited<ReturnType<typeof usdRates>>] = await Promise.all([readStore(), usdRates()]);
+  // one payment card chosen: the tiles, months and entries below are that card's only
+  const picked = activeCards(whole.cards).find((c) => c.id === cardQ) ?? null;
+  const store: Store = picked ? cardStore(whole, picked) : whole;
   const filtered = f || t
     ? store.rows.filter((r) => (!f || r.d >= f) && (!t || r.d <= t))
     : store.rows;
@@ -69,7 +73,8 @@ export async function CardsTab({ email, from, to, cur: curQ, error, done }: { em
     : pkrPerUsd == null ? "No rupee rate: there is no top-up to take it from and the market rate could not be read. Try again later."
     : ownRate != null ? `$1 = Rs ${ownRate.toFixed(2)}, what the last top-up cost.${fx.pkr ? ` Market rate${fx.day ? ` of ${fx.day}` : ""}: Rs ${fx.pkr.toFixed(2)}.` : ""}`
     : `$1 = Rs ${pkrPerUsd.toFixed(2)}, the market rate${fx.day ? ` of ${fx.day}` : ""} (no top-up to take the real cost from).`;
-  const curHref = (c: Cur) => `/ecom?tab=cards${f ? `&from=${f}` : ""}${t ? `&to=${t}` : ""}${c === "pkr" ? "" : `&cur=${c}`}`;
+  const pageHref = (c: Cur, card: string, dates = true) => `/ecom?tab=cards${dates && f ? `&from=${f}` : ""}${dates && t ? `&to=${t}` : ""}${c === "pkr" ? "" : `&cur=${c}`}${card ? `&card=${card}` : ""}`;
+  const curHref = (c: Cur) => pageHref(c, picked?.id ?? "");
   // the real rupee cost of the charges (dollars times the top-up rate in force), shown in the chosen currency
   const costed = cur === "pkr" ? pkr(aboutPkr) : pkrPerUsd == null ? "—" : cur === "usd" ? usd(aboutPkr / pkrPerUsd) : aedFmt((aboutPkr / pkrPerUsd) * fx.aed);
   const topups = s.months.reduce((acc, m) => ({ n: acc.n + m.topups.n, usd: acc.usd + m.topups.usd, pkr: acc.pkr + m.topups.pkr }), { n: 0, usd: 0, pkr: 0 });
@@ -79,6 +84,7 @@ export async function CardsTab({ email, from, to, cur: curQ, error, done }: { em
       <form method="get" action="/ecom" className="mt-4 flex flex-wrap items-end gap-2">
         <input type="hidden" name="tab" value="cards" />
         {cur !== "pkr" ? <input type="hidden" name="cur" value={cur} /> : null}
+        {picked ? <input type="hidden" name="card" value={picked.id} /> : null}
         <label className="grid gap-1 text-xs text-muted-foreground">
           From
           <input type="date" name="from" defaultValue={f} className="h-9 rounded-md bg-card px-2 text-sm text-foreground ring-1 ring-foreground/10" />
@@ -88,12 +94,22 @@ export async function CardsTab({ email, from, to, cur: curQ, error, done }: { em
           <input type="date" name="to" defaultValue={t} className="h-9 rounded-md bg-card px-2 text-sm text-foreground ring-1 ring-foreground/10" />
         </label>
         <Button type="submit" size="sm">Filter</Button>
-        {ranged ? <Link href={`/ecom?tab=cards${cur === "pkr" ? "" : `&cur=${cur}`}`} className="px-2 py-2 text-sm underline">Clear</Link> : null}
+        {ranged ? <Link href={pageHref(cur, picked?.id ?? "", false)} className="px-2 py-2 text-sm underline">Clear</Link> : null}
         <span className="ml-auto text-xs text-muted-foreground">{s.rows ? `${s.rows} rows${s.last_date ? `, to ${s.last_date}` : ""}` : "No card rows yet"}</span>
       </form>
 
+      <PayCardPicker
+        balances={cardBalances(whole)}
+        selected={picked?.id ?? ""}
+        href={(card) => pageHref(cur, card)}
+        money={money}
+        allBalance={whole.balance_usd}
+        canManage={canManageCards(email)}
+        back={curHref(cur)}
+      />
+
       {!store.rows.length ? (
-        <Notice>No card rows yet. Add the top-ups and spends below.</Notice>
+        <Notice>{picked ? `Nothing is entered on ${cardLabel(picked)} yet. Add its top-ups and spends below.` : "No card rows yet. Add the top-ups and spends below."}</Notice>
       ) : null}
 
       <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -110,7 +126,7 @@ export async function CardsTab({ email, from, to, cur: curQ, error, done }: { em
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Card balance</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">{picked ? `Balance · ${cardLabel(picked)}` : "Card balance"}</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{!ranged && store.balance_usd != null ? money(store.balance_usd) : "—"}</p>
           <p className="mt-1 text-xs text-muted-foreground">{ranged ? "Balance shows only for all dates" : `${store.balance_usd != null ? alsoUsd(store.balance_usd) : ""}${store.balance_note}`}</p>
         </div>
@@ -201,7 +217,9 @@ export async function CardsTab({ email, from, to, cur: curQ, error, done }: { em
 
       <CardEntriesPanel
         entries={store.entries.all}
-        sheetLast={store.uploads[0]?.last_date ?? null}
+        cards={whole.cards}
+        card={picked?.id}
+        sheetLast={picked ? null : store.uploads[0]?.last_date ?? null}
         canEnter={canEnterCard(email)}
         canReview={canReviewCard(email)}
         back={curHref(cur)}

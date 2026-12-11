@@ -120,7 +120,7 @@ export type EcomTab = (typeof ECOM_TABS)[number]["key"];
 
 // ---- app/ecom/page ----
 
-export type EcomQuery = { tab?: string; cur?: string; cat?: string; ch?: string; day?: string; city?: string; prod?: string; q?: string; page?: string; from?: string; to?: string; card_error?: string; card_done?: string; vendor?: string; panel?: string; bal?: string; aed_error?: string; aed_done?: string };
+export type EcomQuery = { tab?: string; cur?: string; card?: string; cat?: string; ch?: string; day?: string; city?: string; prod?: string; q?: string; page?: string; from?: string; to?: string; card_error?: string; card_done?: string; vendor?: string; panel?: string; bal?: string; aed_error?: string; aed_done?: string };
 
 // ---- app/finance/bank/page ----
 
@@ -256,6 +256,10 @@ export type AuditedImportSummary = { months: number; first: string; last: string
 
 export type Props = {
   entries: CardEntry[];
+  /** the payment cards set up (removed ones included, so an old entry still shows its card's name) */
+  cards?: PayCard[];
+  /** the card the page is filtered to: new entries start on it */
+  card?: string;
   sheetLast: string | null;
   canEnter: boolean;
   canReview: boolean;
@@ -1410,9 +1414,24 @@ export type BountyChanges = { designs: Record<string, number>; classes: Record<s
 
 export type EntryKind = "charge" | "topup";
 
+/** One payment card the e-commerce team pays with. Only a nickname and the last 4 digits of the card number are kept. */
+export type PayCard = {
+  id: string;
+  name: string;
+  card4: string; // last 4 digits of the card number
+  by: string;
+  at: string;
+  edited_by?: string;
+  edited_at?: string;
+  deleted_by?: string;
+  deleted_at?: string;
+};
+
 export type CardEntry = {
   id: string;
   d: string; // YYYY-MM-DD
+  /** the PayCard this top-up or spend is on; absent on entries made before cards were set up */
+  card?: string;
   kind: EntryKind;
   desc: string; // charges: the merchant as it shows on the card; top-ups: who it was bought through is NOT kept, so "" or a short note
   usd: number; // dollars charged, or dollars received on a top-up
@@ -1430,7 +1449,7 @@ export type CardEntry = {
   deleted_at?: string;
 };
 
-export type CardEntriesDoc = { entries: CardEntry[] };
+export type CardEntriesDoc = { entries: CardEntry[]; cards?: PayCard[] };
 
 // ---- lib/live/aed-vendors ----
 
@@ -1521,6 +1540,8 @@ export type Store = {
   sheet_count: number;
   /** e-com entries counted on top of the sheet, and those on or before the sheet's last date (not counted) */
   entries: { counted: CardEntry[]; covered: CardEntry[]; all: CardEntry[] };
+  /** the payment cards set up, removed ones included */
+  cards: PayCard[];
 };
 
 export type IncomingRow = { d: string; desc?: string; dr?: number; cr?: number; pkr?: number | null };
