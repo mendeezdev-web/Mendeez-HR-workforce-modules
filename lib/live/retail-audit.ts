@@ -124,7 +124,7 @@ function compliance(file: Record<string, unknown> | null, month: string, cfg: Re
   const last = today.slice(0, 7) === month ? today : monthEnd(month);
   const first = month + "-01" < cfg.start ? cfg.start : month + "-01";
   const days = (file?.days || {}) as Record<string, Record<string, unknown>>;
-  const remarks = (file?.remarks || {}) as Record<string, { reason?: string; note?: string; by?: string; by_name?: string }>;
+  const remarks = (file?.remarks || {}) as Record<string, { reason?: string; note?: string; by?: string; by_name?: string; role?: string; prev?: unknown[] }>;
   const rows = workingDays(first, last, cfg).map((date) => {
     const day = days[date] || null;
     const why = remarks[date];
@@ -141,6 +141,9 @@ function compliance(file: Record<string, unknown> | null, month: string, cfg: Re
       name: day && day.by_name ? String(day.by_name) : "",
       // the shop's reason for a missed, late or unfinished day (Outlets > Stock count > Tell us why)
       reason: why ? `${String(why.reason || "")}${why.note ? ": " + String(why.note) : ""} (${String(why.by_name || why.by || "")})` : "",
+      why: why ? { reason: String(why.reason || ""), note: String(why.note || ""), by: String(why.by_name || why.by || ""), role: String(why.role || ""), edited: Array.isArray(why.prev) && why.prev.length > 0 } : null,
+      // a missed, late or unfinished day with nothing written yet
+      needsReason: !why && (status === "missed" || status === "late" || status === "incomplete"),
       minutes: day && day.time_min != null ? Number(day.time_min) : null,
     };
   });

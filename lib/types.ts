@@ -6062,7 +6062,7 @@ export type AuditShop = {
   tag: number | null;
 };
 
-export type AuditDay = { date: string; status: string; submitted: string; planned: number; matched: number; variances: number; name: string; reason: string };
+export type AuditDay = { date: string; status: string; submitted: string; planned: number; matched: number; variances: number; name: string; reason: string; why: { reason: string; note: string; by: string; role: string; edited: boolean } | null; needsReason: boolean };
 
 export type AuditVariance = {
   id: string;

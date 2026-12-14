@@ -1,5 +1,5 @@
 import { AUDIT_AUDIT_STATUS } from "@/lib/constants";
-import type { AuditVariance } from "@/lib/types";
+import type { AuditDay, AuditVariance } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -36,6 +36,51 @@ function photoText(photo: AuditVariance["photo"]) {
   if (photo === "seen") return "Photo on file · code seen";
   if (photo === "missing") return "Photo on file · code not seen";
   return "Photo on file · not checked";
+}
+
+// Why days were missed, late or not finished: the tally of reasons, the days still without one, and each day's reason,
+// what happened and who wrote it. The shop writes it on its Stock count page; a manager can write it there too.
+function ReasonsTable({ days, shop }: { days: AuditDay[]; shop: string }) {
+  const rows = days.filter((day) => day.why || day.needsReason);
+  if (!rows.length) return null;
+  const tally = new Map<string, number>();
+  for (const day of rows) if (day.why && (day.status === "missed" || day.status === "late" || day.status === "incomplete")) tally.set(day.why.reason, (tally.get(day.why.reason) || 0) + 1);
+  const open = rows.filter((day) => day.needsReason).length;
+  return (
+    <>
+      <h3 className="mt-6 text-sm font-medium">Why days were missed, late or not finished</h3>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {tally.size ? [...tally.entries()].sort((a, b) => b[1] - a[1]).map(([reason, count]) => `${reason} ${count}`).join(" · ") : "No reasons given yet"}
+        {open ? <span className="text-red-700"> · {open} day{open > 1 ? "s" : ""} with no reason</span> : null}
+        . The shop writes the reason on its Stock count page; area managers and head office can{" "}
+        {shop ? <Link href={`/outlets/audit?shop=${shop}`} className="underline">add one there</Link> : "add one there"}.
+      </p>
+      <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Day</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Reason</TableHead>
+              <TableHead>What happened</TableHead>
+              <TableHead>Written by</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((day) => (
+              <TableRow key={day.date}>
+                <TableCell>{dayLabel(day.date)}</TableCell>
+                <TableCell className={AUDIT_AUDIT_STATUS[day.status]?.tone || ""}>{statusText(day.status)}</TableCell>
+                <TableCell>{day.why ? day.why.reason : <span className="text-red-700">no reason given</span>}</TableCell>
+                <TableCell className="whitespace-normal">{day.why?.note || ""}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">{day.why ? `${day.why.by}${day.why.role && day.why.role !== "shop" ? ` (${day.why.role})` : ""}${day.why.edited ? " · edited" : ""}` : ""}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </>
+  );
 }
 
 export default async function RetailAuditPage({
@@ -194,11 +239,13 @@ export default async function RetailAuditPage({
                 <div className="text-xs text-muted-foreground">{dayLabel(day.date)}</div>
                 <div className={`text-xs ${AUDIT_AUDIT_STATUS[day.status]?.tone || ""}`}>{day.submitted || statusText(day.status)}</div>
                 {day.planned ? <div className="text-xs text-muted-foreground">{day.matched}/{day.planned}{day.variances ? ` · ${day.variances}` : ""}</div> : null}
-                {day.reason ? <div className="max-w-40 truncate text-xs text-muted-foreground" title={day.reason}>✎ {day.reason}</div> : null}
+                {day.reason ? <div className="max-w-40 truncate text-xs text-muted-foreground" title={day.reason}>✎ {day.reason}</div> : day.needsReason ? <div className="text-xs text-red-700">no reason</div> : null}
               </div>
             ))}
             {!detail.days.length ? <p className="text-sm text-muted-foreground">No working days in this month.</p> : null}
           </div>
+
+          <ReasonsTable days={detail.days} shop={shop || ""} />
 
           {detail.spots.length ? <ReadMore text={`Spot-count suggestions for the next visit: ${detail.spots.join("; ")}. Found again, or open over a week.`} lines={3} className="mt-4 text-sm" /> : null}
 
