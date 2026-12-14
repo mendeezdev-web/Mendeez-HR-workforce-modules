@@ -52,7 +52,7 @@ export default async function LoginPage({
       {/* Form panel */}
       <section className="flex min-h-svh flex-col justify-center px-6 py-12 sm:px-10">
         <div className="mx-auto w-full max-w-sm">
-          <img src="/brand/logo.png" alt="Mendeez" className="mb-10 w-44 max-w-none lg:hidden" />
+          <img src="/brand/logo.png" alt="Mendeez" className="mb-10 w-44 max-w-none lg:hidden dark:invert" />
 
           {/* Step indicator: two segments, filled up to the current step. */}
           <div className="mb-8 flex gap-1.5" aria-hidden>

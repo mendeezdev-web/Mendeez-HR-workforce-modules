@@ -66,12 +66,12 @@ export function AppSidebar({ email, items }: { email: string; items: AppSidebarI
           <img
             src="/brand/logo.png"
             alt="Mendeez"
-            className="h-8 w-auto group-data-[collapsible=icon]:hidden"
+            className="h-8 w-auto group-data-[collapsible=icon]:hidden dark:invert"
           />
           <img
             src="/brand/mark.png"
             alt="Mendeez"
-            className="mx-auto hidden size-8 rounded-md group-data-[collapsible=icon]:block"
+            className="mx-auto hidden size-8 rounded-md group-data-[collapsible=icon]:block dark:invert"
           />
         </Link>
       </SidebarHeader>
