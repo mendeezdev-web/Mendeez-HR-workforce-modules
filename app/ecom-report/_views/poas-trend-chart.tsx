@@ -70,9 +70,9 @@ export function PoasTrendChart({ series, floor, breakeven }: { series: PoasPoint
         {floor != null ? <line x1={L} x2={W - R} y1={yAt(floor)} y2={yAt(floor)} stroke="#dc2626" strokeOpacity={0.7} strokeDasharray="6 4" /> : null}
         {breakeven != null ? <line x1={L} x2={W - R} y1={yAt(breakeven)} y2={yAt(breakeven)} stroke="#64748b" strokeDasharray="2 3" /> : null}
         <path d={path((r) => r.delivered_poas)} fill="none" stroke="#94a3b8" strokeDasharray="3 3" strokeWidth={1.25} />
-        <path d={path((r) => r.delivered_poas_7d)} fill="none" stroke="#b45309" strokeWidth={2.25} />
+        <path d={path((r) => r.delivered_poas_7d)} fill="none" className="stroke-amber-700" strokeWidth={2.25} />
         {series.map((r, i) =>
-          r.delivered_poas_7d == null ? null : <circle key={`p${r.date}`} cx={xAt(i)} cy={yAt(r.delivered_poas_7d)} r={2.5} fill="#b45309" />,
+          r.delivered_poas_7d == null ? null : <circle key={`p${r.date}`} cx={xAt(i)} cy={yAt(r.delivered_poas_7d)} r={2.5} className="fill-amber-700" />,
         )}
         {series.map((r, i) =>
           i % every === 0 || i === n - 1 ? (

@@ -30,7 +30,7 @@ export default async function CreativePage({ searchParams }: { searchParams: Pro
         <ul className="mt-4 grid gap-3 sm:grid-cols-2">
           {shots.length === 0 ? <li className="text-sm text-muted-foreground">Nothing sold in the last 14 days.</li> : slicePage(shots, readPage(q.page)).rows.map((s) => (
             <li key={s.design + s.colour} className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm flex gap-3">
-              {s.photo ? <img src={s.photo} alt="" className="h-20 w-16 object-cover rounded-md bg-neutral-100" /> : <div className="h-20 w-16 rounded-md bg-neutral-100" />}
+              {s.photo ? <img src={s.photo} alt="" className="h-20 w-16 object-cover rounded-md bg-muted" /> : <div className="h-20 w-16 rounded-md bg-muted" />}
               <div>
                 <p className="font-medium">{s.design}</p>
                 <p className="text-muted-foreground">{s.colour}{s.offer ? " · on offer" : ""}</p>

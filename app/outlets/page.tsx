@@ -236,7 +236,7 @@ function StockBlock({ data, q }: { data: OutletView; q: OutletsQuery }) {
                 <TableCell>
                   {s.image ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={s.image} alt="" className="h-12 w-12 object-cover rounded-md bg-neutral-100" />
+                    <img src={s.image} alt="" className="h-12 w-12 object-cover rounded-md bg-muted" />
                   ) : (
                     <span className="text-neutral-300">—</span>
                   )}

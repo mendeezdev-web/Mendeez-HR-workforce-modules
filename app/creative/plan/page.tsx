@@ -45,9 +45,9 @@ function Thumb({ job, big = false }: { job: WeekJob; big?: boolean }) {
   const raw = job.live?.image;
   // Shopify's CDN resizes on request: ask for a thumbnail, not the full product photo
   const url = raw && /^https:\/\/cdn\.shopify\.com\//.test(raw) ? `${raw}${raw.includes("?") ? "&" : "?"}width=${big ? 240 : 160}` : raw;
-  if (url) return <img src={url} alt="" loading="lazy" className={`${size} shrink-0 rounded-md bg-neutral-100 object-cover`} />;
+  if (url) return <img src={url} alt="" loading="lazy" className={`${size} shrink-0 rounded-md bg-muted object-cover`} />;
   const label = job.design ? (job.needs_shoot ? "No image, needs a shoot" : "No image") : "Your idea";
-  return <div className={`${size} flex shrink-0 items-center justify-center rounded-md bg-neutral-100 p-1 text-center text-[10px] leading-tight text-muted-foreground`}>{label}</div>;
+  return <div className={`${size} flex shrink-0 items-center justify-center rounded-md bg-muted p-1 text-center text-[10px] leading-tight text-muted-foreground`}>{label}</div>;
 }
 
 function Mark({ job, tab }: { job: WeekJob; tab: PlanTab }) {
