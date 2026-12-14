@@ -42,6 +42,9 @@ function ratio(part: number, whole: number) {
   return whole ? part / whole : null;
 }
 
+// The month targets come from the targets document (the approved ones the targets screen and the CEO write, the same
+// source as the sale board and commission). The old per-shop typed value is only used for a shop the document leaves
+// at zero: before this, a stale typed number beat the approved target, so every achievement and pace was wrong.
 async function loadTargets() {
   const raw = (await readTargetsConfig()) as { months?: Record<string, { retail?: { stores?: { code?: string; target?: number; staff_count?: number }[] } }> } | null;
   const out: Record<string, Record<string, ShopMonth>> = {};
@@ -50,9 +53,9 @@ async function loadTargets() {
     for (const store of block.retail?.stores || []) {
       const code = String(store.code || "");
       if (!shopByCode(code)) continue;
-      const typed = (await shopTarget(month, code)).target;
-      const target = typed && typed > 0 ? typed : Number(store.target) || 0;
-      out[month][code] = { target, staff: Number(store.staff_count) || 0 };
+      const approved = Number(store.target) || 0;
+      const typed = approved > 0 ? 0 : (await shopTarget(month, code)).target || 0;
+      out[month][code] = { target: approved > 0 ? approved : typed, staff: Number(store.staff_count) || 0 };
     }
   }
   return out;

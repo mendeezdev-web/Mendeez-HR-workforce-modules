@@ -137,3 +137,62 @@ export async function getSalesMonth(): Promise<SalesMonth> {
 export function scopedSalesMonth(data: SalesMonth, codes: string[]): SalesMonth {
   return { ...data, people: data.people.filter((person) => codes.includes(person.shopCode)) };
 }
+
+/** One branch's month, added up from the salespeople listed at it. */
+export type MonthBranch = {
+  code: string;
+  name: string;
+  people: number;
+  net: number;
+  target: number;
+  achievement: number | null;
+  bills: number;
+  units: number;
+  atv: number | null;
+  upt: number | null;
+  asp: number | null;
+  bigBills: number;
+  bigNet: number;
+  remaining: number | null;
+  projAchievement: number | null;
+  share: number | null;
+};
+
+/**
+ * The month's figures per branch, from the people at each branch. Ratios are worked from the totals (sales over bills,
+ * units over bills, and so on), not averaged, so a branch with more bills counts for more. Achievement is net sales of
+ * the people with a target over their targets. `share` is the branch's part of `totalNet`, the sales of every branch shown.
+ */
+export function branchMonth(people: MonthPerson[], branches: { code: string; name: string }[], totalNet: number): MonthBranch[] {
+  return branches.map((branch) => {
+    const mine = people.filter((person) => person.shopCode === branch.code);
+    const sum = (pick: (person: MonthPerson) => number) => mine.reduce((total, person) => total + pick(person), 0);
+    const net = sum((p) => p.net);
+    const bills = sum((p) => p.bills);
+    const units = sum((p) => p.units);
+    const target = sum((p) => p.target);
+    const withTarget = mine.filter((p) => p.target > 0);
+    const netWithTarget = withTarget.reduce((total, p) => total + p.net, 0);
+    const remainingKnown = mine.filter((p) => p.remaining != null);
+    const projKnown = mine.filter((p) => p.projNet != null);
+    const projNet = projKnown.reduce((total, p) => total + (p.projNet || 0), 0);
+    return {
+      code: branch.code,
+      name: branch.name,
+      people: mine.length,
+      net,
+      target,
+      achievement: target > 0 ? (netWithTarget / target) * 100 : null,
+      bills,
+      units,
+      atv: bills > 0 ? net / bills : null,
+      upt: bills > 0 ? units / bills : null,
+      asp: units > 0 ? net / units : null,
+      bigBills: sum((p) => p.bigBills),
+      bigNet: sum((p) => p.bigNet),
+      remaining: remainingKnown.length ? remainingKnown.reduce((total, p) => total + (p.remaining || 0), 0) : null,
+      projAchievement: target > 0 && projKnown.length ? (projNet / target) * 100 : null,
+      share: totalNet > 0 ? (net / totalNet) * 100 : null,
+    };
+  });
+}

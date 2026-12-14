@@ -4,7 +4,11 @@ import { PeopleCombobox } from "@/components/people-combobox";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
-import { getSalesMonth, scopedSalesMonth } from "@/lib/live/retail-month-person";
+import { branchMonth, getSalesMonth, scopedSalesMonth } from "@/lib/live/retail-month-person";
+import { readTerritories } from "@/lib/live/targets-config";
+import { SHOPS } from "@/lib/constants";
+import { NavMenu } from "@/components/nav-menu";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { scopedCodes } from "@/lib/access-shops";
 import { requireModule } from "@/lib/access";
 
@@ -12,6 +16,14 @@ export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const one = new Intl.NumberFormat("en-PK", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+function pct(value: number | null) {
+  return value == null ? "—" : `${one.format(value)}%`;
+}
+
+function ratio(value: number | null) {
+  return value == null ? "—" : value.toFixed(2);
+}
 
 function money(value: number | null) {
   return value == null ? "—" : "Rs " + pkr.format(Math.round(value));
@@ -39,7 +51,7 @@ function nextGoal(person: MonthPerson, rungs: number[]) {
   return `Sell ${money(need)} more to reach ${next}%.`;
 }
 
-export default async function RetailMonthPersonPage({ searchParams }: { searchParams: Promise<{ who?: string }> }) {
+export default async function RetailMonthPersonPage({ searchParams }: { searchParams: Promise<{ who?: string; view?: string; region?: string }> }) {
   const email = await requireModule("retail");
   const query = await searchParams;
   const within = await scopedCodes(email);
@@ -49,6 +61,31 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
   const extra = data.people.filter((person) => person.target <= 0);
   const person = data.people.find((item) => item.code === query.who) || roster[0] || data.people[0] || null;
   const width = person?.achievement == null ? 0 : Math.max(0, Math.min(person.achievement, 100));
+
+  // Region/Shop view: every branch the viewer may see, each with its own KPIs, optionally narrowed to one region.
+  const shopView = query.view === "shop";
+  const regions = (await readTerritories()) ?? {};
+  const regionKey = query.region && regions[query.region] ? query.region : "";
+  const branches = SHOPS.filter((shop) => (!within || within.includes(shop.code)) && (!regionKey || regions[regionKey]?.shops?.includes(shop.code)));
+  const totalNet = data.people.filter((item) => branches.some((shop) => shop.code === item.shopCode)).reduce((total, item) => total + item.net, 0);
+  const rows = branchMonth(data.people, branches, totalNet).sort((a, b) => b.net - a.net || a.name.localeCompare(b.name));
+  const sumOf = (pick: (row: (typeof rows)[number]) => number) => rows.reduce((total, row) => total + pick(row), 0);
+  const allBills = sumOf((row) => row.bills);
+  const allUnits = sumOf((row) => row.units);
+  const allNet = sumOf((row) => row.net);
+  const allTarget = sumOf((row) => row.target);
+  // sales of the people with a target, over the targets: the same rule as each branch's Reached
+  const targetNet = sumOf((row) => ((row.achievement ?? 0) / 100) * row.target);
+  const hrefFor = (next: { view?: string; region?: string; who?: string }) => {
+    const params = new URLSearchParams();
+    const v = next.view ?? (shopView ? "shop" : "");
+    const r = next.region ?? (shopView ? regionKey : "");
+    if (v === "shop") params.set("view", "shop");
+    if (v === "shop" && r) params.set("region", r);
+    if (v !== "shop" && next.who) params.set("who", next.who);
+    const text = params.toString();
+    return text ? `/retail/month?${text}` : "/retail/month";
+  };
 
   return (
     <Shell title="My month" email={email}>
@@ -67,6 +104,87 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
       ) : null}
       {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
 
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <NavMenu label="View" items={[{ href: hrefFor({ view: "" }), label: "Salesperson", current: !shopView }, { href: hrefFor({ view: "shop" }), label: "Region/Shop", current: shopView }]} />
+        {shopView && Object.keys(regions).length ? (
+          <NavMenu
+            label="Region"
+            items={[{ href: hrefFor({ view: "shop", region: "" }), label: "All regions", current: !regionKey }, ...Object.entries(regions).map(([key, region]) => ({ href: hrefFor({ view: "shop", region: key }), label: region.label || key, current: regionKey === key }))]}
+          />
+        ) : null}
+      </div>
+
+      {shopView ? (
+        <div className="mt-6">
+          <p className="text-sm font-medium">{data.label}</p>
+          {rows.length ? (
+            <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Shop</TableHead>
+                    <TableHead className="text-right">People</TableHead>
+                    <TableHead className="text-right">Net sales</TableHead>
+                    <TableHead className="text-right">Target</TableHead>
+                    <TableHead className="text-right">Reached</TableHead>
+                    <TableHead className="text-right">At this pace</TableHead>
+                    <TableHead className="text-right">Share</TableHead>
+                    <TableHead className="text-right">Bills</TableHead>
+                    <TableHead className="text-right">Units</TableHead>
+                    <TableHead className="text-right">Average bill</TableHead>
+                    <TableHead className="text-right">Units per bill</TableHead>
+                    <TableHead className="text-right">Average piece</TableHead>
+                    <TableHead className="text-right">Big bills</TableHead>
+                    <TableHead className="text-right">Still to sell</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((row) => (
+                    <TableRow key={row.code}>
+                      <TableCell className="font-medium">{row.name}</TableCell>
+                      <TableCell className="text-right tabular-nums">{row.people}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(row.net)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(row.target)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{pct(row.achievement)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{pct(row.projAchievement)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{pct(row.share)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{pkr.format(row.bills)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{pkr.format(row.units)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(row.atv)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{ratio(row.upt)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(row.asp)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{row.bigBills ? `${row.bigBills} · ${money(row.bigNet)}` : "None yet"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(row.remaining)}</TableCell>
+                    </TableRow>
+                  ))}
+                  <TableRow>
+                    <TableCell className="font-semibold">Total</TableCell>
+                    <TableCell className="text-right tabular-nums font-semibold">{sumOf((row) => row.people)}</TableCell>
+                    <TableCell className="text-right tabular-nums font-semibold">{money(allNet)}</TableCell>
+                    <TableCell className="text-right tabular-nums font-semibold">{money(sumOf((row) => row.target))}</TableCell>
+                    <TableCell className="text-right tabular-nums font-semibold">{pct(allTarget > 0 ? (targetNet / allTarget) * 100 : null)}</TableCell>
+                    <TableCell className="text-right tabular-nums font-semibold">—</TableCell>
+                    <TableCell className="text-right tabular-nums font-semibold">{allNet > 0 ? "100%" : "—"}</TableCell>
+                    <TableCell className="text-right tabular-nums font-semibold">{pkr.format(allBills)}</TableCell>
+                    <TableCell className="text-right tabular-nums font-semibold">{pkr.format(allUnits)}</TableCell>
+                    <TableCell className="text-right tabular-nums font-semibold">{money(allBills > 0 ? allNet / allBills : null)}</TableCell>
+                    <TableCell className="text-right tabular-nums font-semibold">{ratio(allBills > 0 ? allUnits / allBills : null)}</TableCell>
+                    <TableCell className="text-right tabular-nums font-semibold">{money(allUnits > 0 ? allNet / allUnits : null)}</TableCell>
+                    <TableCell className="text-right tabular-nums font-semibold">{sumOf((row) => row.bigBills)}</TableCell>
+                    <TableCell className="text-right tabular-nums font-semibold">{money(sumOf((row) => row.remaining ?? 0))}</TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
+            </div>
+          ) : (
+            <p className="mt-6 text-sm text-muted-foreground">No shop is in this region.</p>
+          )}
+          <p className="mt-3 text-sm text-muted-foreground">
+            Each branch is added up from the salespeople listed at it on this page&apos;s month. Ratios are worked from the totals, not averaged. Achievement is the sales of people with a personal target over those targets.
+          </p>
+        </div>
+      ) : (
+      <>
       <form action="/retail/month" className="mt-4 flex flex-wrap items-center gap-3">
         <PeopleCombobox
           name="who"
@@ -128,6 +246,8 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
           </div>
         </>
       ) : !data.error ? <p className="mt-6 text-sm text-muted-foreground">No salesperson is on this month yet.</p> : null}
+      </>
+      )}
     </Shell>
   );
 }

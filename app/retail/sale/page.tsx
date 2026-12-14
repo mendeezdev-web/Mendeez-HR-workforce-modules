@@ -101,6 +101,7 @@ function Board({ data, area, dayPage }: { data: RetailSale; area: string; dayPag
       <Morning shops={shops} preview={data.preview} />
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">All shops, day by day</h2>
       <ReadMore text="Green is on the day’s target, amber is within 15%, red is below. The day list is every shop, even when an area is selected." lines={2} className="mt-1 text-sm text-muted-foreground" />
+      <DayBars days={data.days} />
       <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
         <Table>
           <TableHeader>
@@ -206,6 +207,31 @@ function Morning({ shops, preview }: { shops: SaleShop[]; preview: boolean }) {
         </ul>
       ) : <p className="mt-2 text-sm text-emerald-700">Nothing urgent on pace.</p>}
     </>
+  );
+}
+
+/** Bars for every day of the sale, as on the old board: green on the day's target, amber within 15%, red below, a tick at the target. */
+function DayBars({ days }: { days: { day: string; net: number; target: number | null }[] }) {
+  const top = Math.max(1, ...days.map((row) => Math.max(row.net, row.target ?? 0)));
+  return (
+    <div className="mt-2 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+      <div className="flex h-44 items-end gap-1">
+        {days.map((row) => {
+          const hit = row.target ? row.net / row.target : null;
+          const color = hit == null ? "bg-muted-foreground/40" : hit >= 1 ? "bg-emerald-600" : hit >= 0.85 ? "bg-amber-500" : "bg-red-600";
+          return (
+            <div key={row.day} className="relative flex h-full flex-1 items-end" title={`${row.day}: ${money(row.net)}${row.target ? ` of ${money(row.target)}` : ""}`}>
+              <div className={`w-full rounded-t ${color}`} style={{ height: `${Math.max(1, (row.net / top) * 100)}%` }} />
+              {row.target ? <div className="absolute inset-x-0 h-px bg-foreground" style={{ bottom: `${(row.target / top) * 100}%` }} /> : null}
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-1 flex gap-1 text-[10px] text-muted-foreground">
+        {days.map((row) => <span key={row.day} className="flex-1 text-center">{row.day.slice(8, 10)}</span>)}
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">Bars = sales of each day. Green on or above the day&apos;s target, amber within 15%, red below. The line is the day&apos;s target.</p>
+    </div>
   );
 }
 

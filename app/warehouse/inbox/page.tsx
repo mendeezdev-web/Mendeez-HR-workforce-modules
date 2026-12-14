@@ -80,7 +80,13 @@ export default async function WarehouseInboxPage({
                 {row.repeats ? <p className="mt-1 text-sm text-muted-foreground">Asked {row.repeats} other time{row.repeats === 1 ? "" : "s"} in 60 days.</p> : null}
                 {row.verdict ? <p className="mt-2 text-sm"><span className="font-medium">{row.verdict}.</span> {row.reason}</p> : null}
               </div>
-              <p className={`text-sm font-medium ${tone(row.status)}`}>{INBOX_STATUS[row.status] || row.status}</p>
+              <div className="flex flex-col items-end gap-1">
+                <p className={`text-sm font-medium ${tone(row.status)}`}>{INBOX_STATUS[row.status] || row.status}</p>
+                <p className="flex gap-2 text-sm">
+                  <a href={`/warehouse/inbox/export?id=${row.id}`} className="underline">Download this demand (CSV)</a>
+                  <a href={`/warehouse/inbox/export?id=${row.id}&format=xlsx`} className="underline">Excel</a>
+                </p>
+              </div>
             </div>
             {canDecide && (row.status === "requested" || row.status === "approved" || row.status === "on_way") ? (
               <div className="mt-3 grid gap-3 border-t pt-3 sm:grid-cols-2">

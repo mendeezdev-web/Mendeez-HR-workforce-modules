@@ -1,4 +1,4 @@
-import { FRESH_MS_1_MIN, SHOPS, SUPPLY_KINDS, WAREHOUSE_INBOX_CENTRAL, WAREHOUSE_INBOX_OPEN, WAREHOUSE_INBOX_VIEWS } from "@/lib/constants";
+import { FRESH_MS_1_MIN, INBOX_STATUS, SHOPS, SUPPLY_KINDS, WAREHOUSE_INBOX_CENTRAL, WAREHOUSE_INBOX_OPEN, WAREHOUSE_INBOX_VIEWS } from "@/lib/constants";
 import type { RawRecord, WarehouseInboxLine, WarehouseInboxPack, WarehouseInboxRow } from "@/lib/types";
 import { loadDemandBook } from "@/lib/live/outlet-demand";
 import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
@@ -192,4 +192,37 @@ export async function getWarehouseInbox(raw: { view?: string; kind?: string; sho
 
 export function inboxShops() {
   return SHOPS;
+}
+
+/**
+ * One demand, as sheet rows: a line per design size (stock) or per item (supply), with what the shop holds, what the
+ * central warehouse holds and what other shops hold. Null when the demand does not exist or the list is not loaded.
+ */
+export async function demandExportRows(id: number): Promise<unknown[][] | null> {
+  const pack = await load();
+  if (!pack) return null;
+  const rec = pack.demands.find((row) => num(row.id) === id);
+  if (!rec) return null;
+  const head = rowOf(rec, pack, pack.demands);
+  const header = ["Demand", "Date", "Shop code", "Shop", "Status", "Urgent", "Kind", "Design or item", "Colour", "Size or unit", "Asked", "At this shop", "Central warehouse", "Other shops", "Note"];
+  const base = [head.id, head.created, head.shopCode, head.shop, INBOX_STATUS[head.status] || head.status, head.urgent ? "Yes" : "", head.kind === "stock" ? "Stock" : "Supplies"];
+  const out: unknown[][] = [];
+  if (head.kind === "stock") {
+    const shopCode = text(rec.store_code, 20);
+    const items = Array.isArray(rec.items) && rec.items.length ? rec.items as RawRecord[] : rec.design ? [rec] : [];
+    for (const item of items) {
+      const design = text(item.design || rec.design, 40).toUpperCase();
+      const colour = text(item.colour || item.col || rec.colour, 40).toUpperCase();
+      const variant = pack.variants.get(`${design}|${colour}`) || pack.lookup.get(design);
+      const lines = (Array.isArray(item.lines) ? item.lines : Array.isArray(rec.lines) ? rec.lines : []) as RawRecord[];
+      for (const line of lines) {
+        const size = text(line.size, 20).toUpperCase();
+        const place = held(variant, shopCode, size);
+        out.push([...base, text(item.design || design, 40) || design, text(item.colour || item.col || colour, 40), size, num(line.qty), place.here, place.central, place.shops, head.note]);
+      }
+    }
+  } else {
+    out.push([...base, text(rec.item, 120), "", text(rec.unit, 20), num(rec.qty), "", "", "", head.note]);
+  }
+  return [header, ...out];
 }

@@ -41,7 +41,10 @@ export default async function RetailStaffPage({
   const q = await searchParams;
   const view = readView(q.view);
   const period = readPeriod(q.period);
-  const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
+  const { code: asked, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
+  // "All shops" is the default for anyone with more than one shop: head office sees every shop together, an area or
+  // regional manager their own shops together (as on the Retail home page).
+  const shop = !seesAll && visibleShops.length > 1 && !visibleShops.some((s) => s.code === q.shop) ? "" : asked;
   let error = "";
   let periodData: Awaited<ReturnType<typeof getRetailPeriod>> | null = null;
   let compare: Awaited<ReturnType<typeof getRetailCompare>> | null = null;
@@ -76,7 +79,7 @@ export default async function RetailStaffPage({
             <NavMenu
               label="Shop"
               items={[
-                ...(seesAll ? [{ href: href({ shop: "" }), label: "All shops", current: !shop }] : []),
+                { href: href({ shop: "" }), label: seesAll ? "All shops" : `All shops (${visibleShops.length})`, current: !shop },
                 ...visibleShops.map((row) => ({ href: href({ shop: row.code }), label: row.name, current: shop === row.code })),
               ]}
             />
@@ -84,7 +87,7 @@ export default async function RetailStaffPage({
         ) : null}
       </div>
       {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">{error}</p> : null}
-      {view === "rank" && periodData ? <Ranking data={periodData} shop={shop} page={readPage(q.page)} period={period} /> : null}
+      {view === "rank" && periodData ? <Ranking data={periodData} shop={shop} within={seesAll ? null : visibleShops.map((row) => row.code)} page={readPage(q.page)} period={period} /> : null}
       {view === "compare" && compare ? <Compare data={compare} /> : null}
     </Shell>
   );
@@ -93,22 +96,25 @@ export default async function RetailStaffPage({
 function Ranking({
   data,
   shop,
+  within,
   page,
   period,
 }: {
   data: Awaited<ReturnType<typeof getRetailPeriod>>;
   shop: string;
+  within: string[] | null;
   page: number;
   period: string;
 }) {
-  const people = data.staff.filter((row) => shopByCode(row.loc) && (!shop || row.loc === shop));
-  const shops = data.shops.filter((row) => shopByCode(row.loc));
+  const visible = (row: { loc: string }) => shopByCode(row.loc) && (!within || within.includes(row.loc));
+  const people = data.staff.filter((row) => visible(row) && (!shop || row.loc === shop));
+  const shops = data.shops.filter((row) => visible(row));
   const shopNet = new Map(shops.map((row) => [row.loc, row.net]));
   const topSales = people[0];
   const withBills = people.filter((row) => row.bills >= 5);
   const topAtv = [...withBills].sort((a, b) => b.net / b.bills - a.net / a.bills)[0] || topSales;
   const topUpt = [...withBills].sort((a, b) => b.units / b.bills - a.units / a.bills)[0] || topSales;
-  const productivity = productivityRows(shop ? people : data.staff.filter((row) => shopByCode(row.loc)));
+  const productivity = productivityRows(people);
   const slice = slicePage(people, page);
   return (
     <>
