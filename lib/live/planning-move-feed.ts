@@ -143,6 +143,11 @@ async function build(): Promise<MoveFeed> {
   const capacity = (capacityFile.capacity_units as Record<string, number>) || {};
   const capOf = (code: string) => num(capacity[code]);
   const pushDoc = await readAppConfig<PushDoc>(PUSH_KEY).catch(() => null);
+  // Red Table designs (zone R of the sale setup) are the e-commerce channel: the plan never sends them to a shop. A dead
+  // Red Table colour is still pulled back off a floor, and a locked push plan is a person's own decision and stands.
+  const saleSetup = await readAppConfig<{ zones?: Record<string, unknown> }>("red_november").catch(() => null);
+  const redDesigns = new Set(Object.entries(saleSetup?.zones || {}).filter(([, zone]) => zone === "R").map(([design]) => design.trim().toUpperCase()));
+  const isRed = (design: string | undefined) => redDesigns.has(String(design || "").trim().toUpperCase());
 
   const plan = await getPlanningPlan();
   await getPool();
@@ -422,7 +427,7 @@ GROUP BY s.Location, ISNULL(m.ItemName,''), ISNULL(m.ColorName,''), CONVERT(char
   const unmet: Unmet[] = [];
   const cover = (stock: number, rate: number) => (rate <= 0 ? 999 : Math.round((stock * 30) / rate));
   for (const [bc, rows] of byBarcode) {
-    if (basicsBc.has(bc)) continue;
+    if (basicsBc.has(bc) || isRed(metaOf.get(bc)?.dn)) continue;
     const receivers = rows
       .filter((row) => SHOP_SET.has(row.loc) && !nonSell(row))
       .map((row) => ({ row, rate: row.u30 > 0 ? row.u30 : row.u60 / 2 }))
@@ -481,7 +486,7 @@ GROUP BY s.Location, ISNULL(m.ItemName,''), ISNULL(m.ColorName,''), CONVERT(char
     const donors: { meta: Meta; ref: Entry }[] = [];
     const seen = new Set<string>();
     for (const row of rows) {
-      if (seen.has(row.bc) || basicsBc.has(row.bc) || !pool.has(row.bc)) continue;
+      if (seen.has(row.bc) || basicsBc.has(row.bc) || isRed(row.dn) || !pool.has(row.bc)) continue;
       seen.add(row.bc);
       const old = (designAge.get(row.dn) ?? -1) >= DESTOCK_AGE_DAYS;
       for (const ref of pool.get(row.bc) || []) {
@@ -661,7 +666,7 @@ GROUP BY s.Location, ISNULL(m.ItemName,''), ISNULL(m.ColorName,''), CONVERT(char
       const key = `${dn}|${code}`;
       const sold90 = designLoc90.get(key) || 0;
       const vel = sold90 / 3;
-      if (basicsDesigns.has(dn)) continue;                       // basics have their own stage
+      if (basicsDesigns.has(dn) || isRed(dn)) continue;          // basics have their own stage; Red Table is e-commerce only
       if (sold90 < R.refillMin90d) continue;                     // too thin to stock
       const onFloor = designLocOH.get(key) || 0;
       const liveNet = designNet30.get(dn) || 0;
@@ -674,6 +679,7 @@ GROUP BY s.Location, ISNULL(m.ItemName,''), ISNULL(m.ColorName,''), CONVERT(char
       cands.set(dn, { dn, vel, stock, need: target - stock, oos: stock <= 0, floor: false });
     }
     for (const [dn, minimum] of floorDesigns) {
+      if (isRed(dn)) continue;
       const key = `${dn}|${code}`;
       const stock = (designLocOH.get(key) || 0) + (transitDesign.get(key) || 0);
       if (stock >= minimum) continue;
@@ -805,6 +811,7 @@ GROUP BY s.Location, ISNULL(m.ItemName,''), ISNULL(m.ColorName,''), CONVERT(char
     type Supply = { bc: string; ref: Entry; avail: number; central: boolean };
     const supply = new Map<string, Supply[]>();
     for (const [bc, basic] of basicsBc) {
+      if (isRed(metaOf.get(bc)?.dn)) continue;   // Red Table stock is not shop supply
       for (const ref of pool.get(bc) || []) {
         let avail = left(ref);
         if (ref.loc === ECOM) {
@@ -906,7 +913,7 @@ GROUP BY s.Location, ISNULL(m.ItemName,''), ISNULL(m.ColorName,''), CONVERT(char
   type Hop = { stage: "rebalance" | "shortfall"; from: string; to: string; meta: Meta; units: number; value: number; from_stock: number; from_u30: number; to_stock: number; to_u30: number; recovered: number };
   const hops: Hop[] = [];
   for (const [dn, all] of byDesign) {
-    if (basicsDesigns.has(dn)) continue;
+    if (basicsDesigns.has(dn) || isRed(dn)) continue;
     if ((designAge.get(dn) ?? -1) < R.rebalanceMinAgeDays) continue;
     const rows = all.filter((row) => SHOP_SET.has(row.loc));
     if (!rows.length || nonSell(rows[0])) continue;
@@ -1164,9 +1171,14 @@ GROUP BY s.Location, ISNULL(m.ItemName,''), ISNULL(m.ColorName,''), CONVERT(char
   // ------------------------------------------------------------------------------------------------ one plan
   let plan_: MoveLine[] = [];
   let bgradeBlocked = 0;
+  let redBlocked = 0;
   const add = (stage: string, from: string, to: string, bc: string, units: number, why: string, note = "") => {
     if (units < 1) return;
     const meta = metaOf.get(bc);
+    if (SHOP_SET.has(to) && stage !== "push" && isRed(meta?.dn)) {   // the single choke point: no stage may send Red Table stock to a shop
+      redBlocked += units;
+      return;
+    }
     if (SHOP_SET.has(to) && isBGrade(meta)) {   // seconds belong to the factory outlet, never a retail floor
       bgradeBlocked += units;
       return;
@@ -1195,7 +1207,7 @@ GROUP BY s.Location, ISNULL(m.ItemName,''), ISNULL(m.ColorName,''), CONVERT(char
   };
   for (const [code, items] of pulls) {
     for (const item of items) {
-      add("pull-back", code, FACTORY, item.row.bc, item.take, "colour dead 90d at this shop", `whole set: ${item.cwSizes} sizes, ${item.cwOh}u · ${item.disposition === "discount" ? "dead everywhere -> discount" : `redeploy -> ${item.destName || "central"}`}`);
+      add("pull-back", code, FACTORY, item.row.bc, item.take, "colour dead 90d at this shop", `whole set: ${item.cwSizes} sizes, ${item.cwOh}u · ${isRed(item.row.dn) ? "Red Table -> e-commerce" : item.disposition === "discount" ? "dead everywhere -> discount" : `redeploy -> ${item.destName || "central"}`}`);
     }
   }
   for (const move of basicsMoves) add("basics", move.from, move.to, move.bc, move.units, "basics: 1.5-month cover per colour and size at the stocked rate", move.note);
@@ -1227,7 +1239,7 @@ GROUP BY s.Location, ISNULL(m.ItemName,''), ISNULL(m.ColorName,''), CONVERT(char
   let launchUnits = 0;
   for (const dn of [...centralBcs.keys()].sort()) {
     if (launchUnits >= R.launchMaxUnits) break;
-    if (soldSomewhere.has(dn) || basicsDesigns.has(dn)) continue;
+    if (soldSomewhere.has(dn) || basicsDesigns.has(dn) || isRed(dn)) continue;
     const entries = centralBcs.get(dn) || [];
     const first = metaOf.get(entries[0]?.bc || "");
     if (!first) continue;
@@ -1491,6 +1503,8 @@ GROUP BY s.Location, ISNULL(m.ItemName,''), ISNULL(m.ColorName,''), CONVERT(char
         dead_colours_skipped: basics.dead_colours_skipped,
       },
       bgrade_blocked_units: bgradeBlocked,
+      red_table_designs: redDesigns.size,
+      red_table_blocked_units: redBlocked,
       pull_back_too_young_units: tooYoung,
       central_units_still_free: available,
     },
@@ -1547,6 +1561,7 @@ GROUP BY s.Location, ISNULL(m.ItemName,''), ISNULL(m.ColorName,''), CONVERT(char
       notes: [
         "Every line is drawn against one warehouse ledger and one shop-floor ledger, so no piece is promised twice.",
         `B-grade and reject lines are blocked from any shop floor (${bgradeBlocked} unit(s) held back this run).`,
+        `Red Table designs (${redDesigns.size}) are e-commerce only: no stage sends them to a shop (${redBlocked} unit(s) stopped at the last check).`,
         `${tooYoung} dead-looking unit(s) were left on the floor because they have been there under ${PULL_MIN_AGE_DAYS} days.`,
       ],
     },
