@@ -11,12 +11,15 @@ import { cn } from "@/lib/utils";
 
 export const card = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10";
 
-const stampFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
-const timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false });
+// 12-hour clock with AM/PM ("14 Dec, 2:15 PM"), Pakistan time.
+const dateFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, day: "2-digit", month: "short" });
+const timeFmt = new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit", hour12: true });
 const dayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", day: "2-digit", month: "short", year: "numeric" });
 
 export function when(iso: string | null | undefined) {
-  return iso ? stampFmt.format(new Date(iso)) : "";
+  if (!iso) return "";
+  const d = new Date(iso);
+  return `${dateFmt.format(d)}, ${timeFmt.format(d)}`;
 }
 
 export function clock(iso: string) {
@@ -300,7 +303,7 @@ export function Journey({ sessions, ready, linkPages }: { sessions: SessionView[
                   <li key={`${st.at}-${n}`} className="relative flex gap-3 py-1.5 pl-5 text-sm">
                     <span aria-hidden className="absolute top-3 left-1 size-2 rounded-full bg-foreground/40" />
                     {n < s.steps.length - 1 ? <span aria-hidden className="absolute top-5 bottom-[-6px] left-[7px] w-px bg-foreground/15" /> : null}
-                    <span className="w-12 shrink-0 tabular-nums text-muted-foreground">{clock(st.at)}</span>
+                    <span className="w-16 shrink-0 tabular-nums text-muted-foreground">{clock(st.at)}</span>
                     <span className="min-w-0 flex-1">
                       {linkPages ? (
                         <Link href={st.path} className="hover:underline">{st.label}</Link>
