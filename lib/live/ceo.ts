@@ -1,6 +1,6 @@
 import { GOAL } from "@/lib/constants";
 import type { CeoNote, CeoNoteRow } from "@/lib/types";
-import { anthropicConfigured, anthropicText } from "@/lib/api/anthropic";
+import { geminiConfigured, geminiText } from "@/lib/api/gemini";
 import { dbDelete, dbInsert, dbSelect } from "@/lib/api/db";
 import { listAccounts } from "@/lib/records/bank";
 import { inputsFor } from "@/lib/records/finance-inputs";
@@ -13,7 +13,7 @@ function fromRow(r: CeoNoteRow): CeoNote {
 }
 
 export function ceoConfigured() {
-  return anthropicConfigured();
+  return geminiConfigured();
 }
 
 /** The newest notes first. Throws when the table cannot be read. */
@@ -54,7 +54,7 @@ export async function ceoSnapshot() {
 export async function askCeo(question: string) {
   const q = question.trim().slice(0, 500);
   if (!q) throw new Error("empty");
-  if (!anthropicConfigured()) throw new Error("missing-key");
+  if (!geminiConfigured()) throw new Error("missing-key");
   const snap = await ceoSnapshot();
   const context = {
     goal_monthly_net_pkr: snap.goal,
@@ -77,7 +77,7 @@ export async function askCeo(question: string) {
     shop_sales_gst_included_giftkarte_excluded: snap.shopNet == null ? null : Math.round(snap.shopNet),
     pasted_bank_movement_not_a_balance: snap.banks,
   };
-  const answer = await anthropicText(
+  const answer = await geminiText(
     "You are the private strategist for Mendeez, a Karachi menswear retailer. Money is PKR. The monthly net goal is 1 crore. Use only the numbers in the context. If a number is missing, say it is missing. Do not invent sales, cash, or profit. The ledger is pre-close. Shop sales include GST and exclude GiftKarte. Pasted bank figures are movements in an uploaded file, not the bank balance. Be direct and short.",
     q + "\n\nCONTEXT\n" + JSON.stringify(context),
   );

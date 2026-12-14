@@ -66,7 +66,7 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
       <Suspense fallback={null}>
         <TargetBanner />
       </Suspense>
-      {q.e === "key" ? <ReadMore text="Add ANTHROPIC_API_KEY to mendeez-live/.env.local, then restart. The numbers above stay. The strategist does not answer without that key." lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" /> : null}
+      {q.e === "key" ? <ReadMore text="Add GEMINI_API_KEY to mendeez-live/.env.local, then restart. The numbers above stay. The strategist does not answer without that key." lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" /> : null}
       {q.e === "1" ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">The strategist did not answer. The ledger above is unchanged.</p> : null}
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {snap?.gl ? (
@@ -116,7 +116,7 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
         <Button type="submit" variant="outline" size="sm">Write today&apos;s brief</Button>
       </form>
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Strategist</h2>
-      {!ceoConfigured() ? <p className="mt-2 text-sm text-muted-foreground">Add ANTHROPIC_API_KEY to mendeez-live/.env.local. Nothing is sent until that key is set.</p> : null}
+      {!ceoConfigured() ? <p className="mt-2 text-sm text-muted-foreground">Add GEMINI_API_KEY to mendeez-live/.env.local. Nothing is sent until that key is set.</p> : null}
       <form action={ask} className="mt-3 flex gap-2">
         <Input name="q" required placeholder="Ask from the numbers on this page" className="flex-1" />
         <Button type="submit">Ask</Button>

@@ -2,7 +2,7 @@
 // (marketing_briefings, the last 14 days). Later views read the stored text. "Write it again" overwrites that day.
 import { BRIEFING_KEY, BRIEFING_PROMPT } from "@/lib/constants";
 import type { BriefingDoc, BriefingEntry, MetaSnapshot } from "@/lib/types";
-import { anthropicConfigured, anthropicText } from "@/lib/api/anthropic";
+import { geminiConfigured, geminiText } from "@/lib/api/gemini";
 import { getMeta, metaConfigured } from "@/lib/api/meta";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { getMarketingPulse } from "@/lib/live/marketing-pulse";
@@ -26,13 +26,13 @@ async function metaSnapshot(): Promise<MetaSnapshot> {
   }
 }
 
-/** Writes the briefing for `today` from live data. Throws missing-key, no-orders, or the Anthropic error. */
+/** Writes the briefing for `today` from live data. Throws missing-key, no-orders, or the Gemini error. */
 export async function writeBriefing(today: string): Promise<BriefingEntry> {
-  if (!anthropicConfigured()) throw new Error("missing-key");
+  if (!geminiConfigured()) throw new Error("missing-key");
   const pulse = await getMarketingPulse(today);
   if (!pulse) throw new Error("no-orders");
   const context = buildContext(today, pulse, await metaSnapshot());
-  const text = await anthropicText(BRIEFING_PROMPT, "CONTEXT\n" + JSON.stringify(context), 2000);
+  const text = await geminiText(BRIEFING_PROMPT, "CONTEXT\n" + JSON.stringify(context), 2000);
   return {
     generated_at: new Date().toISOString(),
     text,

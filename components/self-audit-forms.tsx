@@ -1,7 +1,7 @@
 // The shop's daily stock count: the form a shop types its counts into. Server components; the actions are in
 // lib/actions/self-audit.ts. The book quantities are never sent here: the rows only carry names and sizes.
 import { Info } from "@/components/info";
-import { REASON_ERROR_TEXT, SELF_AUDIT_FORMS_INPUT, SELF_AUDIT_FORMS_MESSAGES } from "@/lib/constants";
+import { REASON_ERROR_TEXT, SELF_AUDIT_FORMS_MESSAGES } from "@/lib/constants";
 import type { CountView } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,13 +23,41 @@ export function CountNotice({ flag, left }: { flag: string | undefined; left: st
 
 function SizeInputs({ id, sizes }: { id: string; sizes: { bc: string; size: string }[] }) {
   return (
-    <div className="mt-2 flex flex-wrap gap-3">
+    <div className="flex w-full flex-wrap gap-2">
       {sizes.map((s) => (
-        <label key={s.bc} className="text-sm">
-          {s.size}
-          <input name={`s|${id}|${s.bc}`} type="number" inputMode="numeric" min={0} step={1} className={SELF_AUDIT_FORMS_INPUT} />
+        <label key={s.bc} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="min-w-6 text-right font-medium">{s.size}</span>
+          <input name={`s|${id}|${s.bc}`} type="number" inputMode="numeric" min={0} step={1} className={SIZE_INPUT} />
         </label>
       ))}
+    </div>
+  );
+}
+
+// Big enough to hit with a thumb, and the number is typed at 16px so a phone does not zoom in on focus.
+const COUNT_INPUT = "h-10 w-24 shrink-0 rounded-lg border bg-background px-3 text-right text-base tabular-nums outline-none placeholder:text-sm placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
+const SIZE_INPUT = "h-10 w-16 rounded-lg border bg-background px-2 text-right text-base tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
+const COUNT_GRID = "mt-3 grid items-start gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4";
+
+/** One card to count: the design and colour on the left, the box (or the size boxes underneath) on the right. */
+function CountCard({ row, children }: { row: { design: string; desc?: string | null; colour?: string | null }; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl bg-card px-3 py-2.5 ring-1 ring-foreground/10 focus-within:ring-2 focus-within:ring-ring/60">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{row.design}{row.colour ? <span className="font-normal text-muted-foreground"> · {row.colour}</span> : null}</p>
+        {row.desc ? <p className="truncate text-xs text-muted-foreground">{row.desc}</p> : null}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** The save button stays at the bottom of the screen, so a long list never has to be scrolled to its end to save. */
+function SubmitBar({ label, cards }: { label: string; cards: number }) {
+  return (
+    <div className="sticky bottom-0 z-10 col-span-full -mx-1 flex items-center gap-3 border-t bg-background/95 px-1 py-3 backdrop-blur">
+      <Button type="submit">{label}</Button>
+      <span className="text-xs text-muted-foreground">{cards} cards</span>
     </div>
   );
 }
@@ -45,9 +73,13 @@ export function CountForm({ view, shop }: { view: CountView; shop: string }) {
   }
   const area = view.area ? `Today's area: ${view.area}. ` : "";
   const head = (
-    <div className="flex flex-wrap items-baseline justify-between gap-2">
-      <h2 className="text-sm font-medium">Today&apos;s count</h2>
-      <p className="text-xs text-muted-foreground">{view.code ? `Code ${view.code} · ` : ""}{area}Due by {view.deadline}</p>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-base font-semibold">Today&apos;s count</h2>
+      <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        {view.area ? <span>{area.replace(/\. $/, "")}</span> : null}
+        {view.code ? <span className="rounded-full bg-muted px-2 py-0.5 tabular-nums">Code {view.code}</span> : null}
+        <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800">Due by {view.deadline}</span>
+      </p>
     </div>
   );
 
@@ -63,29 +95,18 @@ export function CountForm({ view, shop }: { view: CountView; shop: string }) {
         ) : (
           <p className="mt-2 text-xs text-muted-foreground">Started {view.startedAt.slice(11, 16)}. Type one number per card. Sizes only where the card asks for them.</p>
         )}
-        <form action={submitCount} className="mt-3 space-y-3">
+        <form action={submitCount} className={COUNT_GRID}>
           {shopField}
           {view.rows.map((row) => (
-            <fieldset key={row.id} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-              <legend className="px-1 text-sm font-medium">
-                {row.design}
-                {row.desc ? <span className="text-muted-foreground"> · {row.desc}</span> : null}
-                {row.colour ? <span className="text-muted-foreground"> · {row.colour}</span> : null}
-              </legend>
+            <CountCard key={row.id} row={row}>
               {row.sizesRequired ? (
                 <SizeInputs id={row.id} sizes={row.sizes} />
               ) : (
-                <label className="mt-2 block text-sm">
-                  Pieces
-                  <input name={`n|${row.id}`} type="number" inputMode="numeric" min={0} step={1} className={SELF_AUDIT_FORMS_INPUT} />
-                </label>
+                <input name={`n|${row.id}`} type="number" inputMode="numeric" min={0} step={1} placeholder="Pieces" aria-label={`Pieces of ${row.design}${row.colour ? " " + row.colour : ""}`} className={COUNT_INPUT} />
               )}
-            </fieldset>
+            </CountCard>
           ))}
-          <div className="flex items-center gap-3">
-            <Button type="submit" size="sm">Submit today&apos;s count</Button>
-            <span className="text-xs text-muted-foreground">{view.rows.length} cards</span>
-          </div>
+          <SubmitBar label="Submit today's count" cards={view.rows.length} />
         </form>
       </section>
     );
@@ -96,19 +117,14 @@ export function CountForm({ view, shop }: { view: CountView; shop: string }) {
       <section className="mt-6">
         {head}
         <p className="mt-2 text-sm text-amber-700">Some cards were off. Count each of them again, by size.</p>
-        <form action={recountCount} className="mt-3 space-y-3">
+        <form action={recountCount} className={COUNT_GRID}>
           {shopField}
           {view.rows.map((row) => (
-            <fieldset key={row.id} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-              <legend className="px-1 text-sm font-medium">
-                {row.design}
-                {row.desc ? <span className="text-muted-foreground"> · {row.desc}</span> : null}
-                {row.colour ? <span className="text-muted-foreground"> · {row.colour}</span> : null}
-              </legend>
+            <CountCard key={row.id} row={row}>
               <SizeInputs id={row.id} sizes={row.sizes} />
-            </fieldset>
+            </CountCard>
           ))}
-          <Button type="submit" size="sm">Save the recount</Button>
+          <SubmitBar label="Save the recount" cards={view.rows.length} />
         </form>
       </section>
     );
@@ -143,7 +159,7 @@ function reasonDay(iso: string) {
 
 function ReasonRow({ shop, date, status, reasons }: { shop: string; date: string; status: string; reasons: string[] }) {
   return (
-    <form action={saveCountReason} className="flex flex-wrap items-center gap-2 border-t py-2">
+    <form action={saveCountReason} className="flex max-w-4xl flex-wrap items-center gap-2 border-t py-2 first-of-type:border-t-0">
       <input type="hidden" name="shop" value={shop} />
       <input type="hidden" name="date" value={date} />
       <p className="min-w-32 text-sm">
@@ -176,8 +192,8 @@ export function ReasonBox({ shop, need, reasons, today, todayOpen, todayRemark }
   return (
     <>
       {need.length ? (
-        <section className="mt-4 rounded-xl bg-card p-4 ring-1 ring-red-300">
-          <h2 className="text-sm font-medium">Tell us why · وجہ بتائیں{" "}<Info>These days were missed, finished late or not finished. Pick the reason and add a few words, so the area manager, finance and audit can see what happened.</Info></h2>
+        <section className="mt-4 rounded-xl bg-red-50/40 p-4 ring-1 ring-red-200">
+          <h2 className="mb-1 text-sm font-medium">Tell us why · وجہ بتائیں{" "}<Info>These days were missed, finished late or not finished. Pick the reason and add a few words, so the area manager, finance and audit can see what happened.</Info></h2>
           {need.map((x) => <ReasonRow key={x.date} shop={shop} date={x.date} status={x.status} reasons={reasons} />)}
         </section>
       ) : null}

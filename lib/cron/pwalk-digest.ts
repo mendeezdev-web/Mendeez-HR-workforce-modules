@@ -97,7 +97,7 @@ export function buildDigest(date: string, walks: WalkDoc[], defects: Defect[], a
   };
   const names = (list: DigestShop[]) => list.map((s) => shortName(s.name)).join(", ");
   const parts: string[] = [];
-  if (ai.unread) parts.push(`⚠ PICTURES NOT ANALYSED: ${ai.unread} of ${ai.photos} (${ai.reason} - check the Anthropic account)`);
+  if (ai.unread) parts.push(`⚠ PICTURES NOT ANALYSED: ${ai.unread} of ${ai.photos} (${ai.reason} - check the Gemini account)`);
   parts.push(`${walked.length} of ${shops.length} walked`);
   if (open.length) parts.push(`${open.length} in progress (${names(open)})`);
   if (none.length) parts.push(`not started: ${names(none)}`);

@@ -94,7 +94,7 @@ export async function AllShopsAudit({ codes, current }: { codes: string[]; curre
   const rows = board.shops.filter((s) => codes.includes(s.code));
   return (
     <section className={BOX}>
-      <h2 className="font-medium">All shops — stock audit · {dayText(board.today, board.today)}</h2>
+      <h2 className="text-sm text-muted-foreground">{dayText(board.today, board.today)} · pick a shop to open it</h2>
       <div className="mt-2 overflow-x-auto">
         <Table>
           <TableHeader>

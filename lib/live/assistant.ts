@@ -1,6 +1,6 @@
 import { ASK_MAX_CHARS, SYSTEM } from "@/lib/constants";
 import type { AskDept } from "@/lib/types";
-import { anthropicConfigured, anthropicText } from "@/lib/api/anthropic";
+import { geminiConfigured, geminiText } from "@/lib/api/gemini";
 import { getBillSales } from "@/lib/api/bill-sales";
 import { getGlMonth, glConfigured } from "@/lib/api/gl";
 import { inputsFor } from "@/lib/records/finance-inputs";
@@ -88,7 +88,7 @@ async function planningContext(): Promise<Record<string, unknown>> {
 export async function askDept(dept: AskDept, question: string): Promise<string> {
   const q = question.trim().slice(0, ASK_MAX_CHARS);
   if (!q) throw new Error("empty");
-  if (!anthropicConfigured()) throw new Error("missing-key");
+  if (!geminiConfigured()) throw new Error("missing-key");
   const context = dept === "finance" ? await financeContext() : await planningContext();
-  return anthropicText(SYSTEM[dept], q + "\n\nCONTEXT\n" + JSON.stringify(context));
+  return geminiText(SYSTEM[dept], q + "\n\nCONTEXT\n" + JSON.stringify(context));
 }

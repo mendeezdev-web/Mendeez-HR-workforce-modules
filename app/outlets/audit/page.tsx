@@ -88,17 +88,32 @@ export default async function OutletAuditPage({
   const due = data.deadline === "20:00" ? "8:00 pm" : "4:00 pm";
   const flag = raw.e || (raw.saved ? "saved" : undefined);
 
+  // While today's count is still being typed, every row of the day's table would read "Not started" and "Hidden":
+  // the same cards as the form above it. So the table waits until there is something to read.
+  const typing = !!count && (count.status === "open" || count.status === "recount") && data.date === data.today;
+  const nothingYet = data.cards.every((row) => row.counted == null);
+  const notes = [count ? "" : "Today's count is typed in by the shop.", data.workingToday ? "" : "Today is not a count day."].filter(Boolean).join(" ");
+
   return (
-    <Shell title="Stock count" email={email}>
+    <Shell
+      title="Stock count"
+      email={email}
+      info={<>Every working day the shop counts about {data.cardsPerDay} colour cards before {due}, one number for all sizes, floor and stock room together. The book quantity stays hidden until that card is finished. A card that is off is counted again by size, then needs a reason. Pieces only, plus the tag price of a finished difference. Cost is not on this page.</>}
+    >
+      <div className="max-w-screen-2xl">
       <div className="flex flex-wrap items-center gap-3">
-        {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/audit?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
+        {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/audit?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : <h2 className="text-base font-semibold">{shop.name}</h2>}
+        {notes ? <p className="text-sm text-muted-foreground">{notes}</p> : null}
       </div>
-      <ReadMore
-        text={`${shop.name}. Every working day the shop counts about ${data.cardsPerDay} colour cards before ${due}, one number for all sizes, floor and stock room together. The book quantity stays hidden until that card is finished. A card that is off is counted again by size, then needs a reason. Pieces only, plus the tag price of a finished difference. Cost is not on this page. ${count ? "" : " Today's count is typed in by the shop."}${data.workingToday ? "" : " Today is not a count day."}`}
-        lines={3}
-        className="mt-4 text-sm text-muted-foreground"
-      />
-      {shops.length > 1 ? <AllShopsAudit codes={shops.map((item) => item.code)} current={shop.code} /> : null}
+
+      <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <Tile label={data.date === data.today ? "Today" : dayLabel(data.date)} value={label(data.status)} tone={STATUS_TONE[data.status]} detail={data.hidden ? `${data.hidden} cards still hide the book quantity` : data.cards.length ? "Every card on this day is finished" : ""} />
+        <Tile label="On time this month" value={data.compliance == null ? "—" : data.compliance + "%"} bar={data.compliance} detail={`${data.onTime} on time · ${data.late} late · ${data.missed} missed`} />
+        <Tile label="First count matched" value={data.accuracy == null ? "—" : data.accuracy + "%"} bar={data.accuracy} detail="Closed days only" />
+        <Tile label="Round" value={data.round ? data.round.pct + "%" : "—"} bar={data.round ? data.round.pct : null} detail={data.round ? `Round ${data.round.no} · ${data.round.counted} of ${data.round.of} cards` : "Not started"} />
+      </div>
+      {data.explain ? <p className="mt-3 text-sm text-amber-700">{data.explain} {data.explain === 1 ? "day still needs" : "days still need"} a recount or a reason.</p> : null}
+
       {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
       {countError ? <p className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{countError}</p> : null}
       <ReasonNotice flag={raw.e} />
@@ -112,25 +127,23 @@ export default async function OutletAuditPage({
         <p className="mt-4 text-sm text-muted-foreground">Only {shop.name}&apos;s own sign-in or head office can start and type today&apos;s count. Here it can only be watched.</p>
       ) : null}
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Tile label={data.date === data.today ? "Today" : dayLabel(data.date)} value={label(data.status)} detail={data.hidden ? `${data.hidden} cards still hide the book quantity` : data.cards.length ? "Every card on this day is finished" : ""} />
-        <Tile label="On time this month" value={data.compliance == null ? "—" : data.compliance + "%"} detail={`${data.onTime} on time · ${data.late} late · ${data.missed} missed`} />
-        <Tile label="First count matched" value={data.accuracy == null ? "—" : data.accuracy + "%"} detail="Closed days only" />
-        <Tile label="Round" value={data.round ? data.round.pct + "%" : "—"} detail={data.round ? `Round ${data.round.no} · ${data.round.counted} of ${data.round.of} cards` : "Not started"} />
-      </div>
-      {data.explain ? <p className="mt-3 text-sm text-amber-700">{data.explain} {data.explain === 1 ? "day still needs" : "days still need"} a recount or a reason.</p> : null}
-
-      <div className="mt-4 flex flex-wrap gap-2">
-        {data.monthDays.map((day) => (
-          <Link key={day.date} href={`/outlets/audit?shop=${shop.code}&date=${day.date}`} className={`rounded-lg px-3 py-2 text-center text-sm ring-1 ring-foreground/10 ${day.date === data.date ? "bg-primary text-primary-foreground" : "bg-card"}`}>
-            <span className="block">{dayLabel(day.date)}</span>
-            <span className="block">{label(day.status)}</span>
-            {day.remark ? <span className="block max-w-40 truncate text-xs opacity-80" title={`${day.remark.reason}${day.remark.note ? ": " + day.remark.note : ""} (${day.remark.by})`}>✎ {day.remark.reason}</span> : day.needsReason ? <span className={`block text-xs ${day.date === data.date ? "" : "text-red-700"}`}>reason?</span> : null}
-          </Link>
-        ))}
+      <h2 className="mt-8 text-base font-semibold">This month</h2>
+      <div className="mt-3 flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
+        {data.monthDays.map((day) => {
+          const on = day.date === data.date;
+          return (
+            <Link key={day.date} href={`/outlets/audit?shop=${shop.code}&date=${day.date}`} aria-current={on ? "date" : undefined} className={`min-w-24 shrink-0 rounded-lg px-3 py-2 text-sm ring-1 transition-colors ${on ? "bg-primary text-primary-foreground ring-primary" : "bg-card ring-foreground/10 hover:bg-muted"}`}>
+              <span className={`block text-xs ${on ? "opacity-80" : "text-muted-foreground"}`}>{dayLabel(day.date)}</span>
+              <span className={`block font-medium ${on ? "" : STATUS_TONE[day.status] || ""}`}>{label(day.status)}</span>
+              {day.remark ? <span className="block max-w-40 truncate text-xs opacity-80" title={`${day.remark.reason}${day.remark.note ? ": " + day.remark.note : ""} (${day.remark.by})`}>✎ {day.remark.reason}</span> : day.needsReason ? <span className={`block text-xs ${on ? "" : "text-red-700"}`}>no reason yet</span> : null}
+            </Link>
+          );
+        })}
       </div>
 
-      <h2 className="mt-6 text-sm font-medium">{dayLabel(data.date)}</h2>
+      {typing && nothingYet ? null : (
+        <>
+      <h2 className="mt-6 text-sm font-medium">{dayLabel(data.date)} <span className="font-normal text-muted-foreground">· {data.cards.length} cards</span></h2>
       <div className="mt-3 overflow-x-auto">
         <Table>
           <TableHeader>
@@ -159,16 +172,42 @@ export default async function OutletAuditPage({
         </Table>
       </div>
       <Pager {...cards} href={(n) => pageHref("/outlets/audit", { shop: shop.code, date: data.date }, n)} />
+        </>
+      )}
+      {shops.length > 1 ? (
+        <details className="group mt-8" open={!typing}>
+          <summary className="cursor-pointer text-base font-semibold">All shops today</summary>
+          <AllShopsAudit codes={shops.map((item) => item.code)} current={shop.code} />
+        </details>
+      ) : null}
+      </div>
     </Shell>
   );
 }
 
-function Tile({ label: name, value, detail }: { label: string; value: string; detail?: string }) {
+// Good, watch and bad read at a glance on the day chips and the Today tile.
+const STATUS_TONE: Record<string, string> = {
+  on_time: "text-emerald-700",
+  late: "text-amber-700",
+  recount: "text-amber-700",
+  explain: "text-amber-700",
+  incomplete: "text-amber-700",
+  missed: "text-red-700",
+};
+
+/** `bar`: a 0 to 100 share, drawn as a thin line under the figure (green from 80, amber from 50, red below). */
+function Tile({ label: name, value, detail, tone, bar }: { label: string; value: string; detail?: string; tone?: string; bar?: number | null }) {
+  const fill = bar == null ? "" : bar >= 80 ? "bg-emerald-600" : bar >= 50 ? "bg-amber-500" : "bg-red-600";
   return (
     <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
       <p className="text-xs uppercase tracking-wide text-muted-foreground">{name}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-      {detail ? <p className="mt-1 text-sm text-muted-foreground">{detail}</p> : null}
+      <p className={`mt-1 text-2xl font-semibold tabular-nums ${tone || ""}`}>{value}</p>
+      {bar == null ? null : (
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+          <div className={`h-full rounded-full ${fill}`} style={{ width: `${Math.max(0, Math.min(100, bar))}%` }} />
+        </div>
+      )}
+      {detail ? <p className="mt-2 text-xs text-muted-foreground sm:text-sm">{detail}</p> : null}
     </div>
   );
 }

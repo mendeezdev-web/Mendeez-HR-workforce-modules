@@ -1,25 +1,20 @@
-import { API_URL, DEFAULT_MODEL, VERSION } from "@/lib/constants";
+import { geminiGenerate } from "@/lib/api/gemini";
 import type { VisionImage } from "@/lib/types";
 
+/** Reads the walk's pictures with Gemini. Throws "GEMINI_API_KEY is not set" or "vision failed (<reason>)". */
 export async function runVision(input: { system: string; prompt: string; images: VisionImage[]; maxTokens?: number }): Promise<string> {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) throw new Error("ANTHROPIC_API_KEY is not set");
-  const content = [
-    ...input.images.map((im) => ({ type: "image", source: { type: "base64", media_type: im.mediaType, data: im.data } })),
-    { type: "text", text: input.prompt },
-  ];
-  const res = await fetch(API_URL, {
-    method: "POST",
-    headers: { "x-api-key": key, "anthropic-version": VERSION, "content-type": "application/json" },
-    body: JSON.stringify({
-      model: process.env.WALK_VISION_MODEL || DEFAULT_MODEL,
-      max_tokens: input.maxTokens ?? 700,
+  try {
+    return await geminiGenerate({
       system: input.system,
-      messages: [{ role: "user", content }],
-    }),
-    signal: AbortSignal.timeout(60_000),
-  });
-  if (!res.ok) throw new Error(`vision failed (${res.status})`);
-  const body = (await res.json()) as { content?: { type: string; text?: string }[] };
-  return (body.content || []).filter((b) => b.type === "text").map((b) => b.text || "").join("\n");
+      user: input.prompt,
+      images: input.images,
+      maxTokens: input.maxTokens ?? 700,
+      model: process.env.WALK_VISION_MODEL || undefined,
+      timeoutMs: 60_000,
+    });
+  } catch (e) {
+    const code = e instanceof Error ? e.message : "request failed";
+    if (code === "missing-key") throw new Error("GEMINI_API_KEY is not set");
+    throw new Error(`vision failed (${code.replace(/^gemini-/, "")})`);
+  }
 }

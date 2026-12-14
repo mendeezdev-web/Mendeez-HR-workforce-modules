@@ -533,7 +533,7 @@ export const LOGIN_MESSAGES: Record<string, string> = {
 // ---- app/marketing/_tabs/briefing ----
 
 export const BRIEFING_ERRORS: Record<string, string> = {
-  key: "Add ANTHROPIC_API_KEY to mendeez-live/.env.local, then restart. Nothing is written without it.",
+  key: "Add GEMINI_API_KEY to mendeez-live/.env.local, then restart. Nothing is written without it.",
   orders: "Shopify orders did not answer, so today's briefing cannot be written. Try again in a minute.",
   changed: "Someone else wrote today's briefing at the same moment. Reload to see it.",
   failed: "The briefing did not write. Try again in a minute.",
@@ -542,7 +542,7 @@ export const BRIEFING_ERRORS: Record<string, string> = {
 // ---- app/marketing/_tabs/monthly ----
 
 export const MONTHLY_ERRORS: Record<string, string> = {
-  "missing-key": "Add ANTHROPIC_API_KEY to mendeez-live/.env.local, then restart. Nothing is written without it.",
+  "missing-key": "Add GEMINI_API_KEY to mendeez-live/.env.local, then restart. Nothing is written without it.",
   "bad-month": "Pick a month in the form.",
   "not-finished": "That month is not finished yet. Pick a month before this one.",
   "no-orders": "Shopify orders did not answer, so the report cannot be written. Try again in a minute.",
@@ -1062,8 +1062,6 @@ export const REFRESH_BUTTON_NOTE: Record<string, string> = {
 export const ROSTER_FORM_SELECT = "rounded-md border bg-background px-2 py-1 text-sm";
 
 // ---- components/self-audit-forms ----
-
-export const SELF_AUDIT_FORMS_INPUT = "mt-1 w-24 rounded-md border bg-background px-2 py-1.5 text-sm tabular-nums";
 
 export const SELF_AUDIT_FORMS_MESSAGES: Record<string, [string, string]> = {
   saved: ["emerald", "Saved."],
@@ -2217,10 +2215,6 @@ export const VARIANTS_Q = `query($id:ID!,$after:String){ product(id:$id){ varian
 export const GOAL = 10_000_000;
 
 // ---- lib/live/claude-check ----
-
-export const API_URL = "https://api.anthropic.com/v1/messages";
-
-export const API_VERSION = "2023-06-01";
 
 export const MENDEEZ_BRAND_GUARDRAILS = `### MENDEEZ BRAND GUARDRAILS (always observe)
 - Tagline: "For the modern-day man."
@@ -5169,10 +5163,6 @@ export const DUP_BITS: number = DEFS.DUP_BITS;
 export const QUIET_STATIONS: string[] = [...DEFS.QUIET_STATIONS];
 
 // ---- lib/photo-walk/vision ----
-
-export const VERSION = "2023-06-01";
-
-export const DEFAULT_MODEL = "claude-sonnet-5-5";
 
 // ---- lib/projection/engine ----
 

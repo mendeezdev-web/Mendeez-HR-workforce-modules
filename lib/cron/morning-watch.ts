@@ -10,7 +10,7 @@
 import { MO, MORNING_KEY, WATCHER_SYSTEM, WD } from "@/lib/constants";
 import type { DailyShopRow, MorningWatchResult, Signals, WatchEcomDay } from "@/lib/types";
 import { notify } from "@/lib/cron/notify";
-import { anthropicText } from "@/lib/api/anthropic";
+import { geminiText } from "@/lib/api/gemini";
 import { readAppConfig, writeAppConfig } from "@/lib/live/app-config";
 import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
 import { getRetailDaily } from "@/lib/live/retail-daily";
@@ -133,10 +133,11 @@ export function computeSignals({ shopDay, ecomDaily, asOf }: { shopDay: DailySho
 /** Why the model call failed, in words a reader can act on. */
 function degradedWords(code: string): string {
   if (code === "missing-key") return "the AI key is not set on the server";
-  if (code === "anthropic-400") return "the AI service refused the request, which usually means the account's monthly usage limit is reached";
-  if (code === "anthropic-401" || code === "anthropic-403") return "the AI key was not accepted";
-  if (code === "anthropic-429") return "the AI service is rate-limiting this account";
-  if (/^anthropic-5/.test(code)) return "the AI service is down";
+  if (code === "gemini-400") return "the AI service refused the request";
+  if (code === "gemini-401" || code === "gemini-403") return "the AI key was not accepted";
+  if (code === "gemini-429") return "the AI account has reached its usage limit for now";
+  if (/^gemini-5/.test(code)) return "the AI service is down";
+  if (code === "blocked") return "the AI service declined to write it";
   return `the AI summary could not be written (${code})`;
 }
 
@@ -193,7 +194,7 @@ export async function runMorningWatch({ dryRun = false, now = new Date(), push =
   let brief: string;
   let degraded: string | null = null;
   try {
-    brief = await anthropicText(WATCHER_SYSTEM, buildUserPrompt(signals));
+    brief = await geminiText(WATCHER_SYSTEM, buildUserPrompt(signals));
   } catch (e) {
     // The numbers still reach the phone when the model is down.
     degraded = e instanceof Error ? e.message.slice(0, 160) : "model call failed";

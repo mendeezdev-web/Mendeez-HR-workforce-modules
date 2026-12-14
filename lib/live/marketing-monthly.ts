@@ -2,7 +2,7 @@
 // newest 12 months). Nothing is scheduled: the report is written when someone asks for it.
 import { MONTHLY_KEY, MONTHLY_PROMPT } from "@/lib/constants";
 import type { MonthlyDoc, MonthlyReport } from "@/lib/types";
-import { anthropicConfigured, anthropicText } from "@/lib/api/anthropic";
+import { geminiConfigured, geminiText } from "@/lib/api/gemini";
 import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { buildMonthlyContext, keepLatestReports, monthBounds, monthOf, previousMonth, summarizeMonth } from "@/lib/marketing/monthly-rules";
@@ -15,7 +15,7 @@ export async function readMonthlyDoc(): Promise<MonthlyDoc> {
 
 /** Writes the report for a finished month. Throws missing-key, bad-month, not-finished, no-orders, incomplete, or the model error. */
 export async function writeMonthlyReport(month: string, today = pktToday()): Promise<MonthlyReport> {
-  if (!anthropicConfigured()) throw new Error("missing-key");
+  if (!geminiConfigured()) throw new Error("missing-key");
   const target = monthBounds(month);
   if (!target) throw new Error("bad-month");
   if (month >= monthOf(today)) throw new Error("not-finished");
@@ -26,7 +26,7 @@ export async function writeMonthlyReport(month: string, today = pktToday()): Pro
   const priorMonth = previousMonth(month);
   const prior = summarizeMonth(snap.daily, priorMonth);
   const context = buildMonthlyContext({ target, current, prior, priorBounds: monthBounds(priorMonth)! });
-  const text = await anthropicText(MONTHLY_PROMPT, "CONTEXT DATA\n" + JSON.stringify(context), 4000);
+  const text = await geminiText(MONTHLY_PROMPT, "CONTEXT DATA\n" + JSON.stringify(context), 4000);
   return {
     generated_at: new Date().toISOString(),
     month,

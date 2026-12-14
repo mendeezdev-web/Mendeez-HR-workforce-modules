@@ -1,7 +1,7 @@
 import { Info } from "@/components/info";
 import { BRIEFING_ERRORS, CARD } from "@/lib/constants";
 import { regenerateBriefing } from "@/lib/actions/marketing-briefing";
-import { anthropicConfigured } from "@/lib/api/anthropic";
+import { geminiConfigured } from "@/lib/api/gemini";
 import { canOpen } from "@/lib/access";
 import { briefingBlocks, dateLabel, splitBold } from "@/lib/marketing/briefing-rules";
 import { briefingFor } from "@/lib/live/marketing-briefing";
@@ -26,7 +26,7 @@ export async function BriefingTab({ email, ok, error }: { email: string; ok?: st
   const notice = ok ? "Written again from today's numbers." : error ? BRIEFING_ERRORS[error] ?? BRIEFING_ERRORS.failed : "";
   let entry: Awaited<ReturnType<typeof briefingFor>> | null = null;
   let failure = "";
-  if (!anthropicConfigured()) failure = BRIEFING_ERRORS.key;
+  if (!geminiConfigured()) failure = BRIEFING_ERRORS.key;
   else {
     try {
       entry = await briefingFor(today);
@@ -59,7 +59,7 @@ export async function BriefingTab({ email, ok, error }: { email: string; ok?: st
           </div>
         </article>
       ) : null}
-      {anthropicConfigured() ? (
+      {geminiConfigured() ? (
         <form action={regenerateBriefing} className="mt-4">
           <Button type="submit" variant="outline" size="sm">Write it again</Button>
         </form>

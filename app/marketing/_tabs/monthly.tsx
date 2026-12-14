@@ -2,7 +2,7 @@ import { Info } from "@/components/info";
 import { CARD, MARKETING_TABLE_WRAP, MONTHLY_ERRORS, SECTION } from "@/lib/constants";
 import Link from "next/link";
 import { runMonthlyReport } from "@/lib/actions/marketing-monthly";
-import { anthropicConfigured } from "@/lib/api/anthropic";
+import { geminiConfigured } from "@/lib/api/gemini";
 import { canOpen } from "@/lib/access";
 import { splitBold } from "@/lib/marketing/briefing-rules";
 import { monthOf, previousMonth, reportBlocks } from "@/lib/marketing/monthly-rules";
@@ -35,7 +35,7 @@ export async function MonthlyTab({ email, m, ok, error }: { email: string; m?: s
 
       {notice ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{notice}</p> : null}
 
-      {anthropicConfigured() ? (
+      {geminiConfigured() ? (
         <form action={runMonthlyReport} className={`${CARD} mt-4 flex flex-wrap items-end gap-3 text-sm`}>
           <label>
             <span className="block text-muted-foreground mb-1">Month</span>

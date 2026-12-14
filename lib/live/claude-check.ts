@@ -1,32 +1,27 @@
-// Claude over plain fetch (no SDK). Used by the product uploader's checker. Model and guardrails are the same as the
-// old dashboard (finance-dashboard/api/_lib/anthropic.js and shopify_changes.js).
+// The product uploader's checker: one request to Gemini, one JSON object back. The guardrails in the prompt are the
+// same as the old dashboard's. (The file keeps its old name; the model behind it is Gemini now.)
 
-import { API_URL, API_VERSION } from "@/lib/constants";
+import { GEMINI_PRO_MODEL, geminiGenerate } from "@/lib/api/gemini";
 import type { ClaudeJson } from "@/lib/types";
 
-export const CHECKER_MODEL = process.env.CHECKER_MODEL || "claude-opus-5-5";
+export const CHECKER_MODEL = process.env.CHECKER_MODEL || GEMINI_PRO_MODEL;
 
-// One request, one JSON object back. Never throws: the caller gets { ok: false, error } and decides what to show.
+const WORDS: Record<string, string> = {
+  "missing-key": "GEMINI_API_KEY is not set",
+  blocked: "The checker declined to answer",
+  "empty-answer": "The checker did not return JSON",
+};
+
+// Never throws: the caller gets { ok: false, error } and decides what to show.
 export async function askClaudeJson<T>(system: string, user: string, maxTokens = 3000): Promise<ClaudeJson<T>> {
-  const key = process.env.ANTHROPIC_API_KEY?.trim();
-  if (!key) return { ok: false, error: "ANTHROPIC_API_KEY is not set" };
   try {
-    const res = await fetch(API_URL, {
-      method: "POST",
-      headers: { "x-api-key": key, "anthropic-version": API_VERSION, "content-type": "application/json" },
-      body: JSON.stringify({ model: CHECKER_MODEL, max_tokens: maxTokens, system, messages: [{ role: "user", content: user }] }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(45_000),
-    });
-    const body = (await res.json()) as { content?: { type: string; text?: string }[]; stop_reason?: string; error?: { message?: string } };
-    if (!res.ok) return { ok: false, error: body.error?.message || `HTTP ${res.status}` };
-    if (body.stop_reason === "refusal") return { ok: false, error: "The checker declined to answer" };
-    const text = (body.content || []).filter((b) => b.type === "text").map((b) => b.text || "").join("");
+    const text = await geminiGenerate({ system, user, maxTokens, model: CHECKER_MODEL, json: true, timeoutMs: 45_000 });
     const start = text.indexOf("{");
     const end = text.lastIndexOf("}");
     if (start < 0 || end <= start) return { ok: false, error: "The checker did not return JSON" };
     return { ok: true, value: JSON.parse(text.slice(start, end + 1)) as T };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message.slice(0, 160) : "request failed" };
+    const code = e instanceof Error ? e.message.slice(0, 160) : "request failed";
+    return { ok: false, error: WORDS[code] || code };
   }
 }

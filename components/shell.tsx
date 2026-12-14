@@ -29,7 +29,7 @@ export function Shell({
       <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
         <SidebarTrigger />
         <Separator orientation="vertical" className="h-4" />
-        <h1 className="font-heading text-base font-semibold tracking-tight">{title}</h1>
+        <h1 className="min-w-0 truncate font-heading text-base font-semibold tracking-tight">{title}</h1>
         {info ? <Info>{info}</Info> : null}
         {feeds.keys.length > 0 && <RefreshButton keys={feeds.keys} builtAt={feeds.oldest == null ? null : pktClock(feeds.oldest)} />}
       </header>
