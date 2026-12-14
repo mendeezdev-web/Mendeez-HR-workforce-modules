@@ -4865,7 +4865,9 @@ export type PlanningMovesLine = {
   barcode: string;
   units: number;
   why: string;
-  star: boolean;
+  note: string; star: boolean;
+  /** b2g1, full or red (Red Table: the e-commerce channel, not part of the retail plan). */
+  offer: string;
   category: string;
   /** Value at cost. Shown only to people who may see cost (finance or the CEO module). */
   value: number;
@@ -4884,7 +4886,7 @@ export type PlanningMovesPack = {
   emptySize: number;
   basicsUnmet: number;
   basicsKept: number;
-  totals: { before: number; after: number; deadBefore: number; deadAfter: number; test: number; gapsBefore: number; gapsAfter: number; colours: number; completeBefore: number; completeAfter: number; overBefore: number; overAfter: number };
+  totals: { before: number; after: number; deadBefore: number; deadAfter: number; test: number; gapsBefore: number; gapsAfter: number; colours: number; completeBefore: number; completeAfter: number; overBefore: number; overAfter: number; valueBefore: number; valueAfter: number };
   shops: PlanningMovesShop[];
   gaps: PlanningMovesGap[];
   gapBuy: number;
@@ -4913,6 +4915,11 @@ export type MovesPack = {
   /** How the lines are sorted: a column of MOVE_SORTS, and the direction. */
   sort: string;
   dir: "asc" | "desc";
+  /** "" = the retail plan (B2G1 and Full Price), "b2g1" or "full" = one offer of it, "red" = the Red Table list. */
+  offer: string;
+  /** The Red Table lines, which the retail plan leaves out. */
+  redLines: number;
+  redUnits: number;
   totals: PlanningMovesPack["totals"];
   floors: PlanningMovesShop[];
   gapBuy: number;

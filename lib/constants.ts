@@ -3296,9 +3296,14 @@ export const PLANNING_MOVES_STAGES = ["pull-back", "basics", "shortfall", "reple
 export const MOVE_STAGES = PLANNING_MOVES_STAGES;
 
 /** The columns the Movement Plan lines can be sorted by (?sort=, with ?dir=asc|desc). "seq" is the work order's own order. */
-export const MOVE_SORT_LABEL: Record<string, string> = { seq: "Work order (#)", stage: "Stage", from: "From", days: "Days there", to: "To", design: "Design", colour: "Colour / size", barcode: "Barcode", units: "Units", value: "Value (cost)", why: "Why" };
+export const MOVE_SORT_LABEL: Record<string, string> = { seq: "Work order (#)", stage: "Stage", from: "From", days: "Days there", to: "To", design: "Design", colour: "Colour / size", barcode: "Barcode", units: "Units", value: "Value (cost)", why: "Why", offer: "Offer" };
 
-export const MOVE_SORTS = ["seq", "stage", "from", "days", "to", "design", "colour", "barcode", "units", "value", "why"] as const;
+export const MOVE_SORTS = ["seq", "stage", "from", "days", "to", "design", "colour", "barcode", "units", "value", "why", "offer"] as const;
+
+/** What a Movement Plan line sells as, from the sale setup's zones. Red Table lines are the e-commerce channel: they are kept out of the retail plan and shown on their own. */
+export const MOVE_OFFERS = ["b2g1", "full", "red"] as const;
+export const MOVE_OFFER_LABEL: Record<string, string> = { b2g1: "B2G1", full: "Full Price", red: "Red Table" };
+export const MOVE_OFFER_LONG: Record<string, string> = { b2g1: "B2G1 (Buy 2 Get 1 Free)", full: "Full Price", red: "Red Table · E-commerce" };
 
 export const MOVE_STAGE_LABEL: Record<(typeof PLANNING_MOVES_STAGES)[number], string> = {
   "pull-back": "Pull back",
@@ -5625,4 +5630,26 @@ export const MAX_TREASURY_ROWS = 100;
 export const TREASURY_ERROR_TEXT = {
   changed: "Someone saved the treasury register after you opened the form. Nothing was saved. Reload the page and apply your change again.",
   save: "The save failed. Nothing was changed. Check that Supabase is reachable and try again.",
+};
+
+// ---- lib/live/planning-move-feed: the movement plan's rules, as the planning team set them ----
+export const PLAN_RULES = {
+  rebalanceBuffer: 3,        // a dead colour is only released when the shop holds more than this of it
+  minMove: 2,                // shop to shop and de-stock lines under this many pieces are not worth a trip
+  pullGraceDays: 45,         // a new arrival or a new style is never pulled back
+  refillMin90d: 3,           // a design must have sold this many here in 90 days to be refilled
+  refillMinCentral: 5,       // central must hold at least this many of the design
+  presentationFloor: 2,      // never fill a seller below this
+  categoryFloor: [{ match: /^perfume/i, units: 4 }],
+  basicsCoverMonths: 1.5,
+  basicsEcomMonths: 1,
+  basicsLookbackMonths: 18,
+  rebalanceMinAgeDays: 60,
+  rebalanceCoverDays: 30,
+  shortfallDonorCoverDays: 30,
+  launchShops: 2,
+  launchPerSize: 1,
+  launchCoreSizes: ["S", "M", "L", "XL"],
+  launchMaxUnits: 600,
+  rebalanceMaxLines: 300,
 };

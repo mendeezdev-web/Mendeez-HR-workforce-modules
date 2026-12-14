@@ -1,4 +1,4 @@
-import { BUY_RANKS, BUY_RANK_LABEL, DAILY_WINDOWS, DAILY_WINDOW_LABEL, EX_GROUPS, EX_GROUP_LABEL, MOVE_SORTS, MOVE_SORT_LABEL, MOVE_STAGES, MOVE_STAGE_GUIDE, PLANNING_VIEWS, PRICE_OFFER_LABEL, PRICE_SHOWS, PRICE_SHOW_LABEL, THROUGH_BANDS, THROUGH_BAND_LABEL } from "@/lib/constants";
+import { BUY_RANKS, BUY_RANK_LABEL, DAILY_WINDOWS, DAILY_WINDOW_LABEL, EX_GROUPS, EX_GROUP_LABEL, MOVE_OFFERS, MOVE_OFFER_LABEL, MOVE_OFFER_LONG, MOVE_SORTS, MOVE_SORT_LABEL, MOVE_STAGES, MOVE_STAGE_GUIDE, PLANNING_VIEWS, PRICE_OFFER_LABEL, PRICE_SHOWS, PRICE_SHOW_LABEL, THROUGH_BANDS, THROUGH_BAND_LABEL } from "@/lib/constants";
 import type { PlanningPlanningView, PlanningView } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
@@ -38,7 +38,7 @@ function dbError(e: unknown) {
     : "GTech did not answer. The login is saved, but the SQL port may be blocked from this PC.";
 }
 
-export default async function PlanningPage({ searchParams }: { searchParams: Promise<{ view?: string; page?: string; q?: string; stage?: string; shop?: string; sort?: string; dir?: string; gap?: string; rank?: string; cat?: string; sup?: string; show?: string; group?: string; cut?: string; sku?: string; when?: string; under?: string; band?: string; win?: string }> }) {
+export default async function PlanningPage({ searchParams }: { searchParams: Promise<{ view?: string; page?: string; q?: string; stage?: string; shop?: string; sort?: string; dir?: string; offer?: string; gap?: string; rank?: string; cat?: string; sup?: string; show?: string; group?: string; cut?: string; sku?: string; when?: string; under?: string; band?: string; win?: string }> }) {
   const email = await requireUser();
   const q = await searchParams;
   const view = (PLANNING_VIEWS.some((v) => v[0] === q.view) ? q.view : "command") as PlanningPlanningView;
@@ -70,7 +70,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
       {/* keyed on the view: the header and the view menu show at once, and a new view shows its own loading block */}
       <Suspense key={view} fallback={<BlockLoading label={PLANNING_VIEWS.find((v) => v[0] === view)?.[1] || "this view"} />}>
       {view === "command" ? <Command page={readPage(q.page)} q={q.q} /> : null}
-      {view === "moves" ? <Movement page={readPage(q.page)} gapPage={readPage(q.gap)} stage={q.stage} shop={q.shop} q={q.q} sort={q.sort} dir={q.dir} cost={canOpen(email, "finance") || canOpen(email, "ceo")} /> : null}
+      {view === "moves" ? <Movement page={readPage(q.page)} gapPage={readPage(q.gap)} stage={q.stage} shop={q.shop} q={q.q} sort={q.sort} dir={q.dir} offer={q.offer} cost={canOpen(email, "finance") || canOpen(email, "ceo")} /> : null}
       {view === "transfers" ? <Transfers page={readPage(q.page)} q={q.q} /> : null}
       {view === "buy" ? <Buy page={readPage(q.page)} supPage={readPage(q.sup)} rank={q.rank} cat={q.cat} q={q.q} /> : null}
       {view === "cutting" ? <Cutting page={readPage(q.page)} skuPage={readPage(q.sku)} q={q.q} cut={q.cut} /> : null}
@@ -1025,16 +1025,16 @@ function Card({ label, value, sub, bad }: { label: string; value: string; sub?: 
 // glossary, the cards (total, one per stage, sizes rebuilt, basics to buy), before → after, what the movement cannot
 // fix, then the filters, the work-order download and the pick lines. `cost` (finance or the CEO module) adds the value
 // at cost, which the old page showed to everyone who could open it.
-async function Movement({ page, gapPage, stage, shop, q, sort, dir, cost }: { page: number; gapPage: number; stage?: string; shop?: string; q?: string; sort?: string; dir?: string; cost: boolean }) {
+async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost }: { page: number; gapPage: number; stage?: string; shop?: string; q?: string; sort?: string; dir?: string; offer?: string; cost: boolean }) {
   // sorting by value at cost is only for people who may see cost
-  const data = await getMovementPlan({ stage, shop, q, sort: !cost && sort === "value" ? undefined : sort, dir });
+  const data = await getMovementPlan({ stage, shop, q, offer, sort: !cost && sort === "value" ? undefined : sort, dir });
   if (data.error || !("rows" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
   const rows = slicePage(data.rows, page);
   const gaps = slicePage(data.gaps, gapPage);
-  const filters = { stage: data.stage, shop: data.shop, q: data.q, sort: data.sort, dir: data.dir };
+  const filters = { stage: data.stage, shop: data.shop, q: data.q, sort: data.sort, dir: data.dir, offer: data.offer };
   const sorted = data.sort !== "seq" || data.dir === "desc";
   // the page links keep the filters and the sort
-  const keep = { view: "moves", stage: data.stage || undefined, shop: data.shop || undefined, q: data.q || undefined, sort: data.sort !== "seq" ? data.sort : undefined, dir: data.dir === "desc" ? "desc" : undefined };
+  const keep = { view: "moves", stage: data.stage || undefined, shop: data.shop || undefined, q: data.q || undefined, offer: data.offer || undefined, sort: data.sort !== "seq" ? data.sort : undefined, dir: data.dir === "desc" ? "desc" : undefined };
   // A column heading sorts by that column; a second click turns it round. Numbers start largest first.
   const head = (key: (typeof MOVE_SORTS)[number], label: string, opts: { right?: boolean; title?: string } = {}) => {
     const on = data.sort === key;
@@ -1056,6 +1056,7 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, cost }: { pa
   if (data.stage) fileQuery.set("stage", data.stage);
   if (data.shop) fileQuery.set("shop", data.shop);
   if (data.q) fileQuery.set("q", data.q);
+  if (data.offer) fileQuery.set("offer", data.offer);
   if (data.sort !== "seq") fileQuery.set("sort", data.sort);
   if (data.dir === "desc") fileQuery.set("dir", "desc");
   const fileHref = (format?: string) => {
@@ -1117,6 +1118,7 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, cost }: { pa
       <p className="mt-1 text-sm text-muted-foreground">Run the movement and this is where the floors land. Size figures count only colourways the shop is still selling: a dead colour leaving is a cleared rail, not a broken run.</p>
       <section className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Card label="Units on shop floors" value={`${num.format(t.before)} → ${num.format(t.after)}`} sub={<Delta before={t.before} after={t.after} />} />
+        {cost && t.valueBefore ? <Card label="Stock value on floors" value={`${pkrShort(t.valueBefore)} → ${pkrShort(t.valueAfter)}`} sub={`${pkrShort(Math.abs(t.valueBefore - t.valueAfter))} ${t.valueAfter <= t.valueBefore ? "freed" : "added"} at cost`} /> : null}
         <Card label="Dead stock (0 sold in 90d)" value={`${num.format(t.deadBefore)} → ${num.format(t.deadAfter)}`} sub={<><Delta before={t.deadBefore} after={t.deadAfter} /> units off the floor</>} />
         {t.test ? <Card label="New designs on test" value={num.format(t.test)} sub="units seeded · 82% historically sell" /> : null}
         <Card label="Broken sizes (sells it, holds none)" value={`${num.format(t.gapsBefore)} → ${num.format(t.gapsAfter)}`} sub={<Delta before={t.gapsBefore} after={t.gapsAfter} />} />
@@ -1196,8 +1198,10 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, cost }: { pa
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <NavMenu label="Stage" items={[{ href: moveHref({ ...filters, stage: "" }), label: "All stages", current: !data.stage }, ...MOVE_STAGES.filter((item) => data.byStage[item]).map((item) => ({ href: moveHref({ ...filters, stage: item }), label: `${MOVE_STAGE_GUIDE[item].n} (${num.format(data.byStage[item])}u)`, current: data.stage === item }))]} />
         <NavMenu label="Location" items={[{ href: moveHref({ ...filters, shop: "" }), label: "All locations", current: !data.shop }, ...data.shops.map((place) => ({ href: moveHref({ ...filters, shop: place.code }), label: place.name, current: data.shop === place.code }))]} />
+        <NavMenu label="Offer" items={[{ href: moveHref({ ...filters, offer: "" }), label: "Retail plan · all offers", current: !data.offer }, ...MOVE_OFFERS.map((item) => ({ href: moveHref({ ...filters, offer: item, ...(item === "red" || data.offer === "red" ? { stage: "", shop: "" } : {}) }), label: item === "red" ? `${MOVE_OFFER_LONG[item]} (${num.format(data.redLines)} lines)` : MOVE_OFFER_LONG[item], current: data.offer === item }))]} />
         <form action="/planning" className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="view" value="moves" />
+          {data.offer ? <input type="hidden" name="offer" value={data.offer} /> : null}
           {data.stage ? <input type="hidden" name="stage" value={data.stage} /> : null}
           {data.shop ? <input type="hidden" name="shop" value={data.shop} /> : null}
           {data.sort !== "seq" ? <input type="hidden" name="sort" value={data.sort} /> : null}
@@ -1222,6 +1226,7 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, cost }: { pa
         {sorted ? <Link href={moveHref({ ...filters, sort: "seq", dir: "asc" })} scroll={false} className="text-sm underline">Back to work order</Link> : null}
         <span className="text-xs text-muted-foreground">Or click a column heading. The downloads follow the same order; the # column always keeps the work order number.</span>
       </div>
+      <p className="mt-2 text-xs text-muted-foreground">{data.offer === "red" ? `Red Table items are the e-commerce channel. These ${num.format(data.redLines)} lines (${num.format(data.redUnits)} units) are not part of the retail plan or its work order.` : `Retail plan: B2G1 and Full Price items only. ${num.format(data.redLines)} Red Table lines (${num.format(data.redUnits)} units) are kept out of it; open them under Offer → Red Table · E-commerce.`}</p>
       {scope.partial ? <p className="mt-2 text-xs text-amber-700">Filters are on: a download now holds only these lines and is named PARTIAL. The other {num.format(data.lines - data.rows.length)} lines of the plan are not in it and will not move.</p> : null}
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>
@@ -1237,6 +1242,7 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, cost }: { pa
               {head("barcode", "Barcode")}
               {head("units", "Units", { right: true })}
               {cost ? head("value", "Value (cost)", { right: true }) : null}
+              {head("offer", "Offer")}
               {head("why", "Why")}
             </TableRow>
           </TableHeader>
@@ -1253,10 +1259,11 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, cost }: { pa
                 <TableCell className="text-xs text-muted-foreground">{row.barcode || "—"}</TableCell>
                 <TableCell className="text-right font-medium tabular-nums">{num.format(row.units)}</TableCell>
                 {cost ? <TableCell className="text-right tabular-nums">{pkrShort(row.value)}</TableCell> : null}
-                <TableCell className="whitespace-normal text-xs text-muted-foreground">{row.why || "—"}</TableCell>
+                <TableCell><span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${row.offer === "red" ? "bg-red-100 text-red-800" : row.offer === "b2g1" ? "bg-amber-100 text-amber-900" : "bg-muted text-muted-foreground"}`}>{MOVE_OFFER_LABEL[row.offer] || row.offer}</span></TableCell>
+                <TableCell className="whitespace-normal text-xs text-muted-foreground">{row.why || "—"}{row.note ? <span className="block text-foreground/70">{row.note}</span> : null}</TableCell>
               </TableRow>
             ))}
-            {!rows.total ? <TableRow><TableCell colSpan={cost ? 11 : 10} className="text-center text-muted-foreground">Nothing matches.</TableCell></TableRow> : null}
+            {!rows.total ? <TableRow><TableCell colSpan={cost ? 12 : 11} className="text-center text-muted-foreground">Nothing matches.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
       </div>

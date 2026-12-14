@@ -21,9 +21,9 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const cost = canOpen(email, "finance") || canOpen(email, "ceo");
-  const data = await getMovementPlan({ stage: url.searchParams.get("stage") || undefined, shop: url.searchParams.get("shop") || undefined, q: url.searchParams.get("q") || undefined, sort: (!cost && url.searchParams.get("sort") === "value" ? "" : url.searchParams.get("sort")) || undefined, dir: url.searchParams.get("dir") || undefined });
+  const data = await getMovementPlan({ stage: url.searchParams.get("stage") || undefined, shop: url.searchParams.get("shop") || undefined, q: url.searchParams.get("q") || undefined, offer: url.searchParams.get("offer") || undefined, sort: (!cost && url.searchParams.get("sort") === "value" ? "" : url.searchParams.get("sort")) || undefined, dir: url.searchParams.get("dir") || undefined });
   if (data.error || !("rows" in data)) return NextResponse.json({ error: data.error || "The movement plan could not be read." }, { status: 502 });
   if (!data.rows.length) return NextResponse.json({ error: "Nothing to export." }, { status: 404 });
-  const base = `mendeez_movement_plan_${moveScope(data).partial ? "PARTIAL" : "FULL"}_${data.refreshed.slice(0, 10) || "today"}`;
+  const base = `mendeez_movement_plan_${moveScope(data).file}_${data.refreshed.slice(0, 10) || "today"}`;
   return sheetResponse(moveSheet(data, cost), base, url.searchParams.get("format"));
 }
