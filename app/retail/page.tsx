@@ -56,7 +56,10 @@ export default async function RetailPage({ searchParams }: { searchParams: Promi
   const email = await requireModule("retail");
   const q = await searchParams;
   const period = readPeriod(q.period);
-  const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
+  const { code: asked, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
+  // "All shops" is the default for anyone with more than one shop: head office sees every shop together, an area or
+  // regional manager their own shops together. One shop is picked from the Shop menu (or by clicking its row).
+  const shop = !seesAll && visibleShops.length > 1 && !visibleShops.some((s) => s.code === q.shop) ? "" : asked;
   // Who runs the ASM visit, as on the walk page: head office (every shop), or a regional manager in their territory.
   const runsVisits = seesAll || (!shopLock(email) && person(email)?.role === "regional_manager");
   // Today's board, the ASM's "where to go today" and the period figures are all started here, side by side, each with
@@ -97,6 +100,15 @@ export default async function RetailPage({ searchParams }: { searchParams: Promi
             current: id === period,
           }))}
         />
+        {visibleShops.length > 1 ? (
+          <NavMenu
+            label="Shop"
+            items={[
+              { href: `/retail?period=${period}`, label: seesAll ? "All shops" : `All shops (${visibleShops.length})`, current: !shop },
+              ...visibleShops.map((item) => ({ href: `/retail?period=${period}&shop=${item.code}`, label: item.name, current: item.code === shop })),
+            ]}
+          />
+        ) : null}
       </div>
       <ShopChecks />
       {runsVisits ? (
@@ -110,7 +122,7 @@ export default async function RetailPage({ searchParams }: { searchParams: Promi
         </Suspense>
       ) : null}
       <Suspense fallback={<BlockLoading label={PERIOD_LABEL[period]} />}>
-        <PeriodBlock got={periodPromise} q={q} period={period} shop={shop} />
+        <PeriodBlock got={periodPromise} q={q} period={period} shop={shop} codes={codes} />
       </Suspense>
     </Shell>
   );
@@ -158,10 +170,28 @@ async function SaleBlock({
   return <RetailTodayBoard sale={sale} error={saleError} areas={areas} />;
 }
 
-async function PeriodBlock({ got, q, period, shop }: { got: Promise<RetailGot<PeriodData>>; q: RetailQuery; period: RetailRetailPeriod; shop: string }) {
+/** The period figures cut down to the shops a manager may see, with the totals added up again from those shops. */
+function ownShops(data: PeriodData["data"], codes: string[]): PeriodData["data"] {
+  const shops = data.shops.filter((s) => codes.includes(s.loc));
+  const sum = (pick: (s: PeriodShop) => number) => shops.reduce((total, s) => total + pick(s), 0);
+  return {
+    ...data,
+    shops,
+    staff: data.staff.filter((s) => codes.includes(s.loc)),
+    net: sum((s) => s.net),
+    bills: sum((s) => s.bills),
+    units: sum((s) => s.units),
+    discount: sum((s) => s.discount),
+    till: sum((s) => s.till),
+    returns: sum((s) => s.returns),
+  };
+}
+
+async function PeriodBlock({ got, q, period, shop, codes }: { got: Promise<RetailGot<PeriodData>>; q: RetailQuery; period: RetailRetailPeriod; shop: string; codes: string[] | undefined }) {
   const { value, error } = await got;
-  const data = value?.data ?? null;
-  const compare = value?.compare ?? null;
+  const data = value?.data ? (codes ? ownShops(value.data, codes) : value.data) : null;
+  // Like for like is a company figure (it counts only shops that sold in every period), so it stays with head office.
+  const compare = codes ? null : value?.compare ?? null;
   const days = value?.days ?? [];
   const focus = shop ? data?.shops.find((s) => s.loc === shop) : null;
   const shops = slicePage(data?.shops || [], readPage(q.page));
@@ -182,6 +212,7 @@ async function PeriodBlock({ got, q, period, shop }: { got: Promise<RetailGot<Pe
           <p className="mt-4 text-sm text-muted-foreground">
             {data.label}
             {data.from !== data.to ? ` · ${data.from} to ${data.to}` : ` · ${data.from}`}. Sales include GST. GiftKarte is out.
+            {focus ? null : ` · All shops together (${data.shops.length}).`}
             {focus ? (
               <>
                 {" "}

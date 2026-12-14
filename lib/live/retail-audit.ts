@@ -124,8 +124,10 @@ function compliance(file: Record<string, unknown> | null, month: string, cfg: Re
   const last = today.slice(0, 7) === month ? today : monthEnd(month);
   const first = month + "-01" < cfg.start ? cfg.start : month + "-01";
   const days = (file?.days || {}) as Record<string, Record<string, unknown>>;
+  const remarks = (file?.remarks || {}) as Record<string, { reason?: string; note?: string; by?: string; by_name?: string }>;
   const rows = workingDays(first, last, cfg).map((date) => {
     const day = days[date] || null;
+    const why = remarks[date];
     const status = dayStatus(day, date, today);
     const results = day ? Object.values((day.results || {}) as Record<string, { status?: string; var_id?: string }>) : [];
     const matched = (statusName: string) => statusName === "match" || statusName === "tolerance" || statusName === "size_mix";
@@ -137,6 +139,8 @@ function compliance(file: Record<string, unknown> | null, month: string, cfg: Re
       matched: results.filter((result) => matched(String(result.status || ""))).length,
       variances: results.filter((result) => result.var_id).length,
       name: day && day.by_name ? String(day.by_name) : "",
+      // the shop's reason for a missed, late or unfinished day (Outlets > Stock count > Tell us why)
+      reason: why ? `${String(why.reason || "")}${why.note ? ": " + String(why.note) : ""} (${String(why.by_name || why.by || "")})` : "",
       minutes: day && day.time_min != null ? Number(day.time_min) : null,
     };
   });

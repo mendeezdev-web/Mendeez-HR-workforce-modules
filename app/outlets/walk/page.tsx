@@ -218,7 +218,18 @@ export default async function OutletWalkPage({
                 .filter((s) => s.status !== "done" && s.status !== "skipped")
                 .map((s) => (
                   <li key={s.key} className="flex flex-wrap items-center gap-3">
-                    <span className="w-56">{s.label}{s.status === "received" ? " · photo received" : ""}</span>
+                    <span className="w-56">
+                      {s.label}{s.status === "received" ? " · photo received" : ""}
+                      {s.retake ? (
+                        <span className="mt-1 flex items-start gap-2 text-xs text-red-700">
+                          {s.photo ? (
+                            // eslint-disable-next-line @next/next/no-img-element -- served by our own route, already sized
+                            <img src={`/api/walk/photo?id=${encodeURIComponent(s.photo)}`} alt={`${s.label}, the picture sent back`} loading="lazy" className="h-10 w-12 flex-none rounded object-cover ring-1 ring-foreground/10" />
+                          ) : null}
+                          <span>Picture received but sent back: {s.retake} Take it again.</span>
+                        </span>
+                      ) : null}
+                    </span>
                     <StationPhoto walkId={walkId} station={s.key} label={s.label} />
                     <SkipForm station={s.key} label={s.label} run={skipStationAction.bind(null, shop.code)} />
                   </li>
@@ -258,7 +269,18 @@ export default async function OutletWalkPage({
                   .filter((s) => s.status !== "done" && s.status !== "skipped")
                   .map((s) => (
                     <li key={s.key} className="flex flex-wrap items-center gap-3">
-                      <span className="w-56">{s.label}{s.status === "received" ? " · photo received" : ""}</span>
+                      <span className="w-56">
+                      {s.label}{s.status === "received" ? " · photo received" : ""}
+                      {s.retake ? (
+                        <span className="mt-1 flex items-start gap-2 text-xs text-red-700">
+                          {s.photo ? (
+                            // eslint-disable-next-line @next/next/no-img-element -- served by our own route, already sized
+                            <img src={`/api/walk/photo?id=${encodeURIComponent(s.photo)}`} alt={`${s.label}, the picture sent back`} loading="lazy" className="h-10 w-12 flex-none rounded object-cover ring-1 ring-foreground/10" />
+                          ) : null}
+                          <span>Picture received but sent back: {s.retake} Take it again.</span>
+                        </span>
+                      ) : null}
+                    </span>
                       <StationPhoto walkId={`PWA-${shop.code}-${data.today}`} station={s.key} label={s.label} />
                       <SkipForm station={s.key} label={s.label} run={skipVisitStationAction.bind(null, shop.code)} />
                     </li>

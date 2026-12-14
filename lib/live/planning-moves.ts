@@ -1,4 +1,4 @@
-import { ECOM, PLANNING_MOVES_STAGES } from "@/lib/constants";
+import { ECOM, MOVE_STAGE_GUIDE, PLANNING_MOVES_STAGES } from "@/lib/constants";
 import type { MovesFail, MovesPack, PlanningMovesPack, RawRecord } from "@/lib/types";
 import { getMoveFeed } from "@/lib/live/planning-move-feed";
 
@@ -40,6 +40,8 @@ async function load(): Promise<PlanningMovesPack | null> {
         units: num(row.units),
         why: text(row.why, 180),
         star: /EMPTY SIZE/i.test(note),
+        category: text(row.category, 40),
+        value: num(row.value_pkr),
       }];
     });
     const shops = (Array.isArray(data.before_after) ? data.before_after as unknown as RawRecord[] : []).map((row) => {
@@ -152,6 +154,9 @@ export async function getMovementPlan(raw: { stage?: string; shop?: string; q?: 
     emptySize: pack.emptySize,
     basicsUnmet: pack.basicsUnmet,
     basicsKept: pack.basicsKept,
+    value: pack.lines.reduce((sum, line) => sum + line.value, 0),
+    viewValue: rows.reduce((sum, line) => sum + line.value, 0),
+    viewUnits: rows.reduce((sum, line) => sum + line.units, 0),
     shops: [...shops.entries()].map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name)),
     totals: pack.totals,
     floors: pack.shops,
@@ -160,4 +165,28 @@ export async function getMovementPlan(raw: { stage?: string; shop?: string; q?: 
     gaps: pack.gaps,
     rows,
   };
+}
+
+/** What the filters of a view are called, for the work-order file: a filtered file must say that it is not the whole plan. */
+export function moveScope(data: MovesPack): { partial: boolean; label: string } {
+  const bits: string[] = [];
+  if (data.stage) bits.push(MOVE_STAGE_GUIDE[data.stage as keyof typeof MOVE_STAGE_GUIDE]?.n || data.stage);
+  if (data.shop) bits.push(data.shops.find((place) => place.code === data.shop)?.name || data.shop);
+  if (data.q) bits.push(`"${data.q}"`);
+  const partial = data.rows.length < data.lines;
+  return { partial, label: partial ? `PARTIAL: ${bits.join(" · ") || "filtered"}` : "FULL PLAN" };
+}
+
+/**
+ * The work order as rows for a CSV or Excel file: the lines in view, each carrying a Scope column, so a filtered file
+ * (one shop's pick list) can never be mistaken for the whole plan. The cost column is written only for people who may
+ * see cost.
+ */
+export function moveSheet(data: MovesPack, cost: boolean): unknown[][] {
+  const scope = moveScope(data).label;
+  const head = ["Scope", "Seq", "Stage", "FromCode", "From", "DaysAtSource", "ToCode", "To", "Design", "Description", "Category", "Colour", "Size", "Barcode", "Units", ...(cost ? ["ValueCostPKR"] : []), "Why", "Note"];
+  return [head, ...data.rows.map((m) => [
+    scope, m.seq, MOVE_STAGE_GUIDE[m.stage as keyof typeof MOVE_STAGE_GUIDE]?.n || m.stage, m.fromCode, m.from, m.days ?? "", m.toCode, m.to,
+    m.design, m.name, m.category, m.colour, m.size, m.barcode, m.units, ...(cost ? [m.value] : []), m.why, m.star ? "EMPTY SIZE" : "",
+  ])];
 }

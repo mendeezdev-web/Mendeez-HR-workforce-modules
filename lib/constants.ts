@@ -587,6 +587,22 @@ export const MARKETING_VIEWS = [
 
 // ---- app/outlets/audit/page ----
 
+/** Why a count was missed, finished late or not finished: the list the shop picks from (the config row may replace it). */
+export const MISSED_REASONS = ["Internal audit at the shop", "Internet or GTech down", "Power outage", "Short of staff", "Delivery or transfer being received", "Shop closed (holiday, strike, emergency)", "Other"];
+
+/** A reason can be given for a count day up to this many days back. */
+export const REASON_DAYS = 14;
+
+export const REASON_ERROR_TEXT: Record<string, string> = {
+  "reason-saved": "Reason saved.",
+  "reason-pick": "Pick a reason from the list.",
+  "reason-other": "For \"Other\", write what happened (at least a few words).",
+  "reason-day": "A reason can only be given for a count day in the last 14 days.",
+  "reason-ontime": "That day was counted on time, so it needs no reason.",
+  "reason-shop": "This shop is not one you can give a reason for.",
+  "reason-save": "The reason could not be saved. Try again in a minute.",
+};
+
 export const AUDIT_STATUS: Record<string, string> = {
   on_time: "On time",
   late: "Late",
@@ -608,7 +624,7 @@ export const AUDIT_STATUS: Record<string, string> = {
 
 // ---- app/outlets/demand/page ----
 
-export const RAISED: Record<string, string> = { raised: "Request sent to the warehouse.", moved: "Request updated." };
+export const RAISED: Record<string, string> = { raised: "Request sent to the warehouse.", moved: "Request updated.", "raised-cut": "Request sent to the warehouse. It holds less than you asked of some sizes, so those were cut down to what it has, and sizes it has none of were left out." };
 
 // ---- app/outlets/demand/stock/page ----
 
@@ -3275,7 +3291,7 @@ export const STAGE_ORDER: Record<string, number> = {
 
 // ---- lib/live/planning-moves ----
 
-export const PLANNING_MOVES_STAGES = ["pull-back", "basics", "shortfall", "replenish", "refill", "launch", "destock", "rebalance"] as const;
+export const PLANNING_MOVES_STAGES = ["pull-back", "basics", "shortfall", "replenish", "push", "refill", "launch", "destock", "rebalance"] as const;
 
 export const MOVE_STAGES = PLANNING_MOVES_STAGES;
 
@@ -3284,10 +3300,24 @@ export const MOVE_STAGE_LABEL: Record<(typeof PLANNING_MOVES_STAGES)[number], st
   basics: "Basics",
   shortfall: "Shortfall",
   replenish: "Replenish",
+  push: "Push",
   refill: "Refill",
   launch: "Launch",
   destock: "De-stock",
   rebalance: "Rebalance",
+};
+
+/** The stage glossary of the Movement Plan, as the old Planning dashboard showed it: number, direction, plain meaning. */
+export const MOVE_STAGE_GUIDE: Record<(typeof PLANNING_MOVES_STAGES)[number], { n: string; dir: string; d: string; tone: string }> = {
+  "pull-back": { n: "1 · Pull back", dir: "shop → warehouse", tone: "warn", d: "Dead colour off the shop floor → warehouse. Do these FIRST: they free the space the inbound stages need." },
+  basics: { n: "2 · Basics", dir: "warehouse → shop", tone: "good", d: "Core basics (jersey pajamas, jersey boxer packs, crew / henley / V-neck tees) topped up to 1.5 months of cover per COLOUR and SIZE at each shop, from the rate it sells at when stocked; e-commerce keeps one month. Their only mover: new season codes flow the day they land in GTech." },
+  shortfall: { n: "3 · Shortfall", dir: "shop → shop", tone: "bad", d: "A proven seller is empty here and the warehouses have none. Take it from a shop that can spare it: losing sales today." },
+  replenish: { n: "4 · Replenish", dir: "warehouse → shop", tone: "good", d: "Warehouse → shop that is short of a proven seller." },
+  push: { n: "5 · Push", dir: "warehouse → shop", tone: "good", d: "A manual push locked on the Push to shops view: discounted or bonus stock from the Factory to a named shop, in complete size runs, by that shop's own category sales. Reserved in the warehouse ledger before refill and launch are sized." },
+  refill: { n: "6 · Refill", dir: "warehouse → shop", tone: "good", d: "Deepen an under-stocked seller, size by size. Lines marked ★ fill a size the shop sells but currently has NONE of." },
+  launch: { n: "7 · Launch", dir: "warehouse → shop", tone: "good", d: "A design NO shop sells yet: a core-size test run (S/M/L/XL, one unit each) into the top shops for its category. 82% of past launches sold within 90 days; median first sale is 8 days. If it has not moved by the 45-day grace window the normal loop pulls it back." },
+  destock: { n: "8 · De-stock", dir: "warehouse → shop", tone: "", d: "Stuck central stock → a shop with a real track record of selling that product." },
+  rebalance: { n: "9 · Rebalance", dir: "shop → shop", tone: "", d: "Colour dead at one shop, selling at another. The whole colour moves, routed via the warehouse." },
 };
 
 export const MOVE_STAGE_NOTE: Record<(typeof PLANNING_MOVES_STAGES)[number], string> = {
@@ -3295,6 +3325,7 @@ export const MOVE_STAGE_NOTE: Record<(typeof PLANNING_MOVES_STAGES)[number], str
   basics: "Core basics topped up to a month and a half of cover, by colour and size.",
   shortfall: "A proven seller is empty here and the warehouse has none, so it comes from a shop that can spare it.",
   replenish: "Warehouse to a shop that is short of a proven seller.",
+  push: "A manual push locked on the Push to shops view, from the Factory to a named shop in complete size runs.",
   refill: "A size the shop sells and currently has none of.",
   launch: "A design no shop sells yet, sent as a small test.",
   destock: "Stuck warehouse stock to a shop that has sold that product.",
@@ -5519,7 +5550,16 @@ export const STOCK_ERROR_TEXT: Record<string, string> = {
   "stock-size": "A size on that design is no longer in the stock list. Search again.",
   "stock-design": "That design is no longer in the stock list. Search again.",
   "stock-feed": "The stock list could not be read just now, so nothing was sent. Try again in a few minutes.",
+  "stock-nostock": "The warehouse holds none of the sizes you asked for, so nothing was sent.",
 };
+
+/** A barcode list (file or scan) may hold more designs than the pick-by-hand form, since nobody types it. */
+export const MAX_BARCODE_DESIGNS = 100;
+
+export const MAX_BARCODE_LINES = 1000;
+
+/** The example file the barcode upload offers. The barcodes are made up. */
+export const BARCODE_EXAMPLE_CSV = "Barcode,Quantity\r\n1000000000011,2\r\n1000000000028,1\r\n1000000000035,6\r\n";
 
 // ---- lib/transport-rules ----
 

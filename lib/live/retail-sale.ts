@@ -3,6 +3,7 @@ import type { RetailSale, RetailSaleConfig, RetailSaleStore, RetailSaleTerritory
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
+import { readTargetsConfig } from "@/lib/live/targets-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { addDays, pktToday } from "@/lib/services/dates";
 
@@ -49,6 +50,26 @@ async function loadConfig(): Promise<RetailSaleConfig | null> {
     const targets: Record<string, number> = {};
     for (const [month, value] of Object.entries(row?.targets || {})) if (/^\d{4}-\d{2}$/.test(month)) targets[month] = n(value);
     stores.push({ code, name: String(row?.name || SHOPS.find((shop) => shop.code === code)?.name || code), targets });
+  }
+  // The month targets come from the targets document (the one the targets screen and the CEO's approval write), so the
+  // sale board always shows the approved month. The sale setup's own copy went stale once (December 2026: it still held
+  // 26.5M for the shops after 28.25M was approved) and is now only used for a month the targets document does not hold.
+  try {
+    const doc = (await readTargetsConfig()) as { months?: Record<string, { ecom?: { target?: unknown }; retail?: { total?: unknown; stores?: { code?: unknown; target?: unknown }[] } }> } | null;
+    for (const [month, row] of Object.entries(doc?.months || {})) {
+      if (!/^\d{4}-\d{2}$/.test(month) || month < String(raw.from).slice(0, 7) || month > String(raw.to).slice(0, 7)) continue;
+      const set = new Map((row?.retail?.stores || []).map((s) => [String(s?.code || ""), n(s?.target)] as const).filter(([, target]) => target > 0));
+      if (!set.size) continue;
+      let shops = 0;
+      for (const store of stores) {
+        const target = set.get(store.code);
+        if (target) store.targets[month] = target;
+        shops += store.targets[month] || 0;
+      }
+      months[month] = { shops, online: n(row?.ecom?.target) || months[month]?.online || 0 };
+    }
+  } catch (e) {
+    console.warn("[retail-sale] targets document not read, using the sale setup's own targets:", e instanceof Error ? e.message.slice(0, 120) : e);
   }
   const territories: RetailSaleTerritory[] = [];
   for (const [key, row] of Object.entries((raw.territories || {}) as Record<string, { label?: unknown; shops?: unknown[] }>)) {

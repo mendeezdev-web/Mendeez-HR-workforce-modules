@@ -2,7 +2,7 @@ import { DUP_BITS, FINGERPRINT, SESSION_COOKIE, SYSTEM_PROMPT } from "@/lib/cons
 import type { Attempt } from "@/lib/types";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { canOpen } from "@/lib/access";
+import { canOpen, person, shopLock } from "@/lib/access";
 import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
 import { scopeFor } from "@/lib/access-shops";
 import { inScope } from "@/lib/access-scope";
@@ -23,6 +23,8 @@ import { assertCanAttach, assertToday, getWalk, PhotoWalkError, recentHashes, re
 import { openDefects } from "@/lib/records/photo-defects";
 
 export const dynamic = "force-dynamic";
+// The picture check (a vision call of up to a minute) runs inside this request.
+export const maxDuration = 120;
 
 // The outlet walk is for people with the outlets module. The shop scope decides which shop's photos they may touch.
 async function signedInEmail(): Promise<string | null> {
@@ -64,9 +66,14 @@ export async function POST(request: Request) {
     assertToday(walkId);
     const walk = await getWalk(walkId);
     if (!walk) return NextResponse.json({ error: "That walk is not started." }, { status: 404 });
-    // The ASM visit's pictures are head office's: a shop login cannot post them even for its own shop.
-    if (walk.role === "asm" && !(await scopeFor(email)).all) {
-      return NextResponse.json({ error: "Only head office takes the visit pictures." }, { status: 403 });
+    // The ASM visit's pictures belong to whoever runs the visit: head office at any shop, or a regional manager at the
+    // shops of their territory (the same rule as starting, saving and finishing the visit in lib/actions/photo-walk.ts).
+    // A shop login cannot post them even for its own shop. Regional managers were refused here before, so their visit
+    // pictures never saved and the visit could not be finished.
+    if (walk.role === "asm") {
+      const headOffice = (await scopeFor(email)).all;
+      const regional = !shopLock(email) && person(email)?.role === "regional_manager";
+      if (!headOffice && !regional) return NextResponse.json({ error: "Only head office or the regional manager takes the visit pictures." }, { status: 403 });
     }
     assertCanAttach(walk, station);
 

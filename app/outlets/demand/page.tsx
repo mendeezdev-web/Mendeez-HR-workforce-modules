@@ -1,5 +1,6 @@
 import { DEMAND_ERROR_TEXT, DEMAND_KINDS, DEMAND_KIND_LABEL, DEMAND_STATUS, DEMAND_VIEWS, DEMAND_VIEW_LABEL, RAISED, RAISE_KIND } from "@/lib/constants";
 import Link from "next/link";
+import { BarcodeDemand } from "@/components/barcode-demand";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
@@ -45,20 +46,21 @@ export default async function OutletDemandPage({
   const rows = slicePage(data.rows, readPage(raw.page));
   const query = { shop: shop.code, view: data.view === "open" ? undefined : data.view, kind: data.kind === "all" ? undefined : data.kind };
   const flag = raw.e ? (RAISED[raw.e] ?? DEMAND_ERROR_TEXT[raw.e] ?? "") : "";
-  const flagOk = raw.e === "raised" || raw.e === "moved";
+  const flagOk = raw.e === "raised" || raw.e === "raised-cut" || raw.e === "moved";
 
   return (
     <Shell title="Demand" email={email}>
       <div className="flex flex-wrap items-center gap-3">
         {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/demand?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
       </div>
-      <ReadMore text={`${shop.name}. Stock the shop has asked the warehouse for, and shop supplies. A demand stays open until the shop marks it received. Open means requested, approved, or on the way. Shop supplies can be asked for below, and a request not yet approved can be cancelled. Stock is asked for on the stock page.`} lines={3} className="mt-4 text-sm text-muted-foreground" />
+      <ReadMore text={`${shop.name}. Stock the shop has asked the warehouse for, and shop supplies. A demand stays open until the shop marks it received. Open means requested, approved, or on the way. Shop supplies can be asked for below, and a request not yet approved can be cancelled. Stock is asked for on the stock page, or by uploading a list of barcodes. Only what the warehouse holds can be asked for.`} lines={3} className="mt-4 text-sm text-muted-foreground" />
       {flag ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${flagOk ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{flag}</p> : null}
       {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
 
-      <p className="mt-4 text-sm">
+      <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
         <Link href={`/outlets/demand/stock?shop=${shop.code}`} className="underline">Ask for stock (designs and sizes)</Link>
-      </p>
+        <BarcodeDemand shop={shop.code} shopName={shop.name} />
+      </div>
       <form action={raiseDemand} className="mt-4 grid gap-3 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10 sm:grid-cols-2 xl:grid-cols-6">
         <p className="text-sm font-medium sm:col-span-2 xl:col-span-6">Ask the warehouse for shop supplies</p>
         <input type="hidden" name="shop" value={shop.code} />

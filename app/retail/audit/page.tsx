@@ -194,6 +194,7 @@ export default async function RetailAuditPage({
                 <div className="text-xs text-muted-foreground">{dayLabel(day.date)}</div>
                 <div className={`text-xs ${AUDIT_AUDIT_STATUS[day.status]?.tone || ""}`}>{day.submitted || statusText(day.status)}</div>
                 {day.planned ? <div className="text-xs text-muted-foreground">{day.matched}/{day.planned}{day.variances ? ` · ${day.variances}` : ""}</div> : null}
+                {day.reason ? <div className="max-w-40 truncate text-xs text-muted-foreground" title={day.reason}>✎ {day.reason}</div> : null}
               </div>
             ))}
             {!detail.days.length ? <p className="text-sm text-muted-foreground">No working days in this month.</p> : null}

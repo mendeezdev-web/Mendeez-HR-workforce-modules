@@ -633,7 +633,10 @@ GROUP BY LTRIM(RTRIM(SKU));`,
   // ---- 8. assemble
   plan_.sort((a, b) => a.stage_order - b.stage_order || b.units - a.units || a.design_no.localeCompare(b.design_no));
   plan_.forEach((line, i) => { line.seq = i + 1; });
-  const capped = plan_.slice(0, MOVE_CAP);
+  // The whole plan, every stage. It used to be cut to the first MOVE_CAP lines, and since the lines are sorted by stage
+  // those were all pull-backs: basics, replenish, refill and the rest never reached the Moves view or the work order,
+  // while the before → after figures above still counted them. The view pages itself and the download needs every line.
+  const capped = plan_;
   const byStage: Record<string, number> = {};
   for (const key of Object.keys(STAGE_ORDER)) byStage[key] = 0;
   for (const line of capped) byStage[line.stage] = (byStage[line.stage] || 0) + line.units;

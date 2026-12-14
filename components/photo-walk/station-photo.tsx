@@ -81,7 +81,7 @@ export function StationPhoto({ walkId, station, label }: { walkId: string; stati
         setMessage(outcome(label, body));
         router.refresh();
       } else {
-        setMessage(body.error || "The photo did not save. Try again.");
+        setMessage(body.error || (res.status === 504 || res.status === 408 ? "The check took too long and the photo did not save. Take it again." : "The photo did not save. Try again."));
       }
     } catch {
       setMessage("The photo could not be read. Take it again.");
@@ -95,13 +95,13 @@ export function StationPhoto({ walkId, station, label }: { walkId: string; stati
       <span className="rounded-md border px-3 py-1.5 hover:bg-muted">{busy ? "Checking…" : "Take photo"}</span>
       <input
         type="file"
-        accept="image/jpeg"
+        accept="image/*"
         capture="environment"
         className="sr-only"
         disabled={busy}
         onChange={(e) => onPick(e.target.files?.[0])}
       />
-      {message ? <span className="text-muted-foreground">{message}</span> : null}
+      {message ? <span className={message.startsWith("Photo ") || message === "Checking…" ? "text-muted-foreground" : "font-medium text-red-700"}>{message}</span> : null}
     </label>
   );
 }

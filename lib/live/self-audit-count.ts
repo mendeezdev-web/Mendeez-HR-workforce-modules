@@ -30,7 +30,8 @@ async function loadAll(store: string): Promise<Loaded> {
     found_history: r?.found_history || {},
   };
   const m = (month as MonthDoc | null) ?? null;
-  const monthDoc: MonthDoc = { store, month: monthYm, days: m?.days || {} };
+  // remarks (the reasons for missed and late days) ride along, so saving a count never drops them
+  const monthDoc: MonthDoc = { store, month: monthYm, days: m?.days || {}, ...(m?.remarks ? { remarks: m.remarks } : {}) };
   return {
     store,
     today,

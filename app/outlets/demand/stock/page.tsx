@@ -1,4 +1,4 @@
-import { DEMAND_ERROR_TEXT, MAX_STOCK_DESIGNS, MAX_STOCK_QTY, STOCK_ERROR_TEXT, STOCK_SIZE_ORDER } from "@/lib/constants";
+import { CENTRAL_WAREHOUSE, DEMAND_ERROR_TEXT, MAX_STOCK_DESIGNS, MAX_STOCK_QTY, STOCK_ERROR_TEXT, STOCK_SIZE_ORDER } from "@/lib/constants";
 import type { StockVariant } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
@@ -13,7 +13,7 @@ import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { raiseStockDemand } from "@/lib/actions/outlet-demand";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
-import { searchVariants } from "@/lib/stock-request-rules";
+import { searchVariants, warehouseHolds } from "@/lib/stock-request-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -58,11 +58,11 @@ export default async function OutletStockRequestPage({
         <Link href={`/outlets/demand?shop=${shop.code}`} className="text-sm underline">Back to demand</Link>
       </div>
       <ReadMore
-        text={`${shop.name}. Search by design code, name, colour, category, or the start of a barcode. Enter how many of each size you need, then send one request for everything. Up to ${MAX_STOCK_DESIGNS} designs and ${MAX_STOCK_QTY} pieces a size. The numbers beside each size are what this shop holds now. The stock list is live but moves during the day, so the warehouse checks it again before sending.`}
+        text={`${shop.name}. Search by design code, name, colour, category, or the start of a barcode. Enter how many of each size you need, then send one request for everything. Up to ${MAX_STOCK_DESIGNS} designs and ${MAX_STOCK_QTY} pieces a size. Beside each size: what this shop holds now, and what the warehouse holds. You can ask only for what the warehouse holds: a size it has none of cannot be asked for, and a larger quantity is cut down to what it has. The stock list is live but moves during the day, so the warehouse checks it again before sending.`}
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
-      {flag ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${raw.e === "raised" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{flag}</p> : null}
+      {flag ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${raw.e === "raised" || raw.e === "raised-cut" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{flag}</p> : null}
       {loadError ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{loadError}</p> : null}
 
       <form action="/outlets/demand/stock" className="mt-4 flex flex-wrap items-end gap-2">
@@ -95,13 +95,19 @@ export default async function OutletStockRequestPage({
                   <div className="flex flex-wrap gap-4">
                     {sizesOf(v).map((size) => {
                       const heldHere = here?.sz?.[size] ?? 0;
+                      const avail = warehouseHolds(v, size, CENTRAL_WAREHOUSE);
+                      const most = Math.min(avail, MAX_STOCK_QTY);
                       const id = `q-${i}-${size}`;
                       return (
                         <div key={size} className="grid gap-1">
                           <Label htmlFor={id}>
-                            {size} <span className="font-normal text-muted-foreground">(here {heldHere})</span>
+                            {size} <span className="font-normal text-muted-foreground">(here {heldHere} · warehouse {avail})</span>
                           </Label>
-                          <Input id={id} name={`q:${i}:${size}`} inputMode="numeric" defaultValue="" placeholder="0" className="w-24" />
+                          {avail > 0 ? (
+                            <Input id={id} name={`q:${i}:${size}`} type="number" min={0} max={most} step={1} inputMode="numeric" defaultValue="" placeholder="0" title={`Only ${avail} piece${avail === 1 ? " is" : "s are"} available. You can request a maximum of ${most}.`} className="w-24" />
+                          ) : (
+                            <Input id={id} disabled placeholder="none" title="The warehouse holds none of this size, so it cannot be asked for." className="w-24" />
+                          )}
                         </div>
                       );
                     })}

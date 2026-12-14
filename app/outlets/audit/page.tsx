@@ -5,7 +5,7 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CountForm, CountNotice } from "@/components/self-audit-forms";
+import { CountForm, CountNotice, ReasonBox, ReasonNotice } from "@/components/self-audit-forms";
 import { person, requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { countShopFor } from "@/lib/live/self-audit-access";
@@ -101,6 +101,8 @@ export default async function OutletAuditPage({
       {shops.length > 1 ? <AllShopsAudit codes={shops.map((item) => item.code)} current={shop.code} /> : null}
       {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
       {countError ? <p className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{countError}</p> : null}
+      <ReasonNotice flag={raw.e} />
+      <ReasonBox shop={shop.code} need={data.needsReason} reasons={data.missedReasons} today={data.today} todayOpen={data.todayOpen} todayRemark={data.todayRemark} />
       {count ? <CountNotice flag={flag} left={raw.left} /> : null}
       {count ? <CountForm view={count} shop={shop.code} /> : null}
       {count && !own ? (
@@ -123,6 +125,7 @@ export default async function OutletAuditPage({
           <Link key={day.date} href={`/outlets/audit?shop=${shop.code}&date=${day.date}`} className={`rounded-lg px-3 py-2 text-center text-sm ring-1 ring-foreground/10 ${day.date === data.date ? "bg-primary text-primary-foreground" : "bg-card"}`}>
             <span className="block">{dayLabel(day.date)}</span>
             <span className="block">{label(day.status)}</span>
+            {day.remark ? <span className="block max-w-40 truncate text-xs opacity-80" title={`${day.remark.reason}${day.remark.note ? ": " + day.remark.note : ""} (${day.remark.by})`}>✎ {day.remark.reason}</span> : day.needsReason ? <span className={`block text-xs ${day.date === data.date ? "" : "text-red-700"}`}>reason?</span> : null}
           </Link>
         ))}
       </div>

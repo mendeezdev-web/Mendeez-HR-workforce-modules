@@ -1,4 +1,4 @@
-import { BUY_RANKS, BUY_RANK_LABEL, DAILY_WINDOWS, DAILY_WINDOW_LABEL, EX_GROUPS, EX_GROUP_LABEL, MOVE_STAGES, MOVE_STAGE_LABEL, MOVE_STAGE_NOTE, PLANNING_VIEWS, PRICE_OFFER_LABEL, PRICE_SHOWS, PRICE_SHOW_LABEL, THROUGH_BANDS, THROUGH_BAND_LABEL } from "@/lib/constants";
+import { BUY_RANKS, BUY_RANK_LABEL, DAILY_WINDOWS, DAILY_WINDOW_LABEL, EX_GROUPS, EX_GROUP_LABEL, MOVE_STAGES, MOVE_STAGE_GUIDE, PLANNING_VIEWS, PRICE_OFFER_LABEL, PRICE_SHOWS, PRICE_SHOW_LABEL, THROUGH_BANDS, THROUGH_BAND_LABEL } from "@/lib/constants";
 import type { PlanningPlanningView, PlanningView } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
@@ -20,7 +20,7 @@ import { dailyHref, getDailySales } from "@/lib/live/planning-daily";
 import { getSellThrough, throughHref } from "@/lib/live/planning-sellthrough";
 import { channelLabel, exhaustedHref, getExhausted, statusLabel } from "@/lib/live/planning-exhausted";
 import { getPriceList, priceHref } from "@/lib/live/planning-prices";
-import { getMovementPlan, moveHref } from "@/lib/live/planning-moves";
+import { getMovementPlan, moveHref, moveScope } from "@/lib/live/planning-moves";
 import { getRecentTransfers } from "@/lib/live/planning-transfers";
 import { getPlanning } from "@/lib/live/planning";
 import { getProduction } from "@/lib/live/production";
@@ -70,7 +70,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
       {/* keyed on the view: the header and the view menu show at once, and a new view shows its own loading block */}
       <Suspense key={view} fallback={<BlockLoading label={PLANNING_VIEWS.find((v) => v[0] === view)?.[1] || "this view"} />}>
       {view === "command" ? <Command page={readPage(q.page)} q={q.q} /> : null}
-      {view === "moves" ? <Movement page={readPage(q.page)} gapPage={readPage(q.gap)} stage={q.stage} shop={q.shop} q={q.q} /> : null}
+      {view === "moves" ? <Movement page={readPage(q.page)} gapPage={readPage(q.gap)} stage={q.stage} shop={q.shop} q={q.q} cost={canOpen(email, "finance") || canOpen(email, "ceo")} /> : null}
       {view === "transfers" ? <Transfers page={readPage(q.page)} q={q.q} /> : null}
       {view === "buy" ? <Buy page={readPage(q.page)} supPage={readPage(q.sup)} rank={q.rank} cat={q.cat} q={q.q} /> : null}
       {view === "cutting" ? <Cutting page={readPage(q.page)} skuPage={readPage(q.sku)} q={q.q} cut={q.cut} /> : null}
@@ -931,8 +931,12 @@ async function Transfers({ page, q }: { page: number; q?: string }) {
   const rows = slicePage(data.rows, page);
   return (
     <>
-      <p className="mt-4 text-sm text-muted-foreground">
-        The last 50 transfer issues already raised, saved {data.refreshed || "earlier"}. This is what has moved. Monday&apos;s suggested moves are on <Link href="/planning?view=moves" className="underline">Moves</Link>. Pieces only. Nothing here writes to GTech.
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <NavMenu label="Move" items={[{ href: "/planning?view=moves", label: "Movement Plan", current: false }, { href: "/planning?view=transfers", label: "Transfers", current: true }]} />
+      </div>
+      <h2 className="mt-4 text-base font-semibold">Recent Transfers (last 50)</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        From TransferIssue: what is already in motion in the network. The last 50 transfer issues already raised, saved {data.refreshed || "earlier"}. This is what has moved. Monday&apos;s suggested moves are on <Link href="/planning?view=moves" className="underline">Moves</Link>. Pieces only. Nothing here writes to GTech.
       </p>
       <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Issues" value={num.format(data.rows.length)} />
@@ -979,78 +983,127 @@ async function Transfers({ page, q }: { page: number; q?: string }) {
   );
 }
 
-async function Movement({ page, gapPage, stage, shop, q }: { page: number; gapPage: number; stage?: string; shop?: string; q?: string }) {
+/** How long a barcode has sat at the place it is moving from, as the old plan wrote it: 45d, 4 mo, 1y 3m. */
+function daysThere(d: number | null) {
+  if (d == null || d < 0) return <span className="text-muted-foreground" title="No arrival record for this design at this location">—</span>;
+  const label = d >= 365 ? `${Math.floor(d / 365)}y ${Math.round((d % 365) / 30)}m` : d >= 60 ? `${Math.round(d / 30)} mo` : `${d}d`;
+  return <span className={d >= 365 ? "text-red-700" : d >= 180 ? "text-amber-700" : d >= 90 ? "" : "text-muted-foreground"} title={`${d} days at this location since it last arrived`}>{label}</span>;
+}
+
+function pkrShort(n: number) {
+  const v = Math.round(n || 0);
+  if (Math.abs(v) >= 1e7) return `PKR ${(v / 1e7).toFixed(2)} Cr`;
+  if (Math.abs(v) >= 1e5) return `PKR ${(v / 1e5).toFixed(2)} L`;
+  return `PKR ${num.format(v)}`;
+}
+
+const STAGE_TONE: Record<string, string> = { warn: "bg-amber-100 text-amber-900", good: "bg-emerald-100 text-emerald-900", bad: "bg-red-100 text-red-800", "": "bg-muted text-foreground" };
+
+function StagePill({ stage }: { stage: string }) {
+  const guide = MOVE_STAGE_GUIDE[stage as keyof typeof MOVE_STAGE_GUIDE];
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${STAGE_TONE[guide?.tone || ""]}`} title={guide?.d || ""}>{guide?.n || stage}</span>;
+}
+
+/** The change from before to after, coloured by whether it is the good direction (down is good for all of these). */
+function Delta({ before, after }: { before: number; after: number }) {
+  const d = after - before;
+  if (d === 0) return <span className="text-muted-foreground">no change</span>;
+  return <span className={d < 0 ? "text-emerald-700" : "text-red-700"}>{d > 0 ? "+" : ""}{num.format(d)}</span>;
+}
+
+function Card({ label, value, sub, bad }: { label: string; value: string; sub?: React.ReactNode; bad?: boolean }) {
+  return (
+    <div className={`rounded-xl bg-card p-4 text-card-foreground ring-1 ${bad ? "ring-red-300" : "ring-foreground/10"}`}>
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+      {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
+    </div>
+  );
+}
+
+// The Movement Plan, laid out as on the old Planning dashboard's Move tab: the heading and audit mark, the stage
+// glossary, the cards (total, one per stage, sizes rebuilt, basics to buy), before → after, what the movement cannot
+// fix, then the filters, the work-order download and the pick lines. `cost` (finance or the CEO module) adds the value
+// at cost, which the old page showed to everyone who could open it.
+async function Movement({ page, gapPage, stage, shop, q, cost }: { page: number; gapPage: number; stage?: string; shop?: string; q?: string; cost: boolean }) {
   const data = await getMovementPlan({ stage, shop, q });
   if (data.error || !("rows" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
   const rows = slicePage(data.rows, page);
   const gaps = slicePage(data.gaps, gapPage);
   const filters = { stage: data.stage, shop: data.shop, q: data.q };
-  const colours = data.totals.colours;
-  const beforePct = colours ? Math.round(data.totals.completeBefore / colours * 100) : 0;
-  const afterPct = colours ? Math.round(data.totals.completeAfter / colours * 100) : 0;
+  const t = data.totals;
+  const beforePct = t.colours ? Math.round(t.completeBefore / t.colours * 100) : 0;
+  const afterPct = t.colours ? Math.round(t.completeAfter / t.colours * 100) : 0;
+  const scope = moveScope(data);
+  const fileQuery = new URLSearchParams();
+  if (data.stage) fileQuery.set("stage", data.stage);
+  if (data.shop) fileQuery.set("shop", data.shop);
+  if (data.q) fileQuery.set("q", data.q);
+  const fileHref = (format?: string) => {
+    const params = new URLSearchParams(fileQuery);
+    if (format) params.set("format", format);
+    const text = params.toString();
+    return `/planning/moves/csv${text ? `?${text}` : ""}`;
+  };
+  const fileTitle = scope.partial ? "You have filters on. This writes only the lines in view, not the full work order." : "Writes the complete work order.";
+  const fileClass = `rounded-md px-3 py-1.5 text-xs font-semibold ${scope.partial ? "bg-amber-500 text-black" : "bg-primary text-primary-foreground"}`;
   return (
     <>
-      <ReadMore
-        className="mt-4 text-sm text-muted-foreground"
-        lines={2}
-        text={`One work order, saved ${data.refreshed || "earlier"}. Pull-backs first, then what the shops are short of. A line marked with a star fills a size the shop sells and currently has none of. Nothing here writes stock into GTech. ${data.audit ? "The plan checked out: nothing is promised twice." : "The plan check did not pass. Do not action it."}${data.dropped ? ` ${num.format(data.dropped)} lines pointed at e-commerce and are left off.` : ""}`}
-      />
-      <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Pieces to move" value={num.format(data.units)} />
-        <Stat label="Pick lines" value={num.format(data.lines)} />
-        <Stat label="Empty sizes filled" value={num.format(data.emptySize)} />
-        <Stat label="Basics still to buy" value={num.format(data.basicsUnmet)} />
-      </section>
-      <p className="mt-3 text-sm text-muted-foreground">{num.format(data.basicsKept)} basic pieces stay on the shelf instead of being pulled back.</p>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <NavMenu label="Stage" items={[{ href: moveHref({ ...filters, stage: "" }), label: "All stages", current: !data.stage }, ...MOVE_STAGES.filter((item) => data.byStage[item]).map((item) => ({ href: moveHref({ ...filters, stage: item }), label: `${MOVE_STAGE_LABEL[item]} · ${num.format(data.byStage[item])} pcs`, current: data.stage === item }))]} />
-        <NavMenu label="Place" items={[{ href: moveHref({ ...filters, shop: "" }), label: "All places", current: !data.shop }, ...data.shops.map((place) => ({ href: moveHref({ ...filters, shop: place.code }), label: place.name, current: data.shop === place.code }))]} />
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <NavMenu label="Move" items={[{ href: "/planning?view=moves", label: "Movement Plan", current: true }, { href: "/planning?view=transfers", label: "Transfers", current: false }]} />
       </div>
-      {data.stage && MOVE_STAGE_NOTE[data.stage as keyof typeof MOVE_STAGE_NOTE] ? <ReadMore className="mt-3 text-sm text-muted-foreground" lines={2} text={MOVE_STAGE_NOTE[data.stage as keyof typeof MOVE_STAGE_NOTE]} /> : null}
-      <form action="/planning" className="mt-3 flex flex-wrap items-end gap-2">
-        <input type="hidden" name="view" value="moves" />
-        {data.stage ? <input type="hidden" name="stage" value={data.stage} /> : null}
-        {data.shop ? <input type="hidden" name="shop" value={data.shop} /> : null}
-        <label className="text-sm">Search <input name="q" defaultValue={data.q} placeholder="Design, colour, size, barcode" className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search</button>
-      </form>
-      <p className="mt-3 text-sm text-muted-foreground">{num.format(rows.total)} lines in this view · {num.format(data.rows.reduce((sum, row) => sum + row.units, 0))} pieces.</p>
+      <h2 className="mt-4 flex flex-wrap items-center gap-2 text-base font-semibold">
+        Movement Plan — every physical move, one list
+        {data.audit ? (
+          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-900" title="Checked after generation: no duplicate lines, nothing promised twice, no size taken out of a live colour, nothing shipped that is not on the shelf.">✓ audited — safe to action</span>
+        ) : (
+          <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">⚠ the check found issues — DO NOT ACTION</span>
+        )}
+      </h2>
+      <ReadMore
+        className="mt-1 text-sm text-muted-foreground"
+        lines={3}
+        text={`Every movement engine merged into a single work order, drawn against one shared stock ledger so no unit is ever promised twice. Every line is a real barcode with a size, so it can be picked without anyone guessing. Work the stages in order: pull-backs free the floor space the inbound stages then use. Size sets are built into this list: nothing to action on the Size sets view. Saved ${data.refreshed || "earlier"}. Nothing here writes stock into GTech.${data.dropped ? ` ${num.format(data.dropped)} lines to e-commerce were left out.` : ""}`}
+      />
+
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Stage</TableHead>
-              <TableHead>From</TableHead>
-              <TableHead className="text-right">Days there</TableHead>
-              <TableHead>To</TableHead>
-              <TableHead>Design</TableHead>
-              <TableHead>Colour / size</TableHead>
-              <TableHead>Barcode</TableHead>
-              <TableHead className="text-right">Pieces</TableHead>
-              <TableHead>Why</TableHead>
+              <TableHead>Direction</TableHead>
+              <TableHead>What it means, in plain terms</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.rows.map((row) => (
-              <TableRow key={`${row.seq}-${row.barcode}`}>
-                <TableCell>{MOVE_STAGE_LABEL[row.stage as keyof typeof MOVE_STAGE_LABEL] || row.stage}</TableCell>
-                <TableCell>{row.from}</TableCell>
-                <TableCell className="text-right tabular-nums">{row.days == null ? "—" : num.format(row.days)}</TableCell>
-                <TableCell>{row.to}</TableCell>
-                <TableCell>{row.design || "—"}{row.name ? <span className="block text-muted-foreground">{row.name}</span> : null}</TableCell>
-                <TableCell>{row.colour || "—"} {row.size}{row.star ? " ★" : ""}</TableCell>
-                <TableCell>{row.barcode || "—"}</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(row.units)}</TableCell>
-                <TableCell>{row.why || "—"}</TableCell>
+            {MOVE_STAGES.map((item) => (
+              <TableRow key={item}>
+                <TableCell><StagePill stage={item} /></TableCell>
+                <TableCell className="whitespace-nowrap text-muted-foreground">{MOVE_STAGE_GUIDE[item].dir}</TableCell>
+                <TableCell className="whitespace-normal">{MOVE_STAGE_GUIDE[item].d}</TableCell>
               </TableRow>
             ))}
-            {!rows.total ? <TableRow><TableCell colSpan={9} className="text-muted-foreground">Nothing matches.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
       </div>
-      <Pager {...rows} href={(n) => pageHref("/planning", { view: "moves", stage: data.stage || undefined, shop: data.shop || undefined, q: data.q || undefined }, n)} />
-      <h2 className="mt-8 text-sm font-medium">If the whole plan is done</h2>
-      <ReadMore className="mt-1 text-sm text-muted-foreground" lines={2} text={`Shop floors go from ${num.format(data.totals.before)} to ${num.format(data.totals.after)} pieces. Stock with no sale in 90 days goes from ${num.format(data.totals.deadBefore)} to ${num.format(data.totals.deadAfter)}. Broken sizes go from ${num.format(data.totals.gapsBefore)} to ${num.format(data.totals.gapsAfter)}. Complete size runs go from ${beforePct}% to ${afterPct}%. Shops over their ceiling: ${data.totals.overBefore} to ${data.totals.overAfter}. ${num.format(data.totals.test)} pieces are new designs on test.`} />
+
+      <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
+        <Card label="Total moves" value={num.format(data.units)} sub={`${num.format(data.lines)} pick lines${cost ? ` · ${pkrShort(data.value)} at cost` : ""}`} />
+        {MOVE_STAGES.map((item) => <Card key={item} label={MOVE_STAGE_GUIDE[item].n} value={num.format(data.byStage[item] || 0)} sub="units" />)}
+        <Card label="Sizes rebuilt" value={num.format(data.emptySize)} sub="units landing on a size the shop sells but had NONE of" />
+        <Card label="Basics to buy" value={num.format(data.basicsUnmet)} sub={`colour/size units the shops need that central holds none of · ${num.format(data.basicsKept)}u kept on shelves`} />
+      </section>
+
+      <h3 className="mt-6 text-sm font-medium">Before → after, if the whole plan is executed</h3>
+      <p className="mt-1 text-sm text-muted-foreground">Run the movement and this is where the floors land. Size figures count only colourways the shop is still selling: a dead colour leaving is a cleared rail, not a broken run.</p>
+      <section className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <Card label="Units on shop floors" value={`${num.format(t.before)} → ${num.format(t.after)}`} sub={<Delta before={t.before} after={t.after} />} />
+        <Card label="Dead stock (0 sold in 90d)" value={`${num.format(t.deadBefore)} → ${num.format(t.deadAfter)}`} sub={<><Delta before={t.deadBefore} after={t.deadAfter} /> units off the floor</>} />
+        {t.test ? <Card label="New designs on test" value={num.format(t.test)} sub="units seeded · 82% historically sell" /> : null}
+        <Card label="Broken sizes (sells it, holds none)" value={`${num.format(t.gapsBefore)} → ${num.format(t.gapsAfter)}`} sub={<Delta before={t.gapsBefore} after={t.gapsAfter} />} />
+        <Card label="Complete size runs" value={`${beforePct}% → ${afterPct}%`} sub={`${num.format(t.completeBefore)} → ${num.format(t.completeAfter)} of ${num.format(t.colours)} live colours`} />
+        <Card label="Shops over ceiling" value={`${t.overBefore} → ${t.overAfter}`} sub={`of ${data.floors.length} shops`} bad={t.overAfter > 0} />
+      </section>
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>
           <TableHeader>
@@ -1058,11 +1111,9 @@ async function Movement({ page, gapPage, stage, shop, q }: { page: number; gapPa
               <TableHead>Shop</TableHead>
               <TableHead className="text-right">In</TableHead>
               <TableHead className="text-right">Out</TableHead>
-              <TableHead className="text-right">Now</TableHead>
-              <TableHead className="text-right">After</TableHead>
+              <TableHead className="text-right">Units now → after</TableHead>
               <TableHead className="text-right">Ceiling</TableHead>
-              <TableHead className="text-right">No sale, now</TableHead>
-              <TableHead className="text-right">No sale, after</TableHead>
+              <TableHead className="text-right">Dead now → after</TableHead>
               <TableHead className="text-right">Broken sizes</TableHead>
               <TableHead className="text-right">Complete runs</TableHead>
             </TableRow>
@@ -1070,53 +1121,116 @@ async function Movement({ page, gapPage, stage, shop, q }: { page: number; gapPa
           <TableBody>
             {data.floors.map((row) => (
               <TableRow key={row.name}>
-                <TableCell>{row.name}</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(row.inbound)}</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(row.outbound)}</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(row.before)}</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(row.after)}{row.ceiling && row.after > row.ceiling ? " · over" : ""}</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(row.ceiling)}</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(row.deadBefore)}</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(row.deadAfter)}</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(row.gapsBefore)} → {num.format(row.gapsAfter)}</TableCell>
-                <TableCell className="text-right tabular-nums">{row.completeBefore}% → {row.completeAfter}%</TableCell>
+                <TableCell className="font-medium">{row.name}</TableCell>
+                <TableCell className="text-right tabular-nums text-emerald-700">+{num.format(row.inbound)}</TableCell>
+                <TableCell className="text-right tabular-nums text-amber-700">-{num.format(row.outbound)}</TableCell>
+                <TableCell className="text-right tabular-nums">{num.format(row.before)} → <span className={`font-semibold ${row.ceiling && row.after > row.ceiling ? "text-red-700" : ""}`}>{num.format(row.after)}</span></TableCell>
+                <TableCell className="text-right tabular-nums text-muted-foreground">{num.format(row.ceiling)}</TableCell>
+                <TableCell className="text-right tabular-nums">{num.format(row.deadBefore)} → {num.format(row.deadAfter)} <Delta before={row.deadBefore} after={row.deadAfter} /></TableCell>
+                <TableCell className="text-right tabular-nums">{num.format(row.gapsBefore)} → {num.format(row.gapsAfter)} <Delta before={row.gapsBefore} after={row.gapsAfter} /></TableCell>
+                <TableCell className="text-right tabular-nums">{row.completeBefore}% → <span className="font-semibold">{row.completeAfter}%</span></TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </div>
-      <h2 className="mt-8 text-sm font-medium">What this plan cannot fix</h2>
-      <ReadMore className="mt-1 text-sm text-muted-foreground" lines={2} text={`${num.format(data.gaps.length)} sizes the shops sell and hold none of. ${num.format(data.gapBuy)} the warehouse does not hold at all, so those are a buy or a production order. ${num.format(data.gapShort)} the warehouse had, and the other shops took them. A different size is not sent in their place.`} />
+
+      {data.gaps.length ? (
+        <>
+          <h3 className="mt-6 text-sm font-medium">⚠ What this movement cannot fix — {num.format(data.gaps.length)} sizes shops sell but will not get</h3>
+          <p className="mt-1 text-sm text-muted-foreground"><b>{num.format(data.gapBuy)}</b> central holds none of at all → buy or produce. <b>{num.format(data.gapShort)}</b> central had some but it ran out across the other shops → under-supplied. No substitute size is ever sent; that would just move the problem onto a shop floor.</p>
+          <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Design</TableHead>
+                  <TableHead>Colour / size</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead className="text-right">Shops short</TableHead>
+                  <TableHead className="text-right">Sells/yr</TableHead>
+                  <TableHead className="text-right">Central holds</TableHead>
+                  <TableHead>Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {gaps.rows.map((row) => {
+                  const buy = row.central <= 0;
+                  return (
+                    <TableRow key={`${row.design}-${row.colour}-${row.size}`}>
+                      <TableCell><span className="font-medium">{row.design || "—"}</span>{row.name ? <span className="block text-muted-foreground">{row.name}</span> : null}</TableCell>
+                      <TableCell><span className="font-medium">{row.colour || "—"}</span> {row.size}</TableCell>
+                      <TableCell className="text-muted-foreground">{row.category || "—"}</TableCell>
+                      <TableCell className="text-right font-medium tabular-nums">{num.format(row.shops)}</TableCell>
+                      <TableCell className="text-right tabular-nums text-emerald-700">{num.format(row.demand)}</TableCell>
+                      <TableCell className={`text-right tabular-nums ${buy ? "text-red-700" : "text-muted-foreground"}`}>{num.format(row.central)}</TableCell>
+                      <TableCell><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${buy ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`}>{buy ? "BUY / PRODUCE" : "under-supplied"}</span></TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+          <Pager {...gaps} href={(n) => pageHref("/planning", { view: "moves", stage: data.stage || undefined, shop: data.shop || undefined, q: data.q || undefined, page: page > 1 ? String(page) : undefined }, n, "gap")} />
+        </>
+      ) : null}
+
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <NavMenu label="Stage" items={[{ href: moveHref({ ...filters, stage: "" }), label: "All stages", current: !data.stage }, ...MOVE_STAGES.filter((item) => data.byStage[item]).map((item) => ({ href: moveHref({ ...filters, stage: item }), label: `${MOVE_STAGE_GUIDE[item].n} (${num.format(data.byStage[item])}u)`, current: data.stage === item }))]} />
+        <NavMenu label="Location" items={[{ href: moveHref({ ...filters, shop: "" }), label: "All locations", current: !data.shop }, ...data.shops.map((place) => ({ href: moveHref({ ...filters, shop: place.code }), label: place.name, current: data.shop === place.code }))]} />
+        <form action="/planning" className="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="view" value="moves" />
+          {data.stage ? <input type="hidden" name="stage" value={data.stage} /> : null}
+          {data.shop ? <input type="hidden" name="shop" value={data.shop} /> : null}
+          <input name="q" defaultValue={data.q} placeholder="design / barcode / colour…" aria-label="Find a design, barcode or colour" className="min-w-52 rounded-md border bg-background px-2 py-1 text-sm" />
+          <button type="submit" className="rounded-md border px-3 py-1 text-sm">Find</button>
+        </form>
+        <span className="text-sm text-muted-foreground">{num.format(data.rows.length)} of {num.format(data.lines)} lines · {num.format(data.viewUnits)} units{cost ? ` · ${pkrShort(data.viewValue)} at cost` : ""}</span>
+        {data.rows.length ? (
+          <>
+            <a href={fileHref()} title={fileTitle} className={fileClass}>{scope.partial ? `⬇ CSV — ${num.format(data.rows.length)} of ${num.format(data.lines)} lines (PARTIAL)` : `⬇ Work order CSV — all ${num.format(data.lines)} lines`}</a>
+            <a href={fileHref("xlsx")} title={fileTitle} className={fileClass}>{scope.partial ? "⬇ Excel (PARTIAL)" : "⬇ Excel"}</a>
+          </>
+        ) : null}
+      </div>
+      {scope.partial ? <p className="mt-2 text-xs text-amber-700">Filters are on: a download now holds only these lines and is named PARTIAL. The other {num.format(data.lines - data.rows.length)} lines of the plan are not in it and will not move.</p> : null}
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="text-right">#</TableHead>
+              <TableHead>Stage</TableHead>
+              <TableHead>From</TableHead>
+              <TableHead className="text-right" title="How long this exact barcode has sat at the place it is moving FROM (age of the oldest unit still on hand). A pull-back needs 90+ days here before 'sold nothing in 90 days' means anything.">Days there</TableHead>
+              <TableHead>To</TableHead>
               <TableHead>Design</TableHead>
               <TableHead>Colour / size</TableHead>
-              <TableHead>Category</TableHead>
-              <TableHead className="text-right">Shops short</TableHead>
-              <TableHead className="text-right">Sold in a year</TableHead>
-              <TableHead className="text-right">Warehouse</TableHead>
-              <TableHead>Action</TableHead>
+              <TableHead>Barcode</TableHead>
+              <TableHead className="text-right">Units</TableHead>
+              {cost ? <TableHead className="text-right">Value (cost)</TableHead> : null}
+              <TableHead>Why</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {gaps.rows.map((row) => (
-              <TableRow key={`${row.design}-${row.colour}-${row.size}`}>
-                <TableCell>{row.design || "—"}{row.name ? <span className="block text-muted-foreground">{row.name}</span> : null}</TableCell>
-                <TableCell>{row.colour || "—"} {row.size}</TableCell>
-                <TableCell>{row.category || "—"}</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(row.shops)}</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(row.demand)}</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(row.central)}</TableCell>
-                <TableCell>{row.action}</TableCell>
+            {rows.rows.map((row) => (
+              <TableRow key={`${row.seq}-${row.barcode}`}>
+                <TableCell className="text-right text-xs tabular-nums text-muted-foreground">{row.seq}</TableCell>
+                <TableCell><StagePill stage={row.stage} /></TableCell>
+                <TableCell>{row.from}</TableCell>
+                <TableCell className="text-right tabular-nums">{daysThere(row.days)}</TableCell>
+                <TableCell className="font-medium">{row.to}</TableCell>
+                <TableCell><span className="font-medium">{row.design || "—"}</span>{row.name ? <span className="block text-muted-foreground">{row.name}</span> : null}</TableCell>
+                <TableCell>{row.colour || "—"} <span className="font-medium">{row.size}</span>{row.star ? <span className="text-emerald-700" title="This size is one the shop sells but currently holds NONE of: this line rebuilds the run."> ★</span> : null}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">{row.barcode || "—"}</TableCell>
+                <TableCell className="text-right font-medium tabular-nums">{num.format(row.units)}</TableCell>
+                {cost ? <TableCell className="text-right tabular-nums">{pkrShort(row.value)}</TableCell> : null}
+                <TableCell className="whitespace-normal text-xs text-muted-foreground">{row.why || "—"}</TableCell>
               </TableRow>
             ))}
-            {!gaps.total ? <TableRow><TableCell colSpan={7} className="text-muted-foreground">Nothing the plan left unfixed.</TableCell></TableRow> : null}
+            {!rows.total ? <TableRow><TableCell colSpan={cost ? 11 : 10} className="text-center text-muted-foreground">Nothing matches.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
       </div>
-      <Pager {...gaps} href={(n) => pageHref("/planning", { view: "moves", stage: data.stage || undefined, shop: data.shop || undefined, q: data.q || undefined }, n, "gap")} />
+      <Pager {...rows} href={(n) => pageHref("/planning", { view: "moves", stage: data.stage || undefined, shop: data.shop || undefined, q: data.q || undefined, gap: gapPage > 1 ? String(gapPage) : undefined }, n)} />
     </>
   );
 }

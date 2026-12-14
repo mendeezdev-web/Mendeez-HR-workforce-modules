@@ -8,6 +8,12 @@ function label(key: string) {
   return OUTLET_WALK_STATION[key] || key.replace(/_/g, " ");
 }
 
+/** Why the last picture of a place was sent back (the check asked for a retake), so the page can keep saying it. */
+function retakeAsked(station: { status?: string; attempts?: object[] } | undefined): string {
+  if (!station || station.status !== "retake") return "";
+  return String((station.attempts?.at(-1) as { retake_reason?: string | null } | undefined)?.retake_reason || "The check asked for this picture again.").slice(0, 200);
+}
+
 // Only this shop's walks for the seven days on screen, read fresh on every load. Reading every shop's walks for 40 days
 // (about 15 MB, each walk carries every picture's AI verdict) kept the page on "Loading…" on a phone, and the copy held
 // for a minute hid a walk or a picture that was just saved when the page refreshed.
@@ -84,7 +90,7 @@ export async function getOutletWalk(code: string, rawDate?: string) {
     const retakes = station?.retakes ?? Math.max(0, (station?.attempts?.length || 0) - 1);
     // The accepted picture, or the latest one while a retake is still open. Only database photos (PF-…) have a picture.
     const photo = String(station?.final?.photo_id || station?.attempts?.at(-1)?.photo_id || "");
-    return { key, label: label(key), status: station?.status || "pending", retakes, forced: !!station?.forced, skip: String(station?.skip_reason || "").slice(0, 80), photo: photo.startsWith("PF-") ? photo : "" };
+    return { key, label: label(key), status: station?.status || "pending", retakes, forced: !!station?.forced, skip: String(station?.skip_reason || "").slice(0, 80), photo: photo.startsWith("PF-") ? photo : "", retake: retakeAsked(station) };
   });
   const issues = (walk?.scores?.issues || [])
     .map((issue) => ({ station: label(String(issue.station || "")), severity: String(issue.severity || ""), text: String(issue.text || "").slice(0, 160) }))
@@ -128,6 +134,7 @@ export async function getOutletWalk(code: string, rawDate?: string) {
         forced: !!st?.forced,
         skip: String(st?.skip_reason || "").slice(0, 80),
         photo: photo.startsWith("PF-") ? photo : "",
+        retake: retakeAsked(st),
         review,
       };
     }),

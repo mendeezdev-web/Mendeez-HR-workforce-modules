@@ -1,8 +1,14 @@
 "use server";
 
-import type { Counts } from "@/lib/types";
+import { REASON_DAYS } from "@/lib/constants";
+import type { Counts, DayFile, MonthDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { person, requireModule } from "@/lib/access";
+import { person, requireModule, shopLock } from "@/lib/access";
+import { scopedCodes } from "@/lib/access-shops";
+import { needsReasonStatus, reasonRules } from "@/lib/live/outlet-audit";
+import { monthKey, readSelfAuditDoc, saveSelfAuditDoc } from "@/lib/records/self-audit";
+import { addDays, pktToday } from "@/lib/services/dates";
+import { shopByCode } from "@/lib/shops";
 import { countShopFor } from "@/lib/live/self-audit-access";
 import { loadCountDay, saveCountDay, saveCountRound } from "@/lib/live/self-audit-count";
 import * as R from "@/lib/self-audit-rules";
@@ -113,6 +119,49 @@ export async function recountCount(formData: FormData) {
     }
   } catch {
     flag = "e=save";
+  }
+  backToAudit(store, flag);
+}
+
+/**
+ * Why a count was missed, finished late or not finished: a reason from the list and a few words, kept on the shop's
+ * month record under remarks[date]. The shop gives it for its own last 14 count days (or for today, before the day is
+ * missed); anyone else who can open the shop on Outlets (area managers, head office) may give it for that shop. A later
+ * reason replaces the earlier one, and the earlier ones are kept in prev.
+ */
+export async function saveCountReason(formData: FormData) {
+  const email = await requireModule("outlets");
+  const locked = shopLock(email);
+  const store = locked || String(formData.get("shop") ?? "").trim();
+  const codes = await scopedCodes(email);
+  if (!shopByCode(store) || (codes && !codes.includes(store))) redirect("/outlets/audit?e=reason-shop");
+  const today = pktToday();
+  const date = String(formData.get("date") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim();
+  const note = String(formData.get("note") ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 300);
+  let flag = "e=reason-saved";
+  try {
+    const rules = await reasonRules();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today || date < addDays(today, -REASON_DAYS) || !rules.isCountDay(date)) flag = "e=reason-day";
+    else if (!rules.reasons.includes(reason)) flag = "e=reason-pick";
+    else if (reason === "Other" && note.length < 5) flag = "e=reason-other";
+    else {
+      const month = date.slice(0, 7);
+      const key = monthKey(store, month);
+      const doc = ((await readSelfAuditDoc(key)) ?? { store, month, days: {} }) as unknown as MonthDoc;
+      const status = rules.statusOf(((doc.days || {}) as unknown as Record<string, DayFile>)[date] || null, date, today);
+      // a shop cannot attach a reason to a day it counted on time
+      if (locked && date < today && !needsReasonStatus(status, date, today)) flag = "e=reason-ontime";
+      else {
+        const who = person(email);
+        const old = doc.remarks?.[date];
+        const prev = old ? [...(old.prev || []), { reason: old.reason, note: old.note, by: old.by, at: old.at }].slice(-5) : [];
+        doc.remarks = { ...(doc.remarks || {}), [date]: { reason, note, by: email, by_name: who?.name || email, role: locked ? "shop" : "head office or area manager", at: R.pktStamp(), prev } };
+        await saveSelfAuditDoc(key, store, month, doc as unknown as Record<string, unknown>);
+      }
+    }
+  } catch {
+    flag = "e=reason-save";
   }
   backToAudit(store, flag);
 }

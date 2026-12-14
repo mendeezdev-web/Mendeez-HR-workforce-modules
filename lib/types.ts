@@ -3872,7 +3872,7 @@ export type CountCard = {
   tag: number | null;
 };
 
-export type CountDay = { date: string; status: string; planned: number; matched: number; submitted: string };
+export type CountDay = { date: string; status: string; planned: number; matched: number; submitted: string; remark: { reason: string; note: string; by: string } | null; needsReason: boolean };
 
 // ---- lib/live/outlet-bonus ----
 
@@ -4406,7 +4406,7 @@ export type OutletWalkDefect = {
 
 export type WalkDay = { date: string; status: "done" | "open" | "none"; condition: number | null; compliance: number | null; done: number; of: number; finished: string };
 
-export type OutletWalkStation = { key: string; label: string; status: string; retakes: number; forced: boolean; skip: string; photo: string };
+export type OutletWalkStation = { key: string; label: string; status: string; retakes: number; forced: boolean; skip: string; photo: string; retake: string };
 
 export type WalkIssue = { station: string; severity: string; text: string };
 
@@ -4866,6 +4866,9 @@ export type PlanningMovesLine = {
   units: number;
   why: string;
   star: boolean;
+  category: string;
+  /** Value at cost. Shown only to people who may see cost (finance or the CEO module). */
+  value: number;
 };
 
 export type PlanningMovesShop = { name: string; inbound: number; outbound: number; before: number; after: number; ceiling: number; deadBefore: number; deadAfter: number; gapsBefore: number; gapsAfter: number; completeBefore: number; completeAfter: number };
@@ -4903,6 +4906,10 @@ export type MovesPack = {
   emptySize: number;
   basicsUnmet: number;
   basicsKept: number;
+  /** Value at cost of every line of the plan, and of the lines in view. */
+  value: number;
+  viewValue: number;
+  viewUnits: number;
   totals: PlanningMovesPack["totals"];
   floors: PlanningMovesShop[];
   gapBuy: number;
@@ -6045,7 +6052,7 @@ export type AuditShop = {
   tag: number | null;
 };
 
-export type AuditDay = { date: string; status: string; submitted: string; planned: number; matched: number; variances: number; name: string };
+export type AuditDay = { date: string; status: string; submitted: string; planned: number; matched: number; variances: number; name: string; reason: string };
 
 export type AuditVariance = {
   id: string;
@@ -7149,7 +7156,10 @@ export type GscResponse = { rows?: GscRow[]; error?: { message?: string } };
 
 // ---- lib/live/self-audit-count ----
 
-export type MonthDoc = { store: string; month: string; days: Record<string, Day> };
+/** Why a count day was missed, late or not finished: a reason from the list and a few words. Earlier ones are kept in prev. */
+export type CountRemark = { reason: string; note: string; by: string; by_name?: string; role?: string; at: string; prev?: { reason: string; note: string; by: string; at: string }[] };
+
+export type MonthDoc = { store: string; month: string; days: Record<string, Day>; remarks?: Record<string, CountRemark> };
 
 export type Loaded = { store: string; today: string; monthYm: string; rules: SelfAuditRules; book: Book | null; round: RoundDoc; month: MonthDoc; roundBefore: string; monthBefore: string };
 
@@ -8805,6 +8815,17 @@ export type StockVariant = {
 };
 
 export type StockSelection = { key: string; lines: { size: string; qty: number }[] };
+
+/** One line of a barcode list after reading: the barcode and how many pieces. */
+export type BarcodeLine = { bc: string; qty: number };
+
+/** What a barcode in the list is, from the stock list: shown to the shop before it sends. */
+export type BarcodeMatch = { bc: string; qty: number; asked: number; avail: number; design: string; name: string; colour: string; size: string };
+
+/** A barcode of the list that is not sent: the warehouse holds none of it, or it is not in the stock list at all. */
+export type BarcodeLeft = { bc: string; asked: number; name: string; why: "none" | "unknown" };
+
+export type BarcodeCheck = { ok: true; rows: BarcodeMatch[]; left: BarcodeLeft[]; designs: number; pieces: number } | { ok: false; error: string; left?: BarcodeLeft[] };
 
 export type StockRaise = { shop: { code: string; name: string }; by: { email: string; name: string }; at: string; note: string; priority: string };
 
