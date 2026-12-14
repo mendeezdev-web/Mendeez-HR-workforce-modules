@@ -4910,6 +4910,9 @@ export type MovesPack = {
   value: number;
   viewValue: number;
   viewUnits: number;
+  /** How the lines are sorted: a column of MOVE_SORTS, and the direction. */
+  sort: string;
+  dir: "asc" | "desc";
   totals: PlanningMovesPack["totals"];
   floors: PlanningMovesShop[];
   gapBuy: number;

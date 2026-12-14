@@ -1,5 +1,5 @@
-import { ECOM, MOVE_STAGE_GUIDE, PLANNING_MOVES_STAGES } from "@/lib/constants";
-import type { MovesFail, MovesPack, PlanningMovesPack, RawRecord } from "@/lib/types";
+import { ECOM, MOVE_SORTS, MOVE_STAGE_GUIDE, PLANNING_MOVES_STAGES, STAGE_ORDER } from "@/lib/constants";
+import type { MovesFail, MovesPack, PlanningMovesLine, PlanningMovesPack, RawRecord } from "@/lib/types";
 import { getMoveFeed } from "@/lib/live/planning-move-feed";
 
 function text(value: unknown, max = 140) {
@@ -108,16 +108,46 @@ async function load(): Promise<PlanningMovesPack | null> {
   }
 }
 
-export function moveHref(next: { stage?: string; shop?: string; q?: string }) {
+export function moveHref(next: { stage?: string; shop?: string; q?: string; sort?: string; dir?: string }) {
   const params = new URLSearchParams();
   params.set("view", "moves");
   if (next.stage) params.set("stage", next.stage);
   if (next.shop) params.set("shop", next.shop);
   if (next.q) params.set("q", next.q);
+  if (next.sort && next.sort !== "seq") params.set("sort", next.sort);
+  if (next.dir === "desc") params.set("dir", "desc");
   return `/planning?${params.toString()}`;
 }
 
-export async function getMovementPlan(raw: { stage?: string; shop?: string; q?: string }): Promise<MovesPack | MovesFail> {
+/** What a line is compared by for each sortable column. A line with no arrival record sorts as the youngest. */
+const SORT_KEY: Record<(typeof MOVE_SORTS)[number], (line: PlanningMovesLine) => string | number> = {
+  seq: (line) => line.seq,
+  stage: (line) => STAGE_ORDER[line.stage] || 99,
+  from: (line) => line.from.toLowerCase(),
+  days: (line) => line.days ?? -1,
+  to: (line) => line.to.toLowerCase(),
+  design: (line) => line.design.toLowerCase(),
+  colour: (line) => `${line.colour} ${line.size}`.toLowerCase(),
+  barcode: (line) => line.barcode,
+  units: (line) => line.units,
+  value: (line) => line.value,
+  why: (line) => line.why.toLowerCase(),
+};
+
+/** The lines in the asked order. Ties keep the work order's own order, so a sort never shuffles equal lines. */
+function sortLines(rows: PlanningMovesLine[], sort: (typeof MOVE_SORTS)[number], dir: "asc" | "desc") {
+  if (sort === "seq" && dir === "asc") return rows;
+  const key = SORT_KEY[sort];
+  const sign = dir === "desc" ? -1 : 1;
+  return [...rows].sort((a, b) => {
+    const x = key(a);
+    const y = key(b);
+    const diff = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+    return diff * sign || a.seq - b.seq;
+  });
+}
+
+export async function getMovementPlan(raw: { stage?: string; shop?: string; q?: string; sort?: string; dir?: string }): Promise<MovesPack | MovesFail> {
   const pack = await load();
   if (!pack) return { error: "The movement plan could not be read." };
   const stage = (PLANNING_MOVES_STAGES as readonly string[]).includes(raw.stage || "") ? String(raw.stage) : "";
@@ -134,12 +164,15 @@ export async function getMovementPlan(raw: { stage?: string; shop?: string; q?: 
     byStage[line.stage] = (byStage[line.stage] || 0) + line.units;
     units += line.units;
   }
-  const rows = pack.lines.filter((line) => {
+  const sort = ((MOVE_SORTS as readonly string[]).includes(raw.sort || "") ? raw.sort : "seq") as (typeof MOVE_SORTS)[number];
+  const dir = raw.dir === "desc" ? "desc" : "asc";
+  const matched = pack.lines.filter((line) => {
     if (stage && line.stage !== stage) return false;
     if (shop && line.fromCode !== shop && line.toCode !== shop) return false;
     if (!q) return true;
     return `${line.design} ${line.name} ${line.barcode} ${line.colour} ${line.size}`.toLowerCase().includes(q);
   });
+  const rows = sortLines(matched, sort, dir);
   return {
     error: "",
     refreshed: pack.refreshed,
@@ -157,6 +190,8 @@ export async function getMovementPlan(raw: { stage?: string; shop?: string; q?: 
     value: pack.lines.reduce((sum, line) => sum + line.value, 0),
     viewValue: rows.reduce((sum, line) => sum + line.value, 0),
     viewUnits: rows.reduce((sum, line) => sum + line.units, 0),
+    sort,
+    dir,
     shops: [...shops.entries()].map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name)),
     totals: pack.totals,
     floors: pack.shops,

@@ -3295,6 +3295,11 @@ export const PLANNING_MOVES_STAGES = ["pull-back", "basics", "shortfall", "reple
 
 export const MOVE_STAGES = PLANNING_MOVES_STAGES;
 
+/** The columns the Movement Plan lines can be sorted by (?sort=, with ?dir=asc|desc). "seq" is the work order's own order. */
+export const MOVE_SORT_LABEL: Record<string, string> = { seq: "Work order (#)", stage: "Stage", from: "From", days: "Days there", to: "To", design: "Design", colour: "Colour / size", barcode: "Barcode", units: "Units", value: "Value (cost)", why: "Why" };
+
+export const MOVE_SORTS = ["seq", "stage", "from", "days", "to", "design", "colour", "barcode", "units", "value", "why"] as const;
+
 export const MOVE_STAGE_LABEL: Record<(typeof PLANNING_MOVES_STAGES)[number], string> = {
   "pull-back": "Pull back",
   basics: "Basics",

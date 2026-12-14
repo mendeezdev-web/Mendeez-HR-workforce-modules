@@ -1,4 +1,4 @@
-import { BUY_RANKS, BUY_RANK_LABEL, DAILY_WINDOWS, DAILY_WINDOW_LABEL, EX_GROUPS, EX_GROUP_LABEL, MOVE_STAGES, MOVE_STAGE_GUIDE, PLANNING_VIEWS, PRICE_OFFER_LABEL, PRICE_SHOWS, PRICE_SHOW_LABEL, THROUGH_BANDS, THROUGH_BAND_LABEL } from "@/lib/constants";
+import { BUY_RANKS, BUY_RANK_LABEL, DAILY_WINDOWS, DAILY_WINDOW_LABEL, EX_GROUPS, EX_GROUP_LABEL, MOVE_SORTS, MOVE_SORT_LABEL, MOVE_STAGES, MOVE_STAGE_GUIDE, PLANNING_VIEWS, PRICE_OFFER_LABEL, PRICE_SHOWS, PRICE_SHOW_LABEL, THROUGH_BANDS, THROUGH_BAND_LABEL } from "@/lib/constants";
 import type { PlanningPlanningView, PlanningView } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
@@ -38,7 +38,7 @@ function dbError(e: unknown) {
     : "GTech did not answer. The login is saved, but the SQL port may be blocked from this PC.";
 }
 
-export default async function PlanningPage({ searchParams }: { searchParams: Promise<{ view?: string; page?: string; q?: string; stage?: string; shop?: string; gap?: string; rank?: string; cat?: string; sup?: string; show?: string; group?: string; cut?: string; sku?: string; when?: string; under?: string; band?: string; win?: string }> }) {
+export default async function PlanningPage({ searchParams }: { searchParams: Promise<{ view?: string; page?: string; q?: string; stage?: string; shop?: string; sort?: string; dir?: string; gap?: string; rank?: string; cat?: string; sup?: string; show?: string; group?: string; cut?: string; sku?: string; when?: string; under?: string; band?: string; win?: string }> }) {
   const email = await requireUser();
   const q = await searchParams;
   const view = (PLANNING_VIEWS.some((v) => v[0] === q.view) ? q.view : "command") as PlanningPlanningView;
@@ -70,7 +70,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
       {/* keyed on the view: the header and the view menu show at once, and a new view shows its own loading block */}
       <Suspense key={view} fallback={<BlockLoading label={PLANNING_VIEWS.find((v) => v[0] === view)?.[1] || "this view"} />}>
       {view === "command" ? <Command page={readPage(q.page)} q={q.q} /> : null}
-      {view === "moves" ? <Movement page={readPage(q.page)} gapPage={readPage(q.gap)} stage={q.stage} shop={q.shop} q={q.q} cost={canOpen(email, "finance") || canOpen(email, "ceo")} /> : null}
+      {view === "moves" ? <Movement page={readPage(q.page)} gapPage={readPage(q.gap)} stage={q.stage} shop={q.shop} q={q.q} sort={q.sort} dir={q.dir} cost={canOpen(email, "finance") || canOpen(email, "ceo")} /> : null}
       {view === "transfers" ? <Transfers page={readPage(q.page)} q={q.q} /> : null}
       {view === "buy" ? <Buy page={readPage(q.page)} supPage={readPage(q.sup)} rank={q.rank} cat={q.cat} q={q.q} /> : null}
       {view === "cutting" ? <Cutting page={readPage(q.page)} skuPage={readPage(q.sku)} q={q.q} cut={q.cut} /> : null}
@@ -1025,12 +1025,29 @@ function Card({ label, value, sub, bad }: { label: string; value: string; sub?: 
 // glossary, the cards (total, one per stage, sizes rebuilt, basics to buy), before → after, what the movement cannot
 // fix, then the filters, the work-order download and the pick lines. `cost` (finance or the CEO module) adds the value
 // at cost, which the old page showed to everyone who could open it.
-async function Movement({ page, gapPage, stage, shop, q, cost }: { page: number; gapPage: number; stage?: string; shop?: string; q?: string; cost: boolean }) {
-  const data = await getMovementPlan({ stage, shop, q });
+async function Movement({ page, gapPage, stage, shop, q, sort, dir, cost }: { page: number; gapPage: number; stage?: string; shop?: string; q?: string; sort?: string; dir?: string; cost: boolean }) {
+  // sorting by value at cost is only for people who may see cost
+  const data = await getMovementPlan({ stage, shop, q, sort: !cost && sort === "value" ? undefined : sort, dir });
   if (data.error || !("rows" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
   const rows = slicePage(data.rows, page);
   const gaps = slicePage(data.gaps, gapPage);
-  const filters = { stage: data.stage, shop: data.shop, q: data.q };
+  const filters = { stage: data.stage, shop: data.shop, q: data.q, sort: data.sort, dir: data.dir };
+  const sorted = data.sort !== "seq" || data.dir === "desc";
+  // the page links keep the filters and the sort
+  const keep = { view: "moves", stage: data.stage || undefined, shop: data.shop || undefined, q: data.q || undefined, sort: data.sort !== "seq" ? data.sort : undefined, dir: data.dir === "desc" ? "desc" : undefined };
+  // A column heading sorts by that column; a second click turns it round. Numbers start largest first.
+  const head = (key: (typeof MOVE_SORTS)[number], label: string, opts: { right?: boolean; title?: string } = {}) => {
+    const on = data.sort === key;
+    const firstDir = key === "days" || key === "units" || key === "value" ? "desc" : "asc";
+    const next = on ? (data.dir === "asc" ? "desc" : "asc") : firstDir;
+    return (
+      <TableHead className={opts.right ? "text-right" : undefined} title={opts.title} aria-sort={on ? (data.dir === "asc" ? "ascending" : "descending") : undefined}>
+        <Link href={moveHref({ ...filters, sort: key, dir: next })} scroll={false} className={`whitespace-nowrap hover:underline ${on ? "font-semibold text-foreground" : ""}`} title={`${opts.title ? opts.title + " " : ""}Sort by ${label.toLowerCase()}`}>
+          {label}{on ? (data.dir === "asc" ? " ▲" : " ▼") : <span className="text-muted-foreground/50"> ↕</span>}
+        </Link>
+      </TableHead>
+    );
+  };
   const t = data.totals;
   const beforePct = t.colours ? Math.round(t.completeBefore / t.colours * 100) : 0;
   const afterPct = t.colours ? Math.round(t.completeAfter / t.colours * 100) : 0;
@@ -1039,6 +1056,8 @@ async function Movement({ page, gapPage, stage, shop, q, cost }: { page: number;
   if (data.stage) fileQuery.set("stage", data.stage);
   if (data.shop) fileQuery.set("shop", data.shop);
   if (data.q) fileQuery.set("q", data.q);
+  if (data.sort !== "seq") fileQuery.set("sort", data.sort);
+  if (data.dir === "desc") fileQuery.set("dir", "desc");
   const fileHref = (format?: string) => {
     const params = new URLSearchParams(fileQuery);
     if (format) params.set("format", format);
@@ -1170,7 +1189,7 @@ async function Movement({ page, gapPage, stage, shop, q, cost }: { page: number;
               </TableBody>
             </Table>
           </div>
-          <Pager {...gaps} href={(n) => pageHref("/planning", { view: "moves", stage: data.stage || undefined, shop: data.shop || undefined, q: data.q || undefined, page: page > 1 ? String(page) : undefined }, n, "gap")} />
+          <Pager {...gaps} href={(n) => pageHref("/planning", { ...keep, page: page > 1 ? String(page) : undefined }, n, "gap")} />
         </>
       ) : null}
 
@@ -1181,6 +1200,8 @@ async function Movement({ page, gapPage, stage, shop, q, cost }: { page: number;
           <input type="hidden" name="view" value="moves" />
           {data.stage ? <input type="hidden" name="stage" value={data.stage} /> : null}
           {data.shop ? <input type="hidden" name="shop" value={data.shop} /> : null}
+          {data.sort !== "seq" ? <input type="hidden" name="sort" value={data.sort} /> : null}
+          {data.dir === "desc" ? <input type="hidden" name="dir" value="desc" /> : null}
           <input name="q" defaultValue={data.q} placeholder="design / barcode / colour…" aria-label="Find a design, barcode or colour" className="min-w-52 rounded-md border bg-background px-2 py-1 text-sm" />
           <button type="submit" className="rounded-md border px-3 py-1 text-sm">Find</button>
         </form>
@@ -1192,22 +1213,31 @@ async function Movement({ page, gapPage, stage, shop, q, cost }: { page: number;
           </>
         ) : null}
       </div>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <NavMenu
+          label="Sort by"
+          items={MOVE_SORTS.filter((key) => cost || key !== "value").map((key) => ({ href: moveHref({ ...filters, sort: key, dir: key === data.sort ? data.dir : key === "days" || key === "units" || key === "value" ? "desc" : "asc" }), label: MOVE_SORT_LABEL[key], current: data.sort === key }))}
+        />
+        <NavMenu label="Order" items={[{ href: moveHref({ ...filters, dir: "asc" }), label: "Smallest first (A to Z)", current: data.dir === "asc" }, { href: moveHref({ ...filters, dir: "desc" }), label: "Largest first (Z to A)", current: data.dir === "desc" }]} />
+        {sorted ? <Link href={moveHref({ ...filters, sort: "seq", dir: "asc" })} scroll={false} className="text-sm underline">Back to work order</Link> : null}
+        <span className="text-xs text-muted-foreground">Or click a column heading. The downloads follow the same order; the # column always keeps the work order number.</span>
+      </div>
       {scope.partial ? <p className="mt-2 text-xs text-amber-700">Filters are on: a download now holds only these lines and is named PARTIAL. The other {num.format(data.lines - data.rows.length)} lines of the plan are not in it and will not move.</p> : null}
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="text-right">#</TableHead>
-              <TableHead>Stage</TableHead>
-              <TableHead>From</TableHead>
-              <TableHead className="text-right" title="How long this exact barcode has sat at the place it is moving FROM (age of the oldest unit still on hand). A pull-back needs 90+ days here before 'sold nothing in 90 days' means anything.">Days there</TableHead>
-              <TableHead>To</TableHead>
-              <TableHead>Design</TableHead>
-              <TableHead>Colour / size</TableHead>
-              <TableHead>Barcode</TableHead>
-              <TableHead className="text-right">Units</TableHead>
-              {cost ? <TableHead className="text-right">Value (cost)</TableHead> : null}
-              <TableHead>Why</TableHead>
+              {head("seq", "#", { right: true })}
+              {head("stage", "Stage")}
+              {head("from", "From")}
+              {head("days", "Days there", { right: true, title: "How long this exact barcode has sat at the place it is moving FROM (age of the oldest unit still on hand). A pull-back needs 90+ days here before 'sold nothing in 90 days' means anything." })}
+              {head("to", "To")}
+              {head("design", "Design")}
+              {head("colour", "Colour / size")}
+              {head("barcode", "Barcode")}
+              {head("units", "Units", { right: true })}
+              {cost ? head("value", "Value (cost)", { right: true }) : null}
+              {head("why", "Why")}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -1230,7 +1260,7 @@ async function Movement({ page, gapPage, stage, shop, q, cost }: { page: number;
           </TableBody>
         </Table>
       </div>
-      <Pager {...rows} href={(n) => pageHref("/planning", { view: "moves", stage: data.stage || undefined, shop: data.shop || undefined, q: data.q || undefined, gap: gapPage > 1 ? String(gapPage) : undefined }, n)} />
+      <Pager {...rows} href={(n) => pageHref("/planning", { ...keep, gap: gapPage > 1 ? String(gapPage) : undefined }, n)} />
     </>
   );
 }
