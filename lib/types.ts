@@ -6780,6 +6780,8 @@ export type SaleShop = {
   yesterday: { net: number; target: number | null; pct: number | null; bills: number };
   month: { net: number; target: number | null; pct: number | null; pace: number | null; need: number | null; bills: number };
   zones: SaleZones;
+  /** Sales by zone in Rs (red table, Buy 2 Get 1, full price, other, gift), so shops can be added up. */
+  zoneSales: { R: number; B: number; F: number; O: number; G: number };
   redSold: number;
   redLeft: number;
   sellThrough: number | null;

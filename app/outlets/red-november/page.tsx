@@ -5,10 +5,10 @@ import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
-import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
+import { pickShop, scopedCodes, scopedShopsOrLeave } from "@/lib/access-shops";
 import { dbConfigured } from "@/lib/api/gtech";
 import { fallbackFor } from "@/lib/live/fallback-state";
-import { getRetailSale } from "@/lib/live/retail-sale";
+import { combinedShop, getRetailSale } from "@/lib/live/retail-sale";
 import { getShopTables } from "@/lib/live/red-november-tables";
 import { shopByCode } from "@/lib/shops";
 
@@ -36,21 +36,30 @@ export default async function OutletRedNovemberPage({ searchParams }: { searchPa
   const raw = await searchParams;
   const locked = shopLock(email);
   const shops = await scopedShopsOrLeave(email);
-  const chosen = pickShop(shops, raw.shop);
+  // "All shops" (every shop this person may see, added up) is the default for anyone with more than one shop.
+  const allView = shops.length > 1 && (!raw.shop || raw.shop === "all");
+  const chosen = allView ? null : pickShop(shops, raw.shop);
 
   let data: RetailSale | null = null;
+  let combined: SaleShop | undefined;
   let error = "";
   if (!dbConfigured()) error = "The GTech SQL login is not set. Red November numbers stay blank until it is.";
   else {
     try {
       data = await getRetailSale();
       if (!data) error = "The Red November sale setup is not available.";
+      else if (allView) {
+        // Head office adds up the whole board; anyone narrower gets a board of only their own shops.
+        const codes = await scopedCodes(email);
+        const board = codes ? await getRetailSale(codes) : data;
+        if (board && board.shops.length) combined = combinedShop(board);
+      }
     } catch {
       error = "GTech did not answer. Red November numbers are not shown.";
     }
   }
 
-  const mine: SaleShop | undefined = data?.shops.find((s) => s.code === chosen?.code);
+  const mine: SaleShop | undefined = allView ? combined : data?.shops.find((s) => s.code === chosen?.code);
 
   return (
     <Shell title="Red November" email={email}>
@@ -59,7 +68,10 @@ export default async function OutletRedNovemberPage({ searchParams }: { searchPa
         <div className="flex flex-wrap items-center gap-3">
           <NavMenu
             label="Shop"
-            items={shops.map((s) => ({ href: `/outlets/red-november?shop=${s.code}`, label: s.name, current: chosen?.code === s.code }))}
+            items={[
+              { href: "/outlets/red-november?shop=all", label: `All shops (${shops.length})`, current: allView },
+              ...shops.map((s) => ({ href: `/outlets/red-november?shop=${s.code}`, label: s.name, current: chosen?.code === s.code })),
+            ]}
           />
         </div>
       ) : null}
@@ -67,11 +79,11 @@ export default async function OutletRedNovemberPage({ searchParams }: { searchPa
       {data && data.preview ? (
         <p className="mt-4 text-sm text-muted-foreground">Preview. The sale starts {data.launch}. Targets begin {data.from}.</p>
       ) : null}
-      {data && !mine ? <p className="mt-4 text-sm text-muted-foreground">No Red November row for this shop yet.</p> : null}
+      {data && !mine ? <p className="mt-4 text-sm text-muted-foreground">{allView ? "No Red November rows for your shops yet." : "No Red November row for this shop yet."}</p> : null}
       {data && mine ? (
         <>
           <ReadMore
-            text={`${mine.name}${mine.rank ? ` · #${mine.rank} by pace of ${data.shops.length}` : ""}. Sales after returns, including GST. Gift-card redemptions are out.`}
+            text={`${mine.name}${allView ? ", added up into one" : ""}${mine.rank ? ` · #${mine.rank} by pace of ${data.shops.length}` : ""}. Sales after returns, including GST. Gift-card redemptions are out.`}
             lines={2}
             className="mt-4 text-sm text-muted-foreground"
           />
@@ -111,7 +123,7 @@ export default async function OutletRedNovemberPage({ searchParams }: { searchPa
           </div>
         </>
       ) : null}
-      {chosen ? <TablesSection shop={chosen.code} /> : null}
+      {chosen ? <TablesSection shop={chosen.code} /> : <p className="mt-8 text-sm text-muted-foreground">Pick a shop in the Shop menu to see its red tables.</p>}
     </Shell>
   );
 }

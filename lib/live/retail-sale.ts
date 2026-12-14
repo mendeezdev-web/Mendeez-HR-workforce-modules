@@ -23,6 +23,41 @@ function pct(part: number, whole: number | null) {
   return Math.round((100 * part) / whole);
 }
 
+function zoneShares(zone: SaleShop["zoneSales"]): SaleShop["zones"] {
+  const total = zone.R + zone.B + zone.F + zone.O + zone.G;
+  return total > 0 ? { red: pct(zone.R, total) || 0, b2g1: pct(zone.B, total) || 0, full: pct(zone.F, total) || 0, other: pct(zone.O + zone.G, total) || 0 } : null;
+}
+
+/**
+ * Every shop of a board added up as one "All shops" row (My Outlet's sale page). Today and month come from the
+ * board's own shop totals (network), the rest is the sum of its shops. Pass a board built for the viewer's shops.
+ */
+export function combinedShop(board: RetailSale): SaleShop {
+  const rows = board.shops;
+  const add = (pick: (shop: SaleShop) => number) => rows.reduce((total, shop) => total + pick(shop), 0);
+  const net = board.network;
+  const yesterdayNet = add((shop) => shop.yesterday.net);
+  const yesterdayTarget = rows.some((shop) => shop.yesterday.target != null) ? add((shop) => shop.yesterday.target || 0) : null;
+  const zone = { R: 0, B: 0, F: 0, O: 0, G: 0 };
+  for (const shop of rows) for (const key of ["R", "B", "F", "O", "G"] as const) zone[key] += shop.zoneSales?.[key] || 0;
+  const redSold = add((shop) => shop.redSold);
+  const redLeft = add((shop) => shop.redLeft);
+  return {
+    code: "all",
+    name: `All shops (${rows.length})`,
+    territory: null,
+    rank: null,
+    today: { net: net.todayNet, target: net.todayTarget, pct: net.todayPct, bills: net.bills, atv: net.atv, upt: net.upt },
+    yesterday: { net: yesterdayNet, target: yesterdayTarget, pct: pct(yesterdayNet, yesterdayTarget), bills: add((shop) => shop.yesterday.bills) },
+    month: { net: net.monthNet, target: net.monthTarget, pct: net.monthPct, pace: net.pace, need: net.need, bills: add((shop) => shop.month.bills) },
+    zones: zoneShares(zone),
+    zoneSales: zone,
+    redSold,
+    redLeft,
+    sellThrough: pct(redSold, redSold + redLeft),
+  };
+}
+
 function isDay(value: unknown) {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
@@ -264,7 +299,6 @@ function assemble(
       zone.O += row.O;
       zone.G += row.G;
     }
-    const zoneTotal = zone.R + zone.B + zone.F + zone.O + zone.G;
     const sold = Math.round(redSoldShop.get(store.code) || 0);
     const leftUnits = Math.round(onhand.get(store.code) || 0);
     return {
@@ -294,7 +328,8 @@ function assemble(
         need: monthTarget && left ? Math.round(Math.max(0, monthTarget - monthSales.net) / left) : null,
         bills: monthSales.bills,
       },
-      zones: zoneTotal > 0 ? { red: pct(zone.R, zoneTotal) || 0, b2g1: pct(zone.B, zoneTotal) || 0, full: pct(zone.F, zoneTotal) || 0, other: pct(zone.O + zone.G, zoneTotal) || 0 } : null,
+      zones: zoneShares(zone),
+      zoneSales: zone,
       redSold: sold,
       redLeft: leftUnits,
       sellThrough: pct(sold, sold + leftUnits),
