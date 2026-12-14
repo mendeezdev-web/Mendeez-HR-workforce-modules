@@ -7,10 +7,10 @@ import { FieldSelect } from "@/components/field-select";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { RangeTabs, Status, Tiles, ago, card, initials, placeOf, readDays, roleLabel, span, statusOf, when } from "@/components/user-activity";
+import { RangeTabs, Status, Tiles, ago, card, currentSession, initials, placeOf, readDays, roleLabel, span, statusOf, when } from "@/components/user-activity";
 import { directory, requireModule } from "@/lib/access";
 import { loginsSince } from "@/lib/services/login-log";
-import { deviceOf, deviceText, pageLabel, recentEvents, sessionEnd } from "@/lib/services/user-activity";
+import { activeTimeSince, deviceOf, deviceText, pageLabel, recentEvents, sessionEnd } from "@/lib/services/user-activity";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -49,11 +49,12 @@ export default async function UsersPage({
   const statusFilter = STATUS_FILTERS.some((s) => s.value === sp.status) ? sp.status! : "all";
   const roleFilter = sp.role && (sp.role === "owner" || (ROLE_IDS as string[]).includes(sp.role)) ? sp.role : "all";
 
-  const [logins, latest, failures] = await Promise.all([
+  const [logins, latest, failures, appTime] = await Promise.all([
     loginsSince(since),
     // the last day of steps: enough for the feed and for "now on"
     recentEvents(new Date(now - 86_400_000), 300),
     recentEvents(since, 2000, ["signin_failed"]),
+    activeTimeSince(since),
   ]);
 
   // Newest first, so the first row per person is their latest sign-in.
@@ -118,7 +119,8 @@ export default async function UsersPage({
           Everyone who can sign in: whether they are signed in now, what they are looking at, how often and how long they
           use the app, and from which device and address. Open a person for their profile, every sign-in, the pages they
           opened in order, and failed sign-ins. Times are Pakistan time. A session counts as signed in while page loads
-          keep coming (within 15 minutes).
+          keep coming (within 15 minutes). Signed in for is how long the logins were open; time in app counts only time on a
+          page with the tab in view (at most 30 minutes per page). Every login ends 9 hours after sign-in.
         </>
       }
     >
@@ -128,6 +130,9 @@ export default async function UsersPage({
           <Info label="Personal data">IP addresses and the pages people open are personal data. Share this screen only with people who need it.</Info>
         </p>
       </div>
+      {appTime.ready ? null : (
+        <p className="mt-3 text-xs text-muted-foreground">Time in app shows once scripts/sql/user-active-time.sql has been run in Supabase.</p>
+      )}
       {sp.e === "unknown" ? <p className={cn(card, "mt-4 p-4 text-sm")}>That person is not on the access list.</p> : null}
 
       <Tiles
@@ -167,7 +172,8 @@ export default async function UsersPage({
                   <th className="px-3 py-2 font-medium">Status</th>
                   <th className="px-3 py-2 font-medium">Last seen</th>
                   <th className="px-3 py-2 font-medium">Sign-ins</th>
-                  <th className="px-3 py-2 font-medium">Time</th>
+                  <th className="px-3 py-2 font-medium">Signed in for</th>
+                  <th className="px-3 py-2 font-medium">Time in app</th>
                   <th className="px-3 py-2 font-medium">Last device</th>
                   <th className="px-3 py-2 font-medium">From (IP)</th>
                 </tr>
@@ -195,6 +201,9 @@ export default async function UsersPage({
                       </td>
                       <td className="px-3 py-2">
                         <Status status={status} />
+                        {currentSession(info?.latest, now) ? (
+                          <p className="mt-0.5 text-xs text-muted-foreground">for {span(currentSession(info?.latest, now)!.ms)}</p>
+                        ) : null}
                         {on?.path ? <p className="mt-0.5 text-xs text-muted-foreground">On {pageLabel(on.path)}</p> : null}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap">
@@ -209,6 +218,10 @@ export default async function UsersPage({
                       </td>
                       <td className="px-3 py-2 tabular-nums">{info?.count || ""}</td>
                       <td className="px-3 py-2 tabular-nums">{info ? span(info.ms) : ""}</td>
+                      <td className="px-3 py-2 tabular-nums">
+                        {appTime.ready ? (appTime.by.get(p.email) ? span(appTime.by.get(p.email)!.ms) : "") : "–"}
+                        {appTime.by.get(p.email)?.pages ? <span className="block text-xs text-muted-foreground">{appTime.by.get(p.email)!.pages} pages</span> : null}
+                      </td>
                       <td className="px-3 py-2">{info ? deviceText(deviceOf(info.latest.user_agent)) : ""}</td>
                       <td className="px-3 py-2 font-mono text-xs">{info?.latest.ip || ""}</td>
                     </tr>
@@ -216,7 +229,7 @@ export default async function UsersPage({
                 })}
                 {page.rows.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">Nobody matches.</td>
+                    <td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">Nobody matches.</td>
                   </tr>
                 ) : null}
               </tbody>

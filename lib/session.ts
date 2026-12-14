@@ -7,7 +7,7 @@ import { isSessionEnded } from "@/lib/services/user-activity";
 import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
 
 // Every protected page and action comes through here. It refreshes the access snapshot, then rejects a session whose
-// person was turned off or removed on /access, even if the 12-hour cookie is still valid. It also marks the session
+// person was turned off or removed on /access, even if the 9-hour cookie is still valid. It also marks the session
 // as seen for the Users tab (throttled inside touchLogin), and signs out a session that was ended elsewhere.
 export async function requireUser() {
   const jar = await cookies();

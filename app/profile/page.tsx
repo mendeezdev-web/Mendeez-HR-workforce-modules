@@ -83,7 +83,7 @@ export default async function ProfilePage({
 
       {p ? (
         <div className={error || sp.ok || sp.ended ? "mt-3" : ""}>
-          <PersonCard p={p} profile={profile} status={statusOf(logins[0], now)} />
+          <PersonCard p={p} profile={profile} status={statusOf(logins[0], now)} latest={logins[0]} now={now} />
         </div>
       ) : null}
       {canOpen(email, "users") ? (
@@ -104,8 +104,8 @@ export default async function ProfilePage({
               { label: "Sign-ins", value: totals.signIns },
               { label: "Days active", value: totals.days },
               { label: "Time signed in", value: totals.time },
+              { label: "Time in app", value: events.ready ? totals.appTime : "–", note: "on pages, tab in view" },
               { label: "Pages opened", value: events.ready ? totals.pages : "–" },
-              { label: "Signed in on", value: `${totals.open} device${totals.open === 1 ? "" : "s"}` },
               { label: "Failed sign-ins", value: events.ready ? totals.failed : "–" },
             ]}
           />

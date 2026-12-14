@@ -5397,7 +5397,11 @@ export const DEFAULTS: SelfAuditRules = {
 
 export const SESSION_COOKIE = "mendeez_session";
 
-export const SESSION_MS = 12 * 60 * 60 * 1000;
+/** A sign-in lasts 9 hours from the moment it was made, active or not; then the person signs in again. */
+export const SESSION_MS = 9 * 60 * 60 * 1000;
+
+/** Tokens made before 2026-12-14 have no `iat`; they were issued with exp = sign-in + this, so the sign-in time is exp minus it. */
+export const LEGACY_SESSION_MS = 12 * 60 * 60 * 1000;
 
 // ---- lib/services/cache ----
 

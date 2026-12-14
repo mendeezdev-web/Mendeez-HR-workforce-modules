@@ -56,6 +56,14 @@ export function statusOf(latest: LoginRow | undefined, now: number): UsersStatus
   return { label: "Signed in, idle", tone: "idle" };
 }
 
+/** The sign-in still running, if any: when it started, how long so far, and when the 9-hour limit ends it. */
+export function currentSession(latest: LoginRow | undefined, now: number) {
+  if (!latest || latest.signed_out_at) return null;
+  const start = new Date(latest.signed_in_at).getTime();
+  if (start + SESSION_MS < now) return null;
+  return { since: latest.signed_in_at, ms: now - start, endsAt: new Date(start + SESSION_MS).toISOString() };
+}
+
 export function Status({ status, className }: { status: UsersStatus; className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-1.5 font-medium", USERS_TONE[status.tone], className)}>
@@ -118,7 +126,8 @@ export function readDays(value?: string) {
 }
 
 /** Name, role, shop, screens and profile details. */
-export function PersonCard({ p, profile, status }: { p: Person; profile: UserProfile; status: UsersStatus }) {
+export function PersonCard({ p, profile, status, latest, now }: { p: Person; profile: UserProfile; status: UsersStatus; latest?: LoginRow; now: number }) {
+  const cur = currentSession(latest, now);
   const facts = PROFILE_FIELDS.filter((f) => f.key !== "about" && profile[f.key]).map((f) => ({ label: f.label, value: profile[f.key] as string }));
   return (
     <section className={cn(card, "p-4")}>
@@ -135,6 +144,13 @@ export function PersonCard({ p, profile, status }: { p: Person; profile: UserPro
             <span className="text-muted-foreground">{placeOf(p)}</span>
             {p.active ? null : <span className="font-medium text-destructive">Access off</span>}
           </p>
+          {cur ? (
+            <p className="mt-1 text-sm text-muted-foreground">
+              Signed in at {clock(cur.since)} · <span className="font-medium text-foreground">{span(cur.ms)} so far</span> · signs out at {clock(cur.endsAt)}
+            </p>
+          ) : latest ? (
+            <p className="mt-1 text-sm text-muted-foreground">Last signed in {when(latest.signed_in_at)}</p>
+          ) : null}
         </div>
       </div>
       {facts.length ? (
@@ -188,7 +204,8 @@ export function SessionsTable({
           <tr className="border-b border-foreground/10">
             <th className="px-3 py-2 font-medium">Signed in</th>
             <th className="px-3 py-2 font-medium">Ended</th>
-            <th className="px-3 py-2 font-medium">Length</th>
+            <th className="px-3 py-2 font-medium">Signed in for</th>
+            <th className="px-3 py-2 font-medium">Time in app</th>
             <th className="px-3 py-2 font-medium">Pages</th>
             <th className="px-3 py-2 font-medium">Device</th>
             <th className="px-3 py-2 font-medium">From (IP)</th>
@@ -209,12 +226,16 @@ export function SessionsTable({
                   {s.signedOut ? (
                     when(s.signedOut)
                   ) : s.open ? (
-                    <span className="text-amber-700 dark:text-amber-400">Still open · seen {clock(s.lastSeen)}</span>
+                    <span className="text-amber-700 dark:text-amber-400">
+                      Still open · seen {clock(s.lastSeen)}
+                      <span className="block text-xs text-muted-foreground">signs out at {clock(new Date(new Date(s.signedIn).getTime() + SESSION_MS).toISOString())}</span>
+                    </span>
                   ) : (
                     <span className="text-muted-foreground">Expired · last seen {when(s.lastSeen)}</span>
                   )}
                 </td>
                 <td className="px-3 py-2 tabular-nums">{span(s.ms)}</td>
+                <td className="px-3 py-2 tabular-nums">{s.steps.length ? span(s.steps.reduce((a, st) => a + (st.ms || 0), 0)) : ""}</td>
                 <td className="px-3 py-2 tabular-nums">{s.steps.length || ""}</td>
                 <td className="px-3 py-2">{deviceText(s.device)}</td>
                 <td className="px-3 py-2 font-mono text-xs">{s.ip || ""}</td>
@@ -269,7 +290,7 @@ export function Journey({ sessions, ready, linkPages }: { sessions: SessionView[
                 <span className="font-medium tabular-nums">
                   {clock(s.signedIn)}–{s.signedOut ? clock(s.signedOut) : s.open ? "now" : clock(s.lastSeen)}
                 </span>
-                <span className="text-muted-foreground">{s.steps.length} pages · {span(total)} on pages</span>
+                <span className="text-muted-foreground">{s.steps.length} pages · {span(total)} in app</span>
                 <span className="text-muted-foreground">{deviceText(s.device)}</span>
                 <span className="ml-auto text-xs text-muted-foreground group-open:hidden">Show</span>
                 <span className="ml-auto hidden text-xs text-muted-foreground group-open:inline">Hide</span>
@@ -396,6 +417,7 @@ export function personTotals(logins: LoginRow[], sessions: SessionView[], events
     signIns: logins.length,
     days: days.size,
     time: span(ms),
+    appTime: span(sessions.reduce((a, s) => a + s.steps.reduce((b, st) => b + (st.ms || 0), 0), 0)),
     pages: sessions.reduce((a, s) => a + s.steps.length, 0),
     failed: events.filter((e) => e.kind === "signin_failed").length,
     open: sessions.filter((s) => s.open).length,

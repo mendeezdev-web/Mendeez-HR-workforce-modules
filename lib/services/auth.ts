@@ -1,4 +1,4 @@
-import { SESSION_MS } from "@/lib/constants";
+import { LEGACY_SESSION_MS, SESSION_MS } from "@/lib/constants";
 import type { Payload } from "@/lib/types";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { assertAuthSecret, getConfig } from "@/lib/config";
@@ -21,7 +21,8 @@ function secret() {
 
 /** `sid` is the login_sessions row for this sign-in (lib/services/login-log.ts). Absent when logging was unavailable. */
 export function signSession(email: string, sid?: string) {
-  const payload = { email, exp: Date.now() + SESSION_MS, ...(sid ? { sid } : {}) };
+  const now = Date.now();
+  const payload = { email, iat: now, exp: now + SESSION_MS, ...(sid ? { sid } : {}) };
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const sig = createHmac("sha256", secret()).update(body).digest("base64url");
   return `${body}.${sig}`;
@@ -40,6 +41,9 @@ function openSession(token: string | undefined | null): Payload | null {
   try {
     const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as Payload;
     if (!payload.email || !payload.exp || payload.exp < Date.now()) return null;
+    // The 9-hour limit counts from sign-in, so it also ends older 12-hour tokens once they pass 9 hours.
+    const signedIn = typeof payload.iat === "number" ? payload.iat : payload.exp - LEGACY_SESSION_MS;
+    if (signedIn + SESSION_MS < Date.now()) return null;
     return payload;
   } catch {
     return null;

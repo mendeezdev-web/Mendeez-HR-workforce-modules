@@ -98,7 +98,7 @@ export default async function UserPage({
       ) : null}
 
       <div className="mt-3">
-        <PersonCard p={p} profile={profile} status={status} />
+        <PersonCard p={p} profile={profile} status={status} latest={logins[0]} now={now} />
       </div>
 
       <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
@@ -117,8 +117,8 @@ export default async function UserPage({
               { label: "Sign-ins", value: totals.signIns },
               { label: "Days active", value: totals.days },
               { label: "Time signed in", value: totals.time },
+              { label: "Time in app", value: events.ready ? totals.appTime : "–", note: "on pages, tab in view" },
               { label: "Pages opened", value: events.ready ? totals.pages : "–" },
-              { label: "Open sessions", value: totals.open },
               { label: "Failed sign-ins", value: events.ready ? totals.failed : "–" },
             ]}
           />

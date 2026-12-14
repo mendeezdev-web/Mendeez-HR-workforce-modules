@@ -172,6 +172,32 @@ export function recentEvents(since: Date, limit = 200, kinds: UserEventKind[] = 
   return readEvents(`at=gte.${encodeURIComponent(since.toISOString())}&kind=in.(${kinds.join(",")})&order=at.desc,id.desc&limit=${limit}`);
 }
 
+/**
+ * Time in app and pages opened per person since `since`, summed in the database (scripts/sql/user-active-time.sql).
+ * `ready` is false while that function does not exist or cannot be called; the list then shows "–".
+ */
+export async function activeTimeSince(since: Date): Promise<{ by: Map<string, { ms: number; pages: number }>; ready: boolean }> {
+  const by = new Map<string, { ms: number; pages: number }>();
+  try {
+    const res = await supabaseRequest(`${supabaseBase()}/rest/v1/rpc/user_active_time`, () => ({
+      method: "POST",
+      headers: { ...supabaseServiceAuth(), "Content-Type": "application/json" },
+      body: JSON.stringify({ since: since.toISOString(), cap_ms: PAGE_TIME_CAP_MS }),
+    }));
+    if (!res.ok) {
+      if (res.status !== 404) console.warn(`[user-activity] time in app could not be read (HTTP ${res.status})`);
+      return { by, ready: false };
+    }
+    for (const r of (await res.json()) as { email: string; active_ms: number; pages: number }[]) {
+      by.set(r.email.toLowerCase(), { ms: Number(r.active_ms) || 0, pages: Number(r.pages) || 0 });
+    }
+    return { by, ready: true };
+  } catch (e) {
+    console.warn("[user-activity] time in app could not be read:", e instanceof Error ? e.message : "unknown error");
+    return { by, ready: false };
+  }
+}
+
 // ---- shaping ----
 
 /** "Retail month › Daily ops · aed" for /retail/ops?tab=aed. Falls back to the path itself. */
@@ -252,9 +278,10 @@ export function sessionEnd(row: LoginRow, now: number) {
 
 /**
  * Pages in the order they were opened, each with the time until the next step (a page, or the tab being hidden),
- * capped at PAGE_TIME_CAP_MS. The last page of a session runs to its last-seen time when that is known.
+ * capped at PAGE_TIME_CAP_MS. A page with no following step (still open, or the browser closed without a word) has
+ * no time.
  */
-export function journeyOf(events: UserEvent[], endMs: number | null): JourneyStep[] {
+export function journeyOf(events: UserEvent[]): JourneyStep[] {
   const steps: JourneyStep[] = [];
   const sorted = [...events].sort((a, b) => a.at.localeCompare(b.at));
   for (let i = 0; i < sorted.length; i++) {
@@ -262,7 +289,8 @@ export function journeyOf(events: UserEvent[], endMs: number | null): JourneySte
     if (e.kind !== "page" || !e.path) continue;
     const start = new Date(e.at).getTime();
     const next = sorted.slice(i + 1).find((n) => n.kind === "page" || n.kind === "leave");
-    const until = next ? new Date(next.at).getTime() : endMs;
+    // The last page counts only up to a following step (same rule as user-active-time.sql), so screens agree.
+    const until = next ? new Date(next.at).getTime() : null;
     const ms = until != null && until >= start ? Math.min(until - start, PAGE_TIME_CAP_MS) : null;
     // Coming back to a hidden tab sends the same page again: keep it as one step and add the time up.
     const prev = steps[steps.length - 1];
@@ -298,7 +326,7 @@ export function sessionViews(logins: LoginRow[], events: UserEvent[], now: numbe
       device: deviceOf(row.user_agent),
       ms: Math.max(0, end - start),
       open,
-      steps: row.id ? journeyOf(bySid.get(row.id) || [], end) : [],
+      steps: row.id ? journeyOf(bySid.get(row.id) || []) : [],
     };
   });
 }

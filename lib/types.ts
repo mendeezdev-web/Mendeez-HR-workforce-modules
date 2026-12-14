@@ -8741,7 +8741,7 @@ export type SelfAuditOutcome = { ok: true; counted: string[]; varUpdates: VarUpd
 
 // ---- lib/services/auth ----
 
-export type Payload = { email?: string; exp?: number; sid?: string };
+export type Payload = { email?: string; exp?: number; iat?: number; sid?: string };
 
 // ---- lib/services/cache ----
 
