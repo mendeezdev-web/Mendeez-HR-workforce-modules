@@ -8,6 +8,7 @@ import { readSessionId, SESSION_COOKIE_OPTIONS, signSession } from "@/lib/servic
 import { passwordSignIn, sendSignInCode, verifyEmailCode } from "@/lib/services/email-code";
 import { clientIp, endLogin, startLogin } from "@/lib/services/login-log";
 import { clearFailures, isLocked, tryAttempt } from "@/lib/services/rate-limit";
+import { recordEvent } from "@/lib/services/user-activity";
 
 /**
  * The code screen. `sent` marks one send: the page restarts the wait on "Resend code" whenever it changes, and keeps
@@ -53,12 +54,24 @@ export async function verifyCode(formData: FormData) {
   if (!tryAttempt(email)) redirect(codeStep(email, sent, "locked"));
 
   if (!(await verifyEmailCode(email, code))) {
+    await noteFailure(email, "wrong or expired code");
     redirect(codeStep(email, sent, isLocked(email) ? "locked" : "code"));
   }
   if (!(await canSignIn(email))) redirect("/login?e=access");
 
   clearFailures(email);
   await startSession(email, "code");
+}
+
+/**
+ * Logs a failed sign-in for the person's Security list (Users > person, My profile). Only for emails that have
+ * access: unknown emails are not logged, so the log cannot be filled by strangers typing addresses.
+ */
+async function noteFailure(email: string, why: string) {
+  if (!(await canSignIn(email))) return;
+  const h = await headers();
+  const detail = isLocked(email) ? `${why}; locked for 15 minutes` : why;
+  await recordEvent({ email, kind: "signin_failed", detail, ip: clientIp(h), userAgent: h.get("user-agent") });
 }
 
 /** Sets the session cookie for an email that has passed sign-in. Both sign-in paths end here. */
@@ -79,6 +92,7 @@ export async function signInWithPassword(formData: FormData) {
   // Counted before the password is checked; see verifyCode.
   if (!tryAttempt(email)) redirect("/login?e=locked");
   if (!(await passwordSignIn(email, password))) {
+    await noteFailure(email, "wrong password");
     redirect(isLocked(email) ? "/login?e=locked" : "/login?e=password");
   }
 

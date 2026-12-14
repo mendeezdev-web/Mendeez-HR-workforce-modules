@@ -5,7 +5,7 @@ import type { AppSidebarItem } from "@/lib/types";
 import { useState } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight, Circle, LogOut } from "lucide-react";
+import { ChevronRight, Circle, LogOut, UserRound } from "lucide-react";
 import { logout } from "@/lib/actions/login";
 import { NAV_ICONS } from "@/components/nav-icons";
 import { Button } from "@/components/ui/button";
@@ -162,7 +162,25 @@ export function AppSidebar({ email, items }: { email: string; items: AppSidebarI
         })}
       </SidebarContent>
       <SidebarFooter>
-        <p className="truncate px-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">{email}</p>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip="My profile"
+              isActive={isCurrent(pathname, "/profile")}
+              className={cn(
+                "hover:bg-foreground/5 hover:text-sidebar-foreground!",
+                isCurrent(pathname, "/profile") && "hover:bg-sidebar-primary! hover:text-sidebar-primary-foreground!",
+              )}
+              render={<Link href="/profile" />}
+            >
+              <NavIcon Icon={UserRound} />
+              <span className="flex min-w-0 flex-col leading-tight">
+                <span className="text-xs font-medium">My profile</span>
+                <span className="truncate text-[11px] opacity-70">{email}</span>
+              </span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
         <form action={logout}>
           <Button variant="outline" size="sm" className="w-full" type="submit">
             <LogOut />

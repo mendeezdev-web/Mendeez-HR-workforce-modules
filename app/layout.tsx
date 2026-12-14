@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SubmitWatcher } from "@/components/form-busy";
+import { PageTrack } from "@/components/page-track";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { navFor } from "@/lib/access";
@@ -56,6 +57,8 @@ export default async function RootLayout({
         {/* page load times from real visits, reported to Vercel Speed Insights (no personal data) */}
         {/* loading spinner on Search / Find / Filter buttons, which the browser submits itself */}
         <SubmitWatcher />
+        {/* the pages a signed-in person opens, for their journey on Users and My profile */}
+        {email ? <PageTrack /> : null}
         <SpeedInsights />
       </body>
     </html>

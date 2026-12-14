@@ -19,6 +19,7 @@ import {
   Store,
   Sun,
   Truck,
+  UserCog,
   Users,
   Warehouse,
   Wrench,
@@ -47,6 +48,7 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   "ecom-ops": Truck,
   finance: Landmark,
   access: KeyRound,
+  users: UserCog,
   aisha: MessageCircle,
   app: Smartphone,
 };

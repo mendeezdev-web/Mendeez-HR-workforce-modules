@@ -528,6 +528,7 @@ export const LOGIN_MESSAGES: Record<string, string> = {
   config: "Email sign-in is not set up yet. The owner needs to add the Supabase keys.",
   send: "The code could not be sent. Try again in a minute.",
   password: "That email and password do not match, or this email does not have access.",
+  ended: "You were signed out because this session was ended from another screen. Sign in again.",
 };
 
 // ---- app/marketing/_tabs/briefing ----
@@ -935,7 +936,7 @@ export const NAV_GROUPS = [
   { label: "Money", ids: ["finance", "approvals"] },
   { label: "Online", ids: ["ecom", "ecom-ops", "marketing", "creative"] },
   { label: "People", ids: ["customers", "hr", "admin-desk", "tasks", "policy"] },
-  { label: "Office", ids: ["ceo", "consultant", "access", "aisha", "app"] },
+  { label: "Office", ids: ["ceo", "consultant", "access", "users", "aisha", "app"] },
 ] as const;
 
 // Sub-pages that live under a module. The sidebar shows these inside a dropdown
@@ -5464,6 +5465,47 @@ export const FEED_STORE_MAX_BYTES = 8 * 1024 * 1024;
 // ---- lib/services/history ----
 
 export const PAST_TTL_S = 6 * 3600;
+
+// ---- lib/services/user-activity ----
+
+/** Page visits, leaves, failed sign-ins and ended sessions (scripts/sql/user-events.sql). */
+export const USER_EVENTS_TABLE = "user_events";
+
+/** Query params kept with a visited path, so a tab switch shows as its own step. Anything else (searches) is dropped. */
+export const TRACK_PARAMS = ["tab", "view", "shop", "panel", "p"] as const;
+
+/** The same page sent twice within this long by one session counts once (a refresh, a double send). */
+export const TRACK_DEDUPE_MS = 5000;
+
+/** Time on a page is the gap to the next step, capped here: past this the person most likely walked away. */
+export const PAGE_TIME_CAP_MS = 30 * 60 * 1000;
+
+/** The ranges the Users screens offer, in days. */
+export const USERS_RANGES = [1, 7, 30, 90] as const;
+
+/** When the events table is missing, do not try to write again for this long. */
+export const EVENTS_RETRY_MS = 10 * 60 * 1000;
+
+export const userActivityStore: { tracked: Map<string, number>; ended: Set<string>; missingUntil: number } = ((globalThis as Record<string, unknown>)["__mendeez_user_activity__"] ??= {
+  tracked: new Map<string, number>(),
+  ended: new Set<string>(),
+  missingUntil: 0,
+}) as { tracked: Map<string, number>; ended: Set<string>; missingUntil: number };
+
+// ---- lib/services/user-profiles ----
+
+/** The app_config document holding everyone's profile details, keyed by email. */
+export const USER_PROFILES_KEY = "user_profiles";
+
+/** Profile details. `self` fields a person may change on My profile; the rest only the Users screen changes. */
+export const PROFILE_FIELDS = [
+  { key: "title", label: "Job title", self: false, max: 80 },
+  { key: "department", label: "Department", self: false, max: 80 },
+  { key: "phone", label: "Phone", self: true, max: 30 },
+  { key: "city", label: "City", self: true, max: 60 },
+  { key: "joined", label: "Joined on", self: false, max: 10 },
+  { key: "about", label: "Notes", self: true, max: 400 },
+] as const;
 
 // ---- lib/services/login-log ----
 

@@ -7,6 +7,7 @@ import type { LoginMethod, LoginRow } from "@/lib/types";
 import { after } from "next/server";
 import { supabaseBase, supabaseRequest, supabaseServiceAuth } from "@/lib/live/app-config";
 import { dbSelect } from "@/lib/api/db";
+import { markEnded } from "@/lib/services/user-activity";
 
 /** The client's address. Cloudflare's header first, then the first hop of x-forwarded-for, then x-real-ip. */
 export function clientIp(h: Headers): string {
@@ -44,13 +45,40 @@ export async function touchLogin(sid: string): Promise<void> {
   if (now - last < TOUCH_EVERY_MS) return;
   touched.set(sid, now);
   if (touched.size > 5000) touched.clear();
-  const write = () => patch(sid, { last_seen_at: new Date(now).toISOString() });
+  const write = () => touchRow(sid, new Date(now).toISOString());
   try {
     // after the response: a page load never waits on the log write (patch never throws)
     after(write);
   } catch {
     // not inside a request (a script, a test): write now
     await write();
+  }
+}
+
+/**
+ * Moves last_seen_at on an open session only. When no open row matches, the session was ended (from Users, from My
+ * profile on another device, or a sign-out elsewhere), so this server marks it and requireUser signs it out at the
+ * next page load. A failed request marks nothing. Never throws.
+ */
+async function touchRow(sid: string, at: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(sid)) return;
+  try {
+    const res = await supabaseRequest(
+      `${supabaseBase()}/rest/v1/${LOGIN_LOG_TABLE}?id=eq.${encodeURIComponent(sid)}&signed_out_at=is.null`,
+      () => ({
+        method: "PATCH",
+        headers: { ...supabaseServiceAuth(), "Content-Type": "application/json", Prefer: "return=representation" },
+        body: JSON.stringify({ last_seen_at: at }),
+      }),
+    );
+    if (!res.ok) {
+      console.warn(`[login-log] could not update session (HTTP ${res.status})`);
+      return;
+    }
+    const rows = (await res.json()) as unknown[];
+    if (rows.length === 0) markEnded(sid);
+  } catch (e) {
+    console.warn("[login-log] could not update session:", e instanceof Error ? e.message : "unknown error");
   }
 }
 
@@ -77,7 +105,7 @@ async function patch(sid: string, body: Record<string, string>) {
 /** Sign-ins since `since` (newest first), capped so one page load stays small. Empty when the log cannot be read. */
 export async function loginsSince(since: Date, limit = 5000): Promise<LoginRow[]> {
   try {
-    const cols = "email,method,signed_in_at,last_seen_at,signed_out_at,ip,user_agent";
+    const cols = "id,email,method,signed_in_at,last_seen_at,signed_out_at,ip,user_agent";
     // dbSelect reads past Supabase's 1000-row page; id breaks ties so the pages do not overlap
     return await dbSelect<LoginRow>(LOGIN_LOG_TABLE, `select=${cols}&signed_in_at=gte.${encodeURIComponent(since.toISOString())}&order=signed_in_at.desc,id.desc&limit=${limit}`);
   } catch (e) {

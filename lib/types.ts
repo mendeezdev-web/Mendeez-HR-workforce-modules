@@ -8791,11 +8791,56 @@ export type AuthError = { msg?: string; error_description?: string; message?: st
 
 export type FeedStoreRow = { payload: string; built_at: string; version: string };
 
+// ---- lib/services/user-activity ----
+
+export type UserEventKind = "page" | "leave" | "signin_failed" | "session_ended";
+
+export type UserEvent = {
+  at: string;
+  email: string;
+  sid: string | null;
+  kind: UserEventKind;
+  path: string | null;
+  detail: string | null;
+  ip: string | null;
+  user_agent: string | null;
+};
+
+/** Reads from the events table. `ready` is false when the table does not exist yet (or could not be read). */
+export type UserEventsRead = { rows: UserEvent[]; ready: boolean };
+
+export type Device = { kind: "Phone" | "Tablet" | "Computer" | ""; os: string; browser: string };
+
+/** One page in a journey: when it was opened and how long the person stayed (null when unknown). */
+export type JourneyStep = { at: string; path: string; label: string; ms: number | null };
+
+/** One sign-in with everything the screens show about it. */
+export type SessionView = {
+  id: string;
+  method: string;
+  signedIn: string;
+  lastSeen: string;
+  signedOut: string | null;
+  ip: string | null;
+  device: Device;
+  ms: number;
+  open: boolean;
+  steps: JourneyStep[];
+};
+
+// ---- lib/services/user-profiles ----
+
+export type UserProfile = Partial<Record<"title" | "department" | "phone" | "city" | "joined" | "about", string>> & {
+  updated_at?: string;
+  updated_by?: string;
+};
+
 // ---- lib/services/login-log ----
 
 export type LoginMethod = "code" | "password";
 
 export type LoginRow = {
+  id?: string;
   email: string;
   method: string;
   signed_in_at: string;
