@@ -2715,6 +2715,15 @@ export const FEED_HEALTH_LIVE_TTL_S = 5 * 60;
 
 export const AUDITED_KEY = "finance_pl_audited";
 
+// ---- lib/live/finance-booking-gap ----
+
+export const BOOKING_GAP_DAYS = 30;
+
+export const BOOKING_GAP_MONTHS = 6;
+
+// a gap above this share of what customers were charged is shown red (the old page's rule)
+export const BOOKING_GAP_RED_PCT = 5;
+
 // ---- lib/live/finance-cash-recon ----
 
 export const CASH_RECON_DAYS = 30;

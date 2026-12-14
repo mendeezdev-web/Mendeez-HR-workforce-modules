@@ -19,6 +19,7 @@ import { getContributionMargin } from "@/lib/live/contribution-margin";
 import { getShots } from "@/lib/live/creative";
 import { loadMetaTree, loadNewArrivals, loadShopifyImages } from "@/lib/live/creative-feed-sources";
 import { getDiscountLive } from "@/lib/live/discount-feed";
+import { getBookingGap } from "@/lib/live/finance-booking-gap";
 import { getCashRecon } from "@/lib/live/finance-cash-recon";
 import { getGiftkarte } from "@/lib/live/finance-giftkarte";
 import { getGtechStockSummary } from "@/lib/live/gtech-demand";
@@ -138,6 +139,7 @@ export const TIERS: Record<FeedTier, { minAgeMinutes: number; jobs: () => Job[] 
         return w ? getRetailDiscount(w.from, w.end) : null;
       }),
       job("finance-cash-recon", getCashRecon),
+      job("finance-booking-gap", getBookingGap),
       job("audit-start", getAuditStart),
       job("self-audit", getSelfAuditIndex),
       job("gtech-stock-summary", getGtechStockSummary),

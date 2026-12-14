@@ -181,7 +181,7 @@ export default async function FinanceTodayPage() {
               </Table>
             </div>
           ) : null}
-          <p className="mt-2 text-xs text-muted-foreground"><Info label="How this works">Dispatched side only: courier remittances are in no feed yet, so this is what the couriers should owe, not what they have confirmed.</Info></p>
+          <p className="mt-2 text-xs text-muted-foreground"><Info label="How this works">Dispatched side only, from GTech: what the couriers should owe, not what they have confirmed. What PostEx has actually paid is on <Link href="/finance/recon#cod" className="underline">Reconciliation</Link>; the other couriers have no payment feed.</Info></p>
         </>
       ) : (
         <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">GTech did not answer, so cash on delivery is not shown.</p>

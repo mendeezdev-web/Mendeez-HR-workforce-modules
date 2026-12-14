@@ -3294,6 +3294,17 @@ export type CashRecon = {
   totals: CashReconTotals;
 };
 
+// ---- lib/live/finance-booking-gap ----
+
+export type BookingGapRow = { real: number; orders: number; discount: number; recorded: number; bills: number; gap: number; gap_pct: number | null };
+
+export type BookingGap = {
+  generated: string;
+  window_days: number;
+  last_30d: BookingGapRow;
+  months: (BookingGapRow & { month: string })[];
+};
+
 // ---- lib/live/finance-controls ----
 
 export type FinanceControlState = {
