@@ -29,7 +29,7 @@ export function LoginButton({ label = "Sign in", className }: { label?: string; 
   const { pending } = useFormStatus();
   const submitOnce = useSubmitOnce(pending);
   return (
-    <Button type="submit" className={cn("h-10 w-full text-sm", className)} disabled={pending} onClick={submitOnce}>
+    <Button type="submit" busy={false} className={cn("h-10 w-full text-sm", className)} disabled={pending} onClick={submitOnce}>
       {pending ? <LoaderCircle className="animate-spin" /> : <LogIn />}
       {pending ? "Please wait" : label}
     </Button>

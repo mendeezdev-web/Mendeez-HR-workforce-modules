@@ -1,3 +1,4 @@
+import { FormBusy } from "@/components/form-busy";
 import { DEFAULT_POOLS, POOLS, PUSH_STATUS_LABEL } from "@/lib/constants";
 import type { Pools, SP, StoredPlan } from "@/lib/types";
 import Link from "next/link";
@@ -248,12 +249,12 @@ function PlanRow({ plan, canEdit }: { plan: StoredPlan; canEdit: boolean }) {
               <form action={setPushPlanStatus}>
                 <input type="hidden" name="id" value={plan.id} />
                 <input type="hidden" name="status" value="done" />
-                <button type="submit" className="rounded-md border px-2 py-1">Done, transfer raised</button>
+                <button type="submit" className="rounded-md border px-2 py-1">Done, transfer raised<FormBusy /></button>
               </form>
               <form action={setPushPlanStatus}>
                 <input type="hidden" name="id" value={plan.id} />
                 <input type="hidden" name="status" value="cancelled" />
-                <button type="submit" className="rounded-md border px-2 py-1">Cancel</button>
+                <button type="submit" className="rounded-md border px-2 py-1">Cancel<FormBusy /></button>
               </form>
             </>
           ) : null}

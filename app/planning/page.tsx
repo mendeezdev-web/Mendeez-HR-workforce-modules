@@ -1,3 +1,5 @@
+import { Info } from "@/components/info";
+import { FormBusy } from "@/components/form-busy";
 import { BUY_RANKS, BUY_RANK_LABEL, DAILY_WINDOWS, DAILY_WINDOW_LABEL, EX_GROUPS, EX_GROUP_LABEL, MOVE_OFFERS, MOVE_OFFER_LABEL, MOVE_OFFER_LONG, MOVE_SORTS, MOVE_SORT_LABEL, MOVE_STAGES, MOVE_STAGE_GUIDE, PLANNING_VIEWS, PRICE_OFFER_LABEL, PRICE_SHOWS, PRICE_SHOW_LABEL, THROUGH_BANDS, THROUGH_BAND_LABEL } from "@/lib/constants";
 import type { PlanningPlanningView, PlanningView } from "@/lib/types";
 import { Suspense } from "react";
@@ -147,7 +149,7 @@ async function Command({ page, q }: { page: number; q?: string }) {
       {data.gapNote ? <ReadMore className="mt-3 text-sm text-muted-foreground" lines={2} text={`Online sales in GTech are missing for ${data.gapNote}. Those months are flagged, not estimated.`} /> : null}
       <form action="/planning" className="mt-4 flex flex-wrap items-end gap-2">
         <label className="text-sm">Category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search</button>
+        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
       </form>
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>
@@ -315,7 +317,7 @@ async function Exhausted({ page, group, q }: { page: number; group?: string; q?:
         <input type="hidden" name="view" value="exhausted" />
         {data.group !== "firm" ? <input type="hidden" name="group" value={data.group} /> : null}
         <label className="text-sm">Design or category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search</button>
+        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
       </form>
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>
@@ -477,7 +479,7 @@ async function Prices({ page, show, q }: { page: number; show?: string; q?: stri
         <input type="hidden" name="view" value="prices" />
         {data.show !== "act" ? <input type="hidden" name="show" value={data.show} /> : null}
         <label className="text-sm">Design or category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search</button>
+        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
       </form>
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>
@@ -580,7 +582,7 @@ async function Accuracy({ page, underPage, q }: { page: number; underPage: numbe
       <form action="/planning" className="mt-4 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="accuracy" />
         <label className="text-sm">Design or category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search</button>
+        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
       </form>
       <h2 className="mt-6 text-sm font-medium">Largest over-orders</h2>
       <p className="mt-1 text-sm text-muted-foreground">The saved file kept 25 of these. Shown by pieces still here.</p>
@@ -673,7 +675,7 @@ async function Purchase({ page, q, when }: { page: number; q?: string; when?: st
         <input type="hidden" name="view" value="po" />
         {data.when ? <input type="hidden" name="when" value={data.when} /> : null}
         <label className="text-sm">Product or category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search</button>
+        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
       </form>
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>
@@ -733,7 +735,7 @@ async function Cutting({ page, skuPage, q, cut }: { page: number; skuPage: numbe
       <form action="/planning" className="mt-4 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="cutting" />
         <label className="text-sm">Product or category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search</button>
+        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
       </form>
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>
@@ -835,7 +837,7 @@ async function Buy({ page, supPage, rank, cat, q }: { page: number; supPage: num
         <input type="hidden" name="view" value="buy" />
         {data.rank ? <input type="hidden" name="rank" value={data.rank} /> : null}
         <label className="text-sm">Category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search</button>
+        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
       </form>
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>
@@ -935,9 +937,7 @@ async function Transfers({ page, q }: { page: number; q?: string }) {
         <NavMenu label="Move" items={[{ href: "/planning?view=moves", label: "Movement Plan", current: false }, { href: "/planning?view=transfers", label: "Transfers", current: true }]} />
       </div>
       <h2 className="mt-4 text-base font-semibold">Recent Transfers (last 50)</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        From TransferIssue: what is already in motion in the network. The last 50 transfer issues already raised, saved {data.refreshed || "earlier"}. This is what has moved. Monday&apos;s suggested moves are on <Link href="/planning?view=moves" className="underline">Moves</Link>. Pieces only. Nothing here writes to GTech.
-      </p>
+      <p className="mt-1 text-sm text-muted-foreground">The last 50 transfer issues already raised, saved {data.refreshed || "earlier"}. <Info>From TransferIssue: what is already in motion in the network. This is what has moved. Monday&apos;s suggested moves are on <Link href="/planning?view=moves" className="underline">Moves</Link>. Pieces only. Nothing here writes to GTech.</Info></p>
       <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Issues" value={num.format(data.rows.length)} />
         <Stat label="Pieces" value={num.format(data.pieces)} />
@@ -947,7 +947,7 @@ async function Transfers({ page, q }: { page: number; q?: string }) {
       <form action="/planning" className="mt-4 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="transfers" />
         <label className="text-sm">Design, shop, or issue <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search</button>
+        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
       </form>
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>
@@ -1114,8 +1114,7 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost 
         <Card label="Basics to buy" value={num.format(data.basicsUnmet)} sub={`colour/size units the shops need that central holds none of · ${num.format(data.basicsKept)}u kept on shelves`} />
       </section>
 
-      <h3 className="mt-6 text-sm font-medium">Before → after, if the whole plan is executed</h3>
-      <p className="mt-1 text-sm text-muted-foreground">Run the movement and this is where the floors land. Size figures count only colourways the shop is still selling: a dead colour leaving is a cleared rail, not a broken run.</p>
+      <h3 className="mt-6 text-sm font-medium">Before → after, if the whole plan is executed{" "}<Info>Run the movement and this is where the floors land. Size figures count only colourways the shop is still selling: a dead colour leaving is a cleared rail, not a broken run.</Info></h3>
       <section className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Card label="Units on shop floors" value={`${num.format(t.before)} → ${num.format(t.after)}`} sub={<Delta before={t.before} after={t.after} />} />
         {cost && t.valueBefore ? <Card label="Stock value on floors" value={`${pkrShort(t.valueBefore)} → ${pkrShort(t.valueAfter)}`} sub={`${pkrShort(Math.abs(t.valueBefore - t.valueAfter))} ${t.valueAfter <= t.valueBefore ? "freed" : "added"} at cost`} /> : null}
@@ -1159,7 +1158,7 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost 
       {data.gaps.length ? (
         <>
           <h3 className="mt-6 text-sm font-medium">⚠ What this movement cannot fix — {num.format(data.gaps.length)} sizes shops sell but will not get</h3>
-          <p className="mt-1 text-sm text-muted-foreground"><b>{num.format(data.gapBuy)}</b> central holds none of at all → buy or produce. <b>{num.format(data.gapShort)}</b> central had some but it ran out across the other shops → under-supplied. No substitute size is ever sent; that would just move the problem onto a shop floor.</p>
+          <p className="mt-1 text-sm text-muted-foreground"><b>{num.format(data.gapBuy)}</b> central holds none of at all → buy or produce. <b>{num.format(data.gapShort)}</b> central had some but it ran out across the other shops → under-supplied. <Info>No substitute size is ever sent; that would just move the problem onto a shop floor.</Info></p>
           <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
             <Table>
               <TableHeader>
@@ -1207,7 +1206,7 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost 
           {data.sort !== "seq" ? <input type="hidden" name="sort" value={data.sort} /> : null}
           {data.dir === "desc" ? <input type="hidden" name="dir" value="desc" /> : null}
           <input name="q" defaultValue={data.q} placeholder="design / barcode / colour…" aria-label="Find a design, barcode or colour" className="min-w-52 rounded-md border bg-background px-2 py-1 text-sm" />
-          <button type="submit" className="rounded-md border px-3 py-1 text-sm">Find</button>
+          <button type="submit" className="rounded-md border px-3 py-1 text-sm">Find<FormBusy /></button>
         </form>
         <span className="text-sm text-muted-foreground">{num.format(data.rows.length)} of {num.format(data.lines)} lines · {num.format(data.viewUnits)} units{cost ? ` · ${pkrShort(data.viewValue)} at cost` : ""}</span>
         {data.rows.length ? (
@@ -1292,7 +1291,7 @@ async function Restock({ page, q }: { page: number; q?: string }) {
       <form action="/planning" className="mt-4 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="restock" />
         <label className="text-sm">Design or category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search</button>
+        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
       </form>
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>
@@ -1402,7 +1401,7 @@ async function SellThrough({ page, q, band }: { page: number; q?: string; band?:
         <input type="hidden" name="view" value="through" />
         {data.band ? <input type="hidden" name="band" value={data.band} /> : null}
         <label className="text-sm">Brand or category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search</button>
+        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
       </form>
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>
@@ -1453,7 +1452,7 @@ async function Slow({ page, q }: { page: number; q?: string }) {
       <form action="/planning" className="mt-4 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="slow" />
         <label className="text-sm">Design or category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search</button>
+        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
       </form>
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>
@@ -1488,7 +1487,7 @@ async function Slow({ page, q }: { page: number; q?: string }) {
 function Sizes({ data, page, view }: { data: PlanningView; page: number; view: string }) {
   return (
     <>
-      <p className="mt-4 text-sm text-muted-foreground">The shop is selling the design, and central still holds a size the shop does not.</p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">The shop is selling the design, and central still holds a size the shop does not.</Info></p>
       <SheetTable head={["Shop", "Design", "Missing sizes"]} rows={data.sizes.map((r) => [r.shop, r.design, r.missing])} page={page} view={view} />
     </>
   );
@@ -1504,7 +1503,7 @@ async function Sourcing({ page }: { page: number }) {
   }
   return (
     <>
-      <p className="mt-4 text-sm text-muted-foreground">Open purchase orders still to receive. The same rows as Production. No prices.</p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Open purchase orders still to receive. The same rows as Production. No prices.</Info></p>
       <SheetTable head={["PO", "Vendor", "To come", "ETA"]} rows={prod.orders.map((p) => [p.po, p.supplier, num.format(p.remaining), p.eta || "—"])} page={page} view="sourcing" />
     </>
   );

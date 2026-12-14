@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { BANKS, BANK_STATUS, BANK_VIEWS, CARD, DEPTS, H2, MODES, NOTE_CARD, SIDE_LABEL, TYPES } from "@/lib/constants";
 import type { BankId, BankQ, BankSide, BookEntry, GtechTxn, LineMatch, LineStatus, ShopRecord, StatementLine } from "@/lib/types";
 import { Suspense } from "react";
@@ -186,10 +187,7 @@ async function ReconView({ account, from, to, side, status, page, href }: { acco
           </TableBody>
         </Table>
       </div>
-      <p className="mt-1 text-xs text-muted-foreground">
-        {gl.error ? `GTech ledger totals could not be read (GL API): ${gl.error}. ` : gl.data ? "" : "GTech ledger totals: GTECH_API_KEY is not set. "}
-        Ledger debits and credits are every posting on the bank GL. The GTech columns are receipt vouchers, payment vouchers, and journal lines from direct bills. Bank side in {rs(totals("credit"))}, out {rs(totals("debit"))}.
-      </p>
+      <p className="mt-1 text-xs text-muted-foreground">{gl.error ? `GTech ledger totals could not be read (GL API): ${gl.error}. ` : gl.data ? "" : "GTech ledger totals: GTECH_API_KEY is not set. "}Ledger debits and credits are every posting on the bank GL. Bank side in {rs(totals("credit"))}, out {rs(totals("debit"))}. <Info>The GTech columns are receipt vouchers, payment vouchers, and journal lines from direct bills.</Info></p>
       {breaks.length ? <p className={NOTE_CARD}>{breaks.length} place{breaks.length === 1 ? "" : "s"} where the running balance does not follow the line before (a missing or doubled line in the statement): {breaks.slice(0, 5).map((b) => `${b.account.toUpperCase()} ${b.date} expected ${rs(b.expected)} found ${rs(b.found)}`).join("; ")}</p> : null}
 
       <h2 className={H2}>Statement lines{status ? ` · ${BANK_STATUS[status as LineStatus]?.label || (status === "shop" ? "with a shop record" : status)}` : ""}</h2>
@@ -367,7 +365,7 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
           </TableBody>
         </Table>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">Unclassified payments: add a note on the statement line under Reconciliation, or a bank book entry with its GL. The opening comes from the statement&apos;s running balance; without one, from the bank book&apos;s opening ({BANKS.filter((b) => banks.includes(b.id)).map((b) => `${b.short} ${open[b.id] ? `${open[b.id]!.date} ${rs(open[b.id]!.amount)}` : "not set"}`).join(", ")}) carried forward by the lines of the source shown. GTech lines are receipt vouchers, payment vouchers, and journal lines posted as direct bills.</p>
+      <p className="mt-2 text-xs text-muted-foreground">The opening comes from the statement&apos;s running balance; without one, from the bank book&apos;s opening ({BANKS.filter((b) => banks.includes(b.id)).map((b) => `${b.short} ${open[b.id] ? `${open[b.id]!.date} ${rs(open[b.id]!.amount)}` : "not set"}`).join(", ")}) carried forward by the lines of the source shown. <Info>Unclassified payments: add a note on the statement line under Reconciliation, or a bank book entry with its GL. GTech lines are receipt vouchers, payment vouchers, and journal lines posted as direct bills.</Info></p>
     </>
   );
 }
@@ -494,8 +492,7 @@ async function ImportView({ href, old }: { href: (x: Record<string, string | und
   const all = lines.data || [];
   return (
     <>
-      <h2 className={H2}>Upload a statement file</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Download the statement from the bank&apos;s portal as Excel or CSV and choose it here. The columns are found by their names (date, narration, cheque/ref, debit, credit, balance; or one amount column with DR/CR) and can be changed before saving. Keep the balance column: it proves no line is missing. Each line is kept once, so uploading overlapping days again is safe.</p>
+      <h2 className={H2}>Upload a statement file{" "}<Info>Download the statement from the bank&apos;s portal as Excel or CSV and choose it here. The columns are found by their names (date, narration, cheque/ref, debit, credit, balance; or one amount column with DR/CR) and can be changed before saving. Keep the balance column: it proves no line is missing. Each line is kept once, so uploading overlapping days again is safe.</Info></h2>
       <BankStatementUpload action={importStatementAction} />
       <details className="mt-3">
         <summary className="cursor-pointer text-sm text-muted-foreground">…or paste the rows (header row first)</summary>

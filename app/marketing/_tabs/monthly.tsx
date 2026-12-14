@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { CARD, MARKETING_TABLE_WRAP, MONTHLY_ERRORS, SECTION } from "@/lib/constants";
 import Link from "next/link";
 import { runMonthlyReport } from "@/lib/actions/marketing-monthly";
@@ -30,9 +31,7 @@ export async function MonthlyTab({ email, m, ok, error }: { email: string; m?: s
 
   return (
     <>
-      <p className="mt-4 text-sm text-muted-foreground">
-        A written report for one finished month, from placed Shopify orders. Meta is blank for a past month, because Meta is read for the current month only. Nothing runs on a schedule; write it when you need it.
-      </p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">A written report for one finished month, from placed Shopify orders. Meta is blank for a past month, because Meta is read for the current month only. Nothing runs on a schedule; write it when you need it.</Info></p>
 
       {notice ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{notice}</p> : null}
 

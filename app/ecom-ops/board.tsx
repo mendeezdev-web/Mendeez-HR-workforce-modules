@@ -1,3 +1,5 @@
+import { Info } from "@/components/info";
+import { FormBusy } from "@/components/form-busy";
 import { BOARD_BOX, CFG, COURIER_STATES, OLDER_COURIER_STATES, OUTCOMES, OUTCOME_CARDS } from "@/lib/constants";
 import type { Board, BoardRow, CardOut, CourierHistory, OlderParcel } from "@/lib/types";
 import Link from "next/link";
@@ -203,10 +205,7 @@ function ImportCourierFile({ note }: { note?: ImportNote }) {
   const run = note?.id && /^\d+$/.test(note.id) ? note.id : "";
   return (
     <>
-      <h2 id="import" className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Import a courier file</h2>
-      <p className="mt-2 text-sm text-muted-foreground">
-        For couriers with no live feed (blueEX, M&amp;P, TCS, Leopards…): upload the courier&apos;s own status file as Excel or CSV. Check the four columns it found and what the statuses read as, then import. The file is checked against GTech and saved as a courier run, the same as in Finance &gt; Courier, so its delivered and returned show on the cards above (the live cards within about 2 minutes).
-      </p>
+      <h2 id="import" className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Import a courier file{" "}<Info>For couriers with no live feed (blueEX, M&amp;P, TCS, Leopards…): upload the courier&apos;s own status file as Excel or CSV. Check the four columns it found and what the statuses read as, then import. The file is checked against GTech and saved as a courier run, the same as in Finance &gt; Courier, so its delivered and returned show on the cards above (the live cards within about 2 minutes).</Info></h2>
       {note?.error ? <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">Not imported: {note.error}</p> : null}
       {run ? (
         <p className="mt-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
@@ -228,12 +227,10 @@ function CouriersByRange({ history, from, to, live, showMoney }: { history: Cour
         <input type="hidden" name="view" value="couriers" />
         <label className="grid gap-1 text-xs text-muted-foreground">From<input type="date" name="from" defaultValue={from} className="h-9 rounded-md bg-card px-2 text-sm text-foreground ring-1 ring-foreground/10" /></label>
         <label className="grid gap-1 text-xs text-muted-foreground">To<input type="date" name="to" defaultValue={to} className="h-9 rounded-md bg-card px-2 text-sm text-foreground ring-1 ring-foreground/10" /></label>
-        <button type="submit" className="h-9 rounded-md bg-primary px-3 text-primary-foreground">Show</button>
+        <button type="submit" className="h-9 rounded-md bg-primary px-3 text-primary-foreground">Show<FormBusy /></button>
         <Link href="/ecom-ops?view=couriers#by-range" className="px-2 py-2 underline">Reset</Link>
       </form>
-      <p className="mt-2 text-sm text-muted-foreground">
-        E-com dispatches in GTech from {from} to {to}, by courier, with the returns posted against them. Any date works, so blueEX (used up to July 2026) shows here. Only PostEx has a live feed; for the other couriers, delivered and returned come from the courier&apos;s own files uploaded in Finance &gt; Courier or under Import a courier file below (the latest file that lists a parcel); the per-parcel checks are in Finance &gt; Courier.
-      </p>
+      <p className="mt-2 text-sm text-muted-foreground">E-com dispatches in GTech from {from} to {to}, by courier, with the returns posted against them. <Info>Any date works, so blueEX (used up to July 2026) shows here. Only PostEx has a live feed; for the other couriers, delivered and returned come from the courier&apos;s own files uploaded in Finance &gt; Courier or under Import a courier file below (the latest file that lists a parcel); the per-parcel checks are in Finance &gt; Courier.</Info></p>
       {history.length ? (
         <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {history.map((h) => (
@@ -297,9 +294,7 @@ export function CouriersView({ board, courier, state, page, showMoney, history =
           </div>
         </div>
       ) : null}
-      <p className="mt-4 text-sm text-muted-foreground">
-        Every courier, from {board.window.couriers}. Each GTech dispatch is checked against PostEx (live status) and Shopify. Delivered = the courier says so, Shopify shows it delivered, or Shopify marked the cash-on-delivery order paid. Missing = neither delivered nor returned 30+ days after dispatch. Open a number to see the parcels.
-      </p>
+      <p className="mt-4 text-sm text-muted-foreground">Every courier, from {board.window.couriers}. <Info>Each GTech dispatch is checked against PostEx (live status) and Shopify. Delivered = the courier says so, Shopify shows it delivered, or Shopify marked the cash-on-delivery order paid. Missing = neither delivered nor returned 30+ days after dispatch. Open a number to see the parcels.</Info></p>
       <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {board.couriers.length === 0 ? <p className={`text-sm ${BOARD_BOX}`}>No GTech e-com dispatches were read. {board.sources.gtech}</p> : null}
         {board.couriers.map((c) => (
@@ -327,7 +322,7 @@ export function CouriersView({ board, courier, state, page, showMoney, history =
               <Link href={olderLink(h.courier)} className="text-lg font-semibold underline-offset-2 hover:underline">{h.courier}</Link>
               <span className="text-xs text-muted-foreground">{h.first} to {h.last}</span>
             </div>
-            <p className="text-xs text-muted-foreground">GTech dispatch + the courier&apos;s uploaded file (no live courier feed) · not used in the last 60 days, dates set below</p>
+            <p className="text-xs text-muted-foreground"><Info label="How this works">GTech dispatch + the courier&apos;s uploaded file (no live courier feed) · not used in the last 60 days, dates set below</Info></p>
             <StuckAlarm href={olderLink(h.courier, "stuck")} n={h.file?.stuck ?? 0} value={h.file?.stuck_value} showMoney={showMoney} byFile />
             <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
               <dt><Link href={olderLink(h.courier)} className="underline">Dispatched</Link></dt><dd className="text-right tabular-nums">{n0(h.dispatched)}</dd>
@@ -442,7 +437,7 @@ function OlderCourierList({ courier, rows: all, state, page, range }: { courier:
         <span className="text-2xl font-semibold tabular-nums">{n0(rows.length)}</span>
         <Downloads href={`/ecom-ops/export?courier=${encodeURIComponent(courier)}${st ? `&state=${st.key}` : ""}&from=${range.from}&to=${range.to}`} />
       </div>
-      <p className="mt-1 text-sm text-muted-foreground">GTech e-com dispatches from {range.from} to {range.to}. The courier status is from the latest file finance uploaded in Finance &gt; Courier that lists the parcel; this courier has no live feed.</p>
+      <p className="mt-1 text-sm text-muted-foreground">GTech e-com dispatches from {range.from} to {range.to}. <Info>The courier status is from the latest file finance uploaded in Finance &gt; Courier that lists the parcel; this courier has no live feed.</Info></p>
       <nav className="mt-2 flex flex-wrap gap-2">
         {[{ key: "", label: "All" }, ...OLDER_COURIER_STATES].map((s) => (
           <Link key={s.key || "all"} href={href(s.key)} className={(st?.key ?? "") === s.key ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}>{s.label}</Link>

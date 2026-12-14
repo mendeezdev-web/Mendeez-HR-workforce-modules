@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { SHOPS, TABLES_STATUS } from "@/lib/constants";
 import type { RetailShelf, ShelfShop } from "@/lib/types";
 import Link from "next/link";
@@ -104,9 +105,7 @@ function Board({
   const keep = { area: area || undefined, shop: shop || undefined, band: band || undefined };
   return (
     <>
-      <p className="mt-4 text-sm text-muted-foreground">
-        Pieces on hand, by the table on the sale list. Checked for {data.checkDay}. A card or voucher promotion does not count. Where more than one shelf offer is live, the deepest one is what the till charges. Online-only and held designs are not on a shop table.
-      </p>
+      <p className="mt-4 text-sm text-muted-foreground">Checked for {data.checkDay}. <Info>Pieces on hand, by the table on the sale list. A card or voucher promotion does not count. Where more than one shelf offer is live, the deepest one is what the till charges. Online-only and held designs are not on a shop table.</Info></p>
       <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Red pieces in these shops" value={num.format(redPieces)} detail={`${num.format(shops.reduce((sum, row) => sum + row.redDesigns, 0))} designs`} />
         <Stat label="Red pieces in the central warehouse" value={num.format(central)} detail={data.offers.map((offer, index) => `${offer.short} ${num.format(data.central[index] || 0)}`).join(" · ")} />
@@ -178,7 +177,7 @@ function Board({
         </>
       ) : <p className="mt-3 text-sm text-muted-foreground">Pick a shop to see the designs on each table.</p>}
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Till check</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Every design on the sale list against the promotions keyed for {data.checkDay}. A design whose ticket is already at the table price needs no promotion.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Every design on the sale list against the promotions keyed for {data.checkDay}. <Info>A design whose ticket is already at the table price needs no promotion.</Info></p>
       {data.promos.map((promo) => (
         <p key={promo.entry} className="mt-2 text-sm text-amber-700">
           {num.format(promo.designs)} designs are still on promotion {promo.entry}{promo.name ? ` “${promo.name}”` : ""}{promo.type ? ` (${promo.type}` : ""}{promo.ends ? `, ends ${promo.ends}` : ""}{promo.type ? ")" : ""}. End it, or take these designs off it.

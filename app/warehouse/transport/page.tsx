@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { TRANSPORT_BILL_LABEL, TRANSPORT_KINDS, TRANSPORT_KIND_LABEL, TRANSPORT_LINE_LABEL, TRANSPORT_STATUSES, TRANSPORT_STATUS_LABEL, TRANSPORT_VIEWS, TRANSPORT_VIEW_LABEL } from "@/lib/constants";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -48,10 +49,7 @@ export default async function WarehouseTransportPage({
 
   return (
     <Shell title="Transport" email={email}>
-      <p className="mt-4 text-sm text-muted-foreground">
-        Gate passes that are not courier parcels, the transfers they carried, and whether the shop has received them. A trip is one date and one destination. Freight charged for the trip is on this page. Product cost is not. Logging and removing trips is done below. Vendor bills and the rate card are entered on the bill check.
-        {data.generated ? ` Saved ${when(data.generated.slice(0, 10))}. Open trips are counted to today.` : ""}
-      </p>
+      <p className="mt-4 text-sm text-muted-foreground">{data.generated ? ` Saved ${when(data.generated.slice(0, 10))}. Open trips are counted to today.` : ""} <Info>Gate passes that are not courier parcels, the transfers they carried, and whether the shop has received them. A trip is one date and one destination. Freight charged for the trip is on this page. Product cost is not. Logging and removing trips is done below. Vendor bills and the rate card are entered on the bill check.</Info></p>
       {data.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p> : null}
       <TransportNotice flag={raw.saved ? "saved" : raw.e} message={raw.m} />
       <TripForm />
@@ -118,8 +116,7 @@ export default async function WarehouseTransportPage({
             </Table>
           </div>
           <Pager {...moves} href={(n) => pageHref("/warehouse/transport", query, n)} />
-          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Transfers with no gate pass</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Shops do not raise a gate pass, so a shop-to-shop or shop-to-factory move shows up here. A factory or warehouse origin here means the stock left without the gate pass naming the transfer.</p>
+          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Transfers with no gate pass{" "}<Info>Shops do not raise a gate pass, so a shop-to-shop or shop-to-factory move shows up here. A factory or warehouse origin here means the stock left without the gate pass naming the transfer.</Info></h2>
           <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
             <Table>
               <TableHeader>
@@ -189,7 +186,7 @@ export default async function WarehouseTransportPage({
       ) : null}
       {data.view === "bill" ? (
         <>
-          <p className="mt-3 text-sm text-muted-foreground">{num.format(trips.total)} trips in {data.month} · charges logged {rs.format(data.trips.reduce((sum, row) => sum + row.charges, 0))} · {num.format(data.trips.filter((row) => !row.billed.length).length)} not on a bill. Bills are saved as drafts. Finance verifies and marks them paid here. The warehouse can dispute or edit a bill until it is paid.</p>
+          <p className="mt-3 text-sm text-muted-foreground">{num.format(trips.total)} trips in {data.month} · charges logged {rs.format(data.trips.reduce((sum, row) => sum + row.charges, 0))} · {num.format(data.trips.filter((row) => !row.billed.length).length)} not on a bill. <Info>Bills are saved as drafts. Finance verifies and marks them paid here. The warehouse can dispute or edit a bill until it is paid.</Info></p>
           <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
             <Table>
               <TableHeader>

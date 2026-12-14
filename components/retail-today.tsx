@@ -2,6 +2,7 @@
 // pace by territory, each shop today with its zone split, the red-table best sellers, and where the ASM goes today.
 // Server component. The numbers come from the sale board (lib/live/retail-sale.ts) and the store visits
 // (lib/live/retail-visits.ts); the full views stay on /retail/sale and /retail/visits.
+import { Info } from "@/components/info";
 import type { AreaLink, RetailSale, SaleShop, VisitShop } from "@/lib/types";
 import Link from "next/link";
 import { ReadMore } from "@/components/read-more";
@@ -223,7 +224,7 @@ export function WhereToGo({ shops, today, error, fallback }: { shops: VisitShop[
         <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Where to go today</h2>
         <Link href="/retail/visits" className="text-sm underline">All store visits</Link>
       </div>
-      <p className="mt-1 text-sm text-muted-foreground">Every shop at least once a week. This week {visited} of {shops.length} visited. Ranked by what needs a visit most. The visit runs on the shop&apos;s walk page, with the phone&apos;s location on, inside the shop.</p>
+      <p className="mt-1 text-sm text-muted-foreground">This week {visited} of {shops.length} visited. <Info>Every shop at least once a week. Ranked by what needs a visit most. The visit runs on the shop&apos;s walk page, with the phone&apos;s location on, inside the shop.</Info></p>
       <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {shops.map((row) => {
           const state = row.week.find((cell) => cell.date === today)?.state || "none";

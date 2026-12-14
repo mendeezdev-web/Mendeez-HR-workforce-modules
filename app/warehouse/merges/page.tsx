@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { MERGE_KINDS, MERGE_KIND_LABEL } from "@/lib/constants";
 import { requireModule } from "@/lib/access";
 import { NavMenu } from "@/components/nav-menu";
@@ -31,10 +32,7 @@ export default async function WarehouseMergesPage({
 
   return (
     <Shell title="Merges to execute" email={email}>
-      <p className="mt-4 text-sm text-muted-foreground">
-        Stock to move from a central location to a shop. A fill is a shop running short of something it sells. A clear sends stuck central stock to a shop that sells that product. Pieces only. Download the list and a person uploads it into GTech. This page does not create the transfer.
-        {data.refreshed ? ` Saved ${when(data.refreshed)}.` : ""}
-      </p>
+      <p className="mt-4 text-sm text-muted-foreground">{data.refreshed ? ` Saved ${when(data.refreshed)}.` : ""} <Info>Stock to move from a central location to a shop. A fill is a shop running short of something it sells. A clear sends stuck central stock to a shop that sells that product. Pieces only. Download the list and a person uploads it into GTech. This page does not create the transfer.</Info></p>
       {data.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p> : null}
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Moves</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.moves)}</p></div>

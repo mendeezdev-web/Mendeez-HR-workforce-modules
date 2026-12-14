@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { AMBER, CARD, CLEAN, COURIERS, COURIER_FLAGS, FLAG_LABEL, H2, NOTE_CARD, PROBLEM, RED } from "@/lib/constants";
 import type { CourierQ, Flag, PendingItem, RunListItem } from "@/lib/types";
 import Link from "next/link";
@@ -95,7 +96,7 @@ async function RunsView({ q, runs, perRun }: { q: CourierQ; runs: RunListItem[];
             <label className="grid gap-1 text-xs text-muted-foreground">File name<Input name="file" placeholder="M&P July to Oct 26.xlsx" /></label>
           </div>
           <Textarea name="csv" rows={6} placeholder={"CN,Status,Order No,Booking Date\n565258810000014,Delivered,MND-212736,28/07/2026"} />
-          <p className="text-xs text-muted-foreground">The CN (or order no) and status columns are needed; the booking date lets the page judge parcels in transit and the GTech-only list.</p>
+          <p className="text-xs text-muted-foreground"><Info label="How this works">The CN (or order no) and status columns are needed; the booking date lets the page judge parcels in transit and the GTech-only list.</Info></p>
           <div><Button type="submit">Reconcile and save</Button></div>
         </form>
       </details>
@@ -141,7 +142,7 @@ async function RunsView({ q, runs, perRun }: { q: CourierQ; runs: RunListItem[];
           </TableBody>
         </Table>
       </div>
-      <p className="mt-1 text-xs text-muted-foreground">Matched + red + amber + not checked = rows. Pending now counts each CN once, by today&apos;s state, on the latest file that mentions it; the value is the GTech challan&apos;s net sales.</p>
+      <p className="mt-1 text-xs text-muted-foreground"><Info label="How this works">Matched + red + amber + not checked = rows. Pending now counts each CN once, by today&apos;s state, on the latest file that mentions it; the value is the GTech challan&apos;s net sales.</Info></p>
       {removed.length ? <p className="mt-2 text-xs text-muted-foreground">Removed runs (kept on file; their problems stay on the pending list): {removed.map((r) => `#${r.id} ${r.label} - ${r.removed?.by || ""}: "${r.removed?.reason || ""}"`).join(" · ")}</p> : null}
     </>
   );
@@ -254,8 +255,7 @@ async function OldView() {
   const fresh = runs.filter((r) => r.state === "new");
   return (
     <>
-      <h2 className={H2}>Courier runs saved in the old dashboard · {runs.length}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Runs Shoaib saved on dashboard.mendeez.com. A run not here yet can be brought across with its own number; its lines are kept as the old page judged them, and its counts are worked out again so matched, red, amber and not checked never overlap. Nothing is saved until you press the button.</p>
+      <h2 className={H2}>Courier runs saved in the old dashboard · {runs.length}{" "}<Info>Runs Shoaib saved on dashboard.mendeez.com. A run not here yet can be brought across with its own number; its lines are kept as the old page judged them, and its counts are worked out again so matched, red, amber and not checked never overlap. Nothing is saved until you press the button.</Info></h2>
       <form action={importOldRunsAction}>
         <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
           <Table>

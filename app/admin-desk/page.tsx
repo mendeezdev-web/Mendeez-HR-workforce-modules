@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { ADMIN_DESK_CARD, CHIPS, OPEN_REQUEST_STATUSES, REQUEST_CATEGORIES, REQUEST_FILTERS } from "@/lib/constants";
 import type { AdminDeskQuery, RetailRequests } from "@/lib/types";
 import Link from "next/link";
@@ -54,11 +55,8 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
   const chipHref = (id: string) => pageHref("/admin-desk", { ...keep, status: status === id ? undefined : id }, 1);
 
   return (
-    <Shell title="Admin and IT" email={email}>
-      <p className="text-sm text-muted-foreground">
-        Repairs, IT faults, and admin needs from the shops, head office, the warehouse, and e-commerce, with the daily walk&apos;s open maintenance findings beside them. One list: who is on it, by when, and what was spent. Saved in the shop request book, the same list as Retail &gt; Shop requests.
-        {mine ? " You see the requests you raised." : ""}
-      </p>
+    <Shell title="Admin and IT" email={email} info={<>Repairs, IT faults, and admin needs from the shops, head office, the warehouse, and e-commerce, with the daily walk&apos;s open maintenance findings beside them. One list: who is on it, by when, and what was spent. Saved in the shop request book, the same list as Retail &gt; Shop requests. {mine ? " You see the requests you raised." : ""}</>}>
+      
       <RequestMessage flag={q.sent ? "sent" : q.saved ? "saved" : q.e} />
       {readError ? (
         <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -110,7 +108,7 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
             ]}
           />
           <Button className="w-fit" type="submit">Send request</Button>
-          <p className="text-xs text-muted-foreground sm:col-span-2">Who is on it, the due date and the cost are set by the desk owners from &quot;Act on a request&quot;.</p>
+          <p className="text-xs text-muted-foreground sm:col-span-2"><Info label="How this works">Who is on it, the due date and the cost are set by the desk owners from &quot;Act on a request&quot;.</Info></p>
         </form>
       ) : null}
 

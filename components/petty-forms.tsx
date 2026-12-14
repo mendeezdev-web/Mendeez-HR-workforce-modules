@@ -1,5 +1,6 @@
 "use client";
 
+import { Info } from "@/components/info";
 import { FORM, PETTY_MESSAGES, REWARD_CATEGORY } from "@/lib/constants";
 import { useState, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
@@ -38,7 +39,7 @@ export function ExpenseForm({ code, today }: { code: string; today: string }) {
           <Field label="Bill no. of the purchase">
             <Input name="bill" required maxLength={40} placeholder="e.g. SMDT-051226-0007" />
           </Field>
-          <p className="text-sm text-muted-foreground">The amount is the reward the till says this purchase earned, less anything already paid on its bills.</p>
+          <p className="text-sm text-muted-foreground"><Info label="How this works">The amount is the reward the till says this purchase earned, less anything already paid on its bills.</Info></p>
         </>
       ) : (
         <>
@@ -79,10 +80,7 @@ export function FloatForm({ code, current, setBy, setAt }: { code: string; curre
       <div className="flex items-end sm:col-span-1 xl:col-span-1">
         <SaveButton>{current > 0 ? "Change float" : "Set float"}</SaveButton>
       </div>
-      <p className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-2">
-        {current > 0 ? `Now Rs ${current.toLocaleString("en-PK")}${setBy ? `, set by ${setBy}` : ""}${setAt ? ` on ${setAt}` : ""}. ` : "No float is set yet. "}
-        The float is how much cash the box should hold. The page warns when the box falls low against it. It creates no money entry, and expenses are recorded with or without it.
-      </p>
+      <p className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-2">{current > 0 ? `Now Rs ${current.toLocaleString("en-PK")}${setBy ? `, set by ${setBy}` : ""}${setAt ? ` on ${setAt}` : ""}. ` : "No float is set yet. "}The float is how much cash the box should hold. <Info>The page warns when the box falls low against it. It creates no money entry, and expenses are recorded with or without it.</Info></p>
     </form>
   );
 }

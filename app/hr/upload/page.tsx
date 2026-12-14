@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { PAYROLL_COLUMNS } from "@/lib/constants";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
@@ -45,10 +46,8 @@ export default async function HrUploadPage() {
   const bank = hrBankAccess(email);
 
   return (
-    <Shell title="Upload payroll" email={email}>
-      <p className="text-sm text-muted-foreground">
-        <Link href="/hr" className="underline">HR</Link> shows the latest payroll month saved here. In Excel, open the month&apos;s payroll sheet and use File &gt; Save as &gt; CSV (comma delimited), then choose that file below. Nothing is saved until you press Save.
-      </p>
+    <Shell title="Upload payroll" email={email} info={<><Link href="/hr" className="underline">HR</Link> shows the latest payroll month saved here. In Excel, open the month&apos;s payroll sheet and use File &gt; Save as &gt; CSV (comma delimited), then choose that file below. Nothing is saved until you press Save.</>}>
+      
       {readError ? (
         <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">The saved months could not be read ({readError}). You can still check a file; saving may fail until this clears.</p>
       ) : null}
@@ -57,10 +56,7 @@ export default async function HrUploadPage() {
 
       <section className="mt-8 grid gap-6 lg:grid-cols-2">
         <div>
-          <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Columns the file needs</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            One row per person, headings in one row near the top. Employee ID, Name, Gross and Net are required; the rest are used when present. Other spellings are accepted (for example Emp Code, Net Pay, Overtime). A blank deduction is read as 0. A CNIC column is ignored and never leaves your computer.
-          </p>
+          <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Columns the file needs{" "}<Info>One row per person, headings in one row near the top. Employee ID, Name, Gross and Net are required; the rest are used when present. Other spellings are accepted (for example Emp Code, Net Pay, Overtime). A blank deduction is read as 0. A CNIC column is ignored and never leaves your computer.</Info></h2>
           <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
             {PAYROLL_COLUMNS.map((c) => (
               <li key={c.key}>
@@ -70,12 +66,9 @@ export default async function HrUploadPage() {
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-muted-foreground">
-            {bank
+          <p className="mt-2 text-xs text-muted-foreground"><Info label="How this works">{bank
               ? "Bank name, account and title are saved for the month and shown only to the HR role; every opening of a full number is logged."
-              : "Bank columns are saved only when someone with the HR role uploads. From your login they are left out."}{" "}
-            Exits, final settlements, red flags and salary outliers are not in a payroll file, so an uploaded month leaves them blank.
-          </p>
+              : "Bank columns are saved only when someone with the HR role uploads. From your login they are left out."}{" "}Exits, final settlements, red flags and salary outliers are not in a payroll file, so an uploaded month leaves them blank.</Info></p>
         </div>
         <div>
           <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Saved months</h2>

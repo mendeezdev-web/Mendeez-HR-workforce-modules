@@ -1,3 +1,5 @@
+import { Info } from "@/components/info";
+import { FormBusy } from "@/components/form-busy";
 import { BILLING_FALLBACK, BTN, SPEND_INPUT } from "@/lib/constants";
 import type { BillingItem, NextLine } from "@/lib/types";
 import { FallbackNote } from "@/components/fallback-note";
@@ -47,6 +49,7 @@ function BillingRow({ item, month }: { item: BillingItem; month: string }) {
       <Confirm text="Confirm this change" />
       <button type="submit" className={BTN}>
         Save
+        <FormBusy />
       </button>
     </form>
   );
@@ -72,7 +75,7 @@ export async function SpendView({ email }: { email: string }) {
   return (
     <>
       {note}
-      <p className="mt-4 text-sm text-muted-foreground">What each line may spend this month, what it has spent so far, and what is left.</p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">What each line may spend this month, what it has spent so far, and what is left.</Info></p>
 
       {stale ? (
         <Banner>
@@ -163,6 +166,7 @@ export async function SpendView({ email }: { email: string }) {
                 <Confirm text="Confirm adding this line" />
                 <button type="submit" className={BTN}>
                   Add line
+                  <FormBusy />
                 </button>
               </form>
             </>

@@ -1,5 +1,6 @@
 // The shop's daily stock count: the form a shop types its counts into. Server components; the actions are in
 // lib/actions/self-audit.ts. The book quantities are never sent here: the rows only carry names and sizes.
+import { Info } from "@/components/info";
 import { REASON_ERROR_TEXT, SELF_AUDIT_FORMS_INPUT, SELF_AUDIT_FORMS_MESSAGES } from "@/lib/constants";
 import type { CountView } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -176,8 +177,7 @@ export function ReasonBox({ shop, need, reasons, today, todayOpen, todayRemark }
     <>
       {need.length ? (
         <section className="mt-4 rounded-xl bg-card p-4 ring-1 ring-red-300">
-          <h2 className="text-sm font-medium">Tell us why · وجہ بتائیں</h2>
-          <p className="mt-1 mb-2 text-sm text-muted-foreground">These days were missed, finished late or not finished. Pick the reason and add a few words, so the area manager, finance and audit can see what happened.</p>
+          <h2 className="text-sm font-medium">Tell us why · وجہ بتائیں{" "}<Info>These days were missed, finished late or not finished. Pick the reason and add a few words, so the area manager, finance and audit can see what happened.</Info></h2>
           {need.map((x) => <ReasonRow key={x.date} shop={shop} date={x.date} status={x.status} reasons={reasons} />)}
         </section>
       ) : null}

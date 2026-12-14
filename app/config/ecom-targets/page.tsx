@@ -1,3 +1,5 @@
+import { Info } from "@/components/info";
+import { FormBusy } from "@/components/form-busy";
 import { ECOM_TARGETS_INPUT, FIELD_GROUPS } from "@/lib/constants";
 import type { EcomTargets, FieldDef } from "@/lib/types";
 import Link from "next/link";
@@ -71,9 +73,7 @@ export default async function EcomTargetsPage({
       <p className="mt-2 text-sm">
         <Link href="/config" className="underline">Back to settings</Link>
       </p>
-      <p className="mt-3 text-sm text-muted-foreground">
-        The targets for e-com and marketing. Fields that are not on this form (the weekly spend plans, category overrides and notes) are kept as they are.
-      </p>
+      <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">The targets for e-com and marketing. Fields that are not on this form (the weekly spend plans, category overrides and notes) are kept as they are.</Info></p>
       {row ? (
         <p className="mt-2 text-xs text-muted-foreground">Last saved {new Date(row.updated_at).toLocaleString("en-GB", { timeZone: "Asia/Karachi" })} by {row.updated_by ?? "unknown"}.</p>
       ) : null}
@@ -93,7 +93,7 @@ export default async function EcomTargetsPage({
             </fieldset>
           ))}
           <div>
-            <button type="submit" className="rounded-md bg-foreground px-4 py-2 text-sm text-background">Save targets</button>
+            <button type="submit" className="rounded-md bg-foreground px-4 py-2 text-sm text-background">Save targets<FormBusy /></button>
           </div>
         </form>
       ) : null}

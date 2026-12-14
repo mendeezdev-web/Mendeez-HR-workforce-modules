@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { ROSTER_FORM_SELECT } from "@/lib/constants";
 import { saveRoster } from "@/lib/actions/roster";
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,7 @@ export function RosterForm({
         <p className="text-sm font-medium">Placements for {month}</p>
         <Button type="submit" size="sm">Save placements</Button>
       </div>
-      <p className="mt-1 text-xs text-muted-foreground">Pick a shop for each person, or leave it on “Not placed”. Tick Manager for the shop manager. A shop can have one manager.</p>
+      <p className="mt-1 text-xs text-muted-foreground"><Info label="How this works">Pick a shop for each person, or leave it on “Not placed”. Tick Manager for the shop manager. A shop can have one manager.</Info></p>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>

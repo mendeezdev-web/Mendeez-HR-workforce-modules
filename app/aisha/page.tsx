@@ -17,10 +17,8 @@ export default async function AishaPage({ searchParams }: { searchParams: Promis
   const ready = whatsappConfigured();
 
   return (
-    <Shell title="Aisha" email={email}>
-      <p className="text-sm text-muted-foreground">
-        WhatsApp read, send, and flags on this server. A message is sent only when you press Send. Numbers stay on the server. This screen is the two CEO logins only.
-      </p>
+    <Shell title="Aisha" email={email} info={<>WhatsApp read, send, and flags on this server. A message is sent only when you press Send. Numbers stay on the server. This screen is the two CEO logins only.</>}>
+      
       {ready ? (
         <p className="mt-4 text-sm text-muted-foreground">Point the Meta webhook at <span className="font-medium">/api/whatsapp/webhook</span> on the always-on server. Nothing arrives while this app is only on a laptop.</p>
       ) : (

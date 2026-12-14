@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { BRIEFING_ERRORS, CARD } from "@/lib/constants";
 import { regenerateBriefing } from "@/lib/actions/marketing-briefing";
 import { anthropicConfigured } from "@/lib/api/anthropic";
@@ -40,9 +41,7 @@ export async function BriefingTab({ email, ok, error }: { email: string; ok?: st
 
   return (
     <>
-      <p className="mt-4 text-sm text-muted-foreground">
-        Written from yesterday&apos;s numbers, the first time it is opened each day, then kept. Meta and inventory are not part of it yet unless they are connected.
-      </p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Written from yesterday&apos;s numbers, the first time it is opened each day, then kept. Meta and inventory are not part of it yet unless they are connected.</Info></p>
       {notice ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{notice}</p> : null}
       {failure ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{failure}</p> : null}
       {entry ? (

@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { CARD, ISO_DATE_STRICT_RE } from "@/lib/constants";
 import type { Store } from "@/lib/types";
 import Link from "next/link";
@@ -230,7 +231,7 @@ export async function CardsTab({ email, from, to, cur: curQ, card: cardQ, error,
       />
 
       <ReadMore text={s.cost_note ?? ""} lines={2} className="mt-6 text-xs text-muted-foreground" />
-      <p className="mt-1 text-xs text-muted-foreground">Card numbers, tracking ids and the names on top-ups are not stored or shown here.</p>
+      <p className="mt-1 text-xs text-muted-foreground"><Info label="How this works">Card numbers, tracking ids and the names on top-ups are not stored or shown here.</Info></p>
     </>
   );
 }

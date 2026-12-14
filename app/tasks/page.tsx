@@ -19,8 +19,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const done = slicePage(tasks.filter((t) => t.status === "done"), readPage(q.done));
 
   return (
-    <Shell title="Tasks" email={email}>
-      <p className="text-sm text-muted-foreground">One list for every team. Saved on this server. The consultant page reads the ones that are overdue or blocked.</p>
+    <Shell title="Tasks" email={email} info={<>One list for every team. Saved on this server. The consultant page reads the ones that are overdue or blocked.</>}>
+      
       {q.e ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">Add a title before saving.</p> : null}
       <form action={createTask} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 grid gap-3 sm:grid-cols-2">
         <Input name="title" required placeholder="What needs doing" className="sm:col-span-2" />

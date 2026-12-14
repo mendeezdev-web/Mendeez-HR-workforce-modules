@@ -1,5 +1,6 @@
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { Info } from "@/components/info";
 import { RefreshButton } from "@/components/refresh-button";
 import { pageFeedState } from "@/lib/services/cache";
 
@@ -13,9 +14,12 @@ function pktClock(ms: number) {
 // When the page read live feeds before rendering, the header shows how old the oldest one is and a refresh button.
 export function Shell({
   title,
+  info,
   children,
 }: {
   title: string;
+  /** What the page is for. It sits under the "i" next to the title instead of taking a paragraph on the page. */
+  info?: React.ReactNode;
   email?: string;
   children: React.ReactNode;
 }) {
@@ -26,6 +30,7 @@ export function Shell({
         <SidebarTrigger />
         <Separator orientation="vertical" className="h-4" />
         <h1 className="font-heading text-base font-semibold tracking-tight">{title}</h1>
+        {info ? <Info>{info}</Info> : null}
         {feeds.keys.length > 0 && <RefreshButton keys={feeds.keys} builtAt={feeds.oldest == null ? null : pktClock(feeds.oldest)} />}
       </header>
       <div className="w-full flex-1 p-6">{children}</div>

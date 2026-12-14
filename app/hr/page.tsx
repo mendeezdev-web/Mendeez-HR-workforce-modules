@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { CARD, FIELD, HR_TABS, SEVERITY_TONE, WRAP } from "@/lib/constants";
 import type { Filter, HrBankMasked, HrBankRevealLog, HrEmployee, HrEntryTab, HrSnapshot, Tab } from "@/lib/types";
 import Link from "next/link";
@@ -389,10 +390,7 @@ function Payroll({ d, page, bank, reveals, period }: { d: HrSnapshot; page: numb
         <Tile label="Overtime" value={`Rs ${rs(t.ot)}`} />
         <Tile label="Net payable" value={`Rs ${rs(t.net)}`} tone="text-emerald-700" />
       </section>
-      <p className="mt-3 text-sm text-muted-foreground">
-        This shows the calculated payroll for the cycle. Navaid prepares the bank file from the source Excel, as before.
-        {bank ? " Bank details are shown to the HR role only. Show opens the whole account number, and every opening is logged below." : " Bank details are for the HR role only."}
-      </p>
+      <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">This shows the calculated payroll for the cycle. Navaid prepares the bank file from the source Excel, as before. {bank ? " Bank details are shown to the HR role only. Show opens the whole account number, and every opening is logged below." : " Bank details are for the HR role only."}</Info></p>
       <div className={WRAP}>
         <Table>
           <TableHeader>
@@ -540,7 +538,7 @@ function Roadmap({ d, period }: { d: HrSnapshot; period: string }) {
   return (
     <>
       <Entry tab="roadmap" period={period} />
-      <p className="mt-2 text-sm text-muted-foreground">Show, then recommend, then automate. Hire, fire, final settlement, increment and promotion always stay with a person.</p>
+      <p className="mt-2 text-sm text-muted-foreground"><Info label="How this works">Show, then recommend, then automate. Hire, fire, final settlement, increment and promotion always stay with a person.</Info></p>
       <div className={WRAP}>
         <Table>
           <TableHeader>
@@ -600,19 +598,12 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
 
   return (
     <Shell title="HR" email={email}>
-      <p className="text-sm text-muted-foreground">
-        Payroll cycle {monthLabel(hr.period)} ({d.meta.scope || "all staff"}),{" "}
-        {uploaded ? `uploaded ${d.meta.generated_at || hr.importedAt} from ${d.meta.file || "the payroll file"}` : `from the payroll file the old dashboard showed, built ${d.meta.generated_at || "—"}`}.
-        {" "}There is no live HR or TimeTrax connection, so this changes when HR uploads the next month. CNIC is not on this page, and bank details are for the HR role only.
-        {uploaded ? ` Exits and final settlements are not in a payroll file: the exit list stops at ${monthLabel(d.fnf_monthly.at(-1)?.period || "") || "the old file"}.` : ""}
-        {d.meta.edited_at ? ` Changed on this page ${d.meta.edited_at}${d.meta.edited_by ? ` by ${d.meta.edited_by}` : ""}.` : ""}
-        {full ? (
+      <p className="text-sm text-muted-foreground">Payroll cycle {monthLabel(hr.period)} ({d.meta.scope || "all staff"}),{" "}{uploaded ? `uploaded ${d.meta.generated_at || hr.importedAt} from ${d.meta.file || "the payroll file"}` : `from the payroll file the old dashboard showed, built ${d.meta.generated_at || "—"}`}. {uploaded ? ` Exits and final settlements are not in a payroll file: the exit list stops at ${monthLabel(d.fnf_monthly.at(-1)?.period || "") || "the old file"}.` : ""}{d.meta.edited_at ? ` Changed on this page ${d.meta.edited_at}${d.meta.edited_by ? ` by ${d.meta.edited_by}` : ""}.` : ""}{full ? (
           <>
             {" "}
             <Link href="/hr/upload" className="underline">Upload payroll</Link>
           </>
-        ) : null}
-      </p>
+        ) : null} <Info>{" "}There is no live HR or TimeTrax connection, so this changes when HR uploads the next month. CNIC is not on this page, and bank details are for the HR role only.</Info></p>
       {full ? (
         <>
           <TabBar active={tab} />

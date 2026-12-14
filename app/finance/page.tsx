@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { CARD_TONE, COD_WINDOW_DAYS, FINANCE_TONE } from "@/lib/constants";
 import type { CardStatus, FinanceToday, FinanceTone } from "@/lib/types";
 import Link from "next/link";
@@ -180,9 +181,7 @@ export default async function FinanceTodayPage() {
               </Table>
             </div>
           ) : null}
-          <p className="mt-2 text-xs text-muted-foreground">
-            Dispatched side only: courier remittances are in no feed yet, so this is what the couriers should owe, not what they have confirmed.
-          </p>
+          <p className="mt-2 text-xs text-muted-foreground"><Info label="How this works">Dispatched side only: courier remittances are in no feed yet, so this is what the couriers should owe, not what they have confirmed.</Info></p>
         </>
       ) : (
         <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">GTech did not answer, so cash on delivery is not shown.</p>

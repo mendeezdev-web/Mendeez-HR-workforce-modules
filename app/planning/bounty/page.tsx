@@ -1,3 +1,4 @@
+import { FormBusy } from "@/components/form-busy";
 import { BOUNTY_FILTERS, BOUNTY_STATUS_LABEL, CLASS_LABEL } from "@/lib/constants";
 import type { BountyFilter } from "@/lib/types";
 import Link from "next/link";
@@ -80,7 +81,7 @@ export default async function BountyPage({
             <label className="text-sm">
               Design or category <input name="q" defaultValue={search} className="ml-1 rounded-md border bg-background px-2 py-1" />
             </label>
-            <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search</button>
+            <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
           </form>
 
           <p className="mt-3 text-sm text-muted-foreground">{num.format(matches.length)} designs. Sorted by retail value held.</p>

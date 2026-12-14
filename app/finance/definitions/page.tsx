@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { Shell } from "@/components/shell";
 import { requireModule } from "@/lib/access";
 import { FinanceNav } from "../_nav";
@@ -9,10 +10,7 @@ export default async function DefinitionsPage() {
   return (
     <Shell title="Finance: definitions" email={email}>
       <FinanceNav active="defs" />
-      <p className="mt-3 text-sm text-muted-foreground">
-        The rules the finance numbers follow. Shoaib&apos;s seven definitions of 6 August 2026 are the authority. A screen not yet rebuilt to them
-        says so.
-      </p>
+      <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">The rules the finance numbers follow. Shoaib&apos;s seven definitions of 6 August 2026 are the authority. A screen not yet rebuilt to them says so.</Info></p>
 
       <Panel title="Shoaib's seven rules (2026-08-06)">
         <ol className="list-decimal space-y-1 pl-5">

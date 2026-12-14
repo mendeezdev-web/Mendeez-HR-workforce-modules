@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { ACCESS_ERRORS, MODULES, ROLES, SHOPS } from "@/lib/constants";
 import Link from "next/link";
 import { FieldSelect } from "@/components/field-select";
@@ -25,11 +26,8 @@ export default async function AccessPage({
   const error = q.e ? ACCESS_ERRORS[q.e] || "That change was not saved." : "";
 
   return (
-    <Shell title="Access" email={email}>
-      <p className="text-sm text-muted-foreground">
-        Who can sign in, and which screens they open. Each person has one role, and the role decides the screens. An outlet
-        login is locked to its shop and never sees head-office screens. A change applies right away.
-      </p>
+    <Shell title="Access" email={email} info={<>Who can sign in, and which screens they open. Each person has one role, and the role decides the screens. An outlet login is locked to its shop and never sees head-office screens. A change applies right away.</>}>
+      
       <p className="mt-2 text-sm">
         <Link href="/config" className="underline">Edit the saved settings (targets, capacity, policies, planning inputs)</Link>
       </p>
@@ -82,8 +80,7 @@ export default async function AccessPage({
       <Pager {...people} href={(n) => pageHref("/access", { e: q.e }, n)} />
 
       <section className="mt-8">
-        <h2 className="text-base font-medium">Roles and the screens they open</h2>
-        <p className="text-sm text-muted-foreground mt-1">Set in lib/access-roles.ts. Changing a role changes everyone who has it.</p>
+        <h2 className="text-base font-medium">Roles and the screens they open{" "}<Info>Set in lib/access-roles.ts. Changing a role changes everyone who has it.</Info></h2>
         <ul className="mt-3 grid gap-2">
           {ASSIGNABLE_ROLES.map((r) => (
             <li key={r} className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 px-4 py-3 text-sm">

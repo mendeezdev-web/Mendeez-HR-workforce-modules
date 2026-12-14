@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { CARD, ECOM_REPORT_VIEWS, NOTICE_TEXT } from "@/lib/constants";
 import type { EcomReportQuery } from "@/lib/types";
 import { Suspense } from "react";
@@ -75,7 +76,7 @@ async function HealthView({ email }: { email: string }) {
     <>
       <FallbackNote text={fallbackFor("site-health")} />
       {isAdmin ? <FallbackNote text={fallbackFor("omni-sync")} /> : null}
-      <p className="mt-4 text-sm text-muted-foreground">How the site itself is doing: coverage, the reconcile, the lookbook, SEO, and sync. Each panel reads its live source.</p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">How the site itself is doing: coverage, the reconcile, the lookbook, SEO, and sync. Each panel reads its live source.</Info></p>
       <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className={CARD}>
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Live products</p>

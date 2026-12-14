@@ -1,5 +1,6 @@
 "use client";
 
+import { Info } from "@/components/info";
 import { HR_ENTRY } from "@/lib/constants";
 import type { HrEntryField, HrEntryRow, HrEntryTab } from "@/lib/types";
 import { useRouter } from "next/navigation";
@@ -191,9 +192,7 @@ export function TabEntry({ tab, period, periodLabel }: { tab: HrEntryTab; period
                     Download example
                   </a>
                 </div>
-                <p className="mt-1 text-muted-foreground">
-                  One row each, headings in one row near the top. Headings with * are needed; leave out any other column you do not want to change. The names below are made up.
-                </p>
+                <p className="mt-1 text-muted-foreground"><Info label="How this works">One row each, headings in one row near the top. Headings with * are needed; leave out any other column you do not want to change. The names below are made up.</Info></p>
                 <div className="mt-2 overflow-x-auto rounded-lg border">
                   <Table>
                     <TableHeader>

@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { CARD, MARKETING_TABLE_WRAP, POST_FORMATS, SECTION, SELECT } from "@/lib/constants";
 import type { InfluencerDoc, InfluencerRecord } from "@/lib/types";
 import Link from "next/link";
@@ -18,9 +19,7 @@ export async function InfluencersTab({ edit, ok, error }: { edit?: string; ok?: 
   return (
     <>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          Influencer CRM. Edits are saved to the app database. The legacy dashboard keeps its own copy and does not show them.
-        </p>
+        <p className="text-sm text-muted-foreground"><Info label="How this works">Influencer CRM. Edits are saved to the app database. The legacy dashboard keeps its own copy and does not show them.</Info></p>
         <Link href="/marketing?view=influencers&edit=new" className={buttonVariants({ size: "sm" })}>
           + Add influencer
         </Link>

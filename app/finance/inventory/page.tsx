@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { COVER_POLICY_MONTHS } from "@/lib/constants";
 import type { FinanceInventory } from "@/lib/types";
 import Link from "next/link";
@@ -32,11 +33,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   return (
     <Shell title="Finance: inventory" email={email}>
       <FinanceNav active="inventory" />
-      <p className="mt-3 text-sm text-muted-foreground">
-        Stock in hand at cost (MasterData prime cost) and how many months it would last at the current cost of goods sold. Cover is stock at
-        cost ÷ monthly cost of goods sold, never retail sales. Policy: at most {COVER_POLICY_MONTHS} months.
-        {data ? ` Read from GTech at ${data.generated} PKT.` : ""}
-      </p>
+      <p className="mt-3 text-sm text-muted-foreground">{data ? ` Read from GTech at ${data.generated} PKT.` : ""} <Info>Stock in hand at cost (MasterData prime cost) and how many months it would last at the current cost of goods sold. Cover is stock at cost ÷ monthly cost of goods sold, never retail sales. Policy: at most {COVER_POLICY_MONTHS} months.</Info></p>
       {!data ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">GTech did not answer, so no figures are shown. Try again in a minute.</p> : null}
 
       {data && t ? (

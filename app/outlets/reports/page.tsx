@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { OUTLET_VIEWS, OUTLET_VIEW_LABEL, REPORTS_SLOT, REPORT_CMPS, REPORT_PERIODS } from "@/lib/constants";
 import type { OutletReportView, ReportCmp, ReportPeriod } from "@/lib/types";
 import { NavMenu } from "@/components/nav-menu";
@@ -203,7 +204,7 @@ export default async function OutletReportsPage({
 
       {view === "cat" ? (
         <>
-          <p className="mt-3 text-sm text-muted-foreground">Pieces are paid pieces. Sales are net of returns and include GST. Sorted by sales in this period. The total is every category, on all pages.</p>
+          <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">Pieces are paid pieces. Sales are net of returns and include GST. Sorted by sales in this period. The total is every category, on all pages.</Info></p>
           <div className="mt-3 overflow-x-auto">
             <Table>
               <TableHeader>

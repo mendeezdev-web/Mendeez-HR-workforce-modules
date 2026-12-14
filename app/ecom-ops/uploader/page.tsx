@@ -1,3 +1,4 @@
+import { FormBusy } from "@/components/form-busy";
 import { CARD, TEMPLATE_COLUMNS, TEMPLATE_EXAMPLE, UPLOADER_STATUS_TONE, VERDICT_TONE } from "@/lib/constants";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
@@ -22,10 +23,8 @@ export default async function UploaderPage({ searchParams }: { searchParams: Pro
   const template = [TEMPLATE_COLUMNS.join(","), TEMPLATE_EXAMPLE.join(",")].join("\n");
 
   return (
-    <Shell title="Product uploader" email={email}>
-      <p className="mt-4 text-sm text-muted-foreground">
-        Paste or upload Sufyan&apos;s sheet (CSV) to check it. The check writes nothing to Shopify. Creating drafts makes DRAFT products only, for the rows that pass. Publishing to the website is Ata&apos;s step: each draft needs a picture, central stock in GTech and alt text.
-      </p>
+    <Shell title="Product uploader" email={email} info={<>Paste or upload Sufyan&apos;s sheet (CSV) to check it. The check writes nothing to Shopify. Creating drafts makes DRAFT products only, for the rows that pass. Publishing to the website is Ata&apos;s step: each draft needs a picture, central stock in GTech and alt text.</>}>
+      
       {q.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-red-700 ring-1 ring-foreground/10">{q.error}</p> : null}
       {q.done ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-emerald-700 ring-1 ring-foreground/10">Published {q.done} product{q.done === "1" ? "" : "s"} to the website.</p> : null}
 
@@ -34,7 +33,7 @@ export default async function UploaderPage({ searchParams }: { searchParams: Pro
         <input id="label" name="label" className="rounded-md border bg-background px-3 py-2 text-sm" placeholder="e.g. Winter trunks, 28 Nov" />
         <SheetField defaultValue={template} />
         <div>
-          <button type="submit" className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Check sheet</button>
+          <button type="submit" className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Check sheet<FormBusy /></button>
         </div>
       </form>
 
@@ -71,7 +70,7 @@ export default async function UploaderPage({ searchParams }: { searchParams: Pro
                 <span>Create {ready} DRAFT product{ready === 1 ? "" : "s"} in Shopify now. They stay drafts until Ata publishes them below. Blocked rows are not created.</span>
               </label>
               <div>
-                <button type="submit" className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Create drafts</button>
+                <button type="submit" className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Create drafts<FormBusy /></button>
               </div>
             </form>
           ) : null}
@@ -86,7 +85,7 @@ export default async function UploaderPage({ searchParams }: { searchParams: Pro
                   <span>Make the ready drafts ACTIVE and publish them on the Online Store now.</span>
                 </label>
                 <div>
-                  <button type="submit" className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Publish to website</button>
+                  <button type="submit" className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Publish to website<FormBusy /></button>
                 </div>
               </form>
             ) : (

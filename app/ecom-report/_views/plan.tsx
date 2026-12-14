@@ -1,3 +1,5 @@
+import { Info } from "@/components/info";
+import { FormBusy } from "@/components/form-busy";
 import { BTN, NOTES_FALLBACK, PLAN_FALLBACK, TEXTAREA } from "@/lib/constants";
 import type { PlanMonth } from "@/lib/types";
 import Link from "next/link";
@@ -197,10 +199,7 @@ export async function PlanView({ email, month }: { email: string; month?: string
   return (
     <>
       {note}
-      <p className="mt-4 text-sm text-muted-foreground">
-        The campaign plan for the next two months, with its questions and ideas. The plan is written on the marketing side and is read-only here.
-        Saved in the app. Last updated {plan.updated}.
-      </p>
+      <p className="mt-4 text-sm text-muted-foreground">Last updated {plan.updated}. <Info>The campaign plan for the next two months, with its questions and ideas. The plan is written on the marketing side and is read-only here. Saved in the app.</Info></p>
 
       <nav className="mt-4 flex flex-wrap gap-1" aria-label="Plan months">
         {monthKeys.map((k) => (
@@ -231,6 +230,7 @@ export async function PlanView({ email, month }: { email: string; month?: string
           </label>
           <button type="submit" className={BTN}>
             Save note
+            <FormBusy />
           </button>
         </form>
 
@@ -252,6 +252,7 @@ export async function PlanView({ email, month }: { email: string; month?: string
                     </label>
                     <button type="submit" className="text-xs underline underline-offset-4">
                       Mark done
+                      <FormBusy />
                     </button>
                   </form>
                 ) : null}

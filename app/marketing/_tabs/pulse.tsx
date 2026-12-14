@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { CARD, MARKETING_TABLE_WRAP, MONTH_ABBRS, SECTION } from "@/lib/constants";
 import { canOpen } from "@/lib/access";
 import Link from "next/link";
@@ -22,9 +23,7 @@ export async function PulseTab({ email }: { email: string }) {
   const y = pulse.yesterday;
   return (
     <>
-      <p className="mt-4 text-sm text-muted-foreground">
-        Placed orders from Shopify, by Pakistan date. Revenue is gross placed revenue, as the e-com report shows it.
-      </p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Placed orders from Shopify, by Pakistan date. Revenue is gross placed revenue, as the e-com report shows it.</Info></p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className={CARD}>
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Yesterday revenue</p>
@@ -49,12 +48,7 @@ export async function PulseTab({ email }: { email: string }) {
           <p className="text-sm text-muted-foreground mt-1">A day, over the 7 days before yesterday</p>
         </div>
       </div>
-      <h2 className={SECTION}>Channel mix{mix ? `, ${dayMonth(mix.from)} to ${dayMonth(mix.to)}` : ""}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Where the orders were placed, by Shopify&apos;s order source, over the 7 complete days ending yesterday. Cancelled orders are left
-        out; draft orders are their own line. Where shoppers came from (social, search, direct) is on the{" "}
-        <Link href="/ecom-report" className="underline">e-com report</Link>.
-      </p>
+      <h2 className={SECTION}>Channel mix{mix ? `, ${dayMonth(mix.from)} to ${dayMonth(mix.to)}` : ""}{" "}<Info>Where the orders were placed, by Shopify&apos;s order source, over the 7 complete days ending yesterday. Cancelled orders are left out; draft orders are their own line. Where shoppers came from (social, search, direct) is on the{" "}<Link href="/ecom-report" className="underline">e-com report</Link>.</Info></h2>
       {!mix ? (
         <p className="mt-2 text-sm text-muted-foreground">The order sources did not come back with the Shopify pull, so the mix is not shown.</p>
       ) : mix.channels.length === 0 ? (

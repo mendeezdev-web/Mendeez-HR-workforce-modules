@@ -16,10 +16,8 @@ export default async function LooksPage({ searchParams }: { searchParams: Promis
   const looks = slicePage(await listLooks(), readPage(q.page));
 
   return (
-    <Shell title="Looks" email={email}>
-      <p className="text-sm text-muted-foreground">
-        A look is a note for what to shoot and post. Saving it here does not change the website.
-      </p>
+    <Shell title="Looks" email={email} info={<>A look is a note for what to shoot and post. Saving it here does not change the website.</>}>
+      
       {q.e ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">Add a title before saving.</p> : null}
       <form action={createLook} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 grid gap-3">
         <Input name="title" required placeholder="Look name" />

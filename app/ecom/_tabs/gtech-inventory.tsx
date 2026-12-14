@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { CARD } from "@/lib/constants";
 import type { InventoryHit } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -36,8 +37,7 @@ export async function GtechInventoryTab({ q, page }: { q?: string; page?: string
   return (
     <>
       <div className="mt-4">
-        <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Search all locations</h2>
-        <p className="mt-1 text-xs text-muted-foreground">Type a barcode or part of a product name. Results show every outlet that holds it, in-stock first.</p>
+        <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Search all locations{" "}<Info>Type a barcode or part of a product name. Results show every outlet that holds it, in-stock first.</Info></h2>
         <form method="get" action="/ecom" className="mt-3 flex flex-wrap items-center gap-2">
           <input type="hidden" name="tab" value="gtechinv" />
           <Input name="q" defaultValue={term} placeholder="Barcode or product name" className="h-9 w-72" autoComplete="off" autoFocus />

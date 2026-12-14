@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { MONTH_NAMES, PRESETS } from "@/lib/constants";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
@@ -173,10 +174,7 @@ export default async function OutletCashPage({
         <Tile label="Staff till rewards earned (till)" value={rewards ? money(rewards.earned) : "—"} detail={rewards ? `${rewards.rows.length} ${rewards.rows.length === 1 ? "purchase" : "purchases"}` : "could not be read just now"} />
         <Tile label="Rewards not recorded yet" value={rewards ? money(rewards.notRecorded) : "—"} detail={rewards ? `${rewards.notRecordedCount} of ${rewards.rows.length} purchases` : ""} tone={rewards && rewards.notRecorded > 0 ? "text-red-700" : ""} />
       </div>
-      <p className="mt-2 text-sm text-muted-foreground">
-        To record one, choose Expense from the petty box or Staff till reward under “What is it” in the form above. Full lists:{" "}
-        <a href="#expenses" className="underline">expenses</a> · <a href="#rewards" className="underline">staff till rewards</a>. The period is changed in the Reconciliation section below.
-      </p>
+      <p className="mt-2 text-sm text-muted-foreground"><Info label="How this works">To record one, choose Expense from the petty box or Staff till reward under “What is it” in the form above. Full lists:{" "}<a href="#expenses" className="underline">expenses</a> · <a href="#rewards" className="underline">staff till rewards</a>. The period is changed in the Reconciliation section below.</Info></p>
 
       <h2 className="mt-6 text-sm font-medium">Daily close count</h2>
       <ReadMore
@@ -238,9 +236,7 @@ export default async function OutletCashPage({
           </form>
           <a href={`/outlets/cash/export?shop=${shop.code}&from=${period.from}&to=${period.to}`} className="ml-auto rounded-md px-3 py-1.5 text-sm ring-1 ring-foreground/15 hover:ring-foreground/40">Download CSV, all sections</a>
         </div>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Every figure below is worked out from the till and from what is recorded here; nothing in it is typed in.{period.note ? ` ${period.note}` : ""}{data.feedFrom ? ` The cash figures go back to ${dayLabel(data.feedFrom)}; full days run through ${dayLabel(data.feedTo)}.` : ""}
-        </p>
+        <p className="mt-2 text-sm text-muted-foreground">{period.note ? ` ${period.note}` : ""}{data.feedFrom ? ` The cash figures go back to ${dayLabel(data.feedFrom)}; full days run through ${dayLabel(data.feedTo)}.` : ""} <Info>Every figure below is worked out from the till and from what is recorded here; nothing in it is typed in.</Info></p>
 
         <h3 className="mt-6 text-sm font-medium">Cash reconciliation</h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -303,7 +299,7 @@ export default async function OutletCashPage({
             </TableBody>
           </Table>
         </div>
-        <p className="mt-2 text-sm text-muted-foreground">Should deposit = cash sales − cash refunds − cash moved into the petty box. Petty expenses, staff till rewards included, are paid from the petty box, so they are not deducted again. A deposit is dated by the sales day its cash came from.</p>
+        <p className="mt-2 text-sm text-muted-foreground"><Info label="How this works">Should deposit = cash sales − cash refunds − cash moved into the petty box. Petty expenses, staff till rewards included, are paid from the petty box, so they are not deducted again. A deposit is dated by the sales day its cash came from.</Info></p>
 
         <h3 className="mt-8 text-sm font-medium">Card reconciliation</h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -485,16 +481,13 @@ export default async function OutletCashPage({
               </Table>
             </div>
             <Pager {...rewardRows} href={(n) => pageHref("/outlets/cash", query, n, "rw")} />
-            <p className="mt-2 text-sm text-muted-foreground">
-              Rewards are paid from the petty box and recorded above as an expense of the reward kind, naming the bill.{reviewer ? " A flagged reward is reviewed here: Looks right, or Not right with a few words why." : " Finance or the area manager reviews the flagged ones."}
-            </p>
+            <p className="mt-2 text-sm text-muted-foreground"><Info label="How this works">Rewards are paid from the petty box and recorded above as an expense of the reward kind, naming the bill. {reviewer ? " A flagged reward is reviewed here: Looks right, or Not right with a few words why." : " Finance or the area manager reviews the flagged ones."}</Info></p>
           </>
         ) : (
           <p className="mt-2 text-sm text-muted-foreground">The commission ledger could not be read just now, so the purchases are not listed. Refresh in a minute.</p>
         )}
 
-        <h3 className="mt-8 text-sm font-medium">Entries, {periodLabel}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">Every entry dated in the period or recorded in it, newest first. Use the entry number to void one recorded in error.</p>
+        <h3 className="mt-8 text-sm font-medium">Entries, {periodLabel}{" "}<Info>Every entry dated in the period or recorded in it, newest first. Use the entry number to void one recorded in error.</Info></h3>
         <CashEntriesTable entries={entries.rows} empty="Nothing recorded in this period." />
         <Pager {...entries} href={(n) => pageHref("/outlets/cash", query, n, "list")} />
       </section>

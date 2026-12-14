@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { CARD, MARKETING_VIEWS } from "@/lib/constants";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
@@ -109,9 +110,7 @@ export default async function MarketingPage({
   return (
     <Shell title="Marketing" email={email}>
       {tabs}
-      <p className="mt-4 text-sm text-muted-foreground">
-        Meta spend is read when this page opens. Google, TikTok, and Snapchat stay blank until those accounts are connected. Nothing here is filled from an old file.
-      </p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Meta spend is read when this page opens. Google, TikTok, and Snapchat stay blank until those accounts are connected. Nothing here is filled from an old file.</Info></p>
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {meta ? (
         <>

@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { CALL_ORDER, CALL_TONE, CAMPAIGNS_WINDOWS, CARD, CREATIVE_TONE, DEAD_SPEND, DIRECTIVE_TONE, FALLBACK_KEYS, FATIGUE, FLOOR, GATE, SALES_WINDOW, SCALE, TAG_CLS } from "@/lib/constants";
 import type { MetaCampaignSnap, OtherChannelFile, Tone } from "@/lib/types";
 import Link from "next/link";
@@ -125,9 +126,7 @@ export async function CampaignsView({ period }: { period?: string }) {
 
   return (
     <>
-      <p className="mt-4 text-sm text-muted-foreground">
-        Live paid performance across Meta, Google, Snapchat and TikTok, with what the team did about it and what stock is ready to be advertised.
-      </p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Live paid performance across Meta, Google, Snapchat and TikTok, with what the team did about it and what stock is ready to be advertised.</Info></p>
 
       {metaOff ? (
         <Banner>
@@ -570,10 +569,7 @@ export async function CampaignsView({ period }: { period?: string }) {
       <Panel title="Retention · Mergn (email and SMS journeys)" sub="last 30 days">
         {mergn?.headline ? (
           <>
-            <p className="text-xs text-muted-foreground">
-              {rsC(mergn.headline.attributed_revenue_pkr)} attributed · {int(mergn.headline.conversions)} conversions · {mergn.headline.journeys_share_pct ?? 0}% from journeys.{" "}
-              <b>Upper bound:</b> Mergn credits itself about 3.4× Shopify last-click; reconcile against Shopify.
-            </p>
+            <p className="text-xs text-muted-foreground">{rsC(mergn.headline.attributed_revenue_pkr)} attributed · {int(mergn.headline.conversions)} conversions · {mergn.headline.journeys_share_pct ?? 0}% from journeys. <Info>{" "}<b>Upper bound:</b> Mergn credits itself about 3.4× Shopify last-click; reconcile against Shopify.</Info></p>
             <div className="mt-3 grid gap-4 xl:grid-cols-2">
               <div>
                 <p className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">Journeys by revenue</p>

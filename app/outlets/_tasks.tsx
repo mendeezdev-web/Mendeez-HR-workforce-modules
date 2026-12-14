@@ -2,6 +2,7 @@
 // Retail > Daily ops, which shows every shop). This week and this month are always for those dates; the table follows
 // the period picked.
 
+import { Info } from "@/components/info";
 import { OPS_CHECKS, OPS_LABEL, OPS_MAX_DAYS, OPS_PERIODS } from "@/lib/constants";
 import type { OpsDay, OutletsQuery, RetailOpsMark } from "@/lib/types";
 import Link from "next/link";
@@ -73,8 +74,7 @@ export async function TasksScore({ code, q }: { code: string; q: OutletsQuery })
 
   return (
     <section id="tasks" className="mt-8 scroll-mt-4">
-      <h2 className="text-lg font-semibold">Daily tasks score</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Your shop&apos;s dashboard tasks done on time: walk, stock count, sales report, deposit, card settlement, expenses, till rewards.</p>
+      <h2 className="text-lg font-semibold">Daily tasks score{" "}<Info>Your shop&apos;s dashboard tasks done on time: walk, stock count, sales report, deposit, card settlement, expenses, till rewards.</Info></h2>
 
       <div className={`mt-3 ${CARD}`}>
         <div className="flex flex-wrap items-center gap-2 text-sm">

@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { MAX_TIERS } from "@/lib/constants";
 import type { RmPayDoc } from "@/lib/types";
 import Link from "next/link";
@@ -40,9 +41,7 @@ export default async function RmPayPage({ searchParams }: { searchParams: Promis
       <p className="mt-2 text-sm">
         <Link href="/finance" className="underline">Back to finance</Link>
       </p>
-      <p className="mt-3 text-sm text-muted-foreground">
-        Regional sales manager commission. A manager is paid the highest tier their achievement reaches. Finance pays it from the monthly close. Only the finance screens show these figures.
-      </p>
+      <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">Regional sales manager commission. A manager is paid the highest tier their achievement reaches. Finance pays it from the monthly close. Only the finance screens show these figures.</Info></p>
       {row ? (
         <p className="mt-2 text-xs text-muted-foreground">
           Last saved {new Date(row.updated_at).toLocaleString("en-GB", { timeZone: "Asia/Karachi" })} by {row.updated_by ?? "unknown"}.
@@ -63,7 +62,7 @@ export default async function RmPayPage({ searchParams }: { searchParams: Promis
 
           <div>
             <p className="text-sm font-medium">Tiers</p>
-            <p className="text-xs text-muted-foreground">Achievement is the percentage of target reached. Leave both boxes blank to remove a tier. Up to {MAX_TIERS} tiers.</p>
+            <p className="text-xs text-muted-foreground"><Info label="How this works">Achievement is the percentage of target reached. Leave both boxes blank to remove a tier. Up to {MAX_TIERS} tiers.</Info></p>
             <div className="mt-2 overflow-x-auto">
               <Table>
                 <TableHeader>

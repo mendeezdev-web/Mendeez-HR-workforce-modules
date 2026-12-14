@@ -31,10 +31,8 @@ export default async function ConfigPage({
   }
 
   return (
-    <Shell title="Settings" email={email}>
-      <p className="text-sm text-muted-foreground">
-        The hand-set documents the dashboard reads live: targets, capacity, policies, planning and buying inputs. Each one is a single JSON document saved in the database. Change it here, then save. Pages pick up the new value within a minute.
-      </p>
+    <Shell title="Settings" email={email} info={<>The hand-set documents the dashboard reads live: targets, capacity, policies, planning and buying inputs. Each one is a single JSON document saved in the database. Change it here, then save. Pages pick up the new value within a minute.</>}>
+      
 
       {q.ok ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">Saved.</p> : null}
       {q.e && CONFIG_ERRORS[q.e] ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{CONFIG_ERRORS[q.e]}</p> : null}

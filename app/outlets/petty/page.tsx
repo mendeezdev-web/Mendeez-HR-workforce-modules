@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { PETTY_KINDS } from "@/lib/constants";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -54,10 +55,7 @@ export default async function PettyCashPage({
       <div className="flex flex-wrap items-center gap-3">
         {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/petty?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
       </div>
-      <p className="mt-4 text-sm text-muted-foreground">
-        {shop.name}. The petty box is the cash kept for small expenses and staff till-cash rewards. It starts at the shop’s first count, rises with the cash taken from sales into it, and falls with each expense. Cash taken from sales is recorded on the{" "}
-        <Link href={`/outlets/cash?shop=${shop.code}`} className="underline">Cash page</Link> as a petty cash top-up, so it comes off the cash to deposit. A mistake is fixed by voiding the entry there and recording it again.
-      </p>
+      <p className="mt-4 text-sm text-muted-foreground">{shop.name}. <Info>The petty box is the cash kept for small expenses and staff till-cash rewards. It starts at the shop’s first count, rises with the cash taken from sales into it, and falls with each expense. Cash taken from sales is recorded on the{" "}<Link href={`/outlets/cash?shop=${shop.code}`} className="underline">Cash page</Link> as a petty cash top-up, so it comes off the cash to deposit. A mistake is fixed by voiding the entry there and recording it again.</Info></p>
       <PettyNotice flag={raw.e} />
       {data.error ? <p className="mt-3 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error} This is not a zero balance.</p> : null}
       {!data.error && !data.petty ? (

@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { MAINT_CATEGORIES, VISITS_TABS, VISITS_VISITS_WAIT_MS } from "@/lib/constants";
 import type { RetailVisits, VisitDefect, VisitShop } from "@/lib/types";
 import { requireModule } from "@/lib/access";
@@ -119,8 +120,7 @@ export default async function RetailVisitsPage({
       </div>
       <ReadMore text="Taking the pictures still happens on the shop walk. Closing a problem still happens there too." lines={2} className="mt-3 text-sm text-muted-foreground" />
 
-      <h2 className="mt-8 text-sm font-medium">Where to go today</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Ranked by what needs a visit most. The visit starts on the shop&apos;s walk page, with the phone&apos;s location on, inside the shop.</p>
+      <h2 className="mt-8 text-sm font-medium">Where to go today{" "}<Info>Ranked by what needs a visit most. The visit starts on the shop&apos;s walk page, with the phone&apos;s location on, inside the shop.</Info></h2>
       <div className="mt-3 grid gap-3 md:grid-cols-3">
         {ranked.slice(0, 3).map((row) => (
           <div key={row.code} className={`rounded-xl bg-card p-4 text-card-foreground ring-1 ${row.due ? "ring-red-300" : "ring-foreground/10"}`}>

@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { NOTICES, SHOPS, SYNC_STATUS } from "@/lib/constants";
 import type { PersonChange } from "@/lib/types";
 import Link from "next/link";
@@ -104,7 +105,7 @@ export default async function RosterSyncPage({ searchParams }: { searchParams: P
           {pending.length ? (
             <div className="mt-4 flex items-center gap-3">
               <Button type="submit">Sync ticked months</Button>
-              <p className="text-xs text-muted-foreground">GitHub is read again on save. If anything changed since this page opened, nothing is saved.</p>
+              <p className="text-xs text-muted-foreground"><Info label="How this works">GitHub is read again on save. If anything changed since this page opened, nothing is saved.</Info></p>
             </div>
           ) : null}
         </form>

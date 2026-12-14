@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Table, TableBody, TableRow, TableCell } from "@/components/ui/table";
 import { Shell } from "@/components/shell";
@@ -38,9 +39,7 @@ export default async function FinanceReportsPage({ searchParams }: { searchParam
 
   return (
     <Shell title="Finance reports" email={email}>
-      <p className="text-sm text-muted-foreground">
-        This month’s ledger, read when the page opens. The download is that same statement, not an old file.{" "}{data ? <a className="underline" href="/finance/reports/export">Download CSV</a> : null}
-      </p>
+      <p className="text-sm text-muted-foreground">{" "}{data ? <a className="underline" href="/finance/reports/export">Download CSV</a> : null} <Info>This month’s ledger, read when the page opens. The download is that same statement, not an old file.</Info></p>
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {data ? (
         <>

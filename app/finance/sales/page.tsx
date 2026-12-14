@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { PERIOD_KEYS, PERIOD_LABELS } from "@/lib/constants";
 import type { FinanceSales, PeriodKey } from "@/lib/types";
 import Link from "next/link";
@@ -54,11 +55,7 @@ export default async function FinanceSalesPage({ searchParams }: { searchParams:
 
       {data ? (
         <>
-          <p className="mt-4 text-sm text-muted-foreground">
-            {data.period.label}, {data.period.start} to {data.period.end}. Read from GTech at {data.generated} PKT. Sales include GST, net of
-            returns and discounts, and include GiftKarte bills. Margin is shop sales without GST, less cost at MasterData prime cost.
-            E-commerce orders carry no GST split, so their margin is blank. Cost found for {data.totals.match_pct.toFixed(1)}% of units.
-          </p>
+          <p className="mt-4 text-sm text-muted-foreground">{data.period.label}, {data.period.start} to {data.period.end}. Read from GTech at {data.generated} PKT. Cost found for {data.totals.match_pct.toFixed(1)}% of units. <Info>Sales include GST, net of returns and discounts, and include GiftKarte bills. Margin is shop sales without GST, less cost at MasterData prime cost. E-commerce orders carry no GST split, so their margin is blank.</Info></p>
           <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
             <Stat label="Sales (with GST)" value={money(data.totals.sales)} />
             <Stat label="Shop sales without GST" value={money(data.totals.retail_ex_gst)} />

@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { AD_SIGNALS, CARD, CREATIVE_FORMATS, CREATIVE_STATUSES, FIELD, PLAN_STATUS_LABEL, PLAN_TABS, SIGNAL_LABEL } from "@/lib/constants";
 import type { CreativePlan, PlanTab, WeekJob, WeekView } from "@/lib/types";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -271,7 +272,7 @@ function WeekTab({ week, editor }: { week: WeekView; editor: boolean }) {
             <label className="text-xs text-muted-foreground">Brand notes for the creative</label>
             <textarea name="brand_notes" rows={4} defaultValue={week.settings.brand_notes} className="rounded-md border bg-background p-2 text-sm" />
             <div><Button type="submit" size="sm">Save settings</Button></div>
-            <p className="text-xs text-muted-foreground">A new week size applies to next week&apos;s plan. This week is only edited, never rebuilt.</p>
+            <p className="text-xs text-muted-foreground"><Info label="How this works">A new week size applies to next week&apos;s plan. This week is only edited, never rebuilt.</Info></p>
           </form>
         </div>
       ) : null}
@@ -316,9 +317,7 @@ function ShootTab({ plan, shotSet, page }: { plan: CreativePlan; shotSet: Set<st
   const shoots = slicePage(plan.shoot_list, page);
   return (
     <>
-      <p className="mt-4 text-sm text-muted-foreground">
-        Sellable designs with <b>no product photo anywhere</b>, biggest piles first. Shoot these; once the photos are on Shopify the engine can use them.
-      </p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Sellable designs with <b>no product photo anywhere</b>, biggest piles first. Shoot these; once the photos are on Shopify the engine can use them.</Info></p>
       <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
         <Table>
           <TableHeader>
@@ -477,9 +476,7 @@ export default async function CreativePlanPage({ searchParams }: { searchParams:
   return (
     <Shell title="Creative plan" email={email}>
       <FallbackNote text={fallbackFor("creative-plan")} />
-      <p className="text-sm text-muted-foreground">
-        What the creative should make this week and why, from stock, offers and live ad sets. Units and public prices only, never cost or margin. Mark a job as you go.
-      </p>
+      <p className="text-sm text-muted-foreground"><Info label="How this works">What the creative should make this week and why, from stock, offers and live ad sets. Units and public prices only, never cost or margin. Mark a job as you go.</Info></p>
       <p className="mt-2 text-xs text-muted-foreground">
         Week of {week.week} · feed generated {plan.generated} · stock as of {plan.stock_as_of}
       </p>

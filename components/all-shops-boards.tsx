@@ -1,3 +1,5 @@
+import { Info } from "@/components/info";
+import { FormBusy } from "@/components/form-busy";
 import { AUDIT_STATUS } from "@/lib/constants";
 import Link from "next/link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -37,7 +39,7 @@ export async function AllShopsWalk({ codes, current, date, today }: { codes: str
         <form action="/outlets/walk" className="flex items-center gap-1">
           <input type="hidden" name="shop" value={current} />
           <input type="date" name="date" defaultValue={date} max={today} className="rounded-md border bg-background px-2 py-1" />
-          <button type="submit" className="rounded-md px-2 py-1 ring-1 ring-foreground/15">Go</button>
+          <button type="submit" className="rounded-md px-2 py-1 ring-1 ring-foreground/15">Go<FormBusy /></button>
         </form>
       </div>
       {!digest ? (
@@ -124,7 +126,7 @@ export async function AllShopsAudit({ codes, current }: { codes: string[]; curre
           </TableBody>
         </Table>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">Old = open more than {board.unresolved} days. Round = share of the shop&apos;s cards counted in the current full round.</p>
+      <p className="mt-2 text-xs text-muted-foreground">Old = open more than {board.unresolved} days. <Info>Round = share of the shop&apos;s cards counted in the current full round.</Info></p>
     </section>
   );
 }

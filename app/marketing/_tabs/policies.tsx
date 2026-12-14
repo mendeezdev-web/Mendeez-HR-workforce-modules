@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { CARD } from "@/lib/constants";
 import type { MarketingPolicy } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -12,9 +13,7 @@ export async function PoliciesTab({ ok, error }: { ok?: string; error?: string }
 
   return (
     <>
-      <p className="mt-4 text-sm text-muted-foreground">
-        The marketing policies in force. Same source as the Policy page. Nothing here goes live by itself: an answer or a change is saved as a pending proposal for approval.
-      </p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">The marketing policies in force. Same source as the Policy page. Nothing here goes live by itself: an answer or a change is saved as a pending proposal for approval.</Info></p>
       <Notice ok={ok} error={error} />
       {open > 0 ? (
         <p className="mt-3 text-sm text-amber-700">

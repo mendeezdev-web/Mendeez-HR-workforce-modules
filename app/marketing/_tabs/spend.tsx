@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { CARD, CATEGORY_LABEL, CYCLE_LABEL, MARKETING_TABLE_WRAP, SECTION, SELECT, SPEND_CATEGORIES, SPEND_CURRENCIES, SPEND_CYCLES, SPEND_STATUSES, SPEND_STATUS_LABEL, USD_TO_PKR } from "@/lib/constants";
 import type { SpendItem } from "@/lib/types";
 import Link from "next/link";
@@ -24,9 +25,7 @@ export async function SpendTab({ edit, ok, error }: { edit?: string; ok?: string
 
   return (
     <>
-      <p className="mt-4 text-sm text-muted-foreground">
-        Every platform, subscription and ad-spend line for marketing, with the card that pays it and upcoming charges. FX assumption: 1 USD = {USD_TO_PKR} PKR. Saves are kept in the app database; the legacy dashboard keeps its own copy.
-      </p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Every platform, subscription and ad-spend line for marketing, with the card that pays it and upcoming charges. FX assumption: 1 USD = {USD_TO_PKR} PKR. Saves are kept in the app database; the legacy dashboard keeps its own copy.</Info></p>
       <Notice ok={ok} error={error} />
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -101,9 +100,7 @@ export async function SpendTab({ edit, ok, error }: { edit?: string; ok?: string
           </TableBody>
         </Table>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Monthly run-rate counts every line, as the legacy ledger did. Annual lines are spread over 12 months; one-time lines are not counted monthly.
-      </p>
+      <p className="mt-2 text-xs text-muted-foreground"><Info label="How this works">Monthly run-rate counts every line, as the legacy ledger did. Annual lines are spread over 12 months; one-time lines are not counted monthly.</Info></p>
 
       <AdSpendLedger />
     </>

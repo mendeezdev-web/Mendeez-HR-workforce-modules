@@ -1,5 +1,6 @@
 "use client";
 
+import { Info } from "@/components/info";
 import { BARCODE_EXAMPLE_CSV, MAX_BARCODE_DESIGNS } from "@/lib/constants";
 import type { BarcodeCheck, BarcodeLeft, BarcodeLine } from "@/lib/types";
 import { useRouter } from "next/navigation";
@@ -123,9 +124,7 @@ export function BarcodeDemand({ shop, shopName }: { shop: string; shopName: stri
               <a href={EXAMPLE} download="barcode-request-example.csv" className={buttonVariants({ variant: "outline", size: "sm" })}>Download example</a>
             </div>
             <Input id="barcode-file" type="file" accept=".csv,.txt,text/csv,text/plain" onChange={(e) => onPick(e.target.files?.[0])} />
-            <p className="text-muted-foreground">
-              Two columns: Barcode and Quantity. A missing quantity means 1, and the same barcode on several lines adds up. At most {MAX_BARCODE_DESIGNS} designs in one request.
-            </p>
+            <p className="text-muted-foreground"><Info label="How this works">Two columns: Barcode and Quantity. A missing quantity means 1, and the same barcode on several lines adds up. At most {MAX_BARCODE_DESIGNS} designs in one request.</Info></p>
           </div>
 
           <div className="grid gap-1.5">

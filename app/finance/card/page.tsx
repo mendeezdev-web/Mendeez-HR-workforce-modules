@@ -1,3 +1,4 @@
+import { FormBusy } from "@/components/form-busy";
 import { CARD } from "@/lib/constants";
 import { Shell } from "@/components/shell";
 import { CardUpload } from "@/components/card-upload";
@@ -27,11 +28,8 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
   const latest = s.months[0];
 
   return (
-    <Shell title="Card balances" email={email}>
-      <p className="mt-4 text-sm text-muted-foreground">
-        The dollar card that pays ad platforms and subscriptions. The e-commerce team enters the top-ups and spends on
-        E-com &gt; Card Balances; finance reviews them below. Rupee costs use what the last top-up really cost per dollar.
-      </p>
+    <Shell title="Card balances" email={email} info={<>The dollar card that pays ad platforms and subscriptions. The e-commerce team enters the top-ups and spends on E-com &gt; Card Balances; finance reviews them below. Rupee costs use what the last top-up really cost per dollar.</>}>
+      
       {waiting ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-amber-700 ring-1 ring-foreground/10">{waiting} card {waiting === 1 ? "entry is" : "entries are"} waiting for your review. <a href="#card-entries" className="underline">Review them</a>.</p> : null}
       {q.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-red-700 ring-1 ring-foreground/10">{q.error}</p> : null}
       {q.done === "uploaded" ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-emerald-700 ring-1 ring-foreground/10">Card ledger saved.</p> : null}
@@ -107,12 +105,12 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
                         <form action={answerMerchantAction}>
                           <input type="hidden" name="raw" value={u.raw} />
                           <input type="hidden" name="verdict" value="business" />
-                          <button type="submit" className="rounded-md border px-2 py-1 text-xs">Business</button>
+                          <button type="submit" className="rounded-md border px-2 py-1 text-xs">Business<FormBusy /></button>
                         </form>
                         <form action={answerMerchantAction}>
                           <input type="hidden" name="raw" value={u.raw} />
                           <input type="hidden" name="verdict" value="not_business" />
-                          <button type="submit" className="rounded-md border px-2 py-1 text-xs">Not business (drop)</button>
+                          <button type="submit" className="rounded-md border px-2 py-1 text-xs">Not business (drop)<FormBusy /></button>
                         </form>
                       </div>
                     </TableCell>
@@ -133,7 +131,7 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
                 <span>{d.label}: {usd(d.usd)} on {d.first} and again on {d.second}</span>
                 <form action={markSeenAction}>
                   <input type="hidden" name="id" value={d.id} />
-                  <button type="submit" className="rounded-md border px-2 py-1 text-xs">Mark as seen</button>
+                  <button type="submit" className="rounded-md border px-2 py-1 text-xs">Mark as seen<FormBusy /></button>
                 </form>
               </li>
             ))}

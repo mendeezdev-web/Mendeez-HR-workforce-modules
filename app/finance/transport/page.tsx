@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { BANK_WINDOW, MONTH_ABBRS, TRANSPORT_BILL_LABEL, TRANSPORT_LINE_LABEL, TRANSPORT_STATUS_TONE } from "@/lib/constants";
 import type { BankMatch, FinanceTransport } from "@/lib/types";
 import Link from "next/link";
@@ -53,13 +54,7 @@ export default async function FinanceTransportPage({ searchParams }: { searchPar
   return (
     <Shell title="Finance: transport" email={email}>
       <FinanceNav active="transport" />
-      <p className="mt-3 text-sm text-muted-foreground">
-        Vendor transport bills as the warehouse entered them, each checked line by line against that month&apos;s gate passes and logged
-        trips. Payable is what the check accepts: matched lines, and lines above the logged charge only up to that charge. Owed is
-        the payable on verified bills not yet paid. A paid bill is looked for in the pasted bank statements: the same amount,
-        {` ${BANK_WINDOW.before} days before to ${BANK_WINDOW.after} days after`} the payment date.
-        {data?.generated ? ` Gate passes read at ${data.generated} PKT.` : ""}
-      </p>
+      <p className="mt-3 text-sm text-muted-foreground">A paid bill is looked for in the pasted bank statements: the same amount,{` ${BANK_WINDOW.before} days before to ${BANK_WINDOW.after} days after`} the payment date. {data?.generated ? ` Gate passes read at ${data.generated} PKT.` : ""} <Info>Vendor transport bills as the warehouse entered them, each checked line by line against that month&apos;s gate passes and logged trips. Payable is what the check accepts: matched lines, and lines above the logged charge only up to that charge. Owed is the payable on verified bills not yet paid.</Info></p>
       <TransportNotice flag={q.saved ? "saved" : q.e} message={q.m} />
       {!data ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">The transport list could not be read, so no figures are shown. Try again in a minute.</p> : null}
       {data?.error ? <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{data.error}</p> : null}

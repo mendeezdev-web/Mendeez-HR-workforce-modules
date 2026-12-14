@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { GIFTKARTE_ERRORS, GL_GROUPS, LEVEL_CLASS } from "@/lib/constants";
 import type { AuditedBalanceSheet, GiftkarteErrorCode, GiftkarteFeed, GiftkarteRecord, GlGroup, TreasuryItem } from "@/lib/types";
 import Link from "next/link";
@@ -60,11 +61,7 @@ export default async function WorkingCapitalPage({ searchParams }: { searchParam
   return (
     <Shell title="Finance: working capital" email={email}>
       <FinanceNav active="wc" />
-      <p className="mt-3 text-sm text-muted-foreground">
-        Receivables, payables, stock, loans and cash from three sources side by side: the audited balance sheet (Shoaib), the live ledger
-        (GTech, before month close) and the registers finance keeps here. Where the ledger and the audited sheet disagree widely, the ledger is
-        unreconciled, and that is itself a finding.
-      </p>
+      <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">Receivables, payables, stock, loans and cash from three sources side by side: the audited balance sheet (Shoaib), the live ledger (GTech, before month close) and the registers finance keeps here. Where the ledger and the audited sheet disagree widely, the ledger is unreconciled, and that is itself a finding.</Info></p>
 
       <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Audited balance sheet</h2>
       {bs === undefined ? (
@@ -103,10 +100,7 @@ export default async function WorkingCapitalPage({ searchParams }: { searchParam
         <p className="mt-2 text-sm text-red-700">{glConfigured() ? "The ledger did not answer." : "The ledger key is not set."}</p>
       ) : (
         <>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Closing balances to {gl.to}, read {gl.generated} PKT. Sign as the ledger carries it: assets positive, liabilities negative. Before
-            month close and not reconciled.
-          </p>
+          <p className="mt-1 text-xs text-muted-foreground">Closing balances to {gl.to}, read {gl.generated} PKT. <Info>Sign as the ledger carries it: assets positive, liabilities negative. Before month close and not reconciled.</Info></p>
           <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
             <Table>
               <TableHeader>
@@ -138,19 +132,12 @@ export default async function WorkingCapitalPage({ searchParams }: { searchParam
           <Stat label="Open receivables" value={money(recv.amount)} sub={`${recv.count} entries`} />
           <Stat label="Open payables" value={money(pay.amount)} sub={`${pay.count} entries`} />
           <Stat label="Cheques issued, not cleared" value={money(cheques.amount)} sub={`${cheques.count} cheques`} />
-          <p className="text-xs text-muted-foreground md:col-span-3">
-            From the entries typed on <Link href="/finance/treasury" className="underline">the Treasury register</Link>. Per-customer and per-vendor
-            ageing is not in the ledger feed.
-          </p>
+          <p className="text-xs text-muted-foreground md:col-span-3"><Info label="How this works">From the entries typed on <Link href="/finance/treasury" className="underline">the Treasury register</Link>. Per-customer and per-vendor ageing is not in the ledger feed.</Info></p>
         </section>
       )}
 
       <h2 id="giftkarte" className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">GiftKarte receivable</h2>
-      <p className="mt-1 text-xs text-muted-foreground">
-        The part of GiftKarte redemption bills paid by the card, owed to us by GiftKarte, who pay monthly against a statement. Redemptions come
-        from the till; the statement and the payment are what finance records below. Open months turn amber{" "}
-        {ctl.controls.giftkarte.amber_days_after_month} days after the month ends and red after {ctl.controls.giftkarte.red_days_after_month}.
-      </p>
+      <p className="mt-1 text-xs text-muted-foreground">Open months turn amber{" "}{ctl.controls.giftkarte.amber_days_after_month} days after the month ends and red after {ctl.controls.giftkarte.red_days_after_month}. <Info>The part of GiftKarte redemption bills paid by the card, owed to us by GiftKarte, who pay monthly against a statement. Redemptions come from the till; the statement and the payment are what finance records below.</Info></p>
       {q.gk === "ok" ? <p className="mt-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved {q.m}.</p> : null}
       {gkError ? <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{gkError}</p> : null}
       {!gk ? <p className="mt-2 text-sm text-red-700">GTech did not answer, so the redemptions are not shown.</p> : null}
@@ -229,9 +216,7 @@ export default async function WorkingCapitalPage({ searchParams }: { searchParam
                 <Label htmlFor="gk-note">Note</Label>
                 <Input id="gk-note" name="note" maxLength={500} />
               </div>
-              <p className="text-xs text-muted-foreground sm:col-span-3">
-                A blank box keeps what is already saved for that month. Whole rupees only. A payment needs its date.
-              </p>
+              <p className="text-xs text-muted-foreground sm:col-span-3"><Info label="How this works">A blank box keeps what is already saved for that month. Whole rupees only. A payment needs its date.</Info></p>
               <div className="sm:col-span-3">
                 <Button type="submit">Save month</Button>
               </div>

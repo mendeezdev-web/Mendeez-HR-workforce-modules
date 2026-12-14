@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { SHOPS } from "@/lib/constants";
 import type { OutletView, OutletsQuery, OutletsView } from "@/lib/types";
 import { Suspense } from "react";
@@ -67,8 +68,8 @@ export default async function OutletsPage({ searchParams }: { searchParams: Prom
 
   // The shell (header, shop picker) renders at once. The shop's content streams in behind it.
   return (
-    <Shell title="My Outlet" email={email}>
-      <p className="text-sm text-muted-foreground">One shop at a time. Stock, sales, and the team are for the shop you open. Cost and pay are not on this page.</p>
+    <Shell title="My Outlet" email={email} info={<>One shop at a time. Stock, sales, and the team are for the shop you open. Cost and pay are not on this page.</>}>
+      
       <div className="mt-3">
         <NavMenu label="Shop" items={shops.map((s) => ({ href: `/outlets?shop=${s.code}`, label: s.name, current: shop?.code === s.code }))} />
       </div>
@@ -383,8 +384,7 @@ function ShopBoard({ board, canSetTargets }: { board: NonNullable<Awaited<Return
         </p>
       ) : null}
 
-      <h2 className="mt-8 text-sm font-medium">This shop against itself</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Month to date uses the same number of days. The week is the last 7 days against the 7 before. Net of returns.</p>
+      <h2 className="mt-8 text-sm font-medium">This shop against itself{" "}<Info>Month to date uses the same number of days. The week is the last 7 days against the 7 before. Net of returns.</Info></h2>
       <div className="mt-3 overflow-x-auto">
         <Table>
           <TableHeader>

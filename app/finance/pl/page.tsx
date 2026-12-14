@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { GROUP_LABEL, PL_ERRORS } from "@/lib/constants";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
@@ -121,10 +122,7 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
         <p className="mt-1">Less financial cost {money(pl.financialCost)} and taxation {money(pl.taxation)} gives net {money(pl.net)}.</p>
       </section>
 
-      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Audited, by month</h2>
-      <p className="mt-2 text-sm text-muted-foreground">
-        From Shoaib&apos;s management accounts, not the ledger. A blank cell means the accounts do not give that line for the month.
-      </p>
+      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Audited, by month{" "}<Info>From Shoaib&apos;s management accounts, not the ledger. A blank cell means the accounts do not give that line for the month.</Info></h2>
       {thisMonth ? null : (
         <p className="mt-2 text-sm">The management accounts do not have {month} yet.</p>
       )}

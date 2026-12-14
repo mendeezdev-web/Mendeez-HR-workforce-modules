@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { OK, QUESTION_ERRORS, QUESTION_ORDER, STATUS_CLASS } from "@/lib/constants";
 import type { QuestionErrorCode, QuestionRow } from "@/lib/types";
 import { Shell } from "@/components/shell";
@@ -36,11 +37,7 @@ export default async function QuestionsPage({ searchParams }: { searchParams: Pr
   return (
     <Shell title="Finance: questions" email={email}>
       <FinanceNav active="questions" />
-      <p className="mt-3 text-sm text-muted-foreground">
-        Questions to the people who own a number, with their answers kept against the question. Earlier questions went out through Aisha on
-        WhatsApp; here you add the question and record the answer, and nothing is sent.
-        {rows ? ` ${sorted.length} questions: ${count("answered")} answered, ${count("open") + count("sent") + count("queued")} waiting, ${count("failed") + count("blocked")} not delivered.` : ""}
-      </p>
+      <p className="mt-3 text-sm text-muted-foreground">{rows ? ` ${sorted.length} questions: ${count("answered")} answered, ${count("open") + count("sent") + count("queued")} waiting, ${count("failed") + count("blocked")} not delivered.` : ""} <Info>Questions to the people who own a number, with their answers kept against the question. Earlier questions went out through Aisha on WhatsApp; here you add the question and record the answer, and nothing is sent.</Info></p>
       {q.ok && OK[q.ok] ? <p className="mt-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{OK[q.ok]}</p> : null}
       {error ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
       {!rows ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">The register could not be read from the database.</p> : null}

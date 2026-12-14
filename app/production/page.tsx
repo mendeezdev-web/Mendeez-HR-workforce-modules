@@ -50,10 +50,8 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
   }
 
   return (
-    <Shell title="Production" email={email}>
-      <p className="text-sm text-muted-foreground">
-        Pieces and fabric units only. No prices. A decision on a fabric or trims order is saved here and does not change GTech.
-      </p>
+    <Shell title="Production" email={email} info={<>Pieces and fabric units only. No prices. A decision on a fabric or trims order is saved here and does not change GTech.</>}>
+      
       <div className="mt-3">
         <NavMenu
           label="View"

@@ -15,10 +15,8 @@ export default async function AuditedImportPage({ searchParams }: { searchParams
   const first = stored[0]?.month;
 
   return (
-    <Shell title="Profit and loss" email={email}>
-      <p className="mt-4 text-sm text-muted-foreground">
-        Upload Shoaib&apos;s audited management accounts. The file is checked first, then saved over the stored copy for every month it contains.
-      </p>
+    <Shell title="Profit and loss" email={email} info={<>Upload Shoaib&apos;s audited management accounts. The file is checked first, then saved over the stored copy for every month it contains.</>}>
+      
       <p className="mt-2 text-sm">
         Stored now: {stored.length ? `${stored.length} months, ${first} to ${last}.` : "nothing yet."}
       </p>

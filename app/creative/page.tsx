@@ -23,10 +23,8 @@ export default async function CreativePage({ searchParams }: { searchParams: Pro
   }
 
   return (
-    <Shell title="Creative" email={email}>
-      <p className="text-sm text-muted-foreground">
-        What sold in the last 14 days and is still in the shops or the central warehouse. The price is the tag price. An offer mark means a barcode discount rang on it. No ad spend and no cost.
-      </p>
+    <Shell title="Creative" email={email} info={<>What sold in the last 14 days and is still in the shops or the central warehouse. The price is the tag price. An offer mark means a barcode discount rang on it. No ad spend and no cost.</>}>
+      
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {shots ? (
         <ul className="mt-4 grid gap-3 sm:grid-cols-2">

@@ -1,5 +1,6 @@
 "use client";
 
+import { Info } from "@/components/info";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { parseCsv, parseDate } from "@/lib/live/card-sheet";
@@ -80,10 +81,7 @@ export function AedStatementUpload({ vendor, back, action }: { vendor: string; b
       {read && "lines" in read ? (
         <>
           <input type="hidden" name="lines" value={JSON.stringify(read.lines)} />
-          <p className="text-muted-foreground">
-            {read.lines.length} lines, {read.first} to {read.last}: debits {aed(read.debit)}, credits {aed(read.credit)}
-            {read.refused ? `. ${read.refused} lines could not be read and will be left out` : ""}. Check the dates look right. Lines already in the ledger are skipped. Only the last 4 digits of the card are sent.
-          </p>
+          <p className="text-muted-foreground">{read.lines.length} lines, {read.first} to {read.last}: debits {aed(read.debit)}, credits {aed(read.credit)}{read.refused ? `. ${read.refused} lines could not be read and will be left out` : ""}. <Info>Check the dates look right. Lines already in the ledger are skipped. Only the last 4 digits of the card are sent.</Info></p>
           <div><Button type="submit" size="sm">Add these lines</Button></div>
         </>
       ) : null}

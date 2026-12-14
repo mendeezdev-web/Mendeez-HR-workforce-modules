@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { ONLINE_MS, ROLES, TZ, USERS_TONE, WEEK_MS } from "@/lib/constants";
 import type { LoginRow, UsersStatus } from "@/lib/types";
 import { Shell } from "@/components/shell";
@@ -56,15 +57,9 @@ export default async function UsersPage() {
   const people = directory();
 
   return (
-    <Shell title="Users" email={email}>
-      <p className="text-sm text-muted-foreground">
-        Who is signed in, when they last signed in, how long each session lasted, and the address they signed in from.
-        Times are Pakistan time. A session counts as signed in while its page loads keep coming (within 15 minutes).
-        Sign-ins before this log existed do not appear.
-      </p>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Addresses are personal data. Share this screen only with people who need it.
-      </p>
+    <Shell title="Users" email={email} info={<>Who is signed in, when they last signed in, how long each session lasted, and the address they signed in from. Times are Pakistan time. A session counts as signed in while its page loads keep coming (within 15 minutes). Sign-ins before this log existed do not appear.</>}>
+      
+      <p className="mt-2 text-xs text-muted-foreground"><Info label="How this works">Addresses are personal data. Share this screen only with people who need it.</Info></p>
 
       {logins.length === 0 ? (
         <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">

@@ -1,3 +1,5 @@
+import { Info } from "@/components/info";
+import { FormBusy } from "@/components/form-busy";
 import { BILL_LINE_ROWS, RATE_ROWS, SELECT_SM, TRIP_KINDS } from "@/lib/constants";
 import type { BillDoc } from "@/lib/types";
 import { addTransportBill, addTransportTrip, removeTransportTrip, setBillStatus, setRateCard, updateTransportBill } from "@/lib/actions/transport";
@@ -102,7 +104,7 @@ export function RateCardForm({ rates }: { rates: { destination: string; rate: nu
   return (
     <form action={setRateCard} className="mt-4 grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
       <p className="text-sm font-medium">Rate card</p>
-      <p className="text-sm text-muted-foreground">One row per destination, in whole rupees. A blank row removes that destination.</p>
+      <p className="text-sm text-muted-foreground"><Info label="How this works">One row per destination, in whole rupees. A blank row removes that destination.</Info></p>
       <div className="grid gap-2 sm:grid-cols-2">
         {Array.from({ length: RATE_ROWS }, (_, i) => (
           <div key={i} className="grid grid-cols-[1fr_8rem] gap-2">
@@ -155,7 +157,7 @@ export function BillForm({ bill }: { bill?: BillDoc }) {
         </label>
       </div>
       <div className="grid gap-2">
-        <p className="text-sm text-muted-foreground">Lines: fill the date, then the destination or the gate pass, and the amount. Blank rows are skipped.</p>
+        <p className="text-sm text-muted-foreground"><Info label="How this works">Lines: fill the date, then the destination or the gate pass, and the amount. Blank rows are skipped.</Info></p>
         {Array.from({ length: BILL_LINE_ROWS }, (_, i) => {
           const row = at(i);
           return (
@@ -215,7 +217,7 @@ export function BillActions({
   return (
     <div className="flex flex-col items-start gap-2">
       {canVerify ? (
-        <form action={setBillStatus}>{hidden("verified")}<button type="submit" className={btn}>Verify</button></form>
+        <form action={setBillStatus}>{hidden("verified")}<button type="submit" className={btn}>Verify<FormBusy /></button></form>
       ) : null}
       {canPaid ? (
         <form action={setBillStatus} className="flex flex-wrap items-center gap-1">
@@ -223,14 +225,14 @@ export function BillActions({
           <input type="date" name="paid_on" required defaultValue={pktToday()} max={pktToday()} aria-label="Paid on" className={field} />
           <input name="amount" required inputMode="numeric" pattern="[0-9,]{1,9}" defaultValue={payable != null ? String(payable) : ""} placeholder="Amount paid" aria-label="Amount paid (Rs)" className={`w-28 ${field}`} />
           <input name="ref" maxLength={60} placeholder="Bank reference" aria-label="Bank reference or cheque number" className={`w-32 ${field}`} />
-          <button type="submit" className={btn}>Mark paid</button>
+          <button type="submit" className={btn}>Mark paid<FormBusy /></button>
         </form>
       ) : null}
       {canDisputeNow ? (
         <form action={setBillStatus} className="flex flex-wrap gap-1">
           {hidden("disputed")}
           <input name="note" required maxLength={300} placeholder="What is disputed" aria-label="What is disputed" className={`w-48 ${field}`} />
-          <button type="submit" className={btn}>Dispute</button>
+          <button type="submit" className={btn}>Dispute<FormBusy /></button>
         </form>
       ) : null}
       {canEdit ? <a href={`/warehouse/transport?view=bill&edit=${bill.id}`} className={btn}>Edit</a> : null}

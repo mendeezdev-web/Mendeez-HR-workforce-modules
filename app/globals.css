@@ -128,3 +128,36 @@
     @apply font-sans;
   }
 }
+
+/* Loading on buttons. [data-busy] is the mark FormBusy renders while a form is being saved; [data-loading] is set by
+   SubmitWatcher on a pressed Search / Find button until the next page arrives. Both dim the button, stop a second
+   press and show a small spinner. In a form with two buttons only the pressed one ([data-pressed]) spins. */
+@keyframes button-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+button:has(> [data-busy]),
+button[data-loading],
+input[data-loading] {
+  pointer-events: none;
+  opacity: 0.6;
+  cursor: progress;
+}
+button > [data-busy],
+button[data-loading]::after {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 0.85em;
+  height: 0.85em;
+  margin-inline-start: 0.4em;
+  vertical-align: -0.1em;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 9999px;
+  animation: button-spin 0.7s linear infinite;
+}
+form:has([data-pressed]) button:not([data-pressed]) > [data-busy] {
+  display: none;
+}

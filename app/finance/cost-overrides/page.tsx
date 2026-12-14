@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { MAX_RESULTS, MAX_SEARCH_LENGTH } from "@/lib/constants";
 import type { CostOverridesQ } from "@/lib/types";
 import Link from "next/link";
@@ -45,9 +46,7 @@ export default async function CostOverridesPage({ searchParams }: { searchParams
       <p className="mt-2 text-sm">
         <Link href="/finance" className="underline">Back to finance</Link>
       </p>
-      <p className="mt-3 text-sm text-muted-foreground">
-        The cost of each barcode, and its retail price where known. Search by the start of a barcode. Cost is required. Retail may be left blank.
-      </p>
+      <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">The cost of each barcode, and its retail price where known. Search by the start of a barcode. Cost is required. Retail may be left blank.</Info></p>
 
       <form method="get" action="/finance/cost-overrides" className="mt-4 flex flex-wrap items-end gap-3 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
         <div className="grid gap-2">

@@ -1,5 +1,6 @@
 "use client";
 
+import { FormBusy } from "@/components/form-busy";
 import type { SheetResult } from "@/lib/types";
 import { useState } from "react";
 import { readCardSheet } from "@/lib/live/card-sheet";
@@ -49,7 +50,7 @@ export function CardUpload({ action }: { action: (formData: FormData) => void | 
                 <span>This is the newer, full sheet (tick this only if the upload is refused because it is shorter or ends earlier).</span>
               </label>
               <div>
-                <button type="submit" className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Save this as the card ledger</button>
+                <button type="submit" className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Save this as the card ledger<FormBusy /></button>
               </div>
             </form>
           ) : null}

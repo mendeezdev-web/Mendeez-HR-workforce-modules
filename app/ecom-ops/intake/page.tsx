@@ -36,10 +36,8 @@ export default async function EcomIntakePage() {
   const days = data ? [...data.days].reverse() : [];
 
   return (
-    <Shell title="Order intake" email={email}>
-      <p className="mt-3 text-sm text-muted-foreground">
-        Orders as they arrive in Supabase, last 14 days, Pakistan time. Today is partial. Status changes (confirmed, dispatched, delivered) are not recorded there yet, so this shows intake only.
-      </p>
+    <Shell title="Order intake" email={email} info={<>Orders as they arrive in Supabase, last 14 days, Pakistan time. Today is partial. Status changes (confirmed, dispatched, delivered) are not recorded there yet, so this shows intake only.</>}>
+      
       {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{error}</p> : null}
 
       {data ? (

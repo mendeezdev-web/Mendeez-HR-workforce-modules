@@ -1,5 +1,6 @@
 "use client";
 
+import { Info } from "@/components/info";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -36,10 +37,7 @@ export function AskPanel({ dept, examples }: { dept: "finance" | "planning"; exa
 
   return (
     <section className="mt-8 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
-      <h2 className="text-sm font-medium">Ask the assistant</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        It answers from the numbers on this screen, up to the moment you ask. Nothing you type or get back is saved.
-      </p>
+      <h2 className="text-sm font-medium">Ask the assistant{" "}<Info>It answers from the numbers on this screen, up to the moment you ask. Nothing you type or get back is saved.</Info></h2>
       <form onSubmit={ask} className="mt-3 space-y-2">
         <Textarea
           value={question}

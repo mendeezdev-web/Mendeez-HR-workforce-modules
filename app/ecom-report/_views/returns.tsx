@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { COURIER_KEY, SECTION_TITLE } from "@/lib/constants";
 import Link from "next/link";
 import { FallbackNote } from "@/components/fallback-note";
@@ -85,7 +86,7 @@ export async function ReturnsView({ cut }: { cut?: string }) {
     return (
       <>
         {courierNote}
-        <p className="mt-4 text-sm text-muted-foreground">Courier returns (RTO) and pre-dispatch cancellations: where they come from, what each fix is worth per month, and the other money sitting in the order flow.</p>
+        <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Courier returns (RTO) and pre-dispatch cancellations: where they come from, what each fix is worth per month, and the other money sitting in the order flow.</Info></p>
         {r && !r.available ? (
           <Banner tone="bad">
             <ReadMore text={`Returns report not available: ${r.reason || "no data yet"}`} lines={2} />
@@ -111,9 +112,7 @@ export async function ReturnsView({ cut }: { cut?: string }) {
   return (
     <>
       {courierNote}
-      <p className="mt-4 text-sm text-muted-foreground">
-        Courier returns (RTO) and pre-dispatch cancellations: where they come from, what each fix is worth per month, and the other money sitting in the order flow.
-      </p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Courier returns (RTO) and pre-dispatch cancellations: where they come from, what each fix is worth per month, and the other money sitting in the order flow.</Info></p>
 
       <Banner tone="info">
         <ReadMore text={r.data_age_warning ?? ""} lines={2} className="font-bold" />
@@ -278,7 +277,7 @@ export async function ReturnsView({ cut }: { cut?: string }) {
             cols={[{ label: "Month" }, { label: "Parcels", right: true }, { label: "Returned", right: true }, { label: "RTO", right: true }, { label: "Settled" }]}
             rows={r.trend.map((t) => [t.ym, int(t.n), int(t.ret), pct(t.rto_pct), t.settled ? "yes" : <span key="s" className="text-muted-foreground">still maturing</span>])}
           />
-          <p className="mt-2 text-xs text-muted-foreground">Parcels come back up to about 100 days after dispatch, so recent months read low until they settle.</p>
+          <p className="mt-2 text-xs text-muted-foreground"><Info label="How this works">Parcels come back up to about 100 days after dispatch, so recent months read low until they settle.</Info></p>
         </Panel>
         <Panel title="Cancelled before dispatch" sub="Shopify cancellations · a different leak from courier returns">
           {O.cancellations.by_month.length ? (

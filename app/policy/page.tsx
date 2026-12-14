@@ -31,10 +31,8 @@ export default async function PolicyPage({ searchParams }: { searchParams: Promi
   }
 
   return (
-    <Shell title="Policies" email={email}>
-      <p className="text-sm text-muted-foreground">
-        The written rules, plus the live checks they name: till discount this month, returns over 5% of gross, B-grade on a shop floor, and perfume colours at four pieces or fewer. An edited rule is saved on this server and does not change the old file.
-      </p>
+    <Shell title="Policies" email={email} info={<>The written rules, plus the live checks they name: till discount this month, returns over 5% of gross, B-grade on a shop floor, and perfume colours at four pieces or fewer. An edited rule is saved on this server and does not change the old file.</>}>
+      
       {q.e ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">The rule was not saved.</p> : null}
       <div className="mt-4">
         <NavMenu label="Department" items={depts.map((d) => ({ href: `/policy?dept=${d.id}`, label: d.name, current: d.id === dept }))} />

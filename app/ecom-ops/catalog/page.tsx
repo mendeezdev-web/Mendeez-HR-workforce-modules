@@ -1,3 +1,5 @@
+import { Info } from "@/components/info";
+import { FormBusy } from "@/components/form-busy";
 import { CARD } from "@/lib/constants";
 import type { CatalogCheck, Triage } from "@/lib/types";
 import Link from "next/link";
@@ -54,9 +56,7 @@ export default async function CatalogSorterPage({ searchParams }: { searchParams
         <p className="mt-4 text-sm text-muted-foreground">The live catalog build from Shopify and GTech did not return data. The reason is in the notice above.</p>
       ) : (
         <>
-          <p className="mt-4 text-sm text-muted-foreground">
-            Products that are active on Shopify but not published on the website, ranked for publishing. Refreshed {t.refreshed_at}. Use Check on a product: it re-checks Shopify and GTech live. Publishing to the Online Store is Ata&apos;s step and asks for a confirm tick.
-          </p>
+          <p className="mt-4 text-sm text-muted-foreground">Refreshed {t.refreshed_at}. <Info>Products that are active on Shopify but not published on the website, ranked for publishing. Use Check on a product: it re-checks Shopify and GTech live. Publishing to the Online Store is Ata&apos;s step and asks for a confirm tick.</Info></p>
           {q.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-red-700 ring-1 ring-foreground/10">{q.error}</p> : null}
           {q.done ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-emerald-700 ring-1 ring-foreground/10">Published {q.done} to the website.</p> : null}
           {checkError ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-red-700 ring-1 ring-foreground/10">{checkError}</p> : null}
@@ -88,7 +88,7 @@ export default async function CatalogSorterPage({ searchParams }: { searchParams
                     <span>Publish this product to the Online Store now.</span>
                   </label>
                   <div>
-                    <button type="submit" className="w-fit rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Publish to website</button>
+                    <button type="submit" className="w-fit rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Publish to website<FormBusy /></button>
                   </div>
                 </form>
               ) : check.can_publish ? (
@@ -116,8 +116,7 @@ export default async function CatalogSorterPage({ searchParams }: { searchParams
             </Table>
           </div>
 
-          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Publish first</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Photo-ready products first (publishing costs nothing extra), then by central stock value.</p>
+          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Publish first{" "}<Info>Photo-ready products first (publishing costs nothing extra), then by central stock value.</Info></h2>
           <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
             <Table>
               <TableHeader><TableRow><TableHead>Product</TableHead><TableHead>Category</TableHead><TableHead className="text-right">Price</TableHead><TableHead className="text-right">Central units</TableHead><TableHead className="text-right">Network units</TableHead><TableHead className="text-right">Central value</TableHead><TableHead>Photo</TableHead><TableHead>Created</TableHead><TableHead>Check</TableHead></TableRow></TableHeader>

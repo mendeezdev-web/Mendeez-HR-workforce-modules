@@ -1,5 +1,6 @@
 "use client";
 
+import { Info } from "@/components/info";
 import { selectClass } from "@/lib/constants";
 import type { ComplaintCount, ShelfTarget, Visit, WalkResult, YesNo } from "@/lib/types";
 import { useRouter } from "next/navigation";
@@ -107,8 +108,7 @@ export function VisitForm({
   return (
     <div className="space-y-5 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
       <section className="space-y-2">
-        <h3 className="font-medium">Cash</h3>
-        <p className="text-muted-foreground">Count the drawer and the petty cash, and type the book figure beside each count.</p>
+        <h3 className="font-medium">Cash{" "}<Info>Count the drawer and the petty cash, and type the book figure beside each count.</Info></h3>
         <div className="flex flex-wrap items-center gap-2">
           <Input aria-label="Drawer counted" inputMode="numeric" placeholder="Drawer counted (Rs)" value={drawer} onChange={(e) => setDrawer(e.target.value)} className="w-44" />
           <Input aria-label="Drawer book" inputMode="numeric" placeholder="Drawer book (Rs)" value={drawerBook} onChange={(e) => setDrawerBook(e.target.value)} className="w-40" />
@@ -139,8 +139,7 @@ export function VisitForm({
 
       {shelfLines.length ? (
         <section className="space-y-2">
-          <h3 className="font-medium">Shelf check</h3>
-          <p className="text-muted-foreground">These show no stock on the system but sold in the last 30 days. Is each one really empty?</p>
+          <h3 className="font-medium">Shelf check{" "}<Info>These show no stock on the system but sold in the last 30 days. Is each one really empty?</Info></h3>
           <ul className="space-y-1">
             {shelfLines.map((t, i) => (
               <li key={`${t.barcode}-${i}`} className="flex flex-wrap items-center gap-2">

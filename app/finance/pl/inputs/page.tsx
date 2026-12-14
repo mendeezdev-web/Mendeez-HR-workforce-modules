@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { INPUTS_ERRORS } from "@/lib/constants";
 import type { AuditedMonth } from "@/lib/types";
 import Link from "next/link";
@@ -40,7 +41,7 @@ export default async function MonthlyInputsPage({
       <form action={saveFinanceInputs} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 grid gap-4 max-w-xl">
         <input type="hidden" name="month" value={month} />
         <input type="hidden" name="back" value="inputs" />
-        <p className="text-sm text-muted-foreground">Typed figures for {month}. Leave a field blank if it is not known; blank is shown as blank, never as zero.</p>
+        <p className="text-sm text-muted-foreground">Typed figures for {month}. <Info>Leave a field blank if it is not known; blank is shown as blank, never as zero.</Info></p>
         <label className="text-sm">
           <span className="block text-muted-foreground mb-1">Input GST (Rs)</span>
           <Input name="inputGst" inputMode="numeric" defaultValue={typed.inputGst ?? ""} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { Info } from "@/components/info";
 import { CASH_FORMS_MAX_BYTES, CASH_FORMS_MAX_SIDE, CASH_TYPES, EXPENSE_CATEGORIES, REWARD_CATEGORY, SELECT_SM, SLIP_TYPES } from "@/lib/constants";
 import type { CashFormsAction, CashType } from "@/lib/types";
 import { useState, type ChangeEvent } from "react";
@@ -232,7 +233,7 @@ export function CashEntryForm({
                 Bill no. of the purchase
                 <Input name="bill" required maxLength={40} placeholder="e.g. SMDT-051226-0007" />
               </label>
-              <p className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-1">The amount is the reward the till says this purchase earned, less anything already paid on its bills.</p>
+              <p className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-1"><Info label="How this works">The amount is the reward the till says this purchase earned, less anything already paid on its bills.</Info></p>
             </>
           ) : (
             <>

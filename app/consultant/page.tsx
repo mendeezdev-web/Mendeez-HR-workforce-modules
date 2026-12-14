@@ -31,10 +31,8 @@ export default async function ConsultantPage({ searchParams }: { searchParams: P
   const leaks = slicePage(ops?.leak || [], readPage(q.leak));
 
   return (
-    <Shell title="Consultant" email={email}>
-      <p className="text-sm text-muted-foreground">
-        Overdue work, stock with no sale in 90 days, and the last 30 days of discounts and returns. This page does not show profit or shop sales. GiftKarte is left out. Overdue and blocked items come from the <Link className="underline" href="/tasks">task list</Link>, plus approvals waiting more than seven days, open warehouse demands, and open complaints.
-      </p>
+    <Shell title="Consultant" email={email} info={<>Overdue work, stock with no sale in 90 days, and the last 30 days of discounts and returns. This page does not show profit or shop sales. GiftKarte is left out. Overdue and blocked items come from the <Link className="underline" href="/tasks">task list</Link>, plus approvals waiting more than seven days, open warehouse demands, and open complaints.</>}>
+      
       <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Work still open · {open.total}</h2>
       <ul className="mt-2 grid gap-2">
         {open.total === 0 ? <li className="text-sm text-muted-foreground">Nothing overdue in approvals, and no open demand or complaint.</li> : open.rows.map((w, i) => (

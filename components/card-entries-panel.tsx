@@ -1,3 +1,5 @@
+import { Info } from "@/components/info";
+import { FormBusy } from "@/components/form-busy";
 import { CARD_ENTRIES_PANEL_INPUT, CARD_ENTRIES_PANEL_LABEL, MAX_SHOWN, SMALL } from "@/lib/constants";
 import type { CardEntry, PayCard, Props } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -76,14 +78,9 @@ export function CardEntriesPanel({ entries, cards = [], card, sheetLast, canEnte
   return (
     <section id="card-entries" className="mt-8">
       <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Top-ups and spends entered by e-com{picked ? ` · ${picked.name} ••${picked.card4}` : ""}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        The e-commerce team enters every top-up and every spend on the card; finance reviews them. A reviewed entry is locked;
-        finance can reopen it.{" "}
-        {sheetLast
+      <p className="mt-1 text-sm text-muted-foreground">{" "}{sheetLast
           ? `Finance's sheet upload covers the card to ${sheetLast}. Entries dated after it are added to the balance and the months; entries on or before it are already in the sheet and are not counted again.`
-          : "No sheet is uploaded, so the balance is the top-ups less the spends entered here."}
-        {anyCard ? " Each entry is on one card; an entry on a card always counts towards that card's balance." : ""}
-      </p>
+          : "No sheet is uploaded, so the balance is the top-ups less the spends entered here."}{anyCard ? " Each entry is on one card; an entry on a card always counts towards that card's balance." : ""} <Info>The e-commerce team enters every top-up and every spend on the card; finance reviews them. A reviewed entry is locked; finance can reopen it.</Info></p>
       {error ? <p className="mt-3 rounded-xl bg-card p-3 text-sm text-red-700 ring-1 ring-foreground/10">{error}</p> : null}
       {done ? <p className="mt-3 rounded-xl bg-card p-3 text-sm text-emerald-700 ring-1 ring-foreground/10">{done}</p> : null}
 
@@ -185,7 +182,7 @@ export function CardEntriesPanel({ entries, cards = [], card, sheetLast, canEnte
                               <form action={deleteCardEntryAction} className="mt-2">
                                 <input type="hidden" name="back" value={back} />
                                 <input type="hidden" name="id" value={e.id} />
-                                <button type="submit" className={`${SMALL} text-red-700`}>Yes, delete {e.id}</button>
+                                <button type="submit" className={`${SMALL} text-red-700`}>Yes, delete {e.id}<FormBusy /></button>
                               </form>
                             </details>
                           </>
@@ -196,7 +193,7 @@ export function CardEntriesPanel({ entries, cards = [], card, sheetLast, canEnte
                               <input type="hidden" name="back" value={back} />
                               <input type="hidden" name="action" value="review" />
                               <input type="hidden" name="id" value={e.id} />
-                              <button type="submit" className={SMALL}>Reviewed</button>
+                              <button type="submit" className={SMALL}>Reviewed<FormBusy /></button>
                             </form>
                             <details>
                               <summary className="cursor-pointer underline">Query</summary>
@@ -205,7 +202,7 @@ export function CardEntriesPanel({ entries, cards = [], card, sheetLast, canEnte
                                 <input type="hidden" name="action" value="query" />
                                 <input type="hidden" name="id" value={e.id} />
                                 <input name="question" required maxLength={200} placeholder="What needs fixing?" className={`${CARD_ENTRIES_PANEL_INPUT} w-48`} />
-                                <button type="submit" className={SMALL}>Send</button>
+                                <button type="submit" className={SMALL}>Send<FormBusy /></button>
                               </form>
                             </details>
                           </>
@@ -215,7 +212,7 @@ export function CardEntriesPanel({ entries, cards = [], card, sheetLast, canEnte
                             <input type="hidden" name="back" value={back} />
                             <input type="hidden" name="action" value="reopen" />
                             <input type="hidden" name="id" value={e.id} />
-                            <button type="submit" className={SMALL}>Reopen</button>
+                            <button type="submit" className={SMALL}>Reopen<FormBusy /></button>
                           </form>
                         ) : null}
                       </div>

@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { BLANK_ROWS, LISTS } from "@/lib/constants";
 import type { TreasuryDoc, TreasuryItem } from "@/lib/types";
 import Link from "next/link";
@@ -35,9 +36,7 @@ export default async function TreasuryPage({ searchParams }: { searchParams: Pro
       <p className="mt-2 text-sm">
         <Link href="/finance" className="underline">Back to finance</Link>
       </p>
-      <p className="mt-3 text-sm text-muted-foreground">
-        What we owe, what is owed to us, and the cheques in hand. Finance only.
-      </p>
+      <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">What we owe, what is owed to us, and the cheques in hand. Finance only.</Info></p>
       {row ? (
         <p className="mt-2 text-xs text-muted-foreground">
           Last saved {new Date(row.updated_at).toLocaleString("en-GB", { timeZone: "Asia/Karachi" })} by {row.updated_by ?? "unknown"}.

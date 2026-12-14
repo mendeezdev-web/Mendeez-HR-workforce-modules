@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { CUSTOMER_LABEL, CUSTOMER_PERIODS } from "@/lib/constants";
 import type { CustomerPerson, CustomerShop, RetailCustomers } from "@/lib/types";
 import type { ReactNode } from "react";
@@ -163,8 +164,7 @@ function Board({
         <Stat label="Redemption rate" value={`${redeemRate.toFixed(1)}%`} detail={`${money(redeem)} of ${money(sales)} sales`} tone={redeemTone(redeemRate)} />
         <Stat label="Loyalty members" value={num.format(members)} detail="Enrolled with a mobile, all time. Not limited to this range." />
       </section>
-      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Capture by shop</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Share of bills where the till recorded a real customer name. Placeholder names do not count.</p>
+      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Capture by shop{" "}<Info>Share of bills where the till recorded a real customer name. Placeholder names do not count.</Info></h2>
       <Sheet heads={["Shop", "Bills", "Captured", "Capture"]}>
         {data.shops.length ? data.shops.map((row) => <CaptureShop key={row.loc} row={row} />) : <Empty cols={4} text="No bills in this period." />}
       </Sheet>

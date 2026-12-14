@@ -1,3 +1,5 @@
+import { Info } from "@/components/info";
+import { FormBusy } from "@/components/form-busy";
 import { CARD, CARD_ENTRIES_PANEL_INPUT as INPUT, CARD_ENTRIES_PANEL_LABEL as LABEL, ISO_DATE_STRICT_RE } from "@/lib/constants";
 import type { AedLine, AedRow, AedVendor, AedVendorSummary } from "@/lib/types";
 import Link from "next/link";
@@ -182,7 +184,7 @@ function VendorView({ s, enter, review, back, from, to, page, panel, bal, q }: {
           <input type="date" name="from" defaultValue={from} aria-label="From date" className={INPUT} />
           <span className="text-xs text-muted-foreground">to</span>
           <input type="date" name="to" defaultValue={to} aria-label="To date" className={INPUT} />
-          <button type="submit" className={`${BTN} bg-amber-100 text-amber-900`}>Filter</button>
+          <button type="submit" className={`${BTN} bg-amber-100 text-amber-900`}>Filter<FormBusy /></button>
           <Link href={pageHref("/ecom", { tab: "aed", vendor: v.id, bal: bal || undefined }, 1)} className={`${BTN} text-muted-foreground`}>Clear</Link>
         </form>
         {enter ? PANELS.map((p) => <Link key={p.key} href={open(p.key)} className={`${BTN} ${p.tone} ${panel === p.key ? "ring-2 ring-foreground/40" : ""}`}>{p.label}</Link>) : null}
@@ -217,7 +219,7 @@ function VendorView({ s, enter, review, back, from, to, page, panel, bal, q }: {
       {enter && panel === "upload" ? (
         <div className={`mt-3 ${CARD}`}>
           <p className="text-sm font-medium">Upload Statement</p>
-          <p className="mt-1 text-xs text-muted-foreground">The vendor&apos;s card statement saved as CSV, with the headings Date, Description, Debit and Credit (Tracking ID and Card # if there). Read on this computer; only the last 4 digits of a card are kept.</p>
+          <p className="mt-1 text-xs text-muted-foreground"><Info label="How this works">The vendor&apos;s card statement saved as CSV, with the headings Date, Description, Debit and Credit (Tracking ID and Card # if there). Read on this computer; only the last 4 digits of a card are kept.</Info></p>
           <div className="mt-2"><AedStatementUpload vendor={v.id} back={back2} action={importAedStatementAction} /></div>
         </div>
       ) : null}
@@ -240,7 +242,7 @@ function VendorView({ s, enter, review, back, from, to, page, panel, bal, q }: {
             <label className={LABEL}>PKR per AED<input name="rate" required inputMode="decimal" defaultValue={rate ? String(rate) : ""} className={`${INPUT} w-24`} /></label>
             <Button type="submit" size="sm">Set rate</Button>
           </form>
-          <p className="mt-2 text-xs text-muted-foreground">In force from that date until the next top-up with rupees paid, or the next rate set here.</p>
+          <p className="mt-2 text-xs text-muted-foreground"><Info label="How this works">In force from that date until the next top-up with rupees paid, or the next rate set here.</Info></p>
         </div>
       ) : null}
       {enter && panel === "delete" ? (
@@ -394,7 +396,7 @@ function VendorView({ s, enter, review, back, from, to, page, panel, bal, q }: {
         </div>
       ) : <Notice>{search ? "No rows match that search." : "No rows in this range."}</Notice>}
       <Pager {...lines} href={(n) => pageHref("/ecom", keep, n)} />
-      <p className="mt-4 text-xs text-muted-foreground">USD is AED ÷ 3.6725 (the dirham&apos;s peg). In the summary cards and the platform table, PKR is AED × the latest rate; on each history row it is AED × the rate on that row&apos;s date. Only the last 4 digits of a card are kept.</p>
+      <p className="mt-4 text-xs text-muted-foreground"><Info label="How this works">USD is AED ÷ 3.6725 (the dirham&apos;s peg). In the summary cards and the platform table, PKR is AED × the latest rate; on each history row it is AED × the rate on that row&apos;s date. Only the last 4 digits of a card are kept.</Info></p>
     </>
   );
 }

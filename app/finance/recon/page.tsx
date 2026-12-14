@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { FLAG } from "@/lib/constants";
 import type { CashRecon } from "@/lib/types";
 import Link from "next/link";
@@ -31,20 +32,13 @@ export default async function ReconPage() {
   return (
     <Shell title="Finance: reconciliation" email={email}>
       <FinanceNav active="recon" />
-      <p className="mt-3 text-sm text-muted-foreground">
-        The same money from two independent sources. A gap is a mistake to chase or a leak to plug. It is not proof of loss until it has been
-        checked against the bank statements.
-      </p>
+      <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">The same money from two independent sources. A gap is a mistake to chase or a leak to plug. It is not proof of loss until it has been checked against the bank statements.</Info></p>
 
       <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Cash banking: collected against banked</h2>
       {error ? <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
       {data && t ? (
         <>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Last {data.window_days} days from each shop&apos;s daily sales report, read {data.generated} PKT. Banked = deposited in the bank +
-            sent to head office + sent to the agency. Not banked = collected − banked − shop expenses. Shop flags: investigate under 50% banked,
-            watch under 80%, low volume under Rs 50,000 collected.
-          </p>
+          <p className="mt-1 text-xs text-muted-foreground">Last {data.window_days} days from each shop&apos;s daily sales report, read {data.generated} PKT. <Info>Banked = deposited in the bank + sent to head office + sent to the agency. Not banked = collected − banked − shop expenses. Shop flags: investigate under 50% banked, watch under 80%, low volume under Rs 50,000 collected.</Info></p>
           <section className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
             <Stat label="Cash collected" value={money(t.cash_collected)} sub={`${t.stores_reporting} shops reporting`} />
             <Stat label="Banked" value={`${t.deposit_pct.toFixed(1)}%`} sub={`${money(t.banked)} of the cash collected`} cls={rateCls} />

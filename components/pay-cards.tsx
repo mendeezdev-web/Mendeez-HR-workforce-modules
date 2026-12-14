@@ -1,3 +1,5 @@
+import { Info } from "@/components/info";
+import { FormBusy } from "@/components/form-busy";
 import { CARD_ENTRIES_PANEL_INPUT, CARD_ENTRIES_PANEL_LABEL, SMALL } from "@/lib/constants";
 import type { PayCard } from "@/lib/types";
 import Link from "next/link";
@@ -62,7 +64,7 @@ export function PayCardPicker({ balances, selected, href, money, allBalance, can
       {canManage ? (
         <details className="mt-2 rounded-xl bg-card p-3 ring-1 ring-foreground/10">
           <summary className="cursor-pointer text-sm font-medium">Set up cards</summary>
-          <p className="mt-2 text-xs text-muted-foreground">A card is a name you choose and the last 4 digits of its number. The full card number is never typed or kept.</p>
+          <p className="mt-2 text-xs text-muted-foreground"><Info label="How this works">A card is a name you choose and the last 4 digits of its number. The full card number is never typed or kept.</Info></p>
           <form action={addPayCardAction} className="mt-3 flex flex-wrap items-end gap-2">
             <input type="hidden" name="back" value={back} />
             <CardFields />
@@ -76,7 +78,7 @@ export function PayCardPicker({ balances, selected, href, money, allBalance, can
                     <input type="hidden" name="back" value={back} />
                     <input type="hidden" name="id" value={b.card.id} />
                     <CardFields c={b.card} />
-                    <button type="submit" className={SMALL}>Save</button>
+                    <button type="submit" className={SMALL}>Save<FormBusy /></button>
                   </form>
                   {b.n ? (
                     <span className="pb-1 text-xs text-muted-foreground">{b.n} entr{b.n === 1 ? "y" : "ies"} on it, so it cannot be removed</span>
@@ -84,7 +86,7 @@ export function PayCardPicker({ balances, selected, href, money, allBalance, can
                     <form action={deletePayCardAction}>
                       <input type="hidden" name="back" value={back} />
                       <input type="hidden" name="id" value={b.card.id} />
-                      <button type="submit" className={`${SMALL} text-red-700`}>Remove</button>
+                      <button type="submit" className={`${SMALL} text-red-700`}>Remove<FormBusy /></button>
                     </form>
                   )}
                 </li>

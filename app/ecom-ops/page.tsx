@@ -43,10 +43,8 @@ export default async function EcomOpsPage({ searchParams }: { searchParams: Prom
   const view = (ECOM_OPS_VIEWS.some((v) => v[0] === q.view) ? q.view : "today") as EcomOpsView;
 
   return (
-    <Shell title="E-com Ops" email={email}>
-      <p className="text-sm text-muted-foreground">
-        Orders from checkout to cash. Fulfilling, booking a courier, and cancelling still happen in XStak and Shopify. This desk does not change them. The delivery name and phone are shown so the desk can call the customer; do not copy them elsewhere.
-      </p>
+    <Shell title="E-com Ops" email={email} info={<>Orders from checkout to cash. Fulfilling, booking a courier, and cancelling still happen in XStak and Shopify. This desk does not change them. The delivery name and phone are shown so the desk can call the customer; do not copy them elsewhere.</>}>
+      
       <div className="mt-3">
         <NavMenu
           label="Desk"

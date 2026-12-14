@@ -1,3 +1,4 @@
+import { Info } from "@/components/info";
 import { DESK } from "@/lib/constants";
 import type { Tile } from "@/lib/types";
 import Link from "next/link";
@@ -157,10 +158,7 @@ export default async function PlanningReportsPage() {
             </Table>
           </div>
 
-          <h2 className="text-base font-semibold mt-8">Where the detail lives</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Each figure above is a summary of a page that lists the pieces behind it.
-          </p>
+          <h2 className="text-base font-semibold mt-8">Where the detail lives{" "}<Info>Each figure above is a summary of a page that lists the pieces behind it.</Info></h2>
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {DESK.map(([id, label]) => (
               <li key={id}>
