@@ -6,8 +6,21 @@
 
 import { FORMULA_START, NUMBER_TEXT } from "@/lib/constants";
 
+/**
+ * A code made of digits (barcode, long shop code) that must stay text. Opened from a CSV, Excel turns 0010001000800
+ * into 1E+12; this cell is written as ="0010001000800" so Excel keeps every digit. The Excel download (xlsx.ts) writes
+ * it as plain text through toString().
+ */
+export class CodeText {
+  constructor(readonly value: string) {}
+  toString() {
+    return this.value;
+  }
+}
+
 export function csvCell(value: unknown): string {
   if (value == null) return "";
+  if (value instanceof CodeText) return /^\d{6,}$/.test(value.value) ? `"=""${value.value}"""` : csvCell(value.value);
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
   let text = String(value);
   if (FORMULA_START.test(text) && !NUMBER_TEXT.test(text)) text = "'" + text;

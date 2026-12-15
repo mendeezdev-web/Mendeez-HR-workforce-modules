@@ -4,6 +4,7 @@ import { loadDemandBook } from "@/lib/live/outlet-demand";
 import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
 import { shopByCode } from "@/lib/shops";
+import { CodeText } from "@/lib/services/csv";
 
 let cache: WarehouseInboxPack | null = null;
 
@@ -67,6 +68,17 @@ function held(rec: RawRecord | undefined, shop: string, size: string) {
   return { here, central, shops };
 }
 
+/** A size line's barcode: the one saved with the request, else the stock list's for that colour and size. */
+function barcodeOf(line: RawRecord, rec: RawRecord | undefined, size: string) {
+  const saved = text(line.bc ?? line.barcode, 30);
+  if (saved) return saved;
+  const sizes = (rec?.sizes || {}) as Record<string, string>;
+  const found = sizes[size] ?? sizes[size.toUpperCase()];
+  if (found) return text(found, 30);
+  const all = Array.isArray(rec?.bcs) ? (rec.bcs as string[]) : [];
+  return !size && all.length === 1 ? text(all[0], 30) : "";
+}
+
 function verdictLabel(verdict: string) {
   return verdict === "ok" ? "Looks okay" : verdict === "no" ? "Should not send" : "Check first";
 }
@@ -93,8 +105,9 @@ function advise(row: RawRecord, pack: WarehouseInboxPack) {
       const size = text(line.size, 20).toUpperCase();
       const qty = num(line.qty);
       const place = held(rec, text(row.store_code, 20), size);
-      lines.push({ size, qty, ...place });
-      return { size, qty, ...place, avail: place.central + place.shops };
+      const bc = barcodeOf(line, rec, size);
+      lines.push({ size, qty, ...place, bc });
+      return { size, qty, ...place, bc, avail: place.central + place.shops };
     });
     const avail = sized.reduce((sum, line) => sum + line.avail, 0);
     const allHeld = sized.length > 0 && sized.every((line) => line.here >= line.qty);
@@ -118,7 +131,7 @@ function advise(row: RawRecord, pack: WarehouseInboxPack) {
       colour: text(item.colour || item.col || row.colour, 40),
       verdict: verdictLabel(next),
       reason: why,
-      lines: sized.map((line) => ({ size: line.size, qty: line.qty, here: line.here, central: line.central, shops: line.shops })),
+      lines: sized.map((line) => ({ size: line.size, qty: line.qty, here: line.here, central: line.central, shops: line.shops, bc: line.bc })),
     });
     if (rank[next as "ok" | "why" | "no"] >= rank[verdict as "ok" | "why" | "no"]) { verdict = next; reason = why; }
   }
@@ -198,7 +211,7 @@ export async function getWarehouseInbox(raw: { view?: string; kind?: string; sho
       if (view === "closed" && WAREHOUSE_INBOX_OPEN.includes(row.status)) return false;
       if (view !== "open" && view !== "closed" && view !== "all" && row.status !== view) return false;
       if (!q) return true;
-      return `${row.shop} ${row.title} ${row.detail} ${row.id}`.toLowerCase().includes(q);
+      return `${row.shop} ${row.title} ${row.detail} ${row.id} ${row.lines.map((line) => line.bc).join(" ")}`.toLowerCase().includes(q);
     }).sort((a, b) => Number(WAREHOUSE_INBOX_OPEN.includes(b.status)) - Number(WAREHOUSE_INBOX_OPEN.includes(a.status)) || b.created.localeCompare(a.created) || b.id - a.id),
   };
 }
@@ -217,8 +230,8 @@ export async function demandExportRows(id: number): Promise<unknown[][] | null> 
   const rec = pack.demands.find((row) => num(row.id) === id);
   if (!rec) return null;
   const head = rowOf(rec, pack, pack.demands);
-  const header = ["Demand", "Date", "Shop code", "Shop", "Status", "Urgent", "Kind", "Design or item", "Colour", "Size or unit", "Asked", "At this shop", "Central warehouse", "Other shops", "Note"];
-  const base = [head.id, head.created, head.shopCode, head.shop, INBOX_STATUS[head.status] || head.status, head.urgent ? "Yes" : "", head.kind === "stock" ? "Stock" : "Supplies"];
+  const header = ["Demand", "Date", "Shop code", "Shop", "Status", "Urgent", "Kind", "Design or item", "Colour", "Size or unit", "Barcode", "Asked", "At this shop", "Central warehouse", "Other shops", "Note"];
+  const base = [head.id, head.created, new CodeText(head.shopCode), head.shop, INBOX_STATUS[head.status] || head.status, head.urgent ? "Yes" : "", head.kind === "stock" ? "Stock" : "Supplies"];
   const out: unknown[][] = [];
   if (head.kind === "stock") {
     const shopCode = text(rec.store_code, 20);
@@ -231,11 +244,11 @@ export async function demandExportRows(id: number): Promise<unknown[][] | null> 
       for (const line of lines) {
         const size = text(line.size, 20).toUpperCase();
         const place = held(variant, shopCode, size);
-        out.push([...base, text(item.design || design, 40) || design, text(item.colour || item.col || colour, 40), size, num(line.qty), place.here, place.central, place.shops, head.note]);
+        out.push([...base, text(item.design || design, 40) || design, text(item.colour || item.col || colour, 40), size, new CodeText(barcodeOf(line, variant, size)), num(line.qty), place.here, place.central, place.shops, head.note]);
       }
     }
   } else {
-    out.push([...base, text(rec.item, 120), "", text(rec.unit, 20), num(rec.qty), "", "", "", head.note]);
+    out.push([...base, text(rec.item, 120), "", text(rec.unit, 20), "", num(rec.qty), "", "", "", head.note]);
   }
   return [header, ...out];
 }

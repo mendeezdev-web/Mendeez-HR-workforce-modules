@@ -65,7 +65,7 @@ export default async function WarehouseInboxPage({
         <input type="hidden" name="view" value={data.view} />
         {data.kind !== "all" ? <input type="hidden" name="kind" value={data.kind} /> : null}
         {data.shop ? <input type="hidden" name="shop" value={data.shop} /> : null}
-        <label className="text-sm">Search <input name="q" defaultValue={data.q} placeholder="Shop, design, colour" className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
+        <label className="text-sm">Search <input name="q" defaultValue={data.q} placeholder="Shop, design, colour, barcode" className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
         <Button type="submit" variant="outline">Search</Button>
       </form>
       <p className="mt-3 text-sm text-muted-foreground">{rows.total} in this view.</p>

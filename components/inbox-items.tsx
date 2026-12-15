@@ -41,7 +41,7 @@ export function InboxItems({ id, items }: { id: number; items: WarehouseInboxIte
   const needle = term.trim().toLowerCase();
   const shown = items.filter((item) => {
     if (filter === "short" ? !isShort(item) : filter !== "all" && item.verdict !== filter) return false;
-    return !needle || `${item.name} ${item.design} ${item.colour}`.toLowerCase().includes(needle);
+    return !needle || `${item.name} ${item.design} ${item.colour} ${item.lines.map((line) => line.bc).join(" ")}`.toLowerCase().includes(needle);
   });
   const visible = all || needle || shown.length <= FIRST ? shown : shown.slice(0, FIRST);
   const filters = [
@@ -68,7 +68,7 @@ export function InboxItems({ id, items }: { id: number; items: WarehouseInboxIte
             ))}
           </div>
           {items.length > FIRST ? (
-            <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Find a design, code or colour" aria-label={`Find a design in request ${id}`} className="h-8 w-56 text-xs" />
+            <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Find a design, colour or barcode" aria-label={`Find a design in request ${id}`} className="h-8 w-56 text-xs" />
           ) : null}
         </div>
       ) : null}
@@ -79,7 +79,7 @@ export function InboxItems({ id, items }: { id: number; items: WarehouseInboxIte
             <TableRow>
               <TableHead>Design</TableHead>
               <TableHead className="text-right">Asked</TableHead>
-              <TableHead>Sizes: asked, at the shop, can send</TableHead>
+              <TableHead>Sizes: asked, at the shop, can send, barcode</TableHead>
               <TableHead>Advice</TableHead>
             </TableRow>
           </TableHeader>
@@ -100,6 +100,7 @@ export function InboxItems({ id, items }: { id: number; items: WarehouseInboxIte
                         <span key={k} className={`rounded-md border px-2 py-1 text-xs tabular-nums ${lacking ? "border-red-200 bg-red-50" : ""}`}>
                           <span className="font-medium">{line.size || "pcs"} × {num.format(line.qty)}</span>
                           <span className="text-muted-foreground"> · shop has {num.format(line.here)} · can send {num.format(can)}</span>
+                          {line.bc ? <span className="block font-mono text-[11px] text-muted-foreground">{line.bc}</span> : null}
                         </span>
                       );
                     })}

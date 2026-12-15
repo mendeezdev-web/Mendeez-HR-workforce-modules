@@ -7691,7 +7691,7 @@ export type WarehouseAirPack = { refreshed: string; lookback: number; rows: Save
 
 // ---- lib/live/warehouse-inbox ----
 
-export type WarehouseInboxLine = { size: string; qty: number; here: number; central: number; shops: number };
+export type WarehouseInboxLine = { size: string; qty: number; here: number; central: number; shops: number; bc: string };
 
 /** One design of a stock request, with its own advice. `verdict` is "Looks okay", "Check first" or "Should not send". */
 export type WarehouseInboxItem = { name: string; design: string; colour: string; verdict: string; reason: string; lines: WarehouseInboxLine[] };
