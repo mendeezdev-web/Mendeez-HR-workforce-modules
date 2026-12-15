@@ -20,9 +20,35 @@ const STATUS_FILTERS = [
   { value: "on", label: "Signed in now" },
   { value: "idle", label: "Signed in, idle" },
   { value: "off", label: "Signed out" },
+  { value: "used", label: "Signed in in range" },
   { value: "none", label: "No sign-in in range" },
   { value: "blocked", label: "Access off" },
 ];
+
+const DEVICE_FILTERS = [
+  { value: "all", label: "Any device" },
+  { value: "Phone", label: "Phone" },
+  { value: "Computer", label: "Computer" },
+  { value: "Tablet", label: "Tablet" },
+];
+
+const WHO_FILTERS = [
+  { value: "all", label: "Every login" },
+  { value: "office", label: "Head office logins" },
+  { value: "shop", label: "Shop logins" },
+  { value: "regional", label: "Regional managers" },
+  { value: "failed", label: "With failed sign-ins" },
+];
+
+const SORTS = [
+  { value: "status", label: "Sort: status, then last seen" },
+  { value: "seen", label: "Sort: last seen" },
+  { value: "signins", label: "Sort: most sign-ins" },
+  { value: "time", label: "Sort: most time in app" },
+  { value: "name", label: "Sort: name" },
+];
+
+const pick = (list: { value: string }[], value: string | undefined) => (list.some((x) => x.value === value) ? value! : list[0].value);
 
 const RANK = { on: 0, idle: 1, off: 2, none: 3 } as const;
 
@@ -38,7 +64,7 @@ function personHref(email: string) {
 export default async function UsersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ days?: string; q?: string; status?: string; role?: string; page?: string; e?: string }>;
+  searchParams: Promise<{ days?: string; q?: string; status?: string; role?: string; device?: string; who?: string; sort?: string; page?: string; e?: string }>;
 }) {
   const email = await requireModule("users");
   const sp = await searchParams;
@@ -48,6 +74,9 @@ export default async function UsersPage({
   const q = (sp.q || "").trim().toLowerCase().slice(0, 80);
   const statusFilter = STATUS_FILTERS.some((s) => s.value === sp.status) ? sp.status! : "all";
   const roleFilter = sp.role && (sp.role === "owner" || (ROLE_IDS as string[]).includes(sp.role)) ? sp.role : "all";
+  const deviceFilter = pick(DEVICE_FILTERS, sp.device);
+  const whoFilter = pick(WHO_FILTERS, sp.who);
+  const sort = pick(SORTS, sp.sort);
 
   const [logins, latest, failures, appTime] = await Promise.all([
     loginsSince(since),
@@ -78,7 +107,14 @@ export default async function UsersPage({
 
   const everyone = directory().map((p) => {
     const info = byPerson.get(p.email);
-    return { p, info, status: statusOf(info?.latest, now), failed: failedBy.get(p.email) || 0 };
+    return {
+      p,
+      info,
+      status: statusOf(info?.latest, now),
+      failed: failedBy.get(p.email) || 0,
+      device: info ? deviceOf(info.latest.user_agent).kind : "",
+      appMs: appTime.by.get(p.email)?.ms || 0,
+    };
   });
 
   const counts = {
@@ -88,25 +124,56 @@ export default async function UsersPage({
     never: everyone.filter((r) => !r.info && r.p.active).length,
     off: everyone.filter((r) => !r.p.active).length,
     failed: failures.rows.length,
+    failedPeople: everyone.filter((r) => r.failed > 0).length,
+    signedOut: everyone.filter((r) => r.status.tone === "off").length,
+    phone: everyone.filter((r) => r.device === "Phone").length,
+    computer: everyone.filter((r) => r.device === "Computer").length,
+    shop: everyone.filter((r) => r.p.shop).length,
+    shopActive: everyone.filter((r) => r.p.shop && r.info).length,
+    appMs: everyone.reduce((total, r) => total + r.appMs, 0),
   };
 
   const rows = everyone
     .filter((r) => {
       if (q && !r.p.email.includes(q) && !r.p.name.toLowerCase().includes(q)) return false;
       if (roleFilter !== "all" && r.p.role !== roleFilter) return false;
+      if (deviceFilter !== "all" && r.device !== deviceFilter) return false;
+      if (whoFilter === "office" && r.p.shop) return false;
+      if (whoFilter === "shop" && !r.p.shop) return false;
+      if (whoFilter === "regional" && r.p.role !== "regional_manager") return false;
+      if (whoFilter === "failed" && !r.failed) return false;
       if (statusFilter === "blocked") return !r.p.active;
+      if (statusFilter === "used") return Boolean(r.info);
+      // matches the "No sign-in" card: people who can sign in but did not, in range
+      if (statusFilter === "none") return !r.info && r.p.active;
       if (statusFilter !== "all" && r.status.tone !== statusFilter) return false;
       return true;
     })
     .sort((a, b) => {
-      const d = RANK[a.status.tone] - RANK[b.status.tone];
-      if (d) return d;
-      const la = a.info?.latest.last_seen_at || "";
-      const lb = b.info?.latest.last_seen_at || "";
-      return lb.localeCompare(la) || a.p.email.localeCompare(b.p.email);
+      const seen = (b.info?.latest.last_seen_at || "").localeCompare(a.info?.latest.last_seen_at || "");
+      const byName = (a.p.name || a.p.email).localeCompare(b.p.name || b.p.email);
+      if (sort === "seen") return seen || byName;
+      if (sort === "signins") return (b.info?.count || 0) - (a.info?.count || 0) || seen || byName;
+      if (sort === "time") return b.appMs - a.appMs || seen || byName;
+      if (sort === "name") return byName;
+      return RANK[a.status.tone] - RANK[b.status.tone] || seen || a.p.email.localeCompare(b.p.email);
     });
   const page = slicePage(rows, readPage(sp.page));
-  const keep = { q: q || undefined, status: statusFilter === "all" ? undefined : statusFilter, role: roleFilter === "all" ? undefined : roleFilter };
+  const keep = {
+    q: q || undefined,
+    status: statusFilter === "all" ? undefined : statusFilter,
+    role: roleFilter === "all" ? undefined : roleFilter,
+    device: deviceFilter === "all" ? undefined : deviceFilter,
+    who: whoFilter === "all" ? undefined : whoFilter,
+    sort: sort === "status" ? undefined : sort,
+  };
+  // A card's link: the page as it is, with that card's filter (or sort) turned on, or off again when it already is.
+  const cardHref = (key: keyof typeof keep, value: string) => {
+    const params = new URLSearchParams({ days: String(days) });
+    for (const [k, v] of Object.entries({ ...keep, [key]: keep[key] === value ? undefined : value })) if (v) params.set(k, v);
+    return `/users?${params}`;
+  };
+  const filtered = Object.values(keep).some(Boolean);
   const feed = latest.rows.slice(0, 40);
   const names = new Map(everyone.map((r) => [r.p.email, r.p.name || r.p.email]));
 
@@ -137,12 +204,18 @@ export default async function UsersPage({
 
       <Tiles
         items={[
-          { label: "Signed in now", value: counts.on, note: counts.idle ? `${counts.idle} more idle` : undefined },
-          { label: days === 1 ? "Signed in today" : `Signed in, ${days} days`, value: counts.active, note: `of ${everyone.length} people` },
-          { label: "Sign-ins", value: logins.length, note: days === 1 ? "today" : `last ${days} days` },
-          { label: "No sign-in", value: counts.never, note: "with access, in range" },
-          { label: "Access off", value: counts.off },
-          { label: "Failed sign-ins", value: failures.ready ? counts.failed : "–", note: failures.ready ? "in range" : "not recorded yet" },
+          { label: "Signed in now", value: counts.on, note: "using the app now", href: cardHref("status", "on"), current: statusFilter === "on", tone: counts.on ? "text-emerald-600" : undefined },
+          { label: "Idle", value: counts.idle, note: "signed in, no page lately", href: cardHref("status", "idle"), current: statusFilter === "idle", tone: counts.idle ? "text-amber-600" : undefined },
+          { label: "Signed out", value: counts.signedOut, note: "or the 9 hours ran out", href: cardHref("status", "off"), current: statusFilter === "off" },
+          { label: days === 1 ? "Signed in today" : `Signed in, ${days} days`, value: counts.active, note: `of ${everyone.length} people`, href: cardHref("status", "used"), current: statusFilter === "used" },
+          { label: "No sign-in", value: counts.never, note: "with access, in range", href: cardHref("status", "none"), current: statusFilter === "none" },
+          { label: "Access off", value: counts.off, note: "cannot sign in", href: cardHref("status", "blocked"), current: statusFilter === "blocked" },
+          { label: "Sign-ins", value: logins.length, note: `${days === 1 ? "today" : `last ${days} days`} · sorts by most`, href: cardHref("sort", "signins"), current: sort === "signins" },
+          { label: "Time in app", value: appTime.ready ? span(counts.appMs) : "–", note: appTime.ready ? "everyone, in range · sorts by most" : "not recorded yet", href: cardHref("sort", "time"), current: sort === "time" },
+          { label: "Failed sign-ins", value: failures.ready ? counts.failed : "–", note: failures.ready ? `${counts.failedPeople} ${counts.failedPeople === 1 ? "person" : "people"}, in range` : "not recorded yet", href: cardHref("who", "failed"), current: whoFilter === "failed", tone: counts.failed ? "text-destructive" : undefined },
+          { label: "On a phone", value: counts.phone, note: "last sign-in from a phone", href: cardHref("device", "Phone"), current: deviceFilter === "Phone" },
+          { label: "On a computer", value: counts.computer, note: "last sign-in from a computer", href: cardHref("device", "Computer"), current: deviceFilter === "Computer" },
+          { label: "Shop logins", value: counts.shop, note: `${counts.shopActive} signed in, in range`, href: cardHref("who", "shop"), current: whoFilter === "shop" },
         ]}
       />
 
@@ -150,14 +223,18 @@ export default async function UsersPage({
         <input type="hidden" name="days" value={days} />
         <Input name="q" defaultValue={q} placeholder="Search name or email" className="w-64" />
         <FieldSelect name="status" defaultValue={statusFilter} options={STATUS_FILTERS} className="min-w-44" />
+        <FieldSelect name="who" defaultValue={whoFilter} options={WHO_FILTERS} className="min-w-48" />
+        <FieldSelect name="device" defaultValue={deviceFilter} options={DEVICE_FILTERS} className="min-w-36" />
         <FieldSelect
           name="role"
           defaultValue={roleFilter}
           className="min-w-52"
           options={[{ value: "all", label: "Every role" }, { value: "owner", label: "Owner" }, ...ROLE_IDS.map((r) => ({ value: r, label: ROLES[r].label }))]}
         />
+        <FieldSelect name="sort" defaultValue={sort} options={SORTS} className="min-w-56" />
         <Button type="submit" variant="outline">Filter</Button>
-        {q || statusFilter !== "all" || roleFilter !== "all" ? (
+        <span className="text-sm text-muted-foreground">{rows.length} of {everyone.length}</span>
+        {filtered ? (
           <Link href={`/users?days=${days}`} className="text-sm underline">Clear</Link>
         ) : null}
       </form>

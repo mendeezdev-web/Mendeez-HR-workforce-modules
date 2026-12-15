@@ -98,16 +98,38 @@ export function initials(p: Person) {
 }
 
 /** The number tiles along the top of a screen. */
-export function Tiles({ items }: { items: { label: string; value: string | number; note?: string }[] }) {
+/**
+ * A row of figure cards. A card with `href` is a link (it filters or sorts the list below); `current` marks the card
+ * whose filter is on, and its link then turns the filter off again.
+ */
+export function Tiles({ items }: { items: { label: string; value: string | number; note?: string; href?: string; current?: boolean; tone?: string }[] }) {
   return (
     <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-      {items.map((t) => (
-        <div key={t.label} className={cn(card, "px-4 py-3")}>
-          <p className="text-xs text-muted-foreground">{t.label}</p>
-          <p className="mt-1 text-xl font-semibold tabular-nums">{t.value}</p>
-          {t.note ? <p className="mt-0.5 text-xs text-muted-foreground">{t.note}</p> : null}
-        </div>
-      ))}
+      {items.map((t) => {
+        const body = (
+          <>
+            <p className="text-xs text-muted-foreground">{t.label}</p>
+            <p className={cn("mt-1 text-xl font-semibold tabular-nums", t.tone)}>{t.value}</p>
+            {t.note ? <p className="mt-0.5 text-xs text-muted-foreground">{t.note}</p> : null}
+          </>
+        );
+        if (!t.href) return <div key={t.label} className={cn(card, "px-4 py-3")}>{body}</div>;
+        return (
+          <Link
+            key={t.label}
+            href={t.href}
+            aria-current={t.current ? "true" : undefined}
+            title={t.current ? "Showing these people. Click to show everyone again." : "Click to show these people"}
+            className={cn(
+              card,
+              "block px-4 py-3 transition hover:bg-foreground/[0.04] hover:ring-foreground/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              t.current && "ring-2 ring-foreground/60 bg-foreground/[0.04]",
+            )}
+          >
+            {body}
+          </Link>
+        );
+      })}
     </div>
   );
 }
