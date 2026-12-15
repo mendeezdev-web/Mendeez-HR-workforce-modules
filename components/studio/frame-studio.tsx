@@ -3,7 +3,7 @@
 import { STUDIO_BACKGROUND_IDEAS, STUDIO_BLANK_SHAPES, STUDIO_FRAMES_MAX, STUDIO_POSE_IDEAS, STUDIO_QUALITIES, STUDIO_VIDEO_MODELS, STUDIO_VIDEO_RESOLUTIONS, STUDIO_VIDEO_SECONDS } from "@/lib/constants";
 import type { StudioFrame, StudioFrameSettings, StudioModel, StudioProduct, StudioQuality, StudioUsage, StudioVideoState } from "@/lib/types";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Check, ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { addBlankFrame, findProducts, frameAction, saveFrame } from "@/lib/actions/studio";
 import { ClipPanel, clipPrice } from "@/components/studio/clip-panel";
 import { fileUrl, generate, outfitSrc, toJpeg, upload } from "@/components/studio/image";
+import { Picture } from "@/components/studio/picture";
 
 /** A text-sized action inside a card: a shadcn link button without its padding. */
 const TEXT_LINK = "h-auto p-0";
@@ -236,6 +237,14 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
   /** When each frame's picture was asked for, to show how long it has been. */
   const [started, setStarted] = useState<Record<string, number>>({});
   const workspace = useRef<HTMLDivElement>(null);
+  /** True from an action finishing until the page shows its result, so the old picture is never shown as if it were new. */
+  const [refreshing, startRefresh] = useTransition();
+  /** The frame whose result the page is being reloaded for. */
+  const [waitFor, setWaitFor] = useState("");
+  const refresh = (frameId = "") => {
+    setWaitFor(frameId);
+    startRefresh(() => router.refresh());
+  };
   const videoModels = STUDIO_VIDEO_MODELS.filter((m) => video?.models.includes(m.key));
   const [clip, setClip] = useState<{ model: string; seconds: number; resolution: string }>({ model: videoModels[0]?.key ?? "", seconds: 5, resolution: "720p" });
   const clipModel = videoModels.find((m) => m.key === clip.model);
@@ -273,11 +282,12 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
 
   async function act(f: StudioFrame, label: string, what: Parameters<typeof frameAction>[1], arg = "") {
     mark(f.id, label);
+    setStarted((t) => ({ ...t, [f.id]: 0 }));
     fail(f.id, "");
     try {
       const done = await frameAction(f.id, what, arg);
       if (!done.ok) fail(f.id, done.error);
-      router.refresh();
+      refresh(f.id);
     } catch {
       fail(f.id, "That did not work. Try again.");
     } finally {
@@ -291,14 +301,14 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
     fail(f.id, "");
     try {
       await generate({ kind: "take", frame: f.id, quality, ...current(f) });
-      router.refresh();
+      refresh(f.id);
       return true;
     } catch (e) {
       fail(f.id, e instanceof Error ? e.message : "The picture could not be made. Try again.");
+      setStarted((t) => ({ ...t, [f.id]: 0 }));
       return false;
     } finally {
       mark(f.id, "");
-      setStarted((t) => ({ ...t, [f.id]: 0 }));
     }
   }
 
@@ -325,7 +335,7 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
       if (!done.ok) fail(f.id, done.error);
       else {
         setEdits((e) => Object.fromEntries(frames.map((x) => [x.id, { ...(e[x.id] ?? fromFrame(x)), model_id: s.model_id, outfit_url: s.outfit_url, outfit_title: s.outfit_title }])));
-        router.refresh();
+        refresh(f.id);
       }
     } catch {
       fail(f.id, "That could not be saved. Try again.");
@@ -436,7 +446,7 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
         </CardContent>
       </Card>
 
-      <Grabber projectId={projectId} full={frames.length >= STUDIO_FRAMES_MAX} onAdded={() => router.refresh()} />
+      <Grabber projectId={projectId} full={frames.length >= STUDIO_FRAMES_MAX} onAdded={() => refresh()} />
 
       <section className="mt-6 text-sm">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -476,13 +486,12 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
                       className={`relative block w-20 overflow-hidden rounded-lg outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring ${on ? "ring-2 ring-foreground" : "ring-1 ring-foreground/10 hover:ring-foreground/40"}`}
                     >
                       {take || f.ref_path ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={fileUrl(take ? take.path : f.ref_path)} alt="" loading="lazy" className={`h-28 w-20 bg-muted object-cover ${take ? "" : "opacity-60 grayscale"}`} />
+                        <Picture key={take ? take.path : f.ref_path} src={fileUrl(take ? take.path : f.ref_path)} alt="" lazy frameClassName="h-28 w-20" className={`h-28 w-20 bg-muted object-cover ${take ? "" : "opacity-60 grayscale"}`} />
                       ) : (
                         <span className="grid h-28 w-20 place-items-center bg-muted text-[10px] text-muted-foreground">No reference</span>
                       )}
                       <span className="absolute top-1 left-1 rounded bg-background/90 px-1 text-[10px] font-medium tabular-nums">{i + 1}</span>
-                      {busy[f.id] ? (
+                      {busy[f.id] || (refreshing && waitFor === f.id) ? (
                         <span className="absolute inset-0 grid place-items-center bg-background/60"><LoaderCircle className="size-5 animate-spin" aria-hidden /></span>
                       ) : null}
                       <span className="absolute inset-x-1 bottom-1 flex gap-1">
@@ -502,7 +511,7 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
               const i = selIndex;
               const s = current(f);
               const chosen = f.takes.find((t) => t.id === f.chosen_take) ?? f.takes[f.takes.length - 1];
-              const working = busy[f.id] || "";
+              const working = busy[f.id] || (refreshing && waitFor === f.id ? "Loading…" : "");
               const making = !!started[f.id] && !!working;
               return (
                 <Card className="mt-3 scroll-mt-4" ref={workspace}>
@@ -537,8 +546,7 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
                           <figure className="grid content-start gap-1">
                             <figcaption className="text-xs text-muted-foreground">Reference</figcaption>
                             <a href={fileUrl(f.ref_path)} target="_blank" rel="noreferrer">
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={fileUrl(f.ref_path)} alt={`Reference for frame ${i + 1}`} className="max-h-[26rem] w-full rounded-lg bg-muted object-contain" />
+                              <Picture key={f.ref_path} src={fileUrl(f.ref_path)} alt={`Reference for frame ${i + 1}`} frameClassName="min-h-64 rounded-lg" className="max-h-[26rem] w-full rounded-lg bg-muted object-contain" />
                             </a>
                           </figure>
                           ) : null}
@@ -548,14 +556,13 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
                               <div className="grid min-h-48 place-items-center rounded-lg bg-muted p-4 text-center" role="status">
                                 <div className="grid justify-items-center gap-2">
                                   <LoaderCircle className="size-6 animate-spin" aria-hidden />
-                                  <p>Making the picture…</p>
-                                  <Elapsed since={started[f.id]} />
+                                  <p>{working.startsWith("Making") ? "Making the picture…" : "Picture made. Loading it…"}</p>
+                                  {working.startsWith("Making") ? <Elapsed since={started[f.id]} /> : null}
                                 </div>
                               </div>
                             ) : chosen ? (
                               <a href={fileUrl(chosen.path)} target="_blank" rel="noreferrer">
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img src={fileUrl(chosen.path)} alt={`New picture for frame ${i + 1}`} className="max-h-[26rem] w-full rounded-lg bg-muted object-contain" />
+                                <Picture key={chosen.path} src={fileUrl(chosen.path)} alt={`New picture for frame ${i + 1}`} frameClassName="min-h-64 rounded-lg" className="max-h-[26rem] w-full rounded-lg bg-muted object-contain" />
                               </a>
                             ) : (
                               <div className="grid min-h-48 place-items-center rounded-lg border border-dashed p-4 text-center text-muted-foreground">{f.ref_path ? "Pick a model and an outfit, then press Make picture. It shows here." : "No reference: the AI composes this shot. Pick a model and an outfit, describe the place and pose, then press Make picture."}</div>
@@ -587,8 +594,7 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
                                 <div className="mt-1 flex flex-wrap gap-2">
                                   {f.takes.map((t, n) => (
                                     <button key={t.id} type="button" disabled={!!working} aria-pressed={t.id === chosen.id} aria-label={`Use picture ${n + 1}`} onClick={() => void act(f, "Saving…", "choose", t.id)} className={`rounded-md ${t.id === chosen.id ? "ring-2 ring-foreground" : "ring-1 ring-foreground/10 hover:ring-foreground/40"}`}>
-                                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                                      <img src={fileUrl(t.path)} alt="" loading="lazy" className="h-20 w-14 rounded-md bg-muted object-cover" />
+                                      <Picture key={t.path} src={fileUrl(t.path)} alt="" lazy frameClassName="h-20 w-14" className="h-20 w-14 rounded-md bg-muted object-cover" />
                                     </button>
                                   ))}
                                 </div>

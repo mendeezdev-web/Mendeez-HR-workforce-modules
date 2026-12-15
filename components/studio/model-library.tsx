@@ -3,7 +3,8 @@
 import { STUDIO_MODEL_IMAGES_MAX, STUDIO_QUALITIES } from "@/lib/constants";
 import type { StudioModel, StudioQuality } from "@/lib/types";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef, useState, useTransition } from "react";
+import { LoaderCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,20 +12,28 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Field } from "@/components/studio/ui";
 import { modelAction } from "@/lib/actions/studio";
 import { fileUrl, generate, toJpeg, upload } from "@/components/studio/image";
+import { Picture } from "@/components/studio/picture";
 
 function ModelCard({ model, quality }: { model: StudioModel; quality: StudioQuality }) {
   const router = useRouter();
   const picker = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState("");
+  const [doing, setBusy] = useState("");
   const [error, setError] = useState("");
+  /** True from an action finishing until the page shows its result, so the card never looks unchanged. */
+  const [refreshing, startRefresh] = useTransition();
+  /** What the last action was, kept while the page reloads. */
+  const [last, setLast] = useState("");
+  const busy = doing || (refreshing ? (last.startsWith("Making") ? "Picture made. Loading it…" : "Loading…") : "");
+  const adding = doing.startsWith("Making") || doing.startsWith("Saving") || (refreshing && (last.startsWith("Making") || last.startsWith("Saving")));
   const full = model.images.length >= STUDIO_MODEL_IMAGES_MAX;
 
   async function run(label: string, work: () => Promise<void>) {
     setBusy(label);
+    setLast(label);
     setError("");
     try {
       await work();
-      router.refresh();
+      startRefresh(() => router.refresh());
     } catch (e) {
       setError(e instanceof Error ? e.message : "That did not work. Try again.");
     } finally {
@@ -68,15 +77,14 @@ function ModelCard({ model, quality }: { model: StudioModel; quality: StudioQual
           </CardAction>
         </CardHeader>
         <CardContent className="grid gap-3">
-          {model.images.length === 0 ? (
+          {model.images.length === 0 && !adding ? (
             <p className="text-muted-foreground">No picture yet. Make one with AI from the description, or upload photos.</p>
           ) : (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {model.images.map((path, i) => (
                 <li key={path} className="grid content-start gap-1">
                   <a href={fileUrl(path)} target="_blank" rel="noreferrer">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={fileUrl(path)} alt={`${model.name}, picture ${i + 1}`} loading="lazy" className="aspect-[3/4] w-full rounded-md bg-muted object-cover" />
+                    <Picture src={fileUrl(path)} alt={`${model.name}, picture ${i + 1}`} lazy frameClassName="aspect-[3/4] w-full rounded-md" className="aspect-[3/4] w-full rounded-md bg-muted object-cover" />
                   </a>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     {i === 0 ? (
@@ -100,6 +108,14 @@ function ModelCard({ model, quality }: { model: StudioModel; quality: StudioQual
                   </div>
                 </li>
               ))}
+              {adding ? (
+                <li className="grid content-start gap-1" role="status">
+                  <div className="grid aspect-[3/4] w-full animate-pulse place-items-center rounded-md bg-muted">
+                    <LoaderCircle className="size-5 animate-spin text-muted-foreground" aria-hidden />
+                  </div>
+                  <p className="text-xs text-muted-foreground">{busy}</p>
+                </li>
+              ) : null}
             </ul>
           )}
           {full ? <p className="text-xs text-muted-foreground">This model has {STUDIO_MODEL_IMAGES_MAX} pictures, the most it keeps.</p> : null}
