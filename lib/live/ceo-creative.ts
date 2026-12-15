@@ -5,6 +5,7 @@ import type { CeoPipelineView, CeoStudioVideo, CeoStudioView, StudioClip, Studio
 import { dbSelect } from "@/lib/api/db";
 import { getCreativeWeek } from "@/lib/live/creative-jobs";
 import { listModels, studioUsage, videoLimitUsd } from "@/lib/records/studio";
+import { listAds } from "@/lib/records/studio-ads";
 
 function pktDay(ms = Date.now()) {
   return new Date(ms + 5 * 3600 * 1000).toISOString().slice(0, 10);
@@ -31,6 +32,9 @@ export async function ceoStudio(): Promise<CeoStudioView> {
     "select=project_id,path,take_path,status,cost_usd,created_at&order=created_at.asc",
   ).catch(() => null);
 
+  // Saved photo ads: without their list the rest still shows.
+  const ads = await listAds().catch(() => []);
+
   const takeById = new Map(takes.map((t) => [t.id, t]));
   const videos: CeoStudioVideo[] = projects.map((p) => {
     const own = frames.filter((f) => f.project_id === p.id);
@@ -38,7 +42,8 @@ export async function ceoStudio(): Promise<CeoStudioView> {
     const ownTakes = takes.filter((t) => frameIds.has(t.frame_id));
     const ownClips = (clips || []).filter((c) => c.project_id === p.id);
     const pictures = own.flatMap((f) => (f.chosen_take && takeById.get(f.chosen_take) ? [takeById.get(f.chosen_take)!.path] : []));
-    const lastWork = [p.created_at, ...ownTakes.map((t) => t.created_at), ...ownClips.map((c) => c.created_at)].sort().pop() as string;
+    const ownAds = ads.filter((a) => a.project_id === p.id && frameIds.has(a.frame_id));
+    const lastWork = [p.created_at, ...ownTakes.map((t) => t.created_at), ...ownClips.map((c) => c.created_at), ...ownAds.map((a) => a.created_at)].sort().pop() as string;
     return {
       id: p.id,
       title: p.title,
@@ -52,6 +57,7 @@ export async function ceoStudio(): Promise<CeoStudioView> {
       clipsMaking: ownClips.filter((c) => c.status !== "done" && c.status !== "failed").length,
       pictures,
       clips: ownClips.filter((c) => c.status === "done" && c.path).map((c) => ({ path: c.path, poster: c.take_path })),
+      ads: ownAds.map((a) => ({ path: a.path, size: a.size, headline: a.headline })).reverse(),
     };
   });
   videos.sort((a, b) => b.lastWork.localeCompare(a.lastWork));
@@ -64,6 +70,7 @@ export async function ceoStudio(): Promise<CeoStudioView> {
     models: models.map((m) => ({ name: m.name, image: m.images[0] ?? null })),
     picturesThisMonth: usage.used,
     pictureLimit: usage.limit,
+    adsThisMonth: ads.filter((a) => a.created_at >= since).length,
     video: clips ? { clipsThisMonth: monthClips.length, spentUsd: Math.round(monthClips.reduce((s, c) => s + (Number(c.cost_usd) || 0), 0) * 100) / 100, limitUsd: videoLimitUsd() } : null,
   };
 }

@@ -24,6 +24,7 @@ import {
   StudioError,
   studioId,
 } from "@/lib/records/studio";
+import { removeAd, removeFrameAds } from "@/lib/records/studio-ads";
 import { searchProducts } from "@/lib/services/studio";
 
 type Done = { ok: true } | { ok: false; error: string };
@@ -87,11 +88,15 @@ export async function modelAction(modelId: string, what: "archive" | "remove-ima
 }
 
 export async function frameAction(frameId: string, what: "up" | "down" | "remove" | "choose" | "remove-take", arg = ""): Promise<Done> {
-  await requireModule("creative");
+  const email = await requireModule("creative");
   try {
     const frame = id(frameId);
     if (what === "up" || what === "down") await moveFrame(frame, what);
-    else if (what === "remove") await removeFrame(frame);
+    else if (what === "remove") {
+      await removeFrame(frame);
+      // The frame is gone either way; a saved ad left behind only costs a little storage.
+      await removeFrameAds(frame, email).catch(() => undefined);
+    }
     else if (what === "choose") await chooseTake(frame, id(arg));
     else await removeTake(id(arg));
     return { ok: true };
@@ -132,6 +137,17 @@ export async function saveFrame(frameId: string, settings: StudioFrameSettings, 
       const row = await getFrame(frame);
       if (row) await copySettingsToAll(row.project_id, clean);
     }
+    return { ok: true };
+  } catch (e) {
+    return problem(e);
+  }
+}
+
+/** Deletes a saved photo ad and its file. */
+export async function adAction(adId: string, what: "remove"): Promise<Done> {
+  const email = await requireModule("creative");
+  try {
+    if (what === "remove") await removeAd(id(adId), email);
     return { ok: true };
   } catch (e) {
     return problem(e);

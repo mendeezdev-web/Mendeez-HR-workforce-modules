@@ -1,10 +1,15 @@
 "use client";
 
-import { STUDIO_AD_SIZES } from "@/lib/constants";
-import { useEffect, useRef, useState } from "react";
+import { STUDIO_ADS_PER_FRAME, STUDIO_AD_SIZES } from "@/lib/constants";
+import type { StudioAd } from "@/lib/types";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Chips, Field } from "@/components/studio/ui";
+import { fileUrl, upload } from "@/components/studio/image";
+import { Picture } from "@/components/studio/picture";
+import { adAction } from "@/lib/actions/studio";
 
 type Settings = { size: string; headline: string; line: string; button: string; logo: boolean; place: "bottom" | "top"; tone: "light" | "dark"; shiftX: number; shiftY: number };
 
@@ -128,9 +133,14 @@ function draw(canvas: HTMLCanvasElement, img: HTMLImageElement, s: Settings, fon
 
 /**
  * Turns a frame's picture into a finished photo ad: pick the ad size, add the headline, a price line, a button and
- * the logo, and download it. Everything is drawn in the browser; nothing is saved on the server.
+ * the logo. The ad is drawn in the browser. "Save to dashboard" keeps it with the frame, where the Studio and the
+ * CEO room show it; "Download" saves it to the computer.
  */
-export function PhotoAd({ src, fileBase, product }: { /** The picture in use for the frame. */ src: string; /** Start of the downloaded file's name. */ fileBase: string; /** The outfit's name, offered as the first headline. */ product: string }) {
+export function PhotoAd({ frameId, src, fileBase, product, saved }: { frameId: string; /** The picture in use for the frame. */ src: string; /** Start of the downloaded file's name. */ fileBase: string; /** The outfit's name, offered as the first headline. */ product: string; /** The ads already saved for this frame. */ saved: StudioAd[] }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState("");
+  const [note, setNote] = useState("");
+  const [refreshing, startRefresh] = useTransition();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [failed, setFailed] = useState(false);
@@ -163,8 +173,37 @@ export function PhotoAd({ src, fileBase, product }: { /** The picture in use for
     }, "image/jpeg", 0.92);
   }
 
+  function save() {
+    setBusy("Saving…");
+    setNote("");
+    canvas.current?.toBlob(async (blob) => {
+      try {
+        if (!blob) throw new Error("The ad could not be saved. Try again.");
+        await upload(`kind=ad&frame=${frameId}&size=${encodeURIComponent(s.size)}&headline=${encodeURIComponent(s.headline.slice(0, 120))}`, blob);
+        setNote("Saved. It now shows below and on the CEO's Creative tab.");
+        startRefresh(() => router.refresh());
+      } catch (e) {
+        setNote(e instanceof Error ? e.message : "The ad could not be saved. Try again.");
+      } finally {
+        setBusy("");
+      }
+    }, "image/jpeg", 0.9);
+  }
+
+  async function remove(id: string) {
+    if (!window.confirm("Delete this saved ad?")) return;
+    setBusy("Deleting…");
+    const done = await adAction(id, "remove").catch(() => ({ ok: false as const, error: "That did not work. Try again." }));
+    setNote(done.ok ? "" : done.error);
+    setBusy("");
+    startRefresh(() => router.refresh());
+  }
+
   const size = STUDIO_AD_SIZES.find((x) => x.key === s.size) ?? STUDIO_AD_SIZES[0];
+  const full = saved.length >= STUDIO_ADS_PER_FRAME;
+  const working = busy || (refreshing ? "Loading…" : "");
   return (
+    <div className="grid gap-5">
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div className="grid content-start justify-items-center gap-2">
         {failed ? (
@@ -202,9 +241,35 @@ export function PhotoAd({ src, fileBase, product }: { /** The picture in use for
             <input id="ad-shift-x" type="range" min={0} max={100} value={s.shiftX} onChange={(e) => set({ shiftX: Number(e.target.value) })} className="w-full accent-foreground" />
           </Field>
         </div>
-        <Button size="lg" disabled={!img} onClick={download}>Download photo ad</Button>
-        <p className="text-xs text-muted-foreground">Make one for each size you need: feed, story and square. Check the price and spelling before it goes into an ad.</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Button size="lg" disabled={!img || !!working || full} onClick={save}>{working || "Save to dashboard"}</Button>
+          <Button size="lg" variant="outline" disabled={!img} onClick={download}>Download</Button>
+        </div>
+        {note ? <p className="text-sm" role="status">{note}</p> : null}
+        {full ? <p className="text-xs text-muted-foreground">This frame has {STUDIO_ADS_PER_FRAME} saved ads, the most it keeps. Delete one to save another.</p> : null}
+        <p className="text-xs text-muted-foreground">Save one for each size you need: feed, story and square. Saved ads show on the CEO&apos;s Creative tab. Check the price and spelling first.</p>
       </div>
+    </div>
+
+    {saved.length ? (
+      <div className="grid gap-2">
+        <p className="text-sm leading-none font-medium">Saved photo ads ({saved.length})</p>
+        <ul className="flex flex-wrap gap-3">
+          {[...saved].reverse().map((ad) => (
+            <li key={ad.id} className="grid w-36 content-start gap-1 text-xs">
+              <a href={fileUrl(ad.path)} target="_blank" rel="noreferrer" className="block rounded-md">
+                <Picture src={fileUrl(ad.path)} alt={`Saved ad: ${ad.headline || ad.size}`} lazy frameClassName="h-44 w-36 rounded-md" className="w-36 rounded-md bg-muted" />
+              </a>
+              <p className="truncate text-muted-foreground">{ad.size}{ad.headline ? ` · ${ad.headline}` : ""}</p>
+              <div className="flex gap-x-3">
+                <a className="underline underline-offset-2" href={fileUrl(ad.path, `${fileBase}-ad-${ad.size.replace(":", "x")}.jpg`)}>Download</a>
+                <button type="button" className="text-muted-foreground underline underline-offset-2 disabled:opacity-50" disabled={!!working} onClick={() => void remove(ad.id)}>Delete</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ) : null}
     </div>
   );
 }

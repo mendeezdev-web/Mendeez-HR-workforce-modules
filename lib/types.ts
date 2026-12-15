@@ -8984,6 +8984,8 @@ export type StudioFrameSettings = { model_id: string | null; outfit_url: string;
 export type StudioProduct = { title: string; images: string[] };
 
 export type StudioUsage = { used: number; limit: number };
+/** A finished photo ad the designer saved: the picture with its text, at one ad size. */
+export type StudioAd = { id: string; project_id: string; frame_id: string; path: string; size: string; headline: string; created_by: string; created_at: string };
 
 // ---- lib/services/studio-video ----
 
@@ -9041,6 +9043,8 @@ export type CeoStudioVideo = {
   pictures: string[];
   /** Finished clips: the video file and the picture it started from. */
   clips: { path: string; poster: string }[];
+  /** Saved photo ads, newest first. */
+  ads: { path: string; size: string; headline: string }[];
 };
 
 export type CeoStudioView = {
@@ -9049,6 +9053,8 @@ export type CeoStudioView = {
   models: { name: string; image: string | null }[];
   picturesThisMonth: number;
   pictureLimit: number;
+  /** Photo ads saved since the first of this month (Pakistan time). */
+  adsThisMonth: number;
   /** null when the clips table is not set up. */
   video: { clipsThisMonth: number; spentUsd: number; limitUsd: number } | null;
 };

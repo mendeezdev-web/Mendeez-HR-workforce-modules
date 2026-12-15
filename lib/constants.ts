@@ -5764,6 +5764,12 @@ export const STUDIO_AD_SIZES = [
   { key: "1:1", label: "Square (1:1)", width: 1080, height: 1080 },
   { key: "1.91:1", label: "Link ad (1.91:1)", width: 1200, height: 628 },
 ] as const;
+/** The app_config document that lists the saved photo ads (lib/records/studio-ads). */
+export const STUDIO_ADS_KEY = "creative_studio_ads";
+/** How many saved photo ads are kept, newest first out. Older ones are removed with their files. */
+export const STUDIO_ADS_KEEP = 400;
+/** The most saved photo ads one frame may have. */
+export const STUDIO_ADS_PER_FRAME = 12;
 
 // ---- lib/services/studio-video ----
 

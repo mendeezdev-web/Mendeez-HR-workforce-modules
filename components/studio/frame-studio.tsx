@@ -1,7 +1,7 @@
 "use client";
 
 import { STUDIO_BACKGROUND_IDEAS, STUDIO_BLANK_SHAPES, STUDIO_FRAMES_MAX, STUDIO_POSE_IDEAS, STUDIO_QUALITIES, STUDIO_VIDEO_MODELS, STUDIO_VIDEO_RESOLUTIONS, STUDIO_VIDEO_SECONDS } from "@/lib/constants";
-import type { StudioFrame, StudioFrameSettings, StudioModel, StudioProduct, StudioQuality, StudioUsage, StudioVideoState } from "@/lib/types";
+import type { StudioAd, StudioFrame, StudioFrameSettings, StudioModel, StudioProduct, StudioQuality, StudioUsage, StudioVideoState } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Check, ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
@@ -228,7 +228,7 @@ function Elapsed({ since }: { since: number }) {
   return <p className="text-xs text-muted-foreground tabular-nums">{seconds} s. It usually takes about a minute.</p>;
 }
 
-export function FrameStudio({ projectId, title, frames, models, usage, video }: { projectId: string; title: string; frames: StudioFrame[]; models: StudioModel[]; usage: StudioUsage; video: StudioVideoState }) {
+export function FrameStudio({ projectId, title, frames, models, usage, video, ads }: { projectId: string; title: string; frames: StudioFrame[]; models: StudioModel[]; usage: StudioUsage; video: StudioVideoState; /** The photo ads saved for this entry. */ ads: StudioAd[] }) {
   const router = useRouter();
   const [quality, setQuality] = useState<StudioQuality>("fast");
   const [edits, setEdits] = useState<Record<string, StudioFrameSettings>>({});
@@ -690,7 +690,7 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
                           </TabsList>
                         </div>
                         <TabsContent value="photo">
-                          <PhotoAd key={chosen.path} src={fileUrl(chosen.path)} fileBase={fileName(title, i + 1, chosen.path).replace(/\.[^.]+$/, "")} product={chosen.outfit_title} />
+                          <PhotoAd key={chosen.path} frameId={f.id} saved={ads.filter((a) => a.frame_id === f.id)} src={fileUrl(chosen.path)} fileBase={fileName(title, i + 1, chosen.path).replace(/\.[^.]+$/, "")} product={chosen.outfit_title} />
                         </TabsContent>
                         <TabsContent value="video" className="grid gap-3">
                         {video && videoModels.length ? (

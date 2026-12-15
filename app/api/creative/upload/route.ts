@@ -1,7 +1,8 @@
-import { STUDIO_ID, STUDIO_MAX_UPLOAD_BYTES } from "@/lib/constants";
+import { STUDIO_ADS_PER_FRAME, STUDIO_ID, STUDIO_MAX_UPLOAD_BYTES } from "@/lib/constants";
 import { NextResponse } from "next/server";
 import { putFile, removeFiles } from "@/lib/api/storage";
 import { addFrame, addModelImage, getFrame, getModel, getProject, StudioError, studioId } from "@/lib/records/studio";
+import { addAd, listProjectAds } from "@/lib/records/studio-ads";
 import { sameSite, studioUser } from "@/lib/services/studio-auth";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +12,7 @@ export const maxDuration = 60;
 //   ?kind=frame&project=<id>&w=<px>&h=<px>   a reference frame; adds it to the end of the storyboard
 //   ?kind=model&model=<id>                   a photo of a model
 //   ?kind=outfit&frame=<id>                  an outfit photo for one frame; answers with its path, the form keeps it
+//   ?kind=ad&frame=<id>&size=<4:5>&headline= a finished photo ad for one frame; it then shows in the Studio and the CEO room
 export async function POST(request: Request) {
   const email = await studioUser();
   if (!email) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
@@ -33,7 +35,7 @@ export async function POST(request: Request) {
   try {
     if (kind === "frame") {
       const project = await getProject(id("project"));
-      if (!project) return NextResponse.json({ error: "That video is gone." }, { status: 404 });
+      if (!project) return NextResponse.json({ error: "That ad is gone." }, { status: 404 });
       const frameId = studioId();
       path = `frames/${project.id}/${frameId}/ref.jpg`;
       await putFile(path, bytes, "image/jpeg");
@@ -55,6 +57,17 @@ export async function POST(request: Request) {
       path = `frames/${frame.project_id}/${frame.id}/outfit-${studioId()}.jpg`;
       await putFile(path, bytes, "image/jpeg");
       return NextResponse.json({ ok: true, path });
+    }
+    if (kind === "ad") {
+      const frame = await getFrame(id("frame"));
+      if (!frame) return NextResponse.json({ error: "That frame is gone." }, { status: 404 });
+      const saved = (await listProjectAds(frame.project_id)).filter((a) => a.frame_id === frame.id);
+      if (saved.length >= STUDIO_ADS_PER_FRAME) throw new StudioError(`A frame keeps at most ${STUDIO_ADS_PER_FRAME} saved ads. Delete one first.`);
+      const adId = studioId();
+      path = `frames/${frame.project_id}/${frame.id}/ad-${adId}.jpg`;
+      await putFile(path, bytes, "image/jpeg");
+      const ad = await addAd({ id: adId, projectId: frame.project_id, frameId: frame.id, path, size: url.searchParams.get("size") || "", headline: url.searchParams.get("headline") || "", by: email });
+      return NextResponse.json({ ok: true, id: ad.id, path });
     }
     return NextResponse.json({ error: "Unknown upload." }, { status: 400 });
   } catch (e) {

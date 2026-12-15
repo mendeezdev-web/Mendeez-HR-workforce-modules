@@ -9,6 +9,7 @@ import { deleteProject } from "@/lib/actions/studio";
 import { requireModule } from "@/lib/access";
 import { getProject, listFrames, listModels, studioUsage } from "@/lib/records/studio";
 import { studioLoadProblem } from "@/lib/services/studio-page";
+import { listProjectAds } from "@/lib/records/studio-ads";
 import { videoState } from "@/lib/services/studio-video";
 
 export const dynamic = "force-dynamic";
@@ -18,13 +19,14 @@ export default async function StudioVideoPage({ params }: { params: Promise<{ id
   const { id } = await params;
   if (!STUDIO_ID.test(id)) notFound();
 
-  let loaded: { project: NonNullable<Awaited<ReturnType<typeof getProject>>>; frames: Awaited<ReturnType<typeof listFrames>>; models: Awaited<ReturnType<typeof listModels>>; usage: Awaited<ReturnType<typeof studioUsage>>; video: Awaited<ReturnType<typeof videoState>> } | null = null;
+  let loaded: { project: NonNullable<Awaited<ReturnType<typeof getProject>>>; frames: Awaited<ReturnType<typeof listFrames>>; models: Awaited<ReturnType<typeof listModels>>; usage: Awaited<ReturnType<typeof studioUsage>>; video: Awaited<ReturnType<typeof videoState>>; ads: Awaited<ReturnType<typeof listProjectAds>> } | null = null;
   let error = "";
   try {
     const project = await getProject(id);
     if (project) {
-      const [frames, models, usage, video] = await Promise.all([listFrames(id), listModels(), studioUsage(), videoState(id)]);
-      loaded = { project, frames, models, usage, video };
+      // Saved photo ads: when their list cannot be read the rest of the page still works.
+      const [frames, models, usage, video, ads] = await Promise.all([listFrames(id), listModels(), studioUsage(), videoState(id), listProjectAds(id).catch(() => [])]);
+      loaded = { project, frames, models, usage, video, ads };
     }
   } catch (e) {
     error = studioLoadProblem(e);
@@ -47,7 +49,7 @@ export default async function StudioVideoPage({ params }: { params: Promise<{ id
         ) : null}
       </div>
       {error ? <Note tone="problem">{error}</Note> : null}
-      {loaded ? <FrameStudio projectId={loaded.project.id} title={loaded.project.title} frames={loaded.frames} models={loaded.models} usage={loaded.usage} video={loaded.video} /> : null}
+      {loaded ? <FrameStudio projectId={loaded.project.id} title={loaded.project.title} frames={loaded.frames} models={loaded.models} usage={loaded.usage} video={loaded.video} ads={loaded.ads} /> : null}
     </Shell>
   );
 }

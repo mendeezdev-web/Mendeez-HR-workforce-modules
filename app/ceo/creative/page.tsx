@@ -63,7 +63,7 @@ export default async function CeoCreativePage({ searchParams }: { searchParams: 
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {p ? <Stat label="Posted this week" value={String(p.postedThisWeek)} sub={`${p.postedThisMonth} this month`} /> : null}
         {p ? <Stat label="In the pipeline" value={String(p.open.length)} sub={`${p.open.filter((j) => j.late).length} past their date`} /> : null}
-        {s ? <Stat label="AI pictures this month" value={String(s.picturesThisMonth)} sub={`limit ${s.pictureLimit}`} /> : null}
+        {s ? <Stat label="AI pictures this month" value={String(s.picturesThisMonth)} sub={`${s.adsThisMonth} photo ${s.adsThisMonth === 1 ? "ad" : "ads"} saved · limit ${s.pictureLimit}`} /> : null}
         {s?.video ? <Stat label="AI clips this month" value={String(s.video.clipsThisMonth)} sub={`about $${s.video.spentUsd.toFixed(2)} of $${s.video.limitUsd}`} /> : null}
       </div>
 
@@ -96,11 +96,26 @@ export default async function CeoCreativePage({ searchParams }: { searchParams: 
                         ) : (
                           <>
                             <Badge variant={v.pictured === v.frames ? "default" : "secondary"}>{v.pictured} of {v.frames} frames pictured</Badge>
+                            <Badge variant={v.ads.length ? "default" : "secondary"}>{v.ads.length} photo {v.ads.length === 1 ? "ad" : "ads"} saved</Badge>
                             <Badge variant="secondary">{v.clipsDone} {v.clipsDone === 1 ? "clip" : "clips"} finished</Badge>
                             {v.clipsMaking ? <Badge variant="outline">{v.clipsMaking} being made</Badge> : null}
                           </>
                         )}
                       </div>
+                      {v.ads.length ? (
+                        <div className="grid gap-1">
+                          <p className="text-xs text-muted-foreground">Finished photo ads</p>
+                          <div className="flex gap-2 overflow-x-auto pb-1">
+                            {v.ads.map((ad) => (
+                              <a key={ad.path} href={fileUrl(ad.path)} target="_blank" rel="noreferrer" className="shrink-0" title={`${ad.headline || "Photo ad"} (${ad.size})`}>
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={fileUrl(ad.path)} alt={`Photo ad from ${v.title}: ${ad.headline || ad.size}`} loading="lazy" className="h-64 w-auto rounded-md bg-muted" />
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                      {v.pictures.length || v.clips.length ? <p className="text-xs text-muted-foreground">Pictures and clips</p> : null}
                       {v.pictures.length || v.clips.length ? (
                         <div className="flex gap-2 overflow-x-auto pb-1">
                           {v.clips.map((c) => (
