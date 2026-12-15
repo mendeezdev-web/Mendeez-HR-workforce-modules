@@ -82,7 +82,7 @@ export async function listProjects(): Promise<(StudioProject & { frames: number;
   const frames = await dbSelect<{ project_id: string; ref_path: string }>(STUDIO_FRAMES, "select=project_id,ref_path&order=position.asc");
   return projects.map((p) => {
     const own = frames.filter((f) => f.project_id === p.id);
-    return { ...p, frames: own.length, cover: own[0]?.ref_path ?? null };
+    return { ...p, frames: own.length, cover: own.find((f) => f.ref_path)?.ref_path ?? null };
   });
 }
 
@@ -181,7 +181,8 @@ export async function removeFrame(id: string): Promise<void> {
     const others = await dbSelect<{ id: string }>(STUDIO_FRAMES, `select=id&outfit_url=${eq(frame.outfit_url)}&limit=1`);
     if (!others.length) own = [frame.outfit_url];
   }
-  await removeFiles([frame.ref_path, ...own, ...takes.map((t) => t.path), ...clips.map((c) => c.path).filter(Boolean)]);
+  // A frame made without a reference has no reference file.
+  await removeFiles([frame.ref_path, ...own, ...takes.map((t) => t.path), ...clips.map((c) => c.path)].filter(Boolean));
 }
 
 export async function addTake(input: { frameId: string; path: string; modelName: string; outfitTitle: string; quality: StudioQuality; by: string }): Promise<StudioTake> {

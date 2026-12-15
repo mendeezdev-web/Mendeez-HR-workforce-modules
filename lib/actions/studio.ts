@@ -1,11 +1,12 @@
 "use server";
 
-import { STUDIO_ID, STUDIO_OUTFIT_HOST, STUDIO_PATH } from "@/lib/constants";
+import { STUDIO_BLANK_SHAPES, STUDIO_ID, STUDIO_OUTFIT_HOST, STUDIO_PATH } from "@/lib/constants";
 import type { StudioFrameSettings, StudioProduct } from "@/lib/types";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import {
+  addFrame,
   addModel,
   addProject,
   archiveModel,
@@ -14,12 +15,14 @@ import {
   chooseTake,
   copySettingsToAll,
   getFrame,
+  getProject,
   moveFrame,
   removeClip,
   removeFrame,
   removeTake,
   saveFrameSettings,
   StudioError,
+  studioId,
 } from "@/lib/records/studio";
 import { searchProducts } from "@/lib/services/studio";
 
@@ -91,6 +94,20 @@ export async function frameAction(frameId: string, what: "up" | "down" | "remove
     else if (what === "remove") await removeFrame(frame);
     else if (what === "choose") await chooseTake(frame, id(arg));
     else await removeTake(id(arg));
+    return { ok: true };
+  } catch (e) {
+    return problem(e);
+  }
+}
+
+/** Adds a frame with no reference picture: the AI composes the shot from the model, outfit and words. */
+export async function addBlankFrame(projectId: string, shape: string): Promise<Done> {
+  const email = await requireModule("creative");
+  try {
+    const project = await getProject(id(projectId));
+    if (!project) throw new StudioError("That video is gone.");
+    const picked = STUDIO_BLANK_SHAPES.find((s) => s.key === shape) ?? STUDIO_BLANK_SHAPES[0];
+    await addFrame({ id: studioId(), projectId: project.id, refPath: "", width: picked.width, height: picked.height, by: email });
     return { ok: true };
   } catch (e) {
     return problem(e);

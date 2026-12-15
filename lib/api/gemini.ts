@@ -14,7 +14,8 @@ export const GEMINI_PRO_MODEL = "gemini-pro-latest";
 // short limit comes back empty, so every request gets this much on top of what the answer itself may use.
 const THINKING_ROOM = 4096;
 
-export type GeminiImage = { mediaType: string; data: string };
+/** `label` is a line of text placed right before the picture, saying what the picture is for. */
+export type GeminiImage = { mediaType: string; data: string; label?: string };
 
 type Reply = {
   candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
@@ -97,7 +98,7 @@ export async function geminiImage(input: {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) throw new Error("missing-key");
   const parts = [
-    ...(input.images || []).map((im) => ({ inlineData: { mimeType: im.mediaType, data: im.data } })),
+    ...(input.images || []).flatMap((im) => [...(im.label ? [{ text: im.label }] : []), { inlineData: { mimeType: im.mediaType, data: im.data } }]),
     { text: input.prompt },
   ];
   const resp = await fetch(`${BASE}${input.model}:generateContent`, {

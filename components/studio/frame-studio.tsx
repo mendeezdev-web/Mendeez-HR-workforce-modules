@@ -1,6 +1,6 @@
 "use client";
 
-import { STUDIO_BACKGROUND_IDEAS, STUDIO_FRAMES_MAX, STUDIO_POSE_IDEAS, STUDIO_QUALITIES, STUDIO_VIDEO_MODELS, STUDIO_VIDEO_RESOLUTIONS, STUDIO_VIDEO_SECONDS } from "@/lib/constants";
+import { STUDIO_BACKGROUND_IDEAS, STUDIO_BLANK_SHAPES, STUDIO_FRAMES_MAX, STUDIO_POSE_IDEAS, STUDIO_QUALITIES, STUDIO_VIDEO_MODELS, STUDIO_VIDEO_RESOLUTIONS, STUDIO_VIDEO_SECONDS } from "@/lib/constants";
 import type { StudioFrame, StudioFrameSettings, StudioModel, StudioProduct, StudioQuality, StudioUsage, StudioVideoState } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -13,7 +13,7 @@ import { Chips, Field } from "@/components/studio/ui";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { findProducts, frameAction, saveFrame } from "@/lib/actions/studio";
+import { addBlankFrame, findProducts, frameAction, saveFrame } from "@/lib/actions/studio";
 import { ClipPanel, clipPrice } from "@/components/studio/clip-panel";
 import { fileUrl, generate, outfitSrc, toJpeg, upload } from "@/components/studio/image";
 
@@ -39,6 +39,7 @@ function Grabber({ projectId, full, onAdded }: { projectId: string; full: boolea
   const [src, setSrc] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [shape, setShape] = useState<string>(STUDIO_BLANK_SHAPES[0].key);
 
   useEffect(() => () => { if (src) URL.revokeObjectURL(src); }, [src]);
 
@@ -78,6 +79,14 @@ function Grabber({ projectId, full, onAdded }: { projectId: string; full: boolea
     });
   }
 
+  function addBlank() {
+    void save(async () => {
+      const done = await addBlankFrame(projectId, shape);
+      if (!done.ok) throw new Error(done.error);
+      return "Frame added. Pick a model and an outfit below, or describe the picture.";
+    });
+  }
+
   function step(by: number) {
     const v = video.current;
     if (!v) return;
@@ -88,8 +97,8 @@ function Grabber({ projectId, full, onAdded }: { projectId: string; full: boolea
   return (
     <Card className="mt-3">
       <CardHeader>
-        <CardTitle>1. Reference frames</CardTitle>
-        <CardDescription>The video plays from this computer. Only the frames you grab are saved.</CardDescription>
+        <CardTitle>1. Frames</CardTitle>
+        <CardDescription>Grab frames from a reference video, add pictures, or let the AI create a shot with no reference. A video plays from this computer; only the frames you grab are saved.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -114,6 +123,14 @@ function Grabber({ projectId, full, onAdded }: { projectId: string; full: boolea
           }}
         />
         <input ref={picturePicker} type="file" accept="image/*" multiple hidden onChange={(e) => { addPictures(e.target.files); e.target.value = ""; }} />
+        <span className="flex items-center gap-1.5 rounded-lg border p-1">
+          <NativeSelect size="sm" aria-label="Shape of the picture made without a reference" value={shape} onChange={(e) => setShape(e.target.value)}>
+            {STUDIO_BLANK_SHAPES.map((s) => (
+              <NativeSelectOption key={s.key} value={s.key}>{s.label}</NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <Button size="sm" variant="outline" disabled={busy || full} onClick={addBlank}>Create without a reference</Button>
+        </span>
         {full ? <span className="text-muted-foreground">This video has {STUDIO_FRAMES_MAX} frames, the most it keeps.</span> : null}
       </div>
       {src ? (
@@ -237,7 +254,8 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
   const anyBusy = Object.values(busy).some(Boolean);
 
   const current = (f: StudioFrame) => edits[f.id] ?? fromFrame(f);
-  const ready = (s: StudioFrameSettings) => !!(s.model_id || s.outfit_url);
+  /** Enough is picked to make the picture. A frame without a reference can also start from words alone. */
+  const ready = (s: StudioFrameSettings, f: StudioFrame) => !!(s.model_id || s.outfit_url || (!f.ref_path && (s.background.trim() || s.direction.trim())));
   const mark = (id: string, label: string) => setBusy((b) => ({ ...b, [id]: label }));
   const fail = (id: string, text: string) => setErrors((e) => ({ ...e, [id]: text }));
 
@@ -285,7 +303,7 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
   }
 
   async function makeMissing() {
-    const todo = frames.filter((f) => f.takes.length === 0 && ready(current(f)));
+    const todo = frames.filter((f) => f.takes.length === 0 && ready(current(f), f));
     if (!todo.length) {
       setAllNote("Nothing to make: every frame has a picture, or has no model and outfit picked yet.");
       return;
@@ -457,8 +475,12 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
                       onClick={() => setSel(f.id)}
                       className={`relative block w-20 overflow-hidden rounded-lg outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring ${on ? "ring-2 ring-foreground" : "ring-1 ring-foreground/10 hover:ring-foreground/40"}`}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={fileUrl(take ? take.path : f.ref_path)} alt="" loading="lazy" className={`h-28 w-20 bg-muted object-cover ${take ? "" : "opacity-60 grayscale"}`} />
+                      {take || f.ref_path ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={fileUrl(take ? take.path : f.ref_path)} alt="" loading="lazy" className={`h-28 w-20 bg-muted object-cover ${take ? "" : "opacity-60 grayscale"}`} />
+                      ) : (
+                        <span className="grid h-28 w-20 place-items-center bg-muted text-[10px] text-muted-foreground">No reference</span>
+                      )}
                       <span className="absolute top-1 left-1 rounded bg-background/90 px-1 text-[10px] font-medium tabular-nums">{i + 1}</span>
                       {busy[f.id] ? (
                         <span className="absolute inset-0 grid place-items-center bg-background/60"><LoaderCircle className="size-5 animate-spin" aria-hidden /></span>
@@ -510,7 +532,8 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
 
                     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
                       <div className="grid content-start gap-3">
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className={`grid gap-3 ${f.ref_path ? "grid-cols-2" : ""}`}>
+                          {f.ref_path ? (
                           <figure className="grid content-start gap-1">
                             <figcaption className="text-xs text-muted-foreground">Reference</figcaption>
                             <a href={fileUrl(f.ref_path)} target="_blank" rel="noreferrer">
@@ -518,6 +541,7 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
                               <img src={fileUrl(f.ref_path)} alt={`Reference for frame ${i + 1}`} className="max-h-[26rem] w-full rounded-lg bg-muted object-contain" />
                             </a>
                           </figure>
+                          ) : null}
                           <figure className="grid content-start gap-1">
                             <figcaption className="text-xs text-muted-foreground">New picture</figcaption>
                             {making ? (
@@ -534,7 +558,7 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
                                 <img src={fileUrl(chosen.path)} alt={`New picture for frame ${i + 1}`} className="max-h-[26rem] w-full rounded-lg bg-muted object-contain" />
                               </a>
                             ) : (
-                              <div className="grid min-h-48 place-items-center rounded-lg border border-dashed p-4 text-center text-muted-foreground">Pick a model and an outfit, then press Make picture. It shows here.</div>
+                              <div className="grid min-h-48 place-items-center rounded-lg border border-dashed p-4 text-center text-muted-foreground">{f.ref_path ? "Pick a model and an outfit, then press Make picture. It shows here." : "No reference: the AI composes this shot. Pick a model and an outfit, describe the place and pose, then press Make picture."}</div>
                             )}
                           </figure>
                         </div>
@@ -620,11 +644,11 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
                         </div>
 
                         <Field id={`${f.id}-background`} label="Background">
-                          <Input id={`${f.id}-background`} value={s.background} maxLength={300} placeholder="Empty keeps a similar place" onChange={(e) => change(f, { background: e.target.value })} onBlur={() => void persist(f.id, current(f))} />
+                          <Input id={`${f.id}-background`} value={s.background} maxLength={300} placeholder={f.ref_path ? "Empty keeps a similar place" : "Empty lets the AI choose the place"} onChange={(e) => change(f, { background: e.target.value })} onBlur={() => void persist(f.id, current(f))} />
                           <Chips label="Background ideas" options={STUDIO_BACKGROUND_IDEAS.map((idea) => ({ key: idea, label: idea }))} onPick={(idea) => change(f, { background: idea }, true)} />
                         </Field>
                         <Field id={`${f.id}-direction`} label="Pose and direction">
-                          <Textarea id={`${f.id}-direction`} value={s.direction} maxLength={600} placeholder="Empty keeps the pose" onChange={(e) => change(f, { direction: e.target.value })} onBlur={() => void persist(f.id, current(f))} />
+                          <Textarea id={`${f.id}-direction`} value={s.direction} maxLength={600} placeholder={f.ref_path ? "Empty keeps the pose" : "Describe the shot: full body, walking, looking at the camera"} onChange={(e) => change(f, { direction: e.target.value })} onBlur={() => void persist(f.id, current(f))} />
                           <Chips
                             label="Pose ideas"
                             options={STUDIO_POSE_IDEAS.map((idea) => ({ key: idea, label: idea }))}
@@ -636,12 +660,12 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
                         </Field>
 
                         <div className="grid gap-2">
-                          <Button size="lg" disabled={!!working || !ready(s)} onClick={() => void make(f)}>{working ? working : f.takes.length ? "Make again" : "Make picture"}</Button>
+                          <Button size="lg" disabled={!!working || !ready(s, f)} onClick={() => void make(f)}>{working ? working : f.takes.length ? "Make again" : "Make picture"}</Button>
                           {frames.length > 1 ? (
-                            <Button variant="outline" disabled={!!working || !ready(s)} onClick={() => void giveToAll(f)}>Use this model and outfit for all frames</Button>
+                            <Button variant="outline" disabled={!!working || !ready(s, f)} onClick={() => void giveToAll(f)}>Use this model and outfit for all frames</Button>
                           ) : null}
                         </div>
-                        {!ready(s) ? <p className="text-xs text-muted-foreground">Pick a model or an outfit to make the picture.</p> : null}
+                        {!ready(s, f) ? <p className="text-xs text-muted-foreground">{f.ref_path ? "Pick a model or an outfit to make the picture." : "Pick a model or an outfit, or describe the picture, to make it."}</p> : null}
                         {errors[f.id] ? <p className="text-destructive" role="alert">{errors[f.id]}</p> : null}
                       </div>
                     </div>

@@ -5736,6 +5736,13 @@ export const STUDIO_QUALITIES = [
 ] as const;
 /** The picture shapes the image model can make. A frame gets the one nearest to its reference picture. */
 export const STUDIO_ASPECTS = ["9:16", "2:3", "3:4", "4:5", "1:1", "5:4", "4:3", "3:2", "16:9", "21:9"] as const;
+/** The shapes offered for a frame made without a reference picture (the AI composes the shot itself). */
+export const STUDIO_BLANK_SHAPES = [
+  { key: "9:16", label: "Reel or story (9:16)", width: 1080, height: 1920 },
+  { key: "4:5", label: "Feed post (4:5)", width: 1080, height: 1350 },
+  { key: "1:1", label: "Square (1:1)", width: 1080, height: 1080 },
+  { key: "16:9", label: "Wide (16:9)", width: 1920, height: 1080 },
+] as const;
 
 // ---- lib/services/studio-video ----
 
