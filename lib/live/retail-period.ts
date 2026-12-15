@@ -250,7 +250,14 @@ async function buildCompare(): Promise<RetailCompare> {
   return data;
 }
 
+/** One shop's day-by-day sales for a period. Cached per period, shop and day, like the other retail feeds. */
 export async function getRetailDays(period: RetailPeriodKey, loc: string): Promise<RetailShopDay[]> {
+  // validate before the value becomes part of the cache key (throws on a bad shop code)
+  locSql(loc);
+  return cached(`retail-days:${period}:${loc}:${pktToday()}`, FRESH_MS_1_MIN / 1000, () => buildDays(period, loc), SERVE_STALE);
+}
+
+async function buildDays(period: RetailPeriodKey, loc: string): Promise<RetailShopDay[]> {
   const range = periodRange(period);
   const where = dateSql(range.from, range.to) + locSql(loc);
   const db = await getPool();
