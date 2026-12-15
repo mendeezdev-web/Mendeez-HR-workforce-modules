@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { Chips, Field } from "@/components/studio/ui";
 import { Input } from "@/components/ui/input";
 import { clipAction } from "@/lib/actions/studio";
@@ -110,7 +109,6 @@ export function ClipPanel({ frameId, frameNo, title, clips, settings, blocked, p
 
   return (
     <div className="grid gap-3">
-      <Separator />
       <div>
         <p className="font-heading font-medium">Clip</p>
         <p className="text-xs text-muted-foreground">A few seconds of video that starts from the picture in use. Pick how the model and the camera move.</p>

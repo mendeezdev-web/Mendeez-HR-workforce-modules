@@ -29,33 +29,33 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
     <Shell
       title="Studio"
       email={email}
-      info={<>One entry per video. Open it to pick frames from a reference video and remake each frame with a Mendeez model and a Mendeez outfit. Models are kept under Creative, Models.</>}
+      info={<>One entry per ad, photo or video. Open it to add frames, make each picture with a Mendeez model and a Mendeez outfit, then finish it as a photo ad or turn it into video clips. Models are kept under Creative, Models.</>}
     >
       {error ? <Note tone="problem">{error}</Note> : null}
-      {q.e ? <Note tone="problem">Give the video a name before saving.</Note> : null}
+      {q.e ? <Note tone="problem">Give the ad a name before saving.</Note> : null}
       {projects ? (
         <>
           <Card>
             <CardHeader>
-              <CardTitle>New video</CardTitle>
-              <CardDescription>Start a video, then grab frames from a reference and remake them with a Mendeez model and outfit.</CardDescription>
+              <CardTitle>New ad</CardTitle>
+              <CardDescription>For a photo ad or a video ad. Add frames, make the pictures with a Mendeez model and outfit, then finish each as a photo ad or a clip.</CardDescription>
             </CardHeader>
             <CardContent>
               <form action={createProject} className="grid gap-3 sm:grid-cols-[18rem_1fr_auto] sm:items-end">
-                <Field id="video-title" label="Video name">
-                  <Input id="video-title" name="title" required maxLength={120} placeholder="Winter kurta reel" />
+                <Field id="video-title" label="Ad name">
+                  <Input id="video-title" name="title" required maxLength={120} placeholder="Winter polo, photo and reel" />
                 </Field>
                 <Field id="video-note" label="Note (optional)">
                   <Input id="video-note" name="note" maxLength={500} placeholder="What it is for" />
                 </Field>
-                <Button type="submit">New video</Button>
+                <Button type="submit">New ad</Button>
               </form>
             </CardContent>
           </Card>
           {usage ? <Badge variant="secondary" className="mt-3">AI pictures this month: {usage.used} of {usage.limit}</Badge> : null}
           <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {projects.length === 0 ? (
-              <li className="text-sm text-muted-foreground">No videos yet. Add the first one above.</li>
+              <li className="text-sm text-muted-foreground">No ads yet. Add the first one above.</li>
             ) : (
               projects.map((p) => (
                 <li key={p.id}>

@@ -105,7 +105,7 @@ export async function addBlankFrame(projectId: string, shape: string): Promise<D
   const email = await requireModule("creative");
   try {
     const project = await getProject(id(projectId));
-    if (!project) throw new StudioError("That video is gone.");
+    if (!project) throw new StudioError("That ad is gone.");
     const picked = STUDIO_BLANK_SHAPES.find((s) => s.key === shape) ?? STUDIO_BLANK_SHAPES[0];
     await addFrame({ id: studioId(), projectId: project.id, refPath: "", width: picked.width, height: picked.height, by: email });
     return { ok: true };

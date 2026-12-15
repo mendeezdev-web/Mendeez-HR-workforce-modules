@@ -5743,6 +5743,13 @@ export const STUDIO_BLANK_SHAPES = [
   { key: "1:1", label: "Square (1:1)", width: 1080, height: 1080 },
   { key: "16:9", label: "Wide (16:9)", width: 1920, height: 1080 },
 ] as const;
+/** The sizes a photo ad can be exported in (components/studio/photo-ad). */
+export const STUDIO_AD_SIZES = [
+  { key: "4:5", label: "Feed (4:5)", width: 1080, height: 1350 },
+  { key: "9:16", label: "Story or reel (9:16)", width: 1080, height: 1920 },
+  { key: "1:1", label: "Square (1:1)", width: 1080, height: 1080 },
+  { key: "1.91:1", label: "Link ad (1.91:1)", width: 1200, height: 628 },
+] as const;
 
 // ---- lib/services/studio-video ----
 

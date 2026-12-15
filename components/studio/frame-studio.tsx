@@ -17,6 +17,9 @@ import { addBlankFrame, findProducts, frameAction, saveFrame } from "@/lib/actio
 import { ClipPanel, clipPrice } from "@/components/studio/clip-panel";
 import { fileUrl, generate, outfitSrc, toJpeg, upload } from "@/components/studio/image";
 import { Picture } from "@/components/studio/picture";
+import { PhotoAd } from "@/components/studio/photo-ad";
+import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 /** A text-sized action inside a card: a shadcn link button without its padding. */
 const TEXT_LINK = "h-auto p-0";
@@ -132,7 +135,7 @@ function Grabber({ projectId, full, onAdded }: { projectId: string; full: boolea
           </NativeSelect>
           <Button size="sm" variant="outline" disabled={busy || full} onClick={addBlank}>Create without a reference</Button>
         </span>
-        {full ? <span className="text-muted-foreground">This video has {STUDIO_FRAMES_MAX} frames, the most it keeps.</span> : null}
+        {full ? <span className="text-muted-foreground">This ad has {STUDIO_FRAMES_MAX} frames, the most it keeps.</span> : null}
       </div>
       {src ? (
         <div>
@@ -407,12 +410,12 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
   const todoPicture = frames.find((f) => !hasPicture(f));
   const todoClip = !clipBlocked ? frames.find((f) => !hasClip(f)) : undefined;
   const next = !frames.length
-    ? { text: "Start by opening a reference video above and grabbing the first frame.", frame: undefined }
+    ? { text: "Start by adding the first frame below: from a reference video, from a picture, or with no reference.", frame: undefined }
     : todoPicture
       ? { text: `Next: make the picture for frame ${frames.indexOf(todoPicture) + 1}.`, frame: todoPicture }
       : todoClip
         ? { text: `Next: make the clip for frame ${frames.indexOf(todoClip) + 1}.`, frame: todoClip }
-        : { text: clipBlocked ? "Every frame has its picture. Download them, or make the clips the free way under each frame." : "Every frame has a picture and a clip. Download the clips and edit the video.", frame: undefined };
+        : { text: clipBlocked ? "Every frame has its picture. Make the photo ad or the clip under each frame." : "Every frame has a picture and a clip. Download the photo ads and the clips.", frame: undefined };
   const steps = [
     { label: "Frames", value: `${frames.length}`, done: frames.length > 0 },
     { label: "Pictures", value: `${pictureCount} of ${frames.length}`, done: frames.length > 0 && pictureCount === frames.length },
@@ -469,7 +472,7 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
         {models.length === 0 ? <p className="mt-1 text-muted-foreground">There are no models yet. Add them under Creative, Models, then pick one here.</p> : null}
 
         {frames.length === 0 ? (
-          <p className="mt-3 text-muted-foreground">No frames yet. Open the reference video above and grab the first one.</p>
+          <p className="mt-3 text-muted-foreground">No frames yet. Add the first one above.</p>
         ) : (
           <>
             <ol className="mt-3 flex gap-2 overflow-x-auto p-1" aria-label="Storyboard">
@@ -677,10 +680,22 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
                     </div>
 
                     {chosen ? (
-                      <>
+                      <Tabs defaultValue="photo" className="gap-4">
+                        <Separator />
+                        <div className="flex flex-wrap items-center gap-3">
+                          <p className="font-heading font-medium">3. Make the ad</p>
+                          <TabsList>
+                            <TabsTrigger value="photo" className="px-3">Photo ad</TabsTrigger>
+                            <TabsTrigger value="video" className="px-3">Video clip</TabsTrigger>
+                          </TabsList>
+                        </div>
+                        <TabsContent value="photo">
+                          <PhotoAd key={chosen.path} src={fileUrl(chosen.path)} fileBase={fileName(title, i + 1, chosen.path).replace(/\.[^.]+$/, "")} product={chosen.outfit_title} />
+                        </TabsContent>
+                        <TabsContent value="video" className="grid gap-3">
                         {video && videoModels.length ? (
                           <div className="flex flex-wrap items-end gap-x-4 gap-y-3 rounded-lg bg-muted/60 p-3">
-                            <p className="self-center font-heading font-medium">3. Clips</p>
+                            <p className="self-center font-heading font-medium">Clip settings</p>
                             <Field id="clip-model" label="Video model">
                               <NativeSelect id="clip-model" value={clip.model} onChange={(e) => setClip((c) => ({ ...c, model: e.target.value }))}>
                                 {videoModels.map((m) => (
@@ -706,7 +721,8 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
                           </div>
                         ) : null}
                         <ClipPanel key={f.id} frameId={f.id} frameNo={i + 1} title={title} clips={(video?.clips ?? []).filter((c) => c.frame_id === f.id)} settings={clip} blocked={clipBlocked} pictureHref={fileUrl(chosen.path, fileName(title, i + 1, chosen.path))} />
-                      </>
+                        </TabsContent>
+                      </Tabs>
                     ) : null}
                   </CardContent>
                 </Card>

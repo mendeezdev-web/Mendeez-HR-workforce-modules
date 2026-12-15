@@ -93,7 +93,7 @@ export async function getProject(id: string): Promise<StudioProject | null> {
 
 export async function addProject(title: string, note: string, by: string): Promise<string> {
   const clean = title.trim().slice(0, 120);
-  if (!clean) throw new StudioError("Give the video a name.");
+  if (!clean) throw new StudioError("Give the ad a name.");
   const id = studioId();
   await dbInsert(STUDIO_PROJECTS, [{ id, title: clean, note: note.trim().slice(0, 500), created_by: by }]);
   return id;
@@ -120,7 +120,7 @@ export async function getFrame(id: string): Promise<FrameRow | null> {
 
 export async function addFrame(input: { id: string; projectId: string; refPath: string; width: number; height: number; by: string }): Promise<void> {
   const existing = await dbSelect<{ position: number }>(STUDIO_FRAMES, `select=position&project_id=${eq(input.projectId)}&order=position.desc`);
-  if (existing.length >= STUDIO_FRAMES_MAX) throw new StudioError(`A video keeps at most ${STUDIO_FRAMES_MAX} frames.`);
+  if (existing.length >= STUDIO_FRAMES_MAX) throw new StudioError(`An ad keeps at most ${STUDIO_FRAMES_MAX} frames.`);
   await dbInsert(STUDIO_FRAMES, [
     {
       id: input.id,

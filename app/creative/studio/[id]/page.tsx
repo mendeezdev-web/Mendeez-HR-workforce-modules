@@ -35,14 +35,14 @@ export default async function StudioVideoPage({ params }: { params: Promise<{ id
     <Shell
       title={loaded ? loaded.project.title : "Studio"}
       email={email}
-      info={<>Step 1: open the reference video and grab the frames you want (the video stays on this computer, only the frames are saved). Step 2: for each frame pick a model and an outfit, say what to change, and make the new picture. Make it again until it is right, then turn it into a moving clip (step 3) and download the clips for the edit. Use a reference only for pose, timing and camera: always change the model, the outfit and the place.</>}
+      info={<>Step 1: add frames, from a reference video (it stays on this computer, only the frames are saved), from pictures, or with no reference. Step 2: for each frame pick a model and an outfit, say what to change, and make the picture. Make it again until it is right. Step 3: finish it as a photo ad (size, headline, price, button, logo) or turn it into a moving clip. Use a reference only for pose, timing and camera: always change the model, the outfit and the place.</>}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <Link href="/creative/studio" className={buttonVariants({ variant: "outline", size: "sm" })}>All videos</Link>
+        <Link href="/creative/studio" className={buttonVariants({ variant: "outline", size: "sm" })}>All ads</Link>
         {loaded ? (
           <form action={deleteProject}>
             <input type="hidden" name="id" value={loaded.project.id} />
-            <Button type="submit" variant="ghost" size="sm">Remove this video</Button>
+            <Button type="submit" variant="ghost" size="sm">Remove this ad</Button>
           </form>
         ) : null}
       </div>
