@@ -1,7 +1,9 @@
-import { CARD, NOTE_CARD } from "@/lib/constants";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { fileUrl } from "@/components/studio/image";
+import { Field, Note } from "@/components/studio/ui";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createProject } from "@/lib/actions/studio";
@@ -29,42 +31,53 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
       email={email}
       info={<>One entry per video. Open it to pick frames from a reference video and remake each frame with a Mendeez model and a Mendeez outfit. Models are kept under Creative, Models.</>}
     >
-      {error ? <p className={NOTE_CARD}>{error}</p> : null}
-      {q.e ? <p className={NOTE_CARD}>Give the video a name before saving.</p> : null}
+      {error ? <Note tone="problem">{error}</Note> : null}
+      {q.e ? <Note tone="problem">Give the video a name before saving.</Note> : null}
       {projects ? (
         <>
-          <form action={createProject} className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 grid gap-3 sm:grid-cols-[18rem_1fr_auto] sm:items-end">
-            <label className="grid gap-1 text-sm">
-              Video name
-              <Input name="title" required maxLength={120} placeholder="Winter kurta reel" />
-            </label>
-            <label className="grid gap-1 text-sm">
-              Note (optional)
-              <Input name="note" maxLength={500} placeholder="What it is for" />
-            </label>
-            <Button type="submit">New video</Button>
-          </form>
-          {usage ? <p className="mt-3 text-sm text-muted-foreground">AI pictures this month: {usage.used} of {usage.limit}.</p> : null}
+          <Card>
+            <CardHeader>
+              <CardTitle>New video</CardTitle>
+              <CardDescription>Start a video, then grab frames from a reference and remake them with a Mendeez model and outfit.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form action={createProject} className="grid gap-3 sm:grid-cols-[18rem_1fr_auto] sm:items-end">
+                <Field id="video-title" label="Video name">
+                  <Input id="video-title" name="title" required maxLength={120} placeholder="Winter kurta reel" />
+                </Field>
+                <Field id="video-note" label="Note (optional)">
+                  <Input id="video-note" name="note" maxLength={500} placeholder="What it is for" />
+                </Field>
+                <Button type="submit">New video</Button>
+              </form>
+            </CardContent>
+          </Card>
+          {usage ? <Badge variant="secondary" className="mt-3">AI pictures this month: {usage.used} of {usage.limit}</Badge> : null}
           <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {projects.length === 0 ? (
               <li className="text-sm text-muted-foreground">No videos yet. Add the first one above.</li>
             ) : (
               projects.map((p) => (
                 <li key={p.id}>
-                  <Link href={`/creative/studio/${p.id}`} className={`${CARD} flex gap-3 text-sm hover:bg-muted/50`}>
-                    {p.cover ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={fileUrl(p.cover)} alt="" loading="lazy" className="h-24 w-16 shrink-0 rounded-md bg-muted object-cover" />
-                    ) : (
-                      <div className="h-24 w-16 shrink-0 rounded-md bg-muted" />
-                    )}
-                    <div className="min-w-0">
-                      <p className="font-medium">{p.title}</p>
-                      {p.note ? <p className="text-muted-foreground">{p.note}</p> : null}
-                      <p className="mt-1 text-muted-foreground">
-                        {p.frames} {p.frames === 1 ? "frame" : "frames"} · {p.created_at.slice(0, 10)}
-                      </p>
-                    </div>
+                  <Link href={`/creative/studio/${p.id}`} className="block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+                    <Card className="h-full transition-colors hover:bg-muted/50">
+                      <CardContent className="flex gap-3">
+                        {p.cover ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={fileUrl(p.cover)} alt="" loading="lazy" className="h-24 w-16 shrink-0 rounded-md bg-muted object-cover" />
+                        ) : (
+                          <div className="h-24 w-16 shrink-0 rounded-md bg-muted" />
+                        )}
+                        <div className="grid min-w-0 content-start gap-1">
+                          <p className="font-heading font-medium">{p.title}</p>
+                          {p.note ? <p className="text-muted-foreground">{p.note}</p> : null}
+                          <div className="flex flex-wrap gap-1.5">
+                            <Badge variant="secondary">{p.frames} {p.frames === 1 ? "frame" : "frames"}</Badge>
+                            <Badge variant="outline">{p.created_at.slice(0, 10)}</Badge>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
                   </Link>
                 </li>
               ))

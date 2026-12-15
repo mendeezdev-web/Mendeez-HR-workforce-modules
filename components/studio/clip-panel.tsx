@@ -4,13 +4,15 @@ import { STUDIO_CAMERAS, STUDIO_MOVES, STUDIO_VIDEO_MODELS } from "@/lib/constan
 import type { StudioClip, StudioClipStatus } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Separator } from "@/components/ui/separator";
+import { Field } from "@/components/studio/ui";
 import { Input } from "@/components/ui/input";
 import { clipAction } from "@/lib/actions/studio";
 import { fileUrl } from "@/components/studio/image";
 
-const SELECT = "h-8 w-full rounded-md border bg-background px-2 text-sm";
-const LINK = "underline underline-offset-2 disabled:opacity-50";
 /** How often the screen asks where a clip stands while it is being made. */
 const CHECK_MS = 8000;
 
@@ -95,58 +97,59 @@ export function ClipPanel({ frameId, frameNo, title, clips, settings, blocked }:
   const price = clipPrice(settings);
 
   return (
-    <div className="border-t pt-3 lg:col-span-3">
-      <p className="font-medium">Clip</p>
-      <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.4fr_auto] lg:items-end">
-        <label className="grid gap-1">
-          Model movement
-          <select className={SELECT} value={movement} onChange={(e) => setMovement(e.target.value)}>
+    <div className="grid gap-3 lg:col-span-3">
+      <Separator />
+      <p className="font-heading font-medium">Clip</p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.4fr_auto] lg:items-end">
+        <Field id={`${frameId}-move`} label="Model movement">
+          <NativeSelect id={`${frameId}-move`} className="w-full" value={movement} onChange={(e) => setMovement(e.target.value)}>
             {STUDIO_MOVES.map((m) => (
-              <option key={m.key} value={m.key}>{m.label}</option>
+              <NativeSelectOption key={m.key} value={m.key}>{m.label}</NativeSelectOption>
             ))}
-          </select>
-        </label>
-        <label className="grid gap-1">
-          Camera movement
-          <select className={SELECT} value={camera} onChange={(e) => setCamera(e.target.value)}>
+          </NativeSelect>
+        </Field>
+        <Field id={`${frameId}-camera`} label="Camera movement">
+          <NativeSelect id={`${frameId}-camera`} className="w-full" value={camera} onChange={(e) => setCamera(e.target.value)}>
             {STUDIO_CAMERAS.map((c) => (
-              <option key={c.key} value={c.key}>{c.label}</option>
+              <NativeSelectOption key={c.key} value={c.key}>{c.label}</NativeSelectOption>
             ))}
-          </select>
-        </label>
-        <label className="grid gap-1">
-          Anything else (optional)
-          <Input value={note} maxLength={400} placeholder="Wind in the fabric, people passing behind" onChange={(e) => setNote(e.target.value)} />
-        </label>
-        <Button size="sm" disabled={busy || !!blocked} onClick={() => void make()}>
+          </NativeSelect>
+        </Field>
+        <Field id={`${frameId}-clip-note`} label="Anything else (optional)">
+          <Input id={`${frameId}-clip-note`} value={note} maxLength={400} placeholder="Wind in the fabric, people passing behind" onChange={(e) => setNote(e.target.value)} />
+        </Field>
+        <Button disabled={busy || !!blocked} onClick={() => void make()}>
           {busy ? "Starting…" : `Make clip${price ? ` (about $${price.toFixed(2)})` : ""}`}
         </Button>
       </div>
-      {blocked ? <p className="mt-2 text-xs text-muted-foreground">{blocked}</p> : null}
-      {error ? <p className="mt-2 text-red-700" role="alert">{error}</p> : null}
+      {blocked ? <p className="text-xs text-muted-foreground">{blocked}</p> : null}
+      {error ? <p className="text-destructive" role="alert">{error}</p> : null}
 
       {clips.length ? (
-        <ul className="mt-3 flex flex-wrap gap-4">
+        <ul className="flex flex-wrap gap-4">
           {clips.map((c, n) => {
             const status = statusOf(c);
             const what = [STUDIO_MOVES.find((m) => m.key === c.movement)?.label, STUDIO_CAMERAS.find((x) => x.key === c.camera)?.label, `${c.seconds} s`].filter(Boolean).join(" · ");
             return (
-              <li key={c.id} className="w-56 text-xs">
+              <li key={c.id} className="grid w-56 content-start gap-1 text-xs">
                 {status === "done" && c.path ? (
                   <video src={fileUrl(c.path)} poster={fileUrl(c.take_path)} controls loop muted playsInline preload="none" className="w-full rounded-md bg-black" />
                 ) : (
                   <div className="relative">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={fileUrl(c.take_path)} alt="" loading="lazy" className="w-full rounded-md bg-muted opacity-50" />
-                    <p className={`absolute inset-x-2 bottom-2 rounded-md bg-background/90 p-2 ${status === "failed" ? "text-red-700" : ""}`} role="status">
+                    <p className={`absolute inset-x-2 bottom-2 rounded-md bg-background/90 p-2 ${status === "failed" ? "text-destructive" : ""}`} role="status">
                       {status === "failed" ? c.error || "The clip could not be made." : status === "done" ? "Saving the finished clip…" : WAITING[status]}
                     </p>
                   </div>
                 )}
-                <p className="mt-1 text-muted-foreground">Clip {n + 1} · {what}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={status === "done" ? "secondary" : status === "failed" ? "destructive" : "outline"}>Clip {n + 1}{status === "done" ? "" : status === "failed" ? " failed" : " in progress"}</Badge>
+                </div>
+                <p className="text-muted-foreground">{what}</p>
                 <div className="flex flex-wrap gap-x-3 gap-y-1">
-                  {status === "done" && c.path ? <a className={LINK} href={fileUrl(c.path, `${base}-frame-${String(frameNo).padStart(2, "0")}-clip-${n + 1}.mp4`)}>Download</a> : null}
-                  {status === "done" || status === "failed" ? <button type="button" className={`${LINK} text-muted-foreground`} onClick={() => void remove(c.id)}>Delete</button> : null}
+                  {status === "done" && c.path ? <a className={buttonVariants({ variant: "link", size: "xs", className: "h-auto p-0" })} href={fileUrl(c.path, `${base}-frame-${String(frameNo).padStart(2, "0")}-clip-${n + 1}.mp4`)}>Download</a> : null}
+                  {status === "done" || status === "failed" ? <Button variant="link" size="xs" className="h-auto p-0 text-muted-foreground" onClick={() => void remove(c.id)}>Delete</Button> : null}
                 </div>
               </li>
             );

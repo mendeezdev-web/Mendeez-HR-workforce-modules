@@ -9015,3 +9015,97 @@ export type StudioVideoState = {
   spentUsd: number;
   limitUsd: number;
 } | null;
+
+// ---- lib/live/ceo-creative ----
+
+/** One Studio video as the CEO sees it: how far it is, and its pictures and clips to look at. */
+export type CeoStudioVideo = {
+  id: string;
+  title: string;
+  note: string;
+  by: string;
+  started: string;
+  /** When a picture or clip was last made for it. */
+  lastWork: string;
+  frames: number;
+  /** Frames that have a new picture. */
+  pictured: number;
+  clipsDone: number;
+  clipsMaking: number;
+  /** The chosen picture of each frame, in storyboard order. */
+  pictures: string[];
+  /** Finished clips: the video file and the picture it started from. */
+  clips: { path: string; poster: string }[];
+};
+
+export type CeoStudioView = {
+  videos: CeoStudioVideo[];
+  totalVideos: number;
+  models: { name: string; image: string | null }[];
+  picturesThisMonth: number;
+  pictureLimit: number;
+  /** null when the clips table is not set up. */
+  video: { clipsThisMonth: number; spentUsd: number; limitUsd: number } | null;
+};
+
+export type CeoPipelineJob = { id: string; what: string; format: string; channel: string; status: string; due: string | null; late: boolean; image: string | null };
+
+export type CeoPostedJob = { id: string; what: string; format: string; channel: string; on: string; link: string | null; image: string | null };
+
+export type CeoPipelineView = {
+  week: string;
+  counts: { todo: number; shot: number; made: number; posted: number };
+  open: CeoPipelineJob[];
+  posted: CeoPostedJob[];
+  postedThisWeek: number;
+  postedThisMonth: number;
+  /** Posted this month, by format ("reel", "grid post", ...), biggest first. */
+  byFormat: { format: string; count: number }[];
+};
+
+// ---- lib/services/competitors ----
+
+export type IgPost = { permalink: string; caption: string; kind: "reel" | "carousel" | "photo"; likes: number | null; comments: number; at: string; image: string | null };
+
+/** One Instagram account as a scan saw it. The averages cover the posts of the last COMPETITOR_DAYS days. */
+export type IgAccount = {
+  username: string;
+  name: string;
+  followers: number;
+  posts: number;
+  perWeek: number;
+  reels: number;
+  carousels: number;
+  photos: number;
+  /** null when the account hides its like counts. */
+  avgLikes: number | null;
+  avgComments: number;
+  /** Likes and comments per post for every 1,000 followers. null when likes are hidden or there are no posts. */
+  per1k: number | null;
+  top: IgPost[];
+};
+
+export type CreativeIdea = { title: string; make: string; why: string };
+
+export type CompetitorIdeas = { summary: string; gaps: string[]; models: CreativeIdea[]; posts: CreativeIdea[]; videos: CreativeIdea[] };
+
+/** A competitor: its Instagram username, and its Facebook Page id when known (needed to read its ads). */
+export type Competitor = { username: string; pageId: string | null };
+
+export type AdLibraryAd = { id: string; text: string; title: string; started: string; /** Days it has been running. */ days: number; platforms: string[] };
+
+/** One competitor's ads from a scan. `error` says why they could not be read, "" when they were. */
+export type CompetitorAds = { username: string; pageId: string | null; ads: AdLibraryAd[]; error: string };
+
+export type CompetitorScan = {
+  at: string;
+  by: string;
+  us: IgAccount | null;
+  accounts: IgAccount[];
+  /** Accounts that could not be read, with the reason. */
+  failed: { username: string; error: string }[];
+  /** Missing in scans made before ads were read. */
+  ads?: CompetitorAds[];
+  ideas: CompetitorIdeas | null;
+  ideasError: string;
+};

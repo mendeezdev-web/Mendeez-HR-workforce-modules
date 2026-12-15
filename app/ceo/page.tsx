@@ -14,6 +14,7 @@ import { Shell } from "@/components/shell";
 import { ceoConfigured, ceoNotes, ceoSnapshot } from "@/lib/live/ceo";
 import { glConfigured } from "@/lib/api/gl";
 import { TargetBanner } from "./_target-banner";
+import { CeoTabs } from "./_tabs";
 import { FeedStrip } from "@/components/feed-strip";
 import { requireModule } from "@/lib/access";
 
@@ -52,6 +53,7 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
 
   return (
     <Shell title="CEO" email={email}>
+      <CeoTabs current="/ceo" />
       <ReadMore
         text="Private. The goal is Rs 1 crore net this month. The ledger is pre-close. Shop sales include GST and leave GiftKarte out. A pasted bank line is a movement in the uploaded file, not the balance at the bank."
         lines={3}

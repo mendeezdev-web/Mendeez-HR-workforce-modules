@@ -15,6 +15,19 @@ export async function studioUser(): Promise<string | null> {
   return email;
 }
 
+/**
+ * The signed-in person's email when they may LOOK at studio pictures and clips: people with Creative, and people with
+ * the CEO room (its Creative tab shows the work). Looking only: making and changing things needs studioUser().
+ */
+export async function studioViewer(): Promise<string | null> {
+  const jar = await cookies();
+  const email = readSession(jar.get(SESSION_COOKIE)?.value);
+  if (!email) return null;
+  await refreshAccess();
+  if (!isSignInAllowed(email) || !(canOpen(email, "creative") || canOpen(email, "ceo"))) return null;
+  return email;
+}
+
 /** False when a POST comes from another site, so another site cannot spend AI pictures with someone's cookie. */
 export async function sameSite(request: Request): Promise<boolean> {
   const h = await headers();

@@ -2,6 +2,7 @@ import { TARGETS_ERRORS } from "@/lib/constants";
 import type { CeoDecision, LiveProjection } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
+import { CeoTabs } from "../_tabs";
 import { ReadMore } from "@/components/read-more";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,6 +52,7 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
 
   return (
     <Shell title="Sales targets" email={email}>
+      <CeoTabs current="/ceo/targets" />
       <p className="mt-2 text-sm">
         <Link href="/ceo" className="underline">Back to CEO</Link>
       </p>

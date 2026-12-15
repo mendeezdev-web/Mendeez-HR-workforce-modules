@@ -1007,6 +1007,7 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
     { title: "Looks", href: "/creative/looks" },
     { title: "Studio", href: "/creative/studio" },
     { title: "Models", href: "/creative/models" },
+    { title: "Competitors", href: "/creative/competitors" },
   ],
 };
 
@@ -5779,3 +5780,42 @@ export const STUDIO_CAMERAS = [
   { key: "tilt-up", label: "Tilt up from the shoes", say: "The camera tilts slowly up from the shoes to the face." },
   { key: "handheld", label: "Handheld", say: "A handheld camera with slight natural shake." },
 ] as const;
+
+// ---- app/ceo (tabs) ----
+
+/** The tabs across the top of the CEO room. Each is its own page. */
+export const CEO_TABS = [
+  { href: "/ceo", label: "Overview" },
+  { href: "/ceo/targets", label: "Sales targets" },
+  { href: "/ceo/creative", label: "Creative" },
+] as const;
+
+// ---- lib/live/ceo-creative ----
+
+/** How many Studio videos the CEO's Creative tab shows, newest work first. */
+export const CEO_CREATIVE_VIDEOS = 12;
+/** How many posted jobs the CEO's Creative tab lists. */
+export const CEO_CREATIVE_POSTED = 12;
+
+// ---- lib/services/competitors ----
+
+/** app_config key: the Instagram accounts to compare with. { usernames: string[] } */
+export const COMPETITORS_KEY = "creative_competitors";
+/** app_config key: the last scan of those accounts and the ideas written from it. */
+export const COMPETITOR_SCAN_KEY = "creative_competitor_scan";
+export const COMPETITORS_MAX = 8;
+export const IG_USERNAME = /^[a-z0-9._]{1,30}$/;
+/** How many of an account's latest posts a scan reads, and the days it counts. */
+export const COMPETITOR_POSTS = 30;
+export const COMPETITOR_DAYS = 30;
+/** The pages that carry the competitor section; a form goes back to the one it was sent from. */
+export const COMPETITOR_PAGES = ["/ceo/creative", "/creative/competitors"] as const;
+/** A Facebook Page id: digits only. */
+export const FB_PAGE_ID = /^[0-9]{5,20}$/;
+/** How many of a competitor's ads a scan keeps. */
+export const COMPETITOR_ADS = 12;
+/**
+ * The countries the Ad Library is asked about. Meta's API gives ordinary (non-political) ads only for the United
+ * Kingdom and the European Union, so these are the only places a competitor's ads can be read from.
+ */
+export const AD_LIBRARY_COUNTRIES = ["GB", "IE", "DE", "FR", "NL", "BE", "ES", "IT", "PT", "SE", "DK", "FI", "AT", "PL", "GR", "CZ", "HU", "RO", "BG", "HR", "SK", "SI", "LT", "LV", "EE", "LU", "MT", "CY"] as const;

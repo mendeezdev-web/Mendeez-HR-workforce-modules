@@ -1,10 +1,14 @@
 "use client";
 
-import { CARD, STUDIO_MODEL_IMAGES_MAX, STUDIO_QUALITIES } from "@/lib/constants";
+import { STUDIO_MODEL_IMAGES_MAX, STUDIO_QUALITIES } from "@/lib/constants";
 import type { StudioModel, StudioQuality } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Field } from "@/components/studio/ui";
 import { modelAction } from "@/lib/actions/studio";
 import { fileUrl, generate, toJpeg, upload } from "@/components/studio/image";
 
@@ -45,75 +49,78 @@ function ModelCard({ model, quality }: { model: StudioModel; quality: StudioQual
   }
 
   return (
-    <li className={`${CARD} text-sm`}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="font-medium">{model.name}</p>
-          {model.description ? <p className="text-muted-foreground">{model.description}</p> : null}
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={!!busy}
-          onClick={() => {
-            if (window.confirm(`Remove ${model.name} from the library? Pictures already made with this model stay.`)) void run("Removing…", () => act("archive"));
-          }}
-        >
-          Remove model
-        </Button>
-      </div>
-
-      {model.images.length === 0 ? (
-        <p className="mt-3 text-muted-foreground">No picture yet. Make one with AI from the description, or upload photos.</p>
-      ) : (
-        <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {model.images.map((path, i) => (
-            <li key={path}>
-              <a href={fileUrl(path)} target="_blank" rel="noreferrer">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={fileUrl(path)} alt={`${model.name}, picture ${i + 1}`} loading="lazy" className="aspect-[3/4] w-full rounded-md bg-muted object-cover" />
-              </a>
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                {i === 0 ? (
-                  <span className="font-medium">Main picture</span>
-                ) : (
-                  <button type="button" className="underline underline-offset-2" disabled={!!busy} onClick={() => void run("Saving…", () => act("main-image", path))}>
-                    Make main
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="text-muted-foreground underline underline-offset-2"
-                  disabled={!!busy}
-                  onClick={() => {
-                    if (window.confirm("Delete this picture?")) void run("Deleting…", () => act("remove-image", path));
-                  }}
-                >
-                  Delete
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button size="sm" disabled={!!busy || full} onClick={() => void run("Making the picture…", () => generate({ kind: "model", model: model.id, view: "portrait", quality }))}>
-          {model.images.length ? "AI: another portrait" : "AI: make portrait"}
-        </Button>
-        {model.images.length ? (
-          <Button size="sm" variant="outline" disabled={!!busy || full} onClick={() => void run("Making the picture…", () => generate({ kind: "model", model: model.id, view: "full", quality }))}>
-            AI: full body
+    <li>
+      <Card className="h-full">
+        <CardHeader>
+          <CardTitle>{model.name}</CardTitle>
+          {model.description ? <CardDescription>{model.description}</CardDescription> : null}
+          <CardAction>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!!busy}
+              onClick={() => {
+                if (window.confirm(`Remove ${model.name} from the library? Pictures already made with this model stay.`)) void run("Removing…", () => act("archive"));
+              }}
+            >
+              Remove model
+            </Button>
+          </CardAction>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          {model.images.length === 0 ? (
+            <p className="text-muted-foreground">No picture yet. Make one with AI from the description, or upload photos.</p>
+          ) : (
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {model.images.map((path, i) => (
+                <li key={path} className="grid content-start gap-1">
+                  <a href={fileUrl(path)} target="_blank" rel="noreferrer">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={fileUrl(path)} alt={`${model.name}, picture ${i + 1}`} loading="lazy" className="aspect-[3/4] w-full rounded-md bg-muted object-cover" />
+                  </a>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    {i === 0 ? (
+                      <Badge variant="secondary">Main picture</Badge>
+                    ) : (
+                      <Button variant="link" size="xs" className="h-auto p-0" disabled={!!busy} onClick={() => void run("Saving…", () => act("main-image", path))}>
+                        Make main
+                      </Button>
+                    )}
+                    <Button
+                      variant="link"
+                      size="xs"
+                      className="h-auto p-0 text-muted-foreground"
+                      disabled={!!busy}
+                      onClick={() => {
+                        if (window.confirm("Delete this picture?")) void run("Deleting…", () => act("remove-image", path));
+                      }}
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {full ? <p className="text-xs text-muted-foreground">This model has {STUDIO_MODEL_IMAGES_MAX} pictures, the most it keeps.</p> : null}
+          {error ? <p className="text-destructive" role="alert">{error}</p> : null}
+        </CardContent>
+        <CardFooter className="mt-auto flex-wrap gap-2">
+          <Button size="sm" disabled={!!busy || full} onClick={() => void run("Making the picture…", () => generate({ kind: "model", model: model.id, view: "portrait", quality }))}>
+            {model.images.length ? "AI: another portrait" : "AI: make portrait"}
           </Button>
-        ) : null}
-        <Button size="sm" variant="outline" disabled={!!busy || full} onClick={() => picker.current?.click()}>
-          Upload photos
-        </Button>
-        <input ref={picker} type="file" accept="image/*" multiple hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
-        {busy ? <span className="text-muted-foreground" role="status">{busy}</span> : null}
-      </div>
-      {full ? <p className="mt-2 text-xs text-muted-foreground">This model has {STUDIO_MODEL_IMAGES_MAX} pictures, the most it keeps.</p> : null}
-      {error ? <p className="mt-2 text-red-700" role="alert">{error}</p> : null}
+          {model.images.length ? (
+            <Button size="sm" variant="outline" disabled={!!busy || full} onClick={() => void run("Making the picture…", () => generate({ kind: "model", model: model.id, view: "full", quality }))}>
+              AI: full body
+            </Button>
+          ) : null}
+          <Button size="sm" variant="outline" disabled={!!busy || full} onClick={() => picker.current?.click()}>
+            Upload photos
+          </Button>
+          <input ref={picker} type="file" accept="image/*" multiple hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
+          {busy ? <span className="text-muted-foreground" role="status">{busy}</span> : null}
+        </CardFooter>
+      </Card>
     </li>
   );
 }
@@ -123,14 +130,13 @@ export function ModelLibrary({ models }: { models: StudioModel[] }) {
   if (models.length === 0) return <p className="mt-4 text-sm text-muted-foreground">No models yet. Add the first one above.</p>;
   return (
     <>
-      <label className="mt-4 flex items-center gap-2 text-sm">
-        AI quality
-        <select className="h-8 rounded-md border bg-background px-2 text-sm" value={quality} onChange={(e) => setQuality(e.target.value as StudioQuality)}>
+      <Field id="model-quality" label="AI quality" className="mt-4 w-fit">
+        <NativeSelect id="model-quality" value={quality} onChange={(e) => setQuality(e.target.value as StudioQuality)}>
           {STUDIO_QUALITIES.map((q) => (
-            <option key={q.key} value={q.key}>{q.label}</option>
+            <NativeSelectOption key={q.key} value={q.key}>{q.label}</NativeSelectOption>
           ))}
-        </select>
-      </label>
+        </NativeSelect>
+      </Field>
       <ul className="mt-3 grid gap-3 lg:grid-cols-2">
         {models.map((m) => (
           <ModelCard key={m.id} model={m} quality={quality} />

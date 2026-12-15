@@ -1,14 +1,14 @@
 import { STUDIO_PATH } from "@/lib/constants";
 import { NextResponse } from "next/server";
 import { getFile, signedFileUrl } from "@/lib/api/storage";
-import { studioUser } from "@/lib/services/studio-auth";
+import { studioViewer } from "@/lib/services/studio-auth";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/creative/file?p=<storage path>[&dl=<file name>]   a Creative Studio picture or clip, for people with the Creative module.
+// GET /api/creative/file?p=<storage path>[&dl=<file name>]   a Creative Studio picture or clip, for people with the Creative module or the CEO room.
 // A path never changes what it holds, so the browser may keep its copy.
 export async function GET(request: Request) {
-  const email = await studioUser();
+  const email = await studioViewer();
   if (!email) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
   const url = new URL(request.url);
   const path = url.searchParams.get("p") || "";

@@ -1,9 +1,10 @@
-import { NOTE_CARD, STUDIO_ID } from "@/lib/constants";
+import { STUDIO_ID } from "@/lib/constants";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/shell";
 import { FrameStudio } from "@/components/studio/frame-studio";
-import { Button } from "@/components/ui/button";
+import { Note } from "@/components/studio/ui";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { deleteProject } from "@/lib/actions/studio";
 import { requireModule } from "@/lib/access";
 import { getProject, listFrames, listModels, studioUsage } from "@/lib/records/studio";
@@ -37,7 +38,7 @@ export default async function StudioVideoPage({ params }: { params: Promise<{ id
       info={<>Step 1: open the reference video and grab the frames you want (the video stays on this computer, only the frames are saved). Step 2: for each frame pick a model and an outfit, say what to change, and make the new picture. Make it again until it is right, then turn it into a moving clip (step 3) and download the clips for the edit. Use a reference only for pose, timing and camera: always change the model, the outfit and the place.</>}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <Link href="/creative/studio" className="underline underline-offset-2">All videos</Link>
+        <Link href="/creative/studio" className={buttonVariants({ variant: "outline", size: "sm" })}>All videos</Link>
         {loaded ? (
           <form action={deleteProject}>
             <input type="hidden" name="id" value={loaded.project.id} />
@@ -45,7 +46,7 @@ export default async function StudioVideoPage({ params }: { params: Promise<{ id
           </form>
         ) : null}
       </div>
-      {error ? <p className={NOTE_CARD}>{error}</p> : null}
+      {error ? <Note tone="problem">{error}</Note> : null}
       {loaded ? <FrameStudio projectId={loaded.project.id} title={loaded.project.title} frames={loaded.frames} models={loaded.models} usage={loaded.usage} video={loaded.video} /> : null}
     </Shell>
   );
