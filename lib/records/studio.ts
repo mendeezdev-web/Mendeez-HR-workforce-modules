@@ -2,6 +2,7 @@
 // Server-only. Tables come from scripts/sql/creative-studio.sql; the pictures are files (lib/api/storage.ts).
 // Never holds cost, margin or sales.
 import {
+  STUDIO_CLIPS,
   STUDIO_FRAMES,
   STUDIO_FRAMES_MAX,
   STUDIO_GENERATIONS,
@@ -10,8 +11,9 @@ import {
   STUDIO_MONTHLY_LIMIT,
   STUDIO_PROJECTS,
   STUDIO_TAKES,
+  STUDIO_VIDEO_MONTHLY_USD,
 } from "@/lib/constants";
-import type { StudioFrame, StudioFrameSettings, StudioModel, StudioProject, StudioQuality, StudioTake, StudioUsage } from "@/lib/types";
+import type { StudioClip, StudioFrame, StudioFrameSettings, StudioModel, StudioProject, StudioQuality, StudioTake, StudioUsage } from "@/lib/types";
 import { randomBytes } from "node:crypto";
 import { dbDelete, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { removeFiles } from "@/lib/api/storage";
@@ -170,6 +172,8 @@ export async function removeFrame(id: string): Promise<void> {
   const frame = await getFrame(id);
   if (!frame) return;
   const takes = await dbSelect<{ path: string }>(STUDIO_TAKES, `select=path&frame_id=${eq(id)}`);
+  // The clips table may not be set up yet; a frame can still be deleted then.
+  const clips = await dbSelect<{ path: string }>(STUDIO_CLIPS, `select=path&frame_id=${eq(id)}`).catch(() => []);
   await dbDelete(STUDIO_FRAMES, `id=${eq(id)}`);
   // An uploaded outfit photo may have been copied to other frames: it is deleted only with its last frame.
   let own: string[] = [];
@@ -177,7 +181,7 @@ export async function removeFrame(id: string): Promise<void> {
     const others = await dbSelect<{ id: string }>(STUDIO_FRAMES, `select=id&outfit_url=${eq(frame.outfit_url)}&limit=1`);
     if (!others.length) own = [frame.outfit_url];
   }
-  await removeFiles([frame.ref_path, ...own, ...takes.map((t) => t.path)]);
+  await removeFiles([frame.ref_path, ...own, ...takes.map((t) => t.path), ...clips.map((c) => c.path).filter(Boolean)]);
 }
 
 export async function addTake(input: { frameId: string; path: string; modelName: string; outfitTitle: string; quality: StudioQuality; by: string }): Promise<StudioTake> {
@@ -225,4 +229,57 @@ export async function studioUsage(): Promise<StudioUsage> {
 
 export async function recordGeneration(by: string, kind: "take" | "model", quality: StudioQuality): Promise<void> {
   await dbInsert(STUDIO_GENERATIONS, [{ by_email: by, kind, quality }]);
+}
+
+// ---- video clips ----
+
+function monthStart(): string {
+  const pkt = new Date(Date.now() + 5 * 3600 * 1000);
+  return new Date(Date.UTC(pkt.getUTCFullYear(), pkt.getUTCMonth(), 1) - 5 * 3600 * 1000).toISOString();
+}
+
+function toClip(r: StudioClip): StudioClip {
+  return { ...r, cost_usd: Number(r.cost_usd) || 0 };
+}
+
+export async function listClips(projectId: string): Promise<StudioClip[]> {
+  const rows = await dbSelect<StudioClip>(STUDIO_CLIPS, `select=*&project_id=${eq(projectId)}&order=created_at.asc`);
+  return rows.map(toClip);
+}
+
+export async function getClip(id: string): Promise<StudioClip | null> {
+  const rows = await dbSelect<StudioClip>(STUDIO_CLIPS, `select=*&id=${eq(id)}&limit=1`);
+  return rows[0] ? toClip(rows[0]) : null;
+}
+
+export async function addClip(row: Omit<StudioClip, "created_at" | "updated_at" | "status" | "error" | "path">): Promise<StudioClip> {
+  const rows = await dbInsert<StudioClip>(STUDIO_CLIPS, [{ ...row, prompt: row.prompt.slice(0, 2000) }]);
+  return toClip(rows[0]);
+}
+
+/**
+ * Changes a clip and returns it, or null when no row matched. `onlyIf` is an extra PostgREST filter (for example
+ * `status=in.(queued,running)`), so two checks running at once cannot both take the same step.
+ */
+export async function updateClip(id: string, values: Partial<StudioClip>, onlyIf = ""): Promise<StudioClip | null> {
+  const rows = await dbUpdate<StudioClip>(STUDIO_CLIPS, `id=${eq(id)}${onlyIf ? `&${onlyIf}` : ""}`, { ...values, updated_at: new Date().toISOString() });
+  return rows[0] ? toClip(rows[0]) : null;
+}
+
+export async function removeClip(id: string): Promise<void> {
+  const clip = await getClip(id);
+  if (!clip) return;
+  await dbDelete(STUDIO_CLIPS, `id=${eq(id)}`);
+  if (clip.path) await removeFiles([clip.path]);
+}
+
+export function videoLimitUsd(): number {
+  const n = Number(process.env.STUDIO_VIDEO_MONTHLY_USD);
+  return Number.isFinite(n) && n > 0 ? n : STUDIO_VIDEO_MONTHLY_USD;
+}
+
+/** Expected cost of the clips asked for since the first of this month (Pakistan time). Failed clips are not charged, so not counted. */
+export async function videoSpentUsd(): Promise<number> {
+  const rows = await dbSelect<{ cost_usd: number }>(STUDIO_CLIPS, `select=cost_usd&created_at=gte.${encodeURIComponent(monthStart())}&status=neq.failed&order=created_at.asc`);
+  return Math.round(rows.reduce((sum, r) => sum + (Number(r.cost_usd) || 0), 0) * 100) / 100;
 }

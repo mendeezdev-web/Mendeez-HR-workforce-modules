@@ -8,6 +8,7 @@ import { deleteProject } from "@/lib/actions/studio";
 import { requireModule } from "@/lib/access";
 import { getProject, listFrames, listModels, studioUsage } from "@/lib/records/studio";
 import { studioLoadProblem } from "@/lib/services/studio-page";
+import { videoState } from "@/lib/services/studio-video";
 
 export const dynamic = "force-dynamic";
 
@@ -16,13 +17,13 @@ export default async function StudioVideoPage({ params }: { params: Promise<{ id
   const { id } = await params;
   if (!STUDIO_ID.test(id)) notFound();
 
-  let loaded: { project: NonNullable<Awaited<ReturnType<typeof getProject>>>; frames: Awaited<ReturnType<typeof listFrames>>; models: Awaited<ReturnType<typeof listModels>>; usage: Awaited<ReturnType<typeof studioUsage>> } | null = null;
+  let loaded: { project: NonNullable<Awaited<ReturnType<typeof getProject>>>; frames: Awaited<ReturnType<typeof listFrames>>; models: Awaited<ReturnType<typeof listModels>>; usage: Awaited<ReturnType<typeof studioUsage>>; video: Awaited<ReturnType<typeof videoState>> } | null = null;
   let error = "";
   try {
     const project = await getProject(id);
     if (project) {
-      const [frames, models, usage] = await Promise.all([listFrames(id), listModels(), studioUsage()]);
-      loaded = { project, frames, models, usage };
+      const [frames, models, usage, video] = await Promise.all([listFrames(id), listModels(), studioUsage(), videoState(id)]);
+      loaded = { project, frames, models, usage, video };
     }
   } catch (e) {
     error = studioLoadProblem(e);
@@ -33,7 +34,7 @@ export default async function StudioVideoPage({ params }: { params: Promise<{ id
     <Shell
       title={loaded ? loaded.project.title : "Studio"}
       email={email}
-      info={<>Step 1: open the reference video and grab the frames you want (the video stays on this computer, only the frames are saved). Step 2: for each frame pick a model and an outfit, say what to change, and make the new picture. Make it again until it is right, then download the chosen pictures for the video tool. Use a reference only for pose, timing and camera: always change the model, the outfit and the place.</>}
+      info={<>Step 1: open the reference video and grab the frames you want (the video stays on this computer, only the frames are saved). Step 2: for each frame pick a model and an outfit, say what to change, and make the new picture. Make it again until it is right, then turn it into a moving clip (step 3) and download the clips for the edit. Use a reference only for pose, timing and camera: always change the model, the outfit and the place.</>}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <Link href="/creative/studio" className="underline underline-offset-2">All videos</Link>
@@ -45,7 +46,7 @@ export default async function StudioVideoPage({ params }: { params: Promise<{ id
         ) : null}
       </div>
       {error ? <p className={NOTE_CARD}>{error}</p> : null}
-      {loaded ? <FrameStudio projectId={loaded.project.id} title={loaded.project.title} frames={loaded.frames} models={loaded.models} usage={loaded.usage} /> : null}
+      {loaded ? <FrameStudio projectId={loaded.project.id} title={loaded.project.title} frames={loaded.frames} models={loaded.models} usage={loaded.usage} video={loaded.video} /> : null}
     </Shell>
   );
 }

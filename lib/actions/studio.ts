@@ -15,6 +15,7 @@ import {
   copySettingsToAll,
   getFrame,
   moveFrame,
+  removeClip,
   removeFrame,
   removeTake,
   saveFrameSettings,
@@ -114,6 +115,17 @@ export async function saveFrame(frameId: string, settings: StudioFrameSettings, 
       const row = await getFrame(frame);
       if (row) await copySettingsToAll(row.project_id, clean);
     }
+    return { ok: true };
+  } catch (e) {
+    return problem(e);
+  }
+}
+
+/** Deletes a finished or failed clip and its video file. */
+export async function clipAction(clipId: string, what: "remove"): Promise<Done> {
+  await requireModule("creative");
+  try {
+    if (what === "remove") await removeClip(id(clipId));
     return { ok: true };
   } catch (e) {
     return problem(e);

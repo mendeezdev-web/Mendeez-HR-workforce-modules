@@ -1,7 +1,7 @@
 "use client";
 
-import { CARD, STUDIO_FRAMES_MAX, STUDIO_QUALITIES } from "@/lib/constants";
-import type { StudioFrame, StudioFrameSettings, StudioModel, StudioProduct, StudioQuality, StudioUsage } from "@/lib/types";
+import { CARD, STUDIO_FRAMES_MAX, STUDIO_QUALITIES, STUDIO_VIDEO_MODELS, STUDIO_VIDEO_RESOLUTIONS, STUDIO_VIDEO_SECONDS } from "@/lib/constants";
+import type { StudioFrame, StudioFrameSettings, StudioModel, StudioProduct, StudioQuality, StudioUsage, StudioVideoState } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { findProducts, frameAction, saveFrame } from "@/lib/actions/studio";
+import { ClipPanel, clipPrice } from "@/components/studio/clip-panel";
 import { fileUrl, generate, outfitSrc, toJpeg, upload } from "@/components/studio/image";
 
 const SELECT = "h-8 w-full rounded-md border bg-background px-2 text-sm";
@@ -185,13 +186,25 @@ function ProductPicker({ open, onClose, onPick }: { open: boolean; onClose: () =
   );
 }
 
-export function FrameStudio({ projectId, title, frames, models, usage }: { projectId: string; title: string; frames: StudioFrame[]; models: StudioModel[]; usage: StudioUsage }) {
+export function FrameStudio({ projectId, title, frames, models, usage, video }: { projectId: string; title: string; frames: StudioFrame[]; models: StudioModel[]; usage: StudioUsage; video: StudioVideoState }) {
   const router = useRouter();
   const [quality, setQuality] = useState<StudioQuality>("fast");
   const [edits, setEdits] = useState<Record<string, StudioFrameSettings>>({});
   const [busy, setBusy] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pickFor, setPickFor] = useState("");
+  const videoModels = STUDIO_VIDEO_MODELS.filter((m) => video?.models.includes(m.key));
+  const [clip, setClip] = useState<{ model: string; seconds: number; resolution: string }>({ model: videoModels[0]?.key ?? "", seconds: 5, resolution: "720p" });
+  const clipModel = videoModels.find((m) => m.key === clip.model);
+  const videoLeft = video ? video.limitUsd - video.spentUsd : 0;
+  /** Why no clip can be made now, for every frame alike. */
+  const clipBlocked = !video
+    ? "Clips are not set up yet: run scripts/sql/creative-studio-clips.sql once in the Supabase SQL editor."
+    : !clipModel
+      ? "No video service is connected. Add HIGGSFIELD_API_KEY (or ARK_API_KEY for Seedance direct) to the app's settings."
+      : clipPrice(clip) > videoLeft
+        ? `This month's video limit of $${video.limitUsd} is used up ($${video.spentUsd.toFixed(2)} spent).`
+        : "";
   const [allNote, setAllNote] = useState("");
   const outfitPicker = useRef<HTMLInputElement>(null);
   const outfitFor = useRef("");
@@ -336,6 +349,37 @@ export function FrameStudio({ projectId, title, frames, models, usage }: { proje
         </p>
         {models.length === 0 ? <p className="mt-1 text-muted-foreground">There are no models yet. Add them under Creative, Models, then pick one here.</p> : null}
 
+        {video && videoModels.length ? (
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="font-medium">3. Clips</span>
+            <label className="flex items-center gap-2">
+              Video model
+              <select className="h-8 rounded-md border bg-background px-2 text-sm" value={clip.model} onChange={(e) => setClip((c) => ({ ...c, model: e.target.value }))}>
+                {videoModels.map((m) => (
+                  <option key={m.key} value={m.key}>{m.label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              Length
+              <select className="h-8 rounded-md border bg-background px-2 text-sm" value={clip.seconds} onChange={(e) => setClip((c) => ({ ...c, seconds: Number(e.target.value) }))}>
+                {STUDIO_VIDEO_SECONDS.filter((n) => !clipModel || (n >= clipModel.minSeconds && n <= clipModel.maxSeconds)).map((n) => (
+                  <option key={n} value={n}>{n} seconds</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              Size
+              <select className="h-8 rounded-md border bg-background px-2 text-sm" value={clip.resolution} onChange={(e) => setClip((c) => ({ ...c, resolution: e.target.value }))}>
+                {STUDIO_VIDEO_RESOLUTIONS.map((r) => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+              </select>
+            </label>
+            <span className="text-muted-foreground">Video this month: ${video.spentUsd.toFixed(2)} of ${video.limitUsd}.</span>
+          </div>
+        ) : null}
+
         {frames.length === 0 ? (
           <p className="mt-3 text-muted-foreground">No frames yet. Open the reference video above and grab the first one.</p>
         ) : (
@@ -467,6 +511,9 @@ export function FrameStudio({ projectId, title, frames, models, usage }: { proje
                       <div className="grid h-full min-h-32 place-items-center rounded-md border border-dashed p-4 text-center text-muted-foreground">The new picture shows here.</div>
                     )}
                   </div>
+                  {chosen ? (
+                    <ClipPanel frameId={f.id} frameNo={i + 1} title={title} clips={(video?.clips ?? []).filter((c) => c.frame_id === f.id)} settings={clip} blocked={clipBlocked} />
+                  ) : null}
                 </li>
               );
             })}

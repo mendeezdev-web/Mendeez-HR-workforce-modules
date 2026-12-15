@@ -5713,7 +5713,7 @@ export const STUDIO_GENERATIONS = "app_studio_generations";
 /** Private Supabase storage bucket for every studio picture. Read only through /api/creative/file. */
 export const STUDIO_BUCKET = "creative-studio";
 /** A storage path the studio wrote: models/<id>/<file>.jpg, frames/<project>/<frame>/<file>.jpg. */
-export const STUDIO_PATH = /^(models|frames)\/[a-z0-9]+(\/[a-z0-9-]+){1,2}\.(jpg|png|webp)$/;
+export const STUDIO_PATH = /^(models|frames)\/[a-z0-9]+(\/[a-z0-9-]+){1,2}\.(jpg|png|webp|mp4)$/;
 export const STUDIO_ID = /^[a-z0-9]{6,24}$/;
 export const STUDIO_MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 /** px on the longer side. The browser shrinks a picture to this before sending it. */
@@ -5735,3 +5735,47 @@ export const STUDIO_QUALITIES = [
 ] as const;
 /** The picture shapes the image model can make. A frame gets the one nearest to its reference picture. */
 export const STUDIO_ASPECTS = ["9:16", "2:3", "3:4", "4:5", "1:1", "5:4", "4:3", "3:2", "16:9", "21:9"] as const;
+
+// ---- lib/services/studio-video ----
+
+export const STUDIO_CLIPS = "app_studio_clips";
+/**
+ * The video models the Studio can use. A model shows only when its service has a key: HIGGSFIELD_API_KEY
+ * ("key id:key secret" from console.higgsfield.ai) or ARK_API_KEY (BytePlus ModelArk, Seedance direct).
+ * `usdPerSecond` is the 720p price used when the service gives no estimate; 480p is counted at half.
+ */
+export const STUDIO_VIDEO_MODELS = [
+  { key: "hf-seedance-25", provider: "higgsfield", label: "Seedance 2.5 (Higgsfield)", model: "bytedance/seedance-2.5/image-to-video", minSeconds: 4, maxSeconds: 15, usdPerSecond: 0.24 },
+  { key: "hf-kling-3-turbo", provider: "higgsfield", label: "Kling 3.0 Turbo (Higgsfield)", model: "kling-video/v3.0-turbo/image-to-video", minSeconds: 3, maxSeconds: 15, usdPerSecond: 0.12 },
+  { key: "bp-seedance-25-flash", provider: "byteplus", label: "Seedance 2.5 Flash (direct)", model: "dreamina-seedance-2-5-flash-261115", minSeconds: 4, maxSeconds: 15, usdPerSecond: 0.15 },
+  { key: "bp-seedance-25", provider: "byteplus", label: "Seedance 2.5 (direct)", model: "dreamina-seedance-2-5-260628", minSeconds: 4, maxSeconds: 15, usdPerSecond: 0.231 },
+] as const;
+export const STUDIO_VIDEO_SECONDS = [4, 5, 6, 8, 10] as const;
+export const STUDIO_VIDEO_RESOLUTIONS = ["720p", "480p"] as const;
+/** US dollars of video per calendar month (Pakistan time), all people together. STUDIO_VIDEO_MONTHLY_USD overrides it. */
+export const STUDIO_VIDEO_MONTHLY_USD = 40;
+/** A clip still not finished after this long is marked failed. */
+export const STUDIO_CLIP_GIVE_UP_MS = 30 * 60 * 1000;
+export const STUDIO_CLIP_MAX_BYTES = 120 * 1024 * 1024;
+
+/** How the model moves in a clip. `say` is the sentence given to the video model. */
+export const STUDIO_MOVES = [
+  { key: "still", label: "Stands, small natural movement", say: "The model stays in place with small natural movement: breathing, a slight shift of weight, a blink." },
+  { key: "walk-in", label: "Walks toward the camera", say: "The model walks toward the camera at a calm, confident pace." },
+  { key: "walk-past", label: "Walks past the camera", say: "The model walks forward and passes the camera to one side." },
+  { key: "walk-away", label: "Walks away", say: "The model turns and walks away from the camera." },
+  { key: "turn", label: "Turns to show the outfit", say: "The model turns slowly in place to show the outfit from the side and back to the front." },
+  { key: "look", label: "Turns head and looks at the camera", say: "The model slowly turns the head and looks into the camera." },
+  { key: "adjust", label: "Adjusts the outfit", say: "The model adjusts the outfit with one hand, a cuff or the collar, in a relaxed way." },
+] as const;
+/** How the camera moves in a clip. */
+export const STUDIO_CAMERAS = [
+  { key: "static", label: "Still camera", say: "The camera does not move." },
+  { key: "push-in", label: "Slow push in", say: "The camera moves slowly toward the model." },
+  { key: "pull-out", label: "Slow pull out", say: "The camera moves slowly back from the model." },
+  { key: "pan", label: "Slow pan", say: "The camera pans slowly sideways, keeping the model in frame." },
+  { key: "orbit", label: "Orbit around the model", say: "The camera circles slowly around the model." },
+  { key: "follow", label: "Follows the model", say: "The camera follows the model, steady and smooth." },
+  { key: "tilt-up", label: "Tilt up from the shoes", say: "The camera tilts slowly up from the shoes to the face." },
+  { key: "handheld", label: "Handheld", say: "A handheld camera with slight natural shake." },
+] as const;

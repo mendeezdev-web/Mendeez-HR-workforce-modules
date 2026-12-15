@@ -29,14 +29,33 @@ async function ensureBucket() {
   bucketReady = true;
 }
 
-export async function putFile(path: string, bytes: Buffer, contentType: string): Promise<void> {
+/** Saves a file. `timeoutMs` is for a large file (a video): it is sent once with that much time, instead of the usual short tries. */
+export async function putFile(path: string, bytes: Buffer, contentType: string, timeoutMs?: number): Promise<void> {
   await ensureBucket();
-  const res = await supabaseRequest(objectUrl(path), () => ({
+  const init = (): RequestInit => ({
     method: "POST",
     headers: { ...supabaseServiceAuth(), "Content-Type": contentType, "x-upsert": "true" },
     body: new Uint8Array(bytes),
-  }));
+  });
+  const res = timeoutMs ? await fetch(objectUrl(path), { ...init(), cache: "no-store", signal: AbortSignal.timeout(timeoutMs) }) : await supabaseRequest(objectUrl(path), init);
   if (!res.ok) throw new StorageError(`file save failed (${res.status})`);
+}
+
+/**
+ * An address the browser can read the file from directly for `seconds`, for videos: Supabase serves them in parts, so
+ * the player can seek. Give it only to someone already allowed to see the file. `downloadAs` makes it a download.
+ */
+export async function signedFileUrl(path: string, seconds: number, downloadAs?: string): Promise<string> {
+  if (!supabaseConfigured()) throw new StorageError("Supabase is not configured");
+  const res = await supabaseRequest(`${supabaseBase()}/storage/v1/object/sign/${STUDIO_BUCKET}/${path}`, () => ({
+    method: "POST",
+    headers: { ...supabaseServiceAuth(), "Content-Type": "application/json" },
+    body: JSON.stringify({ expiresIn: seconds }),
+  }));
+  if (!res.ok) throw new StorageError(`file sign failed (${res.status})`);
+  const signed = ((await res.json()) as { signedURL?: string }).signedURL;
+  if (!signed) throw new StorageError("file sign failed");
+  return `${supabaseBase()}/storage/v1${signed}${downloadAs ? `&download=${encodeURIComponent(downloadAs)}` : ""}`;
 }
 
 /** The file, or null when there is none at that path. */

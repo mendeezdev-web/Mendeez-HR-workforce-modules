@@ -8979,3 +8979,39 @@ export type StudioFrameSettings = { model_id: string | null; outfit_url: string;
 export type StudioProduct = { title: string; images: string[] };
 
 export type StudioUsage = { used: number; limit: number };
+
+// ---- lib/services/studio-video ----
+
+export type StudioClipStatus = "queued" | "running" | "saving" | "done" | "failed";
+
+export type StudioClip = {
+  id: string;
+  project_id: string;
+  frame_id: string;
+  take_path: string;
+  provider: "higgsfield" | "byteplus";
+  model: string;
+  request_id: string;
+  status_url: string;
+  status: StudioClipStatus;
+  error: string;
+  path: string;
+  prompt: string;
+  movement: string;
+  camera: string;
+  seconds: number;
+  resolution: string;
+  cost_usd: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+/** What the Studio page knows about video: null when the clips table is missing. */
+export type StudioVideoState = {
+  clips: StudioClip[];
+  /** Keys of STUDIO_VIDEO_MODELS whose service has a key. Empty when no video key is set. */
+  models: string[];
+  spentUsd: number;
+  limitUsd: number;
+} | null;
