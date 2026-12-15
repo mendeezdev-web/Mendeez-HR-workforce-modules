@@ -1,0 +1,31 @@
+import { STUDIO_PATH } from "@/lib/constants";
+import { NextResponse } from "next/server";
+import { getFile } from "@/lib/api/storage";
+import { studioUser } from "@/lib/services/studio-auth";
+
+export const dynamic = "force-dynamic";
+
+// GET /api/creative/file?p=<storage path>[&dl=<file name>]   a Creative Studio picture, for people with the Creative module.
+// A path never changes what it holds, so the browser may keep its copy.
+export async function GET(request: Request) {
+  const email = await studioUser();
+  if (!email) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
+  const url = new URL(request.url);
+  const path = url.searchParams.get("p") || "";
+  if (!STUDIO_PATH.test(path)) return NextResponse.json({ error: "Unknown picture." }, { status: 400 });
+  try {
+    const file = await getFile(path);
+    if (!file) return NextResponse.json({ error: "Unknown picture." }, { status: 404 });
+    const type = /^image\/(jpeg|png|webp)$/.test(file.contentType) ? file.contentType : "image/jpeg";
+    const name = (url.searchParams.get("dl") || "").replace(/[^a-zA-Z0-9._-]/g, "").slice(0, 80);
+    return new Response(new Uint8Array(file.data), {
+      headers: {
+        "Content-Type": type,
+        "Cache-Control": "private, max-age=86400, immutable",
+        ...(name ? { "Content-Disposition": `attachment; filename="${name}"` } : {}),
+      },
+    });
+  } catch {
+    return NextResponse.json({ error: "The picture could not be read. Try again." }, { status: 502 });
+  }
+}

@@ -1005,6 +1005,8 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
   creative: [
     { title: "Plan", href: "/creative/plan" },
     { title: "Looks", href: "/creative/looks" },
+    { title: "Studio", href: "/creative/studio" },
+    { title: "Models", href: "/creative/models" },
   ],
 };
 
@@ -5699,3 +5701,37 @@ export const PLAN_RULES = {
   launchMaxUnits: 600,
   rebalanceMaxLines: 300,
 };
+
+// ---- lib/records/studio ----
+
+// Creative Studio: the Model Library and the Frame Studio. Tables are created by scripts/sql/creative-studio.sql.
+export const STUDIO_MODELS = "app_studio_models";
+export const STUDIO_PROJECTS = "app_studio_projects";
+export const STUDIO_FRAMES = "app_studio_frames";
+export const STUDIO_TAKES = "app_studio_takes";
+export const STUDIO_GENERATIONS = "app_studio_generations";
+/** Private Supabase storage bucket for every studio picture. Read only through /api/creative/file. */
+export const STUDIO_BUCKET = "creative-studio";
+/** A storage path the studio wrote: models/<id>/<file>.jpg, frames/<project>/<frame>/<file>.jpg. */
+export const STUDIO_PATH = /^(models|frames)\/[a-z0-9]+(\/[a-z0-9-]+){1,2}\.(jpg|png|webp)$/;
+export const STUDIO_ID = /^[a-z0-9]{6,24}$/;
+export const STUDIO_MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+/** px on the longer side. The browser shrinks a picture to this before sending it. */
+export const STUDIO_MAX_SIDE = 1600;
+export const STUDIO_MODEL_IMAGES_MAX = 6;
+/** How many of a model's pictures are sent to the AI with each frame. */
+export const STUDIO_MODEL_REFS = 2;
+export const STUDIO_FRAMES_MAX = 40;
+/** AI pictures per calendar month (Pakistan time), all people together. STUDIO_MONTHLY_LIMIT overrides it. */
+export const STUDIO_MONTHLY_LIMIT = 600;
+/** Product pictures may only be fetched from Shopify's file host. */
+export const STUDIO_OUTFIT_HOST = "cdn.shopify.com";
+
+// ---- lib/services/studio ----
+
+export const STUDIO_QUALITIES = [
+  { key: "fast", label: "Fast", model: "gemini-3.1-flash-image" },
+  { key: "best", label: "Best (slower, costs more)", model: "gemini-3-pro-image" },
+] as const;
+/** The picture shapes the image model can make. A frame gets the one nearest to its reference picture. */
+export const STUDIO_ASPECTS = ["9:16", "2:3", "3:4", "4:5", "1:1", "5:4", "4:3", "3:2", "16:9", "21:9"] as const;

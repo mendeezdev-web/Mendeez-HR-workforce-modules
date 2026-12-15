@@ -75,3 +75,50 @@ export async function geminiGenerate(input: {
 export function geminiText(system: string, user: string, maxTokens = 700) {
   return geminiGenerate({ system, user, maxTokens });
 }
+
+type ImageReply = {
+  candidates?: { content?: { parts?: { text?: string; inlineData?: { mimeType?: string; data?: string } }[] }; finishReason?: string }[];
+  promptFeedback?: { blockReason?: string };
+};
+
+/**
+ * One picture made by an image model, from words and (optionally) pictures to follow. The pictures are sent before the
+ * words, in the order given, so the prompt can call them "image 1", "image 2". Throws "missing-key",
+ * "gemini-<http status>", "blocked" (Google's safety filter stopped it) or "no-image" (the model answered without one).
+ */
+export async function geminiImage(input: {
+  model: string;
+  prompt: string;
+  images?: GeminiImage[];
+  /** e.g. "9:16". Left out, the model picks the shape. */
+  aspect?: string;
+  timeoutMs?: number;
+}): Promise<{ data: Buffer; mediaType: string }> {
+  const key = process.env.GEMINI_API_KEY?.trim();
+  if (!key) throw new Error("missing-key");
+  const parts = [
+    ...(input.images || []).map((im) => ({ inlineData: { mimeType: im.mediaType, data: im.data } })),
+    { text: input.prompt },
+  ];
+  const resp = await fetch(`${BASE}${input.model}:generateContent`, {
+    method: "POST",
+    headers: { "x-goog-api-key": key, "content-type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts }],
+      generationConfig: {
+        responseModalities: ["IMAGE"],
+        ...(input.aspect ? { imageConfig: { aspectRatio: input.aspect } } : {}),
+      },
+    }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(input.timeoutMs ?? 240_000),
+  });
+  if (!resp.ok) throw new Error("gemini-" + resp.status);
+  const body = (await resp.json()) as ImageReply;
+  const first = body.candidates?.[0];
+  const reason = first?.finishReason || "";
+  if (body.promptFeedback?.blockReason || /SAFETY|PROHIBITED|IMAGE_OTHER|BLOCK/.test(reason)) throw new Error("blocked");
+  const picture = (first?.content?.parts || []).find((p) => p.inlineData?.data)?.inlineData;
+  if (!picture?.data) throw new Error("no-image");
+  return { data: Buffer.from(picture.data, "base64"), mediaType: picture.mimeType || "image/png" };
+}

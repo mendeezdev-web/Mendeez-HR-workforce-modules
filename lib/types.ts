@@ -8945,3 +8945,37 @@ export type TreasuryDoc = Record<string, unknown> & {
 export type TreasuryFormFieldDef = { name: string; label: string; kind: "text" | "int" | "date" | "enum"; required?: boolean; options?: string[] };
 
 export type TreasuryResult = { ok: true; value: TreasuryDoc } | { ok: false; error: string };
+
+// ---- lib/records/studio ----
+
+export type StudioQuality = "fast" | "best";
+
+/** A Mendeez model. `images` are storage paths; the first one is the main picture. */
+export type StudioModel = { id: string; name: string; description: string; images: string[]; created_by: string; created_at: string };
+
+export type StudioProject = { id: string; title: string; note: string; created_by: string; created_at: string };
+
+export type StudioTake = { id: string; frame_id: string; path: string; model_name: string; outfit_title: string; quality: StudioQuality; created_by: string; created_at: string };
+
+export type StudioFrame = {
+  id: string;
+  project_id: string;
+  position: number;
+  ref_path: string;
+  width: number;
+  height: number;
+  model_id: string | null;
+  /** A Shopify picture address, a storage path the studio wrote, or "" when no outfit is picked. */
+  outfit_url: string;
+  outfit_title: string;
+  direction: string;
+  background: string;
+  chosen_take: string | null;
+  takes: StudioTake[];
+};
+
+export type StudioFrameSettings = { model_id: string | null; outfit_url: string; outfit_title: string; direction: string; background: string };
+
+export type StudioProduct = { title: string; images: string[] };
+
+export type StudioUsage = { used: number; limit: number };
