@@ -64,7 +64,7 @@ function shape(node: EcomOpsNode, outcomes: Record<string, { s: EcomDeskOutcome 
 }
 
 export function postexConfigured() {
-  return Boolean(process.env.POSTEX_API_TOKEN?.trim());
+  return Boolean(process.env.POSTEX_API_TOKEN?.trim() && process.env.POSTEX_API_BASE?.trim());
 }
 
 export async function getEcomOps() {

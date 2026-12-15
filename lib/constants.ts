@@ -1374,7 +1374,7 @@ export const META_TOKEN_MISSING = "META_ACCESS_TOKEN is not set";
 
 // ---- lib/api/postex ----
 
-export const PX_BASE = "https://api.postex.pk/services/integration/api/order/v1";
+// The PostEx address is in the environment: POSTEX_API_BASE.
 
 export const LIST_CHUNK_DAYS = 10;
 
@@ -1383,6 +1383,20 @@ export const LIST_TIMEOUT_MS = 60_000;
 export const DETAIL_TIMEOUT_MS = 20_000;
 
 export const TRIES = 3;
+
+// ---- lib/api/xstak ----
+
+// The two XStak addresses are in the environment: XSTAK_TOKEN_URL and XSTAK_ORDERS_BASE.
+
+/** A token lives 300 s. It is asked for again when less than this is left. */
+export const XSTAK_TOKEN_MARGIN_MS = 60_000;
+
+export const XSTAK_PAGE_SIZE = 100;
+
+/** A stop for the page loop, so a wrong "more pages" answer cannot loop for ever (200 pages = 20,000 orders). */
+export const XSTAK_MAX_PAGES = 200;
+
+export const XSTAK_TIMEOUT_MS = 30_000;
 
 // ---- lib/api/shopify ----
 

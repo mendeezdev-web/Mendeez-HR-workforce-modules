@@ -103,7 +103,7 @@ async function OpsBody({ view, q, page, email }: { view: EcomOpsView; q: OpsQuer
       {board && view === "couriers" ? <CouriersView board={board} courier={q.courier} state={q.state} page={page} showMoney={!shopLock(email)} history={history} range={range} older={olderParcels} imported={{ id: q.imported, rows: q.rows, courier: q.co, error: q.err?.slice(0, 300), finance: canOpen(email, "finance") }} /> : null}
       {data && !data.postex ? (
         <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
-          Tracking, failed deliveries, and courier settlement stay blank until POSTEX_API_TOKEN is in mendeez-live/.env.local. They are not filled from an old file.
+          Tracking, failed deliveries, and courier settlement stay blank until POSTEX_API_TOKEN and POSTEX_API_BASE are in mendeez-live/.env.local. They are not filled from an old file.
         </p>
       ) : null}
       {data && view === "confirm" ? <Orders rows={data.confirm} view="confirm" page={page} note={`${data.confirm.length} cash-on-delivery orders from the last 7 days that are still open and not confirmed.`} /> : null}

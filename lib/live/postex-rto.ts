@@ -13,7 +13,7 @@
 // to re-read keeps its last good rows. The calls themselves (10-day pieces, retries, timeouts) are in lib/api/postex.ts.
 import { CLOSED_MONTH_TTL_MS, FAIL_TTL_MS, LIVE_TTL_MS, MONTH_CONCURRENCY, OPEN_MONTH_TTL_MS, PKT_OFFSET_MS, POSTEX_RTO_STALE_OK_MS, PX_FIRST_MONTH, PX_FROM, UNSHIPPED, monthCache } from "@/lib/constants";
 import type { PostexParcel, PostexRead, PostexRow } from "@/lib/types";
-import { keepRunning, mapLimit, postexOrders, postexToken, postexWhy } from "@/lib/api/postex";
+import { keepRunning, mapLimit, postexMissing, postexOrders, postexWhy } from "@/lib/api/postex";
 
 let read: { at: number; ttl: number; data: PostexRead } | null = null;
 let inflight: Promise<PostexRead> | null = null;
@@ -97,7 +97,7 @@ function buildRow(parcels: PostexParcel[], recentMonths: string[]): PostexRow {
 }
 
 async function computeRead(): Promise<PostexRead> {
-  if (!postexToken()) return { live: false, reason: "POSTEX_API_TOKEN is not set" };
+  if (postexMissing()) return { live: false, reason: postexMissing() };
   try {
     const now = pktNow();
     const today = now.toISOString().slice(0, 10);

@@ -488,7 +488,7 @@ async function buildBoard(): Promise<Board> {
     ordersInWindow: inWindow,
     sources: {
       shopify: `live, read ${shopifyAt} PKT`,
-      postex: pxRead.live ? `live, read ${pxRead.at} PKT` : postexDeskConfigured() ? `not read: ${pxRead.reason}` : "POSTEX_API_TOKEN is not set",
+      postex: pxRead.live ? `live, read ${pxRead.at} PKT` : postexDeskConfigured() ? `not read: ${pxRead.reason}` : pxRead.reason,
       gtech: ships ? `live, ${ships.length} e-com challans since ${from}` : `not read: ${shipsR.status === "rejected" && shipsR.reason instanceof Error ? shipsR.reason.message : "GTech did not answer"}`,
       stock: net ? "live network stock" : "not read, so the out-of-stock card is empty",
       postexLive: pxRead.live,

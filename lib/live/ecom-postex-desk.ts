@@ -15,7 +15,7 @@
 // The calls themselves (10-day pieces, retries on timeouts and 5xx) are in lib/api/postex.ts.
 import { DETAIL_CONCURRENCY, ECOM_POSTEX_DESK_FAIL_TTL_MS, ECOM_POSTEX_DESK_STALE_OK_MS, HIST_TTL_MS, LIST_CONCURRENCY, LIST_TTL_MS, PAY_RECHECK_MS, hist, pay } from "@/lib/constants";
 import type { DeskParcel, DeskPostexRead, PxEvent, PxHistory, PxPay } from "@/lib/types";
-import { keepRunning, postexConfigured, postexGet, postexOrders, postexWhy } from "@/lib/api/postex";
+import { keepRunning, postexConfigured, postexGet, postexMissing, postexOrders, postexWhy } from "@/lib/api/postex";
 
 let list: { at: number; ttl: number; from: string; data: DeskPostexRead } | null = null;
 let listInflight: Promise<DeskPostexRead> | null = null;
@@ -49,7 +49,7 @@ export function pxRef(v: unknown) {
 }
 
 async function readList(from: string): Promise<DeskPostexRead> {
-  if (!postexConfigured()) return { live: false, reason: "POSTEX_API_TOKEN is not set" };
+  if (!postexConfigured()) return { live: false, reason: postexMissing() };
   try {
     const today = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
     const rows = await postexOrders(from, today, LIST_CONCURRENCY);

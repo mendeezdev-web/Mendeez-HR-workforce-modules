@@ -2,16 +2,20 @@
 // lib/live/ecom-postex-desk.ts (E-com Ops board).
 //
 // READ-ONLY: GET requests only. POSTEX_API_TOKEN stays on the server and is never logged or put in an error message.
+// The address comes from the environment too (POSTEX_API_BASE, ending in /order/v1).
 //
 // Measured on 2026-12-08: /get-all-order takes about 13 ms per parcel (one full month, 2,650 parcels: 36 s; 10 days: 9-10 s).
 // The order list is therefore always read in pieces of at most LIST_CHUNK_DAYS days, each with a long timeout. The
 // returns reader used to ask for a whole month with a 20 s timeout, so every month timed out and the courier card
 // never loaded.
-import { DETAIL_TIMEOUT_MS, LIST_CHUNK_DAYS, LIST_TIMEOUT_MS, PX_BASE, TRIES } from "@/lib/constants";
+import { DETAIL_TIMEOUT_MS, LIST_CHUNK_DAYS, LIST_TIMEOUT_MS, TRIES } from "@/lib/constants";
 import { after } from "next/server";
 
 export const postexToken = () => process.env.POSTEX_API_TOKEN?.trim() ?? "";
-export const postexConfigured = () => Boolean(postexToken());
+export const postexBase = () => (process.env.POSTEX_API_BASE?.trim() ?? "").replace(/\/+$/, "");
+/** Which PostEx setting is missing, as a sentence for a page. "" when both are set. */
+export const postexMissing = () => (!postexToken() ? "POSTEX_API_TOKEN is not set" : !postexBase() ? "POSTEX_API_BASE is not set" : "");
+export const postexConfigured = () => !postexMissing();
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -22,7 +26,8 @@ export function postexWhy(e: unknown): string {
   const http = e.message.match(/HTTP (\d+)/);
   if (http) return `PostEx answered HTTP ${http[1]}`;
   if (/unexpected answer/.test(e.message)) return "PostEx sent an answer the dashboard could not read";
-  if (/not set/.test(e.message)) return "POSTEX_API_TOKEN is not set";
+  const unset = e.message.match(/^POSTEX_API_(TOKEN|BASE) is not set$/);
+  if (unset) return unset[0];
   return "PostEx did not answer";
 }
 
@@ -32,13 +37,14 @@ export function postexWhy(e: unknown): string {
  */
 export async function postexGet(path: string, timeoutMs = DETAIL_TIMEOUT_MS): Promise<Record<string, unknown>> {
   const tk = postexToken();
-  if (!tk) throw new Error("POSTEX_API_TOKEN is not set");
+  const base = postexBase();
+  if (!tk || !base) throw new Error(postexMissing());
   let last: unknown = new Error("PostEx unreachable");
   for (let attempt = 0; attempt < TRIES; attempt++) {
     if (attempt) await sleep(2000 * attempt);
     let res: Response;
     try {
-      res = await fetch(PX_BASE + path, { method: "GET", headers: { token: tk }, cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
+      res = await fetch(base + path, { method: "GET", headers: { token: tk }, cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
     } catch (e) {
       last = e; // timeout or network error: try again
       continue;
