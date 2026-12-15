@@ -32,6 +32,14 @@ function staleHours(stamp: string) {
   return (Date.now() - at) / 3600000;
 }
 
+/** A saved feed from before shop_nets existed has none: the branch view then shows the people's total only. */
+function readShopNets(value: unknown): Record<string, number> {
+  if (!value || typeof value !== "object") return {};
+  const out: Record<string, number> = {};
+  for (const [code, net] of Object.entries(value as Record<string, unknown>)) out[code] = n(net);
+  return out;
+}
+
 async function load(): Promise<SalesMonth> {
   const raw = (await getCommissionV2()) as unknown as Record<string, unknown>;
   const month = text(raw.month);
@@ -105,6 +113,7 @@ async function load(): Promise<SalesMonth> {
     rungs,
     bigBill: thresholds.length ? Math.min(...thresholds) : null,
     people,
+    shopNets: readShopNets(raw.shop_nets),
     error: "",
   };
 }
@@ -128,6 +137,7 @@ export async function getSalesMonth(): Promise<SalesMonth> {
       rungs: [],
       bigBill: null,
       people: [],
+      shopNets: {},
       error: "This month's salesperson figures are not on this server.",
     };
   }
@@ -156,6 +166,10 @@ export type MonthBranch = {
   remaining: number | null;
   projAchievement: number | null;
   share: number | null;
+  /** the shop's own net sales for the same days (every bill), or null when the feed has none */
+  shopNet: number | null;
+  /** shopNet less the listed people's net: the manager's bills, bills with no salesperson, and bills by people listed elsewhere */
+  others: number | null;
 };
 
 /**
@@ -163,8 +177,14 @@ export type MonthBranch = {
  * units over bills, and so on), not averaged, so a branch with more bills counts for more. Achievement is net sales of
  * the people with a target over their targets. `share` is the branch's part of `totalNet`, the sales of every branch shown.
  */
-export function branchMonth(people: MonthPerson[], branches: { code: string; name: string }[], totalNet: number): MonthBranch[] {
+export function branchMonth(
+  people: MonthPerson[],
+  branches: { code: string; name: string }[],
+  totalNet: number,
+  shopNets: Record<string, number> = {},
+): MonthBranch[] {
   return branches.map((branch) => {
+    const shopNet = branch.code in shopNets ? shopNets[branch.code] : null;
     const mine = people.filter((person) => person.shopCode === branch.code);
     const sum = (pick: (person: MonthPerson) => number) => mine.reduce((total, person) => total + pick(person), 0);
     const net = sum((p) => p.net);
@@ -193,6 +213,8 @@ export function branchMonth(people: MonthPerson[], branches: { code: string; nam
       remaining: remainingKnown.length ? remainingKnown.reduce((total, p) => total + (p.remaining || 0), 0) : null,
       projAchievement: target > 0 && projKnown.length ? (projNet / target) * 100 : null,
       share: totalNet > 0 ? (net / totalNet) * 100 : null,
+      shopNet,
+      others: shopNet == null ? null : shopNet - net,
     };
   });
 }

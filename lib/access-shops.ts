@@ -8,14 +8,18 @@ import { shopScopeOf } from "@/lib/access";
 import { inScope } from "@/lib/access-scope";
 import { readTerritories } from "@/lib/live/targets-config";
 
-export async function scopeFor(email: string): Promise<Scope> {
+/**
+ * `view: true` gives the wider scope for reading sales figures (a regional manager sees both territories, see
+ * salesViewScope). Leave it off for anything that saves or changes rows.
+ */
+export async function scopeFor(email: string, view = false): Promise<Scope> {
   let territories = null;
   try {
     territories = await readTerritories();
   } catch (e) {
     console.warn("[access] territory config read failed:", e instanceof Error ? e.message : "unknown error");
   }
-  return shopScopeOf(email, territories);
+  return shopScopeOf(email, territories, view);
 }
 
 /** True when this person may see and change the rows of this shop. */
@@ -24,8 +28,8 @@ export async function canSeeShop(email: string, code: string): Promise<boolean> 
 }
 
 /** The shops this person may see, in shop order. If there are none, the person is sent to their phone page. */
-export async function scopedShopsOrLeave(email: string): Promise<AccessShopsShop[]> {
-  const scope = await scopeFor(email);
+export async function scopedShopsOrLeave(email: string, view = false): Promise<AccessShopsShop[]> {
+  const scope = await scopeFor(email, view);
   const shops = SHOPS.filter((s) => inScope(scope, s.code));
   if (shops.length === 0) redirect("/app");
   return shops;
@@ -43,8 +47,9 @@ export function pickShop(shops: AccessShopsShop[], requested: string | undefined
 export async function retailShop(
   email: string,
   requested: string | undefined,
+  view = false,
 ): Promise<{ code: string; shops: AccessShopsShop[]; seesAll: boolean }> {
-  const scope = await scopeFor(email);
+  const scope = await scopeFor(email, view);
   const shops = SHOPS.filter((s) => inScope(scope, s.code));
   if (scope.all) {
     const valid = SHOPS.some((s) => s.code === String(requested || ""));
@@ -56,8 +61,8 @@ export async function retailShop(
 }
 
 /** The shop codes this person may see, or undefined when they see every shop (head office). */
-export async function scopedCodes(email: string): Promise<string[] | undefined> {
-  const scope = await scopeFor(email);
+export async function scopedCodes(email: string, view = false): Promise<string[] | undefined> {
+  const scope = await scopeFor(email, view);
   if (scope.all) return undefined;
   return SHOPS.map((s) => s.code).filter((code) => inScope(scope, code));
 }

@@ -1,6 +1,9 @@
 // Shop reconciliation, read live.
-//  * Shops: SalesBI (sales and returns, incl. GST) against the posted finance documents for that shop and day —
-//    tblInvoiceInternalMst (INVI, voucher type Invoice) and tblInvoiceReturnInternalMst (SRBI, voucher type SRB).
+//  * Shops: SalesBI (sales and returns, incl. GST) against finance's own figures for that shop and day, as posted in the
+//    ledger: the debit (invoice value) and credit (sales return) of the shop's sector on Trade Debtors (GL API trial
+//    balance). Checked 7 Nov 2026: every shop's debit is its INVI invoice as posted and every credit its SRB. The
+//    documents (tblInvoiceInternalMst, tblInvoiceReturnInternalMst) are still read to explain a difference, and stand in
+//    only on a day whose ledger could not be read.
 //  * E-commerce: GTech's e-com invoices (goods delivery notes) per customer and day, against the trial balance for the
 //    MENDEEZ ECOMM sector (GL API). A past day's trial balance is saved and kept 6 hours, today's 5 minutes.
 // Server-only.
@@ -123,8 +126,8 @@ export async function getShopLedger(from: string, to: string): Promise<ShopLedge
   if (!isDay(from) || !isDay(to) || to < from) throw new Error("bad dates");
   const ttl = to >= addDays(pktToday(), -2) ? 3600 : 6 * 3600;
   // past its life the last copy is shown at once while one rebuild runs behind the page
-  // v4: loyalty redemption is taken off both sides; copies saved before that do not have it, so they are not read back
-  return cached(`shop-ledger:v4:${from}:${to}`, ttl, () => loadShopLedger(from, to), { persist: true, staleSeconds: 6 * 3600 });
+  // v5: finance's side is read from the ledger as posted (no calculation); copies saved before that are not read back
+  return cached(`shop-ledger:v5:${from}:${to}`, ttl, () => loadShopLedger(from, to), { persist: true, staleSeconds: 6 * 3600 });
 }
 
 async function loadShopLedger(from: string, to: string): Promise<ShopLedger> {
@@ -148,13 +151,21 @@ async function loadShopLedger(from: string, to: string): Promise<ShopLedger> {
   const ecom: ReconRow[] = [];
   const ecomParties: EcomPartyDay[] = [];
   for (const day of days) {
+    // Finance's side is the ledger as finance posted it: the shop sector's debit (the invoice value) and credit (the
+    // sales return) on Trade Debtors. No figure is worked out here. A day whose ledger could not be read shows the
+    // posted documents instead, and says so.
+    const posted = ledger?.get(day) ?? null;
     for (const a of LEDGER_ACCOUNTS.filter((x) => x.kind === "shop")) {
       const k = `${a.location}|${day}`;
       const s = sales.shop.get(k);
-      const row = compareShop(day, a.location!, s?.sales ?? 0, s?.returns ?? 0, sales.invoice.get(k) ?? 0, sales.srb.get(k) ?? 0, sales.invReturns.get(k) ?? 0, sales.redeem.get(k) ?? 0, sales.invRedeem.get(k) ?? 0);
+      const docRedeem = sales.invRedeem.get(k) ?? 0;
+      const fromLedger = posted ? posted.get(a.sector) : undefined;
+      const invoice = posted ? (fromLedger?.debit ?? 0) : (sales.invoice.get(k) ?? 0) - docRedeem;
+      const srb = posted ? (fromLedger?.credit ?? 0) : (sales.srb.get(k) ?? 0);
+      const row = compareShop(day, a.location!, s?.sales ?? 0, s?.returns ?? 0, invoice, srb, sales.invReturns.get(k) ?? 0, sales.redeem.get(k) ?? 0, docRedeem, posted ? "ledger" : "documents");
       if (shopOpen(row)) shops.push({ ...row, name: a.name, gtech: a.gtech });
     }
-    const l = ledger?.get(day);
+    const l = posted;
     if (!l) continue; // the day's e-commerce ledger could not be read: it is listed, not guessed
     let s = 0;
     let r = 0;

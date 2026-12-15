@@ -3,7 +3,7 @@ import { NavMenu } from "@/components/nav-menu";
 import { FallbackNote } from "@/components/fallback-note";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SaleByShop, SaleShopCard } from "@/components/sale-board";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedCodes, scopedShopsOrLeave } from "@/lib/access-shops";
 import { dbConfigured } from "@/lib/api/gtech";
@@ -22,20 +22,13 @@ function money(value: number | null | undefined) {
   return "Rs " + pkr.format(Math.round(value));
 }
 
-function rate(value: number | null | undefined) {
-  return value == null ? "—" : `${value}%`;
-}
-
-function tone(value: number | null | undefined) {
-  if (value == null) return "";
-  return value >= 100 ? "text-emerald-700" : value >= 85 ? "text-amber-700" : "text-red-700";
-}
 
 export default async function OutletRedNovemberPage({ searchParams }: { searchParams: Promise<{ shop?: string }> }) {
   const email = await requireModule("outlets");
   const raw = await searchParams;
   const locked = shopLock(email);
-  const shops = await scopedShopsOrLeave(email);
+  // sales figures: a regional manager sees both territories here, as in the old app
+  const shops = await scopedShopsOrLeave(email, true);
   // "All shops" (every shop this person may see, added up) is the default for anyone with more than one shop.
   const allView = shops.length > 1 && (!raw.shop || raw.shop === "all");
   const chosen = allView ? null : pickShop(shops, raw.shop);
@@ -50,7 +43,7 @@ export default async function OutletRedNovemberPage({ searchParams }: { searchPa
       if (!data) error = "The Red November sale setup is not available.";
       else if (allView) {
         // Head office adds up the whole board; anyone narrower gets a board of only their own shops.
-        const codes = await scopedCodes(email);
+        const codes = await scopedCodes(email, true);
         const board = codes ? await getRetailSale(codes) : data;
         if (board && board.shops.length) combined = combinedShop(board);
       }
@@ -82,45 +75,8 @@ export default async function OutletRedNovemberPage({ searchParams }: { searchPa
       {data && !mine ? <p className="mt-4 text-sm text-muted-foreground">{allView ? "No Red November rows for your shops yet." : "No Red November row for this shop yet."}</p> : null}
       {data && mine ? (
         <>
-          <ReadMore
-            text={`${mine.name}${allView ? ", added up into one" : ""}${mine.rank ? ` · #${mine.rank} by pace of ${data.shops.length}` : ""}. Sales after returns, including GST. Gift-card redemptions are out.`}
-            lines={2}
-            className="mt-4 text-sm text-muted-foreground"
-          />
-          <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat label="Today" value={money(mine.today.net)} detail={mine.today.target == null ? "No target yet" : `of ${money(mine.today.target)} · ${rate(mine.today.pct)}`} tone={tone(mine.today.pct)} />
-            <Stat label="Yesterday" value={money(mine.yesterday.net)} detail={mine.yesterday.target == null ? "No target" : `of ${money(mine.yesterday.target)} · ${rate(mine.yesterday.pct)}`} tone={tone(mine.yesterday.pct)} />
-            <Stat label="Month so far" value={money(mine.month.net)} detail={mine.month.target == null ? `${num.format(mine.month.bills)} bills` : `of ${money(mine.month.target)} · pace ${rate(mine.month.pace)}`} tone={tone(mine.month.pace)} />
-            <Stat label="Need a day" value={money(mine.month.need)} detail="To hit the month target from here" />
-            <Stat label="Average bill" value={money(mine.today.atv)} detail={mine.today.upt == null ? "Items a bill: —" : `${mine.today.upt} items a bill · ${num.format(mine.today.bills)} bills today`} />
-            <Stat label="Red sold" value={num.format(mine.redSold)} detail={`Pieces still in shop ${num.format(mine.redLeft)}`} />
-            <Stat label="Red sold %" value={rate(mine.sellThrough)} detail="Share of red stock sold since launch" />
-            <Stat label="Zone split" value={mine.zones ? `Red ${mine.zones.red}%` : "—"} detail={mine.zones ? `Buy 2 Get 1 ${mine.zones.b2g1}% · Full ${mine.zones.full}%${mine.zones.other ? ` · Other ${mine.zones.other}%` : ""}` : "No zone data"} />
-          </section>
-          <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Shops by pace</h2>
-          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {["Rank", "Shop", "Today", "Month", "Pace", "Red sold %"].map((head, index) => (
-                    <TableHead key={head} className={index > 1 ? "text-right" : undefined}>{head}</TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.shops.map((s) => (
-                  <TableRow key={s.code} className={s.code === mine.code ? "bg-muted/50" : undefined}>
-                    <TableCell>{s.rank ?? "—"}</TableCell>
-                    <TableCell>{s.name}</TableCell>
-                    <TableCell className="text-right">{money(s.today.net)}</TableCell>
-                    <TableCell className="text-right">{money(s.month.net)}</TableCell>
-                    <TableCell className={`text-right ${tone(s.month.pace)}`}>{rate(s.month.pace)}</TableCell>
-                    <TableCell className="text-right">{rate(s.sellThrough)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <SaleShopCard data={data} shop={mine} ranked={data.shops.filter((s) => s.rank).length} />
+          <SaleByShop shops={data.shops} highlight={mine.code} />
         </>
       ) : null}
       {chosen ? <TablesSection shop={chosen.code} /> : <p className="mt-8 text-sm text-muted-foreground">Pick a shop in the Shop menu to see its red tables.</p>}
@@ -165,15 +121,5 @@ async function TablesSection({ shop }: { shop: string }) {
         </div>
       ))}
     </section>
-  );
-}
-
-function Stat({ label, value, detail, tone: toneClass }: { label: string; value: string; detail: string; tone?: string }) {
-  return (
-    <div className="rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className="mt-1 text-lg font-medium">{value}</div>
-      <div className={`mt-1 text-sm text-muted-foreground ${toneClass || ""}`}>{detail}</div>
-    </div>
   );
 }

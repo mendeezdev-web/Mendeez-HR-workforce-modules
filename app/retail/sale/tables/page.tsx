@@ -25,7 +25,7 @@ export default async function SaleTablesPage({
   const q = await searchParams;
   let error = "";
   let data: RetailShelf | null = null;
-  const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
+  const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop, true);
   if (!dbConfigured()) error = "The database login is not set.";
   else {
     try {

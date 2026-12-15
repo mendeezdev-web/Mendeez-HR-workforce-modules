@@ -98,7 +98,8 @@ export default async function RetailReportsPage({
 }) {
   const email = await requireModule("retail");
   const raw = await searchParams;
-  const within = await scopedCodes(email);
+  // sales figures: a regional manager sees both territories (South and Central), as in the old app
+  const within = await scopedCodes(email, true);
   const q = readReportQuery(raw, within ?? null);
   let error = "";
   let data: Awaited<ReturnType<typeof getRetailReport>> | null = null;

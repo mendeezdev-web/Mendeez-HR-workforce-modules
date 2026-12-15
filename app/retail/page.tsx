@@ -56,9 +56,12 @@ export default async function RetailPage({ searchParams }: { searchParams: Promi
   const email = await requireModule("retail");
   const q = await searchParams;
   const period = readPeriod(q.period);
-  const { code: asked, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
-  // "All shops" is the default for anyone with more than one shop: head office sees every shop together, an area or
-  // regional manager their own shops together. One shop is picked from the Shop menu (or by clicking its row).
+  // Sales figures use the wider view: a regional manager sees both territories (South and Central), as in the old app.
+  const { code: asked, shops: visibleShops, seesAll } = await retailShop(email, q.shop, true);
+  // The ASM visit stays on the manager's own territory: "where to go today" lists only shops they visit.
+  const { shops: ownShops } = await retailShop(email, undefined);
+  // "All shops" is the default for anyone with more than one shop: head office sees every shop together, a regional
+  // manager both territories together. One shop is picked from the Shop menu (or by clicking its row).
   const shop = !seesAll && visibleShops.length > 1 && !visibleShops.some((s) => s.code === q.shop) ? "" : asked;
   // Who runs the ASM visit, as on the walk page: head office (every shop), or a regional manager in their territory.
   const runsVisits = seesAll || (!shopLock(email) && person(email)?.role === "regional_manager");
@@ -66,7 +69,7 @@ export default async function RetailPage({ searchParams }: { searchParams: Promi
   // its own time limit, before the header is drawn (so its refresh button knows them). Each block then shows as soon as
   // its own read is in: one being slow or failing leaves its block with a note while the rest of the page shows. A read
   // that runs past its limit carries on behind the page and is kept for the next load.
-  const codes = await scopedCodes(email);
+  const codes = await scopedCodes(email, true);
   const salePromise: Promise<RetailGot<RetailSale>> = dbConfigured()
     ? within(getRetailSale(codes), TODAY_WAIT_MS).then(
         (sale) => ({ value: sale, error: sale ? "" : "Today's sales board is taking long or its setup is missing. Reload in a minute." }),
@@ -113,7 +116,7 @@ export default async function RetailPage({ searchParams }: { searchParams: Promi
       <ShopChecks />
       {runsVisits ? (
         <Suspense fallback={<BlockLoading label="Where to go today" />}>
-          <VisitsBlock got={visitsPromise} visibleShops={visibleShops} />
+          <VisitsBlock got={visitsPromise} visibleShops={ownShops} />
         </Suspense>
       ) : null}
       {dbConfigured() ? (

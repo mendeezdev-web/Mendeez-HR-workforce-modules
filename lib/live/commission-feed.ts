@@ -965,6 +965,8 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
     managers,
     roster_warnings: rosterWarnings,
     regions,
+    shop_nets: Object.fromEntries([...shopNet].map(([code, net]) => [code, Math.round(net)])),
+    shop_targets: Object.fromEntries([...shopTarget].map(([code, target]) => [code, Math.round(target)])),
   };
 
   const ledger = {

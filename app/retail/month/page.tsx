@@ -54,7 +54,8 @@ function nextGoal(person: MonthPerson, rungs: number[]) {
 export default async function RetailMonthPersonPage({ searchParams }: { searchParams: Promise<{ who?: string; view?: string; region?: string }> }) {
   const email = await requireModule("retail");
   const query = await searchParams;
-  const within = await scopedCodes(email);
+  // sales figures: a regional manager sees both territories (South and Central), as in the old app
+  const within = await scopedCodes(email, true);
   const full = await getSalesMonth();
   const data = within ? scopedSalesMonth(full, within) : full;
   const roster = data.people.filter((person) => person.target > 0);
@@ -68,7 +69,9 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
   const regionKey = query.region && regions[query.region] ? query.region : "";
   const branches = SHOPS.filter((shop) => (!within || within.includes(shop.code)) && (!regionKey || regions[regionKey]?.shops?.includes(shop.code)));
   const totalNet = data.people.filter((item) => branches.some((shop) => shop.code === item.shopCode)).reduce((total, item) => total + item.net, 0);
-  const rows = branchMonth(data.people, branches, totalNet).sort((a, b) => b.net - a.net || a.name.localeCompare(b.name));
+  const rows = branchMonth(data.people, branches, totalNet, data.shopNets).sort((a, b) => b.net - a.net || a.name.localeCompare(b.name));
+  // the shop's own figure (every bill) is shown only when the feed carries it for every branch on the page
+  const hasShopNet = rows.length > 0 && rows.every((row) => row.shopNet != null);
   const sumOf = (pick: (row: (typeof rows)[number]) => number) => rows.reduce((total, row) => total + pick(row), 0);
   const allBills = sumOf((row) => row.bills);
   const allUnits = sumOf((row) => row.units);
@@ -116,7 +119,10 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
 
       {shopView ? (
         <div className="mt-6">
-          <p className="text-sm font-medium">{data.label}</p>
+          <p className="text-sm font-medium">
+            {data.label}
+            {data.from && data.to ? ` · ${dayLabel(data.from)} through ${dayLabel(data.to)} (full days, today not included)` : ""}
+          </p>
           {rows.length ? (
             <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
               <Table>
@@ -124,7 +130,9 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
                   <TableRow>
                     <TableHead>Shop</TableHead>
                     <TableHead className="text-right">People</TableHead>
-                    <TableHead className="text-right">Net sales</TableHead>
+                    <TableHead className="text-right">{hasShopNet ? "Sales by people" : "Net sales"}</TableHead>
+                    {hasShopNet ? <TableHead className="text-right">Other bills</TableHead> : null}
+                    {hasShopNet ? <TableHead className="text-right">Shop sales</TableHead> : null}
                     <TableHead className="text-right">Target</TableHead>
                     <TableHead className="text-right">Reached</TableHead>
                     <TableHead className="text-right">At this pace</TableHead>
@@ -144,6 +152,8 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
                       <TableCell className="font-medium">{row.name}</TableCell>
                       <TableCell className="text-right tabular-nums">{row.people}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(row.net)}</TableCell>
+                      {hasShopNet ? <TableCell className="text-right tabular-nums">{money(row.others)}</TableCell> : null}
+                      {hasShopNet ? <TableCell className="text-right tabular-nums font-medium">{money(row.shopNet)}</TableCell> : null}
                       <TableCell className="text-right tabular-nums">{money(row.target)}</TableCell>
                       <TableCell className="text-right tabular-nums">{pct(row.achievement)}</TableCell>
                       <TableCell className="text-right tabular-nums">{pct(row.projAchievement)}</TableCell>
@@ -161,6 +171,8 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
                     <TableCell className="font-semibold">Total</TableCell>
                     <TableCell className="text-right tabular-nums font-semibold">{sumOf((row) => row.people)}</TableCell>
                     <TableCell className="text-right tabular-nums font-semibold">{money(allNet)}</TableCell>
+                    {hasShopNet ? <TableCell className="text-right tabular-nums font-semibold">{money(sumOf((row) => row.others ?? 0))}</TableCell> : null}
+                    {hasShopNet ? <TableCell className="text-right tabular-nums font-semibold">{money(sumOf((row) => row.shopNet ?? 0))}</TableCell> : null}
                     <TableCell className="text-right tabular-nums font-semibold">{money(sumOf((row) => row.target))}</TableCell>
                     <TableCell className="text-right tabular-nums font-semibold">{pct(allTarget > 0 ? (targetNet / allTarget) * 100 : null)}</TableCell>
                     <TableCell className="text-right tabular-nums font-semibold">—</TableCell>
@@ -181,6 +193,9 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
           )}
           <p className="mt-3 text-sm text-muted-foreground">
             Each branch is added up from the salespeople listed at it on this page&apos;s month. Ratios are worked from the totals, not averaged. Achievement is the sales of people with a personal target over those targets.
+            {hasShopNet
+              ? " Shop sales is every bill rung at the shop. Other bills is the part not counted under the people listed there: the manager's own bills, bills with no salesperson, and bills by someone listed at another shop (counted at their own shop instead). Shop sales matches the sale board's month figure less today's sales, because this page counts full days only."
+              : ""}
           </p>
         </div>
       ) : (

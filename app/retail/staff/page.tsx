@@ -41,9 +41,9 @@ export default async function RetailStaffPage({
   const q = await searchParams;
   const view = readView(q.view);
   const period = readPeriod(q.period);
-  const { code: asked, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
-  // "All shops" is the default for anyone with more than one shop: head office sees every shop together, an area or
-  // regional manager their own shops together (as on the Retail home page).
+  const { code: asked, shops: visibleShops, seesAll } = await retailShop(email, q.shop, true);
+  // "All shops" is the default for anyone with more than one shop: head office sees every shop together, a regional
+  // manager both territories together (as on the Retail home page).
   const shop = !seesAll && visibleShops.length > 1 && !visibleShops.some((s) => s.code === q.shop) ? "" : asked;
   let error = "";
   let periodData: Awaited<ReturnType<typeof getRetailPeriod>> | null = null;

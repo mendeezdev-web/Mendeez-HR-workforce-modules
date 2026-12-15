@@ -1207,6 +1207,8 @@ export type LedgerShopDay = {
   invRedeem?: number;
   /** Return lines (negative lines) inside the day's finance invoice, as a positive amount. The invoice is already net of these. */
   invReturns?: number;
+  /** Where the finance figures come from: the ledger as posted (normal), or the documents when that day's ledger could not be read. */
+  source?: "ledger" | "documents";
 };
 
 // ---- lib/finance/today ----
@@ -1836,6 +1838,10 @@ export type CommissionFeed = {
   managers: CommissionManager[];
   roster_warnings: { shop: string; shop_code: string; kind: string; who: string; code: string; note: string }[];
   regions: Record<string, unknown> | null;
+  /** each shop's own net sales for the month (every bill, manager's and unassigned too), same days as the staff rows */
+  shop_nets?: Record<string, number>;
+  /** each shop's month target from the targets document (the figure that pays the commission) */
+  shop_targets?: Record<string, number>;
 };
 
 export type CommissionFeedPack = { at: number; feed: CommissionFeed; ledger: { generated: string; month: string; as_of: string; till_total: number; bounty_total: number; till: TillLedgerRow[]; bounty: BountyLedgerRow[] } };
@@ -6315,6 +6321,8 @@ export type SalesMonth = {
   rungs: number[];
   bigBill: number | null;
   people: MonthPerson[];
+  /** each shop's own net sales for the same days (bills by the manager or with no salesperson included) */
+  shopNets: Record<string, number>;
   error: string;
 };
 
@@ -6785,9 +6793,11 @@ export type SaleShop = {
   redSold: number;
   redLeft: number;
   sellThrough: number | null;
+  /** the shop's sales and target per day, oldest first (the old shop card's chart); missing on a board saved before it */
+  series?: { day: string; net: number; target: number | null }[];
 };
 
-export type SaleDesign = { design: string; name: string; price: number | null; sold: number; onhand: number };
+export type SaleDesign ={ design: string; name: string; price: number | null; sold: number; onhand: number };
 
 export type SaleVisit = { area: string; days: string[] };
 
@@ -6830,6 +6840,8 @@ export type RetailSale = {
   visits: SaleVisit[];
   /** True when the board covers only the shops this person may see (see getRetailSale). */
   scoped: boolean;
+  /** when the board was built, "YYYY-MM-DD HH:MM" Pakistan time; missing on a board saved before it */
+  generated?: string;
 };
 
 // ---- lib/live/retail-scope ----

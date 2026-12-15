@@ -55,6 +55,8 @@ export function combinedShop(board: RetailSale): SaleShop {
     redSold,
     redLeft,
     sellThrough: pct(redSold, redSold + redLeft),
+    // the board's day list is newest first; the chart reads oldest first
+    series: [...board.days].reverse().map((day) => ({ day: day.day, net: day.net, target: day.target })),
   };
 }
 
@@ -219,7 +221,12 @@ async function build(all: RetailSaleConfig, codes?: string[]): Promise<RetailSal
     GROUP BY CONVERT(char(10), BookingDate, 126);
   `);
   const sets = (batch.recordsets || []) as Record<string, unknown>[][];
-  const data: RetailSale = { ...assemble(cfg, today, asOf, preview, closed, month, days, left, sets), scoped: Boolean(codes) };
+  const stamp = new Date(Date.now() + 5 * 3600 * 1000).toISOString();
+  const data: RetailSale = {
+    ...assemble(cfg, today, asOf, preview, closed, month, days, left, sets),
+    scoped: Boolean(codes),
+    generated: `${stamp.slice(0, 10)} ${stamp.slice(11, 16)}`,
+  };
   return data;
 }
 
@@ -333,6 +340,10 @@ function assemble(
       redSold: sold,
       redLeft: leftUnits,
       sellThrough: pct(sold, sold + leftUnits),
+      series: days.map((day) => {
+        const target = preview ? null : shopDayTarget(cfg, store, day);
+        return { day, net: Math.round(fact(store.code, day).net), target: target == null ? null : Math.round(target) };
+      }),
     };
   });
   shops.filter((shop) => shop.month.pace != null).sort((a, b) => (b.month.pace || 0) - (a.month.pace || 0)).forEach((shop, index) => {

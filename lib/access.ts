@@ -9,7 +9,7 @@ import type { Person, Scope, Territories } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { modulesOf } from "@/lib/access-roles";
-import { shopScope } from "@/lib/access-scope";
+import { salesViewScope, shopScope } from "@/lib/access-scope";
 import { isSignInAllowed, refreshAccess, usersSnapshot } from "@/lib/access-store";
 import { getConfig } from "@/lib/config";
 
@@ -77,10 +77,10 @@ export function shopLock(email: string) {
  * (commission_v2.regional.territories), passed in by the caller so this stays synchronous.
  * Inactive or unknown people see nothing.
  */
-export function shopScopeOf(email: string, territories: Territories | null): Scope {
+export function shopScopeOf(email: string, territories: Territories | null, view = false): Scope {
   const me = person(email);
   if (!me || !me.active) return { all: false, shops: [] };
-  return shopScope(
+  return (view ? salesViewScope : shopScope)(
     { role: me.role, shop: me.shop, territory: me.territory },
     SHOPS.map((s) => s.code),
     territories,

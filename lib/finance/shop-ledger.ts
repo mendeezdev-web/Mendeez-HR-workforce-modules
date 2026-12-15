@@ -52,16 +52,31 @@ export function compareNet(sale: Side, ret: Side, redeem = 0): Side {
 }
 
 /**
- * One shop's day: sales against the Invoice document, returns against the SRB document, and the net of the two.
- * `invoice` is the invoice's NetSales; its loyalty redemption (`invRedeem`) is taken off it here, and the sales
- * module's own redemption (`redeem`) is taken off A.
+ * One shop's day: sales against finance's invoice value, returns against finance's sales return, and the net of the two.
+ * `invoice` and `srb` are taken as finance gives them, with no calculation here (finance, Dec 2026: "collect the
+ * invoice value from the finance module instead of making any calculation, otherwise the reconciliation is not
+ * fruitful"). They come from the ledger: the debit and credit of the shop's sector on Trade Debtors for the day
+ * (`source: "ledger"`). Only when that day's ledger could not be read are the posted documents shown instead
+ * (`source: "documents"`, the invoice's NetSales less its RedemptionAmount, which is what the ledger posts).
+ * `invRedeem` and `invReturns` are the documents' loyalty and return lines, kept to explain a difference only.
+ * The sales module's own redemption (`redeem`) is taken off A.
  */
-export function compareShop(day: string, key: string, sales: number, returns: number, invoice: number, srb: number, invReturns = 0, redeem = 0, invRedeem = 0): LedgerShopDay {
+export function compareShop(
+  day: string,
+  key: string,
+  sales: number,
+  returns: number,
+  invoice: number,
+  srb: number,
+  invReturns = 0,
+  redeem = 0,
+  invRedeem = 0,
+  source: "ledger" | "documents" = "ledger",
+): LedgerShopDay {
   const red = r0(Math.abs(redeem));
-  const invRed = r0(Math.abs(invRedeem));
-  const sale = compareSide(sales, r0(invoice) - invRed);
-  const ret = compareSide(returns, srb);
-  return { day, key, sale, ret, net: compareNet(sale, ret, red), invReturns: r0(Math.abs(invReturns)), redeem: red, invRedeem: invRed };
+  const sale = compareSide(sales, r0(invoice));
+  const ret = compareSide(returns, r0(srb));
+  return { day, key, sale, ret, net: compareNet(sale, ret, red), invReturns: r0(Math.abs(invReturns)), redeem: red, invRedeem: r0(Math.abs(invRedeem)), source };
 }
 
 /**
