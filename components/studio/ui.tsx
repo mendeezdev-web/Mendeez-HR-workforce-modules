@@ -39,3 +39,29 @@ export function Field({ id, label, children, className }: { id: string; label: s
 export function SectionTitle({ children, className }: { children: React.ReactNode; className?: string }) {
   return <h2 className={cn("mt-8 font-heading text-base font-medium", className)}>{children}</h2>;
 }
+
+/** A row of quick picks. With `value`, the pick in use is filled in (one of a set); without it, each press just runs `onPick`. */
+export function Chips({ label, options, value, onPick, disabled, className }: { label: string; options: readonly { key: string; label: string }[]; value?: string; onPick: (key: string) => void; disabled?: boolean; className?: string }) {
+  return (
+    <div role="group" aria-label={label} className={cn("flex flex-wrap gap-1.5", className)}>
+      {options.map((o) => {
+        const on = value !== undefined && o.key === value;
+        return (
+          <button
+            key={o.key}
+            type="button"
+            disabled={disabled}
+            aria-pressed={value === undefined ? undefined : on}
+            onClick={() => onPick(o.key)}
+            className={cn(
+              "rounded-full border px-2.5 py-1 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+              on ? "border-foreground bg-foreground text-background" : "border-border bg-background hover:bg-accent hover:text-accent-foreground",
+            )}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

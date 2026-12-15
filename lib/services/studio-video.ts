@@ -4,10 +4,8 @@
 // A clip takes minutes, longer than one request may run. So it is asked for in one request (startClip) and the
 // screen then asks checkClip every few seconds until it is done or failed.
 import {
-  STUDIO_CAMERAS,
   STUDIO_CLIP_GIVE_UP_MS,
   STUDIO_CLIP_MAX_BYTES,
-  STUDIO_MOVES,
   STUDIO_TAKES,
   STUDIO_VIDEO_MODELS,
   STUDIO_VIDEO_RESOLUTIONS,
@@ -20,6 +18,9 @@ import { getFile, putFile } from "@/lib/api/storage";
 import { VideoApiError } from "@/lib/api/video-types";
 import { addClip, getClip, getFrame, listClips, StudioError, studioId, updateClip, videoLimitUsd, videoSpentUsd } from "@/lib/records/studio";
 import { dbSelect, eq } from "@/lib/api/db";
+import { clipPrompt } from "@/lib/services/studio-prompt";
+
+export { clipPrompt };
 
 type VideoModel = (typeof STUDIO_VIDEO_MODELS)[number];
 
@@ -45,22 +46,6 @@ export async function videoState(projectId: string): Promise<StudioVideoState> {
 /** The price used when the service gives none: the model's 720p price per second, half of it at 480p. */
 function fallbackUsd(model: VideoModel, seconds: number, resolution: string) {
   return Math.round(model.usdPerSecond * seconds * (resolution === "480p" ? 0.5 : 1) * 1000) / 1000;
-}
-
-/** The words for the video model: how the model moves, how the camera moves, and what must not change. */
-export function clipPrompt(movement: string, camera: string, note: string): string {
-  const move = STUDIO_MOVES.find((m) => m.key === movement) ?? STUDIO_MOVES[0];
-  const cam = STUDIO_CAMERAS.find((c) => c.key === camera) ?? STUDIO_CAMERAS[0];
-  return [
-    "A fashion video clip that starts exactly from this picture.",
-    move.say,
-    cam.say,
-    note.trim() ? `Also: ${note.trim().slice(0, 400)}.` : "",
-    "Keep the person's face, hair and body, and the outfit's colour, print, cut and details exactly as in the picture for the whole clip.",
-    "Real, natural movement at normal speed, realistic fabric movement, one continuous shot with no cuts. No text, captions, logos or watermark.",
-  ]
-    .filter(Boolean)
-    .join(" ");
 }
 
 export function videoProblem(e: unknown): string {

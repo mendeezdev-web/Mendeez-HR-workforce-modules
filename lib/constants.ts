@@ -5780,6 +5780,12 @@ export const STUDIO_CAMERAS = [
   { key: "tilt-up", label: "Tilt up from the shoes", say: "The camera tilts slowly up from the shoes to the face." },
   { key: "handheld", label: "Handheld", say: "A handheld camera with slight natural shake." },
 ] as const;
+/** Quick picks for a frame's Background box. One press fills the box; the designer can still type their own. */
+export const STUDIO_BACKGROUND_IDEAS = ["Plain light grey studio wall", "Old Lahore street at sunset", "Rooftop at golden hour", "Modern cafe interior", "Green park in soft morning light", "City street at night with warm lights"] as const;
+/** Quick picks for a frame's Pose and direction box. One press adds the words to the box. */
+export const STUDIO_POSE_IDEAS = ["looking at the camera", "looking away to the left", "one hand in pocket", "walking mid-step", "arms crossed", "slight smile", "full body in frame"] as const;
+/** Where the free way of making a clip happens. Opens in a new tab; the Studio sends nothing there. */
+export const STUDIO_FREE_VIDEO_URL = "https://labs.google/flow";
 
 // ---- app/ceo (tabs) ----
 

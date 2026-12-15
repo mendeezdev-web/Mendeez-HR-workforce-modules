@@ -1,17 +1,17 @@
 "use client";
 
-import { STUDIO_CAMERAS, STUDIO_MOVES, STUDIO_VIDEO_MODELS } from "@/lib/constants";
+import { STUDIO_CAMERAS, STUDIO_FREE_VIDEO_URL, STUDIO_MOVES, STUDIO_VIDEO_MODELS } from "@/lib/constants";
 import type { StudioClip, StudioClipStatus } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Separator } from "@/components/ui/separator";
-import { Field } from "@/components/studio/ui";
+import { Chips, Field } from "@/components/studio/ui";
 import { Input } from "@/components/ui/input";
 import { clipAction } from "@/lib/actions/studio";
 import { fileUrl } from "@/components/studio/image";
+import { clipPrompt } from "@/lib/services/studio-prompt";
 
 /** How often the screen asks where a clip stands while it is being made. */
 const CHECK_MS = 8000;
@@ -31,7 +31,7 @@ export function clipPrice(s: ClipSettings): number {
 }
 
 /** Step 3 for one frame: turn its chosen picture into a moving clip, and the clips already made. */
-export function ClipPanel({ frameId, frameNo, title, clips, settings, blocked }: { frameId: string; frameNo: number; title: string; clips: StudioClip[]; settings: ClipSettings; /** Why a clip cannot be made now, or "". */ blocked: string }) {
+export function ClipPanel({ frameId, frameNo, title, clips, settings, blocked, pictureHref }: { frameId: string; frameNo: number; title: string; clips: StudioClip[]; settings: ClipSettings; /** Why a clip cannot be made now, or "". */ blocked: string; /** Download address of the picture the clip starts from. */ pictureHref: string }) {
   const router = useRouter();
   const [movement, setMovement] = useState<string>(STUDIO_MOVES[0].key);
   const [camera, setCamera] = useState<string>(STUDIO_CAMERAS[0].key);
@@ -39,6 +39,7 @@ export function ClipPanel({ frameId, frameNo, title, clips, settings, blocked }:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [seen, setSeen] = useState<Record<string, StudioClipStatus>>({});
+  const [copied, setCopied] = useState(false);
 
   const statusOf = (c: StudioClip) => seen[c.id] ?? c.status;
   const pending = clips.filter((c) => c.status !== "done" && c.status !== "failed").map((c) => c.id).join(",");
@@ -86,6 +87,17 @@ export function ClipPanel({ frameId, frameNo, title, clips, settings, blocked }:
     }
   }
 
+  /** Copies the same words the dashboard would send, for making the clip in another tool. */
+  async function copyDirection() {
+    try {
+      await navigator.clipboard.writeText(clipPrompt(movement, camera, note));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setError("The direction could not be copied. Allow clipboard access and try again.");
+    }
+  }
+
   async function remove(id: string) {
     if (!window.confirm("Delete this clip?")) return;
     const done = await clipAction(id, "remove").catch(() => ({ ok: false as const, error: "That did not work. Try again." }));
@@ -97,33 +109,44 @@ export function ClipPanel({ frameId, frameNo, title, clips, settings, blocked }:
   const price = clipPrice(settings);
 
   return (
-    <div className="grid gap-3 lg:col-span-3">
+    <div className="grid gap-3">
       <Separator />
-      <p className="font-heading font-medium">Clip</p>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.4fr_auto] lg:items-end">
-        <Field id={`${frameId}-move`} label="Model movement">
-          <NativeSelect id={`${frameId}-move`} className="w-full" value={movement} onChange={(e) => setMovement(e.target.value)}>
-            {STUDIO_MOVES.map((m) => (
-              <NativeSelectOption key={m.key} value={m.key}>{m.label}</NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field id={`${frameId}-camera`} label="Camera movement">
-          <NativeSelect id={`${frameId}-camera`} className="w-full" value={camera} onChange={(e) => setCamera(e.target.value)}>
-            {STUDIO_CAMERAS.map((c) => (
-              <NativeSelectOption key={c.key} value={c.key}>{c.label}</NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
+      <div>
+        <p className="font-heading font-medium">Clip</p>
+        <p className="text-xs text-muted-foreground">A few seconds of video that starts from the picture in use. Pick how the model and the camera move.</p>
+      </div>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid content-start gap-1.5">
+          <p className="text-sm leading-none font-medium">Model movement</p>
+          <Chips label="Model movement" options={STUDIO_MOVES} value={movement} onPick={setMovement} />
+        </div>
+        <div className="grid content-start gap-1.5">
+          <p className="text-sm leading-none font-medium">Camera movement</p>
+          <Chips label="Camera movement" options={STUDIO_CAMERAS} value={camera} onPick={setCamera} />
+        </div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
         <Field id={`${frameId}-clip-note`} label="Anything else (optional)">
           <Input id={`${frameId}-clip-note`} value={note} maxLength={400} placeholder="Wind in the fabric, people passing behind" onChange={(e) => setNote(e.target.value)} />
         </Field>
         <Button disabled={busy || !!blocked} onClick={() => void make()}>
-          {busy ? "Starting…" : `Make clip${price ? ` (about $${price.toFixed(2)})` : ""}`}
+          {busy ? "Starting…" : `Make clip${price && !blocked ? ` (about $${price.toFixed(2)})` : ""}`}
         </Button>
       </div>
       {blocked ? <p className="text-xs text-muted-foreground">{blocked}</p> : null}
       {error ? <p className="text-destructive" role="alert">{error}</p> : null}
+
+      <div className="grid gap-2 rounded-lg bg-muted/60 p-3 text-xs">
+        <p>
+          <span className="font-medium">Free way, outside the dashboard.</span>{" "}
+          <span className="text-muted-foreground">Download the picture, open Google Flow, start a video from the picture and paste the direction. The clip stays on your computer.</span>
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <a className={buttonVariants({ variant: "outline", size: "xs" })} href={pictureHref}>1. Download picture</a>
+          <Button variant="outline" size="xs" onClick={() => void copyDirection()}>{copied ? "Copied" : "2. Copy direction"}</Button>
+          <a className={buttonVariants({ variant: "outline", size: "xs" })} href={STUDIO_FREE_VIDEO_URL} target="_blank" rel="noreferrer">3. Open Google Flow</a>
+        </div>
+      </div>
 
       {clips.length ? (
         <ul className="flex flex-wrap gap-4">

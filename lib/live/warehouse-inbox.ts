@@ -1,5 +1,5 @@
 import { FRESH_MS_1_MIN, INBOX_STATUS, SHOPS, SUPPLY_KINDS, WAREHOUSE_INBOX_CENTRAL, WAREHOUSE_INBOX_OPEN, WAREHOUSE_INBOX_VIEWS } from "@/lib/constants";
-import type { RawRecord, WarehouseInboxLine, WarehouseInboxPack, WarehouseInboxRow } from "@/lib/types";
+import type { RawRecord, WarehouseInboxItem, WarehouseInboxLine, WarehouseInboxPack, WarehouseInboxRow } from "@/lib/types";
 import { loadDemandBook } from "@/lib/live/outlet-demand";
 import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
@@ -67,10 +67,15 @@ function held(rec: RawRecord | undefined, shop: string, size: string) {
   return { here, central, shops };
 }
 
+function verdictLabel(verdict: string) {
+  return verdict === "ok" ? "Looks okay" : verdict === "no" ? "Should not send" : "Check first";
+}
+
 function advise(row: RawRecord, pack: WarehouseInboxPack) {
-  if (row.kind !== "stock") return { verdict: "", reason: "", lines: [] as WarehouseInboxLine[] };
+  if (row.kind !== "stock") return { verdict: "", reason: "", lines: [] as WarehouseInboxLine[], items: [] as WarehouseInboxItem[] };
   const items = Array.isArray(row.items) && row.items.length ? row.items as RawRecord[] : row.design ? [row] : [];
   const lines: WarehouseInboxLine[] = [];
+  const perItem: WarehouseInboxItem[] = [];
   let verdict = "ok";
   let reason = "";
   const rank = { ok: 0, why: 1, no: 2 };
@@ -107,10 +112,17 @@ function advise(row: RawRecord, pack: WarehouseInboxPack) {
     else if (allHeld) { next = "why"; why = `The shop already holds the sizes asked for (${oh} pieces, ${cover >= 99 ? "no sales in 90 days" : `${cover} months of cover`}).`; }
     const short = sized.filter((line) => line.avail < line.qty);
     if (short.length && avail > 0) why += ` Short now: ${short.map((line) => `${line.size || "pcs"} only ${line.avail} of ${line.qty}`).join(", ")}.`;
+    perItem.push({
+      name: text(item.name || item.design || row.name || row.design, 80) || design,
+      design: text(item.design || row.design, 40),
+      colour: text(item.colour || item.col || row.colour, 40),
+      verdict: verdictLabel(next),
+      reason: why,
+      lines: sized.map((line) => ({ size: line.size, qty: line.qty, here: line.here, central: line.central, shops: line.shops })),
+    });
     if (rank[next as "ok" | "why" | "no"] >= rank[verdict as "ok" | "why" | "no"]) { verdict = next; reason = why; }
   }
-  const label = verdict === "ok" ? "Looks okay" : verdict === "no" ? "Should not send" : "Check first";
-  return { verdict: label, reason, lines };
+  return { verdict: verdictLabel(verdict), reason, lines, items: perItem };
 }
 
 function rowOf(row: RawRecord, pack: WarehouseInboxPack, all: RawRecord[]): WarehouseInboxRow {
@@ -147,6 +159,7 @@ function rowOf(row: RawRecord, pack: WarehouseInboxPack, all: RawRecord[]): Ware
     verdict: advice.verdict,
     reason: advice.reason,
     lines: advice.lines,
+    items: advice.items,
     repeats,
   };
 }

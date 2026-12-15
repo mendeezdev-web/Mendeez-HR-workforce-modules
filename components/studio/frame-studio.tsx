@@ -1,14 +1,15 @@
 "use client";
 
-import { STUDIO_FRAMES_MAX, STUDIO_QUALITIES, STUDIO_VIDEO_MODELS, STUDIO_VIDEO_RESOLUTIONS, STUDIO_VIDEO_SECONDS } from "@/lib/constants";
+import { STUDIO_BACKGROUND_IDEAS, STUDIO_FRAMES_MAX, STUDIO_POSE_IDEAS, STUDIO_QUALITIES, STUDIO_VIDEO_MODELS, STUDIO_VIDEO_RESOLUTIONS, STUDIO_VIDEO_SECONDS } from "@/lib/constants";
 import type { StudioFrame, StudioFrameSettings, StudioModel, StudioProduct, StudioQuality, StudioUsage, StudioVideoState } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Check, ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Field } from "@/components/studio/ui";
+import { Chips, Field } from "@/components/studio/ui";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -195,6 +196,17 @@ function ProductPicker({ open, onClose, onPick }: { open: boolean; onClose: () =
   );
 }
 
+/** How long a picture has been in the making. A picture usually takes about a minute. */
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(since);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.round((now - since) / 1000));
+  return <p className="text-xs text-muted-foreground tabular-nums">{seconds} s. It usually takes about a minute.</p>;
+}
+
 export function FrameStudio({ projectId, title, frames, models, usage, video }: { projectId: string; title: string; frames: StudioFrame[]; models: StudioModel[]; usage: StudioUsage; video: StudioVideoState }) {
   const router = useRouter();
   const [quality, setQuality] = useState<StudioQuality>("fast");
@@ -202,6 +214,11 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
   const [busy, setBusy] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pickFor, setPickFor] = useState("");
+  /** The frame being worked on. Empty means the first one. */
+  const [sel, setSel] = useState("");
+  /** When each frame's picture was asked for, to show how long it has been. */
+  const [started, setStarted] = useState<Record<string, number>>({});
+  const workspace = useRef<HTMLDivElement>(null);
   const videoModels = STUDIO_VIDEO_MODELS.filter((m) => video?.models.includes(m.key));
   const [clip, setClip] = useState<{ model: string; seconds: number; resolution: string }>({ model: videoModels[0]?.key ?? "", seconds: 5, resolution: "720p" });
   const clipModel = videoModels.find((m) => m.key === clip.model);
@@ -251,7 +268,8 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
   }
 
   async function make(f: StudioFrame): Promise<boolean> {
-    mark(f.id, "Making the picture… this takes about a minute");
+    mark(f.id, "Making the picture…");
+    setStarted((t) => ({ ...t, [f.id]: Date.now() }));
     fail(f.id, "");
     try {
       await generate({ kind: "take", frame: f.id, quality, ...current(f) });
@@ -262,6 +280,7 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
       return false;
     } finally {
       mark(f.id, "");
+      setStarted((t) => ({ ...t, [f.id]: 0 }));
     }
   }
 
@@ -274,6 +293,7 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
     let made = 0;
     for (const [i, f] of todo.entries()) {
       setAllNote(`Making picture ${i + 1} of ${todo.length}…`);
+      setSel(f.id);
       if (await make(f)) made++;
     }
     setAllNote(made === todo.length ? `${made} ${made === 1 ? "picture" : "pictures"} made.` : `${made} of ${todo.length} made. The frames that failed say why.`);
@@ -332,14 +352,77 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
 
   const pickFrame = frames.find((f) => f.id === pickFor);
   const chosenCount = frames.filter((f) => f.takes.some((t) => t.id === f.chosen_take)).length;
+  const hasPicture = (f: StudioFrame) => f.takes.length > 0;
+  const hasClip = (f: StudioFrame) => (video?.clips ?? []).some((c) => c.frame_id === f.id && c.status === "done");
+  const pictureCount = frames.filter(hasPicture).length;
+  const clipCount = frames.filter(hasClip).length;
+  const selected = frames.find((f) => f.id === sel) ?? frames[0];
+  const selIndex = selected ? frames.indexOf(selected) : -1;
+  const selectedId = selected?.id ?? "";
+
+  // Left and right arrow keys move between frames, unless the person is typing or using the reference video.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (target?.closest("input, textarea, select, video, [role=dialog]")) return;
+      const at = frames.findIndex((f) => f.id === selectedId);
+      const next = frames[at + (e.key === "ArrowLeft" ? -1 : 1)];
+      if (next) setSel(next.id);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [frames, selectedId]);
+
+  /** The frame to work on next, and what to do there. */
+  const todoPicture = frames.find((f) => !hasPicture(f));
+  const todoClip = !clipBlocked ? frames.find((f) => !hasClip(f)) : undefined;
+  const next = !frames.length
+    ? { text: "Start by opening a reference video above and grabbing the first frame.", frame: undefined }
+    : todoPicture
+      ? { text: `Next: make the picture for frame ${frames.indexOf(todoPicture) + 1}.`, frame: todoPicture }
+      : todoClip
+        ? { text: `Next: make the clip for frame ${frames.indexOf(todoClip) + 1}.`, frame: todoClip }
+        : { text: clipBlocked ? "Every frame has its picture. Download them, or make the clips the free way under each frame." : "Every frame has a picture and a clip. Download the clips and edit the video.", frame: undefined };
+  const steps = [
+    { label: "Frames", value: `${frames.length}`, done: frames.length > 0 },
+    { label: "Pictures", value: `${pictureCount} of ${frames.length}`, done: frames.length > 0 && pictureCount === frames.length },
+    { label: "Clips", value: `${clipCount} of ${frames.length}`, done: frames.length > 0 && clipCount === frames.length },
+  ];
 
   return (
     <>
+      <Card size="sm" className="mt-3">
+        <CardContent className="grid gap-3">
+          <ol className="grid grid-cols-3 gap-2">
+            {steps.map((step, n) => (
+              <li key={step.label} className={`rounded-lg border p-2.5 ${step.done ? "border-transparent bg-muted" : ""}`}>
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className={`grid size-4 place-items-center rounded-full text-[10px] font-medium ${step.done ? "bg-foreground text-background" : "border"}`}>{step.done ? <Check className="size-3" aria-hidden /> : n + 1}</span>
+                  {step.label}
+                  {step.done ? <span className="sr-only">done</span> : null}
+                </p>
+                <p className="mt-0.5 font-heading text-lg font-medium tabular-nums">{step.value}</p>
+              </li>
+            ))}
+          </ol>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <p role="status">{next.text}</p>
+            {next.frame && next.frame.id !== selectedId ? (
+              <Button size="sm" variant="outline" onClick={() => { setSel(next.frame.id); workspace.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>
+                Go to frame {frames.indexOf(next.frame) + 1}
+              </Button>
+            ) : null}
+          </div>
+        </CardContent>
+      </Card>
+
       <Grabber projectId={projectId} full={frames.length >= STUDIO_FRAMES_MAX} onAdded={() => router.refresh()} />
 
       <section className="mt-6 text-sm">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 className="font-heading text-base font-medium">2. New frames</h2>
+          <h2 className="font-heading text-base font-medium">2. New pictures</h2>
           <div className="flex flex-wrap items-end gap-2">
             <Field id="studio-quality" label="AI quality">
               <NativeSelect id="studio-quality" value={quality} onChange={(e) => setQuality(e.target.value as StudioQuality)}>
@@ -357,179 +440,249 @@ export function FrameStudio({ projectId, title, frames, models, usage, video }: 
         </p>
         {models.length === 0 ? <p className="mt-1 text-muted-foreground">There are no models yet. Add them under Creative, Models, then pick one here.</p> : null}
 
-        {video && videoModels.length ? (
-          <Card size="sm" className="mt-3">
-            <CardContent className="flex flex-wrap items-end gap-x-4 gap-y-3">
-              <p className="self-center font-heading font-medium">3. Clips</p>
-              <Field id="clip-model" label="Video model">
-                <NativeSelect id="clip-model" value={clip.model} onChange={(e) => setClip((c) => ({ ...c, model: e.target.value }))}>
-                  {videoModels.map((m) => (
-                    <NativeSelectOption key={m.key} value={m.key}>{m.label}</NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </Field>
-              <Field id="clip-seconds" label="Length">
-                <NativeSelect id="clip-seconds" value={clip.seconds} onChange={(e) => setClip((c) => ({ ...c, seconds: Number(e.target.value) }))}>
-                  {STUDIO_VIDEO_SECONDS.filter((n) => !clipModel || (n >= clipModel.minSeconds && n <= clipModel.maxSeconds)).map((n) => (
-                    <NativeSelectOption key={n} value={n}>{n} seconds</NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </Field>
-              <Field id="clip-size" label="Size">
-                <NativeSelect id="clip-size" value={clip.resolution} onChange={(e) => setClip((c) => ({ ...c, resolution: e.target.value }))}>
-                  {STUDIO_VIDEO_RESOLUTIONS.map((r) => (
-                    <NativeSelectOption key={r} value={r}>{r}</NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </Field>
-              <Badge variant="secondary" className="self-center">Video this month: ${video.spentUsd.toFixed(2)} of ${video.limitUsd}</Badge>
-            </CardContent>
-          </Card>
-        ) : null}
-
         {frames.length === 0 ? (
           <p className="mt-3 text-muted-foreground">No frames yet. Open the reference video above and grab the first one.</p>
         ) : (
-          <ol className="mt-3 grid gap-3">
-            {frames.map((f, i) => {
+          <>
+            <ol className="mt-3 flex gap-2 overflow-x-auto p-1" aria-label="Storyboard">
+              {frames.map((f, i) => {
+                const take = f.takes.find((t) => t.id === f.chosen_take) ?? f.takes[f.takes.length - 1];
+                const on = f.id === selectedId;
+                return (
+                  <li key={f.id} className="shrink-0">
+                    <button
+                      type="button"
+                      aria-current={on ? "true" : undefined}
+                      aria-label={`Frame ${i + 1}${take ? ", has a picture" : ", no picture yet"}${hasClip(f) ? ", has a clip" : ""}`}
+                      onClick={() => setSel(f.id)}
+                      className={`relative block w-20 overflow-hidden rounded-lg outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring ${on ? "ring-2 ring-foreground" : "ring-1 ring-foreground/10 hover:ring-foreground/40"}`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={fileUrl(take ? take.path : f.ref_path)} alt="" loading="lazy" className={`h-28 w-20 bg-muted object-cover ${take ? "" : "opacity-60 grayscale"}`} />
+                      <span className="absolute top-1 left-1 rounded bg-background/90 px-1 text-[10px] font-medium tabular-nums">{i + 1}</span>
+                      {busy[f.id] ? (
+                        <span className="absolute inset-0 grid place-items-center bg-background/60"><LoaderCircle className="size-5 animate-spin" aria-hidden /></span>
+                      ) : null}
+                      <span className="absolute inset-x-1 bottom-1 flex gap-1">
+                        {errors[f.id] ? <span className="rounded bg-destructive px-1 text-[10px] text-white">Problem</span> : null}
+                        {take ? <span className="rounded bg-background/90 px-1 text-[10px]">Picture</span> : null}
+                        {hasClip(f) ? <span className="rounded bg-foreground px-1 text-[10px] text-background">Clip</span> : null}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+            <p className="mt-1 text-xs text-muted-foreground">Press a frame to work on it. The left and right arrow keys move between frames.</p>
+
+            {selected ? (() => {
+              const f = selected;
+              const i = selIndex;
               const s = current(f);
-              const model = models.find((m) => m.id === s.model_id);
               const chosen = f.takes.find((t) => t.id === f.chosen_take) ?? f.takes[f.takes.length - 1];
               const working = busy[f.id] || "";
+              const making = !!started[f.id] && !!working;
               return (
-                <li key={f.id}>
-                  <Card>
-                  <CardContent className="grid gap-4 lg:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1fr)]">
-                  <div>
-                    <p className="font-heading font-medium">Frame {i + 1}</p>
-                    <a href={fileUrl(f.ref_path)} target="_blank" rel="noreferrer">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={fileUrl(f.ref_path)} alt={`Reference for frame ${i + 1}`} loading="lazy" className="mt-1 w-full max-w-36 rounded-md bg-muted" />
-                    </a>
-                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                      <Button variant="link" size="xs" className={TEXT_LINK} disabled={!!working || i === 0} onClick={() => void act(f, "Moving…", "up")}>Up</Button>
-                      <Button variant="link" size="xs" className={TEXT_LINK} disabled={!!working || i === frames.length - 1} onClick={() => void act(f, "Moving…", "down")}>Down</Button>
-                      <Button
-                        variant="link"
-                        size="xs"
-                        className={`${TEXT_LINK} text-muted-foreground`}
-                        disabled={!!working}
-                        onClick={() => {
-                          if (window.confirm(`Delete frame ${i + 1} and the pictures made for it?`)) void act(f, "Deleting…", "remove");
-                        }}
-                      >
-                        Delete
-                      </Button>
-                    </div>
-                  </div>
-
-                  <div className="grid content-start gap-3">
-                    <Field id={`${f.id}-model`} label="Model">
+                <Card className="mt-3 scroll-mt-4" ref={workspace}>
+                  <CardContent className="grid gap-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        {model?.images[0] ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={fileUrl(model.images[0])} alt="" className="size-8 shrink-0 rounded-full bg-muted object-cover" />
-                        ) : null}
-                        <NativeSelect id={`${f.id}-model`} className="w-full" value={s.model_id || ""} onChange={(e) => change(f, { model_id: e.target.value || null }, true)}>
-                          <NativeSelectOption value="">Keep the person in the frame</NativeSelectOption>
-                          {models.map((m) => (
-                            <NativeSelectOption key={m.id} value={m.id} disabled={m.images.length === 0}>
-                              {m.name}{m.images.length === 0 ? " (no picture yet)" : ""}
-                            </NativeSelectOption>
-                          ))}
-                        </NativeSelect>
+                        <Button variant="outline" size="icon-sm" aria-label="Previous frame" disabled={i === 0} onClick={() => setSel(frames[i - 1].id)}><ChevronLeft aria-hidden /></Button>
+                        <p className="font-heading text-base font-medium tabular-nums">Frame {i + 1} of {frames.length}</p>
+                        <Button variant="outline" size="icon-sm" aria-label="Next frame" disabled={i === frames.length - 1} onClick={() => setSel(frames[i + 1].id)}><ChevronRight aria-hidden /></Button>
                       </div>
-                    </Field>
-
-                    <div className="grid gap-1.5">
-                      <p className="text-sm leading-none font-medium">Outfit</p>
-                      <div className="flex items-center gap-3">
-                        {s.outfit_url ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={outfitSrc(s.outfit_url)} alt="" className="h-16 w-12 shrink-0 rounded-md bg-muted object-cover" />
-                        ) : null}
-                        <div className="min-w-0">
-                          <p className={s.outfit_url ? "truncate" : "text-muted-foreground"}>{s.outfit_url ? s.outfit_title || "Uploaded photo" : "Keep the clothes in the frame"}</p>
-                          <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                            <Button variant="link" size="xs" className={TEXT_LINK} onClick={() => setPickFor(f.id)}>Pick from website</Button>
-                            <Button variant="link" size="xs" className={TEXT_LINK} disabled={!!working} onClick={() => { outfitFor.current = f.id; outfitPicker.current?.click(); }}>Upload photo</Button>
-                            {s.outfit_url ? <Button variant="link" size="xs" className={`${TEXT_LINK} text-muted-foreground`} onClick={() => change(f, { outfit_url: "", outfit_title: "" }, true)}>Clear</Button> : null}
-                          </div>
-                        </div>
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                        <Button variant="link" size="xs" className={TEXT_LINK} disabled={!!working || i === 0} onClick={() => void act(f, "Moving…", "up")}>Move earlier</Button>
+                        <Button variant="link" size="xs" className={TEXT_LINK} disabled={!!working || i === frames.length - 1} onClick={() => void act(f, "Moving…", "down")}>Move later</Button>
+                        <Button
+                          variant="link"
+                          size="xs"
+                          className={`${TEXT_LINK} text-muted-foreground`}
+                          disabled={!!working}
+                          onClick={() => {
+                            if (window.confirm(`Delete frame ${i + 1} and the pictures made for it?`)) void act(f, "Deleting…", "remove");
+                          }}
+                        >
+                          Delete frame
+                        </Button>
                       </div>
                     </div>
 
-                    <Field id={`${f.id}-background`} label="Background">
-                      <Input id={`${f.id}-background`} value={s.background} maxLength={300} placeholder="Empty keeps a similar place. Or: old Lahore street at sunset" onChange={(e) => change(f, { background: e.target.value })} onBlur={() => void persist(f.id, current(f))} />
-                    </Field>
-                    <Field id={`${f.id}-direction`} label="Pose and direction">
-                      <Textarea id={`${f.id}-direction`} value={s.direction} maxLength={600} placeholder="Empty keeps the pose. Or: looking left, one hand in pocket" onChange={(e) => change(f, { direction: e.target.value })} onBlur={() => void persist(f.id, current(f))} />
-                    </Field>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button disabled={!!working || !ready(s)} onClick={() => void make(f)}>{f.takes.length ? "Make again" : "Make picture"}</Button>
-                      {frames.length > 1 ? (
-                        <Button variant="outline" disabled={!!working || !ready(s)} onClick={() => void giveToAll(f)}>Use this model and outfit for all frames</Button>
-                      ) : null}
-                    </div>
-                    {!ready(s) ? <p className="text-xs text-muted-foreground">Pick a model or an outfit to make the picture.</p> : null}
-                    {working ? <p className="text-muted-foreground" role="status">{working}</p> : null}
-                    {errors[f.id] ? <p className="text-destructive" role="alert">{errors[f.id]}</p> : null}
-                  </div>
-
-                  <div>
-                    {chosen ? (
-                      <>
-                        <a href={fileUrl(chosen.path)} target="_blank" rel="noreferrer">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={fileUrl(chosen.path)} alt={`New picture for frame ${i + 1}`} loading="lazy" className="max-h-[28rem] w-auto max-w-full rounded-md bg-muted" />
-                        </a>
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {[chosen.model_name, chosen.outfit_title, chosen.quality === "best" ? "Best" : "Fast"].filter(Boolean).map((tag) => (
-                            <Badge key={tag} variant="secondary" className="max-w-full truncate">{tag}</Badge>
-                          ))}
+                    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+                      <div className="grid content-start gap-3">
+                        <div className="grid grid-cols-2 gap-3">
+                          <figure className="grid content-start gap-1">
+                            <figcaption className="text-xs text-muted-foreground">Reference</figcaption>
+                            <a href={fileUrl(f.ref_path)} target="_blank" rel="noreferrer">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={fileUrl(f.ref_path)} alt={`Reference for frame ${i + 1}`} className="max-h-[26rem] w-full rounded-lg bg-muted object-contain" />
+                            </a>
+                          </figure>
+                          <figure className="grid content-start gap-1">
+                            <figcaption className="text-xs text-muted-foreground">New picture</figcaption>
+                            {making ? (
+                              <div className="grid min-h-48 place-items-center rounded-lg bg-muted p-4 text-center" role="status">
+                                <div className="grid justify-items-center gap-2">
+                                  <LoaderCircle className="size-6 animate-spin" aria-hidden />
+                                  <p>Making the picture…</p>
+                                  <Elapsed since={started[f.id]} />
+                                </div>
+                              </div>
+                            ) : chosen ? (
+                              <a href={fileUrl(chosen.path)} target="_blank" rel="noreferrer">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={fileUrl(chosen.path)} alt={`New picture for frame ${i + 1}`} className="max-h-[26rem] w-full rounded-lg bg-muted object-contain" />
+                              </a>
+                            ) : (
+                              <div className="grid min-h-48 place-items-center rounded-lg border border-dashed p-4 text-center text-muted-foreground">Pick a model and an outfit, then press Make picture. It shows here.</div>
+                            )}
+                          </figure>
                         </div>
-                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                          <a className={buttonVariants({ variant: "link", size: "xs", className: TEXT_LINK })} href={fileUrl(chosen.path, fileName(title, i + 1, chosen.path))}>Download</a>
-                          <Button
-                            variant="link"
-                            size="xs"
-                            className={`${TEXT_LINK} text-muted-foreground`}
-                            disabled={!!working}
-                            onClick={() => {
-                              if (window.confirm("Delete this picture?")) void act(f, "Deleting…", "remove-take", chosen.id);
-                            }}
-                          >
-                            Delete
-                          </Button>
-                        </div>
-                        {f.takes.length > 1 ? (
+                        {chosen ? (
                           <>
-                            <p className="mt-3 text-xs text-muted-foreground">All {f.takes.length} pictures. Press one to use it.</p>
-                            <div className="mt-1 flex flex-wrap gap-2">
-                              {f.takes.map((t, n) => (
-                                <button key={t.id} type="button" disabled={!!working} aria-pressed={t.id === chosen.id} aria-label={`Use picture ${n + 1}`} onClick={() => void act(f, "Saving…", "choose", t.id)} className={`rounded-md ${t.id === chosen.id ? "ring-2 ring-foreground" : "ring-1 ring-foreground/10 hover:ring-foreground/40"}`}>
-                                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img src={fileUrl(t.path)} alt="" loading="lazy" className="h-20 w-14 rounded-md bg-muted object-cover" />
-                                </button>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {[chosen.model_name, chosen.outfit_title, chosen.quality === "best" ? "Best" : "Fast"].filter(Boolean).map((tag) => (
+                                <Badge key={tag} variant="secondary" className="max-w-full truncate">{tag}</Badge>
                               ))}
+                              <a className={buttonVariants({ variant: "link", size: "xs", className: `${TEXT_LINK} ml-2` })} href={fileUrl(chosen.path, fileName(title, i + 1, chosen.path))}>Download</a>
+                              <Button
+                                variant="link"
+                                size="xs"
+                                className={`${TEXT_LINK} ml-2 text-muted-foreground`}
+                                disabled={!!working}
+                                onClick={() => {
+                                  if (window.confirm("Delete this picture?")) void act(f, "Deleting…", "remove-take", chosen.id);
+                                }}
+                              >
+                                Delete picture
+                              </Button>
                             </div>
+                            {f.takes.length > 1 ? (
+                              <div>
+                                <p className="text-xs text-muted-foreground">All {f.takes.length} tries. Press one to use it.</p>
+                                <div className="mt-1 flex flex-wrap gap-2">
+                                  {f.takes.map((t, n) => (
+                                    <button key={t.id} type="button" disabled={!!working} aria-pressed={t.id === chosen.id} aria-label={`Use picture ${n + 1}`} onClick={() => void act(f, "Saving…", "choose", t.id)} className={`rounded-md ${t.id === chosen.id ? "ring-2 ring-foreground" : "ring-1 ring-foreground/10 hover:ring-foreground/40"}`}>
+                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                      <img src={fileUrl(t.path)} alt="" loading="lazy" className="h-20 w-14 rounded-md bg-muted object-cover" />
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            ) : null}
                           </>
                         ) : null}
+                      </div>
+
+                      <div className="grid content-start gap-4">
+                        <div className="grid gap-1.5">
+                          <p className="text-sm leading-none font-medium">Model</p>
+                          <div role="group" aria-label="Model" className="flex flex-wrap gap-1.5">
+                            {[{ id: "", name: "Keep the person", image: "", usable: true }, ...models.map((m) => ({ id: m.id, name: m.name, image: m.images[0] ?? "", usable: m.images.length > 0 }))].map((m) => {
+                              const on = (s.model_id || "") === m.id;
+                              return (
+                                <button
+                                  key={m.id || "keep"}
+                                  type="button"
+                                  disabled={!m.usable}
+                                  aria-pressed={on}
+                                  title={m.usable ? undefined : "This model has no picture yet. Add one under Creative, Models."}
+                                  onClick={() => change(f, { model_id: m.id || null }, true)}
+                                  className={`flex items-center gap-1.5 rounded-full border py-1 pr-3 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${m.image ? "pl-1" : "pl-3"} ${on ? "border-foreground bg-foreground text-background" : "hover:bg-accent"}`}
+                                >
+                                  {m.image ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img src={fileUrl(m.image)} alt="" className="size-7 rounded-full bg-muted object-cover" />
+                                  ) : null}
+                                  {m.name}{m.usable ? "" : " (no picture yet)"}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="grid gap-1.5">
+                          <p className="text-sm leading-none font-medium">Outfit</p>
+                          <div className="flex items-center gap-3">
+                            {s.outfit_url ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={outfitSrc(s.outfit_url)} alt="" className="h-20 w-16 shrink-0 rounded-md bg-muted object-cover" />
+                            ) : null}
+                            <div className="grid min-w-0 gap-1.5">
+                              <p className={s.outfit_url ? "truncate" : "text-muted-foreground"}>{s.outfit_url ? s.outfit_title || "Uploaded photo" : "Keep the clothes in the frame"}</p>
+                              <div className="flex flex-wrap gap-1.5">
+                                <Button variant="outline" size="xs" onClick={() => setPickFor(f.id)}>Pick from website</Button>
+                                <Button variant="outline" size="xs" disabled={!!working} onClick={() => { outfitFor.current = f.id; outfitPicker.current?.click(); }}>Upload photo</Button>
+                                {s.outfit_url ? <Button variant="ghost" size="xs" onClick={() => change(f, { outfit_url: "", outfit_title: "" }, true)}>Clear</Button> : null}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <Field id={`${f.id}-background`} label="Background">
+                          <Input id={`${f.id}-background`} value={s.background} maxLength={300} placeholder="Empty keeps a similar place" onChange={(e) => change(f, { background: e.target.value })} onBlur={() => void persist(f.id, current(f))} />
+                          <Chips label="Background ideas" options={STUDIO_BACKGROUND_IDEAS.map((idea) => ({ key: idea, label: idea }))} onPick={(idea) => change(f, { background: idea }, true)} />
+                        </Field>
+                        <Field id={`${f.id}-direction`} label="Pose and direction">
+                          <Textarea id={`${f.id}-direction`} value={s.direction} maxLength={600} placeholder="Empty keeps the pose" onChange={(e) => change(f, { direction: e.target.value })} onBlur={() => void persist(f.id, current(f))} />
+                          <Chips
+                            label="Pose ideas"
+                            options={STUDIO_POSE_IDEAS.map((idea) => ({ key: idea, label: idea }))}
+                            onPick={(idea) => {
+                              if (s.direction.includes(idea)) return;
+                              change(f, { direction: (s.direction.trim() ? `${s.direction.trim().replace(/[,.]$/, "")}, ${idea}` : idea).slice(0, 600) }, true);
+                            }}
+                          />
+                        </Field>
+
+                        <div className="grid gap-2">
+                          <Button size="lg" disabled={!!working || !ready(s)} onClick={() => void make(f)}>{working ? working : f.takes.length ? "Make again" : "Make picture"}</Button>
+                          {frames.length > 1 ? (
+                            <Button variant="outline" disabled={!!working || !ready(s)} onClick={() => void giveToAll(f)}>Use this model and outfit for all frames</Button>
+                          ) : null}
+                        </div>
+                        {!ready(s) ? <p className="text-xs text-muted-foreground">Pick a model or an outfit to make the picture.</p> : null}
+                        {errors[f.id] ? <p className="text-destructive" role="alert">{errors[f.id]}</p> : null}
+                      </div>
+                    </div>
+
+                    {chosen ? (
+                      <>
+                        {video && videoModels.length ? (
+                          <div className="flex flex-wrap items-end gap-x-4 gap-y-3 rounded-lg bg-muted/60 p-3">
+                            <p className="self-center font-heading font-medium">3. Clips</p>
+                            <Field id="clip-model" label="Video model">
+                              <NativeSelect id="clip-model" value={clip.model} onChange={(e) => setClip((c) => ({ ...c, model: e.target.value }))}>
+                                {videoModels.map((m) => (
+                                  <NativeSelectOption key={m.key} value={m.key}>{m.label}</NativeSelectOption>
+                                ))}
+                              </NativeSelect>
+                            </Field>
+                            <Field id="clip-seconds" label="Length">
+                              <NativeSelect id="clip-seconds" value={clip.seconds} onChange={(e) => setClip((c) => ({ ...c, seconds: Number(e.target.value) }))}>
+                                {STUDIO_VIDEO_SECONDS.filter((n) => !clipModel || (n >= clipModel.minSeconds && n <= clipModel.maxSeconds)).map((n) => (
+                                  <NativeSelectOption key={n} value={n}>{n} seconds</NativeSelectOption>
+                                ))}
+                              </NativeSelect>
+                            </Field>
+                            <Field id="clip-size" label="Size">
+                              <NativeSelect id="clip-size" value={clip.resolution} onChange={(e) => setClip((c) => ({ ...c, resolution: e.target.value }))}>
+                                {STUDIO_VIDEO_RESOLUTIONS.map((r) => (
+                                  <NativeSelectOption key={r} value={r}>{r}</NativeSelectOption>
+                                ))}
+                              </NativeSelect>
+                            </Field>
+                            <Badge variant="secondary" className="self-center">Video this month: ${video.spentUsd.toFixed(2)} of ${video.limitUsd}</Badge>
+                          </div>
+                        ) : null}
+                        <ClipPanel key={f.id} frameId={f.id} frameNo={i + 1} title={title} clips={(video?.clips ?? []).filter((c) => c.frame_id === f.id)} settings={clip} blocked={clipBlocked} pictureHref={fileUrl(chosen.path, fileName(title, i + 1, chosen.path))} />
                       </>
-                    ) : (
-                      <div className="grid h-full min-h-32 place-items-center rounded-md border border-dashed p-4 text-center text-muted-foreground">The new picture shows here.</div>
-                    )}
-                  </div>
-                  {chosen ? (
-                    <ClipPanel frameId={f.id} frameNo={i + 1} title={title} clips={(video?.clips ?? []).filter((c) => c.frame_id === f.id)} settings={clip} blocked={clipBlocked} />
-                  ) : null}
+                    ) : null}
                   </CardContent>
-                  </Card>
-                </li>
+                </Card>
               );
-            })}
-          </ol>
+            })() : null}
+          </>
         )}
       </section>
 

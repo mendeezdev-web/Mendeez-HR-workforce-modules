@@ -1,5 +1,7 @@
 import { DEMAND_ERROR_TEXT, INBOX_KINDS, INBOX_KIND_LABEL, INBOX_STATUS, INBOX_VIEWS, INBOX_VIEW_LABEL } from "@/lib/constants";
+import { InboxItems } from "@/components/inbox-items";
 import { NavMenu } from "@/components/nav-menu";
+import { Badge } from "@/components/ui/badge";
 import { ReadMore } from "@/components/read-more";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
@@ -71,23 +73,28 @@ export default async function WarehouseInboxPage({
         {rows.rows.map((row) => (
           <div key={row.id} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="font-medium">{row.title}{row.urgent ? <span className="ml-2 text-sm text-red-700">Urgent</span> : null}</p>
-                <p className="text-sm text-muted-foreground">{row.shop} · {row.kind === "stock" ? "Stock" : "Supplies"} · #{row.id} · {when(row.created)} · {num.format(row.asked)} asked</p>
-                {row.detail ? <ReadMore className="text-sm text-muted-foreground" lines={2} text={row.detail} /> : null}
-                {row.lines.length ? <p className="mt-1 text-sm">{row.lines.map((line) => `${line.size || "pcs"} × ${line.qty} · here ${line.here} · can send ${line.central + line.shops}`).join(" · ")}</p> : null}
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-2 font-medium">
+                  <span>{row.shop}</span>
+                  <span className="font-normal text-muted-foreground">#{row.id}</span>
+                  {row.urgent ? <Badge variant="destructive">Urgent</Badge> : null}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {row.kind === "stock" ? `Stock · ${num.format(row.items.length)} ${row.items.length === 1 ? "design" : "designs"}` : "Supplies"} · {num.format(row.asked)} {row.asked === 1 ? "piece" : "pieces"} asked · {when(row.created)}
+                </p>
+                {row.kind === "stock" ? null : <p className="mt-1 text-sm">{row.title}{row.detail ? <span className="text-muted-foreground"> · {row.detail}</span> : null}</p>}
                 {row.note ? <ReadMore className="mt-1 text-sm" lines={2} text={`Note: ${row.note}`} /> : null}
                 {row.repeats ? <p className="mt-1 text-sm text-muted-foreground">Asked {row.repeats} other time{row.repeats === 1 ? "" : "s"} in 60 days.</p> : null}
-                {row.verdict ? <p className="mt-2 text-sm"><span className="font-medium">{row.verdict}.</span> {row.reason}</p> : null}
               </div>
               <div className="flex flex-col items-end gap-1">
-                <p className={`text-sm font-medium ${tone(row.status)}`}>{INBOX_STATUS[row.status] || row.status}</p>
+                <Badge variant="outline" className={tone(row.status)}>{INBOX_STATUS[row.status] || row.status}</Badge>
                 <p className="flex gap-2 text-sm">
-                  <a href={`/warehouse/inbox/export?id=${row.id}`} className="underline">Download this demand (CSV)</a>
+                  <a href={`/warehouse/inbox/export?id=${row.id}`} className="underline">Download (CSV)</a>
                   <a href={`/warehouse/inbox/export?id=${row.id}&format=xlsx`} className="underline">Excel</a>
                 </p>
               </div>
             </div>
+            {row.items.length ? <InboxItems id={row.id} items={row.items} /> : null}
             {canDecide && (row.status === "requested" || row.status === "approved" || row.status === "on_way") ? (
               <div className="mt-3 grid gap-3 border-t pt-3 sm:grid-cols-2">
                 {row.status === "requested" ? (
