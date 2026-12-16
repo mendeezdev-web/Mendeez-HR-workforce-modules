@@ -9153,3 +9153,41 @@ export type AdChannelSnapshot = {
 };
 
 export type AdChannelsDoc = Partial<Record<AdChannelId, AdChannelSnapshot>>;
+
+// ---- lib/services/staff-logins, staff-passkeys, staff-attendance ----
+
+/** One login's staff details. `hash` is "s1$salt$key" (scrypt), absent until a password is set. */
+export type StaffLogin = {
+  mobile: string;
+  employee_id: string;
+  hash?: string;
+  pass_at?: string;
+  updated_at?: string;
+  updated_by?: string;
+};
+
+export type StaffPasskey = {
+  id: string;
+  publicKey: string;
+  counter: number;
+  transports?: string[];
+  device: string;
+  added_at: string;
+  used_at?: string;
+};
+
+export type AttendancePlace = { id: string; name: string; lat: number; lng: number; radius: number };
+
+export type AttendanceRow = {
+  id: number;
+  at: string;
+  day: string;
+  email: string;
+  employee_id: string | null;
+  kind: "in" | "out";
+  place: string;
+  place_name: string | null;
+  dist_m: number | null;
+};
+
+export type AttendanceResult = { ok: true; message: string } | { ok: false; message: string };

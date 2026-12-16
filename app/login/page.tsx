@@ -7,14 +7,14 @@ import { cn } from "cn";
 import { LoginButton, ResendButton } from "@/components/login-button";
 import { canSignIn, homeFor } from "@/lib/access";
 import { readSession } from "@/lib/services/auth";
-import { requestCode, signInWithPassword, verifyCode } from "@/lib/actions/login";
+import { requestCode, signInWithMobile, signInWithPassword, verifyCode } from "@/lib/actions/login";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ e?: string; step?: string; email?: string; sent?: string }>;
+  searchParams: Promise<{ e?: string; step?: string; email?: string; sent?: string; mode?: string }>;
 }) {
   const q = await searchParams;
 
@@ -29,6 +29,8 @@ export default async function LoginPage({
   // Changes with every code that is sent, and stays the same after a wrong code. It tells "Resend code" when to
   // start its wait again.
   const sent = q.sent && /^\d{1,15}$/.test(q.sent) ? q.sent : "";
+  // Staff sign in with their mobile number and password (Users > Staff logins); everyone else by email.
+  const mobile = q.mode === "mobile" && !askCode;
 
   return (
     <main className="grid min-h-svh bg-background lg:grid-cols-2">
@@ -54,6 +56,29 @@ export default async function LoginPage({
         <div className="mx-auto w-full max-w-sm">
           <img src="/brand/logo.png" alt="Mendeez" className="mb-10 w-44 max-w-none lg:hidden dark:invert" />
 
+          {!askCode ? (
+            <div className="mb-8 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm" role="tablist" aria-label="Sign in with">
+              <Link
+                href="/login"
+                role="tab"
+                aria-selected={!mobile}
+                className={cn("rounded-md px-3 py-1.5 text-center font-medium", !mobile ? "bg-background shadow-sm" : "text-muted-foreground")}
+              >
+                Email
+              </Link>
+              <Link
+                href="/login?mode=mobile"
+                role="tab"
+                aria-selected={mobile}
+                className={cn("rounded-md px-3 py-1.5 text-center font-medium", mobile ? "bg-background shadow-sm" : "text-muted-foreground")}
+              >
+                Mobile number
+              </Link>
+            </div>
+          ) : null}
+
+          {mobile ? null : (
+          <>
           {/* Step indicator: two segments, filled up to the current step. */}
           <div className="mb-8 flex gap-1.5" aria-hidden>
             <span className="h-1 flex-1 rounded-full bg-foreground" />
@@ -63,11 +88,15 @@ export default async function LoginPage({
           <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
             {askCode ? "Step 2 of 2" : "Step 1 of 2"}
           </p>
+          </>
+          )}
           <h1 className="font-heading mt-2 text-2xl font-semibold tracking-tight text-foreground">
-            {askCode ? "Check your email" : "Sign in to Mendeez"}
+            {askCode ? "Check your email" : mobile ? "Staff sign-in" : "Sign in to Mendeez"}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            {askCode ? (
+            {mobile ? (
+              "Use the mobile number HR has on record and the password you were given."
+            ) : askCode ? (
               <>
                 We sent a 6-digit code to <span className="font-medium break-all text-foreground">{email}</span>.
               </>
@@ -87,7 +116,32 @@ export default async function LoginPage({
           ) : null}
 
           <div className="mt-8">
-            {askCode ? (
+            {mobile ? (
+              <form action={signInWithMobile} className="grid gap-5">
+                <div className="grid gap-2">
+                  <Label htmlFor="mobile">Mobile number</Label>
+                  <Input
+                    id="mobile"
+                    name="mobile"
+                    type="tel"
+                    inputMode="tel"
+                    required
+                    autoFocus
+                    autoComplete="username"
+                    placeholder="03XX XXXXXXX"
+                    className="h-11 text-base md:text-sm"
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="mobile-password">Password</Label>
+                  <Input id="mobile-password" name="password" type="password" required autoComplete="current-password" className="h-11 text-base md:text-sm" />
+                </div>
+                <LoginButton label="Sign in" className="h-11" />
+                <p className="rounded-lg bg-muted/60 p-3 text-xs leading-relaxed text-muted-foreground">
+                  Forgot your password? Ask HR or the person who added you to set a new one.
+                </p>
+              </form>
+            ) : askCode ? (
               <div className="grid gap-6">
                 <form action={verifyCode} className="grid gap-5">
                   <input type="hidden" name="email" value={email} />
@@ -148,7 +202,7 @@ export default async function LoginPage({
                 <LoginButton label="Send sign-in code" className="h-11" />
               </form>
             )}
-            {!askCode ? (
+            {!askCode && !mobile ? (
               <form action={signInWithPassword} className="mt-8 grid gap-5 border-t pt-8">
                 <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Or sign in with a password</p>
                 <div className="grid gap-2">

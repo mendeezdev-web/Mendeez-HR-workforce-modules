@@ -98,7 +98,8 @@ export function navFor(email: string) {
 /** The first page this person may open. Used as their landing page when they lack the module a URL needs. */
 export function homeFor(email: string) {
   const first = navFor(email).find((l) => l.href !== "/app");
-  return first?.href || "/app";
+  // Staff logins have no screens of their own: their home is My profile (pay, leave, check-in).
+  return first?.href || "/profile";
 }
 
 export async function requireModule(moduleId: string) {

@@ -1,4 +1,5 @@
 import { Info } from "@/components/info";
+import { CheckIns } from "./_checkins";
 import { CARD, FIELD, HR_LEAVE_REASONS, HR_TABS, SEVERITY_TONE, WRAP } from "@/lib/constants";
 import type { Filter, HrBankMasked, HrBankRevealLog, HrEmployee, HrEntryTab, HrLeaver, HrSnapshot, Tab } from "@/lib/types";
 import Link from "next/link";
@@ -680,7 +681,7 @@ function Roadmap({ d, period }: { d: HrSnapshot; period: string }) {
   );
 }
 
-export default async function HrPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; branch?: string; dept?: string; sort?: string; page?: string; e?: string; who?: string }> }) {
+export default async function HrPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; branch?: string; dept?: string; sort?: string; page?: string; e?: string; who?: string; day?: string; ok?: string }> }) {
   // Payroll figures: only people the HR screen is open to (a shop or other role is sent to its own home).
   const email = await requireModule("hr");
   const q = await searchParams;
@@ -730,6 +731,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
           {tab === "leave" ? <Leave d={d} period={hr.period} /> : null}
           {tab === "flags" ? <Flags d={d} period={hr.period} /> : null}
           {tab === "roadmap" ? <Roadmap d={d} period={hr.period} /> : null}
+          {tab === "checkins" ? <CheckIns day={q.day} e={q.e} ok={q.ok} employees={d.employees} /> : null}
         </>
       ) : (
         <>

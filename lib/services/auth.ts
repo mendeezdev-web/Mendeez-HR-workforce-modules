@@ -59,3 +59,30 @@ export function readSessionId(token: string | undefined | null): string | null {
   const sid = openSession(token)?.sid;
   return typeof sid === "string" && /^[0-9a-f-]{36}$/i.test(sid) ? sid : null;
 }
+
+/**
+ * A short-lived signed value for one person (the fingerprint / Face ID challenge). `purpose` keeps a challenge made
+ * for adding a key from being used to check in, and the other way round.
+ */
+export function signShort(email: string, purpose: string, value: string, ms: number): string {
+  const body = Buffer.from(JSON.stringify({ e: email, p: purpose, v: value, x: Date.now() + ms })).toString("base64url");
+  const sig = createHmac("sha256", secret()).update(`short.${body}`).digest("base64url");
+  return `${body}.${sig}`;
+}
+
+/** The value signed by signShort, or null when it is missing, forged, expired, or for another person or purpose. */
+export function openShort(token: string | undefined | null, email: string, purpose: string): string | null {
+  if (!token || !token.includes(".")) return null;
+  const [body, sig] = token.split(".", 2);
+  const expected = createHmac("sha256", secret()).update(`short.${body}`).digest("base64url");
+  const a = Buffer.from(sig || "");
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const p = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { e?: string; p?: string; v?: string; x?: number };
+    if (p.e !== email || p.p !== purpose || typeof p.v !== "string" || !p.x || p.x < Date.now()) return null;
+    return p.v;
+  } catch {
+    return null;
+  }
+}

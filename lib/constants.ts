@@ -509,6 +509,7 @@ export const HR_TABS = [
   { key: "flags", label: "Red flags" },
   { key: "roadmap", label: "Roadmap" },
   { key: "left", label: "Left the company" },
+  { key: "checkins", label: "Check-ins" },
 ] as const;
 
 /** app_config document of the staff HR marked as left (lib/live/hr-leavers.ts). Kept across payroll months. */
@@ -535,6 +536,7 @@ export const LOGIN_MESSAGES: Record<string, string> = {
   config: "Email sign-in is not set up yet. The owner needs to add the Supabase keys.",
   send: "The code could not be sent. Try again in a minute.",
   password: "That email and password do not match, or this email does not have access.",
+  mobile: "That mobile number and password do not match, or this number does not have access.",
   ended: "You were signed out because this session was ended from another screen. Sign in again.",
 };
 
@@ -1168,6 +1170,11 @@ export const ROLES = {
       "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "consultant", "marketing",
       "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "finance",
     ],
+  },
+  // Shop and office staff: My profile only (their pay, leave and check-in). Added on Users > Staff logins.
+  staff: {
+    label: "Staff (own profile, pay, leave, check-in)",
+    modules: [],
   },
   aisha: {
     label: "CEO room (Aisha)",
@@ -5543,6 +5550,42 @@ export const userActivityStore: { tracked: Map<string, number>; ended: Set<strin
 
 /** The app_config document holding everyone's profile details, keyed by email. */
 export const USER_PROFILES_KEY = "user_profiles";
+
+// ---- lib/services/staff-logins, staff-passkeys, staff-attendance ----
+
+/** app_config: { [email]: StaffLogin }. Mobile number, HR employee ID and the mobile sign-in password (scrypt hash). */
+export const STAFF_LOGINS_KEY = "staff_logins";
+
+/** app_config: { [email]: StaffPasskey[] }. The phone fingerprint / Face ID keys used to check in. */
+export const STAFF_PASSKEYS_KEY = "staff_passkeys";
+
+/** app_config: { offices: AttendancePlace[] }. Office pins; shops use their photo-walk pin. */
+export const ATTENDANCE_PLACES_KEY = "attendance_places";
+
+/** The check-in table (scripts/sql/staff-attendance.sql). */
+export const ATTENDANCE_TABLE = "staff_attendance";
+
+/** A check-in counts when the phone is within this many metres of the pin (plus some of the GPS error). */
+export const ATTENDANCE_RADIUS_M = 150;
+
+/** How much of the phone's own GPS error is allowed on top of the radius. */
+export const ATTENDANCE_ACC_ALLOW_M = 100;
+
+/** A reading rougher than this is refused: the phone is asked to try again. */
+export const ATTENDANCE_MAX_ACC_M = 500;
+
+/** How long a fingerprint / Face ID challenge stays valid. */
+export const PASSKEY_CHALLENGE_MS = 5 * 60_000;
+
+export const PASSKEY_COOKIE = "mz_pk_challenge";
+
+/** Passkeys one person may keep (a phone and a spare). */
+export const PASSKEYS_MAX = 3;
+
+export const STAFF_PASSWORD_MIN = 6;
+
+/** The made-up email for a staff login added by mobile number only. Never receives mail. */
+export const STAFF_EMAIL_DOMAIN = "staff.mendeez.local";
 
 /** Profile details. `self` fields a person may change on My profile; the rest only the Users screen changes. */
 export const PROFILE_FIELDS = [

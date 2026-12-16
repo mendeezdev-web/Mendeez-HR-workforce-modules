@@ -193,6 +193,7 @@ export default async function UsersPage({
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <RangeTabs path="/users" days={days} keep={keep} />
+        <Link href="/users/staff" className="text-sm underline">Staff logins (mobile sign-in, check-in)</Link>
         <p className="text-xs text-muted-foreground">
           <Info label="Personal data">IP addresses and the pages people open are personal data. Share this screen only with people who need it.</Info>
         </p>

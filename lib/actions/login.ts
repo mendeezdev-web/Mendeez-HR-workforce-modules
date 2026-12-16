@@ -9,6 +9,7 @@ import { passwordSignIn, sendSignInCode, verifyEmailCode } from "@/lib/services/
 import { clientIp, endLogin, startLogin } from "@/lib/services/login-log";
 import { clearFailures, isLocked, tryAttempt } from "@/lib/services/rate-limit";
 import { recordEvent } from "@/lib/services/user-activity";
+import { mobileSignIn, normMobile } from "@/lib/services/staff-logins";
 
 /**
  * The code screen. `sent` marks one send: the page restarts the wait on "Resend code" whenever it changes, and keeps
@@ -97,6 +98,31 @@ export async function signInWithPassword(formData: FormData) {
   }
 
   clearFailures(email);
+  await startSession(email, "password");
+}
+
+/**
+ * Mobile number + password (staff logins, set on Users > Staff logins). The attempt counter is per number, like the
+ * email paths. Access is checked the same way: a login turned off on Access cannot sign in by mobile either.
+ */
+export async function signInWithMobile(formData: FormData) {
+  const mobile = normMobile(String(formData.get("mobile") || ""));
+  const password = String(formData.get("password") || "");
+  if (!mobile || !password) redirect("/login?mode=mobile&e=mobile");
+  const key = `mobile:${mobile}`;
+  if (!tryAttempt(key)) redirect("/login?mode=mobile&e=locked");
+  let email = "";
+  try {
+    email = await mobileSignIn(mobile, password);
+  } catch {
+    redirect("/login?mode=mobile&e=send");
+  }
+  if (!email) {
+    redirect(isLocked(key) ? "/login?mode=mobile&e=locked" : "/login?mode=mobile&e=mobile");
+  }
+  if (!(await canSignIn(email))) redirect("/login?mode=mobile&e=mobile");
+  clearFailures(key);
+  // Logged as a password sign-in: login_sessions.method may only allow "code" and "password".
   await startSession(email, "password");
 }
 

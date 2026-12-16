@@ -29,11 +29,21 @@ import { readSessionId } from "@/lib/services/auth";
 import { eventsOf, loginsOf, sessionViews } from "@/lib/services/user-activity";
 import { profileOf } from "@/lib/services/user-profiles";
 import { cn } from "@/lib/utils";
+import { CheckIn } from "@/components/staff/check-in";
+import { MyAttendance, MyLeave, MyPay, PhoneKeys } from "@/components/staff/my-records";
+import { changeMyPasswordAction } from "@/lib/actions/staff";
+import { myPay } from "@/lib/live/my-pay";
+import { attendanceOf, openCheckIn, pktDay } from "@/lib/services/staff-attendance";
+import { staffLoginOf } from "@/lib/services/staff-logins";
+import { passkeysOf } from "@/lib/services/staff-passkeys";
 
 export const dynamic = "force-dynamic";
 
 const TABS = [
   { id: "overview", label: "Overview" },
+  { id: "attendance", label: "Check in" },
+  { id: "pay", label: "My pay" },
+  { id: "leave", label: "My leave" },
   { id: "journey", label: "My activity" },
   { id: "sessions", label: "Sign-ins" },
   { id: "security", label: "Security" },
@@ -42,10 +52,23 @@ const TABS = [
 const ERRORS: Record<string, string> = {
   end: "The sessions could not be ended. Try again.",
   busy: "Your details could not be saved just now. Try again.",
+  "pw-match": "The two passwords are not the same.",
+  "short-password": "The password must be at least 6 characters.",
+  "long-password": "The password is too long.",
+  "no-login": "Your login has no mobile number yet. Ask HR to add it.",
+};
+
+const OKS: Record<string, string> = {
+  pw: "Your mobile password is changed.",
+  removed: "The phone was removed. Add it again to check in from it.",
 };
 
 function requestTime() {
   return Date.now();
+}
+
+function hhmm(iso: string) {
+  return new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Asia/Karachi", hour: "2-digit", minute: "2-digit" });
 }
 
 // Every signed-in person, for their own account only: no module check, like /app.
@@ -58,23 +81,37 @@ export default async function ProfilePage({
   const sp = await searchParams;
   const p = person(email);
   const now = requestTime();
-  const tab = TABS.some((t) => t.id === sp.tab) ? sp.tab! : "overview";
+  const staff = await staffLoginOf(email);
+  // Staff land on Check in; everyone else on Overview.
+  const tab = TABS.some((t) => t.id === sp.tab) ? sp.tab! : staff ? "attendance" : "overview";
   const days = readDays(sp.days);
   const since = new Date(now - days * 86_400_000);
 
-  const [logins, events, profile] = await Promise.all([loginsOf(email, since), eventsOf(email, since), profileOf(email)]);
+  const monthStart = `${pktDay().slice(0, 8)}01`;
+  const [logins, events, profile, keys, att, pay] = await Promise.all([
+    loginsOf(email, since),
+    eventsOf(email, since),
+    profileOf(email),
+    tab === "attendance" || tab === "leave" ? passkeysOf(email) : Promise.resolve([]),
+    tab === "attendance" || tab === "leave"
+      ? attendanceOf(email, tab === "leave" ? `${monthStart.slice(0, 4)}-01-01` : monthStart).catch(() => ({ ready: true, rows: [] }))
+      : Promise.resolve({ ready: true, rows: [] }),
+    tab === "pay" || tab === "leave" ? myPay(staff?.employee_id || "") : Promise.resolve(null),
+  ]);
+  const open = openCheckIn(att.rows);
   const sessions = sessionViews(logins, events.rows, now);
   const totals = personTotals(logins, sessions, events.rows, now);
   const jar = await cookies();
   const mySid = readSessionId(jar.get(SESSION_COOKIE)?.value);
   const others = sessions.filter((s) => s.open && s.id && s.id !== mySid);
   const error = sp.e ? ERRORS[sp.e] || "That was not saved." : "";
+  const okText = sp.ok ? OKS[sp.ok] || "Saved." : "";
   const selfFields = PROFILE_FIELDS.filter((f) => f.self);
 
   return (
     <Shell title="My profile" email={email} info={<>Your account: your details, where you are signed in, what you opened and when, and any failed sign-ins on your email. Only you and the people who run Users see this.</>}>
       {error ? <p className={cn(card, "p-4 text-sm text-destructive")}>{error}</p> : null}
-      {sp.ok ? <p className={cn(card, "p-4 text-sm")}>Saved.</p> : null}
+      {okText ? <p className={cn(card, "p-4 text-sm")}>{okText}</p> : null}
       {sp.ended ? (
         <p className={cn(card, "p-4 text-sm")}>
           {sp.ended === "0" ? "There were no other sessions to end." : `${sp.ended} other session${sp.ended === "1" ? "" : "s"} ended. Those devices are signed out within about 2 minutes.`}
@@ -94,7 +131,7 @@ export default async function ProfilePage({
 
       <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
         <LinkTabs label="Sections" className="mt-0" items={TABS.map((t) => ({ href: `/profile?tab=${t.id}&days=${days}`, label: t.label, current: t.id === tab }))} />
-        <RangeTabs path="/profile" days={days} keep={{ tab }} />
+        {tab === "attendance" || tab === "pay" || tab === "leave" ? null : <RangeTabs path="/profile" days={days} keep={{ tab }} />}
       </div>
 
       {tab === "overview" ? (
@@ -174,6 +211,31 @@ export default async function ProfilePage({
         </>
       ) : null}
 
+      {tab === "attendance" ? (
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <section className={cn(card, "grid gap-3 p-4")}>
+            <h2 className="text-sm font-medium">Check in and out</h2>
+            <p className="text-xs text-muted-foreground">
+              Works only inside your shop or the office, with this phone&apos;s fingerprint or Face ID. Your location is read
+              only when you press the button and is kept with the check-in.
+            </p>
+            <CheckIn
+              keys={keys.length}
+              ready={att.ready}
+              checkedIn={open ? { place: open.place_name || open.place, time: hhmm(open.at) } : null}
+            />
+          </section>
+          <PhoneKeys keys={keys} />
+          <div className="lg:col-span-2">
+            <MyAttendance rows={att.rows} ready={att.ready} title="This month" />
+          </div>
+        </div>
+      ) : null}
+
+      {tab === "pay" ? <MyPay pay={pay} linked={!!staff?.employee_id} /> : null}
+
+      {tab === "leave" ? <MyLeave pay={pay} linked={!!staff?.employee_id} rows={att.rows} ready={att.ready} /> : null}
+
       {tab === "journey" ? <Journey sessions={sessions} ready={events.ready} linkPages /> : null}
 
       {tab === "sessions" ? <SessionsTable sessions={sessions} mySid={mySid} end={{ action: endMyOtherSessionsAction, hidden: {} }} /> : null}
@@ -185,6 +247,21 @@ export default async function ProfilePage({
           </p>
           {!events.ready ? <p className={cn(card, "mt-3 p-4 text-sm text-muted-foreground")}>Failed sign-ins are not recorded yet.</p> : null}
           <SecurityList events={events.rows} ready={events.ready} />
+          {staff?.mobile ? (
+            <form action={changeMyPasswordAction} className={cn(card, "mt-4 grid max-w-md gap-3 p-4")}>
+              <h2 className="text-sm font-medium">Mobile sign-in password</h2>
+              <p className="text-xs text-muted-foreground">You sign in with {staff.mobile} and this password.</p>
+              <div className="grid gap-1.5">
+                <Label htmlFor="pw-new">New password</Label>
+                <Input id="pw-new" name="password" type="password" minLength={6} required autoComplete="new-password" />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="pw-confirm">New password again</Label>
+                <Input id="pw-confirm" name="confirm" type="password" minLength={6} required autoComplete="new-password" />
+              </div>
+              <Button type="submit" size="sm" className="w-fit">Change password</Button>
+            </form>
+          ) : null}
         </>
       ) : null}
     </Shell>
