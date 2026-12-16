@@ -4,14 +4,18 @@
 // are never logged or put in an error message. Both addresses come from the environment (XSTAK_TOKEN_URL,
 // XSTAK_ORDERS_BASE), so the host can change without a code change.
 //
-// Two steps, as XStak described them on 2026-12-15:
+// Two steps, as XStak described them (2026-12-15, corrected 2026-12-16):
 //   1. POST XSTAK_TOKEN_URL with the service account -> access_token (lives 300 s).
 //   2. GET <orders base>/orders/sales_orders?order_status=&location_id=&start_date=&end_date=&size=&page=
-//      with the header "Token: <access_token>".
+//      with the header "Token: <access_token>". Status is an OMS status such as ORDER_DELIVERED.
 //
-// NOT YET CONFIRMED: on 2026-12-15 step 1 worked, and step 2 answered HTTP 400 with an empty body for XStak's own
-// example call. The shape of the order list is therefore not known; xstakOrders() reads the common shapes and throws
-// "unexpected answer" for anything else. Check it against a real answer before a page depends on it.
+// Checked against the live server on 2026-12-16. The orders base is https://x-unc.xstak.com/oe/v2 (the
+// oe-unc-stage-local address first given was XStak's test server and answered HTTP 400). The Mendeez "Ecommerce"
+// location in OMS is location_id 2021 (1139 returns nothing). The answer is { orders: [...], page: { number, size,
+// total_pages, total_elements } } (an empty page spells it totalPages / totalElements). Each order has order_id
+// (MND-...), date_time, status, total_amount_pkr, discount_pkr, shipping_price_pkr, payment_method, location_id,
+// products[] (sku, quantity, item_total_pkr, price, item_name), booking (tracking_number, courier_code,
+// brand_courier_name, active_courier_trackings_status) and customer (name, phone, email, shipping, billing).
 import { TRIES, XSTAK_MAX_PAGES, XSTAK_TOKEN_MARGIN_MS, XSTAK_PAGE_SIZE, XSTAK_TIMEOUT_MS } from "@/lib/constants";
 
 const env = (k: string) => process.env[k]?.trim() ?? "";
@@ -118,9 +122,16 @@ function rowsOf(j: unknown): Record<string, unknown>[] | null {
   return null;
 }
 
+/** How many pages XStak says there are, from either spelling it uses. null when the answer does not say. */
+function totalPages(j: unknown): number | null {
+  const page = j && typeof j === "object" ? (j as { page?: Record<string, unknown> }).page : undefined;
+  const n = Number(page?.total_pages ?? page?.totalPages);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
 /**
- * Every sales order in one status between two PKT days (inclusive), as XStak sends it. Reads page after page until a
- * page comes back short. `locationId` falls back to XSTAK_LOCATION_ID.
+ * Every sales order in one status between two PKT days (inclusive), as XStak sends it. Reads page after page until
+ * the last page XStak names, or a page that comes back short. `locationId` falls back to XSTAK_LOCATION_ID.
  */
 export async function xstakOrders(status: string, from: string, to: string, locationId = env("XSTAK_LOCATION_ID")): Promise<Record<string, unknown>[]> {
   const out: Record<string, unknown>[] = [];
@@ -131,10 +142,13 @@ export async function xstakOrders(status: string, from: string, to: string, loca
     q.set("end_date", `${to}T23:59:59+05:00`);
     q.set("size", String(XSTAK_PAGE_SIZE));
     q.set("page", String(page));
-    const rows = rowsOf(await xstakGet("/orders/sales_orders?" + q));
+    const answer = await xstakGet("/orders/sales_orders?" + q);
+    const rows = rowsOf(answer);
     if (!rows) throw new Error("XStak sales_orders: unexpected answer");
     out.push(...rows);
-    if (rows.length < XSTAK_PAGE_SIZE) break;
+    const pages = totalPages(answer);
+    // The server may serve fewer than asked (it caps a page at 1,000), so "short" means short of what it served.
+    if (!rows.length || (pages != null ? page >= pages : rows.length < XSTAK_PAGE_SIZE)) break;
   }
   return out;
 }

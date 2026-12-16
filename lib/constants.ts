@@ -1391,10 +1391,11 @@ export const TRIES = 3;
 /** A token lives 300 s. It is asked for again when less than this is left. */
 export const XSTAK_TOKEN_MARGIN_MS = 60_000;
 
-export const XSTAK_PAGE_SIZE = 100;
+/** Orders asked for a page. XStak says 2,000 is the most, but the live server answers at most 1,000 (checked 2026-12-16). */
+export const XSTAK_PAGE_SIZE = 1000;
 
-/** A stop for the page loop, so a wrong "more pages" answer cannot loop for ever (200 pages = 20,000 orders). */
-export const XSTAK_MAX_PAGES = 200;
+/** A stop for the page loop, so a wrong "more pages" answer cannot loop for ever (50 pages = 50,000 orders). */
+export const XSTAK_MAX_PAGES = 50;
 
 export const XSTAK_TIMEOUT_MS = 30_000;
 
