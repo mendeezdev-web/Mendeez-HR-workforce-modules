@@ -41,11 +41,18 @@ export function planRetailTotal(plan: ValidPlan): number {
   return Object.values(plan.stores).reduce((a, s) => a + s.decided, 0);
 }
 
+/**
+ * Writes a plan into the targets document. `approver` says whether the caller may approve targets (the CEO room). When
+ * it is false the numbers are saved as SET by the caller: nobody is stamped as approver, and an approval given earlier
+ * is withdrawn when a number changes, because the approved numbers are no longer the ones in the document. The month is
+ * still used (see monthUsable), so a set month reaches the shops; the CEO page lists it until it is approved.
+ */
 export function applyPlan(
   targets: TargetsDoc,
   plan: ValidPlan,
-  opts: { caller: string; now: string; nowMonth: string; tierLabel?: string },
+  opts: { caller: string; now: string; nowMonth: string; tierLabel?: string; approver?: boolean; source?: string },
 ): TargetsDoc {
+  const approver = opts.approver !== false;
   const t = structuredClone(targets);
   if (!t.months) throw new Error("targets has no months");
   const map = t.store_map || {};
@@ -55,9 +62,12 @@ export function applyPlan(
   const { period, caller, now } = { ...opts, period: plan.period };
   const future = period > opts.nowMonth;
   if (!t.months[period]) {
-    t.months[period] = { label: period, status: future ? "proposed" : "active", approved: true, approved_by: caller, retail: { total: 0, stores: [] }, ecom: { target: 0 } };
+    t.months[period] = { label: period, status: future ? "proposed" : "active", approved: false, retail: { total: 0, stores: [] }, ecom: { target: 0 } };
   }
   const mo = t.months[period] as MonthTargets;
+  const changed =
+    Object.entries(plan.stores).some(([code, v]) => Number((mo.retail?.stores || []).find((s) => s.code === code)?.target) !== v.decided) ||
+    (plan.ecom != null && Number(mo.ecom?.target) !== plan.ecom.decided);
   if (!future) {
     for (const [k, m] of Object.entries(t.months)) {
       if (PLAN_MONTH.test(k) && k !== period && m && (m as { status?: string }).status === "active") (m as { status: string }).status = "closed";
@@ -66,11 +76,25 @@ export function applyPlan(
   } else if (mo.status !== "active") {
     mo.status = "proposed";
   }
-  mo.approved = true;
-  mo.approved_by = caller;
+  if (approver) {
+    mo.approved = true;
+    mo.approved_by = caller;
+    mo.approved_at = now;
+    delete mo.approval_withdrawn;
+  } else {
+    if (mo.approved && changed) {
+      mo.approval_withdrawn = { approved_by: mo.approved_by ?? null, at: now, by: caller };
+      mo.approved = false;
+      delete mo.approved_by;
+      delete mo.approved_at;
+    }
+    mo.approved = mo.approved === true;
+    mo.set_by = caller;
+    mo.set_at = now;
+  }
   mo.applied_at = now;
   mo.tier = plan.tier;
-  mo.source = "projection";
+  mo.source = opts.source || (approver ? "projection" : "typed");
   mo.retail = mo.retail || { total: 0, stores: [] };
   mo.retail.stores = mo.retail.stores || [];
 
@@ -109,14 +133,51 @@ export function applyPlan(
 
   if (plan.ecom) {
     const prevEcom = Number(mo.ecom?.target) || 0;
-    mo.ecom = { ...(mo.ecom || {}), target: plan.ecom.decided, recommended: plan.ecom.recommended, status: "approved", approved_by: caller, set_at: now };
+    if (approver) {
+      mo.ecom = { ...(mo.ecom || {}), target: plan.ecom.decided, recommended: plan.ecom.recommended, status: "approved", approved_by: caller, set_at: now };
+    } else if (prevEcom !== plan.ecom.decided || !mo.ecom) {
+      const { approved_by: _was, ...rest } = (mo.ecom || {}) as Record<string, unknown>;
+      void _was;
+      mo.ecom = { ...rest, target: plan.ecom.decided, recommended: plan.ecom.recommended, status: "set", set_by: caller, set_at: now };
+    }
     if (prevEcom > 0 && prevEcom !== plan.ecom.decided) mo.ecom.changes = [...(mo.ecom.changes || []), { prev: prevEcom, at: now, by: caller }];
   }
   return t;
 }
 
-/** The record of intent: the number chosen next to the number suggested. An earlier decision for the same month is kept, marked. */
-export function decisionRecord(plan: ValidPlan, recommendedTotal: number | null, opts: { by: string; at: string; note: string }) {
+/**
+ * Approves a month exactly as it stands in the document: no number changes, only the approval stamp. For a month that
+ * somebody set without being an approver. Throws when the month has no shop targets.
+ */
+export function approveMonthAsSet(targets: TargetsDoc, month: string, opts: { caller: string; now: string }): TargetsDoc {
+  const t = structuredClone(targets);
+  const mo = t.months?.[month] as MonthTargets | undefined;
+  if (!mo || !(mo.retail?.stores || []).some((s) => Number(s.target) > 0)) throw new Error(`no targets for ${month}`);
+  mo.approved = true;
+  mo.approved_by = opts.caller;
+  mo.approved_at = opts.now;
+  delete mo.approval_withdrawn;
+  if (mo.ecom && Number(mo.ecom.target) > 0) mo.ecom = { ...mo.ecom, status: "approved", approved_by: opts.caller };
+  return t;
+}
+
+/** The month as a plan, for the decision log when it is approved as set. */
+export function planOfMonth(targets: TargetsDoc, month: string): ValidPlan {
+  const mo = (targets.months?.[month] || {}) as MonthTargets;
+  const stores: ValidPlan["stores"] = {};
+  for (const s of mo.retail?.stores || []) {
+    if (Number(s.target) > 0) stores[s.code] = { recommended: (s.recommended as number | null | undefined) ?? null, decided: Number(s.target) };
+  }
+  const ecom = Number(mo.ecom?.target) > 0 ? { recommended: ((mo.ecom as Record<string, unknown>).recommended as number | null | undefined) ?? null, decided: Number(mo.ecom!.target) } : null;
+  const tier = (TIERS as readonly string[]).includes(String(mo.tier)) ? (mo.tier as PlanTier) : "custom";
+  return { period: month, tier, stores, ecom };
+}
+
+/**
+ * The record of intent: the number chosen next to the number suggested. An earlier decision for the same month is kept,
+ * marked. `status` is "set" when the person who typed it is not an approver.
+ */
+export function decisionRecord(plan: ValidPlan, recommendedTotal: number | null, opts: { by: string; at: string; note: string; status?: "approved" | "set" }) {
   const decided = planRetailTotal(plan);
   const record: CeoDecision = {
     id: `plan:${plan.period}`,
@@ -129,7 +190,7 @@ export function decisionRecord(plan: ValidPlan, recommendedTotal: number | null,
     stores: plan.stores,
     ecom: plan.ecom,
     delta_pct: recommendedTotal ? Number((((decided / recommendedTotal) - 1) * 100).toFixed(1)) : null,
-    status: "approved",
+    status: opts.status ?? "approved",
     note: opts.note.trim().slice(0, 1000) || null,
     by: opts.by,
     at: opts.at,

@@ -7,7 +7,8 @@ import { requireModule } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { recordConfigChange } from "@/lib/live/config-history";
 import { pakistanNow } from "@/lib/cron/promote-month";
-import { applyPlan, decisionRecord, supersede, validatePlan, withdrawDecision } from "@/lib/projection/plan";
+import { applyPlan, approveMonthAsSet, decisionRecord, planOfMonth, supersede, validatePlan, withdrawDecision } from "@/lib/projection/plan";
+import { invalidate, invalidatePrefix } from "@/lib/services/cache";
 import { getLiveProjection } from "@/lib/live/projection-live";
 
 function back(flag: string, extra = ""): never {
@@ -77,6 +78,53 @@ export async function approvePlan(formData: FormData) {
   if (!wrote) back("apply", "&again=1");
   await recordConfigChange({ key: "targets", by: email, screen: "ceo-approval", before: targets.value, after: applied });
   redirect(`${CEO_TARGETS_PAGE}?ok=${encodeURIComponent(plan.period)}`);
+}
+
+// Approves a month exactly as it stands: for targets somebody set on a targets screen without being an approver. No
+// number changes; the month gets the approval stamp and the decision log gets the approval. Module ceo only.
+export async function approveSetMonth(formData: FormData) {
+  const email = await requireModule("ceo");
+  const period = String(formData.get("period") ?? "");
+  if (!/^\d{4}-\d{2}$/.test(period)) back("period");
+  // The total the page showed. If someone changed a number since, the approval must not cover it unseen.
+  const seen = Number(formData.get("total") ?? "");
+
+  const now = pakistanNow(new Date());
+  const targets = await readAppConfigRow<TargetsDoc>("targets");
+  if (!targets) back("save");
+  const month = targets.value.months?.[period] as { approved?: boolean; retail?: { total?: number } } | undefined;
+  if (!month) back("nothing");
+  if (month.approved) redirect(`${CEO_TARGETS_PAGE}?ok=${encodeURIComponent(period)}`);
+  if ((Number(month.retail?.total) || 0) !== seen) back("changed");
+
+  let applied: TargetsDoc;
+  try {
+    applied = approveMonthAsSet(targets.value, period, { caller: email, now: now.stamp });
+  } catch {
+    back("nothing");
+  }
+  let wrote: boolean;
+  try {
+    wrote = await writeAppConfigIf<TargetsDoc>("targets", applied, email, targets.updated_at);
+  } catch {
+    back("save");
+  }
+  if (!wrote) back("changed");
+  await recordConfigChange({ key: "targets", by: email, screen: "ceo-approval", before: targets.value, after: applied });
+
+  // The log is a record only: the approval is already on the month.
+  try {
+    const decisions = await readAppConfigRow<DecisionsDoc>("ceo_decisions");
+    const list = supersede((decisions?.value.decisions ?? []) as { id: string; superseded_at?: string }[], `plan:${period}`, now.stamp);
+    const record = decisionRecord(planOfMonth(applied, period), null, { by: email, at: now.stamp, note: "Approved as set" });
+    await writeAppConfigIf<DecisionsDoc>("ceo_decisions", { decisions: [...list, record], updated: now.stamp }, email, decisions?.updated_at ?? null);
+  } catch {
+    // nothing to undo
+  }
+  invalidate("feed:target-progress");
+  invalidate("feed:commission");
+  invalidatePrefix("outlet:");
+  redirect(`${CEO_TARGETS_PAGE}?ok=${encodeURIComponent(period)}`);
 }
 
 // Withdraws an approved plan from the decision log: marked withdrawn with who and why, and kept in the log. The targets

@@ -240,7 +240,7 @@ export type StaffView = (typeof STAFF_VIEWS)[number];
 
 export type TargetsStoreRow = { code: string; name?: string; target?: number };
 
-export type TargetsMonthRow = { status?: string; approved_by?: string; applied_at?: string; source?: string; retail?: { total?: number; stores?: TargetsStoreRow[] }; ecom?: { target?: number } };
+export type TargetsMonthRow = { status?: string; approved?: boolean; approved_by?: string; set_by?: string; set_at?: string; applied_at?: string; source?: string; retail?: { total?: number; stores?: TargetsStoreRow[] }; ecom?: { target?: number } };
 
 export type TargetsTargetsDoc = { store_map?: Record<string, string>; months?: Record<string, TargetsMonthRow> };
 
@@ -589,6 +589,7 @@ export type NotifyOptions = { priority?: "default" | "high"; tags?: string };
 export type MonthRow = {
   status?: string;
   approved?: boolean;
+  set_by?: string;
   activated_at?: string;
   retail?: { total?: number };
   ecom?: { target?: number };
@@ -8135,7 +8136,7 @@ export type CeoDecision = {
   stores: Record<string, PlanRow>;
   ecom: ValidPlan["ecom"];
   delta_pct: number | null;
-  status: "approved";
+  status: "approved" | "set";
   note: string | null;
   by: string;
   at: string;

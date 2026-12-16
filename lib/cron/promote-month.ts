@@ -7,6 +7,14 @@
 import { MONTH_KEY } from "@/lib/constants";
 import type { MonthRow, PromotionPlan, Targets } from "@/lib/types";
 
+/**
+ * A month the shops can be measured against: approved, or set on a targets screen by someone who may set targets but
+ * does not approve them. A month the projection only proposed (neither) is not usable.
+ */
+export function monthUsable(row: { approved?: boolean; set_by?: unknown } | null | undefined): boolean {
+  return !!row && (row.approved === true || (typeof row.set_by === "string" && row.set_by !== ""));
+}
+
 // `month` is the Pakistan calendar month (YYYY-MM) and `stamp` the Pakistan wall-clock time (YYYY-MM-DD HH:mm).
 export function planPromotion(targets: Targets, month: string, stamp: string): PromotionPlan {
   const months = targets.months;
@@ -14,7 +22,7 @@ export function planPromotion(targets: Targets, month: string, stamp: string): P
   const row = months[month];
   if (!row) return { action: "none", reason: `no targets for ${month}` };
   if (row.status === "active") return { action: "none", reason: `${month} is already active` };
-  if (!row.approved) return { action: "none", reason: `${month} is ${row.status ?? "unset"}, not approved` };
+  if (!monthUsable(row)) return { action: "none", reason: `${month} is ${row.status ?? "unset"}, not approved` };
 
   const next = structuredClone(targets);
   const nextMonths = next.months as Record<string, MonthRow>;
@@ -52,9 +60,9 @@ export function pakistanNow(now: Date): { month: string; stamp: string } {
  * promotion would have done). Otherwise the latest month already marked active, never one later than this month, so a
  * future approval cannot take over early. Empty when there is none.
  */
-export function activeMonth(months: Record<string, { status?: string; approved?: boolean } | null | undefined>, month: string): string {
+export function activeMonth(months: Record<string, { status?: string; approved?: boolean; set_by?: unknown } | null | undefined>, month: string): string {
   const row = months[month];
-  if (row && (row.status === "active" || row.approved)) return month;
+  if (row && (row.status === "active" || monthUsable(row))) return month;
   let best = "";
   for (const [key, m] of Object.entries(months)) {
     if (MONTH_KEY.test(key) && key <= month && m?.status === "active" && key > best) best = key;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Targets } from "@/lib/types";
-import { activeMonth, pakistanNow, planPromotion } from "./promote-month";
+import { activeMonth, monthUsable, pakistanNow, planPromotion } from "./promote-month";
 
 const STAMP = "2026-12-01 00:10";
 
@@ -76,5 +76,21 @@ describe("activeMonth", () => {
   });
   it("is empty when nothing is active or approved", () => {
     expect(activeMonth({ "2026-11": { status: "proposed" } }, "2026-11")).toBe("");
+  });
+});
+
+describe("a month set without an approval", () => {
+  it("is usable when someone set it, and not when the projection only proposed it", () => {
+    expect(monthUsable({ approved: true })).toBe(true);
+    expect(monthUsable({ approved: false, set_by: "retail-head" })).toBe(true);
+    expect(monthUsable({ approved: false })).toBe(false);
+    expect(monthUsable({ approved: false, set_by: "" })).toBe(false);
+    expect(monthUsable(null)).toBe(false);
+  });
+  it("is activated on the 1st and read as the active month", () => {
+    const t = targets();
+    t.months!["2026-12"] = { status: "proposed", approved: false, set_by: "retail-head", retail: { total: 9 } };
+    expect(planPromotion(t, "2026-12", STAMP).action).toBe("activate");
+    expect(activeMonth(t.months!, "2026-12")).toBe("2026-12");
   });
 });

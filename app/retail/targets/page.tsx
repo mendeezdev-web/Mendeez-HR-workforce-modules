@@ -92,7 +92,7 @@ export default async function MonthTargetsPage({ searchParams }: { searchParams:
 
       <p className="mt-4 text-sm text-muted-foreground">
         {row
-          ? `${monthLabel(month)} is ${row.status ?? "set"}: retail Rs ${num.format(Number(row.retail?.total) || 0)}${row.approved_by ? `, last set by ${row.approved_by}` : ""}${row.applied_at ? ` on ${row.applied_at}` : ""}.`
+          ? `${monthLabel(month)} is ${row.status ?? "set"}: retail Rs ${num.format(Number(row.retail?.total) || 0)}${row.set_by && !row.approved ? `, set by ${row.set_by}` : ""}${row.applied_at ? ` on ${row.applied_at}` : ""}. ${row.approved ? `Approved${row.approved_by ? ` by ${row.approved_by}` : ""}.` : "Not approved yet: the CEO page asks for the approval. The shops already see these numbers."}`
           : `No targets are saved for ${monthLabel(month)} yet.${earlier ? ` The last month with targets is ${monthLabel(earlier)}.` : ""}`}
       </p>
 

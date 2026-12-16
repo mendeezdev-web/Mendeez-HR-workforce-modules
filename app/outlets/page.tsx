@@ -82,8 +82,16 @@ export default async function OutletsPage({ searchParams }: { searchParams: Prom
       ) : null}
 
       {!shop ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">Pick a shop.</p> : null}
-      {q.e === "1" ? (
-        <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">Enter the shop target as a whole number of rupees.</p>
+      {q.e ? (
+        <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
+          {q.e === "1"
+            ? "Enter the shop target as a whole number of rupees."
+            : q.e === "changed"
+              ? "The targets changed while this page was open. Nothing was saved: reload and type it again."
+              : q.e === "month"
+                ? "Targets can be set for this month and the next two only. Nothing was saved."
+                : "The target could not be saved. Nothing was changed: try again."}
+        </p>
       ) : null}
       {shop ? (
         <Suspense key={shop.code} fallback={<OutletSkeleton />}>

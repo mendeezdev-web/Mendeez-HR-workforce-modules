@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TargetsDoc } from "@/lib/types";
-import { applyPlan, decisionRecord, supersede, validatePlan, planRetailTotal, withdrawDecision } from "./plan";
+import { applyPlan, approveMonthAsSet, decisionRecord, planOfMonth, supersede, validatePlan, planRetailTotal, withdrawDecision } from "./plan";
 
 const MAP = { A: "Dolmen Mall", B: "Ocean Mall", E: "Ecom" };
 const RECS = { period: "2027-01", stores: { A: 3_000_000, B: 2_000_000 }, ecom: 4_000_000 };
@@ -138,5 +138,87 @@ describe("withdrawDecision", () => {
     expect(withdrawDecision(log, { id: "plan:2025-01", by: "a", at: "t", note: "" }).found).toBe(false);
     const once = withdrawDecision(log, { id: "plan:2027-01", by: "a", at: "t1", note: "" });
     expect(withdrawDecision(once.list, { id: "plan:2027-01", by: "a", at: "t2", note: "" }).found).toBe(false);
+  });
+});
+
+describe("targets set by someone who does not approve", () => {
+  const typed = (period: string, stores: Record<string, number>, ecom: number | null = null) => ({
+    period,
+    tier: "custom" as const,
+    stores: Object.fromEntries(Object.entries(stores).map(([c, v]) => [c, { recommended: null, decided: v }])),
+    ecom: ecom == null ? null : { recommended: null, decided: ecom },
+  });
+  const set = { caller: "retail-head", now: "2026-12-17 09:00", nowMonth: "2026-12", approver: false, source: "typed on the targets screen" };
+
+  it("saves a new month as set by them, with nobody stamped as approver", () => {
+    const next = applyPlan(doc(), typed("2027-01", { A: 3_000_000 }, 4_000_000), set);
+    const jan = (next.months as any)["2027-01"];
+    expect(jan.approved).toBe(false);
+    expect(jan.approved_by).toBeUndefined();
+    expect(jan.set_by).toBe("retail-head");
+    expect(jan.set_at).toBe("2026-12-17 09:00");
+    expect(jan.source).toBe("typed on the targets screen");
+    expect(jan.ecom.status).toBe("set");
+    expect(jan.ecom.approved_by).toBeUndefined();
+    expect(jan.ecom.set_by).toBe("retail-head");
+    expect(jan.retail.stores[0].set_by).toBe("retail-head");
+  });
+
+  it("withdraws an earlier approval when a number changes, and keeps who had approved", () => {
+    const approved = applyPlan(doc(), typed("2026-12", { A: 3_000_000, B: 2_000_000 }, 4_000_000), { caller: "ceo", now: "2026-11-25 19:00", nowMonth: "2026-12" });
+    const next = applyPlan(approved, typed("2026-12", { A: 3_500_000 }), set);
+    const dec = (next.months as any)["2026-12"];
+    expect(dec.approved).toBe(false);
+    expect(dec.approved_by).toBeUndefined();
+    expect(dec.approval_withdrawn).toEqual({ approved_by: "ceo", at: "2026-12-17 09:00", by: "retail-head" });
+    expect(dec.status).toBe("active");
+    expect(dec.retail.total).toBe(5_500_000);
+    // e-com was not typed, so its approval stands
+    expect(dec.ecom.approved_by).toBe("ceo");
+  });
+
+  it("keeps the approval when the same numbers are saved again", () => {
+    const approved = applyPlan(doc(), typed("2026-12", { A: 3_000_000 }, 4_000_000), { caller: "ceo", now: "t0", nowMonth: "2026-12" });
+    const next = applyPlan(approved, typed("2026-12", { A: 3_000_000 }, 4_000_000), set);
+    const dec = (next.months as any)["2026-12"];
+    expect(dec.approved).toBe(true);
+    expect(dec.approved_by).toBe("ceo");
+    expect(dec.ecom.approved_by).toBe("ceo");
+    expect(dec.approval_withdrawn).toBeUndefined();
+  });
+
+  it("an approver's save approves, and clears a withdrawn mark", () => {
+    const setOnly = applyPlan(doc(), typed("2026-12", { A: 3_000_000 }), set);
+    const next = applyPlan(setOnly, typed("2026-12", { A: 3_000_000 }), { caller: "ceo", now: "t2", nowMonth: "2026-12" });
+    const dec = (next.months as any)["2026-12"];
+    expect(dec.approved).toBe(true);
+    expect(dec.approved_by).toBe("ceo");
+  });
+
+  it("approving as set changes no number and stamps the approver", () => {
+    const approved = applyPlan(doc(), typed("2026-12", { A: 3_000_000 }, 4_000_000), { caller: "ceo", now: "t0", nowMonth: "2026-12" });
+    const changed = applyPlan(approved, typed("2026-12", { A: 3_500_000 }, 4_200_000), set);
+    const done = approveMonthAsSet(changed, "2026-12", { caller: "ceo2", now: "2026-12-17 10:00" });
+    const dec = (done.months as any)["2026-12"];
+    expect(dec.approved).toBe(true);
+    expect(dec.approved_by).toBe("ceo2");
+    expect(dec.approved_at).toBe("2026-12-17 10:00");
+    expect(dec.approval_withdrawn).toBeUndefined();
+    expect(dec.set_by).toBe("retail-head");
+    expect(dec.retail.total).toBe(3_500_000);
+    expect(dec.ecom).toMatchObject({ target: 4_200_000, status: "approved", approved_by: "ceo2" });
+    expect((changed.months as any)["2026-12"].approved).toBe(false);
+    expect(planOfMonth(done, "2026-12")).toEqual({ period: "2026-12", tier: "custom", stores: { A: { recommended: null, decided: 3_500_000 } }, ecom: { recommended: null, decided: 4_200_000 } });
+  });
+
+  it("refuses to approve a month with no shop targets", () => {
+    expect(() => approveMonthAsSet(doc(), "2026-12", { caller: "ceo", now: "t" })).toThrow(/no targets/);
+    expect(() => approveMonthAsSet(doc(), "2027-05", { caller: "ceo", now: "t" })).toThrow(/no targets/);
+  });
+
+  it("records the decision as set, not approved", () => {
+    const rec = decisionRecord(typed("2027-01", { A: 1 }), null, { by: "retail-head", at: "t", note: "", status: "set" });
+    expect(rec.status).toBe("set");
+    expect(decisionRecord(typed("2027-01", { A: 1 }), null, { by: "ceo", at: "t", note: "" }).status).toBe("approved");
   });
 });

@@ -11,7 +11,9 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { requireModule } from "@/lib/access";
-import { approvePlan, withdrawPlan } from "@/lib/actions/ceo-targets";
+import { approvePlan, approveSetMonth, withdrawPlan } from "@/lib/actions/ceo-targets";
+import { pakistanNow } from "@/lib/cron/promote-month";
+import { monthTargetsWindow } from "@/lib/month-targets";
 import { readAppConfigRow } from "@/lib/live/app-config";
 import { fmtM, monthLabel } from "@/lib/projection/engine";
 import { getLiveProjection } from "@/lib/live/projection-live";
@@ -36,7 +38,11 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
   } catch {
     projection = null;
   }
-  const targets = await readAppConfigRow<{ months?: Record<string, { status?: string; approved?: boolean; approved_by?: string; retail?: { total?: number } }> }>("targets");
+  const targets = await readAppConfigRow<{ months?: Record<string, { status?: string; approved?: boolean; approved_by?: string; set_by?: string; set_at?: string; source?: string; approval_withdrawn?: { approved_by?: string | null }; retail?: { total?: number }; ecom?: { target?: number } }> }>("targets");
+  // Months somebody set on a targets screen without being an approver: this month and the next two.
+  const waiting = monthTargetsWindow(pakistanNow(new Date()).month)
+    .map((m) => ({ month: m, row: targets?.value.months?.[m] }))
+    .filter((w) => w.row && !w.row.approved && w.row.set_by);
   // The log also holds the older target approvals (kind 'target', no tier), so the type is wider than CeoDecision.
   const decisions = await readAppConfigRow<{ decisions?: (Partial<CeoDecision> & { id: string; kind: string; period: string; subject?: string; by: string; at: string; superseded_at?: string; withdrawn_at?: string })[] }>("ceo_decisions");
 
@@ -62,6 +68,25 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
         text="The projection's tiers for next month, for every shop and e-com. Pick a number for each shop, or keep the recommendation. Approving writes the month into the targets the managers see, and records your number beside the one suggested. A future month waits as proposed until the 1st."
       />
       {flag ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${q.ok || q.w ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{flag}</p> : null}
+      {waiting.length ? (
+        <div className="mt-4 grid gap-2">
+          {waiting.map(({ month, row }) => (
+            <form key={month} action={approveSetMonth} className="flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
+              <input type="hidden" name="period" value={month} />
+              <input type="hidden" name="total" value={Number(row?.retail?.total) || 0} />
+              <p className="min-w-0 flex-1">
+                <span className="font-medium">{monthLabel(month)} is set but not approved.</span> Retail {fmtM(Number(row?.retail?.total) || 0)}
+                {Number(row?.ecom?.target) > 0 ? `, e-com ${fmtM(Number(row?.ecom?.target))}` : ""}, set by {row?.set_by}
+                {row?.set_at ? ` on ${row.set_at}` : ""}
+                {row?.source ? ` (${row.source})` : ""}.
+                {row?.approval_withdrawn ? ` It was approved before${row.approval_withdrawn.approved_by ? ` by ${row.approval_withdrawn.approved_by}` : ""}; a number changed after that.` : ""} The shops already see these numbers.
+              </p>
+              <Link href={`/retail/targets?month=${month}`} className="underline">See each shop</Link>
+              <Button type="submit" size="sm">Approve {monthLabel(month)} as set</Button>
+            </form>
+          ))}
+        </div>
+      ) : null}
       {!projection ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">The projection could not be computed: the sales feed did not answer. Reload in a minute.</p> : null}
       {projection && !proposal ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">The projection has no proposal for next month yet.</p> : null}
 
@@ -164,6 +189,7 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
             )}
             {d.decided != null ? ` · chose ${fmtM(d.decided)}` : ""}
             {d.recommended != null ? ` against ${fmtM(d.recommended)} suggested` : ""}
+            {(d as { status?: string }).status === "set" ? <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900">set, not approved</span> : null}
             {d.withdrawn_at ? <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">withdrawn</span> : null}
             <span className="text-muted-foreground"> · {d.by} · {d.at}</span>
             {d.note ? <p className="mt-1 text-muted-foreground">{d.note}</p> : null}
