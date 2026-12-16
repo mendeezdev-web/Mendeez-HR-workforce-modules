@@ -53,8 +53,9 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
   }
 
   const inScope = (code: string) => (chosen ? code === chosen.code : scope.all || own.has(code));
-  const staff = ((feed?.staff || []) as unknown as CommissionRow[]).filter((row) => inScope(row.store_code));
-  const managers = (feed?.managers || []).filter((row) => inScope(row.store_code));
+  // highest sales first (bug doc tab 74)
+  const staff = ((feed?.staff || []) as unknown as CommissionRow[]).filter((row) => inScope(row.store_code)).sort((a, b) => b.net - a.net || a.name.localeCompare(b.name));
+  const managers = (feed?.managers || []).filter((row) => inScope(row.store_code)).sort((a, b) => (b.shop_net || 0) - (a.shop_net || 0) || a.name.localeCompare(b.name));
   const warnings = (feed?.roster_warnings || []).filter((row) => inScope(row.shop_code));
   const rewards = (feed?.rewards || {}) as unknown as Rewards;
   const territories = scope.all && feed?.regions ? Object.entries(feed.regions as unknown as Record<string, CommissionTerritory>) : [];

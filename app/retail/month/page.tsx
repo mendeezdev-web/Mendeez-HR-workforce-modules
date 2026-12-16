@@ -106,6 +106,12 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
   const asked = query.who || (ownShops.length > 1 ? allKey : ownShops[0] ? `shop:${ownShops[0].code}` : "");
   const pickedShop = asked === allKey ? null : asked.startsWith("shop:") ? shopCards.find((row) => `shop:${row.code}` === asked) || null : null;
   const isShopCard = asked === allKey || Boolean(pickedShop);
+  // under a shop card: the salespeople in it, highest sales first (bug doc tab 73)
+  const staffList = !isShopCard
+    ? []
+    : data.people
+        .filter((item) => (pickedShop ? item.shopCode === pickedShop.code : ownShops.some((shop) => shop.code === item.shopCode)))
+        .sort((a, b) => b.net - a.net || a.name.localeCompare(b.name));
   const person = asked === allKey
     ? asCard(allKey, ownShops.length > 1 ? `All shops (${ownShops.length})` : "All shops", shopCards, ownShops.length)
     : pickedShop
@@ -252,6 +258,7 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
       <>
       <form action="/retail/month" className="mt-4 flex flex-wrap items-center gap-3">
         <PeopleCombobox
+          key={isShopCard ? asked : person?.code || ""}
           name="who"
           ariaLabel="Salesperson"
           defaultValue={isShopCard ? asked : person?.code || ""}
@@ -311,6 +318,52 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
               </div>
             ))}
           </div>
+
+          {isShopCard ? (
+            <>
+              <h3 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Salespeople{pickedShop ? ` at ${pickedShop.name}` : ""}</h3>
+              <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Salesperson</TableHead>
+                      {pickedShop ? null : <TableHead>Shop</TableHead>}
+                      <TableHead className="text-right">Sales</TableHead>
+                      <TableHead className="text-right">Target</TableHead>
+                      <TableHead className="text-right">Reached</TableHead>
+                      <TableHead className="text-right">At this pace</TableHead>
+                      <TableHead className="text-right">Bills</TableHead>
+                      <TableHead className="text-right">Average bill</TableHead>
+                      <TableHead className="text-right">Share of shop</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {staffList.map((item) => (
+                      <TableRow key={item.code}>
+                        <TableCell className="font-medium">
+                          <Link href={hrefFor({ view: "", who: item.code })} className="underline-offset-2 hover:underline">{item.name}</Link>
+                        </TableCell>
+                        {pickedShop ? null : <TableCell className="text-muted-foreground">{item.shop}</TableCell>}
+                        <TableCell className="text-right tabular-nums">{money(item.net)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{item.target > 0 ? money(item.target) : "—"}</TableCell>
+                        <TableCell className="text-right tabular-nums">{item.achievement == null ? "—" : `${one.format(item.achievement)}%`}</TableCell>
+                        <TableCell className="text-right tabular-nums">{item.projAchievement == null ? "—" : `${one.format(item.projAchievement)}%`}</TableCell>
+                        <TableCell className="text-right tabular-nums">{pkr.format(item.bills)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{money(item.atv)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{item.share == null ? "—" : `${one.format(item.share)}%`}</TableCell>
+                      </TableRow>
+                    ))}
+                    {staffList.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={pickedShop ? 8 : 9} className="text-muted-foreground">No salesperson is listed here this month.</TableCell>
+                      </TableRow>
+                    ) : null}
+                  </TableBody>
+                </Table>
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">Highest sales first. Open a name for that person&apos;s card.</p>
+            </>
+          ) : null}
         </>
       ) : !data.error ? <p className="mt-6 text-sm text-muted-foreground">No salesperson is on this month yet.</p> : null}
       </>

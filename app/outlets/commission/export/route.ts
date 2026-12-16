@@ -25,14 +25,14 @@ export async function GET(request: Request) {
   let rows: unknown[][];
   let name: string;
   if (type === "managers") {
-    const managers = (feed.managers || []).filter((row) => visible(row.store_code));
+    const managers = (feed.managers || []).filter((row) => visible(row.store_code)).sort((a, b) => (b.shop_net || 0) - (a.shop_net || 0));
     rows = [
       ["Manager", "Shop", "Shop code", "Shop target", "Shop sales", "Achieved %", "Band", "Manager reward"],
       ...managers.map((row) => [row.name, row.store, row.store_code, row.shop_target, row.shop_net, row.shop_achievement, row.band, row.manager_pay]),
     ];
     name = "managers";
   } else {
-    const staff = ((feed.staff || []) as unknown as StaffRow[]).filter((row) => visible(row.store_code));
+    const staff = ((feed.staff || []) as unknown as StaffRow[]).filter((row) => visible(row.store_code)).sort((a, b) => b.net - a.net);
     rows = [
       ["Salesperson", "Shop", "Shop code", "Target", "Sales", "Achieved %", "Projected sales", "Month-end pace %", "Base reward", "Old-stock bounty", "Head-office reward", "Till cash", "Off roster"],
       ...staff.map((row) => [row.name, row.store, row.store_code, row.target, row.net, row.achievement, row.proj_net ?? "", row.proj_achievement, row.base, row.bounty, row.head_office, row.till_cash, row.off_roster ? "yes" : "no"]),
