@@ -36,6 +36,26 @@ export function scrubMeta(text: string) {
   return text.replace(/access_token=[^&\s"']+/g, "access_token=***");
 }
 
+/** A refusal from the Graph API: Meta's own error code and wording, token already removed. */
+export class MetaError extends Error {
+  constructor(message: string, readonly code: number, readonly detail: string) {
+    super(message);
+  }
+}
+
+/** One plain sentence saying why Meta figures are missing, from whatever getMeta threw. */
+export function metaProblem(e: unknown): string {
+  if (e instanceof Error && e.message === "missing-account") return "The Meta token is set, but META_AD_ACCOUNT_ID is blank and no Mendeez ad account was found.";
+  if (e instanceof MetaError) {
+    if (e.code === 190) return "Meta rejected the saved token: it is expired, withdrawn, or was pasted wrongly. Save a working META_ACCESS_TOKEN where this site is hosted, then redeploy.";
+    if (e.code === 10 || e.code === 200 || e.code === 100) return `Meta refused the request: the token may not read this ad account (needs ads_read).${e.detail ? ` Meta said: ${e.detail}` : ""}`;
+    if (e.code === 4 || e.code === 17 || e.code === 80000 || e.code === 80004) return "Meta is limiting requests for this ad account right now. Try again in a few minutes.";
+    return `${e.message}.${e.detail ? ` Meta said: ${e.detail}` : ""}`;
+  }
+  if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) return "Meta did not answer within 30 seconds. Reload to try again.";
+  return "Meta could not be reached from the server. Reload to try again.";
+}
+
 /**
  * Every page of a Graph list (read-only GET). Throws when a call fails or when the list is longer than `maxPages`,
  * so a card never shows a silently truncated total. Error text carries the endpoint and HTTP status, never the URL.
@@ -51,7 +71,10 @@ export async function graphRows(path: string, params: Record<string, string>, ma
   let next: string | null = url.toString();
   for (let page = 0; next && page < maxPages; page++) {
     const resp: Response = await fetch(next, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
-    if (!resp.ok) throw new Error(`Meta ${what} answered HTTP ${resp.status}`);
+    if (!resp.ok) {
+      const err = ((await resp.json().catch(() => ({}))) as { error?: { message?: string; code?: number } }).error || {};
+      throw new MetaError(`Meta ${what} answered HTTP ${resp.status}`, err.code || 0, scrubMeta(String(err.message || "")).slice(0, 200));
+    }
     const body = (await resp.json()) as { data?: Record<string, unknown>[]; paging?: { next?: string } };
     out.push(...(body.data || []));
     next = body.paging?.next || null;

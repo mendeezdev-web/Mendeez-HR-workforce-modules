@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { deleteSpendItemAction, saveSpendItemAction } from "@/lib/actions/marketing";
+import { getMeta, metaConfigured, metaProblem } from "@/lib/api/meta";
 import { loadSpend, monthlyPkr, spendSummary } from "@/lib/live/marketing-spend";
 import { Field, money, Notice, pkr } from "./ui";
 
@@ -191,12 +192,60 @@ function SpendEditor({ item }: { item: SpendItem | null }) {
   );
 }
 
-// Ad and SMS spend has no live feed yet. Nothing is read from data/marketing/, so no figures are shown.
-function AdSpendLedger() {
+// Meta spend is read live from the Ads API (same 10-minute cache as the Overview tab). Google, TikTok, Snapchat
+// and SMS have no feed yet, so they show as not connected. Nothing is read from data/marketing/.
+async function AdSpendLedger() {
+  let meta: Awaited<ReturnType<typeof getMeta>> | null = null;
+  let note = "";
+  if (!metaConfigured()) note = "Meta is not connected: META_ACCESS_TOKEN is not set.";
+  else {
+    try {
+      meta = await getMeta();
+    } catch (e) {
+      note = metaProblem(e);
+    }
+  }
+  const others = ["Google", "TikTok", "Snapchat", "SMS"];
+
   return (
     <>
       <h2 className={SECTION}>Ad and SMS spend this month</h2>
-      <p className="mt-2 text-sm text-muted-foreground">Not connected yet. No live feed is wired in this app for ad and SMS spend, so no figures are shown.</p>
+      <p className="mt-2 text-sm text-muted-foreground">Meta is read live when this page opens, month to date, all Mendeez ad accounts. It is not added to the run-rate above.</p>
+      {note ? <p className="mt-2 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">{note}</p> : null}
+      <div className={MARKETING_TABLE_WRAP}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Channel</TableHead>
+              <TableHead className="text-right">This month</TableHead>
+              <TableHead className="text-right">Last 7 days</TableHead>
+              <TableHead className="text-right">Purchases</TableHead>
+              <TableHead className="text-right">ROAS</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow>
+              <TableCell>Meta</TableCell>
+              {meta ? (
+                <>
+                  <TableCell className="text-right tabular-nums">{money(meta.month.spend)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{money(meta.week.spend)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{pkr.format(Math.round(meta.month.purchases))}</TableCell>
+                  <TableCell className="text-right tabular-nums">{meta.month.roas.toFixed(2)}</TableCell>
+                </>
+              ) : (
+                <TableCell className="text-right text-muted-foreground" colSpan={4}>no figures</TableCell>
+              )}
+            </TableRow>
+            {others.map((name) => (
+              <TableRow key={name}>
+                <TableCell>{name}</TableCell>
+                <TableCell className="text-right text-muted-foreground" colSpan={4}>not connected</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </>
   );
 }

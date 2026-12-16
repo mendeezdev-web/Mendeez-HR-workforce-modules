@@ -3,7 +3,7 @@ import { CARD, MARKETING_VIEWS } from "@/lib/constants";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
-import { getMeta, metaConfigured } from "@/lib/api/meta";
+import { getMeta, metaConfigured, metaProblem } from "@/lib/api/meta";
 import { BriefingTab } from "./_tabs/briefing";
 import { PulseTab } from "./_tabs/pulse";
 import { MonthlyTab } from "./_tabs/monthly";
@@ -98,10 +98,7 @@ export default async function MarketingPage({
     try {
       meta = await getMeta();
     } catch (e) {
-      const code = e instanceof Error ? e.message : "";
-      error = code === "missing-account"
-        ? "The Meta token is set, but META_AD_ACCOUNT_ID is blank and no Mendeez ad account was found."
-        : "Meta did not answer. The token is saved. Google, TikTok, and Snapchat are still not connected.";
+      error = `${metaProblem(e)} Google, TikTok, and Snapchat are not connected.`;
     }
   }
 
