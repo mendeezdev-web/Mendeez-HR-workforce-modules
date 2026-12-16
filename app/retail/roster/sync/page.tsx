@@ -7,7 +7,8 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { ReadMore } from "@/components/read-more";
 import { syncRosterFromOldApp } from "@/lib/actions/roster";
-import { requireModule } from "@/lib/access";
+import { canOpen, person as personOf, requireModule } from "@/lib/access";
+import { rosterPowers } from "@/lib/roster-rules";
 import { scopedCodes } from "@/lib/access-shops";
 import { getRetailRoster, monthLabel } from "@/lib/live/retail-roster";
 import { getRosterSync } from "@/lib/live/roster-sync";
@@ -24,8 +25,9 @@ function stampLabel(stamp: string) {
 
 export default async function RosterSyncPage({ searchParams }: { searchParams: Promise<{ done?: string; e?: string }> }) {
   const email = await requireModule("retail");
-  // Syncing rewrites whole months for every shop, so it is for head-office logins only, like the placements form.
+  // Syncing rewrites whole months for every shop, so it is for the roster editor (Asher) only, like the placements form.
   if (await scopedCodes(email)) redirect("/retail/roster");
+  if (!rosterPowers(personOf(email)?.role, canOpen(email, "ceo"), email).canEdit) redirect("/retail/roster");
   const query = await searchParams;
   const [sync, roster] = await Promise.all([getRosterSync(), getRetailRoster().catch(() => null)]);
 

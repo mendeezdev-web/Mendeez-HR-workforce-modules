@@ -64,7 +64,7 @@ export default async function RetailRosterPage({ searchParams }: { searchParams:
   }
   for (const person of data.unassigned) if (!placed.has(person.code)) placed.set(person.code, { code: person.code, name: person.name, shop: "", manager: false });
   const people = [...placed.values()].sort((a, b) => a.name.localeCompare(b.name));
-  const powers = rosterPowers(person(email)?.role, canOpen(email, "ceo"));
+  const powers = rosterPowers(person(email)?.role, canOpen(email, "ceo"), email);
   const lock = rosterLock(data.month, pktToday(), powers);
 
   return (
@@ -75,7 +75,7 @@ export default async function RetailRosterPage({ searchParams }: { searchParams:
       {data.pending ? <ReadMore text="No placements are saved for this month, so this is the starting roster. A suggested manager is not saved, and the seller count leaves that person out." lines={2} className="mt-2 text-sm text-muted-foreground" /> : null}
       {data.peopleSaved ? <ReadMore text={`The staff list was saved ${savedLabel(data.peopleSaved)}. Someone added after that is not listed yet.`} lines={2} className="mt-2 text-sm text-muted-foreground" /> : <ReadMore text="The full staff list is not on this server, so only people already on a shop roster are shown." lines={2} className="mt-2 text-sm text-muted-foreground" />}
       {data.duplicate ? <p className="mt-2 text-sm text-muted-foreground">A person is listed at more than one shop. The last shop is the one shown.</p> : null}
-      {!within ? (
+      {!within && powers.canEdit ? (
         <p className="mt-2 text-sm">
           <Link href="/retail/roster/sync" className="underline underline-offset-2">
             Sync from the old app
@@ -160,6 +160,7 @@ export default async function RetailRosterPage({ searchParams }: { searchParams:
       ))}
 
       <RosterNotice flag={query.saved ? "saved" : query.e} />
+      {data.month && !data.error && !powers.canEdit ? <p className="mt-6 rounded-xl bg-card p-4 text-sm text-muted-foreground ring-1 ring-foreground/10">Only Asher can edit the roster. Ask him to move or add someone.</p> : null}
       {data.month && !data.error && powers.canEdit && lock.locked ? <p className="mt-6 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{lock.why}</p> : null}
       {data.month && !data.error && powers.canEdit && !lock.locked ? (
         <RosterForm month={data.month} shops={SHOPS.filter((s) => !within || within.includes(s.code)).map((s) => ({ code: s.code, name: s.name }))} people={people} />

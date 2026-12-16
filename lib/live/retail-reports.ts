@@ -364,11 +364,15 @@ function kpiFrom(label: string, detail: string, row: ReturnType<typeof sum>, sta
 function scoreRows(q: ReportQuery, feed: RetailReportsFeed, targets: Record<string, Record<string, ShopMonth>>, managers: Record<string, string>) {
   const codes = codesOf(q.shop, q.within);
   const weights = new Map(codes.map((code) => [code, weekdayWeights(feed.index, code, q.today)]));
+  // The full target of every month this period touches, whole months (not cut to the days in the period).
+  const months: string[] = [];
+  for (let m = q.from.slice(0, 7); m <= q.to.slice(0, 7); m = addDays(`${m}-28`, 7).slice(0, 7)) months.push(m);
+  const fullTarget = (code: string) => months.reduce((total, m) => total + (targets[m]?.[code]?.target || 0), 0);
   const rows = codes.map((code) => {
     const now = sum(feed.index, [code], q.from, q.to);
     const then = sum(feed.index, [code], q.cfrom, q.cto);
     const goal = targetFor(feed.index, targets, weights, code, q.from, q.to);
-    return { code, name: shopName(code, feed.names), now, then, goal, ach: goal.t ? (goal.sales / goal.t) * 100 : null };
+    return { code, name: shopName(code, feed.names), now, then, goal, full: fullTarget(code), ach: goal.t ? (goal.sales / goal.t) * 100 : null };
   });
   const anyTarget = rows.some((row) => row.ach != null);
   rows.sort((a, b) => (anyTarget ? (b.ach ?? -1) - (a.ach ?? -1) : b.now.s - a.now.s));
@@ -380,6 +384,8 @@ function scoreRows(q: ReportQuery, feed: RetailReportsFeed, targets: Record<stri
       manager: total ? "" : managers[row.code] || "",
       target: row.goal.t,
       hasTarget: row.goal.t > 0,
+      fullTarget: row.full,
+      fullAch: row.full ? (row.now.s / row.full) * 100 : null,
       sales: row.now.s,
       ach: row.ach,
       variance,
@@ -398,7 +404,7 @@ function scoreRows(q: ReportQuery, feed: RetailReportsFeed, targets: Record<stri
   const goal = rows.reduce((total, row) => ({ t: total.t + row.goal.t, sales: total.sales + row.goal.sales, covered: 0, days: 0 }), { t: 0, sales: 0, covered: 0, days: 0 });
   const networkNow = sum(feed.index, codes, q.from, q.to);
   const networkThen = sum(feed.index, codes, q.cfrom, q.cto);
-  const total = codes.length > 1 ? line({ code: "", name: "Total", now: networkNow, then: networkThen, goal, ach: goal.t ? (goal.sales / goal.t) * 100 : null }, true) : null;
+  const total = codes.length > 1 ? line({ code: "", name: "Total", now: networkNow, then: networkThen, goal, full: rows.reduce((t, row) => t + row.full, 0), ach: goal.t ? (goal.sales / goal.t) * 100 : null }, true) : null;
   const monthTarget = codes.reduce((total, code) => total + (targets[q.to.slice(0, 7)]?.[code]?.target || 0), 0);
   const partial = rows.some((row) => row.goal.covered < row.goal.days);
   let fySet = 0;

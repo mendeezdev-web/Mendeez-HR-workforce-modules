@@ -49,7 +49,7 @@ export function combinedShop(board: RetailSale): SaleShop {
     rank: null,
     today: { net: net.todayNet, target: net.todayTarget, pct: net.todayPct, bills: net.bills, atv: net.atv, upt: net.upt },
     yesterday: { net: yesterdayNet, target: yesterdayTarget, pct: pct(yesterdayNet, yesterdayTarget), bills: add((shop) => shop.yesterday.bills) },
-    month: { net: net.monthNet, target: net.monthTarget, pct: net.monthPct, pace: net.pace, need: net.need, bills: add((shop) => shop.month.bills) },
+    month: { net: net.monthNet, target: net.monthTarget, pct: net.monthPct, pace: net.pace, need: net.need, bills: add((shop) => shop.month.bills), perDay: rows.some((shop) => shop.month.perDay != null) ? add((shop) => shop.month.perDay || 0) : null },
     zones: zoneShares(zone),
     zoneSales: zone,
     redSold,
@@ -169,7 +169,7 @@ export async function getRetailSale(codes?: string[]): Promise<RetailSale | null
   clearFallback(RETAIL_SALE_FALLBACK_KEY);
   // One cached board per shop scope ("all" for head office, or the sorted shop codes for a scoped board).
   const key = codes ? [...codes].sort().join(",") : "all";
-  return cached(`retail-sale:${key}:${pktToday()}`, FRESH_MS_1_MIN / 1000, () => build(all, codes), SERVE_STALE);
+  return cached(`retail-sale:v2:${key}:${pktToday()}`, FRESH_MS_1_MIN / 1000, () => build(all, codes), SERVE_STALE);
 }
 
 async function build(all: RetailSaleConfig, codes?: string[]): Promise<RetailSale> {
@@ -334,6 +334,8 @@ function assemble(
         pace: pct(toYesterday.net, targetOf(store, beforeToday)),
         need: monthTarget && left ? Math.round(Math.max(0, monthTarget - monthSales.net) / left) : null,
         bills: monthSales.bills,
+        // full days only: today is still trading
+        perDay: beforeToday.length ? Math.round(toYesterday.net / beforeToday.length) : null,
       },
       zones: zoneShares(zone),
       zoneSales: zone,

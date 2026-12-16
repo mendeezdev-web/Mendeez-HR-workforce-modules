@@ -49,7 +49,11 @@ export default async function RetailCustomersPage({
   const email = await requireModule("retail");
   const q = await searchParams;
   const period = readCustomerPeriod(q.period);
-  const { code: shop, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
+  const { code: asked, shops: visibleShops, seesAll } = await retailShop(email, q.shop);
+  // "All shops" is the default for anyone with more than one shop: head office sees every shop together, an area or
+  // regional manager their own shops together (as on Retail and Staff).
+  const shop = !seesAll && visibleShops.length > 1 && !visibleShops.some((s) => s.code === q.shop) ? "" : asked;
+  const own = seesAll ? null : new Set<string>(visibleShops.map((s) => s.code));
   const window = customerWindow(period, q.from, q.to);
   let error = "error" in window ? window.error : "";
   let data: RetailCustomers | null = null;
@@ -74,7 +78,8 @@ export default async function RetailCustomersPage({
     const text = params.toString();
     return text ? `/retail/customers?${text}` : "/retail/customers";
   };
-  const view = data ? (shop ? { ...data, shops: data.shops.filter((row) => row.loc === shop), people: data.people.filter((row) => row.loc === shop) } : data) : null;
+  const keepLoc = (loc: string) => (shop ? loc === shop : !own || own.has(loc));
+  const view = data ? (shop || own ? { ...data, shops: data.shops.filter((row) => keepLoc(row.loc)), people: data.people.filter((row) => keepLoc(row.loc)) } : data) : null;
 
   return (
     <Shell title="Retail customers" email={email}>
@@ -83,7 +88,7 @@ export default async function RetailCustomersPage({
         <NavMenu
           label="Shop"
           items={[
-            ...(seesAll ? [{ href: href({ shop: "" }), label: "All shops", current: !shop }] : []),
+            ...(seesAll || visibleShops.length > 1 ? [{ href: href({ shop: "" }), label: seesAll ? "All shops" : `All shops (${visibleShops.length})`, current: !shop }] : []),
             ...visibleShops.map((row) => ({ href: href({ shop: row.code }), label: row.name, current: shop === row.code })),
           ]}
         />

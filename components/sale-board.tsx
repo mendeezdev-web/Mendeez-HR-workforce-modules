@@ -267,7 +267,7 @@ export function SaleByShop({ shops, highlight }: { shops: SaleShop[]; highlight?
       title="By shop"
       sub={
         <>
-          Sorted by pace (month so far against the target up to yesterday). Month includes today; My month counts full days only. Zone split = share of the shop&apos;s sales:
+          Sorted by pace (month so far against the target up to yesterday). Month includes today; My month counts full days only. Avg/day is the month&apos;s average sale a full day, today left out. Zone split = share of the shop&apos;s sales:
           <ZoneKey />
         </>
       }
@@ -284,6 +284,7 @@ export function SaleByShop({ shops, highlight }: { shops: SaleShop[]; highlight?
               <th className={TH}>Avg bill</th>
               <th className={TH}>Items</th>
               <th className={TH}>Month</th>
+              <th className={TH} title="Average sale a full day this month, today left out">Avg/day</th>
               <th className={TH}>Pace</th>
               <th className={TH}>Need/day</th>
               <th className={`${TH} text-left`}>Zone split</th>
@@ -307,6 +308,7 @@ export function SaleByShop({ shops, highlight }: { shops: SaleShop[]; highlight?
                 <td className={TD}>{s.today.atv ? k(s.today.atv) : "—"}</td>
                 <td className={TD}>{s.today.upt == null ? "—" : s.today.upt}</td>
                 <td className={TD}>{k(s.month.net)}</td>
+                <td className={TD}>{s.month.perDay == null ? "—" : k(s.month.perDay)}</td>
                 <td className={TD}>
                   <Pill value={s.month.pace} />
                 </td>

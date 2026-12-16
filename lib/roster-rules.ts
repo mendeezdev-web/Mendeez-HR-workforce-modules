@@ -1,22 +1,26 @@
 // Who may change the roster, and when. Pure, so it can be checked on its own. Port of the rules in
 // finance-dashboard/api/roster/save.js (Ata 2026-11-16, after the round-8 audit):
-//  * the area manager, a regional manager, head office or an admin may edit;
+//  * since 2026-12-16 only ROSTER_EDITORS (Asher) may edit; it was the area manager, a regional manager, head
+//    office or an admin;
 //  * a regional manager changes only the shops of that territory; the other shops keep what was saved;
 //  * the current month locks after the 5th (PKT): from the 6th only head office or an admin can save it;
 //    a past month is admin-only; a future month is open;
 //  * every save is logged with who, when and what moved (last 400).
 
-import { HEAD_OFFICE_ROLES, LOCK_DAY, ROSTER_RULES_EDIT_ROLES } from "@/lib/constants";
+import { HEAD_OFFICE_ROLES, LOCK_DAY, ROSTER_EDITORS } from "@/lib/constants";
 import type { RosterChange, RosterPowers, ShopPlacement } from "@/lib/types";
 
 /** `admin` is a login with the CEO module (owner, tech master). */
-export function rosterPowers(role: string | null | undefined, admin: boolean): RosterPowers {
+export function rosterPowers(role: string | null | undefined, admin: boolean, email = ""): RosterPowers {
   const r = String(role ?? "");
   const headOffice = admin || HEAD_OFFICE_ROLES.has(r);
-  return { canEdit: headOffice || ROSTER_RULES_EDIT_ROLES.has(r), headOffice, admin };
+  // Only Asher edits the roster (bug doc tab 68). Everyone else who opens the page sees it read-only.
+  return { canEdit: ROSTER_EDITORS.has(email.trim().toLowerCase()), headOffice, admin };
 }
 
 export function rosterLock(month: string, today: string, powers: RosterPowers): { locked: boolean; why: string } {
+  // The roster editor (Asher) changes any month whenever needed (bug doc tab 68), so no month locks for them.
+  if (powers.canEdit) return { locked: false, why: "" };
   const current = today.slice(0, 7);
   if (month > current) return { locked: false, why: "" };
   if (month < current) {

@@ -199,7 +199,7 @@ function Score({
               {many ? <TableHead className="text-right">Rank</TableHead> : null}
               <TableHead>Store</TableHead>
               <TableHead>Manager</TableHead>
-              {["Target", "Sales", "Target ach %", "Over / short", ...(many ? ["Share of sales"] : []), "Invoices", "Qty", "ATV", "UPT", "ASP", "Discount %", clabel, "Growth"].map((head) => (
+              {["Month target", "Of month %", "Target to date", "Sales", "Target ach %", "Over / short", ...(many ? ["Share of sales"] : []), "Invoices", "Qty", "ATV", "UPT", "ASP", "Discount %", clabel, "Growth"].map((head) => (
                 <TableHead key={head} className="text-right">
                   {head}
                 </TableHead>
@@ -214,7 +214,7 @@ function Score({
         </Table>
       </div>
       <ReadMore
-        text={`${many ? "Ranked by target achievement. " : ""}Target is each month's target for the days in this period, weighted by the shop's usual weekday. Achievement and over / short use the sales and the target for those same days. Discount is the discount given divided by sales before discount. 30% or more is marked. Qty, UPT, and ASP use paid units.${data.partial ? " Some days in this period have no target, so they are left out of the target and the achievement." : ""}${period === "ytd" ? ` Financial year runs from 1 July. Year target set so far: ${money(data.fySet)}${data.fyMonths.length ? ` (${data.fyMonths.join(", ")})` : ""}. The other months have no target yet.` : ""}${data.includesToday ? " Today is still trading, so its sales are part of a day against a full-day target." : ""}`}
+        text={`${many ? "Ranked by target achievement. " : ""}Month target is the branch's whole target for ${period === "mtd" ? "this month" : "every month in this period"}, and Of month % is the sales so far against it. Target to date is each month's target for the days in this period, weighted by the shop's usual weekday. Achievement and over / short use the sales and the target for those same days. Discount is the discount given divided by sales before discount. 30% or more is marked. Qty, UPT, and ASP use paid units.${data.partial ? " Some days in this period have no target, so they are left out of the target and the achievement." : ""}${period === "ytd" ? ` Financial year runs from 1 July. Year target set so far: ${money(data.fySet)}${data.fyMonths.length ? ` (${data.fyMonths.join(", ")})` : ""}. The other months have no target yet.` : ""}${data.includesToday ? " Today is still trading, so its sales are part of a day against a full-day target." : ""}`}
         lines={3}
         className="mt-2 text-sm text-muted-foreground"
       />
@@ -229,6 +229,8 @@ function ScoreLine({ row, rank, many }: { row: ScoreRow; rank: number | null; ma
       {many ? <TableCell className="text-right text-muted-foreground">{rank ?? ""}</TableCell> : null}
       <TableCell>{row.name}</TableCell>
       <TableCell className={row.manager ? undefined : "text-muted-foreground"}>{row.total ? "" : row.manager || "Not named"}</TableCell>
+      <TableCell className="text-right">{row.fullTarget ? money(row.fullTarget) : "No target"}</TableCell>
+      <TableCell className="text-right">{pct(row.fullAch)}</TableCell>
       <TableCell className="text-right">{row.hasTarget ? money(row.target) : "No target"}</TableCell>
       <TableCell className="text-right">{money(row.sales)}</TableCell>
       <TableCell className={achClass(row.ach)}>{pct(row.ach)}</TableCell>

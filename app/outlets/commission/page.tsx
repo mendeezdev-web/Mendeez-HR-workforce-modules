@@ -37,8 +37,12 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
   const raw = await searchParams;
   const scope = await scopeFor(email);
   const shops = await scopedShopsOrLeave(email);
-  // Only people whose scope covers every shop may pick "all". Everyone else sees the shops in their scope.
-  const chosen = raw.shop === "all" && scope.all ? undefined : pickShop(shops, raw.shop);
+  // "All shops" is every shop for head office, and for an area or regional manager their own shops together. It is
+  // the default for anyone with more than one shop; a shop login keeps its one shop.
+  const many = scope.all || shops.length > 1;
+  const asked = shops.find((shop) => shop.code === raw.shop);
+  const chosen = asked || (many ? undefined : pickShop(shops, raw.shop));
+  const own = new Set<string>(shops.map((shop) => shop.code));
 
   let feed: CommissionFeed | null = null;
   let error = "";
@@ -48,7 +52,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
     error = "The commission feed did not answer. The GTech SQL login may be blocked from this PC.";
   }
 
-  const inScope = (code: string) => !chosen || code === chosen.code;
+  const inScope = (code: string) => (chosen ? code === chosen.code : scope.all || own.has(code));
   const staff = ((feed?.staff || []) as unknown as CommissionRow[]).filter((row) => inScope(row.store_code));
   const managers = (feed?.managers || []).filter((row) => inScope(row.store_code));
   const warnings = (feed?.roster_warnings || []).filter((row) => inScope(row.shop_code));
@@ -67,7 +71,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
           <NavMenu
             label="Shop"
             items={[
-              ...(scope.all ? [{ href: "/outlets/commission?shop=all", label: "All shops", current: !chosen }] : []),
+              { href: "/outlets/commission?shop=all", label: scope.all ? "All shops" : `All shops (${shops.length})`, current: !chosen },
               ...shops.map((shop) => ({ href: `/outlets/commission?shop=${shop.code}`, label: shop.name, current: chosen?.code === shop.code })),
             ]}
           />
@@ -77,7 +81,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
       {feed ? (
         <>
           <ReadMore
-            text={`${chosen?.name || "All shops"}. ${feed.month}, ${feed.as_of}. Read ${feed.generated} PKT. Head-office reward is paid monthly. Till cash is paid at the shop till the same day, from petty cash. Pace is the month-end projection at the current rate.`}
+            text={`${chosen?.name || "All shops"}. ${feed.month}, ${feed.as_of}. Read ${feed.generated} PKT. Head-office reward is paid monthly. Till cash is paid at the shop till the same day, from petty cash. Projected sales is what each person reaches by month end if they keep this month's rate so far, and pace is that against their target.`}
             lines={2}
             className="mt-4 text-sm text-muted-foreground"
           />
@@ -154,6 +158,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
                   <TableHead className="text-right">Old-stock bounty</TableHead>
                   <TableHead className="text-right">Head-office reward</TableHead>
                   <TableHead className="text-right">Till cash</TableHead>
+                  <TableHead className="text-right">Projected sales</TableHead>
                   <TableHead className="text-right">Month-end pace</TableHead>
                 </TableRow>
               </TableHeader>
@@ -169,12 +174,13 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
                     <TableCell className="text-right">{money(row.bounty)}</TableCell>
                     <TableCell className="text-right font-medium">{money(row.head_office)}</TableCell>
                     <TableCell className="text-right">{money(row.till_cash)}</TableCell>
+                    <TableCell className="text-right">{money(row.proj_net)}</TableCell>
                     <TableCell className={`text-right ${paceTone(row.proj_achievement)}`}>{pct(row.proj_achievement)}</TableCell>
                   </TableRow>
                 ))}
                 {!staff.length ? (
                   <TableRow>
-                    <TableCell colSpan={chosen ? 9 : 10} className="text-muted-foreground">No salespeople in this shop this month.</TableCell>
+                    <TableCell colSpan={chosen ? 10 : 11} className="text-muted-foreground">No salespeople in this shop this month.</TableCell>
                   </TableRow>
                 ) : (
                   <TableRow className="font-medium">
@@ -187,6 +193,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
                     <TableCell className="text-right">{money(bounty)}</TableCell>
                     <TableCell className="text-right">{money(headOffice)}</TableCell>
                     <TableCell className="text-right">{money(tillCash)}</TableCell>
+                    <TableCell className="text-right">{money(sum(staff.map((row) => row.proj_net || 0)))}</TableCell>
                     <TableCell />
                   </TableRow>
                 )}

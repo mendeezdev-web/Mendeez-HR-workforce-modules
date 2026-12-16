@@ -34,8 +34,8 @@ export async function GET(request: Request) {
   } else {
     const staff = ((feed.staff || []) as unknown as StaffRow[]).filter((row) => visible(row.store_code));
     rows = [
-      ["Salesperson", "Shop", "Shop code", "Target", "Sales", "Achieved %", "Base reward", "Old-stock bounty", "Head-office reward", "Till cash", "Month-end pace %", "Off roster"],
-      ...staff.map((row) => [row.name, row.store, row.store_code, row.target, row.net, row.achievement, row.base, row.bounty, row.head_office, row.till_cash, row.proj_achievement, row.off_roster ? "yes" : "no"]),
+      ["Salesperson", "Shop", "Shop code", "Target", "Sales", "Achieved %", "Base reward", "Old-stock bounty", "Head-office reward", "Till cash", "Projected sales", "Month-end pace %", "Off roster"],
+      ...staff.map((row) => [row.name, row.store, row.store_code, row.target, row.net, row.achievement, row.base, row.bounty, row.head_office, row.till_cash, row.proj_net ?? "", row.proj_achievement, row.off_roster ? "yes" : "no"]),
     ];
     name = "salespeople";
   }

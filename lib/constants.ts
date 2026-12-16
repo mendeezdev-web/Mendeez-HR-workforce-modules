@@ -5393,8 +5393,11 @@ export const RM_PAY_ERRORS: Record<string, string> = {
 
 export const LOCK_DAY = 5;
 
-/** Roles that may edit the roster. Head office and admins are added by `rosterPowers`. */
+/** Roles that used to edit the roster. Kept for reference: since 2026-12-16 only ROSTER_EDITORS may edit. */
 export const ROSTER_RULES_EDIT_ROLES = new Set(["area_manager", "regional_manager", "retail", "head_read"]);
+
+/** The only logins that may edit the roster or sync it from the old app (bug doc tab 68: "restricted to Asher only"). */
+export const ROSTER_EDITORS = new Set(["systems@mendeez.com"]);
 
 /** Head office: the old app's department 'all' (Asher, Ata). Here the head-office read role and the retail manager. */
 export const HEAD_OFFICE_ROLES = new Set(["head_read", "retail"]);

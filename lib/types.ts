@@ -152,7 +152,7 @@ export type Filter = { q: string; branch: string; dept: string; sort: string };
 
 export type StaffRow = {
   name: string; store: string; store_code: string; target: number; net: number; achievement: number | null;
-  base: number; bounty: number; head_office: number; till_cash: number; proj_achievement: number | null; off_roster?: boolean;
+  base: number; bounty: number; head_office: number; till_cash: number; proj_achievement: number | null; proj_net?: number | null; off_roster?: boolean;
 };
 
 // ---- app/outlets/commission/page ----
@@ -171,6 +171,10 @@ export type CommissionRow = {
   head_office: number;
   till_cash: number;
   proj_achievement: number | null;
+  /** Sales at month end if the person keeps selling at this month's rate so far. */
+  proj_net?: number | null;
+  /** What is still to sell to reach the target. */
+  remaining?: number | null;
 };
 
 export type Rewards = {
@@ -6555,6 +6559,10 @@ export type ScoreRow = {
   manager: string;
   target: number;
   hasTarget: boolean;
+  /** The whole target of every month the period touches (not cut to the days so far). */
+  fullTarget: number;
+  /** Sales against that whole month target. */
+  fullAch: number | null;
   sales: number;
   ach: number | null;
   variance: number | null;
@@ -6786,7 +6794,7 @@ export type SaleShop = {
   rank: number | null;
   today: { net: number; target: number | null; pct: number | null; bills: number; atv: number | null; upt: number | null };
   yesterday: { net: number; target: number | null; pct: number | null; bills: number };
-  month: { net: number; target: number | null; pct: number | null; pace: number | null; need: number | null; bills: number };
+  month: { net: number; target: number | null; pct: number | null; pace: number | null; need: number | null; bills: number; /** average sale a full day this month (today left out); missing on a board saved before it */ perDay?: number | null };
   zones: SaleZones;
   /** Sales by zone in Rs (red table, Buy 2 Get 1, full price, other, gift), so shops can be added up. */
   zoneSales: { R: number; B: number; F: number; O: number; G: number };
