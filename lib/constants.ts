@@ -131,6 +131,15 @@ export const runningTiers = new Set<FeedTier>();
  */
 export const BUILD_FEEDS_BUDGET_MS = 200_000;
 
+/**
+ * A tier that runs out of time calls itself again for the feeds it did not reach, at most this many times in a row,
+ * so one start (a deploy, or one scheduled call) finishes the whole tier without waiting for the next scheduled call.
+ */
+export const BUILD_FEEDS_MAX_CHAIN = 8;
+
+/** How long one server's claim on a tier lasts if it never reports back (its time budget plus a margin). */
+export const BUILD_FEEDS_LOCK_MS = BUILD_FEEDS_BUDGET_MS + 60_000;
+
 // ---- app/api/walk/photo/route ----
 
 export const FINGERPRINT = /^[0-9a-f]{16}$/;

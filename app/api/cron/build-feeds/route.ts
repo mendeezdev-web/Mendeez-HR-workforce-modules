@@ -1,4 +1,4 @@
-import { BUILD_FEEDS_BUDGET_MS, runningTiers } from "@/lib/constants";
+import { BUILD_FEEDS_BUDGET_MS, BUILD_FEEDS_LOCK_MS, BUILD_FEEDS_MAX_CHAIN, runningTiers } from "@/lib/constants";
 import type { BuildFeedsOutcome, FeedTier } from "@/lib/types";
 import { after } from "next/server";
 import { cronAuthorized } from "@/lib/cron/auth";
@@ -10,13 +10,36 @@ import { loadSaved, saveFeed } from "@/lib/services/feed-store";
 export const dynamic = "force-dynamic";
 
 const cursorKey = (tier: FeedTier) => `build-feeds:cursor:${tier}`;
+const lockKey = (tier: FeedTier) => `build-feeds:lock:${tier}`;
 
-async function runTier(tier: FeedTier): Promise<BuildFeedsOutcome[]> {
+// A tier runs on one server at a time. runningTiers only knows this server, so the claim is also saved where every
+// server reads it: two calls that land on two servers used to build the same feeds twice, side by side, against GTech.
+// A claim ends when the run reports back, or by itself after the time budget if the server was stopped.
+async function tierBusyElsewhere(tier: FeedTier): Promise<boolean> {
+  const lock = (await loadSaved(lockKey(tier)))?.value as { until?: number } | undefined;
+  return Number(lock?.until) > Date.now();
+}
+
+/** Starts the same tier again for the feeds this run did not reach. Never throws. */
+async function continueTier(req: Request, tier: FeedTier, chain: number) {
+  try {
+    const url = new URL(req.url);
+    url.searchParams.set("tier", tier);
+    url.searchParams.set("chain", String(chain));
+    url.searchParams.delete("wait");
+    await fetch(url, { headers: { authorization: req.headers.get("authorization") || "" }, cache: "no-store", signal: AbortSignal.timeout(15_000) });
+  } catch (e) {
+    console.warn(`[build-feeds] ${tier}: could not continue:`, e instanceof Error ? e.message : e);
+  }
+}
+
+async function runTier(tier: FeedTier): Promise<{ jobs: BuildFeedsOutcome[]; left: number }> {
   const { minAgeMinutes, jobs } = TIERS[tier];
   const list = jobs();
   const out: BuildFeedsOutcome[] = [];
   const began = Date.now();
   runningTiers.add(tier);
+  await saveFeed(lockKey(tier), { until: began + BUILD_FEEDS_LOCK_MS }, began);
   const saved = (await loadSaved(cursorKey(tier)))?.value as { next?: number } | undefined;
   const first = Number.isInteger(saved?.next) && saved!.next! >= 0 && saved!.next! < list.length ? saved!.next! : 0;
   let done = 0;
@@ -37,6 +60,7 @@ async function runTier(tier: FeedTier): Promise<BuildFeedsOutcome[]> {
     runningTiers.delete(tier);
     // a finished round starts from the top next time; a cut one from the first job it did not reach
     await saveFeed(cursorKey(tier), { next: done < list.length ? (first + done) % list.length : 0 }, Date.now());
+    await saveFeed(lockKey(tier), { until: 0 }, Date.now());
   }
   const failed = out.filter((o) => !o.ok);
   const total = out.reduce((sum, o) => sum + o.ms, 0);
@@ -46,7 +70,7 @@ async function runTier(tier: FeedTier): Promise<BuildFeedsOutcome[]> {
       (left ? `; ${left} left for the next run` : "") +
       (failed.length ? `; failed: ${failed.map((f) => f.name).join(", ")}` : ""),
   );
-  return out;
+  return { jobs: out, left };
 }
 
 export async function GET(req: Request) {
@@ -55,14 +79,18 @@ export async function GET(req: Request) {
   const tier = params.get("tier");
   if (!isTier(tier)) return Response.json({ ok: false, error: "tier must be today, stock or slow" }, { status: 400 });
   if (runningTiers.has(tier)) return Response.json({ ok: true, tier, status: "already running" }, { status: 202 });
+  if (await tierBusyElsewhere(tier)) return Response.json({ ok: true, tier, status: "already running on another server" }, { status: 202 });
+  const chain = Math.max(0, Math.min(BUILD_FEEDS_MAX_CHAIN, Number(params.get("chain")) || 0));
 
   if (params.get("wait") === "1") {
-    const jobs = await runTier(tier);
-    return Response.json({ ok: jobs.every((j) => j.ok), tier, jobs });
+    const { jobs, left } = await runTier(tier);
+    return Response.json({ ok: jobs.every((j) => j.ok), tier, jobs, left });
   }
   after(async () => {
     await kickFromSchedule(req, tier); // first call on a new data-code version starts the other tiers (lib/cron/deploy-kick.ts)
-    await runTier(tier);
+    const { left } = await runTier(tier);
+    // out of time with feeds still to build: go on in a new call (its own time budget) instead of waiting for the schedule
+    if (left > 0 && chain < BUILD_FEEDS_MAX_CHAIN) await continueTier(req, tier, chain + 1);
   });
   return Response.json({ ok: true, tier, status: "started" }, { status: 202 });
 }
