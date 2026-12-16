@@ -3445,6 +3445,11 @@ export type HrEmployee = {
   category: string;
 };
 
+/** One person HR marked as left. `record` is their payroll row when they were marked, kept after they leave the file. */
+export type HrLeaver = { id: string; name: string; left: string; reason: string; note: string; by: string; at: string; record: HrEmployee };
+
+export type HrLeavers = { rows: Record<string, HrLeaver> };
+
 export type HrSnapshot = {
   meta: {
     generated_at?: string;

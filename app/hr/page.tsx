@@ -1,6 +1,6 @@
 import { Info } from "@/components/info";
-import { CARD, FIELD, HR_TABS, SEVERITY_TONE, WRAP } from "@/lib/constants";
-import type { Filter, HrBankMasked, HrBankRevealLog, HrEmployee, HrEntryTab, HrSnapshot, Tab } from "@/lib/types";
+import { CARD, FIELD, HR_LEAVE_REASONS, HR_TABS, SEVERITY_TONE, WRAP } from "@/lib/constants";
+import type { Filter, HrBankMasked, HrBankRevealLog, HrEmployee, HrEntryTab, HrLeaver, HrSnapshot, Tab } from "@/lib/types";
 import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
@@ -12,6 +12,8 @@ import { BankReveal } from "@/components/hr/bank-reveal";
 import { TabEntry } from "@/components/hr/tab-entry";
 import { revealBankAction } from "@/lib/actions/hr-bank";
 import { getHrBank, recentBankReveals } from "@/lib/live/hr-bank";
+import { getHrLeavers } from "@/lib/live/hr-leavers";
+import { markLeft, restoreActive } from "@/lib/actions/hr-leavers";
 import { requireModule } from "@/lib/access";
 import { LinkTabs } from "@/components/link-tabs";
 
@@ -233,11 +235,20 @@ function Overview({ d }: { d: HrSnapshot }) {
   );
 }
 
-function Workforce({ d, f, page, period }: { d: HrSnapshot; f: Filter; page: number; period: string }) {
-  const branches = [...new Set(d.employees.map((e) => e.branch).filter(Boolean))].sort();
-  const depts = [...new Set(d.employees.map((e) => e.department).filter(Boolean))].sort();
+/** Today in Pakistan (YYYY-MM-DD). The page renders once per request on the server. */
+function pktToday() {
+  return new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
+}
+
+function Workforce({ d, f, page, period, left }: { d: HrSnapshot; f: Filter; page: number; period: string; left: Record<string, HrLeaver> }) {
+  // the active staff: everyone on the payroll file whom HR has not marked as left
+  const active = d.employees.filter((e) => !left[e.id]);
+  const gone = d.employees.length - active.length;
+  const branches = [...new Set(active.map((e) => e.branch).filter(Boolean))].sort();
+  const depts = [...new Set(active.map((e) => e.department).filter(Boolean))].sort();
   const needle = f.q.toLowerCase();
-  const list = d.employees
+  const today = pktToday();
+  const list = active
     .filter((e) => (!f.branch || e.branch === f.branch) && (!f.dept || e.department === f.dept))
     .filter((e) => !needle || `${e.name} ${e.id} ${e.designation}`.toLowerCase().includes(needle))
     .sort(SORTS[f.sort][1]);
@@ -260,7 +271,10 @@ function Workforce({ d, f, page, period }: { d: HrSnapshot; f: Filter; page: num
           {Object.entries(SORTS).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
         </select>
         <Button type="submit" size="sm">Show</Button>
-        <span className="text-sm text-muted-foreground">{list.length} of {d.employees.length}</span>
+        <span className="text-sm text-muted-foreground">
+          {list.length} of {active.length} active
+          {gone ? <> · <Link href="/hr?tab=left" className="underline underline-offset-2">{gone} marked as left</Link> still on this payroll file</> : null}
+        </span>
       </form>
       <div className={WRAP}>
         <Table>
@@ -276,6 +290,7 @@ function Workforce({ d, f, page, period }: { d: HrSnapshot; f: Filter; page: num
               <TableHead className="text-right">Net</TableHead>
               <TableHead className="text-right">Leave left</TableHead>
               <TableHead className="text-right">Late days</TableHead>
+              <TableHead>Left?</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -291,9 +306,29 @@ function Workforce({ d, f, page, period }: { d: HrSnapshot; f: Filter; page: num
                 <TableCell className="text-right tabular-nums">{rs(e.net)}</TableCell>
                 <TableCell className={`text-right tabular-nums ${e.leave_balance != null && e.leave_balance <= 5 ? "font-medium text-red-700" : ""}`}>{e.leave_balance ?? "—"}</TableCell>
                 <TableCell className={`text-right tabular-nums ${e.att_days_late >= 6 ? "font-semibold text-red-700" : e.att_days_late >= 3 ? "text-amber-700" : ""}`}>{e.att_days_late || "—"}</TableCell>
+                <TableCell>
+                  <details>
+                    <summary className="cursor-pointer text-sm text-muted-foreground underline underline-offset-2">Mark as left</summary>
+                    <form action={markLeft} className="mt-2 grid w-60 gap-2">
+                      <input type="hidden" name="id" value={e.id} />
+                      <label className="grid gap-1 text-xs text-muted-foreground">
+                        Last working day
+                        <Input type="date" name="left" required max={today} defaultValue={today} className="h-8" />
+                      </label>
+                      <label className="grid gap-1 text-xs text-muted-foreground">
+                        Reason
+                        <select name="reason" required defaultValue="Resigned" className={FIELD}>
+                          {HR_LEAVE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                        </select>
+                      </label>
+                      <Input name="note" maxLength={300} placeholder="Note (optional)" className="h-8" />
+                      <Button type="submit" size="sm" variant="outline">Remove {e.name.split(" ")[0]} from active staff</Button>
+                    </form>
+                  </details>
+                </TableCell>
               </TableRow>
             ))}
-            {rows.total === 0 ? <TableRow><TableCell colSpan={10} className="text-muted-foreground">Nobody matches.</TableCell></TableRow> : null}
+            {rows.total === 0 ? <TableRow><TableCell colSpan={11} className="text-muted-foreground">Nobody matches.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
       </div>
@@ -331,6 +366,86 @@ function Workforce({ d, f, page, period }: { d: HrSnapshot; f: Filter; page: num
           </div>
         </>
       ) : null}
+    </>
+  );
+}
+
+/** What a mark-as-left or put-back save did, from the ?e= flag the action sends back. */
+const LEFT_NOTICE: Record<string, string> = {
+  "left-saved": "Removed from the active staff. Their record is on the Left the company tab.",
+  "left-restored": "Put back on the active staff.",
+  "left-date": "Not saved: give the last working day, today or earlier.",
+  "left-reason": "Not saved: pick a reason.",
+  "left-missing": "Not saved: that person is not on this payroll file (or was already put back). Reload the page.",
+  "left-busy": "Not saved: someone else changed the list at the same moment. Try again.",
+  "left-save": "Not saved: the list could not be stored. Try again in a minute.",
+  "left-hr-only": "Only HR can change who has left.",
+};
+
+function LeftNotice({ flag, who }: { flag?: string; who?: string }) {
+  const text = flag ? LEFT_NOTICE[flag] : "";
+  if (!text) return null;
+  const good = flag === "left-saved" || flag === "left-restored";
+  return <p className={`mt-3 rounded-md px-3 py-2 text-sm ${good ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>{who && flag === "left-saved" ? `${who}: ` : ""}{text}</p>;
+}
+
+// Everyone HR marked as left, newest first, with the record kept from when they were marked. Put back undoes a mistake.
+function LeftCompany({ d, left }: { d: HrSnapshot; left: Record<string, HrLeaver> }) {
+  const onFile = new Set(d.employees.map((e) => e.id));
+  const rows = Object.values(left).sort((a, b) => b.left.localeCompare(a.left) || a.name.localeCompare(b.name));
+  return (
+    <>
+      <p className="mt-3 text-sm text-muted-foreground">
+        Staff HR has removed from the active list. Their record stays here as it was on the payroll file when they were marked. Mark someone on the Workforce tab. {rows.length} {rows.length === 1 ? "person" : "people"}.
+      </p>
+      <div className={WRAP}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>ID</TableHead>
+              <TableHead>Name</TableHead>
+              <TableHead>Designation</TableHead>
+              <TableHead>Branch</TableHead>
+              <TableHead>Department</TableHead>
+              <TableHead>Joined</TableHead>
+              <TableHead>Last day</TableHead>
+              <TableHead>Reason</TableHead>
+              <TableHead className="text-right">Last gross</TableHead>
+              <TableHead>Marked by</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((l) => (
+              <TableRow key={l.id} className="align-top">
+                <TableCell className="text-muted-foreground">{l.id}</TableCell>
+                <TableCell className="font-medium">
+                  {l.name}
+                  {onFile.has(l.id) ? <span className="block text-xs font-normal text-amber-700">still on this payroll file</span> : null}
+                </TableCell>
+                <TableCell className="text-muted-foreground">{l.record.designation}</TableCell>
+                <TableCell>{l.record.branch}</TableCell>
+                <TableCell>{l.record.department}</TableCell>
+                <TableCell className="tabular-nums">{l.record.doj || "—"}</TableCell>
+                <TableCell className="tabular-nums">{l.left}</TableCell>
+                <TableCell>
+                  {l.reason}
+                  {l.note ? <span className="block max-w-56 text-xs text-muted-foreground">{l.note}</span> : null}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{rs(l.record.gross)}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">{l.by}<span className="block">{l.at.slice(0, 10)}</span></TableCell>
+                <TableCell>
+                  <form action={restoreActive}>
+                    <input type="hidden" name="id" value={l.id} />
+                    <Button type="submit" size="sm" variant="ghost">Put back</Button>
+                  </form>
+                </TableCell>
+              </TableRow>
+            ))}
+            {rows.length === 0 ? <TableRow><TableCell colSpan={11} className="text-muted-foreground">Nobody is marked as left yet.</TableCell></TableRow> : null}
+          </TableBody>
+        </Table>
+      </div>
     </>
   );
 }
@@ -565,7 +680,7 @@ function Roadmap({ d, period }: { d: HrSnapshot; period: string }) {
   );
 }
 
-export default async function HrPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; branch?: string; dept?: string; sort?: string; page?: string }> }) {
+export default async function HrPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; branch?: string; dept?: string; sort?: string; page?: string; e?: string; who?: string }> }) {
   // Payroll figures: only people the HR screen is open to (a shop or other role is sent to its own home).
   const email = await requireModule("hr");
   const q = await searchParams;
@@ -607,8 +722,10 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
       {full ? (
         <>
           <TabBar active={tab} />
+          {tab === "workforce" || tab === "left" ? <LeftNotice flag={q.e} who={q.who?.slice(0, 60)} /> : null}
           {tab === "overview" ? <Overview d={d} /> : null}
-          {tab === "workforce" ? <Workforce d={d} f={filter} page={page} period={hr.period} /> : null}
+          {tab === "workforce" ? <Workforce d={d} f={filter} page={page} period={hr.period} left={(await getHrLeavers()).rows} /> : null}
+          {tab === "left" ? <LeftCompany d={d} left={(await getHrLeavers()).rows} /> : null}
           {tab === "payroll" ? <Payroll d={d} page={page} bank={await getHrBank(email, hr.period)} reveals={await recentBankReveals()} period={hr.period} /> : null}
           {tab === "leave" ? <Leave d={d} period={hr.period} /> : null}
           {tab === "flags" ? <Flags d={d} period={hr.period} /> : null}

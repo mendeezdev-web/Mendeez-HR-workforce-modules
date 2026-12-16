@@ -1,4 +1,4 @@
-import { FRESH_MS_1_MIN, RANGES } from "@/lib/constants";
+import { FRESH_MS_1_MIN, RANGES, RD_DAYS } from "@/lib/constants";
 import type { OutletTeamDay, OutletTeamPack, Target, TeamRow } from "@/lib/types";
 import { getTargetProgress } from "@/lib/live/target-progress";
 import { getRetailDaily } from "@/lib/live/retail-daily";
@@ -78,7 +78,20 @@ async function held() {
   return cache;
 }
 
-function span(range: (typeof RANGES)[number], today: string) {
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The dates of a range. "custom" takes from/to as typed, kept inside the sales history (the last RD_DAYS days, up to
+ * today); dates that cannot be read fall back to this month, and a swapped pair is put the right way round.
+ */
+function span(range: (typeof RANGES)[number], today: string, raw: { from?: string; to?: string } = {}) {
+  if (range === "custom") {
+    const first = shift(today, -(RD_DAYS - 1));
+    let from = DAY.test(raw.from || "") ? raw.from! : today.slice(0, 7) + "-01";
+    let to = DAY.test(raw.to || "") ? raw.to! : today;
+    if (from > to) [from, to] = [to, from];
+    return { from: from < first ? first : from > today ? today : from, to: to > today ? today : to < first ? first : to };
+  }
   if (range === "last") {
     const [year, month] = today.split("-").map(Number);
     return { from: new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10), to: new Date(Date.UTC(year, month - 1, 0)).toISOString().slice(0, 10) };
@@ -88,17 +101,26 @@ function span(range: (typeof RANGES)[number], today: string) {
   return { from: today.slice(0, 7) + "-01", to: today };
 }
 
-export function teamHref(code: string, range: string) {
+export function teamHref(code: string, range: string, dates?: { from: string; to: string }) {
   const params = new URLSearchParams();
   params.set("shop", code);
   if (range && range !== "mtd") params.set("range", range);
+  if (range === "custom" && dates) {
+    params.set("from", dates.from);
+    params.set("to", dates.to);
+  }
   return `/outlets/team?${params.toString()}`;
 }
 
-export async function getOutletTeam(code: string, raw: { range?: string }) {
+/** The first day the custom dates may start: the start of the sales history. */
+export function teamFirstDay() {
+  return shift(pktToday(), -(RD_DAYS - 1));
+}
+
+export async function getOutletTeam(code: string, raw: { range?: string; from?: string; to?: string }) {
   const range = (RANGES as readonly string[]).includes(raw.range || "") ? raw.range as (typeof RANGES)[number] : "mtd";
   const today = pktToday();
-  const window = span(range, today);
+  const window = span(range, today, raw);
   const empty = { range, ...window, month: "", saved: "", through: "", basisTo: "", elapsed: 0, days: 0, pace: 0, error: "", rows: [] as TeamRow[] };
   const pack = await held();
   if (!pack) return { ...empty, error: "The team list is not on this server." };

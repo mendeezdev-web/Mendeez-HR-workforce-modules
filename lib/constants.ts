@@ -508,7 +508,14 @@ export const HR_TABS = [
   { key: "leave", label: "Leave and attendance" },
   { key: "flags", label: "Red flags" },
   { key: "roadmap", label: "Roadmap" },
+  { key: "left", label: "Left the company" },
 ] as const;
+
+/** app_config document of the staff HR marked as left (lib/live/hr-leavers.ts). Kept across payroll months. */
+export const HR_LEAVERS_KEY = "hr_leavers";
+
+/** Why someone left, as HR picks it on /hr. */
+export const HR_LEAVE_REASONS = ["Resigned", "Terminated", "End of contract", "Absconded", "Retired", "Other"] as const;
 
 export const SEVERITY_TONE: Record<string, string> = {
   Critical: "border-red-600 bg-red-50 text-red-900",
@@ -2071,6 +2078,7 @@ export const CONFIG_KEYS = [
   { key: "ceo_decisions", label: "CEO decisions: approved plans and targets (the record of what was chosen)" },
   { key: "ecom_monthly_history", label: "E-com booked by month, before the GTech daily feed (history for the projection)" },
   { key: "card_entries", label: "Dollar card: top-ups and spends typed by e-com, reviewed by finance (entered on E-com > Card Balances, not here)" },
+  { key: "hr_leavers", label: "HR: staff marked as left, with their last record (marked on HR > Workforce, not here)" },
 
   // Planning and buying
   { key: "moq_reference", label: "MOQ and lead time per category" },
@@ -3141,7 +3149,7 @@ export const OUTLET_STOCK_STATUSES = ["Fast", "Normal", "Slow", "Dead", "New", "
 
 // ---- lib/live/outlet-team ----
 
-export const RANGES = ["mtd", "last", "d7", "d30"] as const;
+export const RANGES = ["mtd", "last", "d7", "d30", "custom"] as const;
 
 export const TEAM_RANGES = RANGES;
 
@@ -3150,6 +3158,7 @@ export const TEAM_RANGE_LABEL: Record<(typeof RANGES)[number], string> = {
   last: "Last month",
   d7: "Last 7 days",
   d30: "Last 30 days",
+  custom: "Pick dates",
 };
 
 // ---- lib/live/outlet-transfers ----

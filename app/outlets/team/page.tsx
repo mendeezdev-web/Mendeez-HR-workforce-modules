@@ -6,7 +6,9 @@ import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
-import { getOutletTeam, teamHref } from "@/lib/live/outlet-team";
+import { getOutletTeam, teamFirstDay, teamHref } from "@/lib/live/outlet-team";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +42,7 @@ function projectTone(value: number | null) {
 export default async function OutletTeamPage({
   searchParams,
 }: {
-  searchParams: Promise<{ shop?: string; range?: string; page?: string }>;
+  searchParams: Promise<{ shop?: string; range?: string; from?: string; to?: string; page?: string }>;
 }) {
   const email = await requireModule("outlets");
   const raw = await searchParams;
@@ -49,12 +51,13 @@ export default async function OutletTeamPage({
   const shop = pickShop(shops, raw.shop);
   const data = await getOutletTeam(shop.code, raw);
   const rows = slicePage(data.rows, readPage(raw.page));
-  const query = { shop: shop.code, range: data.range === "mtd" ? undefined : data.range };
+  const custom = data.range === "custom";
+  const query = { shop: shop.code, range: data.range === "mtd" ? undefined : data.range, from: custom ? data.from : undefined, to: custom ? data.to : undefined };
 
   return (
     <Shell title="Team" email={email}>
       <div className="flex flex-wrap items-center gap-3">
-        {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/team?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
+        {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: teamHref(item.code, data.range, { from: data.from, to: data.to }), label: item.name, current: item.code === shop.code }))} /> : null}
       </div>
       <ReadMore
         text={`${shop.name}. Who sold in the selected dates. Sales are after returns. The month target, the achievement, and the month-end pace are the ${data.month || "saved"} board${data.basisTo ? `, full days through ${when(data.basisTo)}` : ""}. They do not change when the date range changes. Pace is ${data.pace}% of the month (${data.elapsed} of ${data.days} days). A seller at or above that pace is on track.${data.through ? ` Sales history runs through ${when(data.through)}.` : ""} Pay is not on this page.`}
@@ -63,8 +66,23 @@ export default async function OutletTeamPage({
       />
       {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
       <div className="mt-4">
-        <NavMenu label="Dates" items={TEAM_RANGES.map((range) => ({ href: teamHref(shop.code, range), label: TEAM_RANGE_LABEL[range], current: data.range === range }))} />
+        <NavMenu label="Dates" items={TEAM_RANGES.map((range) => ({ href: teamHref(shop.code, range, { from: data.from, to: data.to }), label: TEAM_RANGE_LABEL[range], current: data.range === range }))} />
       </div>
+      {custom ? (
+        <form action="/outlets/team" className="mt-3 flex flex-wrap items-end gap-2">
+          <input type="hidden" name="shop" value={shop.code} />
+          <input type="hidden" name="range" value="custom" />
+          <label className="grid gap-1 text-sm">
+            From
+            <Input type="date" name="from" defaultValue={data.from} min={teamFirstDay()} max={data.through || undefined} className="h-9 w-40" />
+          </label>
+          <label className="grid gap-1 text-sm">
+            To
+            <Input type="date" name="to" defaultValue={data.to} min={teamFirstDay()} max={data.through || undefined} className="h-9 w-40" />
+          </label>
+          <Button type="submit" size="sm">Show</Button>
+        </form>
+      ) : null}
       <p className="mt-3 text-sm text-muted-foreground">{when(data.from)} – {when(data.to)}. {rows.total} salespeople. The first row is the highest sale in this range.</p>
       <div className="mt-3 overflow-x-auto">
         <Table>

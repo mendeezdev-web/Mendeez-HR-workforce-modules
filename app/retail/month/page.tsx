@@ -1,4 +1,5 @@
 import type { MonthPerson } from "@/lib/types";
+import type { MonthBranch } from "@/lib/live/retail-month-person";
 import Link from "next/link";
 import { PeopleCombobox } from "@/components/people-combobox";
 import { ReadMore } from "@/components/read-more";
@@ -51,6 +52,43 @@ function nextGoal(person: MonthPerson, rungs: number[]) {
   return `Sell ${money(need)} more to reach ${next}%.`;
 }
 
+/**
+ * A shop (or all the viewer's shops) as one card, in the shape of a person, so the same card shows it: the shop's
+ * people added up, the same way as the Region/Shop table. Share is of all the shops in view.
+ */
+function asCard(code: string, name: string, rows: MonthBranch[], shopCount: number): MonthPerson {
+  const sum = (pick: (row: MonthBranch) => number) => rows.reduce((total, row) => total + pick(row), 0);
+  const net = sum((row) => row.net);
+  const bills = sum((row) => row.bills);
+  const units = sum((row) => row.units);
+  const target = sum((row) => row.target);
+  const withTarget = sum((row) => ((row.achievement ?? 0) / 100) * row.target);
+  const proj = rows.some((row) => row.projAchievement != null) ? sum((row) => ((row.projAchievement ?? 0) / 100) * row.target) : null;
+  const remaining = rows.some((row) => row.remaining != null) ? sum((row) => row.remaining ?? 0) : null;
+  const share = rows.length === 1 ? rows[0].share : null;
+  return {
+    code,
+    name,
+    shopCode: code,
+    shop: `${shopCount} ${shopCount === 1 ? "shop" : "shops"} · ${sum((row) => row.people)} salespeople`,
+    offRoster: false,
+    target,
+    net,
+    bills,
+    units,
+    achievement: target > 0 ? Math.floor((withTarget / target) * 1000) / 10 : null,
+    upt: bills > 0 ? Math.round((units / bills) * 100) / 100 : null,
+    atv: bills > 0 ? net / bills : null,
+    asp: units > 0 ? net / units : null,
+    bigBills: sum((row) => row.bigBills),
+    bigNet: sum((row) => row.bigNet),
+    remaining,
+    projNet: proj,
+    projAchievement: proj != null && target > 0 ? Math.floor((proj / target) * 1000) / 10 : null,
+    share,
+  };
+}
+
 export default async function RetailMonthPersonPage({ searchParams }: { searchParams: Promise<{ who?: string; view?: string; region?: string }> }) {
   const email = await requireModule("retail");
   const query = await searchParams;
@@ -60,7 +98,19 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
   const data = within ? scopedSalesMonth(full, within) : full;
   const roster = data.people.filter((person) => person.target > 0);
   const extra = data.people.filter((person) => person.target <= 0);
-  const person = data.people.find((item) => item.code === query.who) || roster[0] || data.people[0] || null;
+  // The picker's shops (bug doc tabs 61 and 72): All shops and each shop the viewer may see, as one card each.
+  const ownShops = SHOPS.filter((shop) => !within || within.includes(shop.code));
+  const ownNet = data.people.filter((item) => ownShops.some((shop) => shop.code === item.shopCode)).reduce((total, item) => total + item.net, 0);
+  const shopCards = branchMonth(data.people, ownShops, ownNet, data.shopNets);
+  const allKey = "shop:all";
+  const asked = query.who || (ownShops.length > 1 ? allKey : ownShops[0] ? `shop:${ownShops[0].code}` : "");
+  const pickedShop = asked === allKey ? null : asked.startsWith("shop:") ? shopCards.find((row) => `shop:${row.code}` === asked) || null : null;
+  const isShopCard = asked === allKey || Boolean(pickedShop);
+  const person = asked === allKey
+    ? asCard(allKey, ownShops.length > 1 ? `All shops (${ownShops.length})` : "All shops", shopCards, ownShops.length)
+    : pickedShop
+      ? asCard(asked, pickedShop.name, [pickedShop], 1)
+      : data.people.find((item) => item.code === asked) || roster[0] || data.people[0] || null;
   const width = person?.achievement == null ? 0 : Math.max(0, Math.min(person.achievement, 100));
 
   // Region/Shop view: every branch the viewer may see, each with its own KPIs, optionally narrowed to one region.
@@ -204,11 +254,13 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
         <PeopleCombobox
           name="who"
           ariaLabel="Salesperson"
-          defaultValue={person?.code || ""}
-          placeholder="Pick a salesperson"
-          searchPlaceholder="Search by name or shop…"
-          emptyText="No salesperson matches."
+          defaultValue={isShopCard ? asked : person?.code || ""}
+          placeholder="Pick a shop or a salesperson"
+          searchPlaceholder="Search by shop or name…"
+          emptyText="Nothing matches."
           options={[
+            ...(ownShops.length > 1 ? [{ value: allKey, label: `All shops (${ownShops.length})`, group: "Shops" }] : []),
+            ...ownShops.map((shop) => ({ value: `shop:${shop.code}`, label: shop.name, group: "Shops" })),
             ...roster.map((item) => ({ value: item.code, label: `${item.name} · ${item.shop}`, group: "On a roster" })),
             ...extra.map((item) => ({ value: item.code, label: item.name, group: "Not on a shop roster" })),
           ]}
@@ -247,7 +299,7 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
               ["Average bill", money(person.atv)],
               ["Average piece", money(person.asp)],
               ["Big bills", String(person.bigBills), person.bigBills ? money(person.bigNet) : "None yet"],
-              ["Share of shop", person.share == null ? "—" : `${one.format(person.share)}%`],
+              [isShopCard ? "Share of all shops" : "Share of shop", person.share == null ? (asked === allKey ? "100%" : "—") : `${one.format(person.share)}%`],
               ["Still to sell", money(person.remaining)],
               ["At this pace", money(person.projNet), person.projAchievement == null ? "A few more days are needed" : `${one.format(person.projAchievement)}% by month end`],
               ["Bills", pkr.format(person.bills), person.units ? `${pkr.format(person.units)} pieces` : ""],
