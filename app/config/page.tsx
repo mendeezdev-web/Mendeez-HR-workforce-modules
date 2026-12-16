@@ -6,6 +6,7 @@ import { saveConfig } from "@/lib/actions/config";
 import { Shell } from "@/components/shell";
 import { requireModule } from "@/lib/access";
 import { readAppConfigRow } from "@/lib/live/app-config";
+import { configChanges } from "@/lib/live/config-history";
 import { isConfigKey } from "@/lib/live/app-config-keys";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +30,8 @@ export default async function ConfigPage({
       loadError = err instanceof Error ? err.message : "The setting could not be read.";
     }
   }
+
+  const changes = key ? await configChanges(key) : null;
 
   return (
     <Shell title="Settings" email={email} info={<>The hand-set documents the dashboard reads live: targets, capacity, policies, planning and buying inputs. Each one is a single JSON document saved in the database. Change it here, then save. Pages pick up the new value within a minute.</>}>
@@ -85,6 +88,20 @@ export default async function ConfigPage({
               />
               <Button className="w-fit" type="submit">Save</Button>
             </form>
+            <div className="mt-4 text-xs text-muted-foreground">
+              <p className="font-medium text-foreground">Recent saves</p>
+              {changes === null ? (
+                <p>The history is not available yet.</p>
+              ) : changes.length === 0 ? (
+                <p>No saves recorded since the history was switched on.</p>
+              ) : (
+                <ul>
+                  {changes.map((c) => (
+                    <li key={c.id}>{new Date(c.at).toLocaleString("en-GB")} by {c.by}{c.screen === "config" ? "" : ` (${c.screen} form)`}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
             </div>
           )}
         </section>

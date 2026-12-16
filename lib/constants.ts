@@ -5692,6 +5692,19 @@ export const MAX_ATTEMPTS = 8;
 
 export const MAX_KEYS = 10_000;
 
+/** Attempts on one login from every address together, in one window. */
+export const MAX_ATTEMPTS_PER_LOGIN = 40;
+
+/** Attempts from one network address on every login together, in one window. */
+export const MAX_ATTEMPTS_PER_IP = 60;
+
+export const LOGIN_ATTEMPTS_TABLE = "login_attempts";
+
+/** Counted attempts older than this are deleted. */
+export const LOGIN_ATTEMPTS_KEEP_MS = 24 * 3600_000;
+
+export const CONFIG_HISTORY_TABLE = "app_config_history";
+
 export const SWEEP_EVERY_MS = 60_000;
 
 export const attempts = new Map<string, RateLimitEntry>();

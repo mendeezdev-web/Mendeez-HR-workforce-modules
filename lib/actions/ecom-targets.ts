@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { readEcomTargetsForm } from "@/lib/ecom-targets-form";
+import { recordConfigChange } from "@/lib/live/config-history";
 
 // Saves the e-com targets form. Same two guards as the /config editor: the document must not have changed since the form
 // was opened (`seen`), and every field must be a valid number in range. Only the fields in the form change.
@@ -36,5 +37,6 @@ export async function saveEcomTargets(formData: FormData) {
   }
   if (saved === null) redirect(`${ECOM_TARGETS_PAGE}?e=save`);
   if (!saved) redirect(`${ECOM_TARGETS_PAGE}?e=changed`);
+  await recordConfigChange({ key: ECOM_TARGETS_KEY, by: email, screen: "ecom-targets", before: current.value, after: result.value });
   redirect(`${ECOM_TARGETS_PAGE}?ok=1`);
 }

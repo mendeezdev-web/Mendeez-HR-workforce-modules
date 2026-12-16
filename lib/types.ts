@@ -8925,6 +8925,9 @@ export type LoginRow = {
 
 export type RateLimitEntry = { count: number; since: number };
 
+/** One save of a settings document, as listed on the Config screen. */
+export type ConfigChange = { id: number; at: string; by: string; screen: string };
+
 // ---- lib/services/timing ----
 
 export type TimingKind = "sql" | "supabase" | "gl" | "cache";

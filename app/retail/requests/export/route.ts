@@ -1,15 +1,18 @@
 import { REQUEST_CATEGORIES } from "@/lib/constants";
 import { requireModule } from "@/lib/access";
+import { scopedCodes } from "@/lib/access-shops";
 import { csvResponse } from "@/lib/services/csv";
 import { getRetailRequests, requestMatch, requestPlaces } from "@/lib/live/retail-requests";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  await requireModule("retail");
+  const email = await requireModule("retail");
   const url = new URL(request.url);
-  const data = await getRetailRequests(url.searchParams.get("all") === "1");
-  const shop = requestPlaces().some((place) => place.code === url.searchParams.get("shop")) ? String(url.searchParams.get("shop")) : "";
+  // the same shops as the page: a territory manager's file holds only their own shops
+  const within = await scopedCodes(email);
+  const data = await getRetailRequests(url.searchParams.get("all") === "1", within ?? null);
+  const shop = requestPlaces().some((place) => place.code === url.searchParams.get("shop") && (!within || within.includes(place.code))) ? String(url.searchParams.get("shop")) : "";
   const cat = REQUEST_CATEGORIES[String(url.searchParams.get("cat") || "")] ? String(url.searchParams.get("cat")) : "";
   const src = url.searchParams.get("src") === "shop" || url.searchParams.get("src") === "walk" ? String(url.searchParams.get("src")) : "";
   const status = String(url.searchParams.get("status") || "");

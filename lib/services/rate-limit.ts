@@ -4,7 +4,7 @@
 // count.
 //
 // The counts live in this server process. A restart clears them, and a host that runs several instances keeps a count
-// per instance. That is enough to stop one-at-a-time guessing from a single client; a shared store is the next step.
+// per instance. lib/services/login-guard.ts adds the count shared by every server and decides which keys are counted.
 //
 // Memory is bounded. Expired keys are swept about once a minute, and when MAX_KEYS keys are being tracked, new keys are
 // refused (fail closed) until old ones expire. A flood of made-up emails can therefore block new sign-ins for a window.
@@ -32,20 +32,20 @@ function current(key: string, now: number): RateLimitEntry | undefined {
   return hit;
 }
 
-export function isLocked(key: string): boolean {
-  return (current(key, Date.now())?.count ?? 0) >= MAX_ATTEMPTS;
+export function isLocked(key: string, max = MAX_ATTEMPTS): boolean {
+  return (current(key, Date.now())?.count ?? 0) >= max;
 }
 
 /**
  * Counts one attempt, before the attempt is checked. Returns false, and counts nothing, when the key is already locked
  * or when the map is full of other keys. Callers must not check the attempt when this returns false.
  */
-export function tryAttempt(key: string): boolean {
+export function tryAttempt(key: string, max = MAX_ATTEMPTS): boolean {
   const now = Date.now();
   sweep(now);
   const hit = current(key, now);
   if (hit) {
-    if (hit.count >= MAX_ATTEMPTS) return false;
+    if (hit.count >= max) return false;
     hit.count += 1;
     return true;
   }
