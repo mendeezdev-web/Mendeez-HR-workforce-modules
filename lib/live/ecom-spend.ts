@@ -3,12 +3,12 @@
 // - Tools and subscriptions: the e-commerce billing ledger, saved in the app as the app_config row `billing_ecom`.
 //   Read live; a save writes the whole ledger back with the same schema the legacy billing routes used.
 // - Card: what was actually paid, read-only summary from the card ledger. Upload stays on the Finance card page.
-import { AUTHOR, BILLING_FALLBACK, BILLING_KEY, DEPT, ISO_MONTH_RE } from "@/lib/constants";
+import { AUTHOR, BILLING_FALLBACK, BILLING_KEY, BILLING_SAVE_TRIES, DEPT, ISO_MONTH_RE } from "@/lib/constants";
 import type { BillingActual, BillingDoc, BillingItem, SpendLedger, Summary } from "@/lib/types";
 import { canOpen } from "@/lib/access";
 import { invalidate } from "@/lib/services/cache";
 import { currentSummary } from "./card-ledger";
-import { readAppConfig, writeAppConfig } from "./app-config";
+import { readAppConfig, readAppConfigRow, writeAppConfigIf } from "./app-config";
 import { clearFallback, markFallback } from "./fallback-state";
 
 // Who may see and change the ecom ledger. Legacy: admins and the 'ecom' and 'all' departments.
@@ -84,10 +84,17 @@ function applyActual(item: BillingItem, month: string, amount: number | null, ca
 
 // A fresh read for a save. A missing ledger is refused (nothing is written over a ledger that was not seen), and an
 // unreadable one throws from readAppConfig.
-async function readBillingDoc(): Promise<BillingDoc> {
-  const cur = await readAppConfig<BillingDoc>(BILLING_KEY, { fresh: true });
-  if (!cur) throw new Error("The tools and subscriptions list is not saved in the app, so nothing was changed.");
-  return cur;
+//
+// The write carries the version that was read. When someone else saved in between, the change is applied again to the
+// newer ledger (a change touches one line, so this keeps both people's work) instead of writing the old copy over it.
+async function changeBillingDoc<T>(change: (cur: BillingDoc) => { doc: BillingDoc; result: T }): Promise<T> {
+  for (let attempt = 0; attempt < BILLING_SAVE_TRIES; attempt++) {
+    const row = await readAppConfigRow<BillingDoc>(BILLING_KEY);
+    if (!row?.value) throw new Error("The tools and subscriptions list is not saved in the app, so nothing was changed.");
+    const { doc, result } = change(row.value);
+    if (await writeAppConfigIf(BILLING_KEY, doc, AUTHOR, row.updated_at)) return result;
+  }
+  throw new Error("Someone else was saving this list at the same time. Nothing was changed. Try again.");
 }
 
 export async function updateBillingLine(args: {
@@ -103,14 +110,15 @@ export async function updateBillingLine(args: {
   const budget = rupees(args.budget);
   const actual = rupees(args.actual);
   const now = new Date().toISOString();
-  const cur = await readBillingDoc();
-  const items = (cur.items || []).slice();
-  const idx = items.findIndex((i) => i.id === args.id);
-  if (idx === -1) throw new Error(`Item ${args.id} not found`);
-  const saved: BillingItem = { ...items[idx], budget_pkr: budget };
-  applyActual(saved, month, actual, args.email, now);
-  items[idx] = saved;
-  await writeAppConfig(BILLING_KEY, { ...cur, items }, AUTHOR);
+  const saved = await changeBillingDoc((cur) => {
+    const items = (cur.items || []).slice();
+    const idx = items.findIndex((i) => i.id === args.id);
+    if (idx === -1) throw new Error(`Item ${args.id} not found`);
+    const line: BillingItem = { ...items[idx], budget_pkr: budget };
+    applyActual(line, month, actual, args.email, now);
+    items[idx] = line;
+    return { doc: { ...cur, items }, result: line };
+  });
   invalidate("catalog:app-bill"); // the App bill card on Site Health reads this ledger
   return saved;
 }
@@ -130,26 +138,23 @@ export async function addBillingLine(args: {
   const budget = rupees(args.budget);
   const actual = rupees(args.actual);
   const now = new Date().toISOString();
-  const cur = await readBillingDoc();
-  const id = cur.next_id || 1;
-  const item: BillingItem = {
-    id,
-    department: DEPT,
-    platform: name,
-    category: "subscription",
-    amount: null,
-    currency: "PKR",
-    billing_cycle: "monthly",
-    status: "active",
-    notes: null,
-    budget_pkr: budget,
-  };
-  applyActual(item, month, actual, args.email, now);
-  await writeAppConfig(
-    BILLING_KEY,
-    { schema_version: 1, department: DEPT, next_id: id + 1, items: [...(cur.items || []), item] },
-    AUTHOR,
-  );
+  const item = await changeBillingDoc((cur) => {
+    const id = cur.next_id || 1;
+    const line: BillingItem = {
+      id,
+      department: DEPT,
+      platform: name,
+      category: "subscription",
+      amount: null,
+      currency: "PKR",
+      billing_cycle: "monthly",
+      status: "active",
+      notes: null,
+      budget_pkr: budget,
+    };
+    applyActual(line, month, actual, args.email, now);
+    return { doc: { schema_version: 1, department: DEPT, next_id: id + 1, items: [...(cur.items || []), line] }, result: line };
+  });
   invalidate("catalog:app-bill");
   return item;
 }

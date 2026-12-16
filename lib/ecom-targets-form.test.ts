@@ -104,3 +104,24 @@ describe("readEcomTargetsForm", () => {
     expect((result.value.budget_rule as Record<string, unknown>).step_pct).toBe(15);
   });
 });
+
+describe("a number that may be left blank", () => {
+  it("saves a blank new-customers target as no target", () => {
+    const result = readEcomTargetsForm({ ...formFrom(DOC), "new_customers.month_target": "" }, DOC);
+    if (!result.ok) throw new Error(result.error);
+    const saved = result.value.new_customers as Record<string, unknown>;
+    expect(saved.month_target).toBeNull();
+    expect(saved.status).toBe("kept");
+  });
+
+  it("shows no target as a blank field, and saving it again keeps it", () => {
+    const none = { ...DOC, new_customers: { ...(DOC.new_customers as object), month_target: null } } as unknown as EcomTargets;
+    expect(valueAt(none, ["new_customers", "month_target"])).toBe("");
+    expect(readEcomTargetsForm(formFrom(none), none)).toEqual({ ok: true, value: none });
+  });
+
+  it("still refuses a value that is not a number", () => {
+    expect(readEcomTargetsForm({ ...formFrom(DOC), "new_customers.month_target": "many" }, DOC)).toEqual({ ok: false, error: "invalid:new_customers.month_target" });
+    expect(readEcomTargetsForm({ ...formFrom(DOC), "new_customers.month_target": "-1" }, DOC)).toEqual({ ok: false, error: "invalid:new_customers.month_target" });
+  });
+});

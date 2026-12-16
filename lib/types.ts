@@ -695,6 +695,8 @@ export type FieldDef = {
   min?: number;
   max?: number;
   hint?: string;
+  /** A number field that may be left blank: blank is saved as null, which means "no target". */
+  optional?: boolean;
 };
 
 export type FormResult = { ok: true; value: EcomTargets } | { ok: false; error: string };

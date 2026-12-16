@@ -51,7 +51,8 @@ export function readEcomTargetsForm(form: Record<string, string>, current: EcomT
     if (parsed === null && f.kind !== "check") {
       // An empty optional text field (the next month may be left blank) is kept as it was, not cleared.
       if (f.kind === "text") continue;
-      return { ok: false, error: `invalid:${name}` };
+      // A blank optional number is "no target": stored as null. Anything typed must still be a valid number.
+      if (!(f.optional && raw.trim() === "")) return { ok: false, error: `invalid:${name}` };
     }
     let parent: Record<string, unknown> = value;
     for (const key of f.path.slice(0, -1)) {

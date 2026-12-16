@@ -222,6 +222,16 @@ async function persist(before: Snapshot, doc: CreativeJobsDoc) {
   }
 }
 
+// Takes a week that was only just built back out: its jobs' child rows, the jobs, then the week row.
+async function removeWeek(week: string, jobs: CreativeJob[]) {
+  if (jobs.length) {
+    const list = `in.(${jobs.map((j) => `"${encodeURIComponent(j.id)}"`).join(",")})`;
+    for (const table of JOB_CHILD_TABLES) await dbDelete(table, `job_id=${list}`);
+  }
+  await dbDelete("app_creative_jobs", `week=${eq(week)}`);
+  await dbDelete("app_creative_weeks", `week=${eq(week)}`);
+}
+
 // The Done list and the shoot list read every week, so this stays a single history of the plan's changes.
 async function recordHistory(by: string, what: string) {
   await dbInsert("app_creative_history", [{ by, at: pktNow(), what }]);
@@ -444,16 +454,30 @@ export async function getCreativeWeek(opts: { editor: boolean }): Promise<WeekVi
   const today = todayPkt();
   const ws = mondayOf(today);
   let changed = false;
-  if (!doc.weeks[ws] && (feed.candidates || []).length) {
+  // A week whose build stopped after its week row was saved has no jobs and would never be built again; build it now.
+  const halfBuilt = !!doc.weeks[ws] && doc.weeks[ws].built_from != null && !doc.weeks[ws].jobs.length;
+  let built = false;
+  if ((!doc.weeks[ws] || halfBuilt) && (feed.candidates || []).length) {
     // materialise this week once; from then on it is edited, never regenerated under the team
-    doc.weeks[ws] = buildWeek(feed, doc, ws, today);
-    changed = true;
+    const week = buildWeek(feed, doc, ws, today);
+    if (!halfBuilt || week.jobs.length) {
+      doc.weeks[ws] = week;
+      changed = true;
+      built = true;
+    }
   } else if (doc.weeks[ws] && topUpAds(doc, ws, feed, today)) {
     changed = true;
   }
   if (changed) {
     doc.updated = pktNow();
-    await persist(before, doc);
+    try {
+      await persist(before, doc);
+    } catch (e) {
+      // A build is several writes (week, jobs, their child rows). If one fails, take the whole new week out again so
+      // the next visit builds it complete, instead of leaving a week with missing jobs or missing child rows.
+      if (built) await removeWeek(ws, doc.weeks[ws].jobs).catch(() => {});
+      throw e;
+    }
     invalidatePrefix("creative:");
   }
   const wk = doc.weeks[ws] || { week: ws, jobs: [] };

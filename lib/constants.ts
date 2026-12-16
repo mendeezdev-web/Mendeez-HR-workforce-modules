@@ -1592,7 +1592,7 @@ export const FIELD_GROUPS: { title: string; fields: FieldDef[] }[] = [
       { path: ["booked_mer_target"], label: "Booked MER target", kind: "dec", min: 0, max: 100 },
       { path: ["buffer_pct_over_breakeven"], label: "Buffer over breakeven (%)", kind: "int", min: 0, max: 100 },
       { path: ["returns", "cost_per_return_pkr"], label: "Cost per return (PKR)", kind: "int", min: 0, hint: "Used for the returns report. Replace the assumed figure with the real courier charge." },
-      { path: ["new_customers", "month_target"], label: "New customers target", kind: "int", min: 0 },
+      { path: ["new_customers", "month_target"], label: "New customers target", kind: "int", min: 0, optional: true, hint: "Leave blank for no target." },
     ],
   },
   {
@@ -2428,6 +2428,13 @@ export const CREATIVE_STATUSES = ["todo", "shot", "made", "posted", "skipped"] a
 export const CREATIVE_FORMATS = ["reel", "story", "grid post", "carousel ad", "static ad", "video ad", "other"] as const;
 
 export const LINK_HOSTS = /^(www\.)?(instagram\.com|facebook\.com|business\.facebook\.com|m\.facebook\.com|fb\.watch|threads\.net|tiktok\.com|youtube\.com|youtu\.be|drive\.google\.com|docs\.google\.com|canva\.com|dropbox\.com|wetransfer\.com|we\.tl)$/i;
+
+/** Shown when a batch's drafts were already started (a second press, another person, or a run that stopped half way). */
+export const DRAFTS_TAKEN_NOTE =
+  "The drafts for this batch were already started. Nothing was created again. If no drafts show below after a minute, look in Shopify for drafts from this sheet, then check the sheet again as a new batch.";
+
+/** How many times a billing save is applied again when someone else saved the list in between. */
+export const BILLING_SAVE_TRIES = 3;
 
 export const JOB_CHILD_TABLES = ["app_creative_job_links", "app_creative_job_notes", "app_creative_job_ads", "app_creative_job_formats"] as const;
 

@@ -1,4 +1,4 @@
-import { BANNED_TEXT, HTML_ESCAPE, MENDEEZ_BRAND_GUARDRAILS, NO_OPTION, PRODUCT_RULES, PRODUCT_UPLOADER_MAX_ROWS, PRODUCT_UPLOADER_SIZE_ORDER, SUPABASE_PAGE, TEMPLATE_COLUMNS } from "@/lib/constants";
+import { BANNED_TEXT, DRAFTS_TAKEN_NOTE, HTML_ESCAPE, MENDEEZ_BRAND_GUARDRAILS, NO_OPTION, PRODUCT_RULES, PRODUCT_UPLOADER_MAX_ROWS, PRODUCT_UPLOADER_SIZE_ORDER, SUPABASE_PAGE, TEMPLATE_COLUMNS } from "@/lib/constants";
 import type { AiCheck, AiRaw, Batch, BatchRow, ImageMedia, LookupVariant, ProductRow, ProductUploaderSizeRow, StoreMeta, UploadProduct } from "@/lib/types";
 import { DbError, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { shopifyGraph } from "@/lib/api/shopify";
@@ -379,6 +379,12 @@ export async function createDrafts(batchId: number, by: string): Promise<{ ok: n
   const batch = await getBatch(batchId);
   if (!batch) return { error: "Batch not found." };
   if (batch.status !== "checked") return { error: `This batch is already ${batch.status}.` };
+  // Take the batch before writing anything to Shopify: only one request can set drafted_at on a checked batch, so a
+  // second press (or a second person) is refused here and cannot create the same drafts again. A run that stops half
+  // way keeps the mark on purpose: some drafts may already be in Shopify, so the sheet has to be checked again.
+  const stamp = pkt();
+  const claimed = await dbUpdate<BatchRow>("app_upload_batches", `id=${eq(batch.id)}&status=eq.checked&drafted_at=is.null`, { drafted_at: stamp, drafted_by: by });
+  if (!claimed.length) return { error: DRAFTS_TAKEN_NOTE };
   let ok = 0;
   let failed = 0;
   for (const p of batch.products) {
@@ -463,7 +469,7 @@ export async function createDrafts(batchId: number, by: string): Promise<{ ok: n
     }
   }
   batch.status = "drafts";
-  batch.drafted_at = pkt();
+  batch.drafted_at = stamp;
   batch.drafted_by = by;
   await saveBatch(batch);
   await logPublish({ kind: "uploader_drafts", batch: batch.id, by, ok, failed });

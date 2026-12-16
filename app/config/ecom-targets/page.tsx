@@ -43,7 +43,7 @@ function Field({ field, value }: { field: FieldDef; value: string }) {
         defaultValue={value}
         className={ECOM_TARGETS_INPUT}
         inputMode={field.kind === "text" ? "text" : "decimal"}
-        required={field.kind !== "text"}
+        required={field.kind !== "text" && !field.optional}
       />
       {field.hint ? <span className="mt-1 text-xs text-muted-foreground">{field.hint}</span> : null}
     </label>

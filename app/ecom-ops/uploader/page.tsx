@@ -1,5 +1,5 @@
 import { FormBusy } from "@/components/form-busy";
-import { CARD, TEMPLATE_COLUMNS, TEMPLATE_EXAMPLE, UPLOADER_STATUS_TONE, VERDICT_TONE } from "@/lib/constants";
+import { CARD, DRAFTS_TAKEN_NOTE, TEMPLATE_COLUMNS, TEMPLATE_EXAMPLE, UPLOADER_STATUS_TONE, VERDICT_TONE } from "@/lib/constants";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { SheetField } from "@/components/sheet-field";
@@ -62,7 +62,9 @@ export default async function UploaderPage({ searchParams }: { searchParams: Pro
             {batch.approval ? ` Last publish step ${batch.approval.at} by ${batch.approval.by}.` : ""}
           </p>
 
-          {batch.status === "checked" && ready > 0 ? (
+          {batch.status === "checked" && batch.drafted_at ? (
+            <p className="mt-4 text-sm text-muted-foreground">{DRAFTS_TAKEN_NOTE}</p>
+          ) : batch.status === "checked" && ready > 0 ? (
             <form action={createDraftsAction} className={`mt-4 grid gap-3 ${CARD}`}>
               <input type="hidden" name="batch" value={batch.id} />
               <label className="flex items-start gap-2 text-sm">
