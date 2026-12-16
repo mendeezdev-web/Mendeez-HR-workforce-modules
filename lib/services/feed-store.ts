@@ -21,7 +21,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { deserialize, serialize } from "node:v8";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { dbDelete, dbSelect, dbUpsert } from "@/lib/api/db";
+import { dbDelete, dbInsert, dbSelect, dbUpdate, dbUpsert } from "@/lib/api/db";
 import { supabaseConfigured } from "@/lib/api/supabase";
 import { timed } from "@/lib/services/timing";
 
@@ -86,6 +86,48 @@ export async function savedAt(key: string): Promise<number | null> {
   } catch (e) {
     console.warn(`[feed-store] ${key}: age read failed:`, e instanceof Error ? e.message : e);
     return null;
+  }
+}
+
+/**
+ * Takes `key` for `holdMs`, or says no because another caller holds it. One database statement decides, so of two
+ * servers asking in the same instant exactly one gets it (a read followed by a write let both through: on 2026-12-16
+ * a scheduled call and a deploy's own call landed one second apart and built the same tier twice, side by side).
+ *
+ * The row's built_at is when it was taken; it is free again once that is older than `holdMs` (the holder was stopped)
+ * or after releaseKey. With the store off, or when the database cannot be asked, the answer is yes: the work matters
+ * more than the rare double run. Never throws.
+ */
+export async function claimKey(key: string, holdMs: number): Promise<boolean> {
+  if (!feedStoreOn()) return true;
+  const now = Date.now();
+  // the same shape a saved feed has (the table's own rules are not in git), holding nothing
+  const packed = gzipSync(serialize(null));
+  const row = { payload: packed.toString("base64"), built_at: new Date(now).toISOString(), version: deployVersion(), bytes: packed.length };
+  try {
+    const free = encodeURIComponent(new Date(now - holdMs).toISOString());
+    const taken = await dbUpdate<{ key: string }>(FEED_STORE_TABLE, `key=eq.${encodeURIComponent(key)}&built_at=lt.${free}`, row);
+    if (taken.length) return true;
+  } catch (e) {
+    console.warn(`[feed-store] ${key}: claim not checked:`, e instanceof Error ? e.message : e);
+    return true;
+  }
+  try {
+    // no free row: either it is held (the insert is refused, the key being unique) or it was never made (the insert wins)
+    await dbInsert(FEED_STORE_TABLE, [{ key, ...row }]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Gives `key` back before its time is up. Never throws. */
+export async function releaseKey(key: string): Promise<void> {
+  if (!feedStoreOn()) return;
+  try {
+    await dbUpdate(FEED_STORE_TABLE, `key=eq.${encodeURIComponent(key)}`, { built_at: new Date(0).toISOString() });
+  } catch (e) {
+    console.warn(`[feed-store] ${key}: not released:`, e instanceof Error ? e.message : e);
   }
 }
 

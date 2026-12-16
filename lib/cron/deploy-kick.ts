@@ -8,12 +8,14 @@
 
 import { DEPLOY_KICK_TIERS, KICK_KEY } from "@/lib/constants";
 import type { FeedTier } from "@/lib/types";
-import { feedStoreOn, loadSaved, saveFeed } from "@/lib/services/feed-store";
+import { claimKey, feedStoreOn, loadSaved, saveFeed } from "@/lib/services/feed-store";
 
 /** True for the one caller that should start the rebuild of this version; it marks the version as started. */
 async function claim(by: string): Promise<boolean> {
   if (!feedStoreOn()) return false;
   if (await loadSaved(KICK_KEY)) return false;
+  // two calls a second apart both used to find no marker and both start every tier; only one can take this
+  if (!(await claimKey(`${KICK_KEY}:claim`, 60_000))) return false;
   await saveFeed(KICK_KEY, { by }, Date.now());
   return true;
 }

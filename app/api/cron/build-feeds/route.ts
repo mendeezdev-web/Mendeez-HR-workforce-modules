@@ -5,20 +5,18 @@ import { cronAuthorized } from "@/lib/cron/auth";
 import { TIERS, isTier } from "@/lib/cron/feed-schedule";
 import { rebuildFeeds } from "@/lib/services/cache";
 import { kickFromSchedule } from "@/lib/cron/deploy-kick";
-import { loadSaved, saveFeed } from "@/lib/services/feed-store";
+import { claimKey, loadSaved, releaseKey, saveFeed } from "@/lib/services/feed-store";
 
 export const dynamic = "force-dynamic";
 
 const cursorKey = (tier: FeedTier) => `build-feeds:cursor:${tier}`;
-const lockKey = (tier: FeedTier) => `build-feeds:lock:${tier}`;
+const lockKey = (tier: FeedTier) => `build-feeds:claim:${tier}`;
 
 // A tier runs on one server at a time. runningTiers only knows this server, so the claim is also saved where every
 // server reads it: two calls that land on two servers used to build the same feeds twice, side by side, against GTech.
-// A claim ends when the run reports back, or by itself after the time budget if the server was stopped.
-async function tierBusyElsewhere(tier: FeedTier): Promise<boolean> {
-  const lock = (await loadSaved(lockKey(tier)))?.value as { until?: number } | undefined;
-  return Number(lock?.until) > Date.now();
-}
+// The claim is taken in one database step (claimKey), so two calls in the same second cannot both get it. It ends when
+// the run reports back, or by itself after the time budget if the server was stopped.
+const claimTier = (tier: FeedTier) => claimKey(lockKey(tier), BUILD_FEEDS_LOCK_MS);
 
 /** Starts the same tier again for the feeds this run did not reach. Never throws. */
 async function continueTier(req: Request, tier: FeedTier, chain: number) {
@@ -39,7 +37,6 @@ async function runTier(tier: FeedTier): Promise<{ jobs: BuildFeedsOutcome[]; lef
   const out: BuildFeedsOutcome[] = [];
   const began = Date.now();
   runningTiers.add(tier);
-  await saveFeed(lockKey(tier), { until: began + BUILD_FEEDS_LOCK_MS }, began);
   const saved = (await loadSaved(cursorKey(tier)))?.value as { next?: number } | undefined;
   const first = Number.isInteger(saved?.next) && saved!.next! >= 0 && saved!.next! < list.length ? saved!.next! : 0;
   let done = 0;
@@ -60,7 +57,7 @@ async function runTier(tier: FeedTier): Promise<{ jobs: BuildFeedsOutcome[]; lef
     runningTiers.delete(tier);
     // a finished round starts from the top next time; a cut one from the first job it did not reach
     await saveFeed(cursorKey(tier), { next: done < list.length ? (first + done) % list.length : 0 }, Date.now());
-    await saveFeed(lockKey(tier), { until: 0 }, Date.now());
+    await releaseKey(lockKey(tier));
   }
   const failed = out.filter((o) => !o.ok);
   const total = out.reduce((sum, o) => sum + o.ms, 0);
@@ -79,7 +76,7 @@ export async function GET(req: Request) {
   const tier = params.get("tier");
   if (!isTier(tier)) return Response.json({ ok: false, error: "tier must be today, stock or slow" }, { status: 400 });
   if (runningTiers.has(tier)) return Response.json({ ok: true, tier, status: "already running" }, { status: 202 });
-  if (await tierBusyElsewhere(tier)) return Response.json({ ok: true, tier, status: "already running on another server" }, { status: 202 });
+  if (!(await claimTier(tier))) return Response.json({ ok: true, tier, status: "already running on another server" }, { status: 202 });
   const chain = Math.max(0, Math.min(BUILD_FEEDS_MAX_CHAIN, Number(params.get("chain")) || 0));
 
   if (params.get("wait") === "1") {
