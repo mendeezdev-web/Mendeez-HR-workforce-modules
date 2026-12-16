@@ -59,7 +59,7 @@ function asDate(value: unknown): Date {
 }
 
 function isoDay(value: Date) {
-  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+  return `${value.getUTCFullYear()}-${String(value.getUTCMonth() + 1).padStart(2, "0")}-${String(value.getUTCDate()).padStart(2, "0")}`;
 }
 
 function minutes(a: Date, b: Date) {
@@ -388,7 +388,7 @@ function findNotCombined(model: CommissionFeedModel, purchases: Purchase[]) {
       now += cashReward(model, paidBase(purchase));
       if (cust === "" && purchase.cust !== "") cust = purchase.cust;
       for (const bill of [...purchase.bills].sort((a, b) => a.et.getTime() - b.et.getTime())) {
-        bills.push({ no: bill.no, t: `${String(bill.et.getHours()).padStart(2, "0")}:${String(bill.et.getMinutes()).padStart(2, "0")}`, net: Math.round(bill.net) });
+        bills.push({ no: bill.no, t: `${String(bill.et.getUTCHours()).padStart(2, "0")}:${String(bill.et.getUTCMinutes()).padStart(2, "0")}`, net: Math.round(bill.net) });
         times.push(bill.et);
       }
     }
@@ -1098,7 +1098,7 @@ FROM tblPosMst WHERE BillDate >= ${sqlText(fmtR)} AND BillDate < ${sqlText(tomor
         sellers: sellerShares(purchase, reward),
         bills: [...purchase.bills].sort((a, b) => a.et.getTime() - b.et.getTime()).map((bill) => ({
           no: bill.no,
-          t: `${String(bill.et.getHours()).padStart(2, "0")}:${String(bill.et.getMinutes()).padStart(2, "0")}`,
+          t: `${String(bill.et.getUTCHours()).padStart(2, "0")}:${String(bill.et.getUTCMinutes()).padStart(2, "0")}`,
           net: Math.round(bill.net),
           cash: Math.round(bill.cash),
           card: Math.round(bill.card),

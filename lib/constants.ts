@@ -4858,6 +4858,9 @@ export const PETTY_GRACE_DAYS = 3;
 export const PETTY_MONTHLY_FROM = "2026-12-01";
 // From this day a shop cannot record an expense, or void a top-up, that would leave the petty box below zero.
 export const PETTY_LOCK_FROM = "2026-10-24";
+// The first day the cash book can need till cash for: before every shop's first count (the earliest is 9 March 2026).
+// The drawer's "should hold" figure adds every day's till cash since that count; see getShopCashEarly.
+export const CASH_BOOK_FROM = "2026-03-01";
 
 /** Cash movements that need the shop's go-live count first. Card settlements are not cash and stay open. */
 export const CASH_ADD_TYPES_NEED_COUNT = new Set(["deposit", "petty_topup", "petty_in", "petty_deposit", "expense"]);

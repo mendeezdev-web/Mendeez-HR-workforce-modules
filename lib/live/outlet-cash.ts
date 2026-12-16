@@ -1,7 +1,7 @@
 import { FRESH_MS_1_MIN, GOLIVE_FROM } from "@/lib/constants";
 import type { CashDay, OutletCashFeedDay, OutletCashPack, ShopPack, SlimEntry } from "@/lib/types";
 import { canOpen, person, shopLock } from "@/lib/access";
-import { getShopCash } from "@/lib/live/shop-cash-feed";
+import { getShopCash, getShopCashEarly } from "@/lib/live/shop-cash-feed";
 import { listCashStores } from "@/lib/records/shop-cash";
 import { depositFigure, openDeposits, rewardTotals } from "@/lib/shop-cash-rules";
 import { pettyRun } from "@/lib/petty-box";
@@ -36,6 +36,11 @@ async function load(): Promise<OutletCashPack | null> {
     return null;
   });
   const feed = await getShopCash().catch(() => null);
+  // till cash of the days before the feed's three months: the drawer figure needs every day since the shop's first count
+  const early = await getShopCashEarly().catch((e) => {
+    console.warn("[outlet-cash] early till cash:", e instanceof Error ? e.message : "read failed");
+    return null;
+  });
   if (!feed || !records) {
     cache = null;
     return null;
@@ -94,6 +99,7 @@ async function load(): Promise<OutletCashPack | null> {
     const today = raw.today;
     const legacy = raw.legacy;
     shops[code] = {
+      early: early && early.before === feed.from ? early.by[code] || {} : null,
       days,
       entries,
       today: today && today.d ? { d: today.d, asOf: today.as_of, bills: today.bills, net: today.net, cash: today.cash, card: today.card } : null,
@@ -171,16 +177,19 @@ export async function getOutletCash(code: string) {
   const golive = held.entries.filter((row) => row.type === "count").sort((a, b) => (a.date + a.at).localeCompare(b.date + b.at))[0] || null;
   const afterCount = (entry: SlimEntry, day: string) => !!golive && (day > golive.date || entry.at > golive.at);
   const feedBy = new Map(held.days.map((day) => [day.d, day]));
-  const dayKeys = [...new Set([...held.days.map((day) => day.d), ...byDate.keys()])].sort();
+  const dayKeys = [...new Set([...held.days.map((day) => day.d), ...byDate.keys(), ...Object.keys(held.early || {})])].sort();
+  // A first count older than the feed needs the earlier days' till cash too. Without it the figure would be wrong by
+  // every deposit of those days (hundreds of thousands below zero), so then there is no drawer figure at all.
+  const drawerKnown = !!golive && (golive.date >= pack.from || held.early != null);
   const drawerAt = new Map<string, number>();
   // the petty box runs by month from PETTY_MONTHLY_FROM: this month's cash, and last month's leftover waiting for the bank
   const box = pettyRun(held.entries, from, today, held.days.map((day) => day.d));
-  if (golive) {
+  if (golive && drawerKnown) {
     let drawer = golive.drawer;
     for (const day of dayKeys) {
       const list = (byDate.get(day) || []).filter((entry) => afterCount(entry, day));
       const feed = feedBy.get(day);
-      if (day > golive.date && feed) drawer += feed.cash - feed.refund;
+      if (day > golive.date) drawer += feed ? feed.cash - feed.refund : held.early?.[day] ?? 0;
       drawer += corrections(list, "drawer") - sumType(list, "petty_topup") - sumType(list, "deposit");
       drawerAt.set(day, drawer);
     }

@@ -3999,7 +3999,8 @@ export type SlimEntry = {
 
 export type OutletCashFeedDay = { d: string; bills: number; net: number; cash: number; card: number; loyalty: number; refund: number; filed: boolean; dsrDep: number | null; dsrExp: number | null; settledGtech: number; rewards: { n: number; amt: number } };
 
-export type ShopPack = { days: OutletCashFeedDay[]; entries: SlimEntry[]; today: { d: string; asOf: string; bills: number; net: number; cash: number; card: number } | null; legacy: { lastFiled: string; net: number } | null };
+/** `early`: till cash less cash refunds for the days before the feed's window, by day; null when it could not be read. */
+export type ShopPack = { early: Record<string, number> | null; days: OutletCashFeedDay[]; entries: SlimEntry[]; today: { d: string; asOf: string; bills: number; net: number; cash: number; card: number } | null; legacy: { lastFiled: string; net: number } | null };
 
 export type OutletCashPack = { at: number; saved: string; from: string; to: string; shops: Record<string, ShopPack> };
 

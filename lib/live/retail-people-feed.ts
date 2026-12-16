@@ -30,8 +30,9 @@ function day(value: unknown) {
   if (!value) return null;
   const date = value instanceof Date ? value : new Date(String(value));
   if (Number.isNaN(date.getTime())) return null;
-  // BillDate comes back as a local (PKT) wall clock from the driver; keep the calendar day as stored.
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  // The driver hands BillDate back with its wall-clock time in the UTC fields, so the UTC getters give the day as stored
+  // on any host (the local getters only did on a server whose own clock is UTC).
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
 }
 
 async function load(): Promise<RetailPeopleFeed> {

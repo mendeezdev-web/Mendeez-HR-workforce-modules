@@ -219,3 +219,13 @@ describe("billWindowStart", () => {
     expect(billWindowStart("2026-03-31")).toBe("2026-02-01");
   });
 });
+
+describe("shopCashWindowStart", () => {
+  it("is the 1st of the month two months back: the first day the main cash feed holds", async () => {
+    const { shopCashWindowStart } = await import("@/lib/live/shop-cash-feed");
+    expect(shopCashWindowStart("2026-12-17")).toBe("2026-10-01");
+    expect(shopCashWindowStart("2026-12-01")).toBe("2026-10-01");
+    expect(shopCashWindowStart("2027-01-31")).toBe("2026-11-01");
+    expect(shopCashWindowStart("2027-02-01")).toBe("2026-12-01");
+  });
+});

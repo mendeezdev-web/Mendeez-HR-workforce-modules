@@ -1,7 +1,7 @@
 import { sqlText } from "@/lib/services/sql";
-import { FRESH_MS_5_MIN, SERVE_STALE, SHOPS } from "@/lib/constants";
+import { CASH_BOOK_FROM, FRESH_MS_5_MIN, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { RawRecord, ShopCashBank, ShopCashCardTerminal, ShopCashDay, ShopCashExpense, ShopCashFeed, ShopCashShop, ShopCashTerminal } from "@/lib/types";
-import { getPool, gtechBatch } from "@/lib/api/gtech";
+import { getPool, gtechBatch, gtechRows } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { pastDays } from "@/lib/services/history";
 import { getCommissionLedger } from "@/lib/live/commission-feed";
@@ -62,9 +62,7 @@ const IN_LIST = `(${CODES.map((code) => sqlText(code)).join(",")})`;
 
 async function build(): Promise<ShopCashFeed> {
   const { today, stamp } = pktNow();
-  const [year, monthNo] = today.split("-").map(Number);
-  // three calendar months, so a date range can look back
-  const from = isoDay(new Date(Date.UTC(year, monthNo - 1 - 2, 1)));
+  const from = shopCashWindowStart(today);
   const fmtT = today; // exclusive: full days only
   const yesterday = isoDay(new Date(Date.parse(today + "T00:00:00Z") - 86400000));
   const tomorrow = isoDay(new Date(Date.parse(today + "T00:00:00Z") + 86400000));
@@ -315,6 +313,46 @@ JOIN (SELECT Location, MAX(SaleDate) md FROM tblDailyCashActivity WHERE Location
     terminals: termNames,
     shops,
   };
+}
+
+/** The first day the main feed holds: three calendar months, so a date range can look back. */
+export function shopCashWindowStart(today: string) {
+  const [year, monthNo] = today.split("-").map(Number);
+  return isoDay(new Date(Date.UTC(year, monthNo - 1 - 2, 1)));
+}
+
+/**
+ * Till cash less cash refunds, per shop per day, for the days BEFORE the main feed's window (from CASH_BOOK_FROM).
+ *
+ * Why: the drawer's "should hold" figure starts at the shop's first count and adds every later day's till cash, less
+ * every deposit recorded since. The main feed keeps three months, so once a shop's first count was older than that its
+ * early deposits were still subtracted while the cash they came from was no longer added: on 1 December 2026 every
+ * shop's drawer went hundreds of thousands below zero (the live dashboard has the same defect). These days are over
+ * and never change, so they are read a few times a day and saved.
+ */
+export function getShopCashEarly(): Promise<{ from: string; before: string; by: Record<string, Record<string, number>> }> {
+  const before = shopCashWindowStart(pktNow().today);
+  return cached(`feed:shop-cash:early:${before}`, 6 * 3600, () => buildEarly(before), SERVE_STALE);
+}
+
+async function buildEarly(before: string) {
+  const by: Record<string, Record<string, number>> = {};
+  if (before <= CASH_BOOK_FROM) return { from: CASH_BOOK_FROM, before, by };
+  const rows = await gtechRows(
+    `
+SELECT Location loc, CAST(BillDate AS DATE) d,
+  SUM(ISNULL(CashAmount,0)-ISNULL(ChangeDue,0)) cash,
+  SUM(CASE WHEN ISNULL(RadioReturn,'')='True' AND ISNULL(ReturnTender,'') = 'Cash' THEN -ISNULL(NetReceivableAmount,0) ELSE 0 END) refund_cash
+FROM tblPosMst
+WHERE BillDate >= ${sqlText(CASH_BOOK_FROM)} AND BillDate < ${sqlText(before)} AND Location IN ${IN_LIST}
+GROUP BY Location, CAST(BillDate AS DATE);`,
+    180_000,
+  );
+  for (const row of rows || []) {
+    const code = text(row.loc);
+    (by[code] ||= {})[day(row.d) || ""] = round(row.cash) - round(row.refund_cash);
+  }
+  return { from: CASH_BOOK_FROM, before, by };
 }
 
 export async function getShopCash(): Promise<ShopCashFeed> {
