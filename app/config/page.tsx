@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function ConfigPage({
   searchParams,
 }: {
-  searchParams: Promise<{ key?: string; e?: string; ok?: string }>;
+  searchParams: Promise<{ key?: string; e?: string; ok?: string; kept?: string }>;
 }) {
   const email = await requireModule("access");
   const q = await searchParams;
@@ -37,7 +37,7 @@ export default async function ConfigPage({
     <Shell title="Settings" email={email} info={<>The hand-set documents the dashboard reads live: targets, capacity, policies, planning and buying inputs. Each one is a single JSON document saved in the database. Change it here, then save. Pages pick up the new value within a minute.</>}>
       
 
-      {q.ok ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">Saved.</p> : null}
+      {q.ok ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">Saved.{q.kept && /^[\d,-]+$/.test(q.kept) ? ` The pay rates changed, so the old rates were kept for ${q.kept.split(",").join(", ")} (commission_v2.archive). Those months keep paying what they paid; the new rates apply from the next month.` : ""}</p> : null}
       {q.e && CONFIG_ERRORS[q.e] ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{CONFIG_ERRORS[q.e]}</p> : null}
 
       <div className="mt-4 grid gap-4 md:grid-cols-[18rem_1fr]">

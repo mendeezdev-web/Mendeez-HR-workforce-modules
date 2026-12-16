@@ -5,6 +5,9 @@ import { requireModule } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { recordConfigChange } from "@/lib/live/config-history";
 import { isConfigKey } from "@/lib/live/app-config-keys";
+import { withRateArchive } from "@/lib/commission-close";
+import { activeMonth } from "@/lib/cron/promote-month";
+import { pktToday } from "@/lib/services/dates";
 
 // Saves one app_config document from the /config editor. Two guards:
 // - the JSON must parse (a broken document is never written);
@@ -26,8 +29,17 @@ export async function saveConfig(formData: FormData) {
   }
 
   let error = "";
+  let archived: string[] = [];
   try {
     const current = await readAppConfigRow(key);
+    // A change to the pay rates never reprices a month already running or finished: the old rates are kept for those
+    // months inside the document (commission_v2.archive), so the change applies from the next month on.
+    if (key === "targets" && current?.value) {
+      const months = ((current.value as { months?: Record<string, { status?: string; approved?: boolean }> }).months || {});
+      const kept = withRateArchive(current.value, value, activeMonth(months, pktToday().slice(0, 7)) || pktToday().slice(0, 7));
+      value = kept.doc;
+      archived = kept.archived;
+    }
     if ((current?.updated_at ?? "") !== seen) {
       error = "changed";
     } else if (!(await writeAppConfigIf(key, value, email, current?.updated_at ?? null))) {
@@ -41,5 +53,5 @@ export async function saveConfig(formData: FormData) {
   }
 
   if (error) redirect(`/config?key=${key}&e=${error}`);
-  redirect(`/config?key=${key}&ok=1`);
+  redirect(`/config?key=${key}&ok=1${archived.length ? `&kept=${archived.join(",")}` : ""}`);
 }

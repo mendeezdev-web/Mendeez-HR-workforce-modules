@@ -1,9 +1,17 @@
-import type { CommissionFeed, CommissionRow, CommissionTerritory, Rewards } from "@/lib/types";
+import { CASH_FINANCE_ROLES } from "@/lib/constants";
+import type { ClosedMonth, ClosedMonthHead, CommissionFeed, CommissionRow, CommissionTerritory, Rewards } from "@/lib/types";
 import { NavMenu } from "@/components/nav-menu";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { requireModule, shopLock } from "@/lib/access";
+import { person, requireModule, shopLock } from "@/lib/access";
+import { closeCommissionMonth } from "@/lib/actions/commission-close";
+import { monthsToClose } from "@/lib/commission-close";
+import { getClosedMonth, listClosedMonths } from "@/lib/records/commission-history";
+import { readTargetsConfig } from "@/lib/live/targets-config";
+import { pktToday } from "@/lib/services/dates";
+import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
 import { pickShop, scopedShopsOrLeave, scopeFor } from "@/lib/access-shops";
 import { getCommissionV2 } from "@/lib/live/commission-feed";
 import { shopByCode } from "@/lib/shops";
@@ -32,7 +40,17 @@ function paceTone(value: number | null) {
   return "text-red-700";
 }
 
-export default async function CommissionPage({ searchParams }: { searchParams: Promise<{ shop?: string }> }) {
+const CLOSE_NOTES: Record<string, string> = {
+  closewho: "Only finance closes a pay month.",
+  closetable: "The closed-months table is not set up yet (scripts/sql/commission-history.sql). Nothing was closed.",
+  closemonth: "Choose the month to close.",
+  closenotover: "That month is not over yet. A month is closed after its last day.",
+  closeclosed: "That month is already closed. A closed month is not worked out again.",
+  closenotargets: "The targets setting has no such month, so there is nothing to close.",
+  closefail: "The month could not be worked out or stored just now. Nothing was closed; try again in a minute.",
+};
+
+export default async function CommissionPage({ searchParams }: { searchParams: Promise<{ shop?: string; month?: string; e?: string; closed?: string }> }) {
   const email = await requireModule("outlets");
   const raw = await searchParams;
   const scope = await scopeFor(email);
@@ -44,13 +62,26 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
   const chosen = asked || (many ? undefined : pickShop(shops, raw.shop));
   const own = new Set<string>(shops.map((shop) => shop.code));
 
+  // Closed months: the final statement stored at the close, shown as it was paid. The current month is live from GTech.
+  const closedList: ClosedMonthHead[] | null = await listClosedMonths();
+  const askedMonth = /^\d{4}-\d{2}$/.test(raw.month || "") && closedList?.some((row) => row.month === raw.month) ? String(raw.month) : "";
   let feed: CommissionFeed | null = null;
+  let stored: ClosedMonth | null = null;
   let error = "";
   try {
-    feed = await getCommissionV2();
+    if (askedMonth) {
+      stored = await getClosedMonth(askedMonth);
+      feed = stored?.feed || null;
+      if (!feed) error = "That closed month could not be read.";
+    } else {
+      feed = await getCommissionV2();
+    }
   } catch {
-    error = "The commission feed did not answer. The GTech SQL login may be blocked from this PC.";
+    error = askedMonth ? "That closed month could not be read just now." : "The commission feed did not answer. The GTech SQL login may be blocked from this PC.";
   }
+  const finance = !shopLock(email) && CASH_FINANCE_ROLES.has(person(email)?.role || "");
+  const toClose = finance && closedList ? monthsToClose(pktToday().slice(0, 7), closedList.map((row) => row.month), Object.keys(((await readTargetsConfig().catch(() => null))?.months || {}) as Record<string, unknown>)) : [];
+  const monthQuery = askedMonth ? `&month=${askedMonth}` : "";
 
   const inScope = (code: string) => (chosen ? code === chosen.code : scope.all || own.has(code));
   // highest sales first (bug doc tab 74)
@@ -72,11 +103,43 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
           <NavMenu
             label="Shop"
             items={[
-              { href: "/outlets/commission?shop=all", label: scope.all ? "All shops" : `All shops (${shops.length})`, current: !chosen },
-              ...shops.map((shop) => ({ href: `/outlets/commission?shop=${shop.code}`, label: shop.name, current: chosen?.code === shop.code })),
+              { href: `/outlets/commission?shop=all${monthQuery}`, label: scope.all ? "All shops" : `All shops (${shops.length})`, current: !chosen },
+              ...shops.map((shop) => ({ href: `/outlets/commission?shop=${shop.code}${monthQuery}`, label: shop.name, current: chosen?.code === shop.code })),
             ]}
           />
         </div>
+      ) : null}
+      {closedList?.length ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <NavMenu
+            label="Month"
+            items={[
+              { href: `/outlets/commission?shop=${chosen?.code || "all"}`, label: "This month (live)", current: !askedMonth },
+              ...closedList.map((row) => ({ href: `/outlets/commission?shop=${chosen?.code || "all"}&month=${row.month}`, label: `${row.month} (closed)`, current: askedMonth === row.month })),
+            ]}
+          />
+        </div>
+      ) : null}
+      {raw.e && CLOSE_NOTES[raw.e] ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-red-700 ring-1 ring-foreground/10">{CLOSE_NOTES[raw.e]}</p> : null}
+      {raw.closed && stored ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{stored.month} is closed. This is its final statement.</p> : null}
+      {stored ? (
+        <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
+          <span className="font-medium">Final statement of {stored.month}.</span> Closed {String(stored.closed_at).slice(0, 10)} by {stored.closed_by}, on {stored.rates_from === "archive" ? "the rates kept for that month" : "the rates in force at the close"}. Ladder {money(stored.summary.ladder)}, old-stock bounty {money(stored.summary.bounty)}, managers {money(stored.summary.manager_pay)}, till cash {money(stored.summary.till_cash)}. These figures do not change.
+        </p>
+      ) : null}
+      {toClose.length ? (
+        <form action={closeCommissionMonth} className="mt-4 flex flex-wrap items-end gap-3 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
+          <label className="flex flex-col gap-1">
+            Close a finished month
+            <NativeSelect name="month" defaultValue={toClose[0]}>
+              {toClose.map((month) => (
+                <option key={month} value={month}>{month}</option>
+              ))}
+            </NativeSelect>
+          </label>
+          <Button type="submit" variant="outline">Close month</Button>
+          <p className="basis-full text-muted-foreground">Closing works the month out one last time and stores it as the final statement. It cannot be closed again or changed afterwards, so check the roster and the targets of that month first.</p>
+        </form>
       ) : null}
       {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{error}</p> : null}
       {feed ? (
@@ -87,7 +150,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
             className="mt-4 text-sm text-muted-foreground"
           />
           {/* the pay files are for managers and head office; a shop login reads its own table here */}
-          {shopLock(email) ? null : (
+          {shopLock(email) || stored ? null : (
             <p className="mt-2 flex flex-wrap gap-3 text-sm">
               <a className="underline underline-offset-4" href={`/outlets/commission/export?type=staff&shop=${chosen?.code || "all"}`}>Download salespeople CSV</a>
               <a className="underline underline-offset-4" href={`/outlets/commission/export?type=managers&shop=${chosen?.code || "all"}`}>Download managers CSV</a>

@@ -407,11 +407,16 @@ function findNotCombined(model: CommissionFeedModel, purchases: Purchase[]) {
 
 /* ----------------------------------------------------------------- build */
 
-async function build(): Promise<CommissionFeedPack> {
+/**
+ * The pay feed of the active month, or with `replay` (YYYY-MM) of one finished month: that month's targets, roster
+ * placements and archived rates, every one of its days, nothing after it. The replay is what a month close stores.
+ */
+async function build(replay?: string): Promise<CommissionFeedPack> {
   const targets = (await readTargetsConfig()) || {};
   const v2 = (targets.commission_v2 || {}) as V2;
   const months = (targets.months || {}) as Record<string, RawRecord>;
-  const activeKey = activeMonth(months as Record<string, { status?: string; approved?: boolean }>, pakistanNow(new Date()).month);
+  if (replay && !months[replay]) throw new Error(`The targets setting has no month ${replay}`);
+  const activeKey = replay || activeMonth(months as Record<string, { status?: string; approved?: boolean }>, pakistanNow(new Date()).month);
   if (!activeKey) throw new Error("No active month in the targets setting");
   const monthRow = months[activeKey] || {};
   const retail = (monthRow.retail || {}) as { stores?: RawRecord[] };
@@ -419,9 +424,10 @@ async function build(): Promise<CommissionFeedPack> {
   const storeCodes = stores.map((store) => text(store.code)).filter(Boolean);
   const model = modelOf(v2, activeKey);
 
-  // month bounds - full days only, through end of yesterday
-  const { iso: today } = pktNow();
+  // month bounds - full days only, through end of yesterday. A replay stands on the day after the month's last day,
+  // so every day of the month is a full day and nothing later is read.
   const [year, monthNo] = activeKey.split("-").map(Number);
+  const today = replay ? isoDay(new Date(Date.UTC(year, monthNo, 1))) : pktNow().iso;
   const daysInMonth = new Date(Date.UTC(year, monthNo, 0)).getUTCDate();
   const monthStart = `${activeKey}-01`;
   const nextMonth = new Date(Date.UTC(year, monthNo, 1));
@@ -992,8 +998,18 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
   return { at: Date.now(), feed, ledger };
 }
 
+/**
+ * One finished month worked out again from GTech, for the month close. Refuses the current month and any later one:
+ * their days are not all over. Not cached: it is asked for once, by the close.
+ */
+export async function replayCommissionMonth(month: string): Promise<CommissionFeedPack> {
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error("The month must be YYYY-MM");
+  if (month >= pktNow().iso.slice(0, 7)) throw new Error(`${month} is not over yet`);
+  return build(month);
+}
+
 async function held() {
-  return cached("feed:commission", FRESH_MS_5_MIN / 1000, build, SERVE_STALE);
+  return cached("feed:commission", FRESH_MS_5_MIN / 1000, () => build(), SERVE_STALE);
 }
 
 export async function getCommissionV2(): Promise<CommissionFeed> {

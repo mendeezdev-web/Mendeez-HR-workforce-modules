@@ -1868,6 +1868,18 @@ export type CommissionFeed = {
   shop_targets?: Record<string, number>;
 };
 
+/** A closed pay month without its statement (app_commission_history). */
+export type ClosedMonthHead = {
+  month: string;
+  closed_at: string;
+  closed_by: string;
+  rates_from: string;
+  summary: { ladder: number; bounty: number; manager_pay: number; till_cash: number; head_office_total: number; staff: number; managers: number };
+};
+
+/** A closed pay month: the final statement and its bill-level ledger, stored once. */
+export type ClosedMonth = ClosedMonthHead & { feed: CommissionFeed; ledger: CommissionFeedPack["ledger"] };
+
 export type CommissionFeedPack = { at: number; feed: CommissionFeed; ledger: { generated: string; month: string; as_of: string; till_total: number; bounty_total: number; till: TillLedgerRow[]; bounty: BountyLedgerRow[] } };
 
 export type CommissionFeedModel = {
