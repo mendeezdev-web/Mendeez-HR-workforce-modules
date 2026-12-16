@@ -154,12 +154,12 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
                   <TableHead className="text-right">Target</TableHead>
                   <TableHead className="text-right">Sales</TableHead>
                   <TableHead className="text-right">Achieved</TableHead>
+                  <TableHead className="text-right">Projected sales</TableHead>
+                  <TableHead className="text-right">Month-end pace</TableHead>
                   <TableHead className="text-right">Base reward</TableHead>
                   <TableHead className="text-right">Old-stock bounty</TableHead>
                   <TableHead className="text-right">Head-office reward</TableHead>
                   <TableHead className="text-right">Till cash</TableHead>
-                  <TableHead className="text-right">Projected sales</TableHead>
-                  <TableHead className="text-right">Month-end pace</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -170,12 +170,12 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
                     <TableCell className="text-right">{row.target ? money(row.target) : "—"}</TableCell>
                     <TableCell className="text-right">{money(row.net)}</TableCell>
                     <TableCell className="text-right">{pct(row.achievement)}</TableCell>
+                    <TableCell className="text-right">{money(row.proj_net)}</TableCell>
+                    <TableCell className={`text-right font-medium ${paceTone(row.proj_achievement)}`}>{pct(row.proj_achievement)}</TableCell>
                     <TableCell className="text-right">{money(row.base)}</TableCell>
                     <TableCell className="text-right">{money(row.bounty)}</TableCell>
                     <TableCell className="text-right font-medium">{money(row.head_office)}</TableCell>
                     <TableCell className="text-right">{money(row.till_cash)}</TableCell>
-                    <TableCell className="text-right">{money(row.proj_net)}</TableCell>
-                    <TableCell className={`text-right ${paceTone(row.proj_achievement)}`}>{pct(row.proj_achievement)}</TableCell>
                   </TableRow>
                 ))}
                 {!staff.length ? (
@@ -189,12 +189,12 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
                     <TableCell className="text-right">{money(sum(staff.map((row) => row.target)))}</TableCell>
                     <TableCell className="text-right">{money(sum(staff.map((row) => row.net)))}</TableCell>
                     <TableCell />
+                    <TableCell className="text-right">{money(sum(staff.map((row) => row.proj_net || 0)))}</TableCell>
+                    <TableCell />
                     <TableCell className="text-right">{money(sum(staff.map((row) => row.base)))}</TableCell>
                     <TableCell className="text-right">{money(bounty)}</TableCell>
                     <TableCell className="text-right">{money(headOffice)}</TableCell>
                     <TableCell className="text-right">{money(tillCash)}</TableCell>
-                    <TableCell className="text-right">{money(sum(staff.map((row) => row.proj_net || 0)))}</TableCell>
-                    <TableCell />
                   </TableRow>
                 )}
               </TableBody>
