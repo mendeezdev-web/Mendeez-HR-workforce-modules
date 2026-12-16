@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { saveUser, setUserActive } from "@/lib/access-store";
 import { getConfig } from "@/lib/config";
+import { userMessage } from "@/lib/services/errors";
 
 // Every action here checks the access screen itself, not only the page that shows the form.
 
@@ -21,7 +22,7 @@ export async function saveUserAction(formData: FormData) {
       by,
     );
   } catch (e) {
-    const reason = e instanceof Error ? e.message : "save";
+    const reason = userMessage(e, "save");
     redirect(`/access?e=${encodeURIComponent(reason)}`);
   }
   redirect("/access?ok=1");

@@ -3,6 +3,7 @@ import type { Acc, CalendarFeed, Cand, CategoryTargetsFeed, CreativeCandidate, C
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getDiscountLive, getStockExplorer, loadMetaTree, loadNewArrivals, loadShopifyImages, metaTokenSet } from "@/lib/live/creative-feed-sources";
+import { userMessage } from "@/lib/services/errors";
 
 // Port of finance-dashboard/tools/build_creative_plan.mjs. The rules, thresholds, formulas, mix and caps below
 // are copied from that builder (RULES block, lines 22-62). Inputs come from the live readers in
@@ -723,7 +724,7 @@ export async function buildLiveCreativePlan(): Promise<CreativePlan> {
       meta = await loadMetaTree();
       metaNote = "Meta: ad sets and last-7-day ads are live.";
     } catch (e) {
-      const reason = e instanceof Error ? e.message : "unknown error";
+      const reason = userMessage(e, "unknown error");
       metaNote = `Meta data is off this build (${reason.slice(0, 160)}). Ad sets, ad-need jobs, went-live data and campaign dates are not shown.`;
     }
   }

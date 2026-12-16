@@ -11,6 +11,7 @@ import { person, requireModule } from "@/lib/access";
 import { dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { applyEntry, checkEntryRows, isEntryTab } from "@/lib/hr/tab-entry";
 import { forgetHr, hrFullAccess } from "@/lib/live/hr";
+import { userMessage } from "@/lib/services/errors";
 
 /**
  * `period` is the cycle the page was showing when the form was opened. If a newer month has been uploaded since, nothing
@@ -38,6 +39,6 @@ export async function saveHrEntry(tab: unknown, period: string, rows: unknown, r
     return { ok: true, added: res.added, updated: res.updated, period };
   } catch (e) {
     console.error("hr-entry: save failed:", e instanceof Error ? e.message : e);
-    return { ok: false, error: `Not saved. Try again in a minute. (${e instanceof Error ? e.message.slice(0, 160) : ""})` };
+    return { ok: false, error: `Not saved. Try again in a minute. (${userMessage(e, "", 160)})` };
   }
 }

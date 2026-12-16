@@ -4,15 +4,9 @@ import { sessionEmail } from "@/lib/session";
 import { pktToday } from "@/lib/services/dates";
 import { liveVendors, readAed, vendorSummary } from "@/lib/live/aed-vendors";
 import { canSeeCardBalances } from "@/app/ecom/_tabs/cards";
+import { csvResponse } from "@/lib/services/csv";
 
 export const dynamic = "force-dynamic";
-
-const cell = (v: unknown) => {
-  const t = String(v ?? "");
-  // a leading = + - @ would run as a formula in Excel
-  const safe = /^[=+\-@]/.test(t) && !/^-?\d/.test(t) ? `'${t}` : t;
-  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-};
 
 // One AED vendor's history as a CSV that opens in Excel. Same people as the AED card vendors tab.
 export async function GET(request: Request) {
@@ -35,7 +29,7 @@ export async function GET(request: Request) {
     l.pkr_value == null ? "" : l.kind === "debit" ? -l.pkr_value : l.pkr_value, l.pkr ?? "", l.after_comm ?? "", l.rate ?? "", l.src, l.by,
     l.reviewed_at ? `Reviewed by ${l.reviewed_by}` : l.query ? `Query: ${l.query}` : "Awaiting review",
   ]);
-  const csv = [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
   const name = `aed-${vendor.name.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase()}${f ? `-from-${f}` : ""}${t ? `-to-${t}` : ""}.csv`;
-  return new NextResponse("﻿" + csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${name}"` } });
+  // the shared writer: formula guard on every cell, byte-order mark, no caching
+  return csvResponse([head, ...rows], name);
 }

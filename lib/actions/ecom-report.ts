@@ -7,13 +7,14 @@ import { invalidatePrefix } from "@/lib/services/cache";
 import { requireModule } from "@/lib/access";
 import { addPlanNote, closePlanNote } from "@/lib/live/ecom-plan";
 import { addBillingLine, updateBillingLine } from "@/lib/live/ecom-spend";
+import { userMessage } from "@/lib/services/errors";
 
 function text(fd: FormData, key: string) {
   return String(fd.get(key) ?? "");
 }
 
 function errorText(e: unknown) {
-  return e instanceof Error ? e.message : "Could not save. Try again.";
+  return userMessage(e, "Could not save. Try again.");
 }
 
 // Back to the same view with a note: `e` is an error, `ok` a short success key. Called outside try/catch on purpose.

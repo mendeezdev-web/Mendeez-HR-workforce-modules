@@ -5,6 +5,7 @@ import type { CardVerdict } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireWrite } from "@/lib/access";
 import { answerMerchant, markSeen, NeedsAck, uploadRows } from "@/lib/live/card-ledger";
+import { userMessage } from "@/lib/services/errors";
 
 const fail = (msg: string): never => redirect(`${CARD_BACK}?error=${encodeURIComponent(msg)}`);
 
@@ -24,7 +25,7 @@ export async function uploadCardSheetAction(formData: FormData) {
     await uploadRows(rows, balance, email, formData.get("ack") === "yes");
   } catch (e) {
     if (e instanceof NeedsAck) fail(e.message);
-    fail(e instanceof Error ? e.message.slice(0, 300) : "Upload failed.");
+    fail(userMessage(e, "Upload failed.", 300));
   }
   redirect(`${CARD_BACK}?done=uploaded`);
 }
@@ -35,7 +36,7 @@ export async function answerMerchantAction(formData: FormData) {
   try {
     await answerMerchant(String(formData.get("raw") || ""), verdict);
   } catch (e) {
-    fail(e instanceof Error ? e.message : "Could not save the answer.");
+    fail(userMessage(e, "Could not save the answer."));
   }
   redirect(CARD_BACK);
 }
@@ -45,7 +46,7 @@ export async function markSeenAction(formData: FormData) {
   try {
     await markSeen(String(formData.get("id") || ""), email);
   } catch (e) {
-    fail(e instanceof Error ? e.message : "Could not save.");
+    fail(userMessage(e, "Could not save."));
   }
   redirect(CARD_BACK);
 }

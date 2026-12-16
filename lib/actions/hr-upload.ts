@@ -13,6 +13,7 @@ import { dbDelete, dbInsert, dbUpsert, eq } from "@/lib/api/db";
 import { buildPayrollSnapshot, checkPayrollRows, payrollBankRows, payrollSummary } from "@/lib/hr/payroll-file";
 import { forgetHr, hrCycleBefore, hrFullAccess, listHrCycles } from "@/lib/live/hr";
 import { hrBankAccess } from "@/lib/live/hr-bank";
+import { userMessage } from "@/lib/services/errors";
 
 async function gate(): Promise<{ email: string } | { error: string }> {
   const email = await requireModule("hr");
@@ -41,7 +42,7 @@ export async function checkPayrollUpload(period: string, rows: unknown, hasBank:
       bank: bankMode(who.email, checked.rows, !!hasBank),
     };
   } catch (e) {
-    return { ok: false, error: `The stored payroll could not be read, so the file was not checked. Try again in a minute. (${e instanceof Error ? e.message.slice(0, 160) : ""})` };
+    return { ok: false, error: `The stored payroll could not be read, so the file was not checked. Try again in a minute. (${userMessage(e, "", 160)})` };
   }
 }
 
@@ -64,7 +65,7 @@ export async function savePayrollUpload(period: string, rows: unknown, hasBank: 
     );
   } catch (e) {
     console.error("hr-upload: payroll save failed:", e instanceof Error ? e.message : e);
-    return { ok: false, error: `The payroll was not saved. Try again in a minute. (${e instanceof Error ? e.message.slice(0, 160) : ""})` };
+    return { ok: false, error: `The payroll was not saved. Try again in a minute. (${userMessage(e, "", 160)})` };
   }
   forgetHr();
 

@@ -9,9 +9,10 @@ import { oldBankPlan } from "@/lib/live/bank-old-import";
 import { glAccountList } from "@/lib/live/bank-recon";
 import { bankOf, checkEntry, parseStatement } from "@/lib/finance/bank-recon";
 import { pktToday } from "@/lib/services/dates";
+import { userMessage } from "@/lib/services/errors";
 
 const go = (params: Record<string, string>): never => redirect(`${BANK_BACK}?${new URLSearchParams(params).toString()}`);
-const msg = (e: unknown) => (e instanceof Error ? e.message : "failed").slice(0, 300);
+const msg = (e: unknown) => (userMessage(e, "failed")).slice(0, 300);
 const keep = (formData: FormData) => {
   const out: Record<string, string> = {};
   for (const k of ["view", "account", "from", "to"]) { const v = String(formData.get(k) || ""); if (v) out[k] = v; }

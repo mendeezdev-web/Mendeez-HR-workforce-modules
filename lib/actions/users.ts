@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/session";
 import { readSessionId } from "@/lib/services/auth";
 import { endSessions } from "@/lib/services/user-activity";
 import { saveProfile } from "@/lib/services/user-profiles";
+import { userMessage } from "@/lib/services/errors";
 
 // The Users screen (module "users") and My profile (every signed-in person, for their own account only).
 // Each action checks who is asking itself, not only the page that shows the form.
@@ -53,7 +54,7 @@ export async function saveUserProfileAction(formData: FormData) {
   try {
     await saveProfile(email, fields(formData), by, false);
   } catch (e) {
-    redirect(personHref(email, `tab=profile&e=${encodeURIComponent(e instanceof Error ? e.message : "save")}`));
+    redirect(personHref(email, `tab=profile&e=${encodeURIComponent(userMessage(e, "save"))}`));
   }
   redirect(personHref(email, "tab=profile&ok=1"));
 }
@@ -64,7 +65,7 @@ export async function saveMyProfileAction(formData: FormData) {
   try {
     await saveProfile(email, fields(formData), email, true);
   } catch (e) {
-    redirect(`/profile?e=${encodeURIComponent(e instanceof Error ? e.message : "save")}`);
+    redirect(`/profile?e=${encodeURIComponent(userMessage(e, "save"))}`);
   }
   redirect("/profile?ok=1");
 }

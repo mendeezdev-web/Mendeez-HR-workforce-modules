@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/session";
 import { invalidate } from "@/lib/services/cache";
 import { pktToday } from "@/lib/services/dates";
 import { addCard, addEntry, canEnterCard, canManageCards, canReviewCard, checkCard, checkInput, deleteCard, deleteEntry, editCard, editEntry, readEntries, reviewEntry } from "@/lib/live/card-entries";
+import { userMessage } from "@/lib/services/errors";
 
 // Where to go back to: only the two pages that show the entries, so a form can never redirect elsewhere.
 function backOf(formData: FormData) {
@@ -21,7 +22,7 @@ function go(back: string, key: "error" | "done", msg: string): never {
   url.searchParams.set(key === "error" ? "card_error" : "card_done", msg.slice(0, 300));
   redirect(`${url.pathname}${url.search}#card-entries`);
 }
-const msg = (e: unknown) => (e instanceof Error ? e.message : "Could not save.");
+const msg = (e: unknown) => (userMessage(e, "Could not save."));
 const who = (email: string) => person(email)?.name || email;
 const fields = (f: FormData) => ({
   kind: String(f.get("kind") || ""),

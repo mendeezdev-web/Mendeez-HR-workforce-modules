@@ -2,6 +2,7 @@ import { CACHE_TTL_S, PAGESPEED_FEED_CALL_TIMEOUT_MS, PAGESPEED_FEED_RETRY_MS, S
 import type { Psi, SiteSpeed, SpeedRow, Strategy } from "@/lib/types";
 import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
+import { userMessage } from "@/lib/services/errors";
 
 // Site speed: Google PageSpeed Insights v5, live. One Lighthouse lab run plus CrUX field data per strategy (mobile, desktop).
 // PAGESPEED_API_KEY is optional: used when set. Without it the shared public quota applies and can run out.
@@ -65,7 +66,7 @@ async function strategyRow(strategy: Strategy): Promise<SpeedRow> {
     failures.delete(key);
     return row;
   } catch (e) {
-    const reason = e instanceof Error ? e.message : "request failed";
+    const reason = userMessage(e, "request failed");
     failures.set(key, { at: Date.now(), reason });
     console.warn(`[site-speed] ${strategy} not pulled:`, reason);
     return { error: reason };

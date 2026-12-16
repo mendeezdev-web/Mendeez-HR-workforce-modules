@@ -8,9 +8,10 @@ import { deleteClear, getRun, importOldRuns, pendingItems, readClears, removeRun
 import { needsApproval, parseCourierFile } from "@/lib/finance/courier-recon";
 import { parseDelimited } from "@/lib/finance/bank-recon";
 import { invalidatePrefix } from "@/lib/services/cache";
+import { userMessage } from "@/lib/services/errors";
 
 const go = (params: Record<string, string>): never => redirect(`${COURIER_BACK}?${new URLSearchParams(params).toString()}`);
-const msg = (e: unknown) => (e instanceof Error ? e.message : "failed").slice(0, 300);
+const msg = (e: unknown) => (userMessage(e, "failed")).slice(0, 300);
 const clean = (v: FormDataEntryValue | null, n: number) => String(v || "").replace(/\s+/g, " ").trim().slice(0, n);
 // The finance head (Shoaib) or someone who manages access approves big hand clears (Ata 2026-12-03).
 const isApprover = (email: string) => email === "finance1@mendeez.com" || canOpen(email, "access");

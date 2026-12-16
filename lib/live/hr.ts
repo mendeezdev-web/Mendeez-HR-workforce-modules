@@ -13,6 +13,7 @@ import type { HrEmployee, HrRead, HrRow, HrSnapshot } from "@/lib/types";
 import { person } from "@/lib/access";
 import { DbError, dbSelect } from "@/lib/api/db";
 import { cached, invalidate } from "@/lib/services/cache";
+import { userMessage } from "@/lib/services/errors";
 
 /** True when this login may see per-person pay on /hr. */
 export function hrFullAccess(email: string) {
@@ -50,7 +51,7 @@ export async function getHr(): Promise<HrRead> {
     if (e instanceof DbError && /\(404\)/.test(e.message)) {
       return { ok: false, reason: "The HR table is not set up in the database yet, so the payroll snapshot is not imported." };
     }
-    const detail = e instanceof Error ? e.message.slice(0, 200) : "";
+    const detail = userMessage(e, "", 200);
     console.error("hr: payroll read failed:", detail);
     return { ok: false, reason: `The payroll could not be read right now. Reload in a minute.${detail ? ` (${detail})` : ""}` };
   }

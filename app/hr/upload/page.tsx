@@ -6,6 +6,7 @@ import { PayrollUpload } from "@/components/hr/payroll-upload";
 import { hrFullAccess, listHrCycles } from "@/lib/live/hr";
 import { hrBankAccess } from "@/lib/live/hr-bank";
 import { requireModule } from "@/lib/access";
+import { userMessage } from "@/lib/services/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,7 @@ export default async function HrUploadPage() {
   try {
     cycles = await listHrCycles();
   } catch (e) {
-    readError = e instanceof Error ? e.message.slice(0, 200) : String(e);
+    readError = userMessage(e, "Something went wrong. Try again in a minute.", 200);
   }
   const latest = cycles[0]?.period || "";
   const suggested = latest ? nextMonth(latest) : lastMonthPkt();

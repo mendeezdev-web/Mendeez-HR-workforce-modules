@@ -13,6 +13,7 @@ import { addDays, isDay, pktToday } from "@/lib/services/dates";
 import { daysBetween, shopProblem, shopReason, summariseShops, takenOffTwice } from "@/lib/finance/shop-ledger";
 import { getShopLedger } from "@/lib/live/shop-ledger";
 import { FinanceNav } from "../_nav";
+import { userMessage } from "@/lib/services/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +64,7 @@ async function Body({ from, to, shop }: { from: string; to: string; shop: string
   try {
     data = await getShopLedger(from, to);
   } catch (e) {
-    return <p className={`${NOTE_CARD} text-red-700`}>The reconciliation could not be built: {e instanceof Error ? e.message : "GTech did not answer"}. Nothing is shown rather than a guess.</p>;
+    return <p className={`${NOTE_CARD} text-red-700`}>The reconciliation could not be built: {userMessage(e, "GTech did not answer")}. Nothing is shown rather than a guess.</p>;
   }
   const rows = data.shops.filter((r) => !shop || r.key === shop);
   const sum = summariseShops(rows);

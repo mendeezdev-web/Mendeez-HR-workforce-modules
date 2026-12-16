@@ -5474,6 +5474,14 @@ export const DEFAULTS: SelfAuditRules = {
 export const SESSION_COOKIE = "mendeez_session";
 
 /** Shown to a shop login that tries to save while shop logins are read-only (lib/session.ts). */
+// ---- lib/services/errors ----
+
+/** Error classes whose text is for the server log, never for a page: the database, file storage, the SQL driver, bugs. */
+export const INTERNAL_ERROR_NAMES = new Set(["DbError", "StorageError", "ConnectionError", "RequestError", "TransactionError", "PreparedStatementError", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "AbortError"]);
+
+/** Text that gives an internal error away when its class does not: hosts, addresses, PostgREST and socket wording. Kept narrow: "column" alone is a word an upload check uses. */
+export const INTERNAL_ERROR_TEXT = /https?:\/\/|\b\d{1,3}(?:\.\d{1,3}){3}\b|supabase|postgrest|relation "|column "[^"]*" (?:does not exist|of relation)|violates [\s\S]*constraint|duplicate key|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|getaddrinfo|socket hang up|fetch failed|\b(?:read|write|insert|update|upsert|delete) failed \(\d+\)|\n\s+at /i;
+
 /** Roles that open screens to look, never to change money or pay records (lib/access.ts requireWrite). */
 export const READ_ONLY_ROLES = new Set(["head_read"]);
 
@@ -5574,11 +5582,18 @@ export const USERS_RANGES = [1, 7, 30, 90] as const;
 /** When the events table is missing, do not try to write again for this long. */
 export const EVENTS_RETRY_MS = 10 * 60 * 1000;
 
-export const userActivityStore: { tracked: Map<string, number>; ended: Set<string>; missingUntil: number } = ((globalThis as Record<string, unknown>)["__mendeez_user_activity__"] ??= {
+/**
+ * How long one server trusts its last look at a session before asking the sign-in log again whether it was ended.
+ * A session ended on another server stops here within this time; a server that has never seen it asks first.
+ */
+export const SESSION_CHECK_MS = 60 * 1000;
+
+export const userActivityStore: { tracked: Map<string, number>; ended: Set<string>; checked: Map<string, number>; missingUntil: number } = ((globalThis as Record<string, unknown>)["__mendeez_user_activity__"] ??= {
   tracked: new Map<string, number>(),
   ended: new Set<string>(),
+  checked: new Map<string, number>(),
   missingUntil: 0,
-}) as { tracked: Map<string, number>; ended: Set<string>; missingUntil: number };
+}) as { tracked: Map<string, number>; ended: Set<string>; checked: Map<string, number>; missingUntil: number };
 
 // ---- lib/services/user-profiles ----
 

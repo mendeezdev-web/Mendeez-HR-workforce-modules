@@ -1,4 +1,4 @@
-# Checks every push to main and every pull request: types, lint and a production build.
+# Checks every push to main and every pull request: types, lint, the unit tests and a production build.
 # Needs no secrets: it never talks to GTech, Supabase, Shopify or the live site, and it does not deploy.
 name: CI
 
@@ -33,6 +33,9 @@ jobs:
 
       - name: Lint (errors fail, warnings do not)
         run: npm run lint
+
+      - name: Unit tests (pay, cash, finance, access and planning rules)
+        run: npm test
 
       - name: Build
         run: npm run build

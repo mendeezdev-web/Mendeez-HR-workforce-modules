@@ -6,6 +6,11 @@ const eslintConfig = [
   ...nextVitals,
   ...nextTs,
   {
+    // Tests reach into stored documents whose shape is "unknown" in the app's types; `any` is allowed there only.
+    files: ["**/*.test.ts"],
+    rules: { "@typescript-eslint/no-explicit-any": "off" },
+  },
+  {
     ignores: [".next/**", "out/**", "build/**", "node_modules/**", "next-env.d.ts"],
   },
 ];

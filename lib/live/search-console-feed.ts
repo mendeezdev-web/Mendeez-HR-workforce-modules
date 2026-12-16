@@ -3,6 +3,7 @@ import type { GscResponse, GscRow, SeoGsc, ServiceAccount } from "@/lib/types";
 import { createSign } from "node:crypto";
 import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
+import { userMessage } from "@/lib/services/errors";
 
 // SEO: Google Search Console (searchanalytics.query), live. Read-only: the webmasters.readonly scope.
 // Needs two env values:
@@ -120,7 +121,7 @@ export async function getSeoGsc(): Promise<SeoGsc | null> {
     clearFallback("seo-gsc");
     return data;
   } catch (e) {
-    const reason = e instanceof Error ? e.message.slice(0, 200) : "request failed";
+    const reason = userMessage(e, "request failed", 200);
     console.warn("[seo-gsc] not pulled:", reason);
     markFallback("seo-gsc", `Search Console did not answer (${reason}), so SEO is not shown.`);
     return null;

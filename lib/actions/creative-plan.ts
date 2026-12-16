@@ -6,6 +6,7 @@ import { requireModule } from "@/lib/access";
 import { invalidatePrefix } from "@/lib/services/cache";
 import { addFreestyle, addFromEngine, addRequest, editJob, markDesignShot, markJob, saveSettings } from "@/lib/live/creative-jobs";
 import { isApprover } from "@/lib/live/shopify-publish";
+import { userMessage } from "@/lib/services/errors";
 
 function text(formData: FormData, key: string) {
   return String(formData.get(key) || "");
@@ -40,7 +41,7 @@ export async function setJobStatus(formData: FormData) {
     });
     written();
   } catch (e) {
-    error = e instanceof Error ? e.message : "Could not save that";
+    error = userMessage(e, "Could not save that");
   }
   back(formData, error || undefined);
 }
@@ -53,7 +54,7 @@ export async function markShootDoneAction(formData: FormData) {
     await markDesignShot({ design: text(formData, "design"), by: email });
     written();
   } catch (e) {
-    error = e instanceof Error ? e.message : "Could not save that";
+    error = userMessage(e, "Could not save that");
   }
   back(formData, error || undefined);
 }
@@ -72,7 +73,7 @@ export async function addFreestyleJob(formData: FormData) {
     });
     written();
   } catch (e) {
-    error = e instanceof Error ? e.message : "Could not add that";
+    error = userMessage(e, "Could not add that");
   }
   back(formData, error || undefined);
 }
@@ -92,7 +93,7 @@ export async function addFromEngineJob(formData: FormData) {
     });
     written();
   } catch (e) {
-    error = e instanceof Error ? e.message : "Could not add that";
+    error = userMessage(e, "Could not add that");
   }
   back(formData, error || undefined);
 }
@@ -116,7 +117,7 @@ export async function editJobAction(formData: FormData) {
     });
     written();
   } catch (e) {
-    error = e instanceof Error ? e.message : "Could not save that";
+    error = userMessage(e, "Could not save that");
   }
   back(formData, error || undefined);
 }
@@ -134,7 +135,7 @@ export async function saveSettingsAction(formData: FormData) {
     });
     written();
   } catch (e) {
-    error = e instanceof Error ? e.message : "Could not save that";
+    error = userMessage(e, "Could not save that");
   }
   back(formData, error || undefined);
 }
@@ -154,7 +155,7 @@ export async function addRequestJob(formData: FormData) {
     });
     written();
   } catch (e) {
-    error = e instanceof Error ? e.message : "Could not add that";
+    error = userMessage(e, "Could not add that");
   }
   back(formData, error || undefined);
 }

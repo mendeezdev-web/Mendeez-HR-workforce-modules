@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { readSession, readSessionId } from "@/lib/services/auth";
 import { touchLogin } from "@/lib/services/login-log";
-import { isSessionEnded } from "@/lib/services/user-activity";
+import { sessionEnded } from "@/lib/services/user-activity";
 import { isSignInAllowed, refreshAccess, usersSnapshot } from "@/lib/access-store";
 import { getConfig } from "@/lib/config";
 
@@ -34,7 +34,7 @@ export async function requireUser(opts?: { own?: boolean }) {
   if (!opts?.own && isReadOnlyLogin(email) && (await headers()).has("next-action")) redirect("/read-only");
   const sid = readSessionId(token);
   // Ended from the Users screen or from My profile on another device: clear the cookie and go to sign-in.
-  if (sid && isSessionEnded(sid)) redirect("/auth/ended");
+  if (sid && (await sessionEnded(sid))) redirect("/auth/ended");
   if (sid) await touchLogin(sid);
   return email;
 }
@@ -53,7 +53,7 @@ export async function sessionEmail(opts?: { write?: boolean }): Promise<string |
   await refreshAccess();
   if (!isSignInAllowed(email)) return null;
   const sid = readSessionId(token);
-  if (sid && isSessionEnded(sid)) return null;
+  if (sid && (await sessionEnded(sid))) return null;
   if (opts?.write && isReadOnlyLogin(email)) return null;
   return email;
 }

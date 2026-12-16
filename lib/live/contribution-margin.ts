@@ -10,6 +10,7 @@ import type { ContributionMargin, MarginRow } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "./fallback-state";
+import { userMessage } from "@/lib/services/errors";
 
 // Pakistan date (UTC+5) `offsetDays` from today.
 function pktDate(offsetDays: number): string {
@@ -106,7 +107,7 @@ export async function getContributionMargin(): Promise<ContributionMargin | null
     clearFallback(CONTRIBUTION_MARGIN_KEY);
     return value;
   } catch (e) {
-    const reason = e instanceof Error ? e.message.slice(0, 160) : "query failed";
+    const reason = userMessage(e, "query failed", 160);
     console.warn("[contribution-margin] live build failed:", reason);
     markFallback(CONTRIBUTION_MARGIN_KEY, `Contribution margin is not live (${reason}), so POAS and the cockpit margin are not shown.`);
     return null;

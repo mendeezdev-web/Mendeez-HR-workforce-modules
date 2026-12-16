@@ -16,6 +16,7 @@ import { clientIp } from "@/lib/services/login-log";
 import { attendanceOf, changeOffices, openCheckIn, pktDay, placeFor, recordAttendance } from "@/lib/services/staff-attendance";
 import { normMobile, saveStaffLogin, setOwnPassword, staffEmailFor, staffLoginOf } from "@/lib/services/staff-logins";
 import { authenticationOptions, registrationOptions, removePasskeys, saveRegistration, verifyAuthentication } from "@/lib/services/staff-passkeys";
+import { userMessage } from "@/lib/services/errors";
 
 const ATT = "/profile?tab=attendance";
 
@@ -26,7 +27,7 @@ function usersBack(formData: FormData) {
 }
 
 function reason(e: unknown) {
-  return e instanceof Error ? e.message : "save";
+  return userMessage(e, "save");
 }
 
 // ---- My profile: fingerprint / Face ID ----

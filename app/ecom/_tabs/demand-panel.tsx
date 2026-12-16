@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { addDemandLine } from "./actions";
+import { csvRow } from "@/lib/services/csv";
 
 const num = new Intl.NumberFormat("en-PK");
 
@@ -60,11 +61,8 @@ export function DemandPanel() {
       body.push([line.barcode, line.productName, line.size, line.locationName, line.demandQty, line.balanceQty]);
       last = line.locationName;
     }
-    const cell = (v: string | number) => {
-      const s = String(v);
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    const text = "\uFEFF" + [head, ...body].map((row) => row.map(cell).join(",")).join("\r\n");
+    // the shared writer, so a product name that starts with = + - @ opens as text, not as a formula
+    const text = "\uFEFF" + [head, ...body].map(csvRow).join("\r\n");
     const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;

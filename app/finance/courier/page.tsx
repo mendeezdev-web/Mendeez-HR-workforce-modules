@@ -18,6 +18,7 @@ import { runStatus } from "@/lib/finance/courier-recon";
 import { requireUser } from "@/lib/session";
 import { canOpen } from "@/lib/access";
 import { LinkTabs } from "@/components/link-tabs";
+import { userMessage } from "@/lib/services/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ async function attempt<T>(fn: () => Promise<T>): Promise<{ data: T | null; error
   try {
     return { data: await fn(), error: "" };
   } catch (e) {
-    return { data: null, error: e instanceof Error ? e.message.slice(0, 240) : "failed" };
+    return { data: null, error: userMessage(e, "failed", 240) };
   }
 }
 

@@ -10,6 +10,7 @@ import {
   addRow, addVendor, checkRow, checkVendor, deleteRow, deleteVendor, editRow, editVendor, importStatement, reviewRows, setRate,
   type StatementLine,
 } from "@/lib/live/aed-vendors";
+import { userMessage } from "@/lib/services/errors";
 
 // Back to the AED tab only, so a form can never redirect elsewhere.
 function backOf(formData: FormData) {
@@ -27,7 +28,7 @@ function go(back: string, key: "error" | "done", msg: string, vendor?: string): 
   url.searchParams.set(key === "error" ? "aed_error" : "aed_done", msg.slice(0, 300));
   redirect(`${url.pathname}${url.search}`);
 }
-const msg = (e: unknown) => (e instanceof Error ? e.message : "Could not save.");
+const msg = (e: unknown) => (userMessage(e, "Could not save."));
 const who = (email: string) => person(email)?.name || email;
 const f = (d: FormData, k: string) => String(d.get(k) ?? "");
 

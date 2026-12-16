@@ -4,6 +4,7 @@ import { dbInsert } from "@/lib/api/db";
 import { shopifyGraph } from "@/lib/api/shopify";
 import { cached, invalidatePrefix } from "@/lib/services/cache";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
+import { userMessage } from "@/lib/services/errors";
 
 // Shared by the catalog sorter and the product uploader. Publishing is a Shopify write, so it is Ata-only and every
 // write is logged to the app_publish_log table.
@@ -74,7 +75,7 @@ export async function fillMissingAlt(images: ImageMedia[], title: string, produc
     invalidatePrefix("catalog:");
     return { ok: true };
   } catch (e) {
-    return { ok: false, error: `${missing.length} picture(s) have no alt text and the dashboard could not add it (${e instanceof Error ? e.message.slice(0, 120) : "error"}). Add it in Shopify, or Ata enables write_files.` };
+    return { ok: false, error: `${missing.length} picture(s) have no alt text and the dashboard could not add it (${userMessage(e, "error", 120)}). Add it in Shopify, or Ata enables write_files.` };
   }
 }
 

@@ -26,13 +26,40 @@ function dataCodeFingerprint(): string {
 }
 
 // Headers every response carries. The app is an internal dashboard: it must not be framed by another site (clickjacking),
-// and browsers should not guess a file's type. A full Content-Security-Policy is not set here, because Next.js relies on
-// inline scripts that a strict policy would block; add one with a nonce when that work is scheduled.
+// and browsers should not guess a file's type.
+//
+// Content-Security-Policy: scripts and styles keep 'unsafe-inline' because Next.js writes inline scripts and the UI
+// library writes inline styles; a nonce-based policy is the stricter next step. What this one does stop: the page being
+// framed, a form posting to another site, a <base> tag redirecting links, plug-ins, and scripts loaded from any host
+// but our own and Vercel's (Speed Insights). Pictures may come from https hosts (Shopify, Supabase storage) and from
+// data: and blob: (previews before an upload).
+//
+// Strict-Transport-Security: browsers that have seen the site once refuse plain http for a year. Sent in production
+// only, so a local http://localhost is never pinned.
+//
+// Permissions-Policy: location is allowed for our own pages (shop check-in, the walk and visit pins); "()" would switch
+// it off for them too. Camera and microphone stay off: photos are taken through the file picker, which needs neither.
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com" + (process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'"),
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self' https://vitals.vercel-insights.com https://va.vercel-scripts.com" + (process.env.NODE_ENV === "production" ? "" : " ws: wss:"),
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+].join("; ");
+
 const securityHeaders = [
+  { key: "Content-Security-Policy", value: contentSecurityPolicy },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
+  ...(process.env.NODE_ENV === "production" ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }] : []),
 ];
 
 const nextConfig: NextConfig = {

@@ -13,6 +13,7 @@ import { checkCatalogProduct } from "@/lib/live/catalog-publish";
 import { canPublish } from "@/lib/live/shopify-publish";
 import { getCatalogTriage } from "@/lib/live/catalog-triage";
 import { requireModule } from "@/lib/access";
+import { userMessage } from "@/lib/services/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +46,7 @@ export default async function CatalogSorterPage({ searchParams }: { searchParams
     try {
       check = await checkCatalogProduct(q.handle);
     } catch (e) {
-      checkError = e instanceof Error ? e.message.slice(0, 300) : "Could not check the product in Shopify.";
+      checkError = userMessage(e, "Could not check the product in Shopify.", 300);
     }
   }
 

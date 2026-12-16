@@ -11,6 +11,7 @@ import {
   MODULES,
   NAV_CHILDREN,
   PAGE_TIME_CAP_MS,
+  SESSION_CHECK_MS,
   SESSION_MS,
   TRACK_DEDUPE_MS,
   TRACK_PARAMS,
@@ -107,7 +108,35 @@ export function isSessionEnded(sid: string): boolean {
 
 export function markEnded(sid: string) {
   store.ended.add(sid);
-  if (store.ended.size > 5000) store.ended.clear();
+  // Forget the oldest, never the whole list: clearing it would let every ended session back in on this server.
+  if (store.ended.size > 5000) for (const first of store.ended) { store.ended.delete(first); break; }
+}
+
+/**
+ * The check every page, action and route makes. isSessionEnded only knows what this server has seen, so a session
+ * ended on another server (or before this one started) is looked up in the sign-in log: at once the first time this
+ * server meets it, then every SESSION_CHECK_MS. If the log cannot be read the last answer stands: an outage of the log
+ * does not sign everybody out.
+ */
+export async function sessionEnded(sid: string): Promise<boolean> {
+  if (!SID_RE.test(sid)) return false;
+  if (store.ended.has(sid)) return true;
+  // a store created before this field existed (a hot reload) has no map yet
+  const checked = (store.checked ??= new Map<string, number>());
+  const now = Date.now();
+  if (now - (checked.get(sid) ?? 0) < SESSION_CHECK_MS) return false;
+  try {
+    const rows = await dbSelect<{ signed_out_at: string | null }>(LOGIN_LOG_TABLE, `select=signed_out_at&id=eq.${sid}&limit=1`);
+    checked.set(sid, now);
+    if (checked.size > 5000) checked.clear();
+    if (rows[0]?.signed_out_at) {
+      markEnded(sid);
+      return true;
+    }
+  } catch (e) {
+    console.warn("[sessions] could not check whether a session was ended:", e instanceof Error ? e.message : "unknown error");
+  }
+  return false;
 }
 
 /**

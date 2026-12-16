@@ -3,6 +3,7 @@ import type { CatalogTriageConn, CatalogTriageProductNode, CatalogTriageRow, Sto
 import { shopifyGraph } from "@/lib/api/shopify";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
+import { userMessage } from "@/lib/services/errors";
 
 // Catalog sorter triage: which ACTIVE-but-UNPUBLISHED Shopify products have real stock in the network?
 // XStak syncs stock only for PUBLISHED products, so Shopify reads 0 for them. Their real stock is in the GTech
@@ -220,7 +221,7 @@ async function refresh(): Promise<Triage | null> {
     clearFallback("catalog-triage");
     return live;
   } catch (e) {
-    const reason = e instanceof Error ? e.message.slice(0, 120) : "unknown error";
+    const reason = userMessage(e, "unknown error", 120);
     console.error("[catalog-triage] live build failed:", reason);
     lastFailure = { at: Date.now(), reason };
     return unavailable(reason);

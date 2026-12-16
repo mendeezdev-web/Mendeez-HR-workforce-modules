@@ -6,6 +6,7 @@ import { getAirRows } from "@/lib/live/warehouse-air";
 import { getDiscountLive } from "@/lib/live/discount-feed";
 import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
 import { allocate, allocateRed, buildModel, inPool } from "@/lib/push-allocator";
+import { csvRow } from "@/lib/services/csv";
 
 export function canEditPush(email: string) {
   const p = person(email);
@@ -226,7 +227,8 @@ export async function setPushStatus(id: string, status: "done" | "cancelled", by
 export function planCsv(plan: StoredPlan) {
   const head = ["FromCode", "From", "ToCode", "To", "Design", "Description", "Category", "Colour", "Size", "Barcode", "Units", "Offer", "Bonus%", "Why"];
   const rows = plan.lines.map((l) => [FACTORY, "Factory", l.shop, plan.summary.shops[l.shop]?.name || l.shop, l.design, l.desc || l.item, l.cat, l.colour, l.size, l.barcode, l.units, l.offer, l.pct, l.why]);
-  return [head, ...rows].map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+  // through the shared writer, so a description that starts with = + - @ opens as text, not as a formula
+  return [head, ...rows].map(csvRow).join("\n");
 }
 
 /** One stored plan, for the CSV download. Null when the plan does not exist. */

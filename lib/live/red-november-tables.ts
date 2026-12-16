@@ -5,6 +5,7 @@ import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { sqlText } from "@/lib/services/sql";
+import { userMessage } from "@/lib/services/errors";
 
 // Red November tables for one outlet: which product sits on which table, with its photo, price and what the warehouse
 // is sending. Port of api/retail/red-november-shelf.js (shopView) from the legacy app.
@@ -35,7 +36,7 @@ const n = (value: unknown) => {
   const x = Number(value);
   return Number.isFinite(x) ? x : 0;
 };
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 200);
+const errText = (e: unknown) => (userMessage(e, "Something went wrong. Try again in a minute.")).slice(0, 200);
 const pktNow = () => new Date(Date.now() + 5 * 3600e3).toISOString();
 
 // ---- live ------------------------------------------------------------------------------------------------------------

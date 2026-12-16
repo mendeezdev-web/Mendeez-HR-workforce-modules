@@ -14,6 +14,7 @@ import { canActOnRequests, deskAccess } from "@/lib/live/admin-desk";
 import { getRetailRequests, requestMatch, requestPlaces } from "@/lib/live/retail-requests";
 import { listShopRequestDocs } from "@/lib/records/shop-requests";
 import { requireModule } from "@/lib/access";
+import { userMessage } from "@/lib/services/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,7 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
       access.ownOnly ? listShopRequestDocs().then((docs) => new Set(docs.filter((d) => String(d.created_by || "").toLowerCase() === email.toLowerCase()).map((d) => d.id))) : Promise.resolve(null),
     ]);
   } catch (e) {
-    readError = e instanceof Error ? e.message : String(e);
+    readError = userMessage(e, "Something went wrong. Try again in a minute.");
     console.error("admin-desk: request book read failed:", readError);
   }
 

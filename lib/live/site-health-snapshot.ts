@@ -6,6 +6,7 @@ import { readAppConfig } from "@/lib/live/app-config";
 import { getEcomSnapshot } from "@/lib/live/ecom-report-snapshot";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
+import { userMessage } from "@/lib/services/errors";
 
 // Site Health & Audits. Site health, speed, SEO, omni sync and the e-com extras are live only: they return null when the
 // live check fails (no snapshot fallback). Speed and SEO live in their own feeds and are re-exported from here.
@@ -42,7 +43,7 @@ async function probe(path: string, label: string): Promise<SiteHealthCheck> {
       ok: false,
       ms: Date.now() - t0,
       kb: null,
-      error: e instanceof Error ? e.message.slice(0, 120) : "request failed",
+      error: userMessage(e, "request failed", 120),
     };
   }
 }
