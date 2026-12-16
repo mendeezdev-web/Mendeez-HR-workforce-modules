@@ -2671,6 +2671,24 @@ export const LIST_CONCURRENCY = 3;
 
 export const DETAIL_CONCURRENCY = 8;
 
+/** Shown when a product changed in Shopify between the preview and the publish press. */
+export const CATALOG_STALE_NOTE = "This product was changed in Shopify after this page was loaded. Nothing was published. The page now shows the product as it is: check it and publish again.";
+
+/** How many call results the desk keeps in view per order (the log itself keeps all). */
+export const OUTCOME_HISTORY_KEEP = 12;
+
+/** How far back the desk reads the call-result log. */
+export const OUTCOME_LOG_ROWS = 3000;
+
+/** How often a server looks for PostEx parcel reads saved by another server. */
+export const POSTEX_DETAIL_SYNC_MS = 60_000;
+
+/** After a failed read or write of the saved PostEx parcel reads, how long the store is left alone. */
+export const POSTEX_DETAIL_RETRY_MS = 10 * 60_000;
+
+/** Saved PostEx parcel reads older than this are not loaded (older parcels are outside the board window). */
+export const POSTEX_DETAIL_KEEP_DAYS = 120;
+
 export const hist = new Map<string, { at: number; st: string; h: PxHistory }>();
 
 export const pay = new Map<string, { at: number; p: PxPay }>();

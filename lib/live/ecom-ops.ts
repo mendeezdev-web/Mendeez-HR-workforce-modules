@@ -1,6 +1,7 @@
 import { CITIES, FRESH_MS_1_MIN } from "@/lib/constants";
 import type { EcomDeskOutcome, EcomOpsNode, OpsOrder } from "@/lib/types";
 import { deskState } from "@/lib/records/ecom-desk";
+import { earlierOutcomes } from "@/lib/ecom-desk-rules";
 import { shopifyGraph } from "@/lib/api/shopify";
 
 let cache: { at: number; open: OpsOrder[]; refunds: OpsOrder[] } | null = null;
@@ -78,7 +79,7 @@ export async function getEcomOps() {
     cache = { at: Date.now(), open: openNodes.filter((o) => !o.cancelledAt).map((o) => shape(o, {})), refunds: refundNodes.map((o) => shape(o, {})) };
   }
   const outcomes = desk.outcomes;
-  const apply = (rows: OpsOrder[]) => rows.map((o) => ({ ...o, outcome: outcomes[o.name]?.s || "" }));
+  const apply = (rows: OpsOrder[]): OpsOrder[] => rows.map((o) => ({ ...o, outcome: outcomes[o.name]?.s || "", outcomeHist: earlierOutcomes(desk.stories[o.name]) }));
   const open = apply(cache.open);
   const final = new Set(["confirmed", "cancel", "fake"]);
   return {

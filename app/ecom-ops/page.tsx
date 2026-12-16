@@ -147,6 +147,12 @@ function Orders({ rows, view, note, page }: { rows: OpsOrder[]; view: string; no
                 <TableCell className="text-right">Rs {pkr.format(Math.round(o.total))}</TableCell>
                 <TableCell>
                   {o.outcome ? <span className="block mb-1">{o.outcome.replace("_", " ")}</span> : null}
+                  {o.outcomeHist?.length ? (
+              <details className="mb-1 text-muted-foreground">
+                <summary className="cursor-pointer">{o.outcomeHist.length} earlier</summary>
+                {o.outcomeHist.map((h) => <span key={h} className="block">{h}</span>)}
+              </details>
+            ) : null}
                   {view === "returns" || view === "cod" ? o.fulfillment : (
                     <form id={`order-${o.name.replace(/[^a-zA-Z0-9]/g, "")}`} action={recordOutcome}>
                       <input type="hidden" name="order" value={o.name} />

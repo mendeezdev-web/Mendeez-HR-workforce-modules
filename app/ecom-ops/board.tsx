@@ -186,6 +186,12 @@ function Row({ r, card, back, withOutcome }: { r: BoardRow; card: string; back: 
         {withOutcome ? (
           <>
             {r.outcome ? <span className="mb-1 block">{r.outcome.replace("_", " ")}</span> : null}
+            {r.outcomeHist?.length ? (
+              <details className="mb-1 text-muted-foreground">
+                <summary className="cursor-pointer">{r.outcomeHist.length} earlier</summary>
+                {r.outcomeHist.map((h) => <span key={h} className="block">{h}</span>)}
+              </details>
+            ) : null}
             <form id={formId} action={recordOutcome}>
               <input type="hidden" name="order" value={r.n} />
               <input type="hidden" name="back" value={back} />

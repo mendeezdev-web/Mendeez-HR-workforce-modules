@@ -20,6 +20,7 @@ import { cached } from "@/lib/services/cache";
 import { deskState } from "@/lib/records/ecom-desk";
 import { getStockLookup } from "./stock-lookup-feed";
 import { fileStatusByChallan } from "./courier-recon";
+import { earlierOutcomes } from "@/lib/ecom-desk-rules";
 import { detailProgress, historyOf, payOf, postexDeskConfigured, pxTime, readDeskPostex, refreshDetails } from "./ecom-postex-desk";
 import { readXstakForBoard } from "./xstak-orders";
 
@@ -225,6 +226,7 @@ async function buildBoard(): Promise<Board> {
   const ships = shipsR.status === "fulfilled" ? shipsR.value : null;
   const net = stockR.status === "fulfilled" ? networkStock(stockR.value.variants) : null;
   const outcomes = deskR.status === "fulfilled" ? deskR.value.outcomes : {};
+  const stories = deskR.status === "fulfilled" ? deskR.value.stories : {};
   const parcels = pxRead.live ? pxRead.parcels : [];
 
   // GTech: latest challan per order (courierIndex)
@@ -363,6 +365,7 @@ async function buildBoard(): Promise<Board> {
       cod: px ? px.cod : null,
       flags: flagsFor(o, noStock),
       outcome: out ?? "",
+      outcomeHist: earlierOutcomes(stories[o.n]),
       noStock,
       clock: null,
       owner: "",

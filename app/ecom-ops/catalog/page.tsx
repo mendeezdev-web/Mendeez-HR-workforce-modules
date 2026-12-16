@@ -84,6 +84,7 @@ export default async function CatalogSorterPage({ searchParams }: { searchParams
               {check.can_publish && approver ? (
                 <form action={publishCatalogAction} className="grid gap-2">
                   <input type="hidden" name="handle" value={check.handle} />
+                  <input type="hidden" name="seen" value={check.updated_at} />
                   <label className="flex items-start gap-2 text-sm">
                     <input type="checkbox" name="confirm" value="yes" className="mt-1" />
                     <span>Publish this product to the Online Store now.</span>

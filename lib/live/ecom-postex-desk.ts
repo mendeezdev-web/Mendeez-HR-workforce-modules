@@ -9,12 +9,16 @@
 //     A settled parcel is never asked again; an unsettled one is asked again after 3 hours.
 // The per-parcel reads run behind the page (a few at a time). The board uses what has been read so far and says how many
 // are still waiting, so a number is never guessed.
+// Each per-parcel answer is also saved in app_postex_detail (scripts/sql/ecom-desk.sql), and every server loads what the
+// others saved. So a restart or a second server does not ask PostEx for thousands of parcels again, and a settled
+// parcel is asked once in total. Without the table the reads are kept in this server's memory only, as before.
 //
 // READ-ONLY: GET requests only. POSTEX_API_TOKEN stays on the server and is never logged. Customer names, phones and
 // addresses in PostEx answers are dropped; event messages keep no long digit runs.
 // The calls themselves (10-day pieces, retries on timeouts and 5xx) are in lib/api/postex.ts.
-import { DETAIL_CONCURRENCY, ECOM_POSTEX_DESK_FAIL_TTL_MS, ECOM_POSTEX_DESK_STALE_OK_MS, HIST_TTL_MS, LIST_CONCURRENCY, LIST_TTL_MS, PAY_RECHECK_MS, hist, pay } from "@/lib/constants";
-import type { DeskParcel, DeskPostexRead, PxEvent, PxHistory, PxPay } from "@/lib/types";
+import { DETAIL_CONCURRENCY, POSTEX_DETAIL_KEEP_DAYS, POSTEX_DETAIL_RETRY_MS, POSTEX_DETAIL_SYNC_MS, ECOM_POSTEX_DESK_FAIL_TTL_MS, ECOM_POSTEX_DESK_STALE_OK_MS, HIST_TTL_MS, LIST_CONCURRENCY, LIST_TTL_MS, PAY_RECHECK_MS, hist, pay } from "@/lib/constants";
+import type { DeskParcel, DeskPostexRead, PostexDetailRow, PxEvent, PxHistory, PxPay } from "@/lib/types";
+import { dbSelect, dbUpsert } from "@/lib/api/db";
 import { keepRunning, postexConfigured, postexGet, postexMissing, postexOrders, postexWhy } from "@/lib/api/postex";
 
 let list: { at: number; ttl: number; from: string; data: DeskPostexRead } | null = null;
@@ -129,6 +133,59 @@ async function readPay(cn: string): Promise<PxPay> {
   return { settle, sdate: settle ? String(d.settlementDate ?? "").slice(0, 10) : "", cpr: settle ? String(d.cpr1 || d.cpr2 || "").slice(0, 30) : "" };
 }
 
+// ---- the saved copy of the per-parcel reads --------------------------------------------------------------------------
+const store = { syncedAt: 0, newest: 0, offUntil: 0, queue: [] as PostexDetailRow[] };
+
+function storeFailed(what: string, e: unknown) {
+  store.offUntil = Date.now() + POSTEX_DETAIL_RETRY_MS;
+  console.warn(`[ecom-postex-desk] saved parcel reads ${what} failed (run scripts/sql/ecom-desk.sql):`, e instanceof Error ? e.message.slice(0, 120) : "failed");
+}
+
+/** Puts stored rows into the in-memory maps. A row replaces what is in memory only when it was read later. */
+export function mergeDetailRows(rows: PostexDetailRow[]): number {
+  let newest = 0;
+  for (const r of rows) {
+    const at = Number(r.read_at);
+    if (!r.cn || !Number.isFinite(at) || !r.doc || typeof r.doc !== "object") continue;
+    newest = Math.max(newest, at);
+    if (r.kind === "hist") {
+      if ((hist.get(r.cn)?.at ?? 0) < at) hist.set(r.cn, { at, st: r.st ?? "", h: r.doc as PxHistory });
+    } else if (r.kind === "pay") {
+      if ((pay.get(r.cn)?.at ?? 0) < at) pay.set(r.cn, { at, p: r.doc as PxPay });
+    }
+  }
+  return newest;
+}
+
+// Loads what other servers (or this one before a restart) saved: everything on the first call, then only newer rows.
+async function syncDetails(): Promise<void> {
+  const now = Date.now();
+  if (now < store.offUntil || now - store.syncedAt < POSTEX_DETAIL_SYNC_MS) return;
+  store.syncedAt = now;
+  try {
+    // a read is saved some minutes after it was made, so each load reaches back over the last run as well
+    const since = store.newest ? store.newest - HIST_TTL_MS : now - POSTEX_DETAIL_KEEP_DAYS * 864e5;
+    const rows = await dbSelect<PostexDetailRow>("app_postex_detail", `select=cn,kind,read_at,st,doc&read_at=gt.${Math.floor(since)}&order=read_at.asc`);
+    store.newest = Math.max(store.newest, mergeDetailRows(rows));
+  } catch (e) {
+    storeFailed("load", e);
+  }
+}
+
+// Saves the reads made since the last flush. A failed save keeps the rows in memory (the board still has them).
+async function flushDetails(): Promise<void> {
+  if (!store.queue.length || Date.now() < store.offUntil) {
+    if (store.queue.length > 5000) store.queue.length = 0;
+    return;
+  }
+  const rows = store.queue.splice(0, store.queue.length);
+  try {
+    for (let i = 0; i < rows.length; i += 500) await dbUpsert("app_postex_detail", rows.slice(i, i + 500), "cn,kind");
+  } catch (e) {
+    storeFailed("save", e);
+  }
+}
+
 export function historyOf(cn: string): PxHistory | null {
   return hist.get(cn)?.h ?? null;
 }
@@ -171,19 +228,26 @@ export function detailProgress(parcels: DeskParcel[], wantHistory: Set<string>) 
 export async function refreshDetails(parcels: DeskParcel[], wantHistory: Set<string>, waitMs: number): Promise<void> {
   if (!postexConfigured()) return;
   if (!detailInflight) {
+    await syncDetails();
     const { h, pz } = work(parcels, wantHistory);
     if (!h.length && !pz.length) return;
     const jobs: (() => Promise<void>)[] = [
       ...h.map((p) => async () => {
         try {
-          hist.set(p.cn, { at: Date.now(), st: p.st, h: await readHistory(p.cn) });
+          const h = await readHistory(p.cn);
+          const at = Date.now();
+          hist.set(p.cn, { at, st: p.st, h });
+          store.queue.push({ cn: p.cn, kind: "hist", read_at: at, st: p.st, doc: h });
         } catch {
           /* next run */
         }
       }),
       ...pz.map((p) => async () => {
         try {
-          pay.set(p.cn, { at: Date.now(), p: await readPay(p.cn) });
+          const answer = await readPay(p.cn);
+          const at = Date.now();
+          pay.set(p.cn, { at, p: answer });
+          store.queue.push({ cn: p.cn, kind: "pay", read_at: at, st: null, doc: answer });
         } catch {
           /* next run */
         }
@@ -191,10 +255,14 @@ export async function refreshDetails(parcels: DeskParcel[], wantHistory: Set<str
     ];
     let next = 0;
     const workers = Array.from({ length: Math.min(DETAIL_CONCURRENCY, jobs.length) }, async () => {
-      while (next < jobs.length) await jobs[next++]();
+      while (next < jobs.length) {
+        await jobs[next++]();
+        // save as the run goes, so a run that is cut short keeps what it read
+        if (store.queue.length >= 200) await flushDetails();
+      }
     });
     detailInflight = Promise.all(workers)
-      .then(() => undefined)
+      .then(() => flushDetails())
       .finally(() => {
         detailInflight = null;
       });

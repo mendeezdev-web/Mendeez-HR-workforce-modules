@@ -16,7 +16,7 @@ export async function publishCatalogAction(formData: FormData) {
   if (formData.get("confirm") !== "yes") redirect(`${back}&error=${encodeURIComponent("Tick the confirm box to publish.")}`);
   let title = "";
   try {
-    ({ title } = await publishCatalogProduct(handle, email));
+    ({ title } = await publishCatalogProduct(handle, email, String(formData.get("seen") || "")));
     invalidatePrefix("catalog:");
   } catch (e) {
     redirect(`${back}&error=${encodeURIComponent(userMessage(e, "Publish failed.", 300))}`);

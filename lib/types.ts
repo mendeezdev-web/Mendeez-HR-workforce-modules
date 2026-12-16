@@ -1664,6 +1664,8 @@ export type CatalogCheck = {
   alt_missing: number;
   central_units: number;
   published_online: boolean;
+  /** Shopify's last-change time for the product when it was checked; a publish is refused if it has moved since. */
+  updated_at: string;
   blockers: string[];
   notes: string[];
   can_publish: boolean;
@@ -1677,6 +1679,7 @@ export type ProductByHandle = {
     title: string;
     status: string;
     productType: string;
+    updatedAt: string;
     media: { nodes: ImageMedia[] };
     variants: { nodes: { barcode: string | null }[] };
     publishedOnPublication: boolean;
@@ -2467,6 +2470,8 @@ export type BoardRow = {
   cod: number | null;
   flags: string[];
   outcome: EcomDeskOutcome | "";
+  /** Earlier call results for this order, oldest first (not the current one). */
+  outcomeHist?: string[];
   noStock: string[];
   clock: Clock | null;
   owner: string;
@@ -2880,6 +2885,8 @@ export type OpsOrder = {
   qty: number;
   flags: string[];
   outcome: EcomDeskOutcome | "";
+  /** Earlier call results for this order, oldest first (not the current one). */
+  outcomeHist?: string[];
 };
 
 export type EcomOpsNode = {
@@ -8321,6 +8328,18 @@ export type EcomDeskOutcome = "confirmed" | "no_answer" | "call_back" | "cancel"
 export type EcomDeskIssue = { id: number; order: string; type: string; note: string; at: string; by: string; open: boolean };
 
 export type OutcomeRow = { order_ref: string; status: EcomDeskOutcome; at: string; by: string };
+
+/** One saved call result in app_ecom_outcome_log (every result, not only the latest). */
+export type OutcomeLogRow = { id: number; order_ref: string; status: EcomDeskOutcome; at: string; by: string };
+
+/** An order's call history: oldest first. `tries` counts no-answer and call-back results. */
+export type OutcomeStory = { tries: number; hist: { s: EcomDeskOutcome; at: string; by: string }[] };
+
+/** A Shopify variant that carries a barcode, with the product it belongs to. */
+export type BarcodeOwner = { barcode: string; productId: string; title: string; status: string };
+
+/** A stored PostEx per-parcel read (app_postex_detail). */
+export type PostexDetailRow = { cn: string; kind: "hist" | "pay"; read_at: number; st: string | null; doc: unknown };
 
 export type IssueRow = { id: number; order_ref: string; type: string; note: string; at: string; by: string; open: boolean };
 
