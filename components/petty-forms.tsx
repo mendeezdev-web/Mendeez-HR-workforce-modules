@@ -58,6 +58,10 @@ export function ExpenseForm({ code, today }: { code: string; today: string }) {
         </>
       )}
       {reward ? <SlipField key="reward" required label="Photo of the bill (required)" /> : <SlipField key="other" label="Photo of the receipt (optional)" />}
+      <label className="flex items-center gap-2 text-sm text-muted-foreground sm:col-span-2">
+        <input type="checkbox" name="ack" value="1" className="size-4" />
+        Save anyway (only after a warning: this is a second, separate expense)
+      </label>
       <div className="flex items-end">
         <SaveButton>Save expense</SaveButton>
       </div>

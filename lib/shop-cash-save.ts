@@ -6,8 +6,11 @@ import { person, shopLock } from "@/lib/access";
 import { checkSlip, saveCashSlip } from "@/lib/records/cash-slips";
 import { getBillsRecent } from "@/lib/live/commission-feed";
 import { insertCashDoc, listCashDay, listCashOfType, listCashStore, nextCashId } from "@/lib/records/shop-cash";
-import { addRefusal, cashRuleEntry, isDuplicateEntry, rewardDue } from "@/lib/shop-cash-rules";
+import { addRefusal, cashRuleEntry, duplicateKind, rewardDue, slipFarFromTill, tillCard } from "@/lib/shop-cash-rules";
+import { getShopCash, shopCashShop } from "@/lib/live/shop-cash-feed";
 import { pktToday } from "@/lib/services/dates";
+
+const isFinance = (email: string) => !shopLock(email) && CASH_FINANCE_ROLES.has(person(email)?.role || "");
 
 export function cashText(value: FormDataEntryValue | null, max: number) {
   return String(value ?? "").replace(/[<>]/g, "").trim().slice(0, max);
@@ -38,6 +41,8 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
   if (!isDay(date) || date > pktToday()) return "date";
 
   const details: Record<string, unknown> = {};
+  // "Save anyway": the person has read the warning (a slip far from the till, or what looks like a repeat) and confirms
+  const confirmed = cashText(formData.get("ack"), 3) === "1";
   let amount = 0;
   const reward = type === "expense" && cashText(formData.get("category"), 10) === REWARD_CATEGORY.code;
   if (reward) {
@@ -66,6 +71,17 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
     );
     if (owed.due <= 0) return "paid";
     amount = owed.due;
+    // Finance may record a different amount with a written reason (the live dashboard's override): a slab that changed
+    // after the sale, a reward agreed by hand. Nobody else can: for a shop the amount is always the slab's.
+    const typed = whole(cashText(formData.get("override_amount"), 12), 1, MAX_CASH_AMOUNT);
+    const reason = cashText(formData.get("override_reason"), 200);
+    if (typed !== null || reason) {
+      if (!isFinance(email)) return "overridewho";
+      if (typed === null || reason.length < 8) return "override";
+      amount = typed;
+      details.override = reason;
+      details.slab_due = owed.due;
+    }
     details.category = REWARD_CATEGORY.code;
     details.category_name = REWARD_CATEGORY.name;
     details.what = `Till-cash reward - ${purchase.name}${purchase.bills.length > 1 ? ` - ${purchase.bills.length} bills` : ""}`;
@@ -116,9 +132,20 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
     if (!batch || !terminal) return "1";
     details.batch = batch;
     details.terminal = terminal;
-    details.till_at_record = whole(cashText(formData.get("till"), 12), 0, MAX_CASH_AMOUNT) ?? 0;
-    details.till_partial = false;
-    details.variance_ack = false;
+    if (!/^[\w\-\/ ]*$/.test(batch) || !/^[\w\-]*$/.test(terminal)) return "cardtext";
+    // The till figure is read here, never typed: a figure from the browser proved nothing about the slip. When the feed
+    // has nothing for that day (it could not be read, or the day is too old) the slip is saved with no figure beside it.
+    let till: ReturnType<typeof tillCard> = null;
+    try {
+      till = tillCard(shopCashShop(await getShopCash(), code), date);
+    } catch {
+      till = null;
+    }
+    const far = slipFarFromTill(amount, till);
+    if (far && !confirmed) return "cardgap";
+    details.till_at_record = till ? till.till : null;
+    details.till_partial = till ? till.partial : null;
+    details.variance_ack = far;
   }
 
   // The slip picture is optional, except on a staff till reward. A picture that cannot be read is refused rather than dropped, so nobody believes it was kept.
@@ -138,8 +165,7 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
   try {
     // The live dashboard's entry rules: no back-dating past 31 days, no adding to a closed petty month, and no cash
     // movement before the shop's opening count. Finance is exempt. Checked before the photo is stored.
-    const finance = !shopLock(email) && CASH_FINANCE_ROLES.has(person(email)?.role || "");
-    if (!finance) {
+    if (!isFinance(email)) {
       const refusal = addRefusal((await listCashStore(code)).map(cashRuleEntry), type, date, false, pktToday());
       if (refusal) return refusal;
     }
@@ -150,9 +176,12 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
       amount: Math.round(Number(row.amount) || 0),
       at: String(row.at || ""),
       ref: String(((row.details || {}) as Record<string, unknown>).bank_ref || ""),
+      terminal: String(((row.details || {}) as Record<string, unknown>).terminal || ""),
       void: !!row.void,
     }));
-    if (isDuplicateEntry(book, { type, date, amount, ref: String(details.bank_ref || "") }, at)) return "dup";
+    const repeat = duplicateKind(book, { type, date, amount, ref: String(details.bank_ref || ""), terminal: String(details.terminal || "") }, at);
+    if (repeat === "same") return "dup";
+    if (repeat === "likely" && !confirmed) return "dupask";
 
     const id = await nextCashId(code);
     const doc: CashDoc = {

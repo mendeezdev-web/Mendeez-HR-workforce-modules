@@ -78,6 +78,11 @@ function validPhone(value: string) {
 
 /* ------------------------------------------------------------------ model */
 
+/** The first day of the month before `today` (YYYY-MM-DD): where the till-reward bill lookup starts. */
+export function billWindowStart(today: string) {
+  return new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 2, 1)).toISOString().slice(0, 10);
+}
+
 function modelOf(v2: V2, month: string): CommissionFeedModel {
   let base = v2.base_tiers || [];
   let slabs = v2.cash_reward?.slabs || [];
@@ -1027,7 +1032,9 @@ export async function getBillsRecent(): Promise<{
   const model = modelOf(v2, activeKey);
   const shopName = new Map(stores.map((store) => [text(store.code), text(store.name)]));
   const { iso: today } = pktNow();
-  const fmtR = today.slice(0, 8) + "01";
+  // from the 1st of LAST month, as the live dashboard does: a purchase of the 30th is often paid on the 1st or 2nd, and
+  // with a window that began on the 1st of this month the shop could not record it at all
+  const fmtR = billWindowStart(today);
   const tomorrow = isoDay(new Date(Date.parse(today + "T00:00:00Z") + 86400000));
   const inList = `(${storeCodes.map((code) => sqlText(code)).join(",")})`;
   const exGift = " AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
@@ -1075,7 +1082,9 @@ FROM tblPosMst WHERE BillDate >= ${sqlText(fmtR)} AND BillDate < ${sqlText(tomor
     window_min: PURCHASE_WINDOW_MIN,
     slabs: (v2.cash_reward?.slabs || []).map((slab) => ({ min_bill: n(slab.min_bill), bonus: n(slab.bonus) })),
     purchases: purchases.map((purchase) => {
-      const reward = cashReward(model, paidBase(purchase));
+      // a purchase is rewarded at the rates of its own month (the archive, when that month has one), not today's
+      const month = purchase.d.slice(0, 7);
+      const reward = cashReward(month === activeKey ? model : modelOf(v2, month), paidBase(purchase));
       return {
         loc: purchase.loc,
         shop: shopName.get(purchase.loc) || purchase.loc,

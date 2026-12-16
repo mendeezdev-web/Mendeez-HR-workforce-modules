@@ -1,5 +1,5 @@
 import { Info } from "@/components/info";
-import { MONTH_NAMES, PRESETS } from "@/lib/constants";
+import { CASH_FINANCE_ROLES, MONTH_NAMES, PRESETS } from "@/lib/constants";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { addCashEntry, reviewReward, voidCashEntry } from "@/lib/actions/shop-cash";
 import { cardRecon, cashRecon, expenseRecon, readPeriod, rewardAudit } from "@/lib/cash-period";
 import { getCommissionLedger } from "@/lib/live/commission-feed";
-import { requireModule, shopLock } from "@/lib/access";
+import { person, requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { canReviewRewards, getOutletCash } from "@/lib/live/outlet-cash";
 import { pktToday } from "@/lib/services/dates";
@@ -110,6 +110,7 @@ export default async function OutletCashPage({
         today={pktToday()}
         openDays={data.openDays}
         latestDay={data.latest?.date || ""}
+        finance={!locked && CASH_FINANCE_ROLES.has(person(email)?.role || "")}
       />
       <VoidEntryForm action={voidCashEntry} />
       {data.error ? <ReadMore text={`${data.error} This is not a zero balance.`} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}

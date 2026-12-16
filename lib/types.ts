@@ -8950,7 +8950,7 @@ export type CashType = (typeof CASH_TYPES)[number]["id"];
 
 export type RewardEntry = { type: string; amount: number; date: string; category: string; purchaseDate: string };
 
-export type DupEntry = { type: string; date: string; amount: number; at: string; ref?: string; void?: boolean };
+export type DupEntry = { type: string; date: string; amount: number; at: string; ref?: string; terminal?: string; void?: boolean };
 
 // ---- lib/stock-request-rules ----
 

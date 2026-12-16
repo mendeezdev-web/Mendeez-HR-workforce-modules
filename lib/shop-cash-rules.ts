@@ -54,17 +54,62 @@ export function rewardTotals(days: { d: string; rewards: { n: number; amt: numbe
 }
 
 /**
- * Whether a new entry repeats one already in the book: a deposit with the same day, amount and bank reference, or any
- * entry of the same kind, day and amount saved within the last two minutes (a double press of Save).
+ * Whether a new entry repeats one already in the book, and how sure that is:
+ *  - "same": a deposit with the same day, amount and bank reference. One slip is one deposit; never saved twice.
+ *  - "likely": the same kind, day and amount saved within the last two minutes (a double press of Save), or a card
+ *    settlement with the same day, amount and machine at any time (the live dashboard's rule). Both can be genuine
+ *    (two Rs 200 water bottles, two batches of the same total), so the person may confirm and save anyway.
+ *  - "": not a repeat. Two machines closing the same total on one day are two settlements, not one.
  */
-export function isDuplicateEntry(book: DupEntry[], entry: { type: string; date: string; amount: number; ref?: string }, nowStamp: string) {
+export function duplicateKind(book: DupEntry[], entry: { type: string; date: string; amount: number; ref?: string; terminal?: string }, nowStamp: string): "" | "same" | "likely" {
   const now = Date.parse(nowStamp.replace(" ", "T") + "Z");
-  return book.some((row) => {
-    if (row.void || row.type !== entry.type || row.date !== entry.date || row.amount !== entry.amount) return false;
-    if (entry.type === "deposit" && entry.ref && row.ref && row.ref.replace(/\s+/g, "").toUpperCase() === entry.ref.replace(/\s+/g, "").toUpperCase()) return true;
+  const tidy = (v?: string) => String(v || "").replace(/\s+/g, "").toUpperCase();
+  let likely = false;
+  for (const row of book) {
+    if (row.void || row.type !== entry.type || row.date !== entry.date || row.amount !== entry.amount) continue;
+    if (entry.type === "deposit" && entry.ref && row.ref && tidy(row.ref) === tidy(entry.ref)) return "same";
+    if (entry.type === "card_settlement") {
+      if (tidy(row.terminal) === tidy(entry.terminal)) likely = true;
+      continue;
+    }
     const at = Date.parse(String(row.at).replace(" ", "T") + "Z");
-    return Number.isFinite(at) && Number.isFinite(now) && now - at >= 0 && now - at < 120_000;
-  });
+    if (Number.isFinite(at) && Number.isFinite(now) && now - at >= 0 && now - at < 120_000) likely = true;
+  }
+  return likely ? "likely" : "";
+}
+
+/** True when the entry must not be saved: a sure repeat, or a likely one the person has not confirmed. */
+export function isDuplicateEntry(book: DupEntry[], entry: { type: string; date: string; amount: number; ref?: string; terminal?: string }, nowStamp: string, confirmed = false) {
+  const kind = duplicateKind(book, entry, nowStamp);
+  return kind === "same" || (kind === "likely" && !confirmed);
+}
+
+// ---- Card settlement against the till ----
+// Ported from the live dashboard (finance-dashboard api/cash/record.js: tillCard and the card_settlement case).
+// Card sales are never typed: the figure a slip is judged against comes from the till feed on the server.
+
+/** What the till took on card for one shop-day: a full day from the feed, or today's figure so far. Null when the feed has neither. */
+export function tillCard(
+  shop: { days: { d: string; pos: { card: number } }[]; today?: { d: string; card: number; as_of?: string } } | null,
+  date: string,
+): { till: number; partial: boolean; asOf: string } | null {
+  if (!shop) return null;
+  const day = shop.days.find((x) => x.d === date);
+  if (day) return { till: Math.round(Number(day.pos.card) || 0), partial: false, asOf: "" };
+  if (shop.today && shop.today.d === date) return { till: Math.round(Number(shop.today.card) || 0), partial: true, asOf: String(shop.today.as_of || "") };
+  return null;
+}
+
+/**
+ * Whether a slip amount is far enough from the till to be a wrong day or a typo (Badar keyed 56,402 for 56,042). The
+ * margin is 10% of the till, at least Rs 1,000. A finished day should match either way; today's slip only cannot be
+ * BELOW what the till has already taken, because sales go on until the batch is closed.
+ */
+export function slipFarFromTill(amount: number, till: { till: number; partial: boolean } | null) {
+  if (!till) return false;
+  const gap = amount - till.till;
+  const margin = Math.max(1000, Math.round(till.till * 0.1));
+  return till.partial ? gap < -margin : Math.abs(gap) > margin;
 }
 
 function normBill(value: string) {

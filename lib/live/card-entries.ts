@@ -15,15 +15,15 @@
 // before cards were set up), because the sheet is not tied to a card.
 // Server-only.
 
-import { CARD_ENTRIES_KEY, ISO_DATE_STRICT_RE } from "@/lib/constants";
+import { CARD_ENTRIES_KEY, ISO_DATE_STRICT_RE, READ_ONLY_ROLES } from "@/lib/constants";
 import type { CardEntriesDoc, CardEntry, PayCard, ReviewAction } from "@/lib/types";
 import { canOpen, person, shopLock } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 
 /** The e-commerce team enters top-ups and spends. A shop-locked login never does, nor head office (read across, never enters). */
 export const canEnterCard = (email: string) => !shopLock(email) && canOpen(email, "ecom") && person(email)?.role !== "head_read";
-/** Finance reviews the entries. */
-export const canReviewCard = (email: string) => !shopLock(email) && canOpen(email, "finance");
+/** Finance reviews the entries. The read-only head-office role opens finance pages but decides nothing. */
+export const canReviewCard = (email: string) => !shopLock(email) && canOpen(email, "finance") && !READ_ONLY_ROLES.has(person(email)?.role || "");
 /** The payment cards are set up by the people who enter on them, and by finance. */
 export const canManageCards = (email: string) => canEnterCard(email) || canReviewCard(email);
 

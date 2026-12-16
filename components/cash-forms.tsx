@@ -95,11 +95,16 @@ export function CashNotice({ flag }: { flag: string | undefined }) {
     backdate: ["red", "That day is more than 31 days back. Ask finance to record it."],
     closed: ["red", "That month's petty cash record is closed. Ask finance to record it."],
     golive: ["red", "This shop has no opening count yet. Record the count of the drawer and the petty box first."],
-    dup: ["red", "That entry is already in the book (same day, amount and reference, or saved a moment ago). It was not saved again. Check the entries list below."],
+    dup: ["red", "That deposit is already in the book (same day, amount and bank reference). It was not saved again. Check the entries list below."],
+    dupask: ["red", "An entry of the same kind, day and amount is already in the book. Nothing was saved. Check the entries list below; if this one is a separate entry, tick \"Save anyway\" and save again."],
+    cardgap: ["red", "That slip amount is far from what the till took on card that day. Nothing was saved. Check the day and the amount; if the slip is right, tick \"Save anyway\" and save again."],
+    cardtext: ["red", "Batch number and terminal: letters, digits, - and / only."],
     photo: ["red", "The photo must be a JPEG picture under 900 KB. Take it again, or save without it."],
     slip: ["red", "The photo could not be stored, so nothing was saved. Try again, or save without the photo."],
     bill: ["red", "A staff till reward needs the bill number."],
-    nobill: ["red", "That bill is not in this shop's till figures for this month. Check the number, or try after the next refresh. A bill from an earlier month is recorded by finance."],
+    nobill: ["red", "That bill is not in this shop's till figures since the 1st of last month. Check the number, or try after the next refresh."],
+    override: ["red", "A different reward amount needs both the amount and the reason (at least 8 letters). Nothing was saved."],
+    overridewho: ["red", "Only finance can record a reward amount different from the slab. Leave those two fields empty."],
     noreward: ["red", "That purchase is below the lowest reward slab, so it earns no till reward."],
     paid: ["red", "The reward on that purchase is already recorded in full."],
     rewardphoto: ["red", "A staff till reward needs a photo of the bill. Attach the photo, then save again. Nothing was saved."],
@@ -125,7 +130,10 @@ export function CashEntryForm({
   today,
   openDays = [],
   latestDay = "",
+  finance = false,
 }: {
+  /** finance may record a reward amount different from the slab, with a reason */
+  finance?: boolean;
   action: CashFormsAction;
   shops: { code: string; name: string }[];
   lockedCode: string | null;
@@ -247,6 +255,18 @@ export function CashEntryForm({
                 <Input name="bill" required maxLength={40} placeholder="e.g. SMDT-051226-0007" />
               </label>
               <p className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-1"><Info label="How this works">The amount is the reward the till says this purchase earned, less anything already paid on its bills.</Info></p>
+              {finance ? (
+                <>
+                  <label className="flex flex-col gap-1 text-sm">
+                    Different amount (finance only, Rs)
+                    <Input name="override_amount" inputMode="numeric" placeholder="leave empty for the slab amount" />
+                  </label>
+                  <label className="flex flex-col gap-1 text-sm sm:col-span-2">
+                    Why the amount differs
+                    <Input name="override_reason" maxLength={200} />
+                  </label>
+                </>
+              ) : null}
             </>
           ) : (
             <>
@@ -277,10 +297,6 @@ export function CashEntryForm({
             Terminal
             <Input name="terminal" required maxLength={10} />
           </label>
-          <label className="flex flex-col gap-1 text-sm">
-            Till total at the time (optional, Rs)
-            <Input name="till" inputMode="numeric" />
-          </label>
         </>
       ) : null}
 
@@ -308,6 +324,10 @@ export function CashEntryForm({
       <label className="flex flex-col gap-1 text-sm sm:col-span-2 xl:col-span-3">
         Note (optional)
         <Textarea name="note" rows={2} maxLength={200} />
+      </label>
+      <label className="flex items-center gap-2 text-sm text-muted-foreground sm:col-span-2 xl:col-span-3">
+        <input type="checkbox" name="ack" value="1" className="size-4" />
+        Save anyway (only after a warning: I checked the slip and the entries list)
       </label>
       <div className="sm:col-span-2 xl:col-span-3">
         <SaveButton>Save entry</SaveButton>

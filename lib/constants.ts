@@ -4825,6 +4825,7 @@ export const PETTY_MESSAGES: Record<string, [tone: "red" | "emerald", text: stri
   deleted: ["red", "The expense was not kept, because another expense used the last of the cash at the same moment. Try again."],
   date: ["red", "The day must be a date, not in the future."],
   dup: ["red", "That expense is already in the book (saved a moment ago). It was not saved again."],
+  dupask: ["red", "An expense of the same amount was saved for that day a moment ago. Nothing was saved. If this is a second, separate expense, tick \"Save anyway\" and save again."],
   photo: ["red", "The photo must be a JPEG picture under 900 KB. Take it again, or save without it."],
   slip: ["red", "The photo could not be stored, so nothing was saved. Try again, or save without the photo."],
   bill: ["red", "A staff till reward needs the bill number."],

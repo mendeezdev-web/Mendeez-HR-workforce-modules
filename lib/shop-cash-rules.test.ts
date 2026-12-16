@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CashRuleEntry } from "@/lib/types";
-import { addRefusal, depositFigure, isDuplicateEntry, pettyMonthClosed, rewardDue, rewardTotals, voidRefusal } from "@/lib/shop-cash-rules";
+import { addRefusal, depositFigure, duplicateKind, isDuplicateEntry, pettyMonthClosed, rewardDue, rewardTotals, slipFarFromTill, tillCard, voidRefusal } from "@/lib/shop-cash-rules";
 
 describe("depositFigure", () => {
   it("takes the petty top-up off the cash to deposit (DMTR, 4 Dec 2026: 58,065 cash, 3,987 to the box)", () => {
@@ -155,5 +155,67 @@ describe("addRefusal", () => {
   });
   it("exempts finance from all of them", () => {
     expect(addRefusal([], "expense", "2026-01-01", true, TODAY)).toBe("");
+  });
+});
+
+describe("duplicateKind", () => {
+  const at = "2026-12-07 15:48:08";
+  it("a deposit with the same slip reference is a sure repeat, whenever it is saved", () => {
+    const book = [{ type: "deposit", date: "2026-12-07", amount: 4684, at: "2026-12-07 13:36:49", ref: "74688235" }];
+    expect(duplicateKind(book, { type: "deposit", date: "2026-12-07", amount: 4684, ref: "7468 8235" }, "2026-12-09 10:00:00")).toBe("same");
+    expect(isDuplicateEntry(book, { type: "deposit", date: "2026-12-07", amount: 4684, ref: "74688235" }, at, true)).toBe(true);
+  });
+  it("a second expense of the same amount within two minutes is only likely, and saves once confirmed", () => {
+    const book = [{ type: "expense", date: "2026-12-07", amount: 200, at: "2026-12-07 15:47:45" }];
+    const water = { type: "expense", date: "2026-12-07", amount: 200 };
+    expect(duplicateKind(book, water, at)).toBe("likely");
+    expect(isDuplicateEntry(book, water, at)).toBe(true);
+    expect(isDuplicateEntry(book, water, at, true)).toBe(false);
+  });
+  it("two machines closing the same total on one day are two settlements", () => {
+    const book = [{ type: "card_settlement", date: "2026-12-07", amount: 56042, at: "2026-12-07 15:47:45", terminal: "T1" }];
+    expect(duplicateKind(book, { type: "card_settlement", date: "2026-12-07", amount: 56042, terminal: "T2" }, at)).toBe("");
+  });
+  it("the same machine, day and total is asked about even hours later (the live rule)", () => {
+    const book = [{ type: "card_settlement", date: "2026-12-07", amount: 56042, at: "2026-12-07 09:00:00", terminal: "t1" }];
+    expect(duplicateKind(book, { type: "card_settlement", date: "2026-12-07", amount: 56042, terminal: "T1" }, "2026-12-07 22:00:00")).toBe("likely");
+  });
+});
+
+describe("tillCard / slipFarFromTill", () => {
+  const shop = { days: [{ d: "2026-12-06", pos: { card: 56042 } }], today: { d: "2026-12-07", card: 20000, as_of: "2026-12-07 15:00" } };
+  it("reads a finished day from the feed and today as a figure so far", () => {
+    expect(tillCard(shop, "2026-12-06")).toEqual({ till: 56042, partial: false, asOf: "" });
+    expect(tillCard(shop, "2026-12-07")).toEqual({ till: 20000, partial: true, asOf: "2026-12-07 15:00" });
+    expect(tillCard(shop, "2026-11-01")).toBeNull();
+    expect(tillCard(null, "2026-12-06")).toBeNull();
+  });
+  it("a small slip of the keys stays inside the margin (56,402 for 56,042); a wrong day does not", () => {
+    const till = tillCard(shop, "2026-12-06");
+    expect(slipFarFromTill(56402, till)).toBe(false); // 360 off, margin is 5,604
+    expect(slipFarFromTill(65042, till)).toBe(true);
+    expect(slipFarFromTill(48000, till)).toBe(true);
+  });
+  it("uses a Rs 1,000 margin on small days", () => {
+    expect(slipFarFromTill(4900, { till: 4000, partial: false })).toBe(false);
+    expect(slipFarFromTill(5100, { till: 4000, partial: false })).toBe(true);
+  });
+  it("today: a slip above the till so far is normal, one well below is not", () => {
+    const till = tillCard(shop, "2026-12-07");
+    expect(slipFarFromTill(45000, till)).toBe(false);
+    expect(slipFarFromTill(17000, till)).toBe(true);
+  });
+  it("says nothing when the till has no figure", () => {
+    expect(slipFarFromTill(5000, null)).toBe(false);
+  });
+});
+
+describe("billWindowStart", () => {
+  it("starts the till-reward bill lookup on the 1st of last month", async () => {
+    const { billWindowStart } = await import("@/lib/live/commission-feed");
+    expect(billWindowStart("2026-12-17")).toBe("2026-11-01");
+    expect(billWindowStart("2026-12-01")).toBe("2026-11-01");
+    expect(billWindowStart("2027-01-02")).toBe("2026-12-01");
+    expect(billWindowStart("2026-03-31")).toBe("2026-02-01");
   });
 });
