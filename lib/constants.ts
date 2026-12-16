@@ -139,6 +139,10 @@ export const BUILD_FEEDS_MAX_CHAIN = 8;
 
 /** How long one server's claim on a tier lasts if it never reports back (its time budget plus a margin). */
 export const BUILD_FEEDS_LOCK_MS = BUILD_FEEDS_BUDGET_MS + 60_000;
+// Bill-wise sales are read from the GTech API a few days at a time (the whole month in one call passed its 45 s limit
+// by mid-month). A range whose days are all over is kept this long before it is read again.
+export const BILL_SALES_PART_DAYS = 4;
+export const BILL_SALES_PART_KEEP_MS = 6 * 3_600_000;
 
 // ---- app/api/walk/photo/route ----
 

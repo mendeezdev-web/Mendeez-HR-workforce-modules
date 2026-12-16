@@ -2,6 +2,7 @@ import { FRESH_MS_1_MIN, GL_SECTIONS, SERVE_STALE } from "@/lib/constants";
 import type { Account, GlGroup, GlMonth, GlTrialRow, TrialRow } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { cached } from "@/lib/services/cache";
+import { glSerial } from "@/lib/api/gl-queue";
 import { timed } from "@/lib/services/timing";
 
 function pad(code: unknown) {
@@ -38,11 +39,13 @@ async function trialBalance(from: string, to: string) {
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       // the label names the date range only: the URL carries the API key and must not reach the log
-      const data = await timed("gl", `TrialBalance ${from}..${to} (try ${attempt})`, async () => {
-        const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(45000) });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return JSON.parse(await res.text()) as unknown;
-      });
+      const data = await glSerial(() =>
+        timed("gl", `TrialBalance ${from}..${to} (try ${attempt})`, async () => {
+          const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(45000) });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return JSON.parse(await res.text()) as unknown;
+        }),
+      );
       if (!Array.isArray(data)) throw new Error("GL response was not a list");
       return data as TrialRow[];
     } catch (e) {

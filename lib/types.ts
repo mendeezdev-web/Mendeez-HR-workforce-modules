@@ -420,6 +420,9 @@ export type WalkResult = { ok: true } | { ok: false; error: string };
 
 export type SalesSlice = { name: string; amount: number; gift: boolean };
 
+/** One range of days of the month's bill-wise sales, already summed by shop. */
+export type BillPart = { rows: number; slices: SalesSlice[] };
+
 export type BillSales = {
   from: string;
   to: string;

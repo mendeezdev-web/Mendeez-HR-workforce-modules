@@ -68,7 +68,7 @@ async function runTier(tier: FeedTier): Promise<{ jobs: BuildFeedsOutcome[]; lef
   console.log(
     `[build-feeds] ${tier}: ${out.length - failed.length}/${out.length} ok in ${Math.round(total / 1000)}s` +
       (left ? `; ${left} left for the next run` : "") +
-      (failed.length ? `; failed: ${failed.map((f) => f.name).join(", ")}` : ""),
+      (failed.length ? `; failed: ${failed.map((f) => `${f.name} (${f.error})`).join(", ")}` : ""),
   );
   return { jobs: out, left };
 }

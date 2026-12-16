@@ -92,7 +92,7 @@ async function buildChecks(): Promise<PolicyCheck[]> {
       FROM FinishGoodsStockBalance WHERE Location IN (${LIST})
     ) f
     JOIN MasterData m ON m.Barcode=f.Barcode
-    WHERE m.DesignNo LIKE '%[0-9]B' OR m.DesignNo LIKE '%REJ%' OR m.Description LIKE '%-B' OR m.Description LIKE '% B'
+    WHERE m.DesignNo LIKE '%[0-9]B' OR m.DesignNo LIKE '%REJ%' OR ISNULL(m.DesignDesc,'') LIKE '%-B' OR ISNULL(m.DesignDesc,'') LIKE '% B'
     GROUP BY f.Location;
     SELECT f.Location loc, COUNT(*) colours
     FROM (
