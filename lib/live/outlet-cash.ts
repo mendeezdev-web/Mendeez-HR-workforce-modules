@@ -4,6 +4,7 @@ import { canOpen, person, shopLock } from "@/lib/access";
 import { getShopCash } from "@/lib/live/shop-cash-feed";
 import { listCashStores } from "@/lib/records/shop-cash";
 import { depositFigure, openDeposits, rewardTotals } from "@/lib/shop-cash-rules";
+import { pettyRun } from "@/lib/petty-box";
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
 
@@ -129,7 +130,14 @@ export async function getOutletCash(code: string) {
     goliveDate: "",
     latest: null as null | { date: string; cash: number; refund: number; topups: number; deposited: number; toDeposit: number; card: number; settled: number; settledHere: boolean; filed: boolean; dsrDeposit: number | null; depositMissing: boolean; bills: number; net: number; loyalty: number },
     partial: null as ShopPack["today"],
-    petty: null as null | { balance: number; opening: number; topups: number; received: number; expenses: number; banked: number; corrections: number; countedNow: boolean },
+    /**
+     * The petty box (lib/petty-box.ts). `balance` is this month's cash only, what the box "should hold now"; `pending` is
+     * last month's leftover still to go to the bank; `box` is the two together, what a count finds.
+     */
+    petty: null as null | {
+      balance: number; box: number; pending: number; leftover: number; pendingDeposited: number;
+      opening: number; topups: number; received: number; expenses: number; banked: number; bankedFromMonth: number; movedToPending: number; corrections: number; countedNow: boolean;
+    },
     rewards: null as null | ReturnType<typeof rewardTotals>,
     entries: [] as SlimEntry[],
     drawer: null as number | null,
@@ -165,29 +173,25 @@ export async function getOutletCash(code: string) {
   const feedBy = new Map(held.days.map((day) => [day.d, day]));
   const dayKeys = [...new Set([...held.days.map((day) => day.d), ...byDate.keys()])].sort();
   const drawerAt = new Map<string, number>();
-  const pettyAt = new Map<string, number>();
+  // the petty box runs by month from PETTY_MONTHLY_FROM: this month's cash, and last month's leftover waiting for the bank
+  const box = pettyRun(held.entries, from, today, held.days.map((day) => day.d));
   if (golive) {
     let drawer = golive.drawer;
-    let petty = golive.petty;
     for (const day of dayKeys) {
       const list = (byDate.get(day) || []).filter((entry) => afterCount(entry, day));
       const feed = feedBy.get(day);
       if (day > golive.date && feed) drawer += feed.cash - feed.refund;
       drawer += corrections(list, "drawer") - sumType(list, "petty_topup") - sumType(list, "deposit");
-      petty += sumType(list, "petty_topup") + sumType(list, "petty_in") - sumType(list, "expense") - sumType(list, "petty_deposit") + corrections(list, "petty");
       drawerAt.set(day, drawer);
-      pettyAt.set(day, petty);
     }
   }
 
   let drawerNow: number | null = null;
-  let pettyNow: number | null = null;
   if (golive) {
     for (const day of dayKeys) {
       if (day > today) break;
       if (day >= golive.date) {
         drawerNow = drawerAt.get(day) ?? drawerNow;
-        pettyNow = pettyAt.get(day) ?? pettyNow;
       }
     }
   }
@@ -221,7 +225,7 @@ export async function getOutletCash(code: string) {
       rewards: day.rewards,
       depositMissing: deposited > 0 && !(day.dsrDep != null && Math.abs(day.dsrDep - deposited) <= 1),
       drawer: live || countDay ? drawerAt.get(day.d) ?? null : null,
-      petty: live || countDay ? pettyAt.get(day.d) ?? null : null,
+      petty: live || countDay ? box?.at.get(day.d)?.current ?? null : null,
     };
   };
 
@@ -243,18 +247,6 @@ export async function getOutletCash(code: string) {
     .map((entry) => ({ id: entry.id, type: entry.type, date: entry.date, amount: entry.amount }))
     .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
 
-  const period = { topups: 0, received: 0, expenses: 0, banked: 0, corrections: 0 };
-  if (golive) {
-    for (const day of dayKeys) {
-      if (day < from || day > today) continue;
-      const list = (byDate.get(day) || []).filter((entry) => afterCount(entry, day));
-      period.topups += sumType(list, "petty_topup");
-      period.received += sumType(list, "petty_in");
-      period.expenses += sumType(list, "expense");
-      period.banked += sumType(list, "petty_deposit");
-      period.corrections += corrections(list, "petty");
-    }
-  }
 
   const lastCountEntry = held.entries.filter((row) => row.type === "count" && row.date <= today).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at))[0] || null;
   const lastCountDay = lastCountEntry ? figured.find((day) => day.date === lastCountEntry.date) : null;
@@ -287,7 +279,25 @@ export async function getOutletCash(code: string) {
         }
       : null,
     partial: held.today && held.today.d ? held.today : null,
-    petty: pettyNow == null ? null : { balance: pettyNow, opening: pettyNow - period.topups - period.received + period.expenses + period.banked - period.corrections, ...period, countedNow: !!golive && golive.date >= from && golive.date <= today },
+    petty:
+      box?.now && box.month && box.pendingMonth
+        ? {
+            balance: box.now.current,
+            box: box.now.box,
+            pending: box.now.pending,
+            leftover: box.pendingMonth.leftover,
+            pendingDeposited: box.pendingMonth.deposited,
+            opening: box.month.opening,
+            topups: box.month.topups,
+            received: box.month.received,
+            expenses: box.month.expenses,
+            banked: box.pendingMonth.deposited,
+            bankedFromMonth: box.month.bankedFromMonth,
+            movedToPending: box.month.movedToPending,
+            corrections: box.month.corrections,
+            countedNow: !!golive && golive.date >= from && golive.date <= today,
+          }
+        : null,
     drawer: drawerNow,
     rewards: rewardTotals(held.days, held.entries, from, today),
     entries: held.entries.filter((entry) => (entry.date >= from || entry.at.slice(0, 10) >= from) && entry.date <= today).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at)),

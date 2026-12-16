@@ -156,12 +156,12 @@ export default async function OutletCashPage({
           <h2 className="mt-6 text-sm font-medium">Petty-cash box</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Tile label="Should hold now" value={money(data.petty.balance)} />
-            <Tile label={data.petty.countedNow ? "Counted at the start" : "Left from last month"} value={money(data.petty.opening)} />
+            <Tile label="Pending petty cash deposit" value={money(data.petty.pending)} detail={data.petty.leftover ? `Left from last month ${money(data.petty.leftover)}${data.petty.pendingDeposited ? `, deposited ${money(data.petty.pendingDeposited)}` : ""}` : "Nothing left from last month"} />
             <Tile label="Taken from sales" value={money(data.petty.topups)} />
             <Tile label="Expenses" value={money(data.petty.expenses)} />
           </div>
           <ReadMore
-            text={`${monthLabel(data.month)}. Opening ${money(data.petty.opening)} + ${money(data.petty.topups)} from sales + ${money(data.petty.received)} received, not from sales − ${money(data.petty.expenses)} expenses${data.petty.banked ? ` − ${money(data.petty.banked)} deposited in the bank` : ""}${data.petty.corrections ? ` ${data.petty.corrections < 0 ? "−" : "+"} ${money(Math.abs(data.petty.corrections))} corrected by finance` : ""} = ${money(data.petty.balance)}. A month’s petty record closes 3 days after the month ends.`}
+            text={`${monthLabel(data.month)}. ${data.petty.countedNow ? "Counted at the start" : "Opening"} ${money(data.petty.opening)} + ${money(data.petty.topups)} from sales${data.petty.received ? ` + ${money(data.petty.received)} received, not from sales` : ""} − ${money(data.petty.expenses)} expenses${data.petty.bankedFromMonth ? ` − ${money(data.petty.bankedFromMonth)} of this month’s cash deposited in the bank` : ""}${data.petty.corrections ? ` ${data.petty.corrections < 0 ? "−" : "+"} ${money(Math.abs(data.petty.corrections))} corrected by finance` : ""} = ${money(data.petty.balance)} the box should hold now. What the box held at the end of last month does not stay with the shop: it is the pending petty cash deposit${data.petty.leftover ? ` (${money(data.petty.leftover)} left, ${money(data.petty.pendingDeposited)} deposited, ${money(data.petty.pending)} still to deposit)` : ""}. Record that deposit below as “Pending petty cash deposit”, with the slip photo. A count finds both together: ${money(data.petty.box)}. A month’s petty record closes 3 days after the month ends.`}
             lines={3}
             className="mt-3 text-sm text-muted-foreground"
           />
@@ -179,7 +179,7 @@ export default async function OutletCashPage({
 
       <h2 className="mt-6 text-sm font-medium">Daily close count</h2>
       <ReadMore
-        text={`${data.drawer == null ? "No count is saved, so there is no figure for what the drawer should hold." : `The drawer should hold ${money(data.drawer)}. The petty box should hold ${data.petty ? money(data.petty.balance) : "—"}.`}${data.lastCount ? ` Last count ${dayLabel(data.lastCount.date)}: drawer ${money(data.lastCount.drawer)}, box ${money(data.lastCount.petty)}.` : " No count is saved yet."}${data.lastCount?.variance ? ` The drawer count was ${data.lastCount.variance > 0 ? "over" : "short"} by ${money(Math.abs(data.lastCount.variance))} against the expected figure.` : ""}`}
+        text={`${data.drawer == null ? "No count is saved, so there is no figure for what the drawer should hold." : `The drawer should hold ${money(data.drawer)}. The petty box should hold ${data.petty ? `${money(data.petty.box)}${data.petty.pending ? ` (${money(data.petty.balance)} of this month plus ${money(data.petty.pending)} waiting to be deposited)` : ""}` : "—"}.`}${data.lastCount ? ` Last count ${dayLabel(data.lastCount.date)}: drawer ${money(data.lastCount.drawer)}, box ${money(data.lastCount.petty)}.` : " No count is saved yet."}${data.lastCount?.variance ? ` The drawer count was ${data.lastCount.variance > 0 ? "over" : "short"} by ${money(Math.abs(data.lastCount.variance))} against the expected figure.` : ""}`}
         lines={2}
         className="mt-2 text-sm text-muted-foreground"
       />

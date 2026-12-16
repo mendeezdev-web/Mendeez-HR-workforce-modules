@@ -4825,6 +4825,7 @@ export const PETTY_MESSAGES: Record<string, [tone: "red" | "emerald", text: stri
   deleted: ["red", "The expense was not kept, because another expense used the last of the cash at the same moment. Try again."],
   date: ["red", "The day must be a date, not in the future."],
   dup: ["red", "That expense is already in the book (saved a moment ago). It was not saved again."],
+  pettyshort: ["red", "The petty box does not hold enough of this month's cash for that expense, on its day or since. Take cash from sales into the box first (a petty cash top-up on the Cash page). Nothing was saved."],
   dupask: ["red", "An expense of the same amount was saved for that day a moment ago. Nothing was saved. If this is a second, separate expense, tick \"Save anyway\" and save again."],
   photo: ["red", "The photo must be a JPEG picture under 900 KB. Take it again, or save without it."],
   slip: ["red", "The photo could not be stored, so nothing was saved. Try again, or save without the photo."],
@@ -4842,7 +4843,7 @@ export const PETTY_MESSAGES: Record<string, [tone: "red" | "emerald", text: stri
 // ---- lib/shop-cash-rules (ported from the live dashboard's api/cash/record.js) ----
 
 /** What a shop may void and re-record. Review records (verify, deposit_matched, reward_review...) are finance's. */
-export const CASH_FIX_TYPES = new Set(["deposit", "petty_topup", "petty_in", "expense", "card_settlement", "count"]);
+export const CASH_FIX_TYPES = new Set(["deposit", "petty_topup", "petty_in", "petty_deposit", "expense", "card_settlement", "count"]);
 
 /** How far back a shop may void or back-date an entry. Older than this goes through finance. */
 export const CASH_FIX_DAYS = 31;
@@ -4851,9 +4852,15 @@ export const CASH_PETTY_TYPES = new Set(["petty_topup", "petty_in", "expense"]);
 
 /** A month's petty record closes this many days after the month ends. */
 export const PETTY_GRACE_DAYS = 3;
+// The petty box by month (finance's rule, in force on the live dashboard from this day): what the box holds at the end
+// of a month goes to the bank. From here the box is two figures: this month's cash, and last month's leftover still to
+// be deposited. See lib/petty-box.ts.
+export const PETTY_MONTHLY_FROM = "2026-12-01";
+// From this day a shop cannot record an expense, or void a top-up, that would leave the petty box below zero.
+export const PETTY_LOCK_FROM = "2026-10-24";
 
 /** Cash movements that need the shop's go-live count first. Card settlements are not cash and stay open. */
-export const CASH_ADD_TYPES_NEED_COUNT = new Set(["deposit", "petty_topup", "petty_in", "expense"]);
+export const CASH_ADD_TYPES_NEED_COUNT = new Set(["deposit", "petty_topup", "petty_in", "petty_deposit", "expense"]);
 
 /** Exempt from the shop rules: they record catch-up entries and corrections. Never a shop-locked login. */
 export const CASH_FINANCE_ROLES = new Set(["finance", "ecom_finance", "owner", "techmaster"]);
@@ -5734,6 +5741,7 @@ export const TIMING_EMAIL = /[\w.+%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+/gi;
 export const CASH_TYPES = [
   { id: "deposit", label: "Bank deposit" },
   { id: "petty_topup", label: "Petty cash top-up" },
+  { id: "petty_deposit", label: "Pending petty cash deposit (last month's leftover to the bank)" },
   { id: "expense", label: "Expense from the petty box" },
   { id: "card_settlement", label: "Card settlement batch" },
   { id: "count", label: "Cash count (drawer and petty)" },
@@ -5769,7 +5777,7 @@ export const EXPENSE_PHOTO_REQUIRED = new Set<string>(["0008"]);
 export const MAX_CASH_AMOUNT = 10_000_000;
 
 /** Entries that may carry a photo: the deposit slip, the expense receipt, the card batch slip. */
-export const SLIP_TYPES = new Set<string>(["deposit", "expense", "card_settlement"]);
+export const SLIP_TYPES = new Set<string>(["deposit", "petty_deposit", "expense", "card_settlement"]);
 
 /** Labels for every kind of entry the book holds, including the ones only finance or the old app wrote. */
 export const ENTRY_LABELS: Record<string, string> = {

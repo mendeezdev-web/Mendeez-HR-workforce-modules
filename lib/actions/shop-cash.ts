@@ -9,6 +9,7 @@ import { canReviewRewards, forgetOutletCash } from "@/lib/live/outlet-cash";
 import { getCashDoc, insertCashDoc, listCashStore, markCashVoid, nextCashId, replaceCashDoc } from "@/lib/records/shop-cash";
 import { pktToday } from "@/lib/services/dates";
 import { cashRuleEntry, voidRefusal } from "@/lib/shop-cash-rules";
+import { pettyBoxEntry, voidWouldShort } from "@/lib/petty-box";
 import { cashText, pktStamp, saveCashEntry } from "@/lib/shop-cash-save";
 
 /** Finance and the admins are exempt from the shop rules (age, type, reviewed entries). Never a shop-locked login. */
@@ -64,6 +65,8 @@ export async function voidCashEntry(formData: FormData) {
   }
   const refusal = voidRefusal(book.map(cashRuleEntry), cashRuleEntry(doc!), cashFinance(email), pktToday());
   if (refusal) back(shopCode, refusal);
+  // a top-up that was already spent cannot be voided by the shop: the box would read below zero without it
+  if (!cashFinance(email) && voidWouldShort(book.map(pettyBoxEntry), { id: String(doc!.id), type: String(doc!.type), date: String(doc!.date || "") }, pktToday())) back(shopCode, "voidshort");
 
   const name = person(email)?.name || email.split("@")[0];
   const now = pktStamp();

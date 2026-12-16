@@ -99,6 +99,11 @@ export function CashNotice({ flag }: { flag: string | undefined }) {
     dupask: ["red", "An entry of the same kind, day and amount is already in the book. Nothing was saved. Check the entries list below; if this one is a separate entry, tick \"Save anyway\" and save again."],
     cardgap: ["red", "That slip amount is far from what the till took on card that day. Nothing was saved. Check the day and the amount; if the slip is right, tick \"Save anyway\" and save again."],
     cardtext: ["red", "Batch number and terminal: letters, digits, - and / only."],
+    pettyslip: ["red", "A pending petty cash deposit needs the photo of the bank deposit slip. Attach it, then save again. Nothing was saved."],
+    overpending: ["red", "That is more than last month's petty cash still waiting to be deposited (see \"Pending petty cash deposit\" on this page). Check the amount; finance records anything else. Nothing was saved."],
+    pettyshort: ["red", "The petty box does not hold enough of this month's cash for that expense, on its day or since. Take cash from sales into the box first (a petty cash top-up), then record the expense. Nothing was saved."],
+    countearly: ["red", "This shop's first count is the baseline for every balance. A count cannot be dated before it. Ask finance."],
+    voidshort: ["red", "Without that entry the petty box would be below zero. Record the correct entry first, then void this one, or ask finance."],
     photo: ["red", "The photo must be a JPEG picture under 900 KB. Take it again, or save without it."],
     slip: ["red", "The photo could not be stored, so nothing was saved. Try again, or save without the photo."],
     bill: ["red", "A staff till reward needs the bill number."],
@@ -238,6 +243,20 @@ export function CashEntryForm({
         </>
       ) : null}
 
+      {type === "petty_deposit" ? (
+        <>
+          <label className="flex flex-col gap-1 text-sm">
+            Deposit slip no. (optional)
+            <Input name="bank_ref" maxLength={40} placeholder="From the deposit slip" />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            Bank (optional)
+            <Input name="bank" maxLength={60} placeholder="e.g. HBL" />
+          </label>
+          <p className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-1"><Info label="How this works">This is last month’s leftover petty cash going to the bank. The amount cannot be more than the “Pending petty cash deposit” figure on this page.</Info></p>
+        </>
+      ) : null}
+
       {type === "petty_topup" ? (
         <label className="flex flex-col gap-1 text-sm">
           Came from
@@ -317,7 +336,7 @@ export function CashEntryForm({
         reward ? (
           <SlipField key="reward" required label="Photo of the bill (required)" />
         ) : (
-          <SlipField key={type} label={type === "deposit" ? "Photo of the deposit slip (optional)" : type === "expense" ? "Photo of the receipt (optional)" : "Photo of the batch slip (optional)"} />
+          <SlipField key={type} required={type === "petty_deposit"} label={type === "deposit" ? "Photo of the deposit slip (optional)" : type === "petty_deposit" ? "Photo of the bank deposit slip (required)" : type === "expense" ? "Photo of the receipt (optional)" : "Photo of the batch slip (optional)"} />
         )
       ) : null}
 

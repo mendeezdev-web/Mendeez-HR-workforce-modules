@@ -8950,6 +8950,9 @@ export type CashType = (typeof CASH_TYPES)[number]["id"];
 
 export type RewardEntry = { type: string; amount: number; date: string; category: string; purchaseDate: string };
 
+/** The few fields the petty box arithmetic reads from a cash-book entry (lib/petty-box.ts). */
+export type PettyBoxEntry = { id?: string; type: string; date: string; at: string; amount: number; target?: string; petty?: number; void?: boolean };
+
 export type DupEntry = { type: string; date: string; amount: number; at: string; ref?: string; terminal?: string; void?: boolean };
 
 // ---- lib/stock-request-rules ----

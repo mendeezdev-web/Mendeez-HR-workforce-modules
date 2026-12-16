@@ -9,6 +9,7 @@ import { insertCashDoc, listCashDay, listCashOfType, listCashStore, nextCashId }
 import { addRefusal, cashRuleEntry, duplicateKind, rewardDue, slipFarFromTill, tillCard } from "@/lib/shop-cash-rules";
 import { getShopCash, shopCashShop } from "@/lib/live/shop-cash-feed";
 import { pktToday } from "@/lib/services/dates";
+import { countBeforeBaseline, pettyBoxEntry, pettyPendingNow, pettyShort } from "@/lib/petty-box";
 
 const isFinance = (email: string) => !shopLock(email) && CASH_FINANCE_ROLES.has(person(email)?.role || "");
 
@@ -113,6 +114,10 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
     if (!ref) return "ref";
     details.bank_ref = ref;
     details.bank = cashText(formData.get("bank"), 40);
+  } else if (type === "petty_deposit") {
+    // last month's leftover petty cash going to the bank: the bank and the slip number, and the slip photo (checked below)
+    details.bank = cashText(formData.get("bank"), 60);
+    details.slip_no = cashText(formData.get("bank_ref"), 40);
   } else if (type === "petty_topup") {
     const source = cashText(formData.get("source"), 40);
     if (!source) return "source";
@@ -160,14 +165,23 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
   // A staff till reward is paid out of the till, so it must carry a photo of the bill as evidence.
   if (reward && !slip) return "rewardphoto";
   if (type === "expense" && !reward && EXPENSE_PHOTO_REQUIRED.has(String(details.category || "")) && !slip) return "receiptphoto";
+  if (type === "petty_deposit" && !slip) return "pettyslip";
 
   const at = pktStamp();
   try {
     // The live dashboard's entry rules: no back-dating past 31 days, no adding to a closed petty month, and no cash
     // movement before the shop's opening count. Finance is exempt. Checked before the photo is stored.
+    const store = await listCashStore(code);
     if (!isFinance(email)) {
-      const refusal = addRefusal((await listCashStore(code)).map(cashRuleEntry), type, date, false, pktToday());
+      const refusal = addRefusal(store.map(cashRuleEntry), type, date, false, pktToday());
       if (refusal) return refusal;
+      const box = store.map(pettyBoxEntry);
+      // a count dated before the shop's first count would become the new baseline and rewrite every balance since
+      if (type === "count" && countBeforeBaseline(box, date)) return "countearly";
+      // the petty lock: the box cannot pay an expense it does not hold, today or on the day the expense is dated
+      if (type === "expense" && pettyShort(box, { date, amount, at }, pktToday())) return "pettyshort";
+      // only last month's leftover is waiting for the bank; anything else finance records
+      if (type === "petty_deposit" && amount > Math.max(0, pettyPendingNow(box, pktToday()) ?? 0)) return "overpending";
     }
     const sameDay = await listCashDay(code, date);
     const book = sameDay.map((row) => ({

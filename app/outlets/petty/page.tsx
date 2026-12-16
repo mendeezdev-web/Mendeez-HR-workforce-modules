@@ -68,6 +68,7 @@ export default async function PettyCashPage({
         <Tile label="Box should hold now" value={money(balance)} detail={low ? `Below ${triggerPct}% of the float. Take cash from sales into the box.` : undefined} warn={low || (balance != null && balance < 0)} />
         <Tile label="Taken from sales" value={money(data.petty?.topups)} detail="This month" />
         <Tile label="Expenses and rewards" value={money(data.petty?.expenses)} detail="This month" />
+        {data.petty?.pending ? <Tile label="Pending petty cash deposit" value={money(data.petty.pending)} detail="Last month's leftover: deposit it in the bank and record it on the Cash page" warn /> : null}
         <Tile label="Standard float" value={float > 0 ? money(float) : "Not set"} detail="Reference for the low-balance warning" />
       </div>
 
