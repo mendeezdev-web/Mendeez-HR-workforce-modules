@@ -1,10 +1,8 @@
-import { ASK_DEPTS, ASK_MAX_CHARS, SESSION_COOKIE } from "@/lib/constants";
+import { ASK_DEPTS, ASK_MAX_CHARS } from "@/lib/constants";
 import type { AskDept } from "@/lib/types";
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { canOpen } from "@/lib/access";
-import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
-import { readSession } from "@/lib/services/auth";
+import { sessionEmail } from "@/lib/session";
 import { askDept } from "@/lib/live/assistant";
 
 export const dynamic = "force-dynamic";
@@ -24,11 +22,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `Keep the question under ${ASK_MAX_CHARS} characters.` }, { status: 400 });
   }
 
-  const jar = await cookies();
-  const email = readSession(jar.get(SESSION_COOKIE)?.value);
+  const email = await sessionEmail();
   if (!email) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
-  await refreshAccess();
-  if (!isSignInAllowed(email) || !canOpen(email, dept)) {
+  if (!canOpen(email, dept)) {
     return NextResponse.json({ error: "This login cannot ask about this screen." }, { status: 403 });
   }
 

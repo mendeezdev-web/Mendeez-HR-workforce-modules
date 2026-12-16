@@ -36,7 +36,7 @@ export function buildAdsDaily(core: MetaCore): AdsDailyFile {
   const d7from = addDays(yesterday, -6);
   const p7from = addDays(yesterday, -13);
   const p7to = addDays(yesterday, -7);
-  const d3from = addDays(yesterday, -2);
+  const d3from = addDays(yesterday, -(POLICY.dead_days - 1));
 
   const byCamp = new Map<string, MetaDailyRow[]>();
   for (const d of daily) {
@@ -86,7 +86,7 @@ export function buildAdsDaily(core: MetaCore): AdsDailyFile {
           : "not active, no spend";
     } else if (D3.spend >= POLICY.dead_spend_pkr && D3.purchases === 0) {
       action = "pause";
-      reason = `${pkr(D3.spend)} over 3 days with 0 purchases: pause, check pixel and offer before relaunch`;
+      reason = `${pkr(D3.spend)} over ${POLICY.dead_days} days with 0 purchases: pause, check pixel and offer before relaunch`;
     } else if (ySpend < POLICY.min_daily_spend_pkr) {
       action = "small";
       reason = `only ${pkr(ySpend)} yesterday, too small to judge`;

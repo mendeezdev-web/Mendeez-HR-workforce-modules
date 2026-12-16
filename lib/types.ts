@@ -528,6 +528,11 @@ export type AppConfig = {
   /** The owner's login email (lowercase). Empty when not set. The owner can open every screen except the CEO room. */
   ownerEmail: string;
   isProduction: boolean;
+  /**
+   * False (the default) keeps every shop login read-only: the live dashboard is the system of record, and a shop that
+   * types the same cash into both ends up with two books. SHOP_WRITES_OPEN=true reopens saving for shop logins.
+   */
+  shopWritesOpen: boolean;
   /** Null when the SQL Server settings are incomplete; the reporting screens then show "not configured". */
   db: DbConfig | null;
 };
@@ -8516,6 +8521,9 @@ export type SelfAuditDoc = Record<string, unknown>;
 // ---- lib/records/shop-cash ----
 
 export type CashDoc = Record<string, unknown> & { id: string; store: string; type: string; date: string; void?: boolean };
+
+/** The fields the cash-book rules read (lib/shop-cash-rules.ts). */
+export type CashRuleEntry = { id: string; type: string; date: string; at: string; void: boolean; ofId: string; category: string };
 
 // ---- lib/records/shop-requests ----
 

@@ -11,7 +11,7 @@ import { rebuildNow } from "@/lib/services/cache";
  * and the page that reloads still runs that person's access checks.
  */
 export async function refreshFeeds(keys: unknown): Promise<RebuildResult> {
-  await requireUser();
+  await requireUser({ own: true });
   const list = Array.isArray(keys) ? keys.filter((k): k is string => typeof k === "string" && k.length <= 200) : [];
   // the button reloads the page itself when the result is "done"
   return rebuildNow(list, COOLDOWN_MS, WAIT_MS);

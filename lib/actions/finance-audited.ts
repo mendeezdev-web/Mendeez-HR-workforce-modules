@@ -2,7 +2,7 @@
 
 import { AUDITED_KEY } from "@/lib/constants";
 import { redirect } from "next/navigation";
-import { requireModule } from "@/lib/access";
+import { requireModule, requireWrite } from "@/lib/access";
 import { checkAuditedText } from "@/lib/finance-audited";
 import { writeAppConfig } from "@/lib/live/app-config";
 
@@ -18,7 +18,7 @@ export async function checkAuditedUpload(text: string) {
 
 /** Replaces the stored audited P&L with the checked file. Module finance only. */
 export async function saveAuditedUpload(formData: FormData) {
-  const email = await requireModule("finance");
+  const email = await requireWrite("finance");
   const text = String(formData.get("data") || "");
   const res = checkAuditedText(text);
   if (!res.ok || !("doc" in res)) redirect("/finance/pl/import?e=check");

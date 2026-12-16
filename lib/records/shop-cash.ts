@@ -45,6 +45,27 @@ export async function replaceCashDoc(doc: CashDoc): Promise<void> {
   await dbUpdate(CASH_TABLE, `id=${eq(doc.id)}`, { doc });
 }
 
+/**
+ * Marks an entry void only if it is not void already, in one statement. False when another request voided it first,
+ * so two people cannot both void the same entry and leave two void records.
+ */
+export async function markCashVoid(doc: CashDoc): Promise<boolean> {
+  const rows = await dbUpdate<{ id: string }>(CASH_TABLE, `id=${eq(doc.id)}&or=(doc->>void.is.null,doc->>void.eq.false)`, { doc: { ...doc, void: true } });
+  return rows.length > 0;
+}
+
+/** Every entry of one shop, oldest first (the void and back-date rules read the whole book). */
+export async function listCashStore(store: string): Promise<CashDoc[]> {
+  const rows: { doc: CashDoc }[] = [];
+  for (;;) {
+    const batch = await dbSelect<{ doc: CashDoc }>(CASH_TABLE, `select=doc&store=${eq(store)}&order=id.asc&limit=${PAGE_ROWS}&offset=${rows.length}`);
+    rows.push(...batch);
+    if (batch.length === 0) break;
+    if (rows.length >= PAGE_ROWS * SHOPIFY_MAX_PAGES) throw new Error("cash book larger than the reader allows");
+  }
+  return rows.map((row) => row.doc);
+}
+
 /** One shop's entries for one day (used to refuse a repeated save). */
 export async function listCashDay(store: string, date: string): Promise<CashDoc[]> {
   const rows = await dbSelect<{ doc: CashDoc }>(CASH_TABLE, `select=doc&store=${eq(store)}&entry_date=${eq(date)}&order=id.asc&limit=1000`);

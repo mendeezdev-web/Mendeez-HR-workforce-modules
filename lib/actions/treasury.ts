@@ -2,13 +2,13 @@
 
 import { TREASURY_PAGE } from "@/lib/constants";
 import { redirect } from "next/navigation";
-import { requireModule } from "@/lib/access";
+import { requireWrite } from "@/lib/access";
 import { readTreasury, saveTreasury } from "@/lib/records/treasury";
 import { readTreasuryForm } from "@/lib/treasury-form";
 
 // Saves the treasury register. Finance module only. Refused when someone saved first (version check).
 export async function saveTreasuryRegister(formData: FormData) {
-  const email = await requireModule("finance");
+  const email = await requireWrite("finance");
 
   let current: Awaited<ReturnType<typeof readTreasury>>;
   try {

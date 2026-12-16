@@ -51,6 +51,7 @@ export function readConfig(env: Env): AppConfig {
     authSecret: env.AUTH_SECRET || "",
     ownerEmail: (env.LOGIN_EMAIL || "").trim().toLowerCase(),
     isProduction: env.NODE_ENV === "production",
+    shopWritesOpen: flag(env.SHOP_WRITES_OPEN, false),
     db: readDb(env),
   };
 }

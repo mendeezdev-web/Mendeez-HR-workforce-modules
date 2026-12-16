@@ -1,12 +1,12 @@
 // Saves one entry in a shop's cash book. Shared by the Cash page and the Petty cash page, so both check the same rules.
 // Server-only, and deliberately not a "use server" file: only the actions that call it are endpoints.
-import { CASH_TYPES, EXPENSE_CATEGORIES, MAX_CASH_AMOUNT, REWARD_CATEGORY, SLIP_TYPES } from "@/lib/constants";
+import { CASH_FINANCE_ROLES, CASH_TYPES, EXPENSE_CATEGORIES, MAX_CASH_AMOUNT, REWARD_CATEGORY, SLIP_TYPES } from "@/lib/constants";
 import type { CashDoc } from "@/lib/types";
-import { person } from "@/lib/access";
+import { person, shopLock } from "@/lib/access";
 import { checkSlip, saveCashSlip } from "@/lib/records/cash-slips";
 import { getBillsRecent } from "@/lib/live/commission-feed";
-import { insertCashDoc, listCashDay, listCashOfType, nextCashId } from "@/lib/records/shop-cash";
-import { isDuplicateEntry, rewardDue } from "@/lib/shop-cash-rules";
+import { insertCashDoc, listCashDay, listCashOfType, listCashStore, nextCashId } from "@/lib/records/shop-cash";
+import { addRefusal, cashRuleEntry, isDuplicateEntry, rewardDue } from "@/lib/shop-cash-rules";
 import { pktToday } from "@/lib/services/dates";
 
 export function cashText(value: FormDataEntryValue | null, max: number) {
@@ -135,6 +135,13 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
 
   const at = pktStamp();
   try {
+    // The live dashboard's entry rules: no back-dating past 31 days, no adding to a closed petty month, and no cash
+    // movement before the shop's opening count. Finance is exempt. Checked before the photo is stored.
+    const finance = !shopLock(email) && CASH_FINANCE_ROLES.has(person(email)?.role || "");
+    if (!finance) {
+      const refusal = addRefusal((await listCashStore(code)).map(cashRuleEntry), type, date, false, pktToday());
+      if (refusal) return refusal;
+    }
     const sameDay = await listCashDay(code, date);
     const book = sameDay.map((row) => ({
       type: String(row.type),

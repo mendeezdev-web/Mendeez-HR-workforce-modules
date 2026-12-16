@@ -4,7 +4,7 @@
 //
 // The checks are synchronous and read the snapshot the store keeps. Pages reach them after requireUser(), which
 // refreshes the snapshot first.
-import { MODULES, SENSITIVE, SHOPS } from "@/lib/constants";
+import { MODULES, READ_ONLY_ROLES, SENSITIVE, SHOPS } from "@/lib/constants";
 import type { Person, Scope, Territories } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
@@ -100,6 +100,16 @@ export function homeFor(email: string) {
   const first = navFor(email).find((l) => l.href !== "/app");
   // Staff logins have no screens of their own: their home is My profile (pay, leave, check-in).
   return first?.href || "/profile";
+}
+
+/**
+ * For an action that changes a record on a screen the read-only head-office role can open: the module check, then a
+ * refusal for READ_ONLY_ROLES. Those people look at everything but do not decide or administer.
+ */
+export async function requireWrite(moduleId: string) {
+  const email = await requireModule(moduleId);
+  if (READ_ONLY_ROLES.has(person(email)?.role || "")) redirect("/read-only?why=role");
+  return email;
 }
 
 export async function requireModule(moduleId: string) {

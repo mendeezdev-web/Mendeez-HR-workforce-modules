@@ -86,10 +86,13 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
             lines={2}
             className="mt-4 text-sm text-muted-foreground"
           />
-          <p className="mt-2 flex flex-wrap gap-3 text-sm">
-            <a className="underline underline-offset-4" href={`/outlets/commission/export?type=staff&shop=${chosen?.code || "all"}`}>Download salespeople CSV</a>
-            <a className="underline underline-offset-4" href={`/outlets/commission/export?type=managers&shop=${chosen?.code || "all"}`}>Download managers CSV</a>
-          </p>
+          {/* the pay files are for managers and head office; a shop login reads its own table here */}
+          {shopLock(email) ? null : (
+            <p className="mt-2 flex flex-wrap gap-3 text-sm">
+              <a className="underline underline-offset-4" href={`/outlets/commission/export?type=staff&shop=${chosen?.code || "all"}`}>Download salespeople CSV</a>
+              <a className="underline underline-offset-4" href={`/outlets/commission/export?type=managers&shop=${chosen?.code || "all"}`}>Download managers CSV</a>
+            </p>
+          )}
 
           <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
             <Stat label="Head-office reward" value={money(headOffice)} sub="Base ladder plus old-stock bounty" />

@@ -120,7 +120,7 @@ async function OutletBody({ code, canSetTargets, q }: { code: string; canSetTarg
       {error ? <ReadMore text={error} lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" /> : null}
       {data ? (
         <>
-          <FallbackView data={data} q={q} />
+          <FallbackView data={data} q={q} canSetTargets={canSetTargets} />
           <Suspense fallback={<TasksSkeleton />}>
             <TasksScore code={code} q={q} />
           </Suspense>
@@ -139,7 +139,7 @@ async function StockSection({ view, q }: { view: Promise<OutletsView>; q: Outlet
   return <StockBlock data={data} q={q} />;
 }
 
-function FallbackView({ data, q }: { data: OutletView; q: OutletsQuery }) {
+function FallbackView({ data, q, canSetTargets }: { data: OutletView; q: OutletsQuery; canSetTargets: boolean }) {
   const team = slicePage(data.team || [], readPage(q.page));
   const elapsed = Number(data.through.slice(8, 10));
   const dim = new Date(Number(data.month.slice(0, 4)), Number(data.month.slice(5, 7)), 0).getDate();
@@ -161,15 +161,17 @@ function FallbackView({ data, q }: { data: OutletView; q: OutletsQuery }) {
         lines={2}
         className="mt-4 text-sm rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"
       />
-      <form action={saveOutletTarget} className="mt-3 flex flex-wrap items-end gap-3">
-        <input type="hidden" name="shop" value={data.code} />
-        <input type="hidden" name="month" value={data.month} />
-        <label className="text-sm">
-          <span className="block text-muted-foreground mb-1">Shop target for {data.month}</span>
-          <Input name="target" inputMode="numeric" defaultValue={data.target || ""} className="w-48" />
-        </label>
-        <Button type="submit">Save target</Button>
-      </form>
+      {canSetTargets ? (
+        <form action={saveOutletTarget} className="mt-3 flex flex-wrap items-end gap-3">
+          <input type="hidden" name="shop" value={data.code} />
+          <input type="hidden" name="month" value={data.month} />
+          <label className="text-sm">
+            <span className="block text-muted-foreground mb-1">Shop target for {data.month}</span>
+            <Input name="target" inputMode="numeric" defaultValue={data.target || ""} className="w-48" />
+          </label>
+          <Button type="submit">Save target</Button>
+        </form>
+      ) : null}
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Team</h2>
       <ReadMore text="Ranked by net sales at this shop. A personal target appears only when that person is on the roster. A missing roster row is left blank." lines={2} className="mt-1 text-sm text-muted-foreground" />

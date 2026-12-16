@@ -23,7 +23,12 @@ function split(curve: { size: string; share: number }[], total: number): Plannin
   const source = curve.length ? curve : [{ size: "All", share: 100 }];
   const sizes = source.map((item) => ({ size: item.size, pieces: Math.floor(total * item.share / 100) }));
   const sum = sizes.reduce((totalPieces, item) => totalPieces + item.pieces, 0);
-  if (sizes.length && total > sum) sizes[0].pieces += total - sum;
+  // The pieces lost to rounding go to the size with the biggest share (the live dashboard's rule), not the first listed.
+  if (sizes.length && total > sum) {
+    let biggest = 0;
+    for (let i = 1; i < source.length; i++) if (source[i].share > source[biggest].share) biggest = i;
+    sizes[biggest].pieces += total - sum;
+  }
   return sizes.filter((item) => item.pieces > 0);
 }
 

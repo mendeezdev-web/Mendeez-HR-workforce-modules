@@ -3,7 +3,7 @@ import { requireModule } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { cardRecon, cashRecon, expenseRecon, readPeriod, rewardAudit } from "@/lib/cash-period";
 import { getCommissionLedger } from "@/lib/live/commission-feed";
-import { getOutletCash } from "@/lib/live/outlet-cash";
+import { canReviewRewards, getOutletCash } from "@/lib/live/outlet-cash";
 import { csvResponse } from "@/lib/services/csv";
 import { isReward } from "@/lib/shop-cash-rules";
 
@@ -25,6 +25,8 @@ export async function GET(req: Request) {
   const rewards = ledger ? rewardAudit(ledger.till, shop.code, data.allEntries, from, to) : null;
   const entries = data.allEntries.filter((e) => e.date >= from && e.date <= to).sort((a, b) => (a.date + a.at).localeCompare(b.date + b.at));
   const blank: string[] = [];
+  // The review notes say how bills were joined; only the people who review rewards get them in the file.
+  const reviewer = canReviewRewards(email);
 
   return csvResponse(
     [
@@ -56,7 +58,7 @@ export async function GET(req: Request) {
       ...(rewards
         ? [
             ["day", "seller", "customer", "bills", "purchase net", "loyalty points", "reward", "recorded", "entry", "flags", "review", "review note", "reviewed by"],
-            ...rewards.rows.map((r) => [r.d, r.seller, r.customer, r.bills.join(" + "), r.net, r.redeem, r.reward, r.paid ? r.paid.amount : "not recorded", r.paid?.id || "", r.flags.join("; "), r.review ? (r.review.ok ? "looks right" : "not right") : "", r.review?.note || "", r.review?.by || ""]),
+            ...rewards.rows.map((r) => [r.d, r.seller, r.customer, r.bills.join(" + "), r.net, r.redeem, r.reward, r.paid ? r.paid.amount : "not recorded", r.paid?.id || "", reviewer ? r.flags.join("; ") : "", r.review ? (r.review.ok ? "looks right" : "not right") : "", r.review?.note || "", r.review?.by || ""]),
             ["Total", "", "", "", "", "", rewards.earned, rewards.recorded],
           ]
         : [["the commission ledger could not be read, so the purchases are not listed"]]),

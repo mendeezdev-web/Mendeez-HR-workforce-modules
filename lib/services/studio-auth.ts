@@ -1,17 +1,13 @@
 // Who is calling a Creative Studio API route. Server-only.
-import { SESSION_COOKIE } from "@/lib/constants";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { canOpen } from "@/lib/access";
-import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
-import { readSession } from "@/lib/services/auth";
+import { sessionEmail } from "@/lib/session";
 
 /** The signed-in person's email when they may open Creative, otherwise null. */
 export async function studioUser(): Promise<string | null> {
-  const jar = await cookies();
-  const email = readSession(jar.get(SESSION_COOKIE)?.value);
+  const email = await sessionEmail();
   if (!email) return null;
-  await refreshAccess();
-  if (!isSignInAllowed(email) || !canOpen(email, "creative")) return null;
+  if (!canOpen(email, "creative")) return null;
   return email;
 }
 
@@ -20,11 +16,9 @@ export async function studioUser(): Promise<string | null> {
  * the CEO room (its Creative tab shows the work). Looking only: making and changing things needs studioUser().
  */
 export async function studioViewer(): Promise<string | null> {
-  const jar = await cookies();
-  const email = readSession(jar.get(SESSION_COOKIE)?.value);
+  const email = await sessionEmail();
   if (!email) return null;
-  await refreshAccess();
-  if (!isSignInAllowed(email) || !(canOpen(email, "creative") || canOpen(email, "ceo"))) return null;
+  if (!(canOpen(email, "creative") || canOpen(email, "ceo"))) return null;
   return email;
 }
 

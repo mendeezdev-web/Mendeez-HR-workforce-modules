@@ -1,7 +1,8 @@
 // What a shop can record in its cash book, and which fields each kind of entry needs. Plain data, no server imports,
 // so the client form and the server action read the same list.
 
-import type { DupEntry, RewardEntry } from "@/lib/types";
+import { CASH_ADD_TYPES_NEED_COUNT, CASH_FIX_DAYS, CASH_FIX_TYPES, CASH_PETTY_TYPES, PETTY_GRACE_DAYS } from "@/lib/constants";
+import type { CashDoc, CashRuleEntry, DupEntry, RewardEntry } from "@/lib/types";
 
 /**
  * One sales day's cash to deposit: till cash, less cash refunds, less cash moved into the petty box, less deposits
@@ -80,4 +81,77 @@ export function rewardDue(purchase: { reward: number; bills: string[] }, book: {
     .filter((row) => !row.void && row.type === "expense" && row.category === "reward" && row.bills.some((bill) => want.has(normBill(bill))))
     .reduce((sum, row) => sum + row.amount, 0);
   return { paid, due: Math.max(0, purchase.reward - paid) };
+}
+
+// ---- What a shop may record or void, and how far back ----
+// Ported from the live dashboard (finance-dashboard api/cash/record.js: fixability, goliveBlocked, pettyMonthClosed).
+// Pure functions, so the page and the action can ask the same question and never disagree. Finance
+// (CASH_FINANCE_ROLES) is exempt from all of them.
+
+/** The few fields the rules read from a stored entry. */
+export function cashRuleEntry(doc: CashDoc): CashRuleEntry {
+  const details = (doc.details || {}) as Record<string, unknown>;
+  return {
+    id: String(doc.id),
+    type: String(doc.type),
+    date: String(doc.date || ""),
+    at: String(doc.at || ""),
+    void: !!doc.void,
+    ofId: String(details.of_id || ""),
+    category: String(details.category || ""),
+  };
+}
+
+function daysBetween(from: string, to: string) {
+  return (Date.parse(to) - Date.parse(from)) / 86_400_000;
+}
+
+/**
+ * A month's petty record closes PETTY_GRACE_DAYS days after the month ends. After that a shop can neither add to that
+ * month nor fix it; finance still can.
+ */
+export function pettyMonthClosed(date: string, today: string) {
+  const month = date.slice(0, 7);
+  if (month >= today.slice(0, 7)) return false;
+  const prev = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7);
+  return !(month === prev && Number(today.slice(8, 10)) <= PETTY_GRACE_DAYS);
+}
+
+/** The shop's first count: the baseline every "should hold" figure starts from. */
+function goLiveCount(live: CashRuleEntry[]) {
+  return live.filter((e) => e.type === "count").sort((a, b) => (a.date + a.at).localeCompare(b.date + b.at))[0] || null;
+}
+
+/**
+ * Why this entry cannot be voided, as a flag for the page ("" when it can). A shop fixes its own entries within
+ * CASH_FIX_DAYS, and only what finance has not touched: a day finance verified, a deposit matched to the bank, a
+ * settlement day finance ticked, a reward already reviewed, the go-live count.
+ */
+export function voidRefusal(entries: CashRuleEntry[], target: CashRuleEntry, finance: boolean, today: string): string {
+  if (target.void || target.type === "void") return "void";
+  if (finance) return "";
+  if (!CASH_FIX_TYPES.has(target.type)) return "voidtype";
+  if (daysBetween(target.date, today) > CASH_FIX_DAYS) return "voidold";
+  if (CASH_PETTY_TYPES.has(target.type) && pettyMonthClosed(target.date, today)) return "voidclosed";
+  const live = entries.filter((e) => !e.void);
+  const lastVerify = live.filter((e) => e.type === "verify").map((e) => e.date).sort().slice(-1)[0] || "";
+  if (lastVerify && target.date <= lastVerify) return "voidverified";
+  if (target.type === "deposit" && live.some((e) => e.type === "deposit_matched" && e.ofId === target.id)) return "voidmatched";
+  if (target.type === "card_settlement" && live.some((e) => e.type === "card_settled" && e.date === target.date)) return "voidsettled";
+  if (target.type === "expense" && target.category === "reward" && live.some((e) => e.type === "reward_review" && e.ofId === target.id)) return "voidreviewed";
+  if (target.type === "count" && goLiveCount(live)?.id === target.id) return "voidgolive";
+  return "";
+}
+
+/**
+ * Why a new entry of this type and day cannot be recorded, as a flag for the page ("" when it can). A shop cannot
+ * back-date past CASH_FIX_DAYS, cannot add to a closed petty month, and cannot record cash movements before its
+ * go-live count exists.
+ */
+export function addRefusal(entries: CashRuleEntry[], type: string, date: string, finance: boolean, today: string): string {
+  if (finance) return "";
+  if (daysBetween(date, today) > CASH_FIX_DAYS) return "backdate";
+  if (CASH_PETTY_TYPES.has(type) && pettyMonthClosed(date, today)) return "closed";
+  if (CASH_ADD_TYPES_NEED_COUNT.has(type) && !entries.some((e) => !e.void && e.type === "count")) return "golive";
+  return "";
 }

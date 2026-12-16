@@ -2,7 +2,7 @@
 
 import { COST_OVERRIDES_PAGE } from "@/lib/constants";
 import { redirect } from "next/navigation";
-import { requireModule } from "@/lib/access";
+import { requireWrite } from "@/lib/access";
 import { changedRows, readCostRow } from "@/lib/cost-overrides-form";
 import { costsFor, insertCost, updateCost } from "@/lib/records/cost-overrides";
 
@@ -14,7 +14,7 @@ function back(q: string, flag: string, extra = ""): never {
 // Saves the edited rows on the list. Only rows whose cost or retail changed are written, and each one only if its
 // version has not moved on. Rows that were refused say so; the other rows still save.
 export async function saveCostRows(formData: FormData) {
-  const email = await requireModule("finance");
+  const email = await requireWrite("finance");
   const q = String(formData.get("q") ?? "");
 
   const barcodes = formData.getAll("barcode").map(String);
@@ -53,7 +53,7 @@ export async function saveCostRows(formData: FormData) {
 
 // Adds a barcode that is not in the list yet.
 export async function addCostRow(formData: FormData) {
-  const email = await requireModule("finance");
+  const email = await requireWrite("finance");
   const row = readCostRow({
     barcode: String(formData.get("barcode") ?? ""),
     cost: String(formData.get("cost") ?? ""),

@@ -3,14 +3,14 @@
 import { CARD_BACK } from "@/lib/constants";
 import type { CardVerdict } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { requireModule } from "@/lib/access";
+import { requireWrite } from "@/lib/access";
 import { answerMerchant, markSeen, NeedsAck, uploadRows } from "@/lib/live/card-ledger";
 
 const fail = (msg: string): never => redirect(`${CARD_BACK}?error=${encodeURIComponent(msg)}`);
 
 // The browser has already cut the sheet down to plain rows (see card-sheet.ts) and sends them as JSON.
 export async function uploadCardSheetAction(formData: FormData) {
-  const email = await requireModule("finance");
+  const email = await requireWrite("finance");
   let rows: unknown;
   try {
     rows = JSON.parse(String(formData.get("rows") || "[]"));
@@ -30,7 +30,7 @@ export async function uploadCardSheetAction(formData: FormData) {
 }
 
 export async function answerMerchantAction(formData: FormData) {
-  await requireModule("finance");
+  await requireWrite("finance");
   const verdict = String(formData.get("verdict") || "") as CardVerdict;
   try {
     await answerMerchant(String(formData.get("raw") || ""), verdict);
@@ -41,7 +41,7 @@ export async function answerMerchantAction(formData: FormData) {
 }
 
 export async function markSeenAction(formData: FormData) {
-  const email = await requireModule("finance");
+  const email = await requireWrite("finance");
   try {
     await markSeen(String(formData.get("id") || ""), email);
   } catch (e) {

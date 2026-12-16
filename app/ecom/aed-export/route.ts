@@ -1,8 +1,6 @@
-import { ISO_DATE_STRICT_RE, SESSION_COOKIE } from "@/lib/constants";
-import { cookies } from "next/headers";
+import { ISO_DATE_STRICT_RE } from "@/lib/constants";
 import { NextResponse } from "next/server";
-import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
-import { readSession } from "@/lib/services/auth";
+import { sessionEmail } from "@/lib/session";
 import { pktToday } from "@/lib/services/dates";
 import { liveVendors, readAed, vendorSummary } from "@/lib/live/aed-vendors";
 import { canSeeCardBalances } from "@/app/ecom/_tabs/cards";
@@ -19,11 +17,9 @@ const cell = (v: unknown) => {
 // One AED vendor's history as a CSV that opens in Excel. Same people as the AED card vendors tab.
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const jar = await cookies();
-  const email = readSession(jar.get(SESSION_COOKIE)?.value);
+  const email = await sessionEmail();
   if (!email) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
-  await refreshAccess();
-  if (!isSignInAllowed(email) || !canSeeCardBalances(email)) return NextResponse.json({ error: "This login cannot open the AED card vendors." }, { status: 403 });
+  if (!canSeeCardBalances(email)) return NextResponse.json({ error: "This login cannot open the AED card vendors." }, { status: 403 });
 
   const from = url.searchParams.get("from") || "";
   const to = url.searchParams.get("to") || "";

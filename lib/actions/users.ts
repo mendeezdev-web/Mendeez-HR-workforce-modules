@@ -60,7 +60,7 @@ export async function saveUserProfileAction(formData: FormData) {
 
 /** My profile: save the fields a person may set on their own. */
 export async function saveMyProfileAction(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireUser({ own: true });
   try {
     await saveProfile(email, fields(formData), email, true);
   } catch (e) {
@@ -71,7 +71,7 @@ export async function saveMyProfileAction(formData: FormData) {
 
 /** My profile: end every other open session of mine (a lost phone, a shared computer), or one of them. */
 export async function endMyOtherSessionsAction(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireUser({ own: true });
   const keep = await mySid();
   const sid = String(formData.get("sid") || "");
   let n = 0;

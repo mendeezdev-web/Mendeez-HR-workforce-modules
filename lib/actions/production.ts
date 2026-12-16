@@ -5,7 +5,7 @@ import { invalidatePrefix } from "@/lib/services/cache";
 import { addComplaint, judgeComplaint } from "@/lib/records/complaints";
 import { clearMaterialPos } from "@/lib/live/production-extra";
 import { saveDecision } from "@/lib/records/po-decisions";
-import { requireModule } from "@/lib/access";
+import { requireModule, requireWrite } from "@/lib/access";
 
 function back(view = "", error = ""): never {
   const q = new URLSearchParams();
@@ -40,7 +40,7 @@ export async function closeComplaint(formData: FormData) {
 }
 
 export async function decidePo(formData: FormData) {
-  const email = await requireModule("production");
+  const email = await requireWrite("production");
   const kind = String(formData.get("kind") || "");
   const status = String(formData.get("status") || "");
   if ((kind !== "fabric" && kind !== "trims") || (status !== "approved" && status !== "rejected" && status !== "on_hold")) {

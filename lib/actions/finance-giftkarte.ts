@@ -2,13 +2,13 @@
 
 import { FINANCE_GIFTKARTE_PAGE } from "@/lib/constants";
 import { redirect } from "next/navigation";
-import { requireModule } from "@/lib/access";
+import { requireWrite } from "@/lib/access";
 import { readGiftkarteForm } from "@/lib/finance/giftkarte";
 import { saveGiftkarteSettlement } from "@/lib/records/giftkarte";
 
 // Records GiftKarte's statement and payment for one month of redemptions. Finance module only.
 export async function saveGiftkarte(formData: FormData) {
-  const email = await requireModule("finance");
+  const email = await requireWrite("finance");
   const field = (name: string) => String(formData.get(name) ?? "");
   const result = readGiftkarteForm({
     month: field("month"),

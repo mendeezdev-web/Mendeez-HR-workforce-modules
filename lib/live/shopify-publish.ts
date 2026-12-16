@@ -9,9 +9,9 @@ import { getStockLookup } from "@/lib/live/stock-lookup-feed";
 // write is logged to the app_publish_log table.
 
 export const isApprover = (email: string) => APPROVERS.has(String(email || "").trim().toLowerCase());
-// TEMPORARY (testing): the approver-only gate on publish is lifted. Anyone who can open the catalog or uploader page
-// can publish. To restore: return isApprover(email) here.
-export const canPublish = (_email: string) => true;
+// Publishing to the website is for the approvers only (APPROVERS in lib/constants.ts). The pages hide the buttons and
+// the actions refuse everyone else.
+export const canPublish = (email: string) => isApprover(email);
 
 /**
  * Appends one row to app_publish_log. Throws when the row cannot be written: the log is the record of who published what,

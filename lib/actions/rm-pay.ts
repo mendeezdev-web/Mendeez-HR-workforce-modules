@@ -3,14 +3,14 @@
 import { RM_PAY_KEY, RM_PAY_PAGE } from "@/lib/constants";
 import type { RmPayDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { requireModule } from "@/lib/access";
+import { requireWrite } from "@/lib/access";
 import { readAppConfigRow, writeAppConfig } from "@/lib/live/app-config";
 import { readRmPayForm } from "@/lib/rm-pay-form";
 
 // Saves the RM pay tiers. Finance only (the finance module; the layout of /finance enforces it too). Refused if the
 // tiers changed after the form was opened, the same guard as the /config editor.
 export async function saveRmPay(formData: FormData) {
-  const email = await requireModule("finance");
+  const email = await requireWrite("finance");
   const seen = String(formData.get("seen") || "");
 
   let current: { value: RmPayDoc; updated_at: string } | null;

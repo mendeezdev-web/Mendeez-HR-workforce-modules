@@ -441,7 +441,8 @@ export default async function OutletCashPage({
                       <TableCell className="align-top">{row.customer || "—"}</TableCell>
                       <TableCell className="align-top tabular-nums">{row.bills.join(" + ")}{row.bills.length > 1 ? <span className="text-amber-700"> split</span> : null}</TableCell>
                       <TableCell className="max-w-72 whitespace-normal align-top">
-                        {row.flags.map((flag) => <p key={flag} className="text-amber-700">⚑ {flag}</p>)}
+                        {/* the review notes say how bills were joined, so only the people who review rewards see them */}
+                        {reviewer ? row.flags.map((flag) => <p key={flag} className="text-amber-700">⚑ {flag}</p>) : null}
                         {row.review ? (
                           <p className={row.review.ok ? "text-emerald-700" : "text-red-700"}>
                             {row.review.ok ? "Looks right" : "Not right"}{row.review.note ? `: ${row.review.note}` : ""} · {row.review.by}
@@ -454,7 +455,7 @@ export default async function OutletCashPage({
                             <Button type="submit" name="ok" value="1" size="sm" variant="outline" className="h-7 px-2 text-xs">Looks right</Button>
                             <Button type="submit" name="ok" value="0" size="sm" variant="outline" className="h-7 px-2 text-xs">Not right</Button>
                           </form>
-                        ) : !row.flags.length ? "—" : null}
+                        ) : !reviewer || !row.flags.length ? "—" : null}
                       </TableCell>
                       <TableCell className="text-right align-top tabular-nums">
                         {num(row.net)}

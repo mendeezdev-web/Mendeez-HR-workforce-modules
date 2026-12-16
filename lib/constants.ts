@@ -1383,6 +1383,9 @@ export const FRESH_MS_10_MIN = 10 * 60_000; // shared across all visitors: Meta 
 
 export const GRAPH = "https://graph.facebook.com/v23.0";
 
+/** Which of Meta's purchase-like action types is read, first match wins. The same order as the live dashboard's tools. */
+export const PURCHASE_ACTION_TYPES = ["purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase"] as const;
+
 /** The reason a live Meta card shows when the token is missing. Every Meta read checks this first. */
 export const META_TOKEN_MISSING = "META_ACCESS_TOKEN is not set";
 
@@ -2899,6 +2902,7 @@ export const POLICY = {
   frequency_fatigue: 3.5,
   ctr_decline_days: 3,
   dead_spend_pkr: 5000,
+  dead_days: 3,
   learning_days: 3,
   learning_spend_pkr: 10000,
   cpa_spike_x: 1.5,
@@ -4298,7 +4302,7 @@ export const MIN_CHANNEL_N = 100;
 
 export const MIN_PAIR_N = 50;
 
-export const FREE_SHIP_PKR = 2499; // mendeez.com free-delivery line
+export const FREE_SHIP_PKR = 3990; // mendeez.com free-delivery line (policy Rs 3,990; was Rs 2,499 until 3 Dec 2026)
 
 export const FREE_SHIP_BAND_PKR = 500; // the "just under" band
 
@@ -4786,7 +4790,29 @@ export const PETTY_MESSAGES: Record<string, [tone: "red" | "emerald", text: stri
   noreward: ["red", "That purchase is below the lowest reward slab, so it earns no till reward."],
   paid: ["red", "The reward on that purchase is already recorded in full."],
   rewardphoto: ["red", "A staff till reward needs a photo of the bill. Attach the photo, then save again. Nothing was saved."],
+  backdate: ["red", "That day is more than 31 days back. Ask finance to record it."],
+  closed: ["red", "That month's petty cash record is closed. Ask finance to record it."],
+  golive: ["red", "This shop has no opening count yet. Record the count of the drawer and the petty box first."],
 };
+
+// ---- lib/shop-cash-rules (ported from the live dashboard's api/cash/record.js) ----
+
+/** What a shop may void and re-record. Review records (verify, deposit_matched, reward_review...) are finance's. */
+export const CASH_FIX_TYPES = new Set(["deposit", "petty_topup", "petty_in", "expense", "card_settlement", "count"]);
+
+/** How far back a shop may void or back-date an entry. Older than this goes through finance. */
+export const CASH_FIX_DAYS = 31;
+
+export const CASH_PETTY_TYPES = new Set(["petty_topup", "petty_in", "expense"]);
+
+/** A month's petty record closes this many days after the month ends. */
+export const PETTY_GRACE_DAYS = 3;
+
+/** Cash movements that need the shop's go-live count first. Card settlements are not cash and stay open. */
+export const CASH_ADD_TYPES_NEED_COUNT = new Set(["deposit", "petty_topup", "petty_in", "expense"]);
+
+/** Exempt from the shop rules: they record catch-up entries and corrections. Never a shop-locked login. */
+export const CASH_FINANCE_ROLES = new Set(["finance", "ecom_finance", "owner", "techmaster"]);
 
 /**
  * Who may set a shop's standard float: finance, the owner and tech master, senior managers, and the area and regional
@@ -5446,6 +5472,14 @@ export const DEFAULTS: SelfAuditRules = {
 // ---- lib/services/auth ----
 
 export const SESSION_COOKIE = "mendeez_session";
+
+/** Shown to a shop login that tries to save while shop logins are read-only (lib/session.ts). */
+/** Roles that open screens to look, never to change money or pay records (lib/access.ts requireWrite). */
+export const READ_ONLY_ROLES = new Set(["head_read"]);
+
+export const READ_ONLY_ROLE_NOTE = "Your login can look at this screen but cannot change it. Ask finance, or the person who owns this record.";
+
+export const READ_ONLY_NOTE = "Shop logins are read-only in this dashboard for now. Enter this in the live dashboard (dashboard.mendeez.com).";
 
 /** A sign-in lasts 9 hours from the moment it was made, active or not; then the person signs in again. */
 export const SESSION_MS = 9 * 60 * 60 * 1000;

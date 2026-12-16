@@ -1,12 +1,10 @@
-import { DUP_BITS, FINGERPRINT, SESSION_COOKIE, SYSTEM_PROMPT } from "@/lib/constants";
+import { DUP_BITS, FINGERPRINT, READ_ONLY_NOTE, SYSTEM_PROMPT } from "@/lib/constants";
 import type { Attempt } from "@/lib/types";
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { canOpen, person, shopLock } from "@/lib/access";
-import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
 import { scopeFor } from "@/lib/access-shops";
 import { inScope } from "@/lib/access-scope";
-import { readSession } from "@/lib/services/auth";
+import { isReadOnlyLogin, sessionEmail } from "@/lib/session";
 import { notify } from "@/lib/cron/notify";
 import { profileFor } from "@/lib/photo-walk/defs";
 import { hamming, needsRetake, parseVerdict, rubricFor, stationScore } from "@/lib/photo-walk/verdict";
@@ -28,11 +26,8 @@ export const maxDuration = 120;
 
 // The outlet walk is for people with the outlets module. The shop scope decides which shop's photos they may touch.
 async function signedInEmail(): Promise<string | null> {
-  const jar = await cookies();
-  const email = readSession(jar.get(SESSION_COOKIE)?.value);
-  if (!email) return null;
-  await refreshAccess();
-  if (!isSignInAllowed(email) || !canOpen(email, "outlets")) return null;
+  const email = await sessionEmail();
+  if (!email || !canOpen(email, "outlets")) return null;
   return email;
 }
 
@@ -41,6 +36,7 @@ async function signedInEmail(): Promise<string | null> {
 export async function POST(request: Request) {
   const email = await signedInEmail();
   if (!email) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
+  if (isReadOnlyLogin(email)) return NextResponse.json({ error: READ_ONLY_NOTE }, { status: 403 });
 
   const url = new URL(request.url);
   const walkId = url.searchParams.get("walk") || "";

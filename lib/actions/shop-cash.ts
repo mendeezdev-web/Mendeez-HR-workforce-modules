@@ -1,13 +1,20 @@
 "use server";
 
-import { SHOPS } from "@/lib/constants";
+import { CASH_FINANCE_ROLES, SHOPS } from "@/lib/constants";
 import type { CashDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { person, requireModule, shopLock } from "@/lib/access";
 import { canSeeShop } from "@/lib/access-shops";
 import { canReviewRewards, forgetOutletCash } from "@/lib/live/outlet-cash";
-import { getCashDoc, insertCashDoc, nextCashId, replaceCashDoc } from "@/lib/records/shop-cash";
+import { getCashDoc, insertCashDoc, listCashStore, markCashVoid, nextCashId, replaceCashDoc } from "@/lib/records/shop-cash";
+import { pktToday } from "@/lib/services/dates";
+import { cashRuleEntry, voidRefusal } from "@/lib/shop-cash-rules";
 import { cashText, pktStamp, saveCashEntry } from "@/lib/shop-cash-save";
+
+/** Finance and the admins are exempt from the shop rules (age, type, reviewed entries). Never a shop-locked login. */
+function cashFinance(email: string) {
+  return !shopLock(email) && CASH_FINANCE_ROLES.has(person(email)?.role || "");
+}
 
 function text(value: FormDataEntryValue | null, max: number) {
   return cashText(value, max);
@@ -48,8 +55,27 @@ export async function voidCashEntry(formData: FormData) {
   if (doc!.void || doc!.type === "void") back(shopCode, "void");
   if (!reason) back(shopCode, "reason");
 
+  // The live dashboard's rule: a shop voids its own recent entries, and never one finance has already acted on.
+  let book: CashDoc[] = [];
+  try {
+    book = await listCashStore(shopCode);
+  } catch {
+    back(shopCode, "2");
+  }
+  const refusal = voidRefusal(book.map(cashRuleEntry), cashRuleEntry(doc!), cashFinance(email), pktToday());
+  if (refusal) back(shopCode, refusal);
+
   const name = person(email)?.name || email.split("@")[0];
   const now = pktStamp();
+  const voided = { ...doc!, void: true, void_at: now, void_by: email, void_by_name: name, void_reason: reason };
+  // The flag is set first, and only if the entry is still live: a second request for the same entry stops here.
+  let marked = false;
+  try {
+    marked = await markCashVoid(voided);
+  } catch {
+    back(shopCode, "2");
+  }
+  if (!marked) back(shopCode, "voidrace");
   try {
     const voidId = await nextCashId(shopCode);
     await insertCashDoc({
@@ -64,8 +90,9 @@ export async function voidCashEntry(formData: FormData) {
       details: { of_id: doc!.id, of_type: doc!.type, of_amount: doc!.amount, of_date: doc!.date, of_by: doc!.by_name, reason },
       note: "",
     });
-    await replaceCashDoc({ ...doc!, void: true, void_at: now, void_by: email, void_by_name: name, void_reason: reason });
   } catch {
+    // The void record could not be written: put the entry back as it was, so the book never holds a void with no record.
+    await replaceCashDoc(doc!).catch((e) => console.error("[shop-cash] void of", doc!.id, "could not be undone:", e instanceof Error ? e.message : "unknown error"));
     back(shopCode, "2");
   }
   forgetOutletCash();

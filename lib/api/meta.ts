@@ -1,4 +1,4 @@
-import { FRESH_MS_10_MIN, GRAPH, META_TOKEN_MISSING } from "@/lib/constants";
+import { FRESH_MS_10_MIN, GRAPH, META_TOKEN_MISSING, PURCHASE_ACTION_TYPES } from "@/lib/constants";
 import type { MetaPeriod } from "@/lib/types";
 
 let cache: { at: number; month: MetaPeriod; week: MetaPeriod } | null = null;
@@ -24,11 +24,13 @@ function n(v: unknown) {
 /** Purchase count or purchase value from a Graph `actions` / `action_values` list. */
 export function purchases(arr: unknown) {
   if (!Array.isArray(arr)) return 0;
-  const hit = arr.find((a) => {
-    const t = String((a as { action_type?: string }).action_type || "");
-    return t === "purchase" || t === "omni_purchase" || t === "offsite_conversion.fb_pixel_purchase";
-  }) as { value?: unknown } | undefined;
-  return n(hit?.value);
+  // Meta lists several purchase-like types for the same sales, in no fixed order. They are not added up (that would
+  // count a sale twice); one is picked by a fixed preference, so the figure cannot change between two pulls.
+  for (const want of PURCHASE_ACTION_TYPES) {
+    const hit = arr.find((a) => String((a as { action_type?: string }).action_type || "") === want) as { value?: unknown } | undefined;
+    if (hit) return n(hit.value);
+  }
+  return 0;
 }
 
 /** Removes the access token from any text before it reaches a log or a page. */

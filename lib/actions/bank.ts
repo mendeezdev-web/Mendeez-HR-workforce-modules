@@ -3,7 +3,7 @@
 import { BANK_BACK } from "@/lib/constants";
 import type { BankId } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { requireModule, person } from "@/lib/access";
+import { requireWrite, person } from "@/lib/access";
 import { addBookEntry, DuplicateEntry, importBookEntries, importStatementRows, readOpening, setLineNote, voidBookEntry } from "@/lib/records/bank";
 import { oldBankPlan } from "@/lib/live/bank-old-import";
 import { glAccountList } from "@/lib/live/bank-recon";
@@ -20,7 +20,7 @@ const keep = (formData: FormData) => {
 
 /** Pasted statement (header row first) into one bank's lines. Lines already kept are skipped. */
 export async function importStatementAction(formData: FormData) {
-  const email = await requireModule("finance");
+  const email = await requireWrite("finance");
   const back = keep(formData);
   const account = String(formData.get("bank") || "") as BankId;
   if (!bankOf(account)) go({ ...back, error: "Pick HBL or HMB." });
@@ -41,7 +41,7 @@ export async function importStatementAction(formData: FormData) {
  * different entries are left alone and listed on the preview).
  */
 export async function importOldBankAction(formData: FormData) {
-  const email = await requireModule("finance");
+  const email = await requireWrite("finance");
   const back = { view: "import" };
   const parts: string[] = [];
   try {
@@ -64,7 +64,7 @@ export async function importOldBankAction(formData: FormData) {
 }
 
 export async function addEntryAction(formData: FormData) {
-  const email = await requireModule("finance");
+  const email = await requireWrite("finance");
   const back = keep(formData);
   const body = Object.fromEntries(["account", "date", "mode", "type", "dept", "gl_code", "amount", "ref", "note"].map((k) => [k, String(formData.get(k) || "")]));
   let gl: { code: string; name: string }[] = [];
@@ -84,7 +84,7 @@ export async function addEntryAction(formData: FormData) {
 }
 
 export async function voidEntryAction(formData: FormData) {
-  const email = await requireModule("finance");
+  const email = await requireWrite("finance");
   const back = keep(formData);
   const id = String(formData.get("id") || "");
   try {
@@ -96,7 +96,7 @@ export async function voidEntryAction(formData: FormData) {
 }
 
 export async function lineNoteAction(formData: FormData) {
-  await requireModule("finance");
+  await requireWrite("finance");
   const back = keep(formData);
   try {
     await setLineNote(String(formData.get("bank") || "") as BankId, String(formData.get("id") || ""), String(formData.get("note") || ""), String(formData.get("category") || ""));

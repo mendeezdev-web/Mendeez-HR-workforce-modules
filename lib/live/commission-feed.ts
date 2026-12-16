@@ -88,15 +88,20 @@ function modelOf(v2: V2, month: string): CommissionFeedModel {
     if (arch.cash_slabs) slabs = arch.cash_slabs as typeof slabs;
     if (arch.manager_size_bands) bands = arch.manager_size_bands as typeof bands;
   }
+  // Every lookup below takes the first rung the figure reaches, so the rungs are put highest first here. The pay then
+  // does not depend on the order someone typed them in the targets document.
+  const highFirst = <T extends { min: number }>(rows: T[]) => rows.sort((a, b) => b.min - a.min);
   return {
-    base: base.map((tier) => ({ min: n(tier.min_achievement_pct), amount: n(tier.amount) })),
+    base: highFirst(base.map((tier) => ({ min: n(tier.min_achievement_pct), amount: n(tier.amount) }))),
     accelRate: n(v2.accelerator?.rate_pct) / 100,
-    slabs: slabs.map((slab) => ({ min: n(slab.min_bill), bonus: n(slab.bonus) })),
-    bands: bands.map((band) => ({
-      band: text(band.band),
-      min: n(band.min_target),
-      tiers: (band.tiers || []).map((tier) => ({ min: n(tier.min_achievement_pct), amount: n(tier.amount) })),
-    })),
+    slabs: highFirst(slabs.map((slab) => ({ min: n(slab.min_bill), bonus: n(slab.bonus) }))),
+    bands: highFirst(
+      bands.map((band) => ({
+        band: text(band.band),
+        min: n(band.min_target),
+        tiers: highFirst((band.tiers || []).map((tier) => ({ min: n(tier.min_achievement_pct), amount: n(tier.amount) }))),
+      })),
+    ),
   };
 }
 

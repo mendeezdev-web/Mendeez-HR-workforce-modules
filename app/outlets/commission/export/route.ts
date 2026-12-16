@@ -10,6 +10,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const who = await requireModule("outlets");
+  // The pay file is for managers and head office. A shop login sees its own shop's table on the page, not a download.
+  if (shopLock(who)) return new Response("Not allowed", { status: 403 });
   const url = new URL(request.url);
   const type = url.searchParams.get("type") === "managers" ? "managers" : "staff";
 

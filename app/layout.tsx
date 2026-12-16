@@ -1,4 +1,4 @@
-import { SESSION_COOKIE } from "@/lib/constants";
+import { READ_ONLY_NOTE, SESSION_COOKIE } from "@/lib/constants";
 import type { Metadata } from "next";
 import { Arimo } from "next/font/google";
 import { cookies } from "next/headers";
@@ -11,6 +11,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { navFor } from "@/lib/access";
 import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
 import { readSession } from "@/lib/services/auth";
+import { isReadOnlyLogin } from "@/lib/session";
 import "./globals.css";
 
 const arimo = Arimo({
@@ -47,7 +48,15 @@ export default async function RootLayout({
             {email ? (
               <>
                 <AppSidebar email={email} items={navFor(email)} />
-                <SidebarInset>{children}</SidebarInset>
+                <SidebarInset>
+                  {/* shop logins can look but not save until their module is cut over from the live dashboard */}
+                  {isReadOnlyLogin(email) ? (
+                    <p role="status" className="border-b bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+                      {READ_ONLY_NOTE}
+                    </p>
+                  ) : null}
+                  {children}
+                </SidebarInset>
               </>
             ) : (
               children
