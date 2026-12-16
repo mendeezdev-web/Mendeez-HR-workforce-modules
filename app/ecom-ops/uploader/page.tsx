@@ -6,6 +6,7 @@ import { SheetField } from "@/components/sheet-field";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { checkSheetAction, createDraftsAction, publishBatchAction } from "@/lib/actions/uploader";
 import { getBatch, listBatches } from "@/lib/live/product-uploader";
+import { CHECKER_MODEL } from "@/lib/live/claude-check";
 import { canPublish } from "@/lib/live/shopify-publish";
 import { requireModule } from "@/lib/access";
 
@@ -105,7 +106,7 @@ export default async function UploaderPage({ searchParams }: { searchParams: Pro
                   <TableHead className="text-right">Sizes</TableHead>
                   <TableHead className="text-right">On hand</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Checker</TableHead>
+                  <TableHead title={`The AI check of each row is done by Google Gemini (${CHECKER_MODEL}).`}>Checker (Gemini)</TableHead>
                   <TableHead>Notes</TableHead>
                 </TableRow>
               </TableHeader>

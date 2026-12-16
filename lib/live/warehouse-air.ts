@@ -37,9 +37,10 @@ air AS (
   WHERE ISNULL(m.Cancel,0)<>1 AND m.IssueDate>=DATEADD(DAY,-${WAREHOUSE_AIR_LOOKBACK},CAST(GETDATE() AS DATE)) AND r.RefIssueNo IS NULL)
 SELECT a.IssueNo AS issue_no, CONVERT(varchar(10),a.IssueDate,120) AS issue_date,
   DATEDIFF(DAY,a.IssueDate,GETDATE()) AS age_days, a.LocationFrm AS frm, a.LocationTo AS dest,
-  SUM(d.Qty) AS units
+  SUM(d.Qty) AS units, SUM(d.Qty*ISNULL(mm.PrimeCost,0)) AS cost_value
 FROM air a
 JOIN tblTransferIssueDesignDtl d ON d.IssueNo=a.IssueNo
+OUTER APPLY (SELECT TOP 1 PrimeCost FROM MasterData WHERE Barcode=d.Barcode) mm
 GROUP BY a.IssueNo, a.IssueDate, a.LocationFrm, a.LocationTo
 ORDER BY a.IssueDate ASC`,
     180_000,
@@ -55,6 +56,8 @@ ORDER BY a.IssueDate ASC`,
       from: names[fromCode] || fromCode,
       to: names[toCode] || toCode,
       units: num(row.units),
+      // valued at the item's prime cost, as the live dashboard does (the transfer line's own cost is mostly 0)
+      cost: num(row.cost_value),
     };
   });
   const stamp = new Date(Date.now() + 5 * 3600 * 1000);
@@ -102,7 +105,7 @@ export async function getWarehouseAir(raw: { flag?: string; from?: string; to?: 
   const flag = (WAREHOUSE_AIR_FLAGS as readonly string[]).includes(raw.flag || "") ? raw.flag as (typeof WAREHOUSE_AIR_FLAGS)[number] : "all";
   const q = text(raw.q, 80).toLowerCase();
   const today = pktToday();
-  const empty = { flag, from: "", to: "", q, today, refreshed: "", lookback: 365, error: "", count: 0, pieces: 0, stuck: 0, watch: 0, transit: 0, oldest: 0, froms: [] as { code: string; name: string }[], tos: [] as { code: string; name: string }[], rows: [] as WarehouseAirRow[] };
+  const empty = { flag, from: "", to: "", q, today, refreshed: "", lookback: 365, error: "", count: 0, pieces: 0, cost: 0, stuckCost: 0, stuck: 0, watch: 0, transit: 0, oldest: 0, froms: [] as { code: string; name: string }[], tos: [] as { code: string; name: string }[], rows: [] as WarehouseAirRow[] };
   const pack = await load();
   if (!pack) return { ...empty, error: "The in-air list is not on this server." };
   const from = pack.rows.some((row) => row.fromCode === raw.from) ? String(raw.from) : "";
@@ -127,6 +130,8 @@ export async function getWarehouseAir(raw: { flag?: string; from?: string; to?: 
     lookback: pack.lookback,
     count: aged.length,
     pieces: aged.reduce((sum, row) => sum + row.units, 0),
+    cost: aged.reduce((sum, row) => sum + (row.cost || 0), 0),
+    stuckCost: aged.filter((row) => row.flag === "stuck").reduce((sum, row) => sum + (row.cost || 0), 0),
     stuck: aged.filter((row) => row.flag === "stuck").length,
     watch: aged.filter((row) => row.flag === "watch").length,
     transit: aged.filter((row) => row.flag === "transit").length,

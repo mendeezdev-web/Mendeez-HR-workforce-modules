@@ -1,6 +1,6 @@
 // Saves one entry in a shop's cash book. Shared by the Cash page and the Petty cash page, so both check the same rules.
 // Server-only, and deliberately not a "use server" file: only the actions that call it are endpoints.
-import { CASH_FINANCE_ROLES, CASH_TYPES, EXPENSE_CATEGORIES, MAX_CASH_AMOUNT, REWARD_CATEGORY, SLIP_TYPES } from "@/lib/constants";
+import { CASH_FINANCE_ROLES, CASH_TYPES, EXPENSE_CATEGORIES, EXPENSE_PHOTO_REQUIRED, MAX_CASH_AMOUNT, REWARD_CATEGORY, SLIP_TYPES } from "@/lib/constants";
 import type { CashDoc } from "@/lib/types";
 import { person, shopLock } from "@/lib/access";
 import { checkSlip, saveCashSlip } from "@/lib/records/cash-slips";
@@ -132,6 +132,7 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
   }
   // A staff till reward is paid out of the till, so it must carry a photo of the bill as evidence.
   if (reward && !slip) return "rewardphoto";
+  if (type === "expense" && !reward && EXPENSE_PHOTO_REQUIRED.has(String(details.category || "")) && !slip) return "receiptphoto";
 
   const at = pktStamp();
   try {

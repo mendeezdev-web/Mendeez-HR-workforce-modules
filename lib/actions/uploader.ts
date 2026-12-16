@@ -6,7 +6,7 @@ import { requireModule } from "@/lib/access";
 import { checkSheet, createDrafts, publishBatch } from "@/lib/live/product-uploader";
 import { canPublish } from "@/lib/live/shopify-publish";
 
-// Check a pasted sheet. Writes nothing to Shopify (the Claude checker only reads the sheet).
+// Check a pasted sheet. Writes nothing to Shopify (the AI checker, which runs on Gemini, only reads the sheet).
 export async function checkSheetAction(formData: FormData) {
   const email = await requireModule("ecom-ops");
   const result = await checkSheet(String(formData.get("sheet") || ""), email, String(formData.get("label") || ""));

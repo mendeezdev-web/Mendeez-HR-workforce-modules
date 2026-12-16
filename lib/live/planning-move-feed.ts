@@ -139,7 +139,8 @@ function shareOut<T>(rows: T[], total: number, weight: (row: T) => number) {
 async function build(): Promise<MoveFeed> {
   const R = PLAN_RULES;
   const now = new Date(Date.now() + 5 * 3600 * 1000);
-  const capacityFile = (await readAppConfig<RawRecord>("shop_capacity")) || {};
+  const capacityDoc = await readAppConfig<RawRecord>("shop_capacity");
+  const capacityFile = capacityDoc || {};
   const capacity = (capacityFile.capacity_units as Record<string, number>) || {};
   const capOf = (code: string) => num(capacity[code]);
   const pushDoc = await readAppConfig<PushDoc>(PUSH_KEY).catch(() => null);
@@ -1430,6 +1431,10 @@ GROUP BY s.Location, ISNULL(m.ItemName,''), ISNULL(m.ColorName,''), CONVERT(char
 
   // ---- self-audit: the plan is a work order, so check it before anyone executes it
   const issues: string[] = [];
+  // A shop with no ceiling gets no refill and is never checked for being over-full, so say it instead of planning quietly without it.
+  const noCeiling = SHOP_CODES.filter((code) => capOf(code) <= 0);
+  if (!capacityDoc) issues.push("The shop capacity ceilings could not be read, so this plan was built with no ceiling for any shop: nothing is sent to a shop and no shop is checked for being over-full.");
+  else if (noCeiling.length) issues.push(`No capacity ceiling is saved for ${noCeiling.map((code) => placeName(code)).join(", ")}: the plan sends ${noCeiling.length === 1 ? "it" : "them"} nothing and does not check ${noCeiling.length === 1 ? "it" : "them"} for being over-full. Add the ceiling under Settings > Shop capacity.`);
   for (const entries of pool.values()) {
     for (const entry of entries) if (entry.taken > entry.onhand) issues.push(`${placeName(entry.loc)} is asked for ${entry.taken} of ${entry.bc} and holds ${entry.onhand}.`);
   }

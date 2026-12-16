@@ -7,7 +7,7 @@ import { askClaudeJson } from "@/lib/live/claude-check";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
 import { centralUnitsByBarcode, fillMissingAlt, logPublish, setActiveAndPublishOnline, uErr } from "@/lib/live/shopify-publish";
 
-// Product uploader: check (fixed rules + Shopify clashes + Claude checker), create DRAFTS, and Ata-only publish.
+// Product uploader: check (fixed rules + Shopify clashes + the AI checker, which runs on Gemini), create DRAFTS, and Ata-only publish.
 // Nothing is written to Shopify by checkSheet. createDrafts writes DRAFT products only (after a confirm tick).
 // publishBatch (Ata only) makes a draft ACTIVE and puts it on the Online Store, only when it has a picture,
 // central stock in GTech, and alt text.
@@ -356,7 +356,7 @@ export async function checkSheet(text: string, by: string, label: string): Promi
   const titles = new Set<string>();
   const products = rows.map((r) => buildProduct(r, meta, stock, titles));
 
-  // Shopify clashes first (cheap), then the Claude checker only for rows that still stand
+  // Shopify clashes first (cheap), then the AI checker only for rows that still stand
   const candidates = products.filter((p) => !p.rules.block.length);
   await pool(candidates, 4, async (p) => {
     try {

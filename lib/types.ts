@@ -7724,6 +7724,8 @@ export type WarehouseAirRow = {
   toCode: string;
   to: string;
   units: number;
+  /** The pieces at cost (GTech MasterData.PrimeCost), in rupees. */
+  cost: number;
   flag: "stuck" | "watch" | "transit";
   note: string;
 };

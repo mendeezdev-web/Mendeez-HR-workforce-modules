@@ -4819,6 +4819,7 @@ export const PETTY_MESSAGES: Record<string, [tone: "red" | "emerald", text: stri
   noreward: ["red", "That purchase is below the lowest reward slab, so it earns no till reward."],
   paid: ["red", "The reward on that purchase is already recorded in full."],
   rewardphoto: ["red", "A staff till reward needs a photo of the bill. Attach the photo, then save again. Nothing was saved."],
+  receiptphoto: ["red", "Alteration needs the receipt photo. Take a picture of the tailor's slip and attach it, then save again. Nothing was saved."],
   backdate: ["red", "That day is more than 31 days back. Ask finance to record it."],
   closed: ["red", "That month's petty cash record is closed. Ask finance to record it."],
   golive: ["red", "This shop has no opening count yet. Record the count of the drawer and the petty box first."],
@@ -5736,12 +5737,20 @@ export const EXPENSE_CATEGORIES: { code: string; name: string }[] = [
   { code: "0008", name: "Alteration" },
   { code: "0009", name: "Janitorial & Cleaning" },
   { code: "0010", name: "Money Change" },
+  { code: "0011", name: "Medical" },
+  { code: "0012", name: "Fee & Subscription" },
   { code: "0013", name: "Marketing & Advertisement" },
   { code: "0014", name: "Labour Inspection fee" },
+  { code: "0015", name: "Freight for FG" },
   { code: "0016", name: "Consumables" },
   { code: "0017", name: "Other Expenses" },
   { code: "0018", name: "Internet Charges" },
+  { code: "0019", name: "Security & Surveillance" },
+  { code: "0020", name: "Accommodation Expense" },
 ];
+
+/** Expense categories that must carry a receipt photo (0008 = Alteration: the tailor's slip), as on the live dashboard. */
+export const EXPENSE_PHOTO_REQUIRED = new Set<string>(["0008"]);
 
 export const MAX_CASH_AMOUNT = 10_000_000;
 

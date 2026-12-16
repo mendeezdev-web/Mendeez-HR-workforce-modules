@@ -103,6 +103,7 @@ export function CashNotice({ flag }: { flag: string | undefined }) {
     noreward: ["red", "That purchase is below the lowest reward slab, so it earns no till reward."],
     paid: ["red", "The reward on that purchase is already recorded in full."],
     rewardphoto: ["red", "A staff till reward needs a photo of the bill. Attach the photo, then save again. Nothing was saved."],
+    receiptphoto: ["red", "Alteration needs the receipt photo. Take a picture of the tailor's slip and attach it, then save again. Nothing was saved."],
     review: ["red", "Only finance and the area or regional managers review staff till rewards."],
     reviewnote: ["red", "Say in a few words why the reward is not right (at least 4 letters)."],
   };
