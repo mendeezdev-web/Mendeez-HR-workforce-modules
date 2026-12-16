@@ -1399,6 +1399,18 @@ export const XSTAK_MAX_PAGES = 50;
 
 export const XSTAK_TIMEOUT_MS = 30_000;
 
+/** The OMS statuses the courier cards read (lib/live/xstak-orders.ts). These two are the ones known to work. */
+export const XSTAK_STATUSES = ["DISPATCHED", "ORDER_DELIVERED"] as const;
+
+/** Days in one XStak read; the pieces of a window are read side by side. */
+export const XSTAK_CHUNK_DAYS = 5;
+
+/** XStak reads at the same time. */
+export const XSTAK_PARALLEL = 4;
+
+/** How long the E-com Ops board waits for XStak before it is built without it (the read goes on behind). */
+export const XSTAK_BOARD_WAIT_MS = 20_000;
+
 // ---- lib/api/shopify ----
 
 export const API = "2025-01";

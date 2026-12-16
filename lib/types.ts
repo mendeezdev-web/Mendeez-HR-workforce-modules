@@ -2428,6 +2428,9 @@ export type Page = { orders: { pageInfo: { hasNextPage: boolean; endCursor: stri
 // ---------- GTech dispatches and returns ----------
 export type Ship = { dc: string; date: string; order: string; courier: string; cn: string; retDc: string; retDate: string };
 
+/** One e-com order as XStak's order engine has it (lib/live/xstak-orders.ts). */
+export type XstakOrder = { order: string; status: string; tracking: string; courier: string; cn: string; at: string };
+
 // ---------- the board ----------
 export type Clock = { step: string; who: string; due: string; left_h: number };
 
@@ -2523,7 +2526,7 @@ export type OlderParcel = { dc: string; date: string; order: string; cn: string;
 export type Board = {
   built: string;
   ordersInWindow: number;
-  sources: { shopify: string; postex: string; gtech: string; stock: string; postexLive: boolean };
+  sources: { shopify: string; postex: string; gtech: string; stock: string; postexLive: boolean; xstak?: string };
   progress: ReturnType<typeof detailProgress> | null;
   kpi: { within24Pct: number | null; p50h: number | null; dispatched: number; late: BoardRow[] };
   cards: CardOut[];

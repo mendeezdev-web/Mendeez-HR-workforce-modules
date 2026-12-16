@@ -21,6 +21,7 @@ import { deskState } from "@/lib/records/ecom-desk";
 import { getStockLookup } from "./stock-lookup-feed";
 import { fileStatusByChallan } from "./courier-recon";
 import { detailProgress, historyOf, payOf, postexDeskConfigured, pxTime, readDeskPostex, refreshDetails } from "./ecom-postex-desk";
+import { readXstakForBoard } from "./xstak-orders";
 
 export const CARD_KEYS = CARDS.map((c) => c[0]) as CardKey[];
 
@@ -209,13 +210,15 @@ async function buildBoard(): Promise<Board> {
   const from = new Date(now + 5 * HOUR - STORE_DAYS * ECOM_BOARD_DAY).toISOString().slice(0, 10);
   const boardFrom = now - BOARD_DAYS * ECOM_BOARD_DAY;
 
-  const [ordersR, pxR, shipsR, stockR, deskR] = await Promise.allSettled([
+  const [ordersR, pxR, shipsR, stockR, deskR, xsR] = await Promise.allSettled([
     readOrders(),
     readDeskPostex(from),
     dbConfigured() ? getShipments() : Promise.reject(new Error("The GTech SQL login is not set")),
     getStockLookup(),
     deskState(),
+    readXstakForBoard(from),
   ]);
+  const xs = xsR.status === "fulfilled" ? xsR.value : { live: false as const, reason: "XStak did not answer" };
   if (ordersR.status === "rejected") throw ordersR.reason;
   const orders = ordersR.value;
   const pxRead = pxR.status === "fulfilled" ? pxR.value : { live: false as const, reason: "PostEx did not answer" };
@@ -404,14 +407,19 @@ async function buildBoard(): Promise<Board> {
     const name = courierName(s.courier);
     const o = orders.get(orderKey(s.order)) ?? orders.get(s.order) ?? null;
     const px = pxByCn.get(cnKey(s.cn)) ?? (name === "PostEx" ? pxByOrder.get(orderKey(s.order)) : undefined) ?? null;
+    // XStak: the live word for couriers with no API of their own (Dex and others); PostEx keeps its own feed
+    const xo = !px && xs.live ? xs.byOrder.get(orderKey(s.order)) ?? null : null;
     const lf = o?.ff.length ? o.ff[o.ff.length - 1] : null;
     const days = Math.round((Date.parse(today) - Date.parse(s.date)) / ECOM_BOARD_DAY);
     let status = "";
     let state: CourierState;
     if (px) status = `PostEx: ${px.st}`;
+    else if (xo) status = `XStak: ${xo.status === "ORDER_DELIVERED" ? "delivered" : `with the courier${xo.tracking && xo.tracking !== xo.status ? ` (${xo.tracking.replace(/_/g, " ").toLowerCase()})` : ""}`}`;
     else if (lf?.st) status = `Shopify: ${lf.st.replace(/_/g, " ").toLowerCase()}`;
     const courierReturned = px ? px.st === "Return" : false;
-    const delivered = px ? px.st === "Delivered" : Boolean(lf && /DELIVERED/i.test(lf.st)) || Boolean(o && o.cod && /^PAID$/i.test(o.fin));
+    const delivered = px
+      ? px.st === "Delivered"
+      : xo?.status === "ORDER_DELIVERED" || Boolean(lf && /DELIVERED/i.test(lf.st)) || Boolean(o && o.cod && /^PAID$/i.test(o.fin));
     if (s.retDate) state = "returned";
     else if (courierReturned) state = "not_posted";
     else if (px?.st === "Return In-Transit") state = "coming_back";
@@ -425,7 +433,8 @@ async function buildBoard(): Promise<Board> {
     const c = byCourier.get(s.courier) ?? {
       courier: s.courier, dispatched: 0, delivered: 0, returned: 0, coming_back: 0, not_posted: 0, not_posted_value: 0, in_transit: 0, missing: 0, missing_value: 0,
       return_rate: null, first: s.date, last: s.date,
-      source: s.courier !== "PostEx" ? "GTech dispatch + Shopify delivery status (no live courier feed)"
+      source: s.courier !== "PostEx"
+        ? xs.live ? "GTech dispatch + XStak live status (delivered or with the courier)" : `GTech dispatch + Shopify delivery status (XStak ${xs.reason})`
         : pxRead.live ? "GTech dispatch + PostEx live status" : "PostEx not read now: delivered and returned from Shopify and GTech only, so these lag",
     };
     c.dispatched++;
@@ -491,6 +500,7 @@ async function buildBoard(): Promise<Board> {
       postex: pxRead.live ? `live, read ${pxRead.at} PKT` : postexDeskConfigured() ? `not read: ${pxRead.reason}` : pxRead.reason,
       gtech: ships ? `live, ${ships.length} e-com challans since ${from}` : `not read: ${shipsR.status === "rejected" && shipsR.reason instanceof Error ? shipsR.reason.message : "GTech did not answer"}`,
       stock: net ? "live network stock" : "not read, so the out-of-stock card is empty",
+      xstak: xs.live ? `live, read ${xs.at} PKT (${xs.byOrder.size} orders)` : `not read: ${xs.reason}`,
       postexLive: pxRead.live,
     },
     progress: pxRead.live ? detailProgress(parcels, want) : null,

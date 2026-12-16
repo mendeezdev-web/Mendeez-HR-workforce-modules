@@ -35,7 +35,7 @@ function Sources({ board }: { board: Board }) {
   const p = board.progress;
   return (
     <p className="mt-3 text-xs text-muted-foreground">
-      Built {board.built} PKT from {board.window.board} ({n0(board.ordersInWindow)} orders). Shopify {board.sources.shopify}. PostEx {board.sources.postex}. GTech {board.sources.gtech}. Stock: {board.sources.stock}.
+      Built {board.built} PKT from {board.window.board} ({n0(board.ordersInWindow)} orders). Shopify {board.sources.shopify}. PostEx {board.sources.postex}. GTech {board.sources.gtech}.{board.sources.xstak ? ` XStak ${board.sources.xstak}.` : ""} Stock: {board.sources.stock}.
       {p ? ` PostEx step history read for ${n0(p.histRead)} of ${n0(p.histWanted)} parcels on the road; payment state read for ${n0(p.payRead)} of ${n0(p.payWanted)} delivered parcels${p.running ? " (still reading, numbers fill in on the next refresh)" : ""}. A parcel not read yet is left out of the rescue, hub, out-today and not-paid cards, never guessed.` : ""}
     </p>
   );
