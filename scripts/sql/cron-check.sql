@@ -17,8 +17,11 @@ from cron.job_run_details
 order by start_time desc
 limit 20;
 
--- 3. ONLY if query 1 shows the old address: point every job at the new one. This changes the jobs.
---    Remove the two dashes at the start of the next three lines, then run them.
--- select cron.alter_job(jobid, command := replace(command, 'mendeez-dashboard.vercel.app', 'mendeez-dashboard-delta.vercel.app'))
--- from cron.job
--- where command like '%mendeez-dashboard.vercel.app%';
+-- 3. What the calls got back in the last few hours. Read-only. 404 "deployment not found" = wrong address.
+select status_code, timed_out, error_msg, left(content, 100) as reply, created
+from net._http_response
+order by created desc
+limit 20;
+
+-- 4. The fix, if the replies are 404: the address lives inside the function the jobs call, not in the jobs.
+--    Run scripts/sql/cron-build-feeds.sql, which recreates that function with the live address.
