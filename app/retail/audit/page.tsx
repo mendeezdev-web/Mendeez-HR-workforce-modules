@@ -293,7 +293,7 @@ export default async function RetailAuditPage({
                       {row.closedHow ? <div className="text-xs text-muted-foreground">{row.closedHow}</div> : null}
                     </TableCell>
                     <TableCell className={`text-right ${row.tag != null && row.tag < 0 ? "text-red-700" : ""}`}>{money(row.tag)}</TableCell>
-                    <TableCell className={row.photo === "missing" ? "text-red-700" : row.photo === "seen" ? "text-emerald-700" : "text-muted-foreground"}>{photoText(row.photo)}</TableCell>
+                    <TableCell className={row.photo === "missing" ? "text-red-700" : row.photo === "seen" ? "text-emerald-700" : "text-muted-foreground"}>{row.photoId ? <a href={`/api/cash/slip?id=${row.photoId}`} target="_blank" rel="noreferrer" className="underline underline-offset-4">{photoText(row.photo)}</a> : photoText(row.photo)}</TableCell>
                   </TableRow>
                 ))}
                 {!problems.total ? <TableRow><TableCell colSpan={10}>No variances in {monthLabel(data.month)}.</TableCell></TableRow> : null}

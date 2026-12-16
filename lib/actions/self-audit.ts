@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { person, requireModule, shopLock } from "@/lib/access";
 import { scopedCodes } from "@/lib/access-shops";
 import { needsReasonStatus, reasonRules } from "@/lib/live/outlet-audit";
+import { checkSlip, saveCashSlip } from "@/lib/records/cash-slips";
 import { monthKey, readSelfAuditDoc, saveSelfAuditDoc } from "@/lib/records/self-audit";
 import { addDays, pktToday } from "@/lib/services/dates";
 import { shopByCode } from "@/lib/shops";
@@ -115,6 +116,57 @@ export async function recountCount(formData: FormData) {
       } else {
         got.L.month.days[got.day.date] = got.day;
         await saveCountDay(got.L, store);
+      }
+    }
+  } catch {
+    flag = "e=save";
+  }
+  backToAudit(store, flag);
+}
+
+/**
+ * The reason for a card that is still off after its recount: a reason from the list, a few words, and one photo of the
+ * counted pieces with today's code on paper. Opens a variance in the shop's round book and closes the day once every
+ * such card has its reason. The photo is checked and the request refused before anything is stored.
+ */
+export async function explainCount(formData: FormData) {
+  const email = await requireModule("outlets");
+  const store = await countShopFor(email, String(formData.get("shop") ?? ""));
+  if (!store) redirect("/outlets/audit");
+  const who = { email, name: person(email)?.name || email };
+  const id = String(formData.get("id") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim();
+  const note = String(formData.get("note") ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
+  const file = formData.get("slip");
+  let flag = "saved=1";
+  try {
+    const got = await loadCountDay(store, who);
+    if ("error" in got) {
+      flag = `e=${got.error}`;
+    } else {
+      const hasPhoto = !!file && typeof file === "object" && "arrayBuffer" in file && file.size > 0;
+      const refusal = R.explainRefusal(got.day, id, reason, hasPhoto, got.L.rules);
+      if (refusal) {
+        flag = `e=${refusal}`;
+      } else {
+        const picture = file as File;
+        const bytes = Buffer.from(await picture.arrayBuffer());
+        const type = String(picture.type || "").toLowerCase();
+        if (checkSlip(type, bytes)) {
+          flag = "e=explain-photo";
+        } else {
+          // the shop's evidence pictures share one table; entry_id says which day and card this one belongs to
+          const saved = await saveCashSlip({ shopCode: store, entryId: `count ${got.day.date} ${id}`.slice(0, 120), bytes, contentType: type, by: email });
+          const out = R.applyExplain(got.day, got.L.round, { id, reason, note, photo: saved.id }, got.book, got.L.rules, R.pktStamp(), who);
+          if (!out.ok) {
+            flag = `e=${out.code}`;
+          } else {
+            got.L.month.days[got.day.date] = got.day;
+            // the round book first: if the day's save then fails, the next try finds the variance and only closes the day
+            await saveCountRound(got.L, store);
+            await saveCountDay(got.L, store);
+          }
+        }
       }
     }
   } catch {

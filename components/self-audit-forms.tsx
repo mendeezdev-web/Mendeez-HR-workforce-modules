@@ -6,7 +6,8 @@ import type { CountView } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { recountCount, saveCountReason, startCount, submitCount } from "@/lib/actions/self-audit";
+import { SlipField } from "@/components/cash-forms";
+import { explainCount, recountCount, saveCountReason, startCount, submitCount } from "@/lib/actions/self-audit";
 
 /** Messages after a count action, from the ?saved / ?e / ?left query flags. */
 export function CountNotice({ flag, left }: { flag: string | undefined; left: string | undefined }) {
@@ -135,8 +136,39 @@ export function CountForm({ view, shop }: { view: CountView; shop: string }) {
       <section className="mt-6">
         {head}
         <p className="mt-2 text-sm text-amber-700">
-          {view.unexplained} {view.unexplained === 1 ? "card is" : "cards are"} still off after the recount. The reason and photo step is not in this dashboard yet, so it has to be finished on the existing count page.
+          {view.unexplained} {view.unexplained === 1 ? "card is" : "cards are"} still off after the recount. Give each one a reason and one photo of the counted pieces{view.code ? <> with the code <span className="font-semibold tabular-nums">{view.code}</span> written on paper</> : null}. Today&apos;s count closes when every card has its reason.
         </p>
+        {!view.reasons.length ? (
+          <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">No reasons are set up for the stock count yet, so a reason cannot be saved. Ask head office to add them to the stock count settings.</p>
+        ) : (
+          <div className="mt-3 grid items-start gap-3 lg:grid-cols-2">
+            {view.explain.map((row) => (
+              <form key={row.id} action={explainCount} className="flex flex-col gap-3 rounded-xl bg-card p-3 ring-1 ring-foreground/10">
+                {shopField}
+                <input type="hidden" name="id" value={row.id} />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{row.design}{row.colour ? <span className="font-normal text-muted-foreground"> · {row.colour}</span> : null}</p>
+                  {row.desc ? <p className="truncate text-xs text-muted-foreground">{row.desc}</p> : null}
+                </div>
+                <label className="flex flex-col gap-1 text-sm">
+                  Reason
+                  <NativeSelect name="reason" required defaultValue="">
+                    <NativeSelectOption value="" disabled>Pick a reason</NativeSelectOption>
+                    {view.reasons.map((reason) => <NativeSelectOption key={reason.key} value={reason.key}>{reason.label}{reason.ur ? ` · ${reason.ur}` : ""}</NativeSelectOption>)}
+                  </NativeSelect>
+                </label>
+                <label className="flex flex-col gap-1 text-sm">
+                  A few words (optional)
+                  <Input name="note" maxLength={200} placeholder="What happened" />
+                </label>
+                <SlipField label="Photo of the counted pieces" required />
+                <div>
+                  <Button type="submit" size="sm">Save the reason</Button>
+                </div>
+              </form>
+            ))}
+          </div>
+        )}
       </section>
     );
   }

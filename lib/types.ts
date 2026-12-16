@@ -6125,6 +6125,8 @@ export type AuditVariance = {
   repeat: boolean;
   sold: number;
   photo: "none" | "seen" | "missing" | "unchecked";
+  /** The picture's id when it is stored in this dashboard (opens at /api/cash/slip); "" for one kept in the old app. */
+  photoId: string;
 };
 
 export type AuditCategory = { category: string; count: number; net: number; tag: number | null };
@@ -7236,6 +7238,10 @@ export type CountView = {
   submittedAt: string | null;
   onTime: boolean | null;
   unexplained: number;
+  /** The cards still off after the recount, each waiting for a reason and a photo. Names only, never the book quantity. */
+  explain: CountRow[];
+  /** The reasons a shop picks from for such a card (the self-audit config). */
+  reasons: Reason[];
 };
 
 export type Who = { email: string; name: string };
@@ -8636,7 +8642,8 @@ export type Norm = { manager: string; staff: string[]; pending: string; none: bo
 
 // ---- lib/self-audit-rules ----
 
-export type Reason = { key: string; label: string };
+/** A reason a shop picks for a card that is still off. `ur` is the same reason in Urdu, shown beside the English. */
+export type Reason = { key: string; label: string; ur?: string };
 
 export type CalendarArea = { key: string; label: string; cats: string[]; split?: { cat: string; of: number; part: number } };
 

@@ -6,7 +6,8 @@ import { sessionEmail } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/cash/slip?id=<slip id>   the slip picture of a cash entry, for people who may see that shop's cash
+// GET /api/cash/slip?id=<slip id>   a shop evidence picture: the slip of a cash entry, or the photo given with the reason
+// for a stock-count difference. For people who may see that shop.
 export async function GET(request: Request) {
   const email = await sessionEmail();
   if (!email) return NextResponse.json({ error: "Sign in again." }, { status: 401 });

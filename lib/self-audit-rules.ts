@@ -2,9 +2,9 @@
 // comparison with the system, the category blocks and the submit / recount steps). Pure: no reads, no writes.
 // lib/live/self-audit-count.ts loads the records and calls these; lib/actions/self-audit.ts saves the result.
 //
-// NOT PORTED YET: the reason + photo step ("explain"), the GTech adjustment settle, and the vision check.
+// NOT PORTED YET: the vision check of the reason photo (advisory in the finance dashboard; it never blocked a shop).
 import { DEFAULTS, MIX_UP } from "@/lib/constants";
-import type { BlockJudge, Book, CalendarArea, Compared, Counts, Day, PlanEntry, Reason, Result, Round, RoundDoc, SelfAuditCard, SelfAuditOutcome, SelfAuditRules, SizeRow, VarUpdate } from "@/lib/types";
+import type { BlockJudge, Book, CalendarArea, Compared, Counts, Day, PlanEntry, Reason, Result, Round, RoundDoc, SelfAuditCard, SelfAuditOutcome, SelfAuditRules, SizeRow, VarUpdate, Variance } from "@/lib/types";
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 
@@ -595,4 +595,125 @@ export function applyRecount(day: Day, counts: Counts, book: Book, r: SelfAuditR
     if (day.status === "closed") day.closed_at = ts;
   }
   return { ok: true, counted: ids, varUpdates: [] };
+}
+
+// ---- the reason step ("explain"): a card still off after its recount ----
+
+export const varianceId = (store: string, date: string, n: number) => `AUD-${store.slice(-3)}-${date.replace(/-/g, "")}-${n}`;
+
+/** Why a reason cannot be taken for this card, as a flag for the page ("" when it can). Checked before the photo is stored. */
+export function explainRefusal(day: Day, id: string, reason: string, hasPhoto: boolean, r: SelfAuditRules): string {
+  if (!r.reasons.some((x) => x.key === reason)) return "explain-reason";
+  if (day.pending.includes(id)) return "explain-recount";
+  if (!day.unexplained.includes(id)) return "explain-card";
+  if (!hasPhoto) return "explain-photo";
+  return "";
+}
+
+/**
+ * Records the reason for a card that is still off after its recount. Opens a variance in the shop's round book (the
+ * block's share of the difference for this card; the rest of its difference was a mix-up), marks the card on the day,
+ * and closes the day once no card is waiting. Saving twice for the same card returns the variance already opened.
+ * The caller saves the round book first, then the month: if the second write fails, the next try finds the variance.
+ */
+export function applyExplain(
+  day: Day,
+  doc: RoundDoc,
+  input: { id: string; reason: string; note: string; photo: string },
+  book: Book,
+  r: SelfAuditRules,
+  ts: string,
+  who: { email: string; name: string },
+): { ok: false; code: string } | { ok: true; variance: Variance } {
+  const refusal = explainRefusal(day, input.id, input.reason, !!input.photo, r);
+  if (refusal) return { ok: false, code: refusal };
+  const res = day.results[input.id];
+  const plan = day.plan.find((p) => p.id === input.id);
+  if (!res || !plan) return { ok: false, code: "explain-card" };
+  const store = day.store;
+  const reasonDef = r.reasons.find((x) => x.key === input.reason)!;
+  const card = book.byId[input.id] || null;
+
+  let variance = doc.variances.find((v) => v.store === store && v.date === day.date && v.card === input.id && v.status === "open") || null;
+  if (!variance) {
+    const cmp = res.recount || res;
+    const diff = res.var_diff == null ? cmp.diff : res.var_diff;
+    const [design, colour] = input.id.split("|");
+    variance = {
+      id: varianceId(store, day.date, doc.next_var || 1),
+      store,
+      date: day.date,
+      card: input.id,
+      design: card?.design || design,
+      desc: card?.desc || "",
+      colour: card?.colour || colour || "",
+      category: card?.category || "",
+      img: card?.img || null,
+      kind: diff < 0 ? "short" : "over",
+      expected: cmp.expected,
+      counted: cmp.counted,
+      diff,
+      card_diff: cmp.diff,
+      block: res.block || null,
+      sizes: cmp.sizes || null,
+      first_count: { counted: res.counted, diff: res.diff },
+      cost_each: Number(card?.cost) || 0,
+      price_each: Number(card?.price) || 0,
+      reason: input.reason,
+      reason_label: reasonDef.label,
+      note: input.note,
+      photo: input.photo,
+      photo_code: day.code || null,
+      photo_check: null,
+      status: "open",
+      opened_at: ts,
+      by: who.email,
+      by_name: who.name,
+      // the GTech adjustment per size when the variance was opened: a later change settles it (resolveAdjusted)
+      adj_base: Object.fromEntries((card?.sizes || []).map((s) => [s.bc, Number(s.adj) || 0])),
+      sold_today: res.sold_today || 0,
+      out_today: res.out_today || 0,
+      in_today: res.in_today || 0,
+      stock_generated: book.generated || null,
+      recount: null,
+    };
+    doc.variances.push(variance);
+    doc.next_var = (doc.next_var || 1) + 1;
+  }
+
+  res.var_id = variance.id;
+  (res as Result & { reason?: string }).reason = input.reason;
+  day.unexplained = day.unexplained.filter((x) => x !== input.id);
+  if (!day.pending.length && !day.unexplained.length && day.status !== "closed") {
+    day.status = "closed";
+    day.closed_at = ts;
+  }
+  return { ok: true, variance };
+}
+
+/**
+ * Closes the open variances whose card has had a stock adjustment posted in GTech since the variance was opened
+ * (the per-size adjustment moved from adj_base). Returns how many were closed.
+ */
+export function resolveAdjusted(doc: RoundDoc, book: Book, today: string, ts: string): number {
+  let changed = 0;
+  for (const v of doc.variances) {
+    const base = v.adj_base as Record<string, number> | undefined;
+    if (v.status !== "open" || !base) continue;
+    const card = book.byId[v.card];
+    if (!card) continue;
+    const moves: { bc: string; size: string; delta: number }[] = [];
+    for (const s of card.sizes) {
+      if (base[s.bc] === undefined) continue;
+      const delta = (Number(s.adj) || 0) - (Number(base[s.bc]) || 0);
+      if (delta !== 0) moves.push({ bc: s.bc, size: s.size, delta });
+    }
+    if (!moves.length) continue;
+    v.status = "adjusted";
+    v.closed_at = ts;
+    v.closed_how = "GTech adjustment " + moves.map((m) => (m.delta > 0 ? "+" : "") + m.delta + " " + m.size).join(", ") + " seen " + today;
+    v.adjustments = moves;
+    changed++;
+  }
+  return changed;
 }

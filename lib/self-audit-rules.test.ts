@@ -107,3 +107,100 @@ describe("self-audit submit", () => {
     expect(day.results["D2|NVY"].final).toBe("found_on_recount");
   });
 });
+
+// ---- the reason step: a card still off after its recount (ported from the finance dashboard) ----
+
+describe("self-audit reason for a card still off", () => {
+  const who = { email: "shop@x", name: "Shop" };
+  const withReasons = R.rulesFrom({
+    start_date: "2026-10-05", cards_per_day: 25, tolerance: { min_system: 20, pieces: 1 }, deadline: "16:00", deadline_friday: "20:00",
+    reasons: [{ key: "theft", label: "Suspected theft" }, { key: "miscount", label: "Counted wrong earlier" }],
+  });
+  const OFF = "D2|NVY";
+
+  /** A day whose D2|NVY card is 3 pieces short on the count and still 3 short on the size recount. */
+  function stillOff() {
+    const b = book();
+    const { doc, day } = openDay(b);
+    const counts: Counts = {};
+    for (const p of day.plan) {
+      const c = b.byId[p.id];
+      counts[p.id] = { n: c.id === OFF ? c.total - 3 : c.total, sizes: p.sizes_required ? Object.fromEntries(c.sizes.map((s) => [s.bc, s.qty])) : null };
+    }
+    R.applySubmit(day, counts, b, withReasons, "2026-12-04 10:00:00", who);
+    const sizes = Object.fromEntries(b.byId[OFF].sizes.map((s) => [s.bc, s.qty - 3]));
+    R.applyRecount(day, { [OFF]: { n: null, sizes } }, b, withReasons, "2026-12-04 10:30:00");
+    return { b, doc, day };
+  }
+
+  it("leaves the day waiting for a reason, not closed", () => {
+    const { day } = stillOff();
+    expect(day.status).toBe("explain");
+    expect(day.unexplained).toEqual([OFF]);
+    expect(day.closed_at).toBeNull();
+  });
+
+  it("refuses a reason that is not on the list, a missing photo, and a card that is not waiting", () => {
+    const { day } = stillOff();
+    expect(R.explainRefusal(day, OFF, "made-up", true, withReasons)).toBe("explain-reason");
+    expect(R.explainRefusal(day, OFF, "theft", false, withReasons)).toBe("explain-photo");
+    expect(R.explainRefusal(day, "D1|BLK", "theft", true, withReasons)).toBe("explain-card");
+    expect(R.explainRefusal(day, OFF, "theft", true, withReasons)).toBe("");
+  });
+
+  it("asks for the recount first while the card is still pending", () => {
+    const b = book();
+    const { day } = openDay(b);
+    const counts: Counts = {};
+    for (const p of day.plan) {
+      const c = b.byId[p.id];
+      counts[p.id] = { n: c.id === OFF ? c.total - 3 : c.total, sizes: p.sizes_required ? Object.fromEntries(c.sizes.map((s) => [s.bc, s.qty])) : null };
+    }
+    R.applySubmit(day, counts, b, withReasons, "2026-12-04 10:00:00", who);
+    expect(R.explainRefusal(day, OFF, "theft", true, withReasons)).toBe("explain-recount");
+  });
+
+  it("opens a variance with the shortage, the reason and the photo, and closes the day", () => {
+    const { b, doc, day } = stillOff();
+    const out = R.applyExplain(day, doc, { id: OFF, reason: "theft", note: "two shelves checked", photo: "CS-00100010001-1765000000000" }, b, withReasons, "2026-12-04 11:00:00", who);
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.variance).toMatchObject({
+      id: "AUD-001-20261204-1", store: "001", date: "2026-12-04", card: OFF, design: "D2", colour: "NVY", kind: "short", expected: 5, counted: 2, diff: -3,
+      reason: "theft", reason_label: "Suspected theft", note: "two shelves checked", photo: "CS-00100010001-1765000000000", status: "open", by: "shop@x",
+    });
+    expect(doc.variances).toHaveLength(1);
+    expect(doc.next_var).toBe(2);
+    expect(day.results[OFF].var_id).toBe("AUD-001-20261204-1");
+    expect(day.unexplained).toEqual([]);
+    expect(day.status).toBe("closed");
+    expect(day.closed_at).toBe("2026-12-04 11:00:00");
+  });
+
+  it("does not open a second variance when the day's save failed and the reason is sent again", () => {
+    const { b, doc, day } = stillOff();
+    const before = JSON.parse(JSON.stringify(day)) as Day;
+    R.applyExplain(day, doc, { id: OFF, reason: "theft", note: "", photo: "CS-1" }, b, withReasons, "2026-12-04 11:00:00", who);
+    // the round book was saved, the day was not: the same request arrives again against the old day
+    const again = R.applyExplain(before, doc, { id: OFF, reason: "theft", note: "", photo: "CS-2" }, b, withReasons, "2026-12-04 11:01:00", who);
+    expect(again.ok).toBe(true);
+    expect(doc.variances).toHaveLength(1);
+    expect(doc.next_var).toBe(2);
+    expect(before.status).toBe("closed");
+    expect(before.results[OFF].var_id).toBe("AUD-001-20261204-1");
+  });
+
+  it("closes an open variance once GTech posts an adjustment for the card, and not before", () => {
+    const { b, doc, day } = stillOff();
+    R.applyExplain(day, doc, { id: OFF, reason: "theft", note: "", photo: "CS-1" }, b, withReasons, "2026-12-04 11:00:00", who);
+    expect(R.resolveAdjusted(doc, b, "2026-12-05", "2026-12-05 09:00:00")).toBe(0);
+    expect(doc.variances[0].status).toBe("open");
+
+    const adjusted = book();
+    adjusted.byId[OFF].sizes[0].adj = -3;
+    expect(R.resolveAdjusted(doc, adjusted, "2026-12-06", "2026-12-06 09:00:00")).toBe(1);
+    expect(doc.variances[0]).toMatchObject({ status: "adjusted", closed_at: "2026-12-06 09:00:00", closed_how: "GTech adjustment -3 S seen 2026-12-06" });
+    // a closed variance is left alone
+    expect(R.resolveAdjusted(doc, adjusted, "2026-12-07", "2026-12-07 09:00:00")).toBe(0);
+  });
+});

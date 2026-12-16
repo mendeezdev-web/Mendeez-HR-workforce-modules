@@ -255,6 +255,7 @@ function varianceOf(row: Record<string, unknown>, book: RetailAuditBook, today: 
     repeat: !!row.repeat_found,
     sold: Number(row.sold_today) || 0,
     photo: photoOf(row),
+    photoId: /^CS-\d{11}-\d{10,16}$/.test(String(row.photo || "")) ? String(row.photo) : "",
   };
 }
 

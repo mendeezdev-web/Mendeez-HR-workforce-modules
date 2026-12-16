@@ -75,6 +75,9 @@ export async function loadCountDay(store: string, who: Who): Promise<{ error: st
   if (!L.book) return { error: "nofeed" };
   if (!R.isWorkingDay(L.today, L.rules)) return { error: "rest" };
   const book = L.book;
+  // A variance whose stock was corrected in GTech since it was opened is closed here, as the finance dashboard did
+  // each time the shop's count was opened. A failed save is retried at the next visit.
+  if (R.resolveAdjusted(L.round, book, L.today, R.pktStamp())) await saveCountRound(L, store);
   let day = L.month.days[L.today] || null;
   if (!day) {
     reconcile(L);
@@ -128,7 +131,7 @@ export async function saveCountRound(L: Loaded, store: string) {
 export async function countView(store: string, who: Who): Promise<CountView> {
   const got = await loadCountDay(store, who);
   const today = pktToday();
-  const base = { store, date: today, deadline: "", startedAt: null, submittedAt: null, onTime: null, code: null, area: null, unexplained: 0 };
+  const base = { store, date: today, deadline: "", startedAt: null, submittedAt: null, onTime: null, code: null, area: null, unexplained: 0, explain: [], reasons: [] };
   if ("error" in got) {
     return { ...base, workingToday: got.error !== "rest", status: got.error, rows: [] };
   }
@@ -158,5 +161,7 @@ export async function countView(store: string, who: Who): Promise<CountView> {
     submittedAt: day.submitted_at,
     onTime: day.on_time,
     unexplained: day.unexplained.length,
+    explain: day.status === "explain" ? day.plan.filter((p) => day.unexplained.includes(p.id)).map(rowFor) : [],
+    reasons: L.rules.reasons,
   };
 }
