@@ -5884,3 +5884,17 @@ export const COMPETITOR_ADS = 12;
  * Kingdom and the European Union, so these are the only places a competitor's ads can be read from.
  */
 export const AD_LIBRARY_COUNTRIES = ["GB", "IE", "DE", "FR", "NL", "BE", "ES", "IT", "PT", "SE", "DK", "FI", "AT", "PL", "GR", "CZ", "HU", "RO", "BG", "HR", "SK", "SI", "LT", "LV", "EE", "LU", "MT", "CY"] as const;
+
+// ---- lib/live/ad-channels ----
+
+/** app_config key for the stored TikTok / Snapchat figures (pulled through Supermetrics, not read live). */
+export const AD_CHANNELS_KEY = "marketing_ad_channels";
+
+/** The channels that are stored as dated snapshots, with the ad account each one must come from. */
+export const AD_CHANNELS = [
+  { id: "tiktok", label: "TikTok", accountId: "7177202828169986049" },
+  { id: "snapchat", label: "Snapchat", accountId: "b72425b3-c617-4093-ad72-e8a9306a265c" },
+] as const;
+
+/** A stored figure older than this many days is marked as old on the page. */
+export const AD_CHANNEL_OLD_DAYS = 2;

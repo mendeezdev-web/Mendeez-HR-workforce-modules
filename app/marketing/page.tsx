@@ -4,6 +4,7 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { getMeta, metaConfigured, metaProblem } from "@/lib/api/meta";
+import { adChannelViews } from "@/lib/live/ad-channels";
 import { BriefingTab } from "./_tabs/briefing";
 import { PulseTab } from "./_tabs/pulse";
 import { MonthlyTab } from "./_tabs/monthly";
@@ -98,16 +99,18 @@ export default async function MarketingPage({
     try {
       meta = await getMeta();
     } catch (e) {
-      error = `${metaProblem(e)} Google, TikTok, and Snapchat are not connected.`;
+      error = `${metaProblem(e)} Google is not connected.`;
     }
   }
+
+  const channels = await adChannelViews();
 
   const campaigns = slicePage(meta?.month.campaigns || [], readPage(q.page));
 
   return (
     <Shell title="Marketing" email={email}>
       {tabs}
-      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Meta spend is read when this page opens. Google, TikTok, and Snapchat stay blank until those accounts are connected. Nothing here is filled from an old file.</Info></p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Meta spend is read when this page opens. TikTok and Snapchat are not read live: they are pulled once a day through Supermetrics, and each card shows the date of its pull. Snapchat is billed in dollars and shown in rupees. Google stays blank until that account is connected.</Info></p>
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {meta ? (
         <>
@@ -145,8 +148,16 @@ export default async function MarketingPage({
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Other channels</h2>
       <ul className="mt-2 grid gap-2 text-sm">
         <li className={CARD + " px-4 py-3"}>Google · not connected</li>
-        <li className={CARD + " px-4 py-3"}>TikTok · not connected</li>
-        <li className={CARD + " px-4 py-3"}>Snapchat · not connected</li>
+        {channels.map((c) => c.asOf ? (
+          <li key={c.id} className={CARD + " px-4 py-3"}>
+            <p>{c.label} · {money(c.month.spend)} this month · {money(c.week.spend)} last 7 days</p>
+            <p className="mt-1 text-muted-foreground">
+              {pkr.format(Math.round(c.month.purchases))} purchases · ROAS {c.month.spend > 0 ? (c.month.revenue / c.month.spend).toFixed(2) : "0.00"} · pulled {c.asOf}{c.old ? ", so these figures are old" : ""}
+            </p>
+          </li>
+        ) : (
+          <li key={c.id} className={CARD + " px-4 py-3"}>{c.label} · no figures pulled yet</li>
+        ))}
       </ul>
     </Shell>
   );

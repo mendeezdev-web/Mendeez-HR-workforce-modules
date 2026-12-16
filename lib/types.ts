@@ -9136,3 +9136,20 @@ export type CompetitorScan = {
   ideas: CompetitorIdeas | null;
   ideasError: string;
 };
+
+// ---- lib/live/ad-channels ----
+
+export type AdChannelId = "tiktok" | "snapchat";
+
+export type AdChannelPeriod = { spend: number; purchases: number; revenue: number };
+
+/** One channel's figures as pulled on `asOf` (YYYY-MM-DD, Pakistan date), in the ad account's own currency. */
+export type AdChannelSnapshot = {
+  accountId: string;
+  currency: "PKR" | "USD";
+  asOf: string;
+  month: AdChannelPeriod;
+  week: AdChannelPeriod;
+};
+
+export type AdChannelsDoc = Partial<Record<AdChannelId, AdChannelSnapshot>>;
