@@ -1,9 +1,10 @@
+import { sqlText } from "@/lib/services/sql";
 import { FRESH_MS_1_MIN, PLANNING_SELL, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { OpenPo, PoColour, ProductionView } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 
-const SHOP_LIST = SHOPS.map((s) => `'${s.code}'`).join(",");
+const SHOP_LIST = SHOPS.map((s) => sqlText(s.code)).join(",");
 
 function n(v: unknown) {
   const x = Number(v);

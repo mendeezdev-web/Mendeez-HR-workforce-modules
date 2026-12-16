@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { NON_RETAIL, TTL } from "@/lib/constants";
 import type { Queryable } from "@/lib/types";
 import { cached } from "@/lib/services/cache";
@@ -23,7 +24,7 @@ export function retailExclusion(names: Record<string, string>) {
   }
   const inList = codes
     .filter((c) => /^\d{5,20}$/.test(c))
-    .map((c) => `'${c}'`)
+    .map((c) => sqlText(c))
     .join(",");
   return (
     (inList ? ` AND s.Location NOT IN (${inList})` : "") +

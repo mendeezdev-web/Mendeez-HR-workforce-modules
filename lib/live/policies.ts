@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { AREAS, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { Edit, EditRow, PolicyCheck, PolicyDoc, RawFile } from "@/lib/types";
 import { pktToday } from "@/lib/services/dates";
@@ -7,7 +8,7 @@ import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 
-const LIST = SHOPS.map((s) => `'${s.code}'`).join(",");
+const LIST = SHOPS.map((s) => sqlText(s.code)).join(",");
 
 /** Saved rule edits by policy id. Throws when the table cannot be read, so a page never shows the old text as current. */
 async function edits(): Promise<Record<string, Edit>> {

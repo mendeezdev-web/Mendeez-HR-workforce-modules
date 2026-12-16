@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { FRESH_MS_5_MIN, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { RawRecord, ShopCashBank, ShopCashCardTerminal, ShopCashDay, ShopCashExpense, ShopCashFeed, ShopCashShop, ShopCashTerminal } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
@@ -57,7 +58,7 @@ function termKey(value: unknown) {
 
 /** the 9 shops: the retail network, in code order */
 const CODES: string[] = [...SHOPS.map((shop) => shop.code)].sort();
-const IN_LIST = `(${CODES.map((code) => `'${code}'`).join(",")})`;
+const IN_LIST = `(${CODES.map((code) => sqlText(code)).join(",")})`;
 
 async function build(): Promise<ShopCashFeed> {
   const { today, stamp } = pktNow();
@@ -89,12 +90,12 @@ SELECT Location loc, CAST(BillDate AS DATE) d, SUM(CASE WHEN ${giftCase} = 1 THE
   SUM(CASE WHEN ISNULL(RadioReturn,'')='True' AND ISNULL(ReturnTender,'') = 'Cash' THEN -ISNULL(NetReceivableAmount,0) ELSE 0 END) refund_cash,
   SUM(CASE WHEN ISNULL(RadioReturn,'')='True' THEN 1 ELSE 0 END) return_bills
 FROM tblPosMst
-WHERE BillDate >= '${from}' AND BillDate < '${fmtT}' AND Location IN ${IN_LIST}
+WHERE BillDate >= ${sqlText(from)} AND BillDate < ${sqlText(fmtT)} AND Location IN ${IN_LIST}
 GROUP BY Location, CAST(BillDate AS DATE);
 
 SELECT Location loc, CAST(BillDate AS DATE) d, ISNULL(LTRIM(RTRIM(Terminal)),'') t, SUM(ISNULL(DRCRAmount,0)) card, COUNT(*) bills
 FROM tblPosMst
-WHERE BillDate >= '${from}' AND BillDate < '${fmtT}' AND Location IN ${IN_LIST} AND ISNULL(DRCRAmount,0) <> 0
+WHERE BillDate >= ${sqlText(from)} AND BillDate < ${sqlText(fmtT)} AND Location IN ${IN_LIST} AND ISNULL(DRCRAmount,0) <> 0
 GROUP BY Location, CAST(BillDate AS DATE), ISNULL(LTRIM(RTRIM(Terminal)),'');
 `,
       180_000,
@@ -117,26 +118,26 @@ SELECT Code, Name FROM tblTerminal;
 SELECT Location loc, SUM(CASE WHEN ${giftCase} = 1 THEN 0 ELSE 1 END) bills,
   SUM(CASE WHEN ${giftCase} = 1 THEN 0 ELSE ISNULL(NetReceivableAmount,0) END) net,
   SUM(ISNULL(CashAmount,0)-ISNULL(ChangeDue,0)) cash, SUM(ISNULL(DRCRAmount,0)) card
-FROM tblPosMst WHERE BillDate >= '${fmtT}' AND BillDate < '${tomorrow}' AND Location IN ${IN_LIST} GROUP BY Location;
+FROM tblPosMst WHERE BillDate >= ${sqlText(fmtT)} AND BillDate < ${sqlText(tomorrow)} AND Location IN ${IN_LIST} GROUP BY Location;
 
 SELECT Location loc, ISNULL(LTRIM(RTRIM(Terminal)),'') t, SUM(ISNULL(DRCRAmount,0)) card, COUNT(*) bills
-FROM tblPosMst WHERE BillDate >= '${fmtT}' AND BillDate < '${tomorrow}' AND Location IN ${IN_LIST} AND ISNULL(DRCRAmount,0) <> 0
+FROM tblPosMst WHERE BillDate >= ${sqlText(fmtT)} AND BillDate < ${sqlText(tomorrow)} AND Location IN ${IN_LIST} AND ISNULL(DRCRAmount,0) <> 0
 GROUP BY Location, ISNULL(LTRIM(RTRIM(Terminal)),'');
 
 SELECT Location loc, CAST(SaleDate AS DATE) d, OpeningCash, CashSales, TotalCreditCard, TotalOnAccount, TotalSales, TotalExpenses,
   DepositedCashinBank, TransferedCashToHO, TransferedCashAgency, NetAvailableCash, OpeningPettyCash, ReceivePettyCash, ClosingPettyCash,
   Closed, VoucherNo, Adjustment, RemarksCashInBank
-FROM tblDailyCashActivity WHERE SaleDate >= '${from}' AND SaleDate < '${fmtT}' AND Location IN ${IN_LIST};
+FROM tblDailyCashActivity WHERE SaleDate >= ${sqlText(from)} AND SaleDate < ${sqlText(fmtT)} AND Location IN ${IN_LIST};
 
 SELECT e.Location loc, CAST(e.SaleDate AS DATE) d, e.Expense code, f.Name name, e.Description descr, e.Amount amt
 FROM tblDailyCashActivityExpense e LEFT JOIN tblExpenseFile f ON f.Code=e.Expense
-WHERE e.SaleDate >= '${from}' AND e.SaleDate < '${fmtT}' AND e.Location IN ${IN_LIST};
+WHERE e.SaleDate >= ${sqlText(from)} AND e.SaleDate < ${sqlText(fmtT)} AND e.Location IN ${IN_LIST};
 
 SELECT Location loc, CAST(SaleDate AS DATE) d, Terminal t, GtechAmount gtech, SettlementAmount settle, BatchNo batch, Remarks
-FROM tblDailyCashActivityTerminal WHERE SaleDate >= '${from}' AND SaleDate < '${fmtT}' AND Location IN ${IN_LIST};
+FROM tblDailyCashActivityTerminal WHERE SaleDate >= ${sqlText(from)} AND SaleDate < ${sqlText(fmtT)} AND Location IN ${IN_LIST};
 
 SELECT Location loc, CAST(SaleDate AS DATE) d, TransferType ttype, Remarks ref, Amount amt, FundTransfer fund
-FROM tblDailyCashActivityTransferBank WHERE SaleDate >= '${from}' AND SaleDate < '${fmtT}' AND Location IN ${IN_LIST};
+FROM tblDailyCashActivityTransferBank WHERE SaleDate >= ${sqlText(from)} AND SaleDate < ${sqlText(fmtT)} AND Location IN ${IN_LIST};
 
 SELECT a.Location loc, CAST(a.SaleDate AS DATE) d, a.OpeningCash, a.NetAvailableCash, a.ClosingPettyCash
 FROM tblDailyCashActivity a

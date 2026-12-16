@@ -63,7 +63,7 @@ async function build(shop: string): Promise<OutletReportFeed> {
   const monthStart = `${today.slice(0, 8)}01`;
   const mine = `s.Location=${sqlText(shop)}`;
   // the bills of one shop from `from` up to (not including) `to`
-  const span = (from: string, to: string) => `${mine} AND s.BillDate>='${from}' AND s.BillDate<'${to}'`;
+  const span = (from: string, to: string) => `${mine} AND s.BillDate>=${sqlText(from)} AND s.BillDate<${sqlText(to)}`;
 
   const daysSql = (hist: string) => `
 SELECT CONVERT(char(10),s.BillDate,126) d,

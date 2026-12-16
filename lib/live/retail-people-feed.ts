@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { FRESH_MS_1_MIN, SERVE_STALE, SHOPS, WINDOW_DAYS_180 } from "@/lib/constants";
 import type { RetailPeopleFeed, RetailPerson } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
@@ -35,7 +36,7 @@ function day(value: unknown) {
 
 async function load(): Promise<RetailPeopleFeed> {
   await getPool();
-  const codes = SHOPS.map((shop) => `'${shop.code}'`).join(",");
+  const codes = SHOPS.map((shop) => sqlText(shop.code)).join(",");
   const [sold, master] = await gtechBatch(
     `
 SELECT LTRIM(RTRIM(s.SalesPerson)) AS code, COUNT(DISTINCT s.BillNo) AS bills,

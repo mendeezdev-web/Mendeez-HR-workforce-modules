@@ -6,6 +6,7 @@
 //   Shop records        : Cash Deposits and Card Settlements from My Outlet > Cash (app_shop_cash_entries), less voids.
 //   GL account list     : the chart of accounts saved in the app (app_config gl_classification), for the book form.
 // Each read reports its own failure, so one dead source leaves the others on the page.
+import { sqlText } from "@/lib/services/sql";
 import { BANKS, FRESH_S_10_MIN, SERVE_STALE } from "@/lib/constants";
 import type { BankReconCashRow, GtechTxn, ShopRecord } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
@@ -21,20 +22,20 @@ const s = (v: unknown) => (v == null ? "" : String(v).trim());
 /** GTech receipts, payments, and journal lines on the two bank ledgers, dated [from, to]. Cancelled receipts are left out. */
 export async function gtechBankTxns(from: string, to: string): Promise<GtechTxn[]> {
   if (!isDay(from) || !isDay(to)) throw new Error("bad dates");
-  const codes = BANKS.map((b) => `'${b.gl_code}'`).join(",");
+  const codes = BANKS.map((b) => sqlText(b.gl_code)).join(",");
   return cached(`bank:gtech:${from}:${to}`, FRESH_S_10_MIN, async () => {
     const receipts = await gtechRows(`
 SELECT r.EntryNo AS entry_no, ISNULL(r.VoucherNo,'') AS voucher, CONVERT(varchar(10), r.EntryDate, 23) AS d, ISNULL(r.Party,'') AS party,
   ISNULL((SELECT TOP 1 c.ClientName FROM tblClientMaster c WHERE c.ClientCode = r.Party),'') AS party_name,
   ISNULL(r.ReceiptAmount,0) AS amount, ISNULL(r.CreditAccount,'') AS gl, ISNULL(r.ChequeNo,'') AS ref, r.Bank AS bank
 FROM tblReceiptVoucherMst r
-WHERE r.Bank IN (${codes}) AND ISNULL(r.Cancel,0) = 0 AND r.EntryDate >= '${from}' AND r.EntryDate < DATEADD(DAY,1,'${to}')
+WHERE r.Bank IN (${codes}) AND ISNULL(r.Cancel,0) = 0 AND r.EntryDate >= ${sqlText(from)} AND r.EntryDate < DATEADD(DAY,1,${sqlText(to)})
 ORDER BY r.EntryDate, r.EntryNo;`);
     const payments = await gtechRows(`
 SELECT p.EntryNo AS entry_no, ISNULL(p.VoucherNo,'') AS voucher, CONVERT(varchar(10), p.EntryDate, 23) AS d, ISNULL(p.Supplier,'') AS party,
   ISNULL(p.PaidTo,'') AS party_name, ISNULL(p.PaidAmount,0) AS amount, ISNULL(p.ChequeNo,'') AS ref, p.Bank AS bank, ISNULL(p.Status,'') AS status
 FROM tblPaymentVoucherMst p
-WHERE p.Bank IN (${codes}) AND p.EntryDate >= '${from}' AND p.EntryDate < DATEADD(DAY,1,'${to}')
+WHERE p.Bank IN (${codes}) AND p.EntryDate >= ${sqlText(from)} AND p.EntryDate < DATEADD(DAY,1,${sqlText(to)})
 ORDER BY p.EntryDate, p.EntryNo;`);
     const out: GtechTxn[] = [];
     for (const r of receipts) {
@@ -54,7 +55,7 @@ SELECT m.VoucherNo AS voucher, m.BillNo AS bill, CONVERT(varchar(10), m.BillDate
   ROW_NUMBER() OVER (PARTITION BY m.VoucherNo ORDER BY d.Amount, d.Sector) AS n, 'pur' AS book
 FROM tblPurBillDirectDtl d
 JOIN tblPurBillDirectMst m ON m.BillNo = d.BillNo
-WHERE d.AccountCode IN (${codes}) AND m.BillDate >= '${from}' AND m.BillDate < DATEADD(DAY,1,'${to}')
+WHERE d.AccountCode IN (${codes}) AND m.BillDate >= ${sqlText(from)} AND m.BillDate < DATEADD(DAY,1,${sqlText(to)})
 UNION ALL
 SELECT m.VoucherNo, m.BillNo, CONVERT(varchar(10), m.BillDate, 23), d.AccountCode, d.Amount,
   ISNULL(m.Credit, ISNULL(m.Debit,'')), ISNULL(m.Customer,''),
@@ -62,7 +63,7 @@ SELECT m.VoucherNo, m.BillNo, CONVERT(varchar(10), m.BillDate, 23), d.AccountCod
   ROW_NUMBER() OVER (PARTITION BY m.VoucherNo ORDER BY d.Amount, d.Sector), 'sale'
 FROM tblSalesBillDirectDtl d
 JOIN tblSalesBillDirectMst m ON m.BillNo = d.BillNo
-WHERE d.AccountCode IN (${codes}) AND m.BillDate >= '${from}' AND m.BillDate < DATEADD(DAY,1,'${to}');`);
+WHERE d.AccountCode IN (${codes}) AND m.BillDate >= ${sqlText(from)} AND m.BillDate < DATEADD(DAY,1,${sqlText(to)});`);
     out.push(...directBillTxns(journals.map((r) => ({
       voucher: s(r.voucher), bill: s(r.bill), date: s(r.d), bank: s(r.bank), amount: r.amount,
       gl: s(r.gl), party: s(r.party), note: s(r.note), n: Number(r.n) || 0, book: s(r.book),

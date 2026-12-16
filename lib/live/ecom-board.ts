@@ -12,6 +12,7 @@
 //   - The desk's own call outcomes (app_ecom_outcomes).
 // Read-only everywhere. The delivery name and phone are read for the desk that calls the customer (no address); the
 // saved copy of the board (app_feed_cache) is readable only with the service key.
+import { sqlText } from "@/lib/services/sql";
 import { BOARD_DAYS, CARDS, COURIER_HISTORY_FROM, CFG, CLOCK_STEPS, DETAIL_WAIT_MS, ECOM_BOARD_DAY, ECOM_BOARD_QUERY, ECOM_BOARD_STAGES, HOUR, OWNER, PX_ACTIVE, STORE_DAYS, STORE_REFRESH_MS } from "@/lib/constants";
 import type { Board, BoardRow, CardKey, CardOut, Clock, CourierCard, CourierFileCount, CourierHistory, CourierShip, OlderParcel, CourierState, EcomBoardNode, Ff, Ord, Page, PostexMoney, Px, Ship } from "@/lib/types";
 import { gtechBatch, dbConfigured } from "@/lib/api/gtech";
@@ -117,10 +118,10 @@ async function readShipments(): Promise<Ship[]> {
   const [ships = [], rets = []] = await gtechBatch(`
 SELECT d.DCNo dc, CONVERT(varchar(10), d.Dated, 23) dt, ISNULL(d.OrderNo,'') order_no, ISNULL(d.CourierName,'') courier, ISNULL(d.CNNumber,'') cn
 FROM tblGoodsDeliveryMst d
-WHERE d.Dated >= '${from}' AND ISNULL(d.SalesReturn,0) = 0 AND d.DCNo LIKE 'ONV%' AND ISNULL(d.Cancel,0) = 0;
+WHERE d.Dated >= ${sqlText(from)} AND ISNULL(d.SalesReturn,0) = 0 AND d.DCNo LIKE 'ONV%' AND ISNULL(d.Cancel,0) = 0;
 SELECT r.DCNo ret_dc, CONVERT(varchar(10), r.Dated, 23) ret_date, ISNULL(r.OrderNo,'') order_no, ISNULL(r.RefInvNo,'') ref_dc, ISNULL(r.CNNumber,'') cn
 FROM tblGoodsDeliveryMst r
-WHERE r.Dated >= '${from}' AND ISNULL(r.SalesReturn,0) = 1 AND r.DCNo LIKE 'ONV%';`, 90_000);
+WHERE r.Dated >= ${sqlText(from)} AND ISNULL(r.SalesReturn,0) = 1 AND r.DCNo LIKE 'ONV%';`, 90_000);
   const byDc = new Map<string, { dc: string; date: string }>();
   const byCn = new Map<string, { dc: string; date: string }>();
   const byOrd = new Map<string, { dc: string; date: string }>();
@@ -528,8 +529,8 @@ async function readCourierHistory(from: string, to: string): Promise<CourierHist
   const [rows = []] = await gtechBatch(`
 SELECT ISNULL(d.CourierName,'') courier, COUNT(*) n, CONVERT(varchar(10), MIN(d.Dated), 23) first, CONVERT(varchar(10), MAX(d.Dated), 23) last, COUNT(r.dc) ret
 FROM tblGoodsDeliveryMst d
-LEFT JOIN (SELECT DISTINCT RefInvNo dc FROM tblGoodsDeliveryMst WHERE ISNULL(SalesReturn,0) = 1 AND DCNo LIKE 'ONV%' AND Dated >= '${from}') r ON r.dc = d.DCNo
-WHERE d.Dated >= '${from}' AND d.Dated < DATEADD(day, 1, '${to}') AND ISNULL(d.SalesReturn,0) = 0 AND d.DCNo LIKE 'ONV%' AND ISNULL(d.Cancel,0) = 0
+LEFT JOIN (SELECT DISTINCT RefInvNo dc FROM tblGoodsDeliveryMst WHERE ISNULL(SalesReturn,0) = 1 AND DCNo LIKE 'ONV%' AND Dated >= ${sqlText(from)}) r ON r.dc = d.DCNo
+WHERE d.Dated >= ${sqlText(from)} AND d.Dated < DATEADD(day, 1, ${sqlText(to)}) AND ISNULL(d.SalesReturn,0) = 0 AND d.DCNo LIKE 'ONV%' AND ISNULL(d.Cancel,0) = 0
 GROUP BY ISNULL(d.CourierName,'');`, 60_000);
   const by = new Map<string, CourierHistory>();
   for (const r of rows) {
@@ -576,7 +577,7 @@ async function postedReturns(from: string): Promise<Map<string, { dc: string; da
   const [posted = []] = await gtechBatch(`
 SELECT r.RefInvNo dc, MIN(r.DCNo) ret_dc, CONVERT(varchar(10), MIN(r.Dated), 23) ret_date
 FROM tblGoodsDeliveryMst r
-WHERE ISNULL(r.SalesReturn,0) = 1 AND r.DCNo LIKE 'ONV%' AND r.Dated >= '${from}' AND ISNULL(r.RefInvNo,'') <> ''
+WHERE ISNULL(r.SalesReturn,0) = 1 AND r.DCNo LIKE 'ONV%' AND r.Dated >= ${sqlText(from)} AND ISNULL(r.RefInvNo,'') <> ''
 GROUP BY r.RefInvNo;`, 60_000);
   return new Map(posted.map((r) => [str(r.dc), { dc: str(r.ret_dc), date: str(r.ret_date) }]));
 }

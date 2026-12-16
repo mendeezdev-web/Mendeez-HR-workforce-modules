@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { CUSTOMER_LABEL, CUSTOMER_PERIODS, FRESH_MS_1_MIN, RETAIL_CUSTOMERS_GIFT, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { CustomerPeriod, CustomerPerson, CustomerShop, RetailCustomers } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
@@ -5,7 +6,7 @@ import { cached } from "@/lib/services/cache";
 import { shopByCode } from "@/lib/shops";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 
-const SHOP_IN = SHOPS.map((shop) => `'${shop.code}'`).join(",");
+const SHOP_IN = SHOPS.map((shop) => sqlText(shop.code)).join(",");
 function junk(column: string) {
   return `LOWER(${column}) NOT IN ('no','na','n/a','n0','nil','000','0','00','xxx','cash','-','.','x','walk','walkin','customer','guest','abc','test') AND LEN(${column})>=3`;
 }
@@ -60,7 +61,7 @@ async function build(from: string, end: string): Promise<RetailCustomers> {
         SUM(CASE WHEN s.NetSale>0 THEN s.NetSale ELSE 0 END) net,
         MAX(ISNULL(s.AmountRedeem,0)) rv
       FROM SalesBI s
-      WHERE s.BillDate>='${from}' AND s.BillDate<'${end}' AND s.Location IN (${SHOP_IN}) AND s.${RETAIL_CUSTOMERS_GIFT}
+      WHERE s.BillDate>=${sqlText(from)} AND s.BillDate<${sqlText(end)} AND s.Location IN (${SHOP_IN}) AND s.${RETAIL_CUSTOMERS_GIFT}
       GROUP BY s.BillNo
     )
     SELECT loc,
@@ -79,7 +80,7 @@ async function build(from: string, end: string): Promise<RetailCustomers> {
         SUM(CASE WHEN s.NetSale>0 THEN s.NetSale ELSE 0 END) net,
         MAX(ISNULL(s.AmountRedeem,0)) rv
       FROM SalesBI s
-      WHERE s.BillDate>='${from}' AND s.BillDate<'${end}' AND s.Location IN (${SHOP_IN}) AND s.${RETAIL_CUSTOMERS_GIFT}
+      WHERE s.BillDate>=${sqlText(from)} AND s.BillDate<${sqlText(end)} AND s.Location IN (${SHOP_IN}) AND s.${RETAIL_CUSTOMERS_GIFT}
         AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson))<>''
       GROUP BY s.BillNo
     )
@@ -107,7 +108,7 @@ async function build(from: string, end: string): Promise<RetailCustomers> {
     bills AS (
       SELECT n.BillNo, MAX(n.loc) loc, MAX(n.d) d, MAX(n.ph) ph
       FROM norm n
-      WHERE n.d>='${from}' AND n.d<'${end}'
+      WHERE n.d>=${sqlText(from)} AND n.d<${sqlText(end)}
       GROUP BY n.BillNo
     )
     SELECT b.loc,

@@ -467,7 +467,7 @@ async function build(): Promise<CommissionFeedPack> {
 SELECT LTRIM(RTRIM(s.SalesPerson)) AS code, CAST(SUM(s.NetSale) AS float) AS net,
   COUNT(DISTINCT CASE WHEN s.NetSale>0 THEN s.BillNo END) AS bills, CAST(SUM(s.Qty) AS float) AS units
 FROM SalesBI s
-WHERE s.BillDate >= '${monthStart}' AND s.BillDate < '${dataEnd}'${exGift} AND s.Location IN ${inList}
+WHERE s.BillDate >= ${sqlText(monthStart)} AND s.BillDate < ${sqlText(dataEnd)}${exGift} AND s.Location IN ${inList}
   AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson)) <> ''
 GROUP BY LTRIM(RTRIM(s.SalesPerson));
 
@@ -476,26 +476,26 @@ SELECT s.BillNo AS bill, MIN(s.BillDate) AS dt, MIN(s.Location) AS loc, LTRIM(RT
   CAST(SUM(CASE WHEN s.ActPrice > 1 AND s.Qty > 0 THEN s.Qty ELSE 0 END) AS float) AS items,
   CAST(SUM(CASE WHEN s.ActPrice > 1 AND s.Qty > 0 AND ISNULL(s.NetSale,0) <= 0.5 THEN s.Qty ELSE 0 END) AS float) AS free_items
 FROM SalesBI s LEFT JOIN tblSalesman sm ON LTRIM(RTRIM(s.SalesPerson))=LTRIM(RTRIM(sm.Code))
-WHERE s.BillDate >= '${monthStart}' AND s.BillDate < '${dataEnd}'${exGift} AND s.Location IN ${inList}
+WHERE s.BillDate >= ${sqlText(monthStart)} AND s.BillDate < ${sqlText(dataEnd)}${exGift} AND s.Location IN ${inList}
   AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson)) <> ''
 GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), sm.Name;
 
 SELECT BillNo AS bill, Location AS loc, CAST(BillDate AS DATE) AS d, EntryDatetime AS et, LTRIM(RTRIM(ISNULL(Customer,''))) AS cust,
   LTRIM(RTRIM(ISNULL(ContactNo,''))) AS phone, ISNULL(CashAmount,0)-ISNULL(ChangeDue,0) AS cash, ISNULL(DRCRAmount,0) AS card,
   ISNULL(AmountRedeem,0) AS redeem, ISNULL(OnAccountAmount,0) AS onacct, ISNULL(NetReceivableAmount,0) AS net_hdr, ISNULL(RadioReturn,'') AS is_return
-FROM tblPosMst WHERE BillDate >= '${lastMonthStart < monthStart ? lastMonthStart : monthStart}' AND BillDate < '${tomorrow}' AND Location IN ${inList};
+FROM tblPosMst WHERE BillDate >= ${sqlText(lastMonthStart < monthStart ? lastMonthStart : monthStart)} AND BillDate < ${sqlText(tomorrow)} AND Location IN ${inList};
 
 SELECT s.BillNo AS bill, MIN(s.BillDate) AS dt, MIN(s.Location) AS loc, LTRIM(RTRIM(s.SalesPerson)) AS code, sm.Name AS name,
   CAST(SUM(s.NetSale) AS float) AS bill_net,
   CAST(SUM(CASE WHEN s.ActPrice > 1 AND s.Qty > 0 THEN s.Qty ELSE 0 END) AS float) AS items,
   CAST(SUM(CASE WHEN s.ActPrice > 1 AND s.Qty > 0 AND ISNULL(s.NetSale,0) <= 0.5 THEN s.Qty ELSE 0 END) AS float) AS free_items
 FROM SalesBI s LEFT JOIN tblSalesman sm ON LTRIM(RTRIM(s.SalesPerson))=LTRIM(RTRIM(sm.Code))
-WHERE s.BillDate >= '${fmtR < monthStart ? fmtR : monthStart}' AND s.BillDate < '${tomorrow}'${exGift} AND s.Location IN ${inList}
+WHERE s.BillDate >= ${sqlText(fmtR < monthStart ? fmtR : monthStart)} AND s.BillDate < ${sqlText(tomorrow)}${exGift} AND s.Location IN ${inList}
   AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson)) <> ''
 GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), sm.Name;
 
 SELECT s.Location AS loc, CAST(SUM(s.NetSale) AS float) AS net
-FROM SalesBI s WHERE s.BillDate >= '${monthStart}' AND s.BillDate < '${dataEnd}'${exGift} AND s.Location IN ${inList}
+FROM SalesBI s WHERE s.BillDate >= ${sqlText(monthStart)} AND s.BillDate < ${sqlText(dataEnd)}${exGift} AND s.Location IN ${inList}
 GROUP BY s.Location;
 `,
     180_000,
@@ -555,7 +555,7 @@ GROUP BY s.Location;
 SELECT s.BillNo AS bill, MIN(s.BillDate) AS dt, MIN(s.Location) AS loc, LTRIM(RTRIM(s.SalesPerson)) AS code,
   LTRIM(RTRIM(m.DesignNo)) AS dn, CAST(SUM(s.NetSale) AS float) AS net
 FROM SalesBI s JOIN MasterData m ON m.Barcode=s.Barcode
-WHERE s.BillDate >= '${start}' AND s.BillDate < '${bountyEnd}'${exGift} AND s.Location IN ${inList}
+WHERE s.BillDate >= ${sqlText(start)} AND s.BillDate < ${sqlText(bountyEnd)}${exGift} AND s.Location IN ${inList}
   AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson)) <> '' AND ISNULL(m.DesignNo,'') <> ''
 GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
 `,
@@ -1029,7 +1029,7 @@ export async function getBillsRecent(): Promise<{
   const { iso: today } = pktNow();
   const fmtR = today.slice(0, 8) + "01";
   const tomorrow = isoDay(new Date(Date.parse(today + "T00:00:00Z") + 86400000));
-  const inList = `(${storeCodes.map((code) => `'${code}'`).join(",")})`;
+  const inList = `(${storeCodes.map((code) => sqlText(code)).join(",")})`;
   const exGift = " AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
 
   await getPool();
@@ -1040,14 +1040,14 @@ SELECT s.BillNo AS bill, MIN(s.BillDate) AS dt, MIN(s.Location) AS loc, LTRIM(RT
   CAST(SUM(CASE WHEN s.ActPrice > 1 AND s.Qty > 0 THEN s.Qty ELSE 0 END) AS float) AS items,
   CAST(SUM(CASE WHEN s.ActPrice > 1 AND s.Qty > 0 AND ISNULL(s.NetSale,0) <= 0.5 THEN s.Qty ELSE 0 END) AS float) AS free_items
 FROM SalesBI s LEFT JOIN tblSalesman sm ON LTRIM(RTRIM(s.SalesPerson))=LTRIM(RTRIM(sm.Code))
-WHERE s.BillDate >= '${fmtR}' AND s.BillDate < '${tomorrow}'${exGift} AND s.Location IN ${inList}
+WHERE s.BillDate >= ${sqlText(fmtR)} AND s.BillDate < ${sqlText(tomorrow)}${exGift} AND s.Location IN ${inList}
   AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson)) <> ''
 GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), sm.Name;
 
 SELECT BillNo AS bill, Location AS loc, CAST(BillDate AS DATE) AS d, EntryDatetime AS et, LTRIM(RTRIM(ISNULL(Customer,''))) AS cust,
   LTRIM(RTRIM(ISNULL(ContactNo,''))) AS phone, ISNULL(CashAmount,0)-ISNULL(ChangeDue,0) AS cash, ISNULL(DRCRAmount,0) AS card,
   ISNULL(AmountRedeem,0) AS redeem, ISNULL(OnAccountAmount,0) AS onacct, ISNULL(NetReceivableAmount,0) AS net_hdr, ISNULL(RadioReturn,'') AS is_return
-FROM tblPosMst WHERE BillDate >= '${fmtR}' AND BillDate < '${tomorrow}' AND Location IN ${inList};
+FROM tblPosMst WHERE BillDate >= ${sqlText(fmtR)} AND BillDate < ${sqlText(tomorrow)} AND Location IN ${inList};
 `,
     180_000,
   );

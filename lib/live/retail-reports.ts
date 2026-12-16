@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { DATA_FROM, FRESH_MS_1_MIN, MONTH_NAMES, PACK, REPORT_CMPS, REPORT_PERIODS, REPORT_VIEWS, SERVE_STALE, SHOPS, SLOTS } from "@/lib/constants";
 import type { CatRow, DayMetrics, DayShop, HourlyRow, KpiRow, ReportCmp, ReportPeriod, ReportQuery, ReportView, RetailReportsCell, RetailReportsFeed, ScoreRow, ShopMonth, Space, SpaceRow, TargetRow } from "@/lib/types";
 import { dbSelect } from "@/lib/api/db";
@@ -158,7 +159,7 @@ function compareWindow(cmp: ReportCmp, from: string, to: string, len: number) {
   return { from: addDays(from, -364), to: addDays(to, -364), label: "same weekdays last year" };
 }
 
-const LOC_IN = SHOPS.map((shop) => `'${shop.code}'`).join(",");
+const LOC_IN = SHOPS.map((shop) => sqlText(shop.code)).join(",");
 
 // One query per minute per process; concurrent requests share the running query (single flight in lib/cache.ts).
 async function loadFeed(): Promise<RetailReportsFeed> {
@@ -173,7 +174,7 @@ async function buildFeed(): Promise<RetailReportsFeed> {
   const ex = retailExclusion(names);
   const monthStart = `${today.slice(0, 8)}01`;
   // the retail shops' bills from `from` up to (not including) `to`
-  const span = (from: string, to: string) => `s.BillDate>='${from}' AND s.BillDate<'${to}' AND s.Location IN (${LOC_IN}) ${ex}`;
+  const span = (from: string, to: string) => `s.BillDate>=${sqlText(from)} AND s.BillDate<${sqlText(to)} AND s.Location IN (${LOC_IN}) ${ex}`;
   const batchFor = (days: string, months: string) => `
     SELECT CONVERT(varchar(10), CAST(s.BillDate AS date), 23) d, s.Location loc,
       CAST(SUM(CASE WHEN s.NetSale>0 THEN s.NetSale ELSE 0 END) AS bigint) snet,
@@ -247,7 +248,7 @@ function codesOf(shop: string, within: string[] | null) {
 
 /** The SQL list of shop locations a report reads. */
 function locIn(q: ReportQuery) {
-  return q.within ? q.within.map((code) => `'${code}'`).join(",") : LOC_IN;
+  return q.within ? q.within.map((code) => sqlText(code)).join(",") : LOC_IN;
 }
 
 function shopName(code: string, names: Record<string, string>) {
@@ -440,7 +441,7 @@ async function hourlyRows(q: ReportQuery, feed: RetailReportsFeed, targets: Reco
   const date = q.from === q.to ? q.from : q.today;
   const dates = [date];
   for (let week = 1; week <= 8; week++) dates.push(addDays(date, -7 * week));
-  const list = dates.filter(isDay).map((day) => `'${day}'`).join(",");
+  const list = dates.filter(isDay).map((day) => sqlText(day)).join(",");
   const db = await getPool();
   const names = await loadShopNames(db);
   const request = db.request();
@@ -524,7 +525,7 @@ async function hourlyRows(q: ReportQuery, feed: RetailReportsFeed, targets: Reco
 async function categoryRows(q: ReportQuery) {
   const db = await getPool();
   const names = await loadShopNames(db);
-  const shop = q.shop ? ` AND s.Location='${q.shop}'` : "";
+  const shop = q.shop ? ` AND s.Location=${sqlText(q.shop)}` : "";
   const to = addDays(q.to, 1);
   const cto = addDays(q.cto, 1);
   const request = db.request();
@@ -532,12 +533,12 @@ async function categoryRows(q: ReportQuery) {
   const batch = await request.query(`
     SELECT ISNULL(NULLIF(LTRIM(RTRIM(m.CategoryName)),''),'(no category)') cat,
       MIN(ISNULL(m.CoBrandName,'')) grp,
-      CAST(SUM(CASE WHEN s.BillDate>='${q.from}' AND s.BillDate<'${to}' AND s.NetSale>1 THEN s.Qty ELSE 0 END) AS bigint) nq,
-      CAST(SUM(CASE WHEN s.BillDate>='${q.from}' AND s.BillDate<'${to}' THEN s.NetSale ELSE 0 END) AS bigint) ns,
-      CAST(SUM(CASE WHEN s.BillDate>='${q.cfrom}' AND s.BillDate<'${cto}' AND s.NetSale>1 THEN s.Qty ELSE 0 END) AS bigint) tq,
-      CAST(SUM(CASE WHEN s.BillDate>='${q.cfrom}' AND s.BillDate<'${cto}' THEN s.NetSale ELSE 0 END) AS bigint) ts
+      CAST(SUM(CASE WHEN s.BillDate>=${sqlText(q.from)} AND s.BillDate<${sqlText(to)} AND s.NetSale>1 THEN s.Qty ELSE 0 END) AS bigint) nq,
+      CAST(SUM(CASE WHEN s.BillDate>=${sqlText(q.from)} AND s.BillDate<${sqlText(to)} THEN s.NetSale ELSE 0 END) AS bigint) ns,
+      CAST(SUM(CASE WHEN s.BillDate>=${sqlText(q.cfrom)} AND s.BillDate<${sqlText(cto)} AND s.NetSale>1 THEN s.Qty ELSE 0 END) AS bigint) tq,
+      CAST(SUM(CASE WHEN s.BillDate>=${sqlText(q.cfrom)} AND s.BillDate<${sqlText(cto)} THEN s.NetSale ELSE 0 END) AS bigint) ts
     FROM SalesBI s LEFT JOIN MasterData m ON m.Barcode = s.Barcode
-    WHERE ((s.BillDate>='${q.from}' AND s.BillDate<'${to}') OR (s.BillDate>='${q.cfrom}' AND s.BillDate<'${cto}'))
+    WHERE ((s.BillDate>=${sqlText(q.from)} AND s.BillDate<${sqlText(to)}) OR (s.BillDate>=${sqlText(q.cfrom)} AND s.BillDate<${sqlText(cto)}))
       AND s.Location IN (${locIn(q)}) ${shop} ${retailExclusion(names)}
     GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(m.CategoryName)),''),'(no category)')
   `);

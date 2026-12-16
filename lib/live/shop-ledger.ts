@@ -8,6 +8,7 @@
 //    MENDEEZ ECOMM sector (GL API). A past day's trial balance is saved and kept 6 hours, today's 5 minutes.
 // Server-only.
 
+import { sqlText } from "@/lib/services/sql";
 import { DEBTORS_GL, ECOM_SECTOR, LEDGER_ACCOUNTS } from "@/lib/constants";
 import type { DayLedger, EcomPartyDay, ReconRow, ShopLedger } from "@/lib/types";
 import { gtechBatch } from "@/lib/api/gtech";
@@ -63,32 +64,32 @@ async function eachDay<T>(days: string[], fn: (day: string) => Promise<T>, width
 
 async function salesSide(from: string, to: string) {
   const shops = LEDGER_ACCOUNTS.filter((a) => a.kind === "shop");
-  const locs = shops.map((a) => `'${a.location}'`).join(",");
-  const clients = LEDGER_ACCOUNTS.filter((a) => a.kind === "ecom").map((a) => `'${a.client}'`).join(",");
-  const end = `DATEADD(DAY,1,'${to}')`;
+  const locs = shops.map((a) => sqlText(a.location ?? "")).join(",");
+  const clients = LEDGER_ACCOUNTS.filter((a) => a.kind === "ecom").map((a) => sqlText(a.client ?? "")).join(",");
+  const end = `DATEADD(DAY,1,${sqlText(to)})`;
   const sets = await gtechBatch(
     `
 SELECT Location loc, CONVERT(varchar(10), BillDate, 23) d,
   CAST(SUM(CASE WHEN NetSale > 0 THEN NetSale ELSE 0 END) AS float) sales,
   CAST(-SUM(CASE WHEN NetSale < 0 THEN NetSale ELSE 0 END) AS float) returns_
-FROM SalesBI WHERE BillDate >= '${from}' AND BillDate < ${end} AND Location IN (${locs})
+FROM SalesBI WHERE BillDate >= ${sqlText(from)} AND BillDate < ${end} AND Location IN (${locs})
 GROUP BY Location, CONVERT(varchar(10), BillDate, 23);
 SELECT Client client, CONVERT(varchar(10), InvoiceDate, 23) d, CAST(SUM(ISNULL(NetSales,0)) AS float) net, CAST(SUM(ISNULL(RedemptionAmount,0)) AS float) redeem
-FROM tblInvoiceInternalMst WHERE InvoiceDate >= '${from}' AND InvoiceDate < ${end} AND ISNULL(Posting,0) <> 0 AND Client IN (${locs})
+FROM tblInvoiceInternalMst WHERE InvoiceDate >= ${sqlText(from)} AND InvoiceDate < ${end} AND ISNULL(Posting,0) <> 0 AND Client IN (${locs})
 GROUP BY Client, CONVERT(varchar(10), InvoiceDate, 23);
 SELECT Client client, CONVERT(varchar(10), InvoiceDate, 23) d, CAST(SUM(ISNULL(NetSales,0)) AS float) net
-FROM tblInvoiceReturnInternalMst WHERE InvoiceDate >= '${from}' AND InvoiceDate < ${end} AND ISNULL(Posting,0) <> 0 AND Client IN (${locs})
+FROM tblInvoiceReturnInternalMst WHERE InvoiceDate >= ${sqlText(from)} AND InvoiceDate < ${end} AND ISNULL(Posting,0) <> 0 AND Client IN (${locs})
 GROUP BY Client, CONVERT(varchar(10), InvoiceDate, 23);
 SELECT m.Client client, CONVERT(varchar(10), m.InvoiceDate, 23) d, CAST(-SUM(ISNULL(x.NetSales,0)) AS float) net
 FROM tblInvoiceInternalMst m JOIN tblInvoiceInternalDtl x ON x.InvoiceNo = m.InvoiceNo
-WHERE m.InvoiceDate >= '${from}' AND m.InvoiceDate < ${end} AND ISNULL(m.Posting,0) <> 0 AND m.Client IN (${locs}) AND x.NetSales < 0
+WHERE m.InvoiceDate >= ${sqlText(from)} AND m.InvoiceDate < ${end} AND ISNULL(m.Posting,0) <> 0 AND m.Client IN (${locs}) AND x.NetSales < 0
 GROUP BY m.Client, CONVERT(varchar(10), m.InvoiceDate, 23);
 SELECT Client client, CONVERT(varchar(10), Dated, 23) d, ISNULL(SalesReturn,0) ret, COUNT(*) docs, CAST(SUM(ISNULL(NetSales,0)) AS float) net
-FROM tblGoodsDeliveryMst WHERE Dated >= '${from}' AND Dated < ${end} AND ISNULL(Cancel,0) = 0 AND Client IN (${clients})
+FROM tblGoodsDeliveryMst WHERE Dated >= ${sqlText(from)} AND Dated < ${end} AND ISNULL(Cancel,0) = 0 AND Client IN (${clients})
 GROUP BY Client, CONVERT(varchar(10), Dated, 23), ISNULL(SalesReturn,0);
 SELECT loc, d, CAST(SUM(r) AS float) redeem FROM (
   SELECT Location loc, CONVERT(varchar(10), BillDate, 23) d, BillNo, MAX(ISNULL(AmountRedeem,0)) r
-  FROM SalesBI WHERE BillDate >= '${from}' AND BillDate < ${end} AND Location IN (${locs})
+  FROM SalesBI WHERE BillDate >= ${sqlText(from)} AND BillDate < ${end} AND Location IN (${locs})
   GROUP BY Location, CONVERT(varchar(10), BillDate, 23), BillNo) t
 WHERE r <> 0 GROUP BY loc, d;`,
     120_000,

@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { FRESH_S_10_MIN, INTERNAL, SERVE_STALE, XSALES } from "@/lib/constants";
 import type { CategoryRaw, FinanceSales, PeriodKey, StoreRaw } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
@@ -19,7 +20,7 @@ import { shapeCategories, shapeStores } from "@/lib/finance/sales-shape";
 
 function sqlDate(day: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error("bad date");
-  return `'${day}'`;
+  return sqlText(day);
 }
 
 async function build(key: PeriodKey): Promise<FinanceSales> {

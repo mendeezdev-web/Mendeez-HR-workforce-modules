@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { ALLOC, DEFECT, ECOM, EXPLORER_COLS, FOREIGN, FRESH_MS_10_MIN, SERVE_STALE, STOCK_EXPLORER_FEED_CENTRAL, STOCK_EXPLORER_FEED_RETAIL, THIRD } from "@/lib/constants";
 import type { RawRecord, StockExplorer } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
@@ -117,7 +118,7 @@ WITH s AS (
   SELECT Location loc, Barcode bc, BillDate dt, Qty q FROM SalesBI
   WHERE BillDate >= DATEADD(DAY,-90,CAST(GETDATE() AS DATE)) AND Qty > 0
   UNION ALL
-  SELECT '${ECOM}' loc, SKU bc, BookingDate dt, Qty q FROM tbl_oe_orders
+  SELECT ${sqlText(ECOM)} loc, SKU bc, BookingDate dt, Qty q FROM tbl_oe_orders
   WHERE BookingDate >= DATEADD(DAY,-90,CAST(GETDATE() AS DATE))
     AND BookingDate IS NOT NULL AND Qty > 0
 )

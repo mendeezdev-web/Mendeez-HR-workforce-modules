@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { ADDON_REPORTS_FEED_CLEARANCE_KEY, ECOM, EXPLORER_COLS, FOOT, FRESH_MS_10_MIN, KEEP, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { AddonFeed, Master, RawRecord, Sale } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
@@ -29,7 +30,7 @@ import { addDays } from "@/lib/services/dates";
  * v28,u90,v90,um,vm,uf,vf,last_sale].
  */
 
-const SHOP_IN = SHOPS.map((shop) => `'${shop.code}'`).join(",");
+const SHOP_IN = SHOPS.map((shop) => sqlText(shop.code)).join(",");
 
 const lc = (value: unknown) => String(value ?? "").trim().toLowerCase();
 
@@ -122,21 +123,21 @@ async function build(): Promise<AddonFeed> {
   const [salesRows, ageRows, firstRows, lyRows] = await gtechBatch(
     `;WITH s AS (
   SELECT Location loc, LTRIM(RTRIM(Barcode)) bc, CAST(BillDate AS date) dt, CAST(ISNULL(Qty,0) AS float) q, CAST(ISNULL(NetSale,0) AS float) v
-  FROM SalesBI WHERE Location <> '${ECOM}' AND BillDate <= '${today}'
+  FROM SalesBI WHERE Location <> ${sqlText(ECOM)} AND BillDate <= ${sqlText(today)}
   UNION ALL
-  SELECT '${ECOM}', LTRIM(RTRIM(SKU)), CAST(BookingDate AS date), CAST(ISNULL(Qty,0) AS float), CAST(ISNULL(ItemNetSale,0) AS float)
-  FROM tbl_oe_orders WHERE BookingDate IS NOT NULL AND BookingDate <= '${today}'
+  SELECT ${sqlText(ECOM)}, LTRIM(RTRIM(SKU)), CAST(BookingDate AS date), CAST(ISNULL(Qty,0) AS float), CAST(ISNULL(ItemNetSale,0) AS float)
+  FROM tbl_oe_orders WHERE BookingDate IS NOT NULL AND BookingDate <= ${sqlText(today)}
 )
 SELECT s.loc loc, s.bc bc,
   CAST(SUM(s.q) AS int) uL, CAST(SUM(s.v) AS int) vL,
-  CAST(SUM(CASE WHEN s.dt >= '${d28}' THEN s.q ELSE 0 END) AS int) u28,
-  CAST(SUM(CASE WHEN s.dt >= '${d28}' THEN s.v ELSE 0 END) AS int) v28,
-  CAST(SUM(CASE WHEN s.dt >= '${d90}' THEN s.q ELSE 0 END) AS int) u90,
-  CAST(SUM(CASE WHEN s.dt >= '${d90}' THEN s.v ELSE 0 END) AS int) v90,
-  CAST(SUM(CASE WHEN s.dt >= '${mtd}' THEN s.q ELSE 0 END) AS int) um,
-  CAST(SUM(CASE WHEN s.dt >= '${mtd}' THEN s.v ELSE 0 END) AS int) vm,
-  CAST(SUM(CASE WHEN s.dt >= '${fy}' THEN s.q ELSE 0 END) AS int) uf,
-  CAST(SUM(CASE WHEN s.dt >= '${fy}' THEN s.v ELSE 0 END) AS int) vf,
+  CAST(SUM(CASE WHEN s.dt >= ${sqlText(d28)} THEN s.q ELSE 0 END) AS int) u28,
+  CAST(SUM(CASE WHEN s.dt >= ${sqlText(d28)} THEN s.v ELSE 0 END) AS int) v28,
+  CAST(SUM(CASE WHEN s.dt >= ${sqlText(d90)} THEN s.q ELSE 0 END) AS int) u90,
+  CAST(SUM(CASE WHEN s.dt >= ${sqlText(d90)} THEN s.v ELSE 0 END) AS int) v90,
+  CAST(SUM(CASE WHEN s.dt >= ${sqlText(mtd)} THEN s.q ELSE 0 END) AS int) um,
+  CAST(SUM(CASE WHEN s.dt >= ${sqlText(mtd)} THEN s.v ELSE 0 END) AS int) vm,
+  CAST(SUM(CASE WHEN s.dt >= ${sqlText(fy)} THEN s.q ELSE 0 END) AS int) uf,
+  CAST(SUM(CASE WHEN s.dt >= ${sqlText(fy)} THEN s.v ELSE 0 END) AS int) vf,
   CONVERT(varchar(10), MAX(CASE WHEN s.q > 0 THEN s.dt END), 23) last_sale,
   ISNULL(m.DesignNo,'') dn, ISNULL(m.DesignDesc,'') dd, ISNULL(m.CategoryName,'') cat,
   ISNULL(m.CoBrandName,'') cb, ISNULL(m.ColorName,'') col, ISNULL(m.Sizes,'') sz, ISNULL(m.ItemName,'') itm,
@@ -169,7 +170,7 @@ ranked AS (
   FROM agg a JOIN oh o ON o.loc = a.loc AND o.bc = a.bc
 ),
 held AS (
-  SELECT loc, bc, dt, DATEDIFF(DAY, dt, '${today}') age, CASE WHEN cum <= u THEN qty ELSE u - (cum - qty) END take FROM ranked WHERE (cum - qty) < u
+  SELECT loc, bc, dt, DATEDIFF(DAY, dt, ${sqlText(today)}) age, CASE WHEN cum <= u THEN qty ELSE u - (cum - qty) END take FROM ranked WHERE (cum - qty) < u
 )
 SELECT loc, bc,
   CAST(SUM(CASE WHEN age <= 60 THEN take ELSE 0 END) AS int) a0,
@@ -189,7 +190,7 @@ SELECT LTRIM(RTRIM(x.bc)) bc, CONVERT(varchar(10), MIN(x.dt), 23) first_in FROM 
 
 SELECT s.Location loc, LTRIM(RTRIM(ISNULL(NULLIF(m.CategoryName,''),''))) cat, CAST(SUM(CAST(ISNULL(s.Qty,0) AS float)) AS int) u
 FROM SalesBI s LEFT JOIN MasterData m ON m.Barcode = s.Barcode
-WHERE s.Location IN (${SHOP_IN}) AND s.BillDate >= '${lyFrom}' AND s.BillDate < '${lyTo}'
+WHERE s.Location IN (${SHOP_IN}) AND s.BillDate >= ${sqlText(lyFrom)} AND s.BillDate < ${sqlText(lyTo)}
   AND ISNULL(m.CategoryName,'') <> ''
 GROUP BY s.Location, LTRIM(RTRIM(ISNULL(NULLIF(m.CategoryName,''),'')));`,
     600_000,

@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { GT_OUTLETS, ON_HAND, TIMEOUT_MS, TTL } from "@/lib/constants";
 import type { DemandLine, DemandResult, InventoryHit, StockHit, StockSummaryRow } from "@/lib/types";
 import sql from "mssql";
@@ -9,7 +10,7 @@ import { cached } from "@/lib/services/cache";
 // only. Units and public sale prices only: no cost (PrimeCost) is selected anywhere in this file.
 // The legacy page called a Cloudflare worker per outlet; here one query covers all outlets.
 
-const LOCS_IN = GT_OUTLETS.map((o) => `'${o.loc}'`).join(",");
+const LOCS_IN = GT_OUTLETS.map((o) => sqlText(o.loc)).join(",");
 
 export function outletOf(loc: string) {
   return GT_OUTLETS.find((o) => o.loc === loc) || null;

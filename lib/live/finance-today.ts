@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { COD_ORDERS, COD_WINDOW_DAYS, ECOM_LOCATION, FINANCE_TODAY_FRESH_S, INTERNAL, SERVE_STALE, XSALES } from "@/lib/constants";
 import type { FinanceToday } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
@@ -23,12 +24,12 @@ async function build(): Promise<FinanceToday> {
   const d = todayDates(pktToday());
   await getPool();
   const [daily, codFloat, cod30, prepaid30, couriers] = await gtechBatch(
-    `SELECT CONVERT(char(10), s.BillDate, 120) AS d, CASE WHEN s.Location='${ECOM_LOCATION}' THEN 'ecom' ELSE 'retail' END AS ch,
+    `SELECT CONVERT(char(10), s.BillDate, 120) AS d, CASE WHEN s.Location=${sqlText(ECOM_LOCATION)} THEN 'ecom' ELSE 'retail' END AS ch,
   COUNT(DISTINCT s.BillNo) AS bills, CAST(SUM(s.NetSale) AS float) AS sales
 FROM ${XSALES} s
-WHERE s.BillDate >= '${d.lmFrom}' AND s.BillDate < '${d.today}'
+WHERE s.BillDate >= ${sqlText(d.lmFrom)} AND s.BillDate < ${sqlText(d.today)}
   AND s.Location NOT IN (SELECT LocationCode FROM LocationBI WHERE UPPER(LTRIM(RTRIM(ISNULL(BranchName,'')))) IN ${INTERNAL})
-GROUP BY CONVERT(char(10), s.BillDate, 120), CASE WHEN s.Location='${ECOM_LOCATION}' THEN 'ecom' ELSE 'retail' END;
+GROUP BY CONVERT(char(10), s.BillDate, 120), CASE WHEN s.Location=${sqlText(ECOM_LOCATION)} THEN 'ecom' ELSE 'retail' END;
 
 SELECT CAST(SUM(cod) AS float) AS v, COUNT(*) AS n FROM (SELECT order_id, MAX(ISNULL(CodAmount,0)) AS cod FROM tbl_oe_orders
   WHERE status='Dispatched' AND BookingDate >= DATEADD(DAY,-${COD_WINDOW_DAYS},CAST(GETDATE() AS DATE)) AND ${COD_ORDERS} GROUP BY order_id) h WHERE cod>0;

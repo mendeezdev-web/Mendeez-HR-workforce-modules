@@ -3,6 +3,7 @@
 // them (SalesReturn = 1), read-only, the same way lib/live/ecom-returns.ts and the old tools/refresh_courier.ps1 read
 // them. The order value shown on a pending item is the challan's NetSales in GTech (the old page used the Shopify
 // order value from its CN index, which this app does not have).
+import { sqlText } from "@/lib/services/sql";
 import { COURIER_RECON_FRESH_S, FEED_FROM } from "@/lib/constants";
 import type { ClearLogEntry, Clear, CompactRow, CourierCat, FileRow, OldRun, OldRunPlan, PendingItem, RunLine, RunListItem, RunMeta, RunResult, RunRow, Shipment } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
@@ -21,12 +22,12 @@ export async function courierShipments(): Promise<Shipment[]> {
 SELECT d.DCNo AS dc, CONVERT(varchar(10), d.Dated, 23) AS dt, ISNULL(d.OrderNo,'') AS order_no, ISNULL(d.CourierName,'') AS courier,
   ISNULL(d.CNNumber,'') AS cn, ISNULL(d.Cancel,0) AS cancel, d.NetSales AS net
 FROM tblGoodsDeliveryMst d
-WHERE d.Dated >= '${FEED_FROM}' AND ISNULL(d.SalesReturn,0) = 0 AND d.DCNo LIKE 'ONV%'
+WHERE d.Dated >= ${sqlText(FEED_FROM)} AND ISNULL(d.SalesReturn,0) = 0 AND d.DCNo LIKE 'ONV%'
 ORDER BY d.Dated, d.DCNo;`, 120_000);
     const rets = await gtechRows(`
 SELECT r.DCNo AS ret_dc, CONVERT(varchar(10), r.Dated, 23) AS ret_date, ISNULL(r.OrderNo,'') AS order_no, ISNULL(r.RefInvNo,'') AS ref_dc, ISNULL(r.CNNumber,'') AS cn
 FROM tblGoodsDeliveryMst r
-WHERE r.Dated >= '${FEED_FROM}' AND ISNULL(r.SalesReturn,0) = 1 AND r.DCNo LIKE 'ONV%'
+WHERE r.Dated >= ${sqlText(FEED_FROM)} AND ISNULL(r.SalesReturn,0) = 1 AND r.DCNo LIKE 'ONV%'
 ORDER BY r.Dated, r.DCNo;`, 120_000);
     const byDc = new Map<string, [string, string]>(), byCn = new Map<string, [string, string]>(), byOrder = new Map<string, [string, string]>();
     for (const r of rets) {

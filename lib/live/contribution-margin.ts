@@ -5,6 +5,7 @@
 //
 // Caveat carried over from the legacy: e-com contribution leaves out courier cost on returns, COD fees and
 // overhead, so it is an upper bound. Only the e-com report may import this file; retail staff must not see margin.
+import { sqlText } from "@/lib/services/sql";
 import { CONTRIBUTION_MARGIN_KEY, CONTRIBUTION_MARGIN_TTL_S, CONTRIBUTION_MARGIN_WINDOW_DAYS, ECOM_LOCATION, INTERNAL_BRANCHES, QUERY_TIMEOUT_MS } from "@/lib/constants";
 import type { ContributionMargin, MarginRow } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
@@ -25,7 +26,7 @@ const num = (v: unknown) => {
 const round1 = (x: number) => Math.round(x * 10) / 10;
 
 function sqlFor(start: string, end: string): string {
-  const internal = INTERNAL_BRANCHES.map((n) => `'${n}'`).join(",");
+  const internal = INTERNAL_BRANCHES.map((n) => sqlText(n)).join(",");
   return `
 WITH sales AS (
   SELECT 'retail' AS channel, s.Location AS loc, s.Barcode AS barcode, CAST(s.Qty AS float) AS qty,
@@ -33,7 +34,7 @@ WITH sales AS (
     s.BillDate AS bill_date
   FROM SalesBI s
   UNION ALL
-  SELECT 'ecom', '${ECOM_LOCATION}', o.SKU, CAST(o.Qty AS float),
+  SELECT 'ecom', ${sqlText(ECOM_LOCATION)}, o.SKU, CAST(o.Qty AS float),
     CAST(ISNULL(o.ItemNetSale, 0) AS float), CAST(ISNULL(o.ItemDiscount, 0) AS float), o.BookingDate
   FROM tbl_oe_orders o
   WHERE o.BookingDate IS NOT NULL
@@ -47,7 +48,7 @@ SELECT s.channel,
   SUM(CASE WHEN m.Barcode IS NULL THEN s.qty ELSE 0 END) AS unmatched_units
 FROM sales s
 LEFT JOIN MasterData m ON s.barcode = m.Barcode
-WHERE s.bill_date >= '${start}' AND s.bill_date < DATEADD(DAY, 1, '${end}')
+WHERE s.bill_date >= ${sqlText(start)} AND s.bill_date < DATEADD(DAY, 1, ${sqlText(end)})
   AND s.loc NOT IN (
     SELECT LocationCode FROM LocationBI
     WHERE UPPER(LTRIM(RTRIM(ISNULL(BranchName, '')))) IN (${internal})

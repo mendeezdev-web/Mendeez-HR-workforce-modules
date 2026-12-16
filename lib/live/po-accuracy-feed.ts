@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { FRESH_MS_10_MIN, ONLINE_GAP, PO_ACCURACY_FEED_LABELS, SERVE_STALE, WINDOW_START } from "@/lib/constants";
 import type { PoAccuracy, PoAccuracyLine, RawRecord } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
@@ -39,14 +40,14 @@ async function build(): Promise<PoAccuracy> {
     `WITH po AS (
   SELECT d.DesignNo, SUM(d.TotalPcs) ordered_pcs, MIN(m.PoDate) first_po
   FROM tblPurOrdDesignMst m JOIN tblPurOrdDesignDtl d ON d.PoNo=m.PoNo
-  WHERE ISNULL(m.Cancel,0)=0 AND m.PoDate>='${WINDOW_START}' AND m.PoDate < DATEADD(DAY,-180,CAST(GETDATE() AS DATE))
+  WHERE ISNULL(m.Cancel,0)=0 AND m.PoDate>=${sqlText(WINDOW_START)} AND m.PoDate < DATEADD(DAY,-180,CAST(GETDATE() AS DATE))
   GROUP BY d.DesignNo
 ),
 rc AS (
   SELECT rd.DesignNo, SUM(rd.Qty) received_pcs, MIN(rm.RecDate) first_rec
   FROM tblReceiveFinishMst rm JOIN tblReceiveFinishDtl rd ON rd.RecNo=rm.RecNo
   WHERE rm.ReceiveType='Receive' AND rm.PoNo IN (
-    SELECT DISTINCT m2.PoNo FROM tblPurOrdDesignMst m2 WHERE ISNULL(m2.Cancel,0)=0 AND m2.PoDate>='${WINDOW_START}' AND m2.PoDate < DATEADD(DAY,-180,CAST(GETDATE() AS DATE)))
+    SELECT DISTINCT m2.PoNo FROM tblPurOrdDesignMst m2 WHERE ISNULL(m2.Cancel,0)=0 AND m2.PoDate>=${sqlText(WINDOW_START)} AND m2.PoDate < DATEADD(DAY,-180,CAST(GETDATE() AS DATE)))
   GROUP BY rd.DesignNo
 ),
 u AS (

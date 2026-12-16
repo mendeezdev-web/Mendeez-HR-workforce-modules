@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { CENTRAL_WAREHOUSE, ECOM, FRESH_MS_1_MIN, LAST, RETAIL_SHELF_FALLBACK_KEY, SERVE_STALE, TOL } from "@/lib/constants";
 import type { Lists, Offer, RetailShelf, RetailShelfBuilt, RetailShelfDesign, RetailShelfPromo, ShelfItem, ShelfProblem, ShelfShop, Till } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
@@ -127,8 +128,8 @@ async function buildShelf(lists: Lists): Promise<RetailShelfBuilt> {
   const today = pktToday();
   const checkDay = today < launch ? launch : today;
   const horizon = addDays(today, 5);
-  const list = [...designs.keys()].map((design) => `'${design}'`).join(",") || "''";
-  const shopIn = stores.map((store) => `'${store.code}'`).join(",");
+  const list = [...designs.keys()].map((design) => sqlText(design)).join(",") || "''";
+  const shopIn = stores.map((store) => sqlText(store.code)).join(",");
   const db = await getPool();
   const request = db.request();
   request.timeout = 120000;
@@ -140,7 +141,7 @@ async function buildShelf(lists: Lists): Promise<RetailShelfBuilt> {
       SELECT Barcode, MAX(NULLIF(LTRIM(RTRIM(DesignNo)),'')) design, MAX(NULLIF(LTRIM(RTRIM(Sizes)),'')) size
       FROM MasterData GROUP BY Barcode
     ) m ON m.Barcode=b.Barcode
-    WHERE b.Location IN (${shopIn},'${CENTRAL_WAREHOUSE}','${ECOM}') AND LTRIM(RTRIM(m.design)) IN (${list})
+    WHERE b.Location IN (${shopIn},${sqlText(CENTRAL_WAREHOUSE)},${sqlText(ECOM)}) AND LTRIM(RTRIM(m.design)) IN (${list})
     GROUP BY b.Location, LTRIM(RTRIM(m.design)), LTRIM(RTRIM(ISNULL(m.size,'')))
     HAVING SUM(b.OpQty+b.PurQty+b.StockIn+b.Adjustment-b.NetSales-b.StockOut-b.Hold)>0;
 
@@ -154,7 +155,7 @@ async function buildShelf(lists: Lists): Promise<RetailShelfBuilt> {
       CAST(ISNULL(d.DiscPer,0) AS float) per, CAST(ISNULL(d.DiscAmount,0) AS float) amt, CAST(ISNULL(d.FlatPrice,0) AS float) flat
     FROM tblPromotionMst m
     JOIN tblPromotionDesign d ON d.EntryNo=m.EntryNo
-    WHERE CAST(m.EndDate AS date)>='${today}' AND CAST(m.StartDate AS date)<='${horizon}'
+    WHERE CAST(m.EndDate AS date)>=${sqlText(today)} AND CAST(m.StartDate AS date)<=${sqlText(horizon)}
       AND LTRIM(RTRIM(d.DesignNo)) IN (${list});
   `);
   const sets = (batch.recordsets || []) as Record<string, unknown>[][];

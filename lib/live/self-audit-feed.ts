@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { FRESH_MS_5_MIN, IMAGES_PAGE, IMAGE_FRESH_MS, IMAGE_RETRY_MS, MAX_IMAGE_PAGES, SELF_AUDIT_FEED_MEND, SELF_AUDIT_FEED_OH, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { AuditIndexRow, AuditShopCards, ImagesPage, SelfAuditCard, SelfAuditFeedPack } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
@@ -81,7 +82,7 @@ function key(loc: string, bc: string) {
 
 async function load(): Promise<SelfAuditFeedPack> {
   await getPool();
-  const inList = `(${SHOPS.map((shop) => `'${shop.code}'`).join(",")})`;
+  const inList = `(${SHOPS.map((shop) => sqlText(shop.code)).join(",")})`;
   const [stock, sold, out, inn, vel] = await gtechBatch(
     `
 SELECT b.Location AS loc, b.Barcode AS bc, ISNULL(m.DesignNo,'') AS dn, ISNULL(m.DesignDesc,'') AS dd,

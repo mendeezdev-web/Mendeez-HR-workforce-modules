@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { AGE, CENTRAL_WAREHOUSE, ECOM, FRESH_MS_1_MIN, LETTER, MASTER, NEW_DAYS, RETAIL_STOCK_CLEARANCE_KEY, RETAIL_STOCK_SELL, SEGS, SERVE_STALE, SHOPS, STOCK_VIEWS, STOCK_WINS, WIN_LABEL } from "@/lib/constants";
 import type { ColourCell, Design, RetailStockCell, RetailStockFeed, RetailStockQuery, SizeCell, StockView, StockWin } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
@@ -11,7 +12,7 @@ import { shopByCode } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
 const LOCS = [...SHOPS.map((shop) => shop.code), CENTRAL_WAREHOUSE, ECOM];
-const LOC_IN = LOCS.map((code) => `'${code}'`).join(",");
+const LOC_IN = LOCS.map((code) => sqlText(code)).join(",");
 
 function dim(year: number, month: number) {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -134,19 +135,19 @@ async function buildFeed(): Promise<RetailStockFeed> {
     WITH sales AS (
       SELECT s.Location loc, s.Barcode bc, CAST(s.BillDate AS date) dt, CAST(ISNULL(s.Qty,0) AS float) q, CAST(ISNULL(s.NetSale,0) AS float) v
       FROM SalesBI s
-      WHERE s.Location IN (${LOC_IN}) AND s.Location<>'${ECOM}' AND s.BillDate<'${end}'
+      WHERE s.Location IN (${LOC_IN}) AND s.Location<>${sqlText(ECOM)} AND s.BillDate<${sqlText(end)}
         AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')
       UNION ALL
-      SELECT '${ECOM}', LTRIM(RTRIM(SKU)), CAST(BookingDate AS date), CAST(ISNULL(Qty,0) AS float), CAST(ISNULL(ItemNetSale,0) AS float)
-      FROM tbl_oe_orders WHERE BookingDate IS NOT NULL AND BookingDate<'${end}'
+      SELECT ${sqlText(ECOM)}, LTRIM(RTRIM(SKU)), CAST(BookingDate AS date), CAST(ISNULL(Qty,0) AS float), CAST(ISNULL(ItemNetSale,0) AS float)
+      FROM tbl_oe_orders WHERE BookingDate IS NOT NULL AND BookingDate<${sqlText(end)}
     )
     SELECT s.loc, m.design, MIN(m.descr) descr, MIN(m.cat) cat, MIN(m.cobrand) cobrand, MIN(m.article) article,
       CAST(SUM(s.q) AS float) uL, CAST(SUM(s.v) AS float) vL,
-      CAST(SUM(CASE WHEN s.dt>='${d28}' THEN s.q ELSE 0 END) AS float) u28, CAST(SUM(CASE WHEN s.dt>='${d28}' THEN s.v ELSE 0 END) AS float) v28,
-      CAST(SUM(CASE WHEN s.dt>='${d90}' THEN s.q ELSE 0 END) AS float) u90, CAST(SUM(CASE WHEN s.dt>='${d90}' THEN s.v ELSE 0 END) AS float) v90,
-      CAST(SUM(CASE WHEN s.dt>='${mtd}' THEN s.q ELSE 0 END) AS float) um, CAST(SUM(CASE WHEN s.dt>='${mtd}' THEN s.v ELSE 0 END) AS float) vm,
-      CAST(SUM(CASE WHEN s.dt>='${fy}' THEN s.q ELSE 0 END) AS float) uf, CAST(SUM(CASE WHEN s.dt>='${fy}' THEN s.v ELSE 0 END) AS float) vf,
-      CAST(SUM(CASE WHEN s.dt>='${lyFrom}' AND s.dt<'${lyEnd}' THEN s.v ELSE 0 END) AS float) vly,
+      CAST(SUM(CASE WHEN s.dt>=${sqlText(d28)} THEN s.q ELSE 0 END) AS float) u28, CAST(SUM(CASE WHEN s.dt>=${sqlText(d28)} THEN s.v ELSE 0 END) AS float) v28,
+      CAST(SUM(CASE WHEN s.dt>=${sqlText(d90)} THEN s.q ELSE 0 END) AS float) u90, CAST(SUM(CASE WHEN s.dt>=${sqlText(d90)} THEN s.v ELSE 0 END) AS float) v90,
+      CAST(SUM(CASE WHEN s.dt>=${sqlText(mtd)} THEN s.q ELSE 0 END) AS float) um, CAST(SUM(CASE WHEN s.dt>=${sqlText(mtd)} THEN s.v ELSE 0 END) AS float) vm,
+      CAST(SUM(CASE WHEN s.dt>=${sqlText(fy)} THEN s.q ELSE 0 END) AS float) uf, CAST(SUM(CASE WHEN s.dt>=${sqlText(fy)} THEN s.v ELSE 0 END) AS float) vf,
+      CAST(SUM(CASE WHEN s.dt>=${sqlText(lyFrom)} AND s.dt<${sqlText(lyEnd)} THEN s.v ELSE 0 END) AS float) vly,
       CONVERT(varchar(10), MAX(CASE WHEN s.q>0 THEN s.dt END), 23) lastSale
     FROM sales s JOIN ${MASTER} m ON m.bc=s.bc
     WHERE 1=1 ${RETAIL_STOCK_SELL}
@@ -183,7 +184,7 @@ async function buildFeed(): Promise<RetailStockFeed> {
       FROM agg a JOIN oh o ON o.loc=a.loc AND o.bc=a.bc
     ),
     held AS (
-      SELECT loc, bc, DATEDIFF(DAY, dt, '${today}') age, CASE WHEN cum<=u THEN qty ELSE u-(cum-qty) END take
+      SELECT loc, bc, DATEDIFF(DAY, dt, ${sqlText(today)}) age, CASE WHEN cum<=u THEN qty ELSE u-(cum-qty) END take
       FROM ranked WHERE (cum-qty)<u
     )
     SELECT h.loc, m.design,
@@ -224,16 +225,16 @@ async function buildFeed(): Promise<RetailStockFeed> {
     WITH sales AS (
       SELECT s.Location loc, s.Barcode bc, CAST(s.BillDate AS date) dt, CAST(ISNULL(s.Qty,0) AS float) q
       FROM SalesBI s
-      WHERE s.Location IN (${LOC_IN}) AND s.Location<>'${ECOM}' AND s.BillDate>='${fy}' AND s.BillDate<'${end}'
+      WHERE s.Location IN (${LOC_IN}) AND s.Location<>${sqlText(ECOM)} AND s.BillDate>=${sqlText(fy)} AND s.BillDate<${sqlText(end)}
         AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')
       UNION ALL
-      SELECT '${ECOM}', LTRIM(RTRIM(SKU)), CAST(BookingDate AS date), CAST(ISNULL(Qty,0) AS float)
-      FROM tbl_oe_orders WHERE BookingDate>='${fy}' AND BookingDate<'${end}'
+      SELECT ${sqlText(ECOM)}, LTRIM(RTRIM(SKU)), CAST(BookingDate AS date), CAST(ISNULL(Qty,0) AS float)
+      FROM tbl_oe_orders WHERE BookingDate>=${sqlText(fy)} AND BookingDate<${sqlText(end)}
     )
     SELECT s.loc, ISNULL(NULLIF(m.cat,''),'(no category)') cat, ISNULL(NULLIF(m.article,''),'(no article)') article, ISNULL(m.size,'PCS') size,
-      CAST(SUM(CASE WHEN s.dt>='${d28}' THEN s.q ELSE 0 END) AS float) u28,
-      CAST(SUM(CASE WHEN s.dt>='${d90}' THEN s.q ELSE 0 END) AS float) u90,
-      CAST(SUM(CASE WHEN s.dt>='${mtd}' THEN s.q ELSE 0 END) AS float) um,
+      CAST(SUM(CASE WHEN s.dt>=${sqlText(d28)} THEN s.q ELSE 0 END) AS float) u28,
+      CAST(SUM(CASE WHEN s.dt>=${sqlText(d90)} THEN s.q ELSE 0 END) AS float) u90,
+      CAST(SUM(CASE WHEN s.dt>=${sqlText(mtd)} THEN s.q ELSE 0 END) AS float) um,
       CAST(SUM(s.q) AS float) uf
     FROM sales s JOIN ${MASTER} m ON m.bc=s.bc
     WHERE 1=1 ${RETAIL_STOCK_SELL}
@@ -250,17 +251,17 @@ async function buildFeed(): Promise<RetailStockFeed> {
     WITH sales AS (
       SELECT s.Location loc, s.Barcode bc, CAST(s.BillDate AS date) dt, CAST(ISNULL(s.Qty,0) AS float) q
       FROM SalesBI s
-      WHERE s.Location IN (${LOC_IN}) AND s.Location<>'${ECOM}' AND s.BillDate>='${fy}' AND s.BillDate<'${end}'
+      WHERE s.Location IN (${LOC_IN}) AND s.Location<>${sqlText(ECOM)} AND s.BillDate>=${sqlText(fy)} AND s.BillDate<${sqlText(end)}
         AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')
       UNION ALL
-      SELECT '${ECOM}', LTRIM(RTRIM(SKU)), CAST(BookingDate AS date), CAST(ISNULL(Qty,0) AS float)
-      FROM tbl_oe_orders WHERE BookingDate>='${fy}' AND BookingDate<'${end}'
+      SELECT ${sqlText(ECOM)}, LTRIM(RTRIM(SKU)), CAST(BookingDate AS date), CAST(ISNULL(Qty,0) AS float)
+      FROM tbl_oe_orders WHERE BookingDate>=${sqlText(fy)} AND BookingDate<${sqlText(end)}
     )
     SELECT s.loc, m.design, ISNULL(NULLIF(LTRIM(RTRIM(m.colour)),''),'(no colour)') colour,
       ISNULL(NULLIF(m.cat,''),'(no category)') cat, MIN(m.cobrand) grp,
-      CAST(SUM(CASE WHEN s.dt>='${d28}' THEN s.q ELSE 0 END) AS float) u28,
-      CAST(SUM(CASE WHEN s.dt>='${d90}' THEN s.q ELSE 0 END) AS float) u90,
-      CAST(SUM(CASE WHEN s.dt>='${mtd}' THEN s.q ELSE 0 END) AS float) um,
+      CAST(SUM(CASE WHEN s.dt>=${sqlText(d28)} THEN s.q ELSE 0 END) AS float) u28,
+      CAST(SUM(CASE WHEN s.dt>=${sqlText(d90)} THEN s.q ELSE 0 END) AS float) u90,
+      CAST(SUM(CASE WHEN s.dt>=${sqlText(mtd)} THEN s.q ELSE 0 END) AS float) um,
       CAST(SUM(s.q) AS float) uf
     FROM sales s JOIN ${MASTER} m ON m.bc=s.bc
     WHERE 1=1 ${RETAIL_STOCK_SELL}

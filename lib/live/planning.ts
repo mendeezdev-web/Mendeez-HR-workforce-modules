@@ -1,10 +1,11 @@
+import { sqlText } from "@/lib/services/sql";
 import { CENTRAL_WAREHOUSE, ECOM, FRESH_MS_1_MIN, NOT_GIFTKARTE_SQL, PLANNING_SELL, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { Move, PlanningCell, PlanningView, SizeGap, Slow } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 
 const SHOP_CODES = new Set<string>(SHOPS.map((s) => s.code));
-const LOCS = [...SHOPS.map((s) => s.code), CENTRAL_WAREHOUSE, ECOM].map((c) => `'${c}'`).join(",");
+const LOCS = [...SHOPS.map((s) => s.code), CENTRAL_WAREHOUSE, ECOM].map((c) => sqlText(c)).join(",");
 
 function n(v: unknown) {
   const x = Number(v);

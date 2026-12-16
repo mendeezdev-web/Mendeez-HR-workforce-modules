@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { FRESH_S_30_MIN, GIFTKARTE_SINCE, SERVE_STALE } from "@/lib/constants";
 import type { GiftkarteFeed, GiftkarteMonth } from "@/lib/types";
 import { getPool, gtechRows } from "@/lib/api/gtech";
@@ -21,7 +22,7 @@ async function build(): Promise<GiftkarteFeed> {
   ISNULL(m.CashAmount, 0) - ISNULL(m.ChangeDue, 0) AS cash, ISNULL(m.DRCRAmount, 0) AS card, ISNULL(s.net, 0) AS net
 FROM tblPosMst m
 LEFT JOIN (SELECT BillNo, SUM(NetSale) AS net FROM SalesBI GROUP BY BillNo) s ON s.BillNo = m.BillNo
-WHERE m.Description LIKE 'Sales From GiftKarte%' AND m.BillDate >= '${GIFTKARTE_SINCE}'`,
+WHERE m.Description LIKE 'Sales From GiftKarte%' AND m.BillDate >= ${sqlText(GIFTKARTE_SINCE)}`,
     90_000,
   );
   const months = new Map<string, GiftkarteMonth>();

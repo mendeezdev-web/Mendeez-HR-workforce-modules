@@ -1,10 +1,11 @@
+import { sqlText } from "@/lib/services/sql";
 import { EXTRA, FRESH_MS_1_MIN, SELLABLE_ITEMS_SQL, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { AuditCard, AuditLoc, AuditMove } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 
 const CODES = [...SHOPS.map((s) => s.code), ...EXTRA.map((s) => s.code)];
-const LIST = CODES.map((c) => `'${c}'`).join(",");
+const LIST = CODES.map((c) => sqlText(c)).join(",");
 
 const names = Object.fromEntries([...SHOPS, ...EXTRA].map((s) => [s.code, s.name]));
 
@@ -75,7 +76,7 @@ async function buildLoc(code: string): Promise<{ cards: AuditCard[]; moves: Audi
       CAST(MAX(ISNULL(m.Price,0)) AS int) price
     FROM (
       SELECT Barcode, (OpQty+PurQty+StockIn+Adjustment-NetSales-StockOut-Hold) q
-      FROM FinishGoodsStockBalance WHERE Location='${code}'
+      FROM FinishGoodsStockBalance WHERE Location=${sqlText(code)}
     ) f
     JOIN MasterData m ON m.Barcode=f.Barcode
     WHERE ISNULL(m.DesignNo,'')<>'' ${SELLABLE_ITEMS_SQL}
@@ -88,7 +89,7 @@ async function buildLoc(code: string): Promise<{ cards: AuditCard[]; moves: Audi
     LEFT JOIN (SELECT DISTINCT RefIssueNo FROM tblTransferReceiveDesignMst WHERE RefIssueNo IS NOT NULL) r ON r.RefIssueNo=m.IssueNo
     WHERE ISNULL(m.Cancel,0)<>1 AND r.RefIssueNo IS NULL
       AND m.IssueDate>=DATEADD(DAY,-365,CAST(GETDATE() AS DATE))
-      AND (m.LocationFrm='${code}' OR m.LocationTo='${code}')
+      AND (m.LocationFrm=${sqlText(code)} OR m.LocationTo=${sqlText(code)})
     GROUP BY m.IssueNo, m.IssueDate, m.LocationFrm, m.LocationTo
     ORDER BY m.IssueDate DESC;
   `);

@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { FRESH_MS_1_MIN, SELLABLE_ITEMS_SQL, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { Shot } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
@@ -5,8 +6,8 @@ import { cached } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 
-const SHOP_LIST = SHOPS.map((s) => `'${s.code}'`).join(",");
-const STOCK_LIST = [...SHOPS.map((s) => s.code), "00100020001"].map((c) => `'${c}'`).join(",");
+const SHOP_LIST = SHOPS.map((s) => sqlText(s.code)).join(",");
+const STOCK_LIST = [...SHOPS.map((s) => s.code), "00100020001"].map((c) => sqlText(c)).join(",");
 
 function n(v: unknown) {
   const x = Number(v);

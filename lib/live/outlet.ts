@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { NOT_GIFTKARTE_SQL, OUTLET_SELL, SERVE_STALE, TTL } from "@/lib/constants";
 import type { OutletView } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
@@ -63,23 +64,23 @@ async function loadOutlet(code: string): Promise<OutletView> {
       COUNT(DISTINCT CASE WHEN s.NetSale>0 THEN s.BillNo END) b,
       CAST(SUM(CASE WHEN s.NetSale>0 THEN s.NetSale ELSE 0 END) AS bigint) snet
     FROM SalesBI s
-    WHERE s.Location='${loc}'
+    WHERE s.Location=${sqlText(loc)}
       AND s.BillDate>=CAST(GETDATE() AS DATE) AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${NOT_GIFTKARTE_SQL};
     SELECT CAST(-SUM(s.NetSale) AS bigint) ret
     FROM SalesBI s
-    WHERE s.Location='${loc}' AND s.Qty<0
+    WHERE s.Location=${sqlText(loc)} AND s.Qty<0
       AND s.BillDate>=CAST(GETDATE() AS DATE) AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${NOT_GIFTKARTE_SQL};
     SELECT
       COUNT(DISTINCT CASE WHEN s.NetSale>0 THEN s.BillNo END) b,
       CAST(SUM(s.Qty) AS int) u,
       CAST(SUM(CASE WHEN s.NetSale>0 THEN s.NetSale ELSE 0 END) AS bigint) snet
     FROM SalesBI s
-    WHERE s.Location='${loc}'
+    WHERE s.Location=${sqlText(loc)}
       AND s.BillDate>=DATEFROMPARTS(YEAR(GETDATE()),MONTH(GETDATE()),1)
       AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${NOT_GIFTKARTE_SQL};
     SELECT CAST(-SUM(s.NetSale) AS bigint) ret
     FROM SalesBI s
-    WHERE s.Location='${loc}' AND s.Qty<0
+    WHERE s.Location=${sqlText(loc)} AND s.Qty<0
       AND s.BillDate>=DATEFROMPARTS(YEAR(GETDATE()),MONTH(GETDATE()),1)
       AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${NOT_GIFTKARTE_SQL};
     SELECT s.SalesPerson sp,
@@ -87,13 +88,13 @@ async function loadOutlet(code: string): Promise<OutletView> {
       CAST(SUM(s.Qty) AS int) u,
       CAST(SUM(CASE WHEN s.NetSale>0 THEN s.NetSale ELSE 0 END) AS bigint) snet
     FROM SalesBI s
-    WHERE s.Location='${loc}' AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson))<>''
+    WHERE s.Location=${sqlText(loc)} AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson))<>''
       AND s.BillDate>=DATEFROMPARTS(YEAR(GETDATE()),MONTH(GETDATE()),1)
       AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${NOT_GIFTKARTE_SQL}
     GROUP BY s.SalesPerson;
     SELECT s.SalesPerson sp, CAST(-SUM(s.NetSale) AS bigint) ret
     FROM SalesBI s
-    WHERE s.Location='${loc}' AND s.Qty<0 AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson))<>''
+    WHERE s.Location=${sqlText(loc)} AND s.Qty<0 AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson))<>''
       AND s.BillDate>=DATEFROMPARTS(YEAR(GETDATE()),MONTH(GETDATE()),1)
       AND s.BillDate<DATEADD(DAY,1,CAST(GETDATE() AS DATE))${NOT_GIFTKARTE_SQL}
     GROUP BY s.SalesPerson;
@@ -102,7 +103,7 @@ async function loadOutlet(code: string): Promise<OutletView> {
       CAST(SUM(f.OpQty+f.PurQty+f.StockIn+f.Adjustment-f.NetSales-f.StockOut-f.Hold) AS int) oh,
       MAX(f.Barcode) bc, CAST(MAX(TRY_CONVERT(decimal(18,2), m.Price)) AS int) price
     FROM FinishGoodsStockBalance f JOIN MasterData m ON m.Barcode=f.Barcode
-    WHERE f.Location='${loc}' AND ISNULL(m.DesignNo,'')<>''${OUTLET_SELL}
+    WHERE f.Location=${sqlText(loc)} AND ISNULL(m.DesignNo,'')<>''${OUTLET_SELL}
     GROUP BY m.DesignNo
     HAVING SUM(f.OpQty+f.PurQty+f.StockIn+f.Adjustment-f.NetSales-f.StockOut-f.Hold) > 0
     ORDER BY oh DESC;

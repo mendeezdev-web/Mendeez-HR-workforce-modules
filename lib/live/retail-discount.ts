@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { DISCOUNT_LABEL, DISCOUNT_PERIODS, FRESH_MS_1_MIN, KNOWN, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { DiscountPeriod, DiscountShop, DiscountType, LocRaw, RetailDiscount, TypeRaw } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
@@ -5,7 +6,7 @@ import { cached } from "@/lib/services/cache";
 import { shopByCode } from "@/lib/shops";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 
-const SHOP_IN = SHOPS.map((shop) => `'${shop.code}'`).join(",");
+const SHOP_IN = SHOPS.map((shop) => sqlText(shop.code)).join(",");
 
 function n(value: unknown) {
   const x = Number(value);
@@ -76,16 +77,16 @@ async function build(from: string, end: string): Promise<RetailDiscount> {
         SUM(CASE WHEN Qty>0 THEN ISNULL(BarcodeDiscount,0) ELSE 0 END) barcode,
         MAX(ISNULL(AmountRedeem,0)) redeem
       FROM SalesBI
-      WHERE BillDate>='${from}' AND BillDate<'${end}' AND Location IN (${SHOP_IN})
+      WHERE BillDate>=${sqlText(from)} AND BillDate<${sqlText(end)} AND Location IN (${SHOP_IN})
       GROUP BY BillNo
     ) b ON b.BillNo=m.BillNo
-    WHERE m.BillDate>='${from}' AND m.BillDate<'${end}' AND m.Location IN (${SHOP_IN})
+    WHERE m.BillDate>=${sqlText(from)} AND m.BillDate<${sqlText(end)} AND m.Location IN (${SHOP_IN})
       AND ISNULL(m.Description,'') NOT LIKE 'Sales From GiftKarte%'
     GROUP BY m.Location, ISNULL(NULLIF(LTRIM(RTRIM(m.DiscountType)),''),'No Discount');
 
     SELECT s.Location loc, CAST(-SUM(s.NetSale) AS bigint) ret
     FROM SalesBI s
-    WHERE s.Qty<0 AND s.BillDate>='${from}' AND s.BillDate<'${end}' AND s.Location IN (${SHOP_IN})
+    WHERE s.Qty<0 AND s.BillDate>=${sqlText(from)} AND s.BillDate<${sqlText(end)} AND s.Location IN (${SHOP_IN})
       AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')
     GROUP BY s.Location;
 
@@ -93,7 +94,7 @@ async function build(from: string, end: string): Promise<RetailDiscount> {
       CAST(SUM(CASE WHEN s.Qty>0 THEN s.NetSale ELSE 0 END) AS bigint) net
     FROM tblPosMst m
     JOIN SalesBI s ON s.BillNo=m.BillNo
-    WHERE m.BillDate>='${from}' AND m.BillDate<'${end}' AND m.Location IN (${SHOP_IN})
+    WHERE m.BillDate>=${sqlText(from)} AND m.BillDate<${sqlText(end)} AND m.Location IN (${SHOP_IN})
       AND ISNULL(m.Description,'') LIKE 'Sales From GiftKarte%'
     GROUP BY m.Location;
   `);

@@ -112,7 +112,7 @@ SELECT s.Location AS loc, CAST(SUM(s.NetSale) AS float) AS net,
   COUNT(DISTINCT CASE WHEN s.NetSale > 0 THEN s.BillNo END) AS bills,
   CAST(SUM(CASE WHEN s.Qty > 0 THEN s.Qty ELSE 0 END) AS float) AS units
 FROM SalesBI s
-WHERE s.BillDate >= '${fmtS}' AND s.BillDate < '${fmtE}'${exGift}
+WHERE s.BillDate >= ${sqlText(fmtS)} AND s.BillDate < ${sqlText(fmtE)}${exGift}
   AND s.Location IN ${inList}
 GROUP BY s.Location`;
 
@@ -121,7 +121,7 @@ SELECT LTRIM(RTRIM(s.SalesPerson)) AS code, s.Location AS loc, CAST(SUM(s.NetSal
   COUNT(DISTINCT CASE WHEN s.NetSale > 0 THEN s.BillNo END) AS bills,
   CAST(SUM(CASE WHEN s.Qty > 0 THEN s.Qty ELSE 0 END) AS float) AS units
 FROM SalesBI s
-WHERE s.BillDate >= '${fmtS}' AND s.BillDate < '${fmtE}'${exGift}
+WHERE s.BillDate >= ${sqlText(fmtS)} AND s.BillDate < ${sqlText(fmtE)}${exGift}
   AND s.Location IN ${inList}
   AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson)) <> ''
 GROUP BY LTRIM(RTRIM(s.SalesPerson)), s.Location`;
@@ -131,14 +131,14 @@ SELECT s.BillNo AS bill_no, CONVERT(char(10),s.BillDate,126) AS bdate, s.Locatio
   LTRIM(RTRIM(s.SalesPerson)) AS code, sm.Name AS name, CAST(SUM(s.NetSale) AS float) AS bill_net
 FROM SalesBI s
 LEFT JOIN tblSalesman sm ON LTRIM(RTRIM(s.SalesPerson)) = LTRIM(RTRIM(sm.Code))
-WHERE s.BillDate >= '${fmtS}' AND s.BillDate < '${fmtE}'${exGift}
+WHERE s.BillDate >= ${sqlText(fmtS)} AND s.BillDate < ${sqlText(fmtE)}${exGift}
   AND s.Location IN ${inList}
   AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson)) <> ''
 GROUP BY s.BillNo, CONVERT(char(10),s.BillDate,126), s.Location, LTRIM(RTRIM(s.SalesPerson)), sm.Name`;
 
   const ecomSql = `
 SELECT CAST(SUM(ISNULL(ItemNetSale,0)) AS float) AS revenue, COUNT(DISTINCT order_id) AS orders_
-FROM tbl_oe_orders WHERE BookingDate >= '${fmtS}' AND BookingDate < '${fmtE}'`;
+FROM tbl_oe_orders WHERE BookingDate >= ${sqlText(fmtS)} AND BookingDate < ${sqlText(fmtE)}`;
 
   const sets = await gtechBatch(`${storeSql};\n${staffSql};\n${billSql};\n${ecomSql}`, 200_000);
   const storeRows = (sets[0] || []) as RawRecord[];

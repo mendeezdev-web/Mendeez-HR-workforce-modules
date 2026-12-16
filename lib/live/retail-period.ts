@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { FRESH_MS_1_MIN, PERIODS, PERIOD_LABEL, SERVE_STALE } from "@/lib/constants";
 import type { CompareShop, RetailCompare, RetailPeriod, RetailPeriodKey, RetailShopDay, ShopRaw, StaffRaw } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
@@ -31,12 +32,12 @@ export function periodRange(period: RetailPeriodKey, today = pktToday()) {
 
 function dateSql(from: string, to: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new Error("bad-range");
-  return `s.BillDate>='${from}' AND s.BillDate<'${to}'`;
+  return `s.BillDate>=${sqlText(from)} AND s.BillDate<${sqlText(to)}`;
 }
 
 function locSql(loc: string) {
   if (!/^\d{11}$/.test(loc) || !shopByCode(loc)) throw new Error("bad-shop");
-  return ` AND s.Location='${loc}'`;
+  return ` AND s.Location=${sqlText(loc)}`;
 }
 
 export async function getRetailPeriod(period: RetailPeriodKey): Promise<RetailPeriod> {

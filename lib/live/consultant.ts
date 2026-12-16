@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { FRESH_MS_1_MIN, SELLABLE_ITEMS_SQL, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { DeadRow, LeakRow, WorkRow } from "@/lib/types";
 import { pktToday } from "@/lib/services/dates";
@@ -9,7 +10,7 @@ import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
 
-const LIST = SHOPS.map((s) => `'${s.code}'`).join(",");
+const LIST = SHOPS.map((s) => sqlText(s.code)).join(",");
 
 function n(v: unknown) {
   const x = Number(v);

@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { CENTRAL_WAREHOUSE, ECOM, FRESH_MS_1_MIN, RETAIL_SALE_FALLBACK_KEY, RETAIL_SALE_GIFT, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { RetailSale, RetailSaleConfig, RetailSaleStore, RetailSaleTerritory, SaleDesign, SaleShop, Zone } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
@@ -184,10 +185,10 @@ async function build(all: RetailSaleConfig, codes?: string[]): Promise<RetailSal
   const days: string[] = [];
   for (let day = start; day <= asOf; day = addDays(day, 1)) days.push(day);
   const left = preview || closed ? null : monthDays(month).filter((day) => day > today && day <= cfg.to).length;
-  const shopIn = cfg.stores.map((store) => `'${store.code}'`).join(",");
+  const shopIn = cfg.stores.map((store) => sqlText(store.code)).join(",");
   // Stock on hand: a scoped board counts only its shops, not the central warehouse or e-com.
-  const stockIn = codes ? shopIn : `${shopIn},'${CENTRAL_WAREHOUSE}','${ECOM}'`;
-  const redIn = [...cfg.zones.entries()].filter(([, zone]) => zone === "R").map(([design]) => `'${design}'`).join(",") || "''";
+  const stockIn = codes ? shopIn : `${shopIn},${sqlText(CENTRAL_WAREHOUSE)},${sqlText(ECOM)}`;
+  const redIn = [...cfg.zones.entries()].filter(([, zone]) => zone === "R").map(([design]) => sqlText(design)).join(",") || "''";
   const db = await getPool();
   const request = db.request();
   request.timeout = 120000;
@@ -197,14 +198,14 @@ async function build(all: RetailSaleConfig, codes?: string[]): Promise<RetailSal
       CAST(SUM(s.Qty) AS float) units,
       CAST(SUM(s.NetSale) AS bigint) net
     FROM SalesBI s
-    WHERE s.BillDate>='${start}' AND s.BillDate<'${end}' AND s.Location IN (${shopIn}) ${RETAIL_SALE_GIFT}
+    WHERE s.BillDate>=${sqlText(start)} AND s.BillDate<${sqlText(end)} AND s.Location IN (${shopIn}) ${RETAIL_SALE_GIFT}
     GROUP BY CONVERT(char(10), s.BillDate, 126), s.Location;
 
     SELECT CONVERT(char(10), s.BillDate, 126) d, s.Location loc, LTRIM(RTRIM(m.design)) dn,
       CAST(SUM(s.NetSale) AS bigint) net, CAST(SUM(s.Qty) AS float) units
     FROM SalesBI s
     JOIN (SELECT Barcode, MAX(NULLIF(LTRIM(RTRIM(DesignNo)),'')) design FROM MasterData GROUP BY Barcode) m ON m.Barcode=s.Barcode
-    WHERE s.BillDate>='${start}' AND s.BillDate<'${end}' AND s.Location IN (${shopIn}) ${RETAIL_SALE_GIFT}
+    WHERE s.BillDate>=${sqlText(start)} AND s.BillDate<${sqlText(end)} AND s.Location IN (${shopIn}) ${RETAIL_SALE_GIFT}
     GROUP BY CONVERT(char(10), s.BillDate, 126), s.Location, LTRIM(RTRIM(m.design));
 
     SELECT b.Location loc, LTRIM(RTRIM(m.design)) dn,
@@ -217,7 +218,7 @@ async function build(all: RetailSaleConfig, codes?: string[]): Promise<RetailSal
 
     SELECT CONVERT(char(10), BookingDate, 126) d, COUNT(DISTINCT order_id) orders, CAST(SUM(ISNULL(ItemNetSale,0)) AS bigint) net
     FROM tbl_oe_orders
-    WHERE BookingDate>='${start}' AND BookingDate<'${end}' ${codes ? "AND 1=0" : ""}
+    WHERE BookingDate>=${sqlText(start)} AND BookingDate<${sqlText(end)} ${codes ? "AND 1=0" : ""}
     GROUP BY CONVERT(char(10), BookingDate, 126);
   `);
   const sets = (batch.recordsets || []) as Record<string, unknown>[][];

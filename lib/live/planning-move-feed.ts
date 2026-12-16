@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { DESTOCK_AGE_DAYS, DESTOCK_MIN_12MO, ECOM, EXCL, FACTORY, FILL_MONTHS, FRESH_MS_10_MIN, LANDING, LAUNCH_UNITS, MOVE_CAP, PLAN_RULES, PULL_MIN_AGE_DAYS, PUSH_KEY, REPLENISH_DOS_DAYS, SERVE_STALE, SHOPS, STAGE_ORDER } from "@/lib/constants";
 import type { GapRow, MoveFeed, MoveLine, PushDoc, RawRecord, ShopOvercap, ShopRefill, TransferRec } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
@@ -32,8 +33,8 @@ import { shopByCode } from "@/lib/shops";
 const SHOP_CODES: string[] = SHOPS.map((shop) => shop.code);
 const SHOP_SET = new Set(SHOP_CODES);
 
-const IN_LOCS = [...SHOP_CODES, FACTORY, ECOM].map((code) => `'${code}'`).join(",");
-const IN_SHOPS = SHOP_CODES.map((code) => `'${code}'`).join(",");
+const IN_LOCS = [...SHOP_CODES, FACTORY, ECOM].map((code) => sqlText(code)).join(",");
+const IN_SHOPS = SHOP_CODES.map((code) => sqlText(code)).join(",");
 
 const NONSELL_CAT = /hanger|packag|fixture|mannequin|display|carry bag|stationery|shopping bag|papper|paper bag/i;
 const NONSELL_NAME = /papper|paper bag|poly bag|shopping bag|carry bag|hanger|mannequin|fixture|packag/i;

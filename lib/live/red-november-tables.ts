@@ -110,7 +110,7 @@ async function livePhotos(targets: Map<string, string[]>): Promise<Map<string, s
 async function buildLive(): Promise<LiveData> {
   const { launch, offerNames, designs, shops } = await offerLists();
   const list = designs.map((d) => sqlText(d.design)).join(",") || "''";
-  const shopIn = shops.map((code) => `'${code}'`).join(",") || "''";
+  const shopIn = shops.map((code) => sqlText(code)).join(",") || "''";
 
   const pool = await getPool();
   const request = pool.request();

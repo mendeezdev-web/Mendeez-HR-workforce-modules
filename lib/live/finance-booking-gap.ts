@@ -1,3 +1,4 @@
+import { sqlText } from "@/lib/services/sql";
 import { BOOKING_GAP_DAYS, BOOKING_GAP_MONTHS, ECOM_LOCATION, FRESH_S_10_MIN, SERVE_STALE } from "@/lib/constants";
 import type { BookingGap, BookingGapRow } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
@@ -37,14 +38,14 @@ async function build(): Promise<BookingGap> {
 FROM tbl_oe_orders WHERE BookingDate >= DATEADD(DAY,-${BOOKING_GAP_DAYS},CAST(GETDATE() AS DATE)) AND BookingDate < CAST(GETDATE() AS DATE);
 
 SELECT CAST(SUM(NetSale) AS float) AS v, COUNT(DISTINCT Bill) AS n
-FROM WholeSale WHERE BillDate >= DATEADD(DAY,-${BOOKING_GAP_DAYS},CAST(GETDATE() AS DATE)) AND BillDate < CAST(GETDATE() AS DATE) AND Location='${ECOM_LOCATION}';
+FROM WholeSale WHERE BillDate >= DATEADD(DAY,-${BOOKING_GAP_DAYS},CAST(GETDATE() AS DATE)) AND BillDate < CAST(GETDATE() AS DATE) AND Location=${sqlText(ECOM_LOCATION)};
 
 SELECT CONVERT(char(7), BookingDate, 120) AS m, COUNT(DISTINCT order_id) AS orders, CAST(SUM(ISNULL(ItemNetSale,0)) AS float) AS revenue, CAST(SUM(ISNULL(ItemDiscount,0)) AS float) AS discount
 FROM tbl_oe_orders WHERE BookingDate >= ${monthFrom} AND BookingDate < CAST(GETDATE() AS DATE)
 GROUP BY CONVERT(char(7), BookingDate, 120);
 
 SELECT CONVERT(char(7), BillDate, 120) AS m, CAST(SUM(NetSale) AS float) AS v, COUNT(DISTINCT Bill) AS n
-FROM WholeSale WHERE BillDate >= ${monthFrom} AND BillDate < CAST(GETDATE() AS DATE) AND Location='${ECOM_LOCATION}'
+FROM WholeSale WHERE BillDate >= ${monthFrom} AND BillDate < CAST(GETDATE() AS DATE) AND Location=${sqlText(ECOM_LOCATION)}
 GROUP BY CONVERT(char(7), BillDate, 120);`,
     90_000,
   );
