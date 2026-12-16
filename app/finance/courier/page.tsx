@@ -189,7 +189,10 @@ function PendingView({ q, items, email }: { q: CourierQ; items: PendingItem[]; e
   const problem = PROBLEM.has(q.problem as Flag) ? (q.problem as Flag) : "";
   const couriers = [...new Set(items.map((i) => i.courier))].sort();
   const courier = couriers.includes(q.courier || "") ? q.courier! : "";
-  const shown = items.filter((i) => i.status === status && (!problem || i.now === problem || i.problem === problem) && (!courier || i.courier === courier)).sort((a, b) => (b.amount || 0) - (a.amount || 0));
+  // find one parcel by its CN or order number (any part of it; spaces, # and - are ignored)
+  const find = String(q.find || "").replace(/[\s#-]/g, "").toLowerCase().slice(0, 40);
+  const has = (v: string) => v.replace(/[\s#-]/g, "").toLowerCase().includes(find);
+  const shown = items.filter((i) => i.status === status && (!problem || i.now === problem || i.problem === problem) && (!courier || i.courier === courier) && (!find || has(i.cn) || has(i.order))).sort((a, b) => (b.amount || 0) - (a.amount || 0));
   const pg = slicePage(shown, readPage(q.page), 100);
   const approver = email === "finance1@mendeez.com" || canOpen(email, "access");
   const awaiting = items.filter((i) => i.awaiting);
@@ -200,6 +203,7 @@ function PendingView({ q, items, email }: { q: CourierQ; items: PendingItem[]; e
         <NativeSelect name="status" defaultValue={status}><NativeSelectOption value="pending">Pending</NativeSelectOption><NativeSelectOption value="resolved">Resolved</NativeSelectOption></NativeSelect>
         <NativeSelect name="problem" defaultValue={problem}><NativeSelectOption value="">Every problem</NativeSelectOption>{[...PROBLEM].map((p) => <NativeSelectOption key={p} value={p}>{FLAG_LABEL[p]}</NativeSelectOption>)}</NativeSelect>
         <NativeSelect name="courier" defaultValue={courier}><NativeSelectOption value="">Every courier</NativeSelectOption>{couriers.map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}</NativeSelect>
+        <Input name="find" defaultValue={q.find || ""} placeholder="CN or order no" className="w-44" />
         <Button type="submit" size="sm">Filter</Button>
         <Link className="px-2 py-2 text-sm underline" href={`/finance/courier/export?view=pending&status=${status}`}>CSV</Link>
         <span className="ml-auto text-xs text-muted-foreground">{shown.length} items · {pkr(shown.reduce((s, i) => s + (i.amount || 0), 0))}</span>
@@ -209,7 +213,7 @@ function PendingView({ q, items, email }: { q: CourierQ; items: PendingItem[]; e
         <form action={approveClearAction} className={`${NOTE_CARD} grid gap-2`}>
           <p className="font-medium">{awaiting.length} hand clears wait for your approval</p>
           {awaiting.map((i) => <label key={i.key} className="flex gap-2 text-xs"><input type="checkbox" name="key" value={i.key} defaultChecked /> {i.cn || i.order} · {i.courier} · {i.amount == null ? "no value" : pkr(i.amount)} · {i.how}</label>)}
-          <div className="flex gap-2"><Button type="submit" size="sm" name="approve" value="yes">Approve</Button><Button type="submit" size="sm" variant="outline" name="approve" value="no">Send back</Button></div>
+          <div className="flex flex-wrap gap-2"><Input name="note" placeholder="note (needed to send back)" className="w-80" /><Button type="submit" size="sm" name="approve" value="yes">Approve</Button><Button type="submit" size="sm" variant="outline" name="approve" value="no">Send back</Button></div>
         </form>
       ) : null}
 
@@ -241,10 +245,10 @@ function PendingView({ q, items, email }: { q: CourierQ; items: PendingItem[]; e
       </form>
       {status === "resolved" ? (
         <div className="mt-2 flex flex-wrap gap-2 text-xs">
-          {pg.rows.filter((i) => i.cleared).map((i) => <form key={i.key} action={reopenAction}><input type="hidden" name="key" value={i.key} /><Button type="submit" size="sm" variant="outline">re-open {i.cn || i.order}</Button></form>)}
+          {pg.rows.filter((i) => i.cleared).map((i) => <form key={i.key} action={reopenAction} className="flex gap-1"><input type="hidden" name="key" value={i.key} /><Input name="reason" placeholder="why re-open" className="h-7 w-32 text-xs" /><Button type="submit" size="sm" variant="outline">re-open {i.cn || i.order}</Button></form>)}
         </div>
       ) : null}
-      <Pager {...pg} href={(n) => pageHref("/finance/courier", { view: "pending", status, problem, courier }, n)} />
+      <Pager {...pg} href={(n) => pageHref("/finance/courier", { view: "pending", status, problem, courier, find }, n)} />
     </>
   );
 }

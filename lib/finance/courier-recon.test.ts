@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunMeta, Shipment } from "@/lib/types";
-import { judgeAll, needsApproval, parseCourierFile, reconcileFile, runStatus, statusCat, summarise, courierKey } from "./courier-recon";
+import { clearWaits, judgeAll, needsApproval, parseCourierFile, reconcileFile, runStatus, statusCat, summarise, courierKey } from "./courier-recon";
 
 const sh = (p: Partial<Shipment> & { dc: string; cn: string }): Shipment => ({ date: "2026-11-01", order: "", courier: "M&P Courier", cancelled: false, ret_dc: "", ret_date: "", net: 1000, ...p });
 const meta = (id: number, p: Partial<RunMeta> = {}): RunMeta => ({ id, courier: "M&P Courier", label: `run ${id}`, file_name: "", at: "", recheck_of: null, removed: false, ...p });
@@ -94,5 +94,21 @@ describe("parseCourierFile", () => {
   });
   it("refuses a file with no status column", () => {
     expect(parseCourierFile([["CN"], ["1"]]).error).not.toBe("");
+  });
+});
+
+describe("clearWaits", () => {
+  const big = "delivered_but_return_posted";
+  it("is final for an approver, whatever the amount or the history", () => {
+    expect(clearWaits({ approver: true, problem: big, overLimit: true, waitedBefore: true })).toBe(false);
+  });
+  it("waits when the day's total is over the limit", () => {
+    expect(clearWaits({ approver: false, problem: big, overLimit: true, waitedBefore: false })).toBe(true);
+  });
+  it("waits again for an item that waited before, even when it is small now", () => {
+    expect(clearWaits({ approver: false, problem: big, overLimit: false, waitedBefore: true })).toBe(true);
+  });
+  it("never holds back other problems", () => {
+    expect(clearWaits({ approver: false, problem: "cn_not_in_gtech", overLimit: true, waitedBefore: true })).toBe(false);
   });
 });

@@ -7,6 +7,7 @@ import { canOpen, person } from "@/lib/access";
 import { requireUser } from "@/lib/session";
 import { scopedCodes } from "@/lib/access-shops";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
+import { recordConfigChange } from "@/lib/live/config-history";
 import { forgetRoster } from "@/lib/live/retail-roster";
 import { pakistanNow } from "@/lib/cron/promote-month";
 import { applyPlan, decisionRecord, supersede } from "@/lib/projection/plan";
@@ -69,6 +70,7 @@ export async function saveMonthTargets(formData: FormData) {
     back(month, "save");
   }
   if (!wrote) back(month, "changed");
+  await recordConfigChange({ key: "targets", by: email, screen: "month-targets", before: row.value, after: applied });
 
   // Keep a record of who set what, beside the CEO's approvals. The targets are already saved, so a failure here
   // does not undo them.

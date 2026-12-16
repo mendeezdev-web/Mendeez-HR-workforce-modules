@@ -199,6 +199,15 @@ export function runStatus(items: PendingItem[]): Map<number, RunStatus> {
   return t;
 }
 
+/**
+ * Whether a hand clear waits for the finance head. An approver's own clear is final. For everyone else an item of the
+ * approval problem waits when the day's total is over the limit (`overLimit`), or when it waited once before
+ * (`waitedBefore`): after a clear was sent back or re-opened, clearing it again cannot skip the approval.
+ */
+export function clearWaits(a: { approver: boolean; problem: string; overLimit: boolean; waitedBefore: boolean }): boolean {
+  return !a.approver && a.problem === APPROVAL_PROBLEM && (a.overLimit || a.waitedBefore);
+}
+
 export function needsApproval(items: Pick<PendingItem, "now" | "amount">[]) {
   const big = items.filter((it) => it.now === APPROVAL_PROBLEM);
   return big.length > 0 && (big.some((it) => it.amount == null) || big.reduce((a, it) => a + (it.amount || 0), 0) > APPROVAL_OVER);

@@ -111,20 +111,21 @@ async function buildGlMonth(): Promise<GlMonth> {
   let liabilities = 0;
   let equity = 0;
   let resultOnPl = 0;
-  let unclassified = 0;
-  const seen = new Set<string>();
+  // accounts the classification file does not place: listed and valued, so the gap they leave can be explained
+  const loose = new Map<string, { code: string; name: string; movement: number; closing: number }>();
 
-  for (const row of rows) {
+  for (const row of rows as (TrialRow & { AccountName?: string })[]) {
     const code = pad(row.AccountCode);
     const act = Number(row.ActBal) || 0;
     const close = Number(row.ClosingBal) || 0;
     const cls = map[code];
     const section = cls?.sort != null ? GL_SECTIONS[cls.sort] : undefined;
     if (!section) {
-      if (!seen.has(code) && (Math.abs(act) > 0.5 || Math.abs(close) > 0.5)) {
-        seen.add(code);
-        unclassified += 1;
-      }
+      // one account can come in several rows (one per sector): add them up before judging whether it has a balance
+      const acc = loose.get(code) ?? { code, name: String(row.AccountName || "").trim(), movement: 0, closing: 0 };
+      acc.movement += act;
+      acc.closing += close;
+      loose.set(code, acc);
       continue;
     }
     if (section.kind === "asset") assets += close;
@@ -142,6 +143,10 @@ async function buildGlMonth(): Promise<GlMonth> {
     .map(([sort, amount]) => ({ label: GL_SECTIONS[sort].label, amount }));
   const income = lines.filter((l) => l.label === "Revenue" || l.label === "Other Income").reduce((s, l) => s + l.amount, 0);
   const expense = lines.filter((l) => l.label !== "Revenue" && l.label !== "Other Income").reduce((s, l) => s + l.amount, 0);
+  const unclassifiedAccounts = [...loose.values()]
+    .filter((a) => Math.abs(a.movement) > 0.5 || Math.abs(a.closing) > 0.5)
+    .sort((a, b) => Math.abs(b.closing) - Math.abs(a.closing));
+  const unclassified = unclassifiedAccounts.length;
   const data: GlMonth = {
     from,
     to,
@@ -156,6 +161,8 @@ async function buildGlMonth(): Promise<GlMonth> {
     resultOnPl,
     imbalance: assets + liabilities + equity + resultOnPl,
     unclassified,
+    unclassifiedAccounts,
+    unclassifiedClosing: unclassifiedAccounts.reduce((s, a) => s + a.closing, 0),
     rows: rows.length,
   };
   return data;

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
-import { Table, TableBody, TableRow, TableCell } from "@/components/ui/table";
+import { Table, TableBody, TableHead, TableHeader, TableRow, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { saveFinanceInputs } from "@/lib/actions/finance";
@@ -92,8 +92,25 @@ export default async function FinanceLedgerPage({ searchParams }: { searchParams
           <ReadMore
             className="mt-4 text-sm rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"
             lines={2}
-            text={`Balance-sheet check ${money(data.imbalance)}. That remainder is the ledger’s own trial-balance gap. ${data.unclassified} accounts with a balance are not in the classification file.`}
+            text={
+              data.unclassified
+                ? `Balance-sheet check ${money(data.imbalance)}. ${data.unclassified} accounts with a balance are not in the dashboard's classification file, so they are left out of every figure above. Their closing balances add up to ${money(data.unclassifiedClosing ?? 0)}. They are listed below: until each is given a class, this page is incomplete by that much.`
+                : `Balance-sheet check ${money(data.imbalance)}. Every account with a balance is in the classification file.`
+            }
           />
+          {(data.unclassifiedAccounts ?? []).length ? (
+            <details className="mt-2 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">
+              <summary className="cursor-pointer font-medium">Accounts left out ({(data.unclassifiedAccounts ?? []).length})</summary>
+              <Table>
+                <TableHeader><TableRow><TableHead>Account</TableHead><TableHead>Name</TableHead><TableHead className="text-right">Movement this month</TableHead><TableHead className="text-right">Closing balance</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {(data.unclassifiedAccounts ?? []).map((a) => (
+                    <TableRow key={a.code}><TableCell>{a.code}</TableCell><TableCell>{a.name || "no name from GTech"}</TableCell><TableCell className="text-right tabular-nums">{money(a.movement)}</TableCell><TableCell className="text-right tabular-nums">{money(a.closing)}</TableCell></TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </details>
+          ) : null}
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Bill sales</h2>
           {salesError ? <p className="mt-2 text-sm">{salesError}</p> : null}
           {sales ? (

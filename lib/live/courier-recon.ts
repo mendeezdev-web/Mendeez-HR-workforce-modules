@@ -4,7 +4,7 @@
 // them. The order value shown on a pending item is the challan's NetSales in GTech (the old page used the Shopify
 // order value from its CN index, which this app does not have).
 import { COURIER_RECON_FRESH_S, FEED_FROM } from "@/lib/constants";
-import type { Clear, CompactRow, CourierCat, FileRow, OldRun, OldRunPlan, PendingItem, RunLine, RunListItem, RunMeta, RunResult, RunRow, Shipment } from "@/lib/types";
+import type { ClearLogEntry, Clear, CompactRow, CourierCat, FileRow, OldRun, OldRunPlan, PendingItem, RunLine, RunListItem, RunMeta, RunResult, RunRow, Shipment } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
 import { dbInsert, dbSelect, dbUpdate, dbUpsert, dbDelete, eq } from "@/lib/api/db";
 import { cached, invalidatePrefix } from "@/lib/services/cache";
@@ -95,6 +95,37 @@ export async function writeClears(docs: Record<string, Clear>) {
   for (let i = 0; i < rows.length; i += 500) await dbUpsert("app_courier_clears", rows.slice(i, i + 500), "key");
   invalidatePrefix("courier:pending");
 }
+// ---- the record of hand decisions (append-only) -----------------------------------------------------------------------
+function logFault(what: string, e: unknown) {
+  console.warn(`[courier-recon] hand-decision record ${what} failed (run scripts/sql/courier-clear-log.sql):`, e instanceof Error ? e.message.slice(0, 120) : "failed");
+}
+
+/** Adds hand decisions to the record. A failure is reported in the server log; the decision itself stands. */
+export async function logClearActs(entries: ClearLogEntry[]): Promise<void> {
+  if (!entries.length) return;
+  try {
+    const rows = entries.map((e) => ({ act: e.act, key: e.key, by: e.by, note: e.note.slice(0, 300), awaiting: !!e.awaiting, was: e.was ?? null }));
+    for (let i = 0; i < rows.length; i += 500) await dbInsert("app_courier_clear_log", rows.slice(i, i + 500));
+  } catch (e) {
+    logFault("write", e);
+  }
+}
+
+/** The items whose hand clear waited for approval at least once. Empty when the record cannot be read. */
+export async function waitedKeys(keys: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  try {
+    for (let i = 0; i < keys.length; i += 100) {
+      const list = `in.(${keys.slice(i, i + 100).map((k) => `"${encodeURIComponent(k.replace(/"/g, ""))}"`).join(",")})`;
+      const rows = await dbSelect<{ key: string }>("app_courier_clear_log", `select=key&act=eq.clear&awaiting=is.true&key=${list}&limit=1000`);
+      for (const r of rows) out.add(r.key);
+    }
+  } catch (e) {
+    logFault("read", e);
+  }
+  return out;
+}
+
 export async function deleteClear(key: string) {
   await dbDelete("app_courier_clears", `key=${eq(key)}`);
   invalidatePrefix("courier:pending");

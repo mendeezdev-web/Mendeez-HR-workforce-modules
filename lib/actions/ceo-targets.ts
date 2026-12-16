@@ -5,6 +5,7 @@ import type { DecisionsDoc, LiveProjection, PlanRecs, TargetsDoc } from "@/lib/t
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
+import { recordConfigChange } from "@/lib/live/config-history";
 import { pakistanNow } from "@/lib/cron/promote-month";
 import { applyPlan, decisionRecord, supersede, validatePlan, withdrawDecision } from "@/lib/projection/plan";
 import { getLiveProjection } from "@/lib/live/projection-live";
@@ -74,6 +75,7 @@ export async function approvePlan(formData: FormData) {
     back("apply");
   }
   if (!wrote) back("apply", "&again=1");
+  await recordConfigChange({ key: "targets", by: email, screen: "ceo-approval", before: targets.value, after: applied });
   redirect(`${CEO_TARGETS_PAGE}?ok=${encodeURIComponent(plan.period)}`);
 }
 

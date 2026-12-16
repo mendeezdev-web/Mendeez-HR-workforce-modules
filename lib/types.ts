@@ -132,7 +132,7 @@ export type CostOverridesQ = { q?: string; e?: string; n?: string; saved?: strin
 
 // ---- app/finance/courier/page ----
 
-export type CourierQ = { view?: string; run?: string; flag?: string; problem?: string; courier?: string; status?: string; page?: string; error?: string; done?: string };
+export type CourierQ = { view?: string; run?: string; flag?: string; problem?: string; courier?: string; status?: string; find?: string; page?: string; error?: string; done?: string };
 
 // ---- app/finance/page ----
 
@@ -447,6 +447,10 @@ export type GlMonth = {
   resultOnPl: number;
   imbalance: number;
   unclassified: number;
+  /** The accounts with a balance that the classification file does not place, biggest closing balance first. */
+  unclassifiedAccounts: { code: string; name: string; movement: number; closing: number }[];
+  /** The closing balances of those accounts added up: what the statements above leave out. */
+  unclassifiedClosing: number;
   rows: number;
 };
 
@@ -986,7 +990,10 @@ export type CourierReconFeed = ReturnType<typeof feedIndex>;
 
 export type RunMeta = { id: number; courier: string; label: string; file_name: string; at: string; recheck_of: number | null; removed: boolean };
 
-export type Clear = { by: string; name: string; at: string; reason: string; problem: string; amount: number | null; awaiting?: boolean; approved?: { by: string; at: string } };
+export type Clear = { by: string; name: string; at: string; reason: string; problem: string; amount: number | null; awaiting?: boolean; approved?: { by: string; at: string; name?: string; note?: string } };
+
+/** One hand decision on the courier pending list, as written to app_courier_clear_log. */
+export type ClearLogEntry = { act: "clear" | "approve" | "reject" | "reopen"; key: string; by: string; note: string; awaiting?: boolean; was?: Clear };
 
 export type ItemStatus = "pending" | "resolved" | "clean";
 

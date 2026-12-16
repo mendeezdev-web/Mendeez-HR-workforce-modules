@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { canOpen, person, requireModule } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
+import { recordConfigChange } from "@/lib/live/config-history";
 import { forgetTransport } from "@/lib/live/warehouse-transport";
 import { getTrip, insertTrip, nextTripId, replaceTrip } from "@/lib/records/transport";
 import { getTransportBill, insertTransportBill, replaceBillIf } from "@/lib/records/transport-bills";
@@ -135,7 +136,7 @@ export async function setRateCard(formData: FormData) {
   const cleaned = cleanRates(rateRows(formData));
   if (!cleaned.ok) redirect(billPage("rates", cleaned.error));
 
-  let current: { updated_at: string } | null = null;
+  let current: { value: unknown; updated_at: string } | null = null;
   try {
     current = await readAppConfigRow("transport_rates");
   } catch {
@@ -149,6 +150,7 @@ export async function setRateCard(formData: FormData) {
     redirect(billPage("2"));
   }
   if (!saved) redirect(billPage("changed"));
+  await recordConfigChange({ key: "transport_rates", by: email, screen: "transport-rates", before: current?.value ?? null, after: doc });
   forgetTransport();
   redirect("/warehouse/transport?view=bill&saved=1");
 }

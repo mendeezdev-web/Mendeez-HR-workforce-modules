@@ -1,11 +1,11 @@
 "use server";
 
 import { APPROVAL_PROBLEM, COURIERS, COURIER_BACK } from "@/lib/constants";
-import type { Clear, FileRow } from "@/lib/types";
+import type { Clear, ClearLogEntry, FileRow } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { canOpen, person, requireModule } from "@/lib/access";
-import { deleteClear, getRun, importOldRuns, pendingItems, readClears, removeRun, saveRun, writeClears } from "@/lib/live/courier-recon";
-import { needsApproval, parseCourierFile } from "@/lib/finance/courier-recon";
+import { deleteClear, getRun, importOldRuns, logClearActs, pendingItems, readClears, removeRun, saveRun, waitedKeys, writeClears } from "@/lib/live/courier-recon";
+import { clearWaits, needsApproval, parseCourierFile } from "@/lib/finance/courier-recon";
 import { parseDelimited } from "@/lib/finance/bank-recon";
 import { invalidatePrefix } from "@/lib/services/cache";
 import { userMessage } from "@/lib/services/errors";
@@ -118,38 +118,52 @@ export async function clearPendingAction(formData: FormData) {
     const day = (iso: string) => new Date(Date.parse(iso) + 5 * 3600e3).toISOString().slice(0, 10);
     const now = new Date().toISOString();
     const earlier = Object.values(clears).filter((c) => c.by === email && c.problem === APPROVAL_PROBLEM && !c.awaiting && !c.approved && c.at && day(c.at) === day(now)).map((c) => ({ now: APPROVAL_PROBLEM, amount: c.amount }));
-    const wait = !approver && needsApproval([...earlier, ...sel]);
+    const overLimit = !approver && needsApproval([...earlier, ...sel]);
+    // once a clear waited (then was sent back or re-opened), a non-approver's clear of it always waits again
+    const waited = approver ? new Set<string>() : await waitedKeys(sel.filter((it) => it.now === APPROVAL_PROBLEM).map((it) => it.key));
     const name = person(email)?.name || email;
     const docs: Record<string, Clear> = {};
+    const log: ClearLogEntry[] = [];
     for (const it of sel) {
-      const aw = wait && it.now === APPROVAL_PROBLEM;
+      const aw = clearWaits({ approver, problem: it.now, overLimit, waitedBefore: waited.has(it.key) });
       if (aw) awaiting++; else cleared++;
       docs[it.key] = { by: email, name, at: now, reason, problem: it.now, amount: it.amount, ...(aw ? { awaiting: true } : {}) };
+      log.push({ act: "clear", key: it.key, by: email, note: reason, awaiting: aw });
     }
     await writeClears(docs);
+    await logClearActs(log);
   } catch (e) {
     go({ view: "pending", error: msg(e) });
   }
-  go({ view: "pending", done: `${cleared} cleared${awaiting ? `, ${awaiting} waiting for the finance head's approval (over Rs 10,000 of "delivered, GTech posted a return")` : ""}.` });
+  go({ view: "pending", done: `${cleared} cleared${awaiting ? `, ${awaiting} waiting for the finance head's approval (over Rs 10,000 of "delivered, GTech posted a return", or sent back before)` : ""}.` });
 }
 
 export async function approveClearAction(formData: FormData) {
   const email = await requireModule("finance");
   if (!isApprover(email)) go({ view: "pending", error: "Only the finance head (or an admin) approves these clears." });
   const approve = formData.get("approve") !== "no";
-  const keys = [...new Set(formData.getAll("key").map((k) => clean(k, 60)).filter(Boolean))];
+  const note = clean(formData.get("note"), 300);
+  if (!approve && note.length < 4) go({ view: "pending", error: "Say why these are sent back (a few words), so the person who cleared them knows." });
+  const keys = [...new Set(formData.getAll("key").map((k) => clean(k, 60)).filter(Boolean))].slice(0, 2000);
+  if (!keys.length) go({ view: "pending", error: "Tick the items." });
   let done = 0, own = 0;
   try {
     const clears = await readClears();
     const docs: Record<string, Clear> = {};
+    const log: ClearLogEntry[] = [];
+    const name = person(email)?.name || email;
     for (const k of keys) {
       const c = clears[k];
       if (!c?.awaiting) continue;
       if (c.by === email) { own++; continue; }
-      if (approve) { docs[k] = { ...c, awaiting: undefined, approved: { by: email, at: new Date().toISOString() } }; done++; }
-      else { await deleteClear(k); done++; }
+      if (approve) docs[k] = { ...c, awaiting: undefined, approved: { by: email, name, at: new Date().toISOString(), note } };
+      else await deleteClear(k);
+      log.push({ act: approve ? "approve" : "reject", key: k, by: email, note, ...(approve ? {} : { was: c }) });
+      done++;
     }
     if (Object.keys(docs).length) await writeClears(docs);
+    await logClearActs(log);
+    if (!done) throw new Error(own ? "You cannot approve your own clear." : "None of these is waiting for approval any more.");
   } catch (e) {
     go({ view: "pending", error: msg(e) });
   }
@@ -157,9 +171,15 @@ export async function approveClearAction(formData: FormData) {
 }
 
 export async function reopenAction(formData: FormData) {
-  await requireModule("finance");
+  const email = await requireModule("finance");
+  const key = clean(formData.get("key"), 60);
+  const reason = clean(formData.get("reason"), 300);
+  if (reason.length < 4) go({ view: "pending", status: "resolved", error: "Say why this is re-opened (a few words)." });
   try {
-    await deleteClear(clean(formData.get("key"), 60));
+    const was = (await readClears())[key];
+    if (!was) throw new Error("This item was not cleared by hand, so there is nothing to re-open.");
+    await deleteClear(key);
+    await logClearActs([{ act: "reopen", key, by: email, note: reason, was }]);
   } catch (e) {
     go({ view: "pending", error: msg(e) });
   }
