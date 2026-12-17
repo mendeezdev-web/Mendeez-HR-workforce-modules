@@ -1,5 +1,6 @@
 import { CASH_FINANCE_ROLES } from "@/lib/constants";
 import type { ClosedMonth, ClosedMonthHead, CommissionFeed, CommissionRow, CommissionTerritory, Rewards } from "@/lib/types";
+import { LinkTabs } from "@/components/link-tabs";
 import { NavMenu } from "@/components/nav-menu";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
@@ -50,7 +51,14 @@ const CLOSE_NOTES: Record<string, string> = {
   closefail: "The month could not be worked out or stored just now. Nothing was closed; try again in a minute.",
 };
 
-export default async function CommissionPage({ searchParams }: { searchParams: Promise<{ shop?: string; month?: string; e?: string; closed?: string }> }) {
+const SORTS = [
+  { id: "sales", label: "Sales, high to low" },
+  { id: "achieved", label: "Achieved %" },
+  { id: "pace", label: "Month-end pace" },
+  { id: "name", label: "Name" },
+] as const;
+
+export default async function CommissionPage({ searchParams }: { searchParams: Promise<{ shop?: string; month?: string; e?: string; closed?: string; sort?: string }> }) {
   const email = await requireModule("outlets");
   const raw = await searchParams;
   const scope = await scopeFor(email);
@@ -84,9 +92,19 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
   const monthQuery = askedMonth ? `&month=${askedMonth}` : "";
 
   const inScope = (code: string) => (chosen ? code === chosen.code : scope.all || own.has(code));
-  // highest sales first (bug doc tab 74)
-  const staff = ((feed?.staff || []) as unknown as CommissionRow[]).filter((row) => inScope(row.store_code)).sort((a, b) => b.net - a.net || a.name.localeCompare(b.name));
-  const managers = (feed?.managers || []).filter((row) => inScope(row.store_code)).sort((a, b) => (b.shop_net || 0) - (a.shop_net || 0) || a.name.localeCompare(b.name));
+  // Highest sales first by default (bug doc tab 74); the Sort by tabs above the table pick another order.
+  const sort = SORTS.some((s) => s.id === raw.sort) ? String(raw.sort) : "sales";
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0);
+  const order: Record<string, (a: CommissionRow, b: CommissionRow) => number> = {
+    sales: (a, b) => n(b.net) - n(a.net),
+    achieved: (a, b) => n(b.achievement) - n(a.achievement),
+    pace: (a, b) => n(b.proj_achievement) - n(a.proj_achievement),
+    name: () => 0,
+  };
+  const staff = ((feed?.staff || []) as unknown as CommissionRow[])
+    .filter((row) => inScope(row.store_code))
+    .sort((a, b) => order[sort](a, b) || a.name.localeCompare(b.name));
+  const managers = (feed?.managers || []).filter((row) => inScope(row.store_code)).sort((a, b) => n(b.shop_net) - n(a.shop_net) || a.name.localeCompare(b.name));
   const warnings = (feed?.roster_warnings || []).filter((row) => inScope(row.shop_code));
   const rewards = (feed?.rewards || {}) as unknown as Rewards;
   const territories = scope.all && feed?.regions ? Object.entries(feed.regions as unknown as Record<string, CommissionTerritory>) : [];
@@ -179,7 +197,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
 
           {managers.length ? (
             <>
-              <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Manager reward</h2>
+              <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Manager reward <span className="normal-case tracking-normal">· highest shop sales first</span></h2>
               <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
                 <Table>
                   <TableHeader>
@@ -212,6 +230,15 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
           ) : null}
 
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Each salesperson</h2>
+          <LinkTabs
+            label="Sort by"
+            className="mt-2"
+            items={SORTS.map((s) => ({
+              href: `/outlets/commission?shop=${chosen?.code || "all"}${monthQuery}${s.id === "sales" ? "" : `&sort=${s.id}`}`,
+              label: s.label,
+              current: s.id === sort,
+            }))}
+          />
           <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
             <Table>
               <TableHeader>
