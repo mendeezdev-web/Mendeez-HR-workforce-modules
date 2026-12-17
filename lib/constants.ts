@@ -1780,6 +1780,8 @@ export const DEFAULT_FINANCE_CONTROLS: FinanceControls = {
   giftkarte: { amber_days_after_month: 30, red_days_after_month: 60 },
   policy_conflicts: { open: 0, items: [] },
   open_orders: { amber_unanswered: 1, red_unanswered: 5 },
+  self_audit: { amber_on_time_pct: 80, red_on_time_pct: 50 },
+  photo_walk: { red_defects_over_days: 7 },
   escalation_pkr: 50000,
 };
 

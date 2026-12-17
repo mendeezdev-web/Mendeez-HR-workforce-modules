@@ -126,13 +126,46 @@ export function controlCards(input: ControlInputs, c: FinanceControls): ControlC
       });
   }
 
+  // 8 daily stock count: shops under the on-time limit this month
+  {
+    const a = input.audit;
+    const base = { key: "selfaudit", title: "Daily self audit", owner: "Faraz; Shoaib reviews variances", href: "/retail/audit" };
+    const rule = `red under ${c.self_audit.red_on_time_pct}% on time, amber under ${c.self_audit.amber_on_time_pct}%`;
+    if (!a || !a.length) cards.push({ ...base, status: "grey", value: "The stock count report could not be read.", rule });
+    else {
+      const judged = a.filter((s) => s.pct != null);
+      const low = judged.filter((s) => (s.pct as number) < c.self_audit.amber_on_time_pct);
+      const veryLow = judged.filter((s) => (s.pct as number) < c.self_audit.red_on_time_pct);
+      const never = a.filter((s) => s.counted === 0 && s.pct != null);
+      cards.push({
+        ...base,
+        rule,
+        status: !judged.length ? "grey" : veryLow.length ? "red" : low.length ? "amber" : "green",
+        value: `${low.length} of ${a.length} shops under ${c.self_audit.amber_on_time_pct}% on time this month${never.length ? "; never counted: " + never.map((s) => s.name).join(", ") : ""}`,
+      });
+    }
+  }
+
+  // 9 photo walk defects and head-office visits
+  {
+    const w = input.walk;
+    const base = { key: "pwalk", title: "Photo walk defects and ASM visits", owner: "Faraz", href: "/outlets/walk" };
+    const rule = `red when a defect is older than ${c.photo_walk.red_defects_over_days} days or a visit is overdue`;
+    if (!w) cards.push({ ...base, status: "grey", value: "The photo walk digest could not be read.", rule });
+    else
+      cards.push({
+        ...base,
+        rule,
+        status: w.over7 > 0 || w.visitDue.length ? "red" : w.open > 0 || w.notWalked > 0 ? "amber" : "green",
+        value: `${w.open} open defects, ${w.red} red, ${w.over7} older than ${c.photo_walk.red_defects_over_days} days · ${w.notWalked} shops not walked · ASM visits due: ${w.visitDue.join(", ") || "none"}`,
+      });
+  }
+
   // Not measured on the new app yet: say so instead of showing green.
   const notYet = (key: string, title: string, owner: string, href: string, why: string) =>
     cards.push({ key, title, status: "grey", value: why, rule: "not measured here yet", owner, href });
   notYet("rewards", "Flagged rewards awaiting a verdict", "Faraz, then Shoaib", "/outlets/cash", "The split-bill reward flags are not read on this screen yet.");
   notYet("voids", "Voided cash entries", "Shoaib", "/outlets/cash", "The void trail is not read on this screen yet.");
-  notYet("selfaudit", "Daily self audit", "Faraz; Shoaib reviews variances", "/retail/audit", "On-time percentages per shop are not computed on this screen yet.");
-  notYet("pwalk", "Photo walk defects and ASM visits", "Faraz", "/outlets/walk", "The photo walk digest is not built on the new app yet.");
   notYet("outliers", "Discount and return outliers", "Faraz, escalates to Shoaib", "/consultant", "The exceptions feed is not built on the new app yet.");
 
   return cards.sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);

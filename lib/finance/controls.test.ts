@@ -3,7 +3,7 @@ import type { ControlInputs } from "@/lib/types";
 import { DEFAULT_FINANCE_CONTROLS } from "@/lib/constants";
 import { controlCards, unsettledCardDays } from "./controls";
 
-const none: ControlInputs = { cash: null, cardDays: null, transfers: null, targets: null, giftkarte: null, orders: null };
+const none: ControlInputs = { cash: null, cardDays: null, transfers: null, targets: null, giftkarte: null, orders: null, audit: null, walk: null };
 const card = (cards: ReturnType<typeof controlCards>, key: string) => cards.find((c) => c.key === key)!;
 
 describe("controlCards", () => {
@@ -55,5 +55,28 @@ describe("purchase order card", () => {
     expect(card(controlCards(orders(0), DEFAULT_FINANCE_CONTROLS), "po").status).toBe("green");
     expect(card(controlCards(orders(1), DEFAULT_FINANCE_CONTROLS), "po").status).toBe("amber");
     expect(card(controlCards(orders(5), DEFAULT_FINANCE_CONTROLS), "po").status).toBe("red");
+  });
+});
+
+describe("self audit and photo walk cards", () => {
+  const audit = (...pcts: (number | null)[]) => ({ ...none, audit: pcts.map((pct, i) => ({ name: `S${i}`, pct, counted: pct == null ? 0 : 10 })) });
+  const walk = (over: Partial<NonNullable<ControlInputs["walk"]>>) => ({ ...none, walk: { open: 0, red: 0, over7: 0, notWalked: 0, visitDue: [], ...over } });
+  it("both are grey when their source is missing", () => {
+    const cards = controlCards(none, DEFAULT_FINANCE_CONTROLS);
+    expect(card(cards, "selfaudit").status).toBe("grey");
+    expect(card(cards, "pwalk").status).toBe("grey");
+  });
+  it("self audit goes red under 50%, amber under 80%, ignores shops with nothing to judge yet", () => {
+    expect(card(controlCards(audit(95, 90), DEFAULT_FINANCE_CONTROLS), "selfaudit").status).toBe("green");
+    expect(card(controlCards(audit(95, 70), DEFAULT_FINANCE_CONTROLS), "selfaudit").status).toBe("amber");
+    expect(card(controlCards(audit(95, 40), DEFAULT_FINANCE_CONTROLS), "selfaudit").status).toBe("red");
+    expect(card(controlCards(audit(null, null), DEFAULT_FINANCE_CONTROLS), "selfaudit").status).toBe("grey");
+  });
+  it("photo walk is red for an old defect or an overdue visit, amber for open ones", () => {
+    expect(card(controlCards(walk({}), DEFAULT_FINANCE_CONTROLS), "pwalk").status).toBe("green");
+    expect(card(controlCards(walk({ open: 2 }), DEFAULT_FINANCE_CONTROLS), "pwalk").status).toBe("amber");
+    expect(card(controlCards(walk({ notWalked: 1 }), DEFAULT_FINANCE_CONTROLS), "pwalk").status).toBe("amber");
+    expect(card(controlCards(walk({ over7: 1 }), DEFAULT_FINANCE_CONTROLS), "pwalk").status).toBe("red");
+    expect(card(controlCards(walk({ visitDue: ["Ocean"] }), DEFAULT_FINANCE_CONTROLS), "pwalk").status).toBe("red");
   });
 });

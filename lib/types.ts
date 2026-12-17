@@ -950,6 +950,8 @@ export type FinanceControls = {
   giftkarte: { amber_days_after_month: number; red_days_after_month: number };
   policy_conflicts: { open: number; items: string[] };
   open_orders: { amber_unanswered: number; red_unanswered: number };
+  self_audit: { amber_on_time_pct: number; red_on_time_pct: number };
+  photo_walk: { red_defects_over_days: number };
   escalation_pkr: number;
 };
 
@@ -981,6 +983,10 @@ export type ControlInputs = {
   giftkarte: { outstanding: number; recorded: number; openMonths: number; worst: "red" | "amber" | "open" | "none" } | null;
   /** purchase orders past their grace with no weekly answer, from the open-orders view; null when it could not be read */
   orders: { needAnswer: number; pos: number; remaining: number } | null;
+  /** this month's stock-count on-time percentage per shop (null = no past day to judge yet); null when the audit could not be read */
+  audit: { name: string; pct: number | null; counted: number }[] | null;
+  /** the photo-walk digest for today; null when it could not be read */
+  walk: { open: number; red: number; over7: number; notWalked: number; visitDue: string[] } | null;
 };
 
 // ---- lib/finance/courier-recon ----

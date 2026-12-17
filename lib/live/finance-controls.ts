@@ -13,9 +13,21 @@ import { getWarehouseAir } from "@/lib/live/warehouse-air";
 import { getOpenOrdersFeed, readPoConfirmations } from "@/lib/live/open-orders";
 import { readAppConfig } from "@/lib/live/app-config";
 import { ordersView } from "@/lib/open-orders";
+import { getRetailAudit } from "@/lib/live/retail-audit";
+import { getLiveDigest } from "@/lib/live/pwalk-digest-live";
 import { listGiftkarteSettlements } from "@/lib/records/giftkarte";
 
 const settle = <T,>(p: Promise<T>) => p.then((v) => v, () => null);
+
+async function auditRows() {
+  const a = await getRetailAudit();
+  return a.shops.map((s) => ({ name: s.name, pct: s.compliance, counted: s.onTime + s.late }));
+}
+
+async function walkSummary(today: string) {
+  const d = (await getLiveDigest(today)).summary;
+  return { open: d.open_defects, red: d.red_defects, over7: d.defects_over_7d, notWalked: d.not_walked, visitDue: d.visit_due };
+}
 
 async function openOrdersCount(today: string) {
   const [feed, doc, policy] = await Promise.all([
@@ -30,7 +42,7 @@ async function openOrdersCount(today: string) {
 export async function loadFinanceControls(): Promise<FinanceControlState> {
   const today = pktToday();
   const yesterday = addDays(today, -1);
-  const [{ controls, source }, cash, shopCash, air, targets, gk, settlements, orders] = await Promise.all([
+  const [{ controls, source }, cash, shopCash, air, targets, gk, settlements, orders, audit, walk] = await Promise.all([
     readFinanceControls(),
     settle(getCashRecon()),
     settle(getShopCash()),
@@ -39,6 +51,8 @@ export async function loadFinanceControls(): Promise<FinanceControlState> {
     settle(getGiftkarte()),
     settle(listGiftkarteSettlements()),
     settle(openOrdersCount(today)),
+    settle(auditRows()),
+    settle(walkSummary(today)),
   ]);
   const gift = gk && settlements ? giftkarteRows(gk.months, settlements.map((s) => s.doc), today, controls.giftkarte) : null;
   const closed = gift?.rows.filter((r) => r.age >= 0 && r.open > 0) ?? [];
@@ -48,6 +62,8 @@ export async function loadFinanceControls(): Promise<FinanceControlState> {
     transfers: air && !air.error ? { count: air.count, pieces: air.pieces, oldest: air.oldest } : null,
     targets: targets ?? null,
     orders: orders ?? null,
+    audit: audit ?? null,
+    walk: walk ?? null,
     giftkarte: gift
       ? {
           outstanding: gift.outstanding,
