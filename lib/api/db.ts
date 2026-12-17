@@ -78,6 +78,21 @@ export async function dbInsert<T>(table: string, rows: object[]): Promise<T[]> {
   return (await res.json()) as T[];
 }
 
+/**
+ * Inserts rows, skipping any whose key already exists (decided by the database, so two saves at the same moment cannot
+ * both add the same row). Returns only the rows that were really inserted.
+ */
+export async function dbInsertIgnore<T>(table: string, rows: object[], onConflict: string): Promise<T[]> {
+  ensure();
+  const res = await supabaseRequest(url(table, `on_conflict=${encodeURIComponent(onConflict)}`), () => ({
+    method: "POST",
+    headers: { ...supabaseServiceAuth(), "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates,return=representation" },
+    body: JSON.stringify(rows),
+  }));
+  if (!res.ok) await failed(res, `${table} insert`);
+  return (await res.json()) as T[];
+}
+
 /** Inserts or replaces rows by primary key (or by the columns in `onConflict`). */
 export async function dbUpsert(table: string, rows: object[], onConflict: string): Promise<void> {
   ensure();

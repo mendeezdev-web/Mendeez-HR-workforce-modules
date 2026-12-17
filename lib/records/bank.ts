@@ -5,7 +5,7 @@
 import { BANKS, SUPABASE_PAGE } from "@/lib/constants";
 import type { AccountRow, BankId, BookEntry, BookRow, LineRow, Opening, ParsedRow, StatementLine } from "@/lib/types";
 import { createHash } from "node:crypto";
-import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
+import { dbInsert, dbInsertIgnore, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { readAppConfig } from "@/lib/live/app-config";
 import { bankOf, categorise, duplicateOf, money } from "@/lib/finance/bank-recon";
 
@@ -78,6 +78,23 @@ const norm = (v: string) => v.toLowerCase().replace(/\d+/g, "#").replace(/[^a-z#
 export const fingerprint = (t: Pick<ParsedRow, "date" | "credit" | "debit" | "description" | "balance">) =>
   createHash("sha1").update([t.date, money(t.credit), money(t.debit), norm(t.description), t.balance == null ? "" : money(t.balance)].join("|")).digest("hex").slice(0, 16);
 
+/**
+ * One id per statement row. A line is identified by its shape (date, amounts, description without serial numbers, balance),
+ * so two genuinely separate payments of the same amount to the same payee on one day, on a statement with no balance
+ * column, would be the same id and the second would be thrown away as a repeat. Identical rows within one file are
+ * therefore numbered: the first keeps its plain id (so lines kept before stay matched), the second gets "-2", and so on.
+ * Reading the same file again gives the same ids, so it still adds nothing.
+ */
+export function fingerprints(rows: Pick<ParsedRow, "date" | "credit" | "debit" | "description" | "balance">[]): string[] {
+  const count = new Map<string, number>();
+  return rows.map((r) => {
+    const id = fingerprint(r);
+    const n = (count.get(id) || 0) + 1;
+    count.set(id, n);
+    return n === 1 ? id : `${id}-${n}`;
+  });
+}
+
 /** Adds the statement rows not already kept (fingerprint), in file order. Returns what was added and skipped. */
 export async function importStatementRows(account: BankId, rows: (ParsedRow & { note?: string })[], file: string, by: string) {
   if (!bankOf(account)) throw new Error("Pick HBL or HMB");
@@ -88,8 +105,10 @@ export async function importStatementRows(account: BankId, rows: (ParsedRow & { 
     const fresh: object[] = [];
     let dup = 0;
     const now = new Date().toISOString();
-    for (const r of rows.slice(0, 5000)) {
-      const id = fingerprint(r);
+    const kept = rows.slice(0, 5000);
+    const ids = fingerprints(kept);
+    for (const [i, r] of kept.entries()) {
+      const id = ids[i];
       if (seen.has(id)) { dup++; continue; }
       seen.add(id);
       seq++;
@@ -98,9 +117,11 @@ export async function importStatementRows(account: BankId, rows: (ParsedRow & { 
         category: r.comment || categorise(r.description, r.credit), ref: r.ref, balance: r.balance, note: (r.note || "").slice(0, 200), seq, file: file.slice(0, 80), imported_by: by, imported_at: now,
       });
     }
-    // Not transactional: a failed chunk leaves the earlier chunks saved. Re-importing the same statement skips them.
-    for (let i = 0; i < fresh.length; i += 500) await dbInsert("app_bank_lines", fresh.slice(i, i + 500));
-    return { added: fresh.length, duplicates: dup };
+    // The database skips a line that is already there, so two people importing the same statement at the same moment
+    // add each line once. A failed chunk still leaves the earlier chunks saved; importing the file again skips them.
+    let added = 0;
+    for (let i = 0; i < fresh.length; i += 500) added += (await dbInsertIgnore("app_bank_lines", fresh.slice(i, i + 500), "account_id,id")).length;
+    return { added, duplicates: dup + (fresh.length - added) };
   });
 }
 
@@ -110,7 +131,7 @@ export async function previewStatementRows(account: BankId, rows: ParsedRow[]) {
     const existing = await allRows<{ id: string }>("app_bank_lines", `select=id&account_id=${eq(account)}&order=id.asc`);
     const seen = new Set(existing.map((l) => l.id));
     let fresh = 0;
-    for (const r of rows) { const id = fingerprint(r); if (!seen.has(id)) { fresh++; seen.add(id); } }
+    for (const id of fingerprints(rows)) { if (!seen.has(id)) { fresh++; seen.add(id); } }
     return { fresh, duplicates: rows.length - fresh, kept: existing.length };
   });
 }
@@ -151,6 +172,19 @@ export class DuplicateEntry extends Error {
   constructor(public of: string) { super(`This looks like ${of} again (same bank, day, amount, department and reference).`); }
 }
 
+// An entry is changed only by whole-document writes, so each one is guarded by a condition the database checks in the same
+// statement: a void only lands on an entry that is not void yet, and a re-entry claim only lands on a void entry nobody
+// has claimed. Two people doing the same thing at the same moment cannot both win; the second is told.
+const NOT_VOID = "or=(doc->>void.is.null,doc->>void.eq.false)";
+
+/** Claims a void entry for a re-entry: sets replaced_by to `to` if it is still `from` (null = nobody). True when it took. */
+async function claimReplaced(old: BookEntry, from: string | null, to: string | null): Promise<boolean> {
+  const doc: BookEntry = { ...old };
+  if (to) doc.replaced_by = to; else delete doc.replaced_by;
+  const filter = `id=${eq(old.id)}&doc->>void=eq.true&doc->>replaced_by=${from === null ? "is.null" : eq(from)}`;
+  return (await dbUpdate("app_bank_book", filter, { doc })).length > 0;
+}
+
 /** Saves a checked entry as the next BB-nnnnn. `replaces` must name a void entry not already re-entered. */
 export async function addBookEntry(e: Omit<BookEntry, "id" | "seq" | "by" | "by_name" | "at" | "void">, by: string, byName: string, replaces: string, confirmDuplicate: boolean) {
   return guarded(async () => {
@@ -163,18 +197,33 @@ export async function addBookEntry(e: Omit<BookEntry, "id" | "seq" | "by" | "by_
       if (old.replaced_by) throw new Error(`${replaces} was already re-entered as ${old.replaced_by}`);
     }
     let next = all.reduce((m, x) => Math.max(m, Number(x.id.replace(/\D/g, "")) || 0), 0) + 1;
-    for (let attempt = 0; attempt < 3; attempt++, next++) {
+    let claimed: string | null = null;
+    const release = async () => { if (old && claimed) await claimReplaced(old, claimed, null).catch(() => false); };
+    for (let attempt = 0; attempt < 5; attempt++, next++) {
       const id = "BB-" + String(next).padStart(5, "0");
+      // the old entry is claimed BEFORE the new one is written: if someone re-entered it a moment ago the claim fails and
+      // nothing is saved, instead of two entries both claiming to replace it
+      if (old) {
+        if (!(await claimReplaced(old, claimed, id))) throw new Error(`${replaces} was just re-entered by someone else. Open the book again.`);
+        claimed = id;
+      }
+      // the same-entry check is repeated at the moment of saving: the list read above may be seconds old
+      if (!confirmDuplicate) {
+        const same = (await dbSelect<BookRow>("app_bank_book", `select=id,doc&account=${eq(e.account)}&entry_date=${eq(e.date)}`)).map((r) => ({ ...r.doc, id: r.id }));
+        const d = duplicateOf(e, same);
+        if (d) { await release(); throw new DuplicateEntry(d.id); }
+      }
       const doc: BookEntry = { ...e, id, seq: next, by, by_name: byName, at: new Date().toISOString(), void: false, ...(replaces ? { replaces } : {}) };
       try {
         await dbInsert("app_bank_book", [{ id, account: e.account, entry_date: e.date, doc }]);
       } catch (err) {
         if (/409|23505|duplicate key/i.test(err instanceof Error ? err.message : "")) continue; // another save took this number
+        await release();
         throw err;
       }
-      if (old) await dbUpdate("app_bank_book", `id=${eq(old.id)}`, { doc: { ...old, replaced_by: id } });
       return doc;
     }
+    await release();
     throw new Error("Could not allocate an entry number. Try again.");
   });
 }
@@ -187,7 +236,9 @@ export async function voidBookEntry(id: string, reason: string, by: string, byNa
     const e = rows[0]?.doc;
     if (!e) throw new Error("Entry not found");
     if (e.void) throw new Error(`${id} is already void`);
-    await dbUpdate("app_bank_book", `id=${eq(id)}`, { doc: { ...e, id, void: true, void_at: new Date().toISOString(), void_by: by, void_by_name: byName, void_reason: why } });
+    // lands only if the entry is still not void: a second person voiding it at the same moment cannot overwrite the first reason
+    const done = await dbUpdate("app_bank_book", `id=${eq(id)}&${NOT_VOID}`, { doc: { ...e, id, void: true, void_at: new Date().toISOString(), void_by: by, void_by_name: byName, void_reason: why } });
+    if (!done.length) throw new Error(`${id} was just voided by someone else`);
   });
 }
 
@@ -195,8 +246,10 @@ export async function voidBookEntry(id: string, reason: string, by: string, byNa
 export async function importBookEntries(add: BookEntry[], update: BookEntry[]) {
   return guarded(async () => {
     const rows = add.map((e) => ({ id: e.id, account: e.account, entry_date: e.date, doc: e }));
-    for (let i = 0; i < rows.length; i += 500) await dbInsert("app_bank_book", rows.slice(i, i + 500));
+    // a number another import has just added is skipped by the database, not an error that stops the rest
+    let added = 0;
+    for (let i = 0; i < rows.length; i += 500) added += (await dbInsertIgnore("app_bank_book", rows.slice(i, i + 500), "id")).length;
     for (const e of update) await dbUpdate("app_bank_book", `id=${eq(e.id)}`, { doc: e });
-    return { added: rows.length, updated: update.length };
+    return { added, updated: update.length };
   });
 }
