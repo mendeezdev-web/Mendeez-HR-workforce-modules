@@ -1,6 +1,7 @@
 // All shared types for the app, grouped by the module they belong to.
 // Type-only: this file holds no runtime code.
 import type {
+  ADMIN_EXPENSE_HEADS,
   PO_ANSWER_STATUSES,
   AISHA_FLAGS,
   APPROVAL_TYPES,
@@ -9448,3 +9449,28 @@ export type PoDraft = {
 };
 
 export type PoDraftsDoc = { drafts: PoDraft[]; next_id: number; [key: string]: unknown };
+
+// ---- admin expenses (lib/services/admin-expenses) ----
+
+export type AdminExpenseHead = (typeof ADMIN_EXPENSE_HEADS)[number]["key"];
+
+export type AdminExpense = {
+  id: string;
+  /** YYYY-MM-DD, the day of the expense */
+  date: string;
+  /** Account titles & explanation */
+  title: string;
+  amount: number;
+  head: AdminExpenseHead;
+  by: string;
+  by_name: string;
+  /** ISO time it was entered */
+  at: string;
+  status: "waiting" | "approved" | "rejected";
+  decided_by?: string;
+  decided_at?: string;
+  note?: string;
+};
+
+/** One month of the sheet, keyed by entry id. */
+export type AdminExpenseMonth = Record<string, AdminExpense>;

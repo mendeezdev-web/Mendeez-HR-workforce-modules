@@ -7,7 +7,7 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { RequestCard } from "@/components/request-dialog";
 import { OwnerRequestForm, RequestMessage } from "@/components/request-forms";
 import { Shell } from "@/components/shell";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createDeskRequest } from "@/lib/actions/admin-desk";
 import { canActOnRequests, deskAccess } from "@/lib/live/admin-desk";
@@ -15,6 +15,7 @@ import { getRetailRequests, requestMatch, requestPlaces } from "@/lib/live/retai
 import { listShopRequestDocs } from "@/lib/records/shop-requests";
 import { requireModule } from "@/lib/access";
 import { userMessage } from "@/lib/services/errors";
+import { usesExpenses, waitingCount } from "@/lib/services/admin-expenses";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,8 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
   const q = await searchParams;
   const access = await deskAccess(email);
   const canAct = await canActOnRequests(email);
+  // the admin expense sheet (bug doc tab 78): entries still waiting for approval
+  const expenses = usesExpenses(email) ? await waitingCount() : null;
   let book: RetailRequests | null = null;
   let mine: Set<string> | null = null;
   let readError = "";
@@ -58,6 +61,12 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
   return (
     <Shell title="Admin and IT" email={email} info={<>Repairs, IT faults, and admin needs from the shops, head office, the warehouse, and e-commerce, with the daily walk&apos;s open maintenance findings beside them. One list: who is on it, by when, and what was spent. Saved in the shop request book, the same list as Retail &gt; Shop requests. {mine ? " You see the requests you raised." : ""}</>}>
       
+      {expenses ? (
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          <Link href="/admin-desk/expenses" className={buttonVariants({ variant: "outline", size: "sm" })}>Expense sheet</Link>
+          {expenses.n ? <span className="text-muted-foreground">{expenses.n} waiting for Ata Sb · Rs {pkr.format(expenses.amount)}</span> : null}
+        </p>
+      ) : null}
       <RequestMessage flag={q.sent ? "sent" : q.saved ? "saved" : q.e} />
       {readError ? (
         <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">

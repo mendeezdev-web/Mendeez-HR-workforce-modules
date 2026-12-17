@@ -9,6 +9,8 @@ import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { listApprovals } from "@/lib/records/approvals";
 import { requireModule } from "@/lib/access";
+import Link from "next/link";
+import { approvesExpenses, waitingCount } from "@/lib/services/admin-expenses";
 
 export const dynamic = "force-dynamic";
 
@@ -20,11 +22,19 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
   const q = await searchParams;
   const mine = (raisedBy: string) => raisedBy.trim().toLowerCase() === email.trim().toLowerCase();
   const items = await listApprovals();
+  // Ata Sb also approves the admin expense sheet (bug doc tab 78): show what is waiting there
+  const expenses = approvesExpenses(email) ? await waitingCount() : null;
   const open = slicePage(items.filter((a) => a.status === "pending"), readPage(q.page));
   const closed = slicePage(items.filter((a) => a.status !== "pending"), readPage(q.closed));
 
   return (
     <Shell title="Approvals" email={email}>
+      {expenses?.n ? (
+        <p className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          {expenses.n} admin {expenses.n === 1 ? "expense is" : "expenses are"} waiting for you (Rs {pkr.format(expenses.amount)}).{" "}
+          <Link href="/admin-desk/expenses" className="font-medium underline">Open the expense sheet</Link>
+        </p>
+      ) : null}
       <ReadMore
         className="text-sm text-muted-foreground"
         lines={2}

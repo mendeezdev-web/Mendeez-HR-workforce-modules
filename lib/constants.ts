@@ -6185,3 +6185,41 @@ export const BUY_ERRORS: Record<string, string> = {
 
 /** Who may close a shop's request for it (confirm it arrived), as the live dashboard's admins can. */
 export const DEMAND_ADMIN_ROLES = new Set(["owner", "techmaster"]);
+
+// ---- admin expenses (bug doc tab 78) -------------------------------------------------------------------------------------
+// The admin expense sheet: one app_config document per month (key + "YYYY-MM"), approved by Ata (APPROVERS).
+
+export const ADMIN_EXPENSES_KEY = "admin_expenses:";
+
+/** The sheet's expense heads, in the order of its columns. */
+export const ADMIN_EXPENSE_HEADS = [
+  { key: "repair", label: "Repair & Maintenance" },
+  { key: "cartage_in", label: "Cartage Inward (Cost)" },
+  { key: "cartage_out", label: "Cartage Outward" },
+  { key: "entertainment", label: "Entertainment" },
+  { key: "others", label: "Others" },
+] as const;
+
+export const ADMIN_EXPENSES_PAGE = "/admin-desk/expenses";
+
+/** How far back an entry may be dated. */
+export const ADMIN_EXPENSE_BACK_DAYS = 120;
+
+export const ADMIN_EXPENSE_MAX_AMOUNT = 10_000_000;
+
+export const ADMIN_EXPENSE_MESSAGES: Record<string, [ok: boolean, text: string]> = {
+  added: [true, "Saved and sent to Ata Sb for approval."],
+  approved: [true, "Approved."],
+  rejected: [true, "Rejected."],
+  removed: [true, "Removed."],
+  "approved-all": [true, "Every waiting entry of this month is approved."],
+  date: [false, "Pick a date that is not in the future and not more than 120 days back."],
+  title: [false, "Write the account title and what the expense was for (at least 3 letters)."],
+  amount: [false, "Type the amount in whole rupees, above 0."],
+  head: [false, "Pick the expense head."],
+  forbidden: [false, "You cannot do that here."],
+  gone: [false, "That entry is no longer there, or it was already decided."],
+  "reject-note": [false, "Say why it is rejected."],
+  busy: [false, "Someone saved at the same moment. Nothing was changed. Try again."],
+  save: [false, "The save failed. Nothing was changed. Check that Supabase is reachable and try again."],
+};

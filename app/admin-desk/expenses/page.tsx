@@ -1,0 +1,198 @@
+import { ADMIN_EXPENSE_HEADS, ADMIN_EXPENSE_MESSAGES, ADMIN_EXPENSES_PAGE } from "@/lib/constants";
+import type { AdminExpense } from "@/lib/types";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Shell } from "@/components/shell";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { homeFor } from "@/lib/access";
+import { addExpenseAction, approveAllExpensesAction, decideExpenseAction, removeExpenseAction } from "@/lib/actions/admin-expenses";
+import { requireUser } from "@/lib/session";
+import { monthStart, pktToday } from "@/lib/services/dates";
+import { approvesExpenses, expensesOf, isMonth, usesExpenses } from "@/lib/services/admin-expenses";
+import { userMessage } from "@/lib/services/errors";
+import { cn } from "@/lib/utils";
+
+export const dynamic = "force-dynamic";
+
+const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+const rs = (n: number) => (n ? pkr.format(n) : "-");
+const monthName = (m: string) => new Date(m + "-01T00:00:00Z").toLocaleString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+const dayText = (d: string) => new Date(d + "T00:00:00Z").toLocaleString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+const STATUS: Record<AdminExpense["status"], { label: string; variant: "secondary" | "outline" | "destructive" }> = {
+  waiting: { label: "Waiting for Ata Sb", variant: "outline" },
+  approved: { label: "Approved", variant: "secondary" },
+  rejected: { label: "Rejected", variant: "destructive" },
+};
+
+// Admin > Expenses (bug doc tab 78): the expense sheet in the columns of the paper format. Entries go to Ata Sb for
+// approval; a rejected entry stays on the sheet, struck through, and is left out of the totals.
+export default async function AdminExpensesPage({ searchParams }: { searchParams: Promise<{ month?: string; ok?: string; e?: string }> }) {
+  const email = await requireUser();
+  if (!usesExpenses(email)) redirect(homeFor(email));
+  const sp = await searchParams;
+  const today = pktToday();
+  const thisMonth = today.slice(0, 7);
+  const month = sp.month && isMonth(sp.month) && sp.month <= thisMonth ? sp.month : thisMonth;
+  const approver = approvesExpenses(email);
+
+  let rows: AdminExpense[] = [];
+  let readError = "";
+  try {
+    rows = await expensesOf(month);
+  } catch (e) {
+    readError = userMessage(e, "The sheet could not be read.");
+  }
+  const counted = rows.filter((r) => r.status !== "rejected");
+  const waiting = rows.filter((r) => r.status === "waiting");
+  const sumOf = (list: AdminExpense[]) => list.reduce((a, r) => a + r.amount, 0);
+  const headTotal = (key: string) => sumOf(counted.filter((r) => r.head === key));
+  const flag = sp.ok || sp.e || "";
+  const message = ADMIN_EXPENSE_MESSAGES[flag];
+  const prev = monthStart(month + "-01", -1).slice(0, 7);
+  const next = monthStart(month + "-01", 1).slice(0, 7);
+  const href = (m: string) => `${ADMIN_EXPENSES_PAGE}?month=${m}`;
+
+  return (
+    <Shell
+      title="Admin expenses"
+      email={email}
+      info={<>The admin expense sheet. Each entry is sent to Ata Sb, who approves or rejects it. Totals count the approved and waiting entries; rejected ones stay on the sheet but are left out.</>}
+    >
+      <p className="text-sm">
+        <Link href="/admin-desk" className="text-muted-foreground underline">Back to Admin and IT</Link>
+      </p>
+
+      {message ? (
+        <p className={cn("mt-3 rounded-md px-3 py-2 text-sm", message[0] ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700")}>{message[1]}</p>
+      ) : null}
+      {readError ? (
+        <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">The sheet could not be read, so it is not shown. Nothing has been lost. Reload in a minute. ({readError.slice(0, 200)})</p>
+      ) : null}
+
+      <Card className="mt-4">
+        <CardHeader>
+          <CardTitle className="text-base">Add an expense</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form action={addExpenseAction} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[10rem_1fr_9rem_14rem_auto] lg:items-end">
+            <div className="grid gap-1.5">
+              <Label htmlFor="x-date">Date</Label>
+              <Input id="x-date" name="date" type="date" required defaultValue={today} max={today} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="x-title">Account title &amp; explanation</Label>
+              <Input id="x-title" name="title" required minLength={3} maxLength={300} placeholder="e.g. AC repair, head office" />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="x-amount">Amount (Rs)</Label>
+              <Input id="x-amount" name="amount" required inputMode="numeric" pattern="[0-9,]+" placeholder="0" />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="x-head">Head</Label>
+              <NativeSelect id="x-head" name="head" required defaultValue="">
+                <NativeSelectOption value="" disabled>Pick one</NativeSelectOption>
+                {ADMIN_EXPENSE_HEADS.map((h) => <NativeSelectOption key={h.key} value={h.key}>{h.label}</NativeSelectOption>)}
+              </NativeSelect>
+            </div>
+            <Button type="submit" className="w-fit">Send for approval</Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <Link href={href(prev)} aria-label="Previous month" className={buttonVariants({ variant: "outline", size: "sm" })}>◀</Link>
+        <h2 className="text-base font-semibold">{monthName(month)}</h2>
+        {month < thisMonth ? <Link href={href(next)} aria-label="Next month" className={buttonVariants({ variant: "outline", size: "sm" })}>▶</Link> : null}
+        <span className="ml-2 text-sm text-muted-foreground">
+          {rows.length} {rows.length === 1 ? "entry" : "entries"} · Rs {pkr.format(sumOf(counted))}
+          {waiting.length ? ` · ${waiting.length} waiting (Rs ${pkr.format(sumOf(waiting))})` : ""}
+        </span>
+        {approver && waiting.length ? (
+          <form action={approveAllExpensesAction} className="ml-auto">
+            <input type="hidden" name="month" value={month} />
+            <Button type="submit" size="sm">Approve all {waiting.length} waiting</Button>
+          </form>
+        ) : null}
+      </div>
+
+      {!readError ? (
+        <Table className="mt-3">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-12">S. No.</TableHead>
+              <TableHead>Date</TableHead>
+              <TableHead className="min-w-56">Account Titles &amp; Explanation</TableHead>
+              <TableHead className="text-right">Amount</TableHead>
+              {ADMIN_EXPENSE_HEADS.map((h) => <TableHead key={h.key} className="max-w-24 whitespace-normal text-right">{h.label}</TableHead>)}
+              <TableHead className="text-right">Total</TableHead>
+              <TableHead>Approval</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={ADMIN_EXPENSE_HEADS.length + 6} className="text-muted-foreground">Nothing entered for {monthName(month)}.</TableCell>
+              </TableRow>
+            ) : rows.map((r, i) => {
+              const off = r.status === "rejected";
+              const mine = r.by.toLowerCase() === email.toLowerCase();
+              return (
+                <TableRow key={r.id} className={off ? "text-muted-foreground" : undefined}>
+                  <TableCell className="tabular-nums">{i + 1}</TableCell>
+                  <TableCell className="whitespace-nowrap">{dayText(r.date)}</TableCell>
+                  <TableCell className="whitespace-normal">
+                    <span className={off ? "line-through" : undefined}>{r.title}</span>
+                    <span className="block text-xs text-muted-foreground">by {r.by_name}</span>
+                  </TableCell>
+                  <TableCell className={cn("text-right tabular-nums", off && "line-through")}>{pkr.format(r.amount)}</TableCell>
+                  {ADMIN_EXPENSE_HEADS.map((h) => (
+                    <TableCell key={h.key} className={cn("text-right tabular-nums", off && "line-through")}>{r.head === h.key ? pkr.format(r.amount) : "-"}</TableCell>
+                  ))}
+                  <TableCell className={cn("text-right font-medium tabular-nums", off && "line-through")}>{pkr.format(r.amount)}</TableCell>
+                  <TableCell className="whitespace-normal">
+                    <Badge variant={STATUS[r.status].variant}>{STATUS[r.status].label}</Badge>
+                    {r.decided_at ? <span className="mt-1 block text-xs text-muted-foreground">{r.decided_at.slice(0, 10)}{r.note ? ` · ${r.note}` : ""}</span> : null}
+                    {approver && r.status === "waiting" ? (
+                      <form action={decideExpenseAction} className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <input type="hidden" name="month" value={month} />
+                        <input type="hidden" name="id" value={r.id} />
+                        <Input name="note" maxLength={200} placeholder="Note (needed to reject)" className="h-8 w-40" />
+                        <Button type="submit" size="sm" name="decision" value="approved">Approve</Button>
+                        <Button type="submit" size="sm" variant="outline" name="decision" value="rejected">Reject</Button>
+                      </form>
+                    ) : null}
+                    {mine && r.status === "waiting" ? (
+                      <form action={removeExpenseAction} className="mt-1">
+                        <input type="hidden" name="month" value={month} />
+                        <input type="hidden" name="id" value={r.id} />
+                        <Button type="submit" size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground">Remove</Button>
+                      </form>
+                    ) : null}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+          {rows.length ? (
+            <TableFooter>
+              <TableRow>
+                <TableCell colSpan={3} className="font-medium">Total (approved and waiting)</TableCell>
+                <TableCell className="text-right font-semibold tabular-nums">{pkr.format(sumOf(counted))}</TableCell>
+                {ADMIN_EXPENSE_HEADS.map((h) => <TableCell key={h.key} className="text-right font-semibold tabular-nums">{rs(headTotal(h.key))}</TableCell>)}
+                <TableCell className="text-right font-semibold tabular-nums">{pkr.format(sumOf(counted))}</TableCell>
+                <TableCell />
+              </TableRow>
+            </TableFooter>
+          ) : null}
+        </Table>
+      ) : null}
+    </Shell>
+  );
+}
