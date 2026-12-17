@@ -139,7 +139,7 @@ export function buildProduct(row: Record<string, string>, meta: StoreMeta, stock
 // Titles and barcodes already in Shopify (a repeated title makes a "-1" URL; a repeated barcode makes two listings of one item)
 export async function shopifyClashes(p: UploadProduct): Promise<string[]> {
   const out: string[] = [];
-  const t = await shopifyGraph<{ products: { nodes: { title: string }[] } }>("query($q:String){products(first:5,query:$q){nodes{title status}}}", { q: 'title:"' + p.title.replace(/"/g, "") + '"' });
+  const t = await shopifyGraph<{ products: { nodes: { title: string }[] } }>("query($q:String){products(first:50,query:$q){nodes{title status}}}", { q: 'title:"' + p.title.replace(/"/g, "") + '"' });
   if ((t.products.nodes || []).some((n) => n.title.toLowerCase() === p.title.toLowerCase())) out.push("A product with this exact title already exists in Shopify");
   if (p.sizes.length) {
     const b = await shopifyGraph<{ productVariants: { nodes: { barcode: string | null; product: { title: string } }[] } }>(
@@ -239,7 +239,7 @@ async function loadBatches(query: string): Promise<Batch[]> {
   const products = await selectAll<ProductRow>("app_upload_products", `select=*&batch_id=in.(${ids})`, "id.asc");
   const productIds = products.map((p) => p.id);
   const sizes = productIds.length
-    ? await selectAll<ProductUploaderSizeRow>("app_upload_product_sizes", `select=*&product_id=in.(${productIds.join(",")})`, "product_id.asc")
+    ? await selectAll<ProductUploaderSizeRow>("app_upload_product_sizes", `select=*&product_id=in.(${productIds.join(",")})`, "product_id.asc,position.asc")
     : [];
   return batches.map((b) =>
     toBatch(
