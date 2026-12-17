@@ -4,6 +4,7 @@ import { readAppConfig } from "@/lib/live/app-config";
 import { getDiscountAssignments, getDiscountLive } from "@/lib/live/discount-feed";
 import { getPlanningPlan } from "@/lib/live/planning-plan-feed";
 import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
+import { ladderDescending } from "@/lib/discount-plan";
 
 let cache: PlanningPricesPack | null = null;
 
@@ -43,7 +44,7 @@ function rulesOf(raw: RawRecord): PlanningPricesRules {
     deep: num(raw.deep_overstock_months) || 12,
     selling: num(raw.selling_well_units_30d) || 25,
     liftSample: num(raw.lift_min_sample_30d) || 10,
-    ladder,
+    ladder: ladderDescending(ladder),
     reject: clean(raw.reject_name_pattern, 40) || "reject",
   };
 }
@@ -304,4 +305,15 @@ export async function getPriceList(raw: { show?: string; q?: string }) {
     return true;
   });
   return { error: "", ...pack, show, q, rows };
+}
+
+/** every design with what the rules suggest, for saving the plan and the CSV; null when the list could not be read */
+export async function getPriceRows(): Promise<PlanningPricesRow[] | null> {
+  const pack = await load();
+  return "error" in pack ? null : pack.rows;
+}
+
+/** after a save the next read must see the new plan */
+export function dropPriceCache() {
+  cache = null;
 }

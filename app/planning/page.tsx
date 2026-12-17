@@ -29,6 +29,7 @@ import { getProduction } from "@/lib/live/production";
 import { requireUser } from "@/lib/session";
 import { canOpen, person, shopLock } from "@/lib/access";
 import { BuyBuilder, BuyDrafts } from "./_buy-builder";
+import { markPricePlanApplied, savePricePlan } from "@/lib/actions/discount-plan";
 import { BUY_POLICY_KEY, BUY_POLICY_ROLES, PO_DRAFTS_KEY, READ_ONLY_ROLES } from "@/lib/constants";
 import type { PoDraftsDoc } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
@@ -89,7 +90,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
       {view === "slow" ? <Slow page={readPage(q.page)} q={q.q} /> : null}
       {view === "through" ? <SellThrough page={readPage(q.page)} q={q.q} band={q.band} /> : null}
       {view === "daily" ? <Daily page={readPage(q.page)} win={q.win} /> : null}
-      {view === "prices" ? <Prices page={readPage(q.page)} show={q.show} q={q.q} /> : null}
+      {view === "prices" ? <Prices page={readPage(q.page)} show={q.show} q={q.q} email={email} flag={{ e: q.e, ok: q.ok }} /> : null}
       {view === "exhausted" ? <Exhausted page={readPage(q.page)} group={q.group} q={q.q} /> : null}
       {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{error}</p> : null}
       {!error && view === "sourcing" ? <Sourcing page={readPage(q.page)} /> : null}
@@ -380,13 +381,25 @@ function cover(value: number | null) {
   return value == null ? "∞" : value.toFixed(1);
 }
 
-async function Prices({ page, show, q }: { page: number; show?: string; q?: string }) {
+async function Prices({ page, show, q, email, flag }: { page: number; show?: string; q?: string; email: string; flag: { e?: string; ok?: string } }) {
   const data = await getPriceList({ show, q });
   if (data.error || !("rows" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
   const rows = slicePage(data.rows, page);
   const loop = data.loop;
+  const canSave = !shopLock(email) && !READ_ONLY_ROLES.has(person(email)?.role || "");
+  const flagText = flag.ok === "saved" ? "The rules' suggestions are saved as the plan." : flag.ok === "applied" ? "The plan is marked as applied." : flag.e === "changed" ? "Someone else changed the plan a moment ago. Look again and retry." : flag.e === "legacy" ? "The saved plan is the old hand-locked list. Save the rules' suggestions first." : flag.e === "no-plan" ? "There is no saved plan to mark." : flag.e === "already" ? "The plan is already marked as applied." : flag.e ? "That could not be saved." : "";
   return (
     <>
+      {flagText ? <p className={`mt-4 rounded-xl p-3 text-sm ring-1 ring-foreground/10 ${flag.e ? "bg-red-50 text-red-900" : "bg-card"}`}>{flagText}</p> : null}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <a href="/planning/prices/csv" className="rounded-md border px-3 py-1 text-sm">Download what the rules would change (CSV)</a>
+        {canSave ? (
+          <>
+            <form action={savePricePlan}><button type="submit" className="rounded-md border px-3 py-1 text-sm">Save the rules&apos; suggestions as the plan<FormBusy /></button></form>
+            <form action={markPricePlanApplied}><button type="submit" disabled={loop.applied || loop.legacy} className="rounded-md border px-3 py-1 text-sm disabled:opacity-50">Mark the plan as applied<FormBusy /></button></form>
+          </>
+        ) : null}
+      </div>
       <ReadMore
         className="mt-4 text-sm text-muted-foreground"
         lines={2}
