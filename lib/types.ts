@@ -133,7 +133,7 @@ export type CostOverridesQ = { q?: string; e?: string; n?: string; saved?: strin
 
 // ---- app/finance/courier/page ----
 
-export type CourierQ = { view?: string; run?: string; flag?: string; problem?: string; courier?: string; status?: string; find?: string; page?: string; error?: string; done?: string };
+export type CourierQ = { view?: string; run?: string; flag?: string; problem?: string; courier?: string; status?: string; find?: string; page?: string; error?: string; done?: string; link?: string };
 
 // ---- app/finance/page ----
 

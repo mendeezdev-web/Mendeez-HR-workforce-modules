@@ -11,8 +11,8 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { FinanceNav } from "../_nav";
-import { approveClearAction, clearPendingAction, importOldRunsAction, recheckRunAction, removeRunAction, reopenAction, runCourierAction } from "@/lib/actions/courier";
-import { getRun, listRuns, oldCourierPlan, pendingItems } from "@/lib/live/courier-recon";
+import { approveClearAction, clearPendingAction, importOldRunsAction, linkSecondCnAction, recheckRunAction, removeRunAction, reopenAction, runCourierAction } from "@/lib/actions/courier";
+import { getRun, listRuns, oldCourierPlan, pendingItems, readLinks } from "@/lib/live/courier-recon";
 import { CourierFileUpload } from "@/components/courier-file-upload";
 import { runStatus } from "@/lib/finance/courier-recon";
 import { requireUser } from "@/lib/session";
@@ -37,7 +37,7 @@ export default async function CourierPage({ searchParams }: { searchParams: Prom
   const email = await requireUser();
   const q = await searchParams;
   const view = q.view === "pending" ? "pending" : q.view === "old" ? "old" : "runs";
-  const [runs, pend] = await Promise.all([attempt(() => listRuns()), attempt(() => pendingItems())]);
+  const [runs, pend, links] = await Promise.all([attempt(() => listRuns()), attempt(() => pendingItems()), view === "pending" ? readLinks() : Promise.resolve(null)]);
   const items = pend.data?.items || [];
   const perRun = runStatus(items);
   const pendingNow = items.filter((i) => i.status === "pending");
@@ -71,7 +71,7 @@ export default async function CourierPage({ searchParams }: { searchParams: Prom
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Awaiting approval</p><p className="mt-1 text-2xl font-semibold tabular-nums">{pendingNow.filter((i) => i.awaiting).length}</p><p className="mt-1 text-xs text-muted-foreground">hand clears over Rs 10,000</p></div>
       </section>
 
-      {view === "runs" ? <RunsView q={q} runs={runs.data || []} perRun={perRun} /> : view === "old" ? <OldView /> : <PendingView q={q} items={items} email={email} />}
+      {view === "runs" ? <RunsView q={q} runs={runs.data || []} perRun={perRun} /> : view === "old" ? <OldView /> : <PendingView q={q} items={items} email={email} links={links ? Object.entries(links.links) : []} />}
     </Shell>
   );
 }
@@ -184,7 +184,8 @@ function RunDetail({ run, q }: { run: NonNullable<Awaited<ReturnType<typeof getR
   );
 }
 
-function PendingView({ q, items, email }: { q: CourierQ; items: PendingItem[]; email: string }) {
+function PendingView({ q, items, email, links }: { q: CourierQ; items: PendingItem[]; email: string; links: [string, { cn2: string; note: string; by_name: string; at: string }][] }) {
+  const linking = String(q.link || "").replace(/[^A-Za-z0-9-]/g, "").slice(0, 40);
   const status = q.status === "resolved" ? "resolved" : "pending";
   const problem = PROBLEM.has(q.problem as Flag) ? (q.problem as Flag) : "";
   const couriers = [...new Set(items.map((i) => i.courier))].sort();
@@ -209,6 +210,28 @@ function PendingView({ q, items, email }: { q: CourierQ; items: PendingItem[]; e
         <span className="ml-auto text-xs text-muted-foreground">{shown.length} items · {pkr(shown.reduce((s, i) => s + (i.amount || 0), 0))}</span>
       </form>
 
+      {linking ? (
+        <form id="link" action={linkSecondCnAction} className={`${NOTE_CARD} grid gap-2`}>
+          <p className="font-medium">The courier lists {linking}, but GTech has no parcel under that CN.</p>
+          <p className="text-xs">If GTech holds this parcel under another CN (a re-shipment, a return pickup, an exchange), type that CN. Courier files that list {linking} are then matched to it.</p>
+          <input type="hidden" name="second" value={linking} />
+          <div className="flex flex-wrap gap-2"><Input name="first" placeholder="CN GTech holds" className="w-56" /><Input name="note" placeholder="note (optional)" className="w-64" /><Button type="submit" size="sm">Link</Button></div>
+        </form>
+      ) : null}
+      {links.length ? (
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer">{links.length} second-CN link{links.length === 1 ? "" : "s"} saved</summary>
+          <ul className="mt-2 grid gap-1 text-xs">
+            {links.map(([first, l]) => (
+              <li key={first} className="flex flex-wrap items-center gap-2">
+                <span>{first} → courier calls it {l.cn2}{l.note ? ` · ${l.note}` : ""} · {l.by_name}, {l.at.slice(0, 10)}</span>
+                <form action={linkSecondCnAction}><input type="hidden" name="first" value={first} /><input type="hidden" name="remove" value="yes" /><Button type="submit" size="sm" variant="outline">Remove</Button></form>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+
       {approver && awaiting.length ? (
         <form action={approveClearAction} className={`${NOTE_CARD} grid gap-2`}>
           <p className="font-medium">{awaiting.length} hand clears wait for your approval</p>
@@ -230,7 +253,12 @@ function PendingView({ q, items, email }: { q: CourierQ; items: PendingItem[]; e
                   <TableCell className="text-xs"><Link className="underline" href={`/finance/courier?run=${i.run}`}>#{i.run}</Link> {i.run_label}</TableCell>
                   <TableCell>{i.date}</TableCell>
                   <TableCell className="text-right tabular-nums">{i.amount == null ? "" : pkr(i.amount)}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{i.how}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {i.how}
+                    {status === "pending" && i.now === "not_in_gtech" && i.cn ? (
+                      <span className="mt-1 block"><Link className="underline" href={`/finance/courier?view=pending&link=${encodeURIComponent(i.cn)}#link`}>Known in GTech under another CN?</Link></span>
+                    ) : null}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

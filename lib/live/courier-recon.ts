@@ -12,6 +12,8 @@ import { cached, invalidatePrefix } from "@/lib/services/cache";
 import { pktToday } from "@/lib/services/dates";
 import { oldJson } from "@/lib/live/old-dashboard";
 import { fromOldRun, judgeAll, normCn, reconcileFile } from "@/lib/finance/courier-recon";
+import { COURIER_LINKS_KEY, linkMap, linksDoc, type CnLinksDoc } from "@/lib/courier-links";
+import { readAppConfig } from "@/lib/live/app-config";
 
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
 
@@ -63,9 +65,9 @@ const compactOf = (lines: RunLine[]) => lines.map((l) => [l.cn, l.order, l.cat, 
 
 /** Reconciles a file against today's GTech and saves it as the next run. */
 export async function saveRun(courier: string, label: string, fileName: string, rows: FileRow[], by: string, byName: string, recheckOf: number | null) {
-  const shipments = await courierShipments();
+  const [shipments, links] = await Promise.all([courierShipments(), readLinks()]);
   // the feed starts at the oldest challan GTech holds (Feb 2025): a file row older than that is "not checked", not red
-  const { summary, result } = reconcileFile(rows, courier, shipments, pktToday(), feedStart(shipments));
+  const { summary, result } = reconcileFile(rows, courier, shipments, pktToday(), feedStart(shipments), linkMap(links));
   for (let attempt = 0; attempt < 3; attempt++) {
     const last = await dbSelect<{ id: number }>("app_courier_runs", "select=id&order=id.desc&limit=1");
     const id = (last[0]?.id || 0) + 1;
@@ -85,6 +87,15 @@ export async function removeRun(id: number, reason: string, by: string, byName: 
   const rows = await dbUpdate("app_courier_runs", `id=${eq(id)}&removed=is.null`, { removed: { by, name: byName, at: new Date().toISOString(), reason } });
   if (!rows.length) throw new Error("Run not found, or already removed");
   invalidatePrefix("courier:pending");
+}
+
+/** The saved second-CN links. A missing document or a failed read means no links, never a failed page. */
+export async function readLinks(): Promise<CnLinksDoc> {
+  try {
+    return linksDoc(await readAppConfig(COURIER_LINKS_KEY));
+  } catch {
+    return linksDoc(null);
+  }
 }
 
 export async function readClears(): Promise<Record<string, Clear>> {
@@ -144,12 +155,12 @@ export async function pendingItems(): Promise<{ items: PendingItem[]; live: bool
     let shipments: Shipment[] | null = null;
     let error = "";
     try { shipments = await courierShipments(); } catch (e) { error = e instanceof Error ? e.message : "GTech could not be read"; }
-    const clears = await readClears();
+    const [clears, links] = await Promise.all([readClears(), readLinks()]);
     const input = runs.map((r) => ({
       meta: { id: r.id, courier: r.courier, label: r.label, file_name: r.file_name, at: r.at, recheck_of: r.recheck_of, removed: !!r.removed } satisfies RunMeta,
       lines: (r.compact || []).map(([cn, order, cat, date, flag]) => ({ cn, order, cat, date, flag })),
     }));
-    return { items: judgeAll(input, shipments, shipments ? feedStart(shipments) : "", pktToday(), clears), live: !!shipments, error };
+    return { items: judgeAll(input, shipments, shipments ? feedStart(shipments) : "", pktToday(), clears, linkMap(links)), live: !!shipments, error };
   });
 }
 

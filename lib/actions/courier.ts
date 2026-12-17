@@ -4,7 +4,10 @@ import { APPROVAL_PROBLEM, COURIERS, COURIER_BACK } from "@/lib/constants";
 import type { Clear, ClearLogEntry, FileRow } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { canOpen, person, requireModule } from "@/lib/access";
-import { deleteClear, getRun, importOldRuns, logClearActs, pendingItems, readClears, removeRun, saveRun, waitedKeys, writeClears } from "@/lib/live/courier-recon";
+import { courierShipments, deleteClear, getRun, importOldRuns, logClearActs, pendingItems, readClears, removeRun, saveRun, waitedKeys, writeClears } from "@/lib/live/courier-recon";
+import { COURIER_LINKS_KEY, LINK_ERROR_TEXT, linkCn, linksDoc, removeLink, setLink, type CnLinksDoc } from "@/lib/courier-links";
+import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
+import { recordConfigChange } from "@/lib/live/config-history";
 import { clearWaits, needsApproval, parseCourierFile } from "@/lib/finance/courier-recon";
 import { parseDelimited } from "@/lib/finance/bank-recon";
 import { invalidatePrefix } from "@/lib/services/cache";
@@ -184,4 +187,38 @@ export async function reopenAction(formData: FormData) {
     go({ view: "pending", error: msg(e) });
   }
   go({ view: "pending", done: "Re-opened." });
+}
+
+/**
+ * "The courier calls this parcel by this CN; GTech holds it under that one." Saves a second-CN link (Finance only). Courier
+ * files that list the second CN are then matched to the GTech parcel, and the pending list is judged again with it.
+ */
+export async function linkSecondCnAction(formData: FormData) {
+  const email = await requireModule("finance");
+  const second = clean(formData.get("second"), 40);
+  const first = clean(formData.get("first"), 40);
+  const remove = formData.get("remove") === "yes";
+  const back = (params: Record<string, string>): never => go({ view: "pending", status: "pending", ...params });
+  try {
+    const known = remove ? null : new Set((await courierShipments()).map((sh) => linkCn(sh.cn)).filter(Boolean));
+    const row = await readAppConfigRow<CnLinksDoc>(COURIER_LINKS_KEY);
+    const before = linksDoc(row?.value);
+    const who = person(email)?.name || email;
+    const at = new Date().toISOString();
+    const next = remove
+      ? { ok: true as const, doc: removeLink(before, first) }
+      : setLink(before, { first, second, note: clean(formData.get("note"), 200), by: email, by_name: who, at }, (cn) => !!known?.has(cn));
+    if (!next.ok) back({ error: LINK_ERROR_TEXT[next.error] });
+    else {
+      const wrote = await writeAppConfigIf<CnLinksDoc>(COURIER_LINKS_KEY, next.doc, email, row?.updated_at ?? null);
+      if (!wrote) back({ error: "Someone saved a link at the same moment. Try again." });
+      await recordConfigChange({ key: COURIER_LINKS_KEY, by: email, screen: "finance/courier", before: before, after: next.doc });
+      invalidatePrefix("courier:pending");
+    }
+  } catch (e) {
+    if (e instanceof Error && e.message === "NEXT_REDIRECT") throw e;
+    if (typeof (e as { digest?: unknown })?.digest === "string" && String((e as { digest: string }).digest).startsWith("NEXT_REDIRECT")) throw e;
+    back({ error: `Not saved: ${msg(e)}` });
+  }
+  back({ done: remove ? "The link is removed." : "Linked. The pending list is judged again with it." });
 }

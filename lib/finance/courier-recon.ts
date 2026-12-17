@@ -95,10 +95,10 @@ export function summarise(lines: Pick<RunLine, "flag" | "dc">[], window: { from:
 }
 
 /** Pure: same file + same feed -> same answer. */
-export function reconcileFile(rows: FileRow[], courier: string, shipments: Shipment[], today: string, feedFrom: string): { summary: RunSummary; result: RunResult } {
+export function reconcileFile(rows: FileRow[], courier: string, shipments: Shipment[], today: string, feedFrom: string, links: Record<string, string> = {}): { summary: RunSummary; result: RunResult } {
   const from0 = feedFrom || shipments.reduce((m, sh) => (sh.date && (!m || sh.date < m) ? sh.date : m), "");
   const key = courierKey(courier);
-  const F = feedIndex(shipments);
+  const F = feedIndex(shipments, links);
   const seen = new Set<string>();
   const matchedDc = new Set<string>();
   const dates: string[] = [];
@@ -145,7 +145,7 @@ export function reconcileFile(rows: FileRow[], courier: string, shipments: Shipm
  * Status: pending (a problem now, not cleared) | resolved (was a problem; GTech fixed it, a later file settled it, or a
  * written clear) | clean (never a problem). A CN is exactly one of these, so a clean row is never also pending.
  */
-export function judgeAll(runs: { meta: RunMeta; lines: Pick<RunLine, "cn" | "order" | "cat" | "date" | "flag">[] }[], shipments: Shipment[] | null, feedFrom: string, today: string, clears: Record<string, Clear>): PendingItem[] {
+export function judgeAll(runs: { meta: RunMeta; lines: Pick<RunLine, "cn" | "order" | "cat" | "date" | "flag">[] }[], shipments: Shipment[] | null, feedFrom: string, today: string, clears: Record<string, Clear>, links: Record<string, string> = {}): PendingItem[] {
   const supersededBy = new Map<number, number>();
   for (const r of runs) if (r.meta.recheck_of) supersededBy.set(r.meta.recheck_of, r.meta.id);
   const byKey = new Map<string, { run: RunMeta; line: Pick<RunLine, "cn" | "order" | "cat" | "date" | "flag"> }>();
@@ -160,7 +160,7 @@ export function judgeAll(runs: { meta: RunMeta; lines: Pick<RunLine, "cn" | "ord
       byKey.set(k, { run: r.meta, line: l });
     }
   }
-  const F = shipments ? feedIndex(shipments) : null;
+  const F = shipments ? feedIndex(shipments, links) : null;
   const out: PendingItem[] = [];
   for (const [k, { run, line }] of byKey) {
     const [sh] = F ? find(F, k.startsWith("O:") ? "" : k, line.order) : [null];
