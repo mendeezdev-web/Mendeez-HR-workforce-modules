@@ -115,6 +115,18 @@ export async function dbDelete(table: string, filter: string): Promise<void> {
   if (!res.ok) await failed(res, `${table} delete`);
 }
 
+/** Calls a database function (PostgREST rpc). The function runs as one transaction. Throws on any failure. */
+export async function dbRpc<T>(fn: string, args: object): Promise<T> {
+  ensure();
+  const res = await supabaseRequest(`${supabaseBase()}/rest/v1/rpc/${fn}`, () => ({
+    method: "POST",
+    headers: { ...supabaseServiceAuth(), "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+  }));
+  if (!res.ok) await failed(res, `rpc ${fn}`);
+  return (await res.json()) as T;
+}
+
 /** PostgREST equality filter value, safely encoded. */
 export function eq(value: string | number): string {
   return `eq.${encodeURIComponent(String(value))}`;

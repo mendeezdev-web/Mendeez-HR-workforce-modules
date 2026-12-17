@@ -1,6 +1,6 @@
 import { CREATIVE_FORMATS, CREATIVE_STATUSES, JOB_CHILD_TABLES, LINK_HOSTS, SUPABASE_PAGE } from "@/lib/constants";
 import type { AdRow, CreativeCandidate, CreativeJob, CreativeJobsDoc, CreativeJobsNoteRow, CreativePlan, FormatRow, JobRow, JobStatus, LinkRow, LiveStock, SettingsRow, Snapshot, WeekDoc, WeekJob, WeekRow, WeekView, WentLive } from "@/lib/types";
-import { DbError, dbDelete, dbInsert, dbSelect, dbUpsert, eq } from "@/lib/api/db";
+import { DbError, dbDelete, dbInsert, dbRpc, dbSelect, dbUpsert, eq } from "@/lib/api/db";
 import { invalidatePrefix } from "@/lib/services/cache";
 import { getCreativePlan } from "@/lib/live/creative-plan";
 
@@ -175,7 +175,8 @@ function snapshot(doc: CreativeJobsDoc): Snapshot {
   return { settings: settingsState(doc), weeks, jobs };
 }
 
-async function insertChildren(jobs: CreativeJob[]) {
+/** The child rows of some jobs, one list per table. */
+function childRows(jobs: CreativeJob[]) {
   const links: object[] = [];
   const notes: object[] = [];
   const ads: object[] = [];
@@ -186,10 +187,34 @@ async function insertChildren(jobs: CreativeJob[]) {
     (j.ads_at_request ?? []).forEach((ad, i) => ads.push({ job_id: j.id, pos: i + 1, ad_id: ad }));
     (j.format_options ?? []).forEach((f, i) => formats.push({ job_id: j.id, pos: i + 1, format: f }));
   }
+  return { links, notes, ads, formats };
+}
+
+async function insertChildren(jobs: CreativeJob[]) {
+  const { links, notes, ads, formats } = childRows(jobs);
   if (links.length) await dbInsert("app_creative_job_links", links);
   if (notes.length) await dbInsert("app_creative_job_notes", notes);
   if (ads.length) await dbInsert("app_creative_job_ads", ads);
   if (formats.length) await dbInsert("app_creative_job_formats", formats);
+}
+
+/**
+ * Saves a newly built week as ONE database transaction (scripts/sql/creative-week-build.sql): the week row, every job and
+ * every child row, or nothing. "built" = this call wrote it; "exists" = someone else built the week first (nothing was
+ * written); "missing" = the database function has not been created yet, so the caller saves the old way.
+ */
+async function buildWeekAtomic(week: WeekDoc): Promise<"built" | "exists" | "missing"> {
+  const kids = childRows(week.jobs);
+  try {
+    const built = await dbRpc<boolean>("app_creative_build_week", {
+      p_week: { week: week.week, built_at: week.built_at ?? "", built_from: week.built_from ?? null },
+      p_jobs: week.jobs.map(jobRow), p_links: kids.links, p_notes: kids.notes, p_ads: kids.ads, p_formats: kids.formats,
+    });
+    return built ? "built" : "exists";
+  } catch (e) {
+    if (e instanceof DbError && /\(404\)|PGRST202|Could not find the function/i.test(e.message)) return "missing";
+    throw e;
+  }
 }
 
 // Writes what changed since the snapshot: weeks first (jobs reference them), then jobs, their child rows, then settings.
@@ -470,15 +495,28 @@ export async function getCreativeWeek(opts: { editor: boolean }): Promise<WeekVi
   }
   if (changed) {
     doc.updated = pktNow();
+    let saved = false;
+    if (built) {
+      const outcome = await buildWeekAtomic(doc.weeks[ws]);
+      if (outcome === "exists") {
+        // another visitor built the week at the same moment: show theirs, not a second copy
+        const fresh = await loadDoc();
+        doc.weeks = fresh.weeks;
+        doc.settings = fresh.settings;
+        built = false;
+        changed = false;
+        saved = true;
+      } else if (outcome === "built") saved = true;
+    }
     try {
-      await persist(before, doc);
+      if (!saved) await persist(before, doc);
     } catch (e) {
       // A build is several writes (week, jobs, their child rows). If one fails, take the whole new week out again so
       // the next visit builds it complete, instead of leaving a week with missing jobs or missing child rows.
       if (built) await removeWeek(ws, doc.weeks[ws].jobs).catch(() => {});
       throw e;
     }
-    invalidatePrefix("creative:");
+    if (changed) invalidatePrefix("creative:");
   }
   const wk = doc.weeks[ws] || { week: ws, jobs: [] };
   const withLive = (j: CreativeJob): WeekJob => ({ ...j, live: liveFor(j, feed), went_live: wentLiveFor(j, feed) });
