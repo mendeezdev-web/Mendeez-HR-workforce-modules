@@ -42,6 +42,7 @@ function readDb(env: Env): DbConfig | null {
     encrypt: flag(env.DB_ENCRYPT, false),
     // Trust unless the value is exactly "false", as before. Any other value, including "0" or "no", keeps trust on.
     trustServerCertificate: (env.DB_TRUST_SERVER_CERT ?? "").trim().toLowerCase() !== "false",
+    tlsLegacy: flag(env.DB_TLS_LEGACY, false),
   };
 }
 

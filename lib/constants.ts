@@ -550,6 +550,9 @@ export const LOGIN_MESSAGES: Record<string, string> = {
   send: "The code could not be sent. Try again in a minute.",
   password: "That email and password do not match, or this email does not have access.",
   mobile: "That mobile number and password do not match, or this number does not have access.",
+  network: "This login can only sign in from the owner's approved network.",
+  needkey: "This login needs a fingerprint or Face ID key added before it can sign in. Ask the tech master.",
+  key: "The fingerprint or Face ID step did not work. Sign in again from the start.",
   ended: "You were signed out because this session was ended from another screen. Sign in again.",
 };
 

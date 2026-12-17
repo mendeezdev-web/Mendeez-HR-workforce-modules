@@ -56,7 +56,10 @@ export function getPool() {
         options: {
           encrypt: db.encrypt,
           trustServerCertificate: db.trustServerCertificate,
-        },
+          // The server's TLS only works at security level 0 and Node refuses to put an IP address in the TLS server name
+          // (tested 2026-12-17): DB_TLS_LEGACY=true gives the handshake what it needs. Off by default.
+          ...(db.encrypt && db.tlsLegacy ? { serverName: "gtech-erp", cryptoCredentialsDetails: { minVersion: "TLSv1.2", ciphers: "DEFAULT@SECLEVEL=0" } } : {}),
+        } as never,
         // A few connections at most (poolMax), so the ERP is never crowded. Idle connections are kept 2 minutes (was
         // 10 s): a page opened a little after the last one reuses the open connection instead of logging in again.
         pool: { max: poolMax(), min: 0, idleTimeoutMillis: 120000 },

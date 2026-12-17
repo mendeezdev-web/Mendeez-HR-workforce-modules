@@ -48,7 +48,14 @@ describe("readConfig", () => {
       password: "p",
       encrypt: false,
       trustServerCertificate: true,
+      tlsLegacy: false,
     });
+  });
+
+  it("turns the legacy TLS handshake on only when DB_TLS_LEGACY is true", () => {
+    const base = { DB_HOST: "h", DB_USER: "u", DB_PASSWORD: "p" };
+    expect(readConfig({ ...base, DB_TLS_LEGACY: "true" }).db?.tlsLegacy).toBe(true);
+    expect(readConfig(base).db?.tlsLegacy).toBe(false);
   });
 
   it("turns encryption on only when DB_ENCRYPT is true", () => {

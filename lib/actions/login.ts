@@ -10,6 +10,13 @@ import { clientIp, endLogin, startLogin } from "@/lib/services/login-log";
 import { allowAttempt, clearAttempts, lockedOut } from "@/lib/services/login-guard";
 import { recordEvent } from "@/lib/services/user-activity";
 import { mobileSignIn, normMobile } from "@/lib/services/staff-logins";
+import { person } from "@/lib/access";
+import { getConfig } from "@/lib/config";
+import { openShort, signShort } from "@/lib/services/auth";
+import { parseGate } from "@/lib/services/network-gate";
+import { decideSignIn, isPrivileged, passwordAllowed, type SignInDecision } from "@/lib/sign-in-rules";
+import { authenticationOptions, passkeysOf, verifyAuthentication } from "@/lib/services/staff-passkeys";
+import type { AuthenticationResponseJSON, PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 
 /**
  * The code screen. `sent` marks one send: the page restarts the wait on "Resend code" whenever it changes, and keeps
@@ -63,7 +70,79 @@ export async function verifyCode(formData: FormData) {
   if (!(await canSignIn(email))) redirect("/login?e=access");
 
   await clearAttempts(email, ip);
-  await startSession(email, "code");
+  await afterProof(email, "code", ip);
+}
+
+const MFA_COOKIE = "mz_mfa";
+const MFA_MS = 5 * 60_000;
+
+/** The highest logins pass through here once their code is right: network gate, then the fingerprint / Face ID step. */
+async function afterProof(email: string, method: "code" | "password", ip: string): Promise<never> {
+  const owner = email === getConfig().ownerEmail;
+  const role = person(email)?.role || "";
+  const keys = isPrivileged(role, owner) ? (await passkeysOf(email).catch(() => [])).length : 0;
+  const decision: SignInDecision = decideSignIn({ role, isOwnerEmail: owner, method, ip, gate: parseGate(process.env.ADMIN_SIGNIN_IPS), requireKey: process.env.ADMIN_REQUIRE_KEY === "true", keys, passwordOk: passwordAllowed(email, process.env.PASSWORD_OK_EMAILS) });
+  if (decision === "network") {
+    await noteFailure(email, "sign-in from outside the approved network", false);
+    redirect("/login?e=network");
+  }
+  if (decision === "needkey") redirect("/login?e=needkey");
+  if (decision === "password") redirect("/login?e=password");
+  if (decision === "key") {
+    const jar = await cookies();
+    jar.set(MFA_COOKIE, signShort(email, "mfa", method, MFA_MS), { httpOnly: true, sameSite: "strict", path: "/", maxAge: MFA_MS / 1000, secure: process.env.NODE_ENV === "production" });
+    redirect("/login/key");
+  }
+  await startSession(email, method);
+  redirect("/");
+}
+
+/** The person who passed the code and is waiting at the fingerprint step, or null. */
+async function pendingKey(): Promise<{ email: string; method: "code" | "password" } | null> {
+  const token = (await cookies()).get(MFA_COOKIE)?.value;
+  const email = token ? safeEmail(token) : "";
+  const method = email ? openShort(token, email, "mfa") : null;
+  return email && (method === "code" || method === "password") ? { email, method } : null;
+}
+
+function safeEmail(token: string): string {
+  try {
+    return String(JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8")).e || "");
+  } catch {
+    return "";
+  }
+}
+
+/** Step 1 of the fingerprint step: the phone or laptop is asked to unlock one of the person's keys. */
+export async function loginKeyOptionsAction(): Promise<{ ok: true; options: PublicKeyCredentialRequestOptionsJSON } | { ok: false }> {
+  const who = await pendingKey();
+  if (!who) return { ok: false };
+  try {
+    return { ok: true, options: await authenticationOptions(who.email, "login") };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/** Step 2: the key's answer is checked; only then does the session start. */
+export async function loginKeyFinishAction(response: AuthenticationResponseJSON): Promise<{ ok: false }> {
+  const who = await pendingKey();
+  if (!who) redirect("/login?e=key");
+  const ip = clientIp(await headers());
+  if (!(await allowAttempt(`key:${who!.email}`, ip))) redirect("/login?e=locked");
+  let verified = false;
+  try {
+    verified = await verifyAuthentication(who!.email, response, "login");
+  } catch {
+    verified = false;
+  }
+  if (!verified) {
+    await noteFailure(who!.email, "wrong or expired fingerprint step", false);
+    return { ok: false };
+  }
+  await clearAttempts(`key:${who!.email}`, ip);
+  (await cookies()).delete(MFA_COOKIE);
+  return startSession(who!.email, who!.method);
 }
 
 /**
@@ -92,6 +171,8 @@ export async function signInWithPassword(formData: FormData) {
   const password = String(formData.get("password") || "");
   if (!EMAIL_RE.test(email)) redirect("/login?e=email");
   if (!password || !(await canSignIn(email))) redirect("/login?e=password");
+  // The highest logins have no password path: the emailed code and the key step only. Same message as a wrong password.
+  if (isPrivileged(person(email)?.role || "", email === getConfig().ownerEmail) && !passwordAllowed(email, process.env.PASSWORD_OK_EMAILS)) redirect("/login?e=password");
   // Counted before the password is checked; see verifyCode.
   const ip = clientIp(await headers());
   if (!(await allowAttempt(email, ip))) redirect("/login?e=locked");
@@ -102,7 +183,7 @@ export async function signInWithPassword(formData: FormData) {
   }
 
   await clearAttempts(email, ip);
-  await startSession(email, "password");
+  await afterProof(email, "password", ip);
 }
 
 /**
@@ -125,7 +206,7 @@ export async function signInWithMobile(formData: FormData) {
   if (!email) {
     redirect((await lockedOut(key, ip)) ? "/login?mode=mobile&e=locked" : "/login?mode=mobile&e=mobile");
   }
-  if (!(await canSignIn(email))) redirect("/login?mode=mobile&e=mobile");
+  if (!(await canSignIn(email)) || isPrivileged(person(email)?.role || "", email === getConfig().ownerEmail)) redirect("/login?mode=mobile&e=mobile");
   await clearAttempts(key, ip);
   // Logged as a password sign-in: login_sessions.method may only allow "code" and "password".
   await startSession(email, "password");

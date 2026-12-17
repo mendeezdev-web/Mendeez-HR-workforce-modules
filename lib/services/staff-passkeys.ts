@@ -127,7 +127,7 @@ export async function saveRegistration(email: string, response: RegistrationResp
 }
 
 /** Step 1 of a check-in: asks the phone to unlock one of this person's keys. Throws "no-keys" when there are none. */
-export async function authenticationOptions(email: string): Promise<PublicKeyCredentialRequestOptionsJSON> {
+export async function authenticationOptions(email: string, purpose = "check"): Promise<PublicKeyCredentialRequestOptionsJSON> {
   const keys = await passkeysOf(email);
   if (!keys.length) throw new Error("no-keys");
   const { rpID } = await site();
@@ -136,13 +136,13 @@ export async function authenticationOptions(email: string): Promise<PublicKeyCre
     userVerification: "required",
     allowCredentials: keys.map((k) => ({ id: k.id, transports: k.transports as AuthenticatorTransportFuture[] | undefined })),
   });
-  await setChallenge(email, "check", options.challenge);
+  await setChallenge(email, purpose, options.challenge);
   return options;
 }
 
 /** Step 2 of a check-in: true when one of this person's keys signed the challenge with their finger or face. */
-export async function verifyAuthentication(email: string, response: AuthenticationResponseJSON): Promise<boolean> {
-  const challenge = await takeChallenge(email, "check");
+export async function verifyAuthentication(email: string, response: AuthenticationResponseJSON, purpose = "check"): Promise<boolean> {
+  const challenge = await takeChallenge(email, purpose);
   if (!challenge) throw new Error("expired");
   const keys = await passkeysOf(email);
   const key = keys.find((k) => k.id === response.id);

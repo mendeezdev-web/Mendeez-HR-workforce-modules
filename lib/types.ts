@@ -529,6 +529,12 @@ export type DbConfig = {
   /** TLS to SQL Server. Off unless DB_ENCRYPT=true, because the server may not offer TLS. */
   encrypt: boolean;
   trustServerCertificate: boolean;
+  /**
+   * The GTech server completes TLS 1.2 only with OpenSSL's security level lowered to 0 (tested 2026-12-17: levels 1 and 2 are
+   * refused) and cannot be reached by IP address with a name check. DB_TLS_LEGACY=true applies exactly that, and only matters
+   * with DB_ENCRYPT=true. The traffic is then encrypted, but the certificate is not checked.
+   */
+  tlsLegacy: boolean;
 };
 
 export type AppConfig = {

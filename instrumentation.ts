@@ -13,6 +13,12 @@ export async function register() {
     console.warn(`[security] AUTH_SECRET ${weak}. Replace it with 32 or more random characters (openssl rand -base64 48); everyone signs in again afterwards.`);
     if (process.env.NODE_ENV === "production" && /placeholder|few different/.test(weak)) throw new Error(`AUTH_SECRET ${weak}`);
   }
+  // Secrets the app never reads but that sit in its environment: named (never their values) so they can be taken out.
+  const { presentUnusedSecrets } = await import("@/lib/services/env-audit");
+  const extra = presentUnusedSecrets(process.env);
+  if (extra.length && process.env.NODE_ENV === "production") {
+    console.warn(`[security] ${extra.length} secret(s) in this server's environment are not read by the app: ${extra.map((s) => s.name).join(", ")}. Remove them from the host settings.`);
+  }
   // After a deploy that changes the data code every saved feed is cold; start rebuilding them now rather than at the
   // next scheduled run (up to an hour at night). Not awaited, so the server does not wait for it.
   void import("@/lib/cron/deploy-kick").then((m) => m.kickFromServerStart()).catch(() => {});

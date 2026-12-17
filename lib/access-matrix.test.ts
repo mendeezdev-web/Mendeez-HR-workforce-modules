@@ -129,7 +129,7 @@ const GUARD = /require(?:Module|Write|User)\(/;
 const appFiles = walk(path.join(ROOT, "app"));
 
 // Pages anyone may open: the sign-in page.
-const PUBLIC_PAGES = new Set(["app/login/page.tsx"]);
+const PUBLIC_PAGES = new Set(["app/login/page.tsx", "app/login/key/page.tsx"]);
 // auth/ended only clears the cookie of a session that was ended elsewhere. track is the page-view beacon: it reads the
 // session itself, records nothing for a login that was turned off or ended, and returns no data.
 const PUBLIC_ROUTES = new Set(["app/auth/ended/route.ts", "app/api/track/route.ts"]);
