@@ -46,12 +46,12 @@ export async function moveDemandRow(
   id: number,
   seen: number,
   move: MoveInput,
-): Promise<"ok" | "missing" | "changed" | "bad-status" | "need-reason"> {
+): Promise<"ok" | "missing" | "changed" | "bad-status" | "need-reason" | "not-allowed"> {
   const row = await findDemandRow(id);
   if (!row) return "missing";
   if (row.version !== seen) return "changed";
   const next = applyMove(row.doc, move);
-  if (!next.ok) return next.error as "bad-status" | "need-reason";
+  if (!next.ok) return next.error as "bad-status" | "need-reason" | "not-allowed";
   const { id: _unused, ...stored } = next.value;
   void _unused;
   const updated = await dbUpdate<{ id: number }>(

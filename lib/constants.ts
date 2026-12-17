@@ -1566,8 +1566,8 @@ export const DEMAND_STATUSES = ["requested", "approved", "declined", "on_way", "
 
 /** Which status may follow which. Anything not listed is refused. */
 export const DEMAND_MOVES: Record<DemandStatus, DemandStatus[]> = {
-  requested: ["approved", "declined", "cancelled"],
-  approved: ["on_way", "declined"],
+  requested: ["approved", "declined", "on_way", "cancelled"],
+  approved: ["on_way", "declined", "cancelled"],
   on_way: ["received"],
   declined: [],
   received: [],
@@ -1585,7 +1585,8 @@ export const DEMAND_ERROR_TEXT: Record<string, string> = {
   qty: "The quantity must be a whole number, one or more.",
   priority: "Choose normal or urgent.",
   "bad-status": "That request cannot move to that status from where it is now.",
-  "need-reason": "A decline needs a reason.",
+  "need-reason": "A decline needs a reason of at least three letters.",
+  "not-allowed": "Your login cannot make that change to this request. Only the warehouse approves, declines or dispatches; only the shop confirms it arrived; a shop cancels only while it is still requested. Nothing was changed.",
   changed: "This request was changed by someone else after you opened it. Nothing was saved. Reload and try again.",
   missing: "That request is no longer there.",
   shop: "This shop is not one you can send requests for.",
@@ -6176,3 +6177,6 @@ export const BUY_ERRORS: Record<string, string> = {
   changed: "Someone saved the drafts at the same moment. Nothing was saved: try again.",
   save: "The save failed. Nothing was changed. Try again.",
 };
+
+/** Who may close a shop's request for it (confirm it arrived), as the live dashboard's admins can. */
+export const DEMAND_ADMIN_ROLES = new Set(["owner", "techmaster"]);

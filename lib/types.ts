@@ -686,13 +686,20 @@ export type DemandDoc = Record<string, unknown> & {
   created_at: string;
   updated_at: string;
   history: DemandHistory[];
-  decision?: { note: string };
-  dispatch?: { ref: string };
+  decision?: { note: string; by?: string; at?: string; status?: string };
+  dispatch?: { ref: string; by?: string; at?: string };
+  received?: { by: string; at: string; note?: string };
+  cancelled?: { by: string; at: string; note?: string };
 };
 
 export type RaiseInput = { kind: string; item: string; qty: number; unit: string; priority: string; note: string };
 
-export type MoveInput = { to: DemandStatus; by: string; at: string; note?: string; ref?: string };
+/**
+ * `side` is who is making the move: the warehouse (approve, decline, dispatch, cancel) or the shop that raised the
+ * request (confirm it arrived, cancel while still requested). `admin` lets the owner or tech admin close a request for a
+ * shop that cannot, as the live dashboard's admins can.
+ */
+export type MoveInput = { to: DemandStatus; by: string; at: string; side: "warehouse" | "shop"; admin?: boolean; note?: string; ref?: string };
 
 // ---- lib/ecom-targets-form ----
 

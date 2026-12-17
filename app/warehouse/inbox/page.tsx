@@ -1,4 +1,4 @@
-import { DEMAND_ERROR_TEXT, INBOX_KINDS, INBOX_KIND_LABEL, INBOX_STATUS, INBOX_VIEWS, INBOX_VIEW_LABEL } from "@/lib/constants";
+import { DEMAND_ADMIN_ROLES, DEMAND_ERROR_TEXT, READ_ONLY_ROLES, INBOX_KINDS, INBOX_KIND_LABEL, INBOX_STATUS, INBOX_VIEWS, INBOX_VIEW_LABEL } from "@/lib/constants";
 import { InboxItems } from "@/components/inbox-items";
 import { NavMenu } from "@/components/nav-menu";
 import { Badge } from "@/components/ui/badge";
@@ -7,7 +7,7 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { canOpen } from "@/lib/access";
+import { canOpen, person } from "@/lib/access";
 import { decideDemand } from "@/lib/actions/warehouse";
 import { requireUser } from "@/lib/session";
 import { getWarehouseInbox, inboxHref, inboxShops } from "@/lib/live/warehouse-inbox";
@@ -36,7 +36,8 @@ export default async function WarehouseInboxPage({
   const email = await requireUser();
   const raw = await searchParams;
   const data = await getWarehouseInbox(raw);
-  const canDecide = canOpen(email, "warehouse");
+  const canDecide = canOpen(email, "warehouse") && !READ_ONLY_ROLES.has(person(email)?.role || "");
+  const canClose = DEMAND_ADMIN_ROLES.has(person(email)?.role || "");
   const flag = raw.e === "moved" ? "Request updated." : raw.e ? DEMAND_ERROR_TEXT[raw.e] ?? "" : "";
   const rows = slicePage(data.rows, readPage(raw.page));
   const query = { view: data.view === "open" ? undefined : data.view, kind: data.kind === "all" ? undefined : data.kind, shop: data.shop || undefined, q: data.q || undefined };
@@ -124,11 +125,25 @@ export default async function WarehouseInboxPage({
                   </form>
                 ) : null}
                 {row.status === "on_way" ? (
-                  <form action={decideDemand} className="flex items-center gap-2">
+                  canClose ? (
+                    <form action={decideDemand} className="flex flex-wrap items-center gap-2">
+                      <input type="hidden" name="id" value={row.id} />
+                      <input type="hidden" name="seen" value={row.version} />
+                      <input type="hidden" name="to" value="received" />
+                      <Input name="note" maxLength={240} placeholder="Why you are closing it for the shop" aria-label={`Why #${row.id} is closed for the shop`} className="w-64" />
+                      <Button type="submit" variant="outline" size="sm">Close for the shop</Button>
+                    </form>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Waiting for the shop to confirm it arrived.</p>
+                  )
+                ) : null}
+                {row.status === "requested" || row.status === "approved" ? (
+                  <form action={decideDemand} className="flex flex-wrap items-center gap-2">
                     <input type="hidden" name="id" value={row.id} />
                     <input type="hidden" name="seen" value={row.version} />
-                    <input type="hidden" name="to" value="received" />
-                    <Button type="submit" size="sm">Mark received</Button>
+                    <input type="hidden" name="to" value="cancelled" />
+                    <Input name="note" maxLength={240} placeholder="Why it is cancelled (optional)" aria-label={`Why #${row.id} is cancelled`} className="w-64" />
+                    <Button type="submit" variant="outline" size="sm">Cancel request</Button>
                   </form>
                 ) : null}
               </div>

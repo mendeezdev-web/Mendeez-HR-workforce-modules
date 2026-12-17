@@ -1,7 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { person, requireModule, shopLock } from "@/lib/access";
+import { person, requireModule, requireWrite, shopLock } from "@/lib/access";
+import { DEMAND_ADMIN_ROLES } from "@/lib/constants";
 import { scopedCodes } from "@/lib/access-shops";
 import { clearDemandCache } from "@/lib/live/outlet-demand";
 import { newDemandDoc, pktStamp, readRaiseInput } from "@/lib/demand-rules";
@@ -20,7 +21,7 @@ function stockBack(shop: string, flag: string): never {
 // A shop asks the warehouse for designs, colours and sizes. Outlets module. Every design is looked up again in the stock
 // list at save time; names, barcodes and sizes come from there, never from the form.
 export async function raiseStockDemand(formData: FormData) {
-  const email = await requireModule("outlets");
+  const email = await requireWrite("outlets");
   const requested = String(formData.get("shop") ?? "");
   const shop = await actingShop(email, requested);
   if (!shop) redirect("/outlets/demand?e=shop");
@@ -82,7 +83,7 @@ async function actingShop(email: string, requested: string): Promise<string | nu
 // A shop raises a request for stock or supplies. Outlets module. The shop is taken from the login or the scope, never
 // from the form alone.
 export async function raiseDemand(formData: FormData) {
-  const email = await requireModule("outlets");
+  const email = await requireWrite("outlets");
   const requested = String(formData.get("shop") ?? "");
   const shop = await actingShop(email, requested);
   if (!shop) redirect("/outlets/demand?e=shop");
@@ -112,7 +113,7 @@ export async function raiseDemand(formData: FormData) {
 // The shop marks a request received once the stock has arrived. Only for requests from its own shop, and only when the
 // request is on the way (the status rules check that).
 async function shopMove(formData: FormData, to: "received" | "cancelled") {
-  const email = await requireModule("outlets");
+  const email = await requireWrite("outlets");
   const id = Number(formData.get("id"));
   const seen = Number(formData.get("seen"));
   const requested = String(formData.get("shop") ?? "");
@@ -130,7 +131,7 @@ async function shopMove(formData: FormData, to: "received" | "cancelled") {
 
   let result: Awaited<ReturnType<typeof moveDemandRow>>;
   try {
-    result = await moveDemandRow(id, seen, { to, by: email, at: pktStamp() });
+    result = await moveDemandRow(id, seen, { to, by: email, at: pktStamp(), side: "shop", admin: DEMAND_ADMIN_ROLES.has(person(email)?.role || "") });
   } catch {
     back(shop, "save");
   }
@@ -180,7 +181,7 @@ export async function checkBarcodeDemand(requestedShop: string, lines: unknown):
 }
 
 export async function raiseBarcodeDemand(requestedShop: string, lines: unknown, priorityRaw: string, noteRaw: string): Promise<{ ok: true; shop: string } | { ok: false; error: string }> {
-  const email = await requireModule("outlets");
+  const email = await requireWrite("outlets");
   const res = await matchBarcodes(email, String(requestedShop ?? ""), lines);
   if ("error" in res) return { ok: false, error: res.error ?? "" };
   const who = person(email);

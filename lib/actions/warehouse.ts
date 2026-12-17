@@ -1,9 +1,9 @@
 "use server";
 
-import { DEMAND_STATUSES, WAREHOUSE_PAGE } from "@/lib/constants";
+import { DEMAND_ADMIN_ROLES, DEMAND_STATUSES, WAREHOUSE_PAGE } from "@/lib/constants";
 import type { DemandStatus } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { requireModule } from "@/lib/access";
+import { person, requireWrite } from "@/lib/access";
 import { clearDemandCache } from "@/lib/live/outlet-demand";
 import { pktStamp } from "@/lib/demand-rules";
 import { moveDemandRow } from "@/lib/records/demands";
@@ -16,7 +16,7 @@ function back(flag: string): never {
 // The warehouse's decision on a shop's request: approve, decline (with a reason), mark on the way (with the dispatch
 // reference), or mark received. Warehouse module only. Refused when the request changed since the screen was opened.
 export async function decideDemand(formData: FormData) {
-  const email = await requireModule("warehouse");
+  const email = await requireWrite("warehouse");
   const id = Number(formData.get("id"));
   const seen = Number(formData.get("seen"));
   const to = String(formData.get("to") ?? "") as DemandStatus;
@@ -27,7 +27,7 @@ export async function decideDemand(formData: FormData) {
 
   let result: Awaited<ReturnType<typeof moveDemandRow>>;
   try {
-    result = await moveDemandRow(id, seen, { to, by: email, at: pktStamp(), note, ref });
+    result = await moveDemandRow(id, seen, { to, by: email, at: pktStamp(), side: "warehouse", admin: DEMAND_ADMIN_ROLES.has(person(email)?.role || ""), note, ref });
   } catch {
     back("save");
   }

@@ -12,6 +12,18 @@ export function pktStamp(at = new Date()): string {
   return new Date(at.getTime() + 5 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
 }
 
+/**
+ * Who may make a move. The warehouse approves, declines, dispatches and may cancel a request that has not gone out.
+ * Only the shop that raised the request confirms that it arrived: that confirmation is the audit, so the warehouse
+ * cannot make it for the shop (the owner or tech admin can, for a shop that cannot). A shop cancels only while the
+ * request is still requested: once the warehouse has approved it, the warehouse cancels.
+ */
+export function moveAllowed(from: DemandStatus, move: Pick<MoveInput, "to" | "side" | "admin">): boolean {
+  if (move.to === "received") return move.side === "shop" || move.admin === true;
+  if (move.to === "cancelled") return move.side === "warehouse" || from === "requested";
+  return move.side === "warehouse";
+}
+
 export function canMove(from: DemandStatus, to: DemandStatus): boolean {
   return DEMAND_MOVES[from]?.includes(to) ?? false;
 }
@@ -69,15 +81,22 @@ export function newDemandDoc(input: RaiseInput, shop: { code: string; name: stri
 export function applyMove(doc: DemandDoc, move: MoveInput): { ok: true; value: DemandDoc } | { ok: false; error: string } {
   if (!canMove(doc.status, move.to)) return { ok: false, error: "bad-status" };
   const note = (move.note ?? "").replace(/[<>]/g, "").trim().slice(0, 240);
-  if (move.to === "declined" && !note) return { ok: false, error: "need-reason" };
+  if (!moveAllowed(doc.status, move)) return { ok: false, error: "not-allowed" };
+  if (move.to === "declined" && note.length < 3) return { ok: false, error: "need-reason" };
   const next: DemandDoc = {
     ...doc,
     status: move.to,
     updated_at: move.at,
     history: [...doc.history, { at: move.at, by: move.by, action: move.to, status: move.to, ...(note ? { note } : {}) }],
   };
-  if (move.to === "declined") next.decision = { note };
-  if (move.to === "on_way") next.dispatch = { ref: (move.ref ?? "").replace(/[<>]/g, "").trim().slice(0, 60) };
+  if (move.to === "approved" || move.to === "declined") next.decision = { note, by: move.by, at: move.at, status: move.to };
+  if (move.to === "on_way") {
+    // a request sent straight from requested is approved by the same step
+    if (!doc.decision) next.decision = { note: "", by: move.by, at: move.at, status: "approved" };
+    next.dispatch = { ref: (move.ref ?? "").replace(/[<>]/g, "").trim().slice(0, 60), by: move.by, at: move.at };
+  }
+  if (move.to === "received") next.received = { by: move.by, at: move.at, ...(note ? { note } : {}) };
+  if (move.to === "cancelled") next.cancelled = { by: move.by, at: move.at, ...(note ? { note } : {}) };
   return { ok: true, value: next };
 }
 
