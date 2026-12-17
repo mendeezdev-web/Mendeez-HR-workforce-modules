@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { SlipField } from "@/components/cash-forms";
+import { CountDraftForm } from "@/components/count-draft-form";
 import { explainCount, recountCount, saveCountReason, startCount, submitCount } from "@/lib/actions/self-audit";
 
 /** Messages after a count action, from the ?saved / ?e / ?left query flags. */
@@ -96,7 +97,7 @@ export function CountForm({ view, shop }: { view: CountView; shop: string }) {
         ) : (
           <p className="mt-2 text-xs text-muted-foreground">Started {view.startedAt.slice(11, 16)}. Type one number per card. Sizes only where the card asks for them.</p>
         )}
-        <form action={submitCount} className={COUNT_GRID}>
+        <CountDraftForm action={submitCount} store={shop} date={view.date} step="count" className={COUNT_GRID}>
           {shopField}
           {view.rows.map((row) => (
             <CountCard key={row.id} row={row}>
@@ -108,7 +109,7 @@ export function CountForm({ view, shop }: { view: CountView; shop: string }) {
             </CountCard>
           ))}
           <SubmitBar label="Submit today's count" cards={view.rows.length} />
-        </form>
+        </CountDraftForm>
       </section>
     );
   }
@@ -118,7 +119,7 @@ export function CountForm({ view, shop }: { view: CountView; shop: string }) {
       <section className="mt-6">
         {head}
         <p className="mt-2 text-sm text-amber-700">Some cards were off. Count each of them again, by size.</p>
-        <form action={recountCount} className={COUNT_GRID}>
+        <CountDraftForm action={recountCount} store={shop} date={view.date} step="recount" className={COUNT_GRID}>
           {shopField}
           {view.rows.map((row) => (
             <CountCard key={row.id} row={row}>
@@ -126,7 +127,7 @@ export function CountForm({ view, shop }: { view: CountView; shop: string }) {
             </CountCard>
           ))}
           <SubmitBar label="Save the recount" cards={view.rows.length} />
-        </form>
+        </CountDraftForm>
       </section>
     );
   }
