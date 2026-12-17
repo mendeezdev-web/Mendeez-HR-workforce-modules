@@ -10,6 +10,8 @@ import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { recordConfigChange } from "@/lib/live/config-history";
 import { importOldStatements, removeStatement, saveStatement } from "@/lib/live/courier-statements";
 import { STATEMENT_ERROR_TEXT, parseReturns, parseStatement } from "@/lib/courier-statements";
+import { MARK_STATES, type MarkState } from "@/lib/courier-money";
+import { MONEY_MARKS_KEY, MONEY_SETTINGS_KEY, marksDoc, settingsDoc, type MarksDoc, type SettingsDoc } from "@/lib/live/courier-money";
 import { clearWaits, needsApproval, parseCourierFile } from "@/lib/finance/courier-recon";
 import { parseDelimited } from "@/lib/finance/bank-recon";
 import { invalidatePrefix } from "@/lib/services/cache";
@@ -272,4 +274,58 @@ export async function importOldStatementsAction(formData: FormData) {
     go({ view: "old", error: `Stopped: ${msg(e)}. Statements copied before the error stay; running it again skips them.` });
   }
   go({ done: `${r.added} statement${r.added === 1 ? "" : "s"} brought across from the old dashboard${r.skipped.length ? `; ${r.skipped.map((n) => "#" + n).join(", ")} skipped (already here or not readable)` : ""}.` });
+}
+
+// ---- courier money: marks and the charge-per-parcel rate (Finance) -----------------------------------------------------------------
+async function saveMoneyDoc<T>(key: string, change: (doc: T | null) => T | string, email: string, read: (raw: unknown) => T) {
+  const row = await readAppConfigRow<T>(key);
+  const before = read(row?.value);
+  const next = change(before);
+  if (typeof next === "string") return next;
+  const wrote = await writeAppConfigIf<T>(key, next, email, row?.updated_at ?? null);
+  if (!wrote) return "Someone saved at the same moment. Try again.";
+  await recordConfigChange({ key, by: email, screen: "finance/courier", before, after: next });
+  invalidatePrefix("courier:pending");
+  return "";
+}
+
+/** Marks an unpaid parcel: claimed with the courier, written off, or paid outside the statements. Clears with state "none". */
+export async function markUnpaidAction(formData: FormData) {
+  const email = await requireModule("finance");
+  const key = clean(formData.get("key"), 80);
+  const state = clean(formData.get("state"), 20);
+  const note = clean(formData.get("note"), 200);
+  const back = (params: Record<string, string>): never => go({ view: "money", ...params });
+  if (!key || !/^[A-Za-z&]+\|.+/.test(key)) back({ error: "That parcel is not recognised." });
+  if (state !== "none" && !(state in MARK_STATES)) back({ error: "Pick what happened to it." });
+  if ((state === "written_off" || state === "paid_elsewhere") && note.length < 5) back({ error: "Write a few words of why." });
+  let problem = "";
+  try {
+    problem = await saveMoneyDoc<MarksDoc>(MONEY_MARKS_KEY, (doc) => {
+      const marks = { ...(doc?.marks || {}) };
+      if (state === "none") delete marks[key];
+      else marks[key] = { state: state as MarkState, note, by: email, by_name: person(email)?.name || email, at: new Date().toISOString() };
+      return { marks };
+    }, email, marksDoc);
+  } catch (e) {
+    problem = `Not saved: ${msg(e)}`;
+  }
+  back(problem ? { error: problem } : { done: state === "none" ? "Mark removed." : "Marked." });
+}
+
+/** What the courier charges per parcel, so what it still owes can be worked out net of its charges. */
+export async function setChargeRateAction(formData: FormData) {
+  const email = await requireModule("finance");
+  const courier = clean(formData.get("courier"), 20);
+  const rate = Number(clean(formData.get("rate"), 10));
+  const back = (params: Record<string, string>): never => go({ view: "money", ...params });
+  if (!courier) back({ error: "Pick the courier." });
+  if (!Number.isFinite(rate) || rate < 0 || rate > 5000) back({ error: "Type the charge per parcel in rupees (0 to 5,000)." });
+  let problem = "";
+  try {
+    problem = await saveMoneyDoc<SettingsDoc>(MONEY_SETTINGS_KEY, (doc) => ({ couriers: { ...(doc?.couriers || {}), [courier]: { ...(doc?.couriers?.[courier] || {}), charge_per_parcel: Math.round(rate) } } }), email, settingsDoc);
+  } catch (e) {
+    problem = `Not saved: ${msg(e)}`;
+  }
+  back(problem ? { error: problem } : { done: `${courier}: Rs ${Math.round(rate)} a parcel.` });
 }

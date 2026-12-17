@@ -2,6 +2,8 @@ import { FLAG_LABEL } from "@/lib/constants";
 import { requireModule } from "@/lib/access";
 import { csvResponse } from "@/lib/services/csv";
 import { getRun, pendingItems } from "@/lib/live/courier-recon";
+import { getCourierMoney } from "@/lib/live/courier-money";
+import { MARK_STATES } from "@/lib/courier-money";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +11,14 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   await requireModule("finance");
   const u = new URL(req.url);
+  if (u.searchParams.get("view") === "money") {
+    const courier = u.searchParams.get("courier") || "";
+    const { result } = await getCourierMoney();
+    return csvResponse([
+      ["courier", "order", "cn", "sent", "days", "value_gtech_net", "mark", "note"],
+      ...result.unpaid.filter((r) => !courier || r.courier === courier).map((r) => [r.courier, r.order, r.cn, r.sent, r.days, r.value, r.mark ? MARK_STATES[r.mark] : "", r.note]),
+    ], `courier-owed${courier ? "-" + courier : ""}.csv`);
+  }
   if (u.searchParams.get("view") === "pending") {
     const status = u.searchParams.get("status") === "resolved" ? "resolved" : "pending";
     const { items } = await pendingItems();
