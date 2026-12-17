@@ -17,6 +17,7 @@ import { TargetBanner } from "./_target-banner";
 import { CeoTabs } from "./_tabs";
 import { FeedStrip } from "@/components/feed-strip";
 import { requireModule } from "@/lib/access";
+import { getEscalations } from "@/lib/live/escalations";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,7 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
       error = e instanceof Error && e.message === "missing-gl-key" ? "The ledger key is not set." : "The ledger API did not answer.";
     }
   }
+  const escalations = await getEscalations().catch(() => null);
   const notes = slicePage(await ceoNotes(), readPage(q.note));
   const banks = slicePage(snap?.banks || [], readPage(q.page));
   let brief: BriefEntry | null = null;
@@ -71,6 +73,27 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
       {q.e === "key" ? <ReadMore text="Add GEMINI_API_KEY to mendeez-live/.env.local, then restart. The numbers above stay. The strategist does not answer without that key." lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" /> : null}
       {q.e === "1" ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">The strategist did not answer. The ledger above is unchanged.</p> : null}
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Needs your attention</h2>
+      {escalations ? (
+        <>
+          {escalations.items.length ? (
+            <ul className="mt-2 grid gap-2">
+              {escalations.items.map((it) => (
+                <li key={it.key} className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 px-4 py-3 text-sm">
+                  <Link href={it.href} className="font-medium underline underline-offset-4">{it.title}</Link>
+                  <p className="mt-1 text-muted-foreground">{it.detail}</p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-sm text-muted-foreground">Nothing above {money(escalations.threshold)}, and no control card escalated to you in the last 14 days.</p>
+          )}
+          {escalations.unread.length ? <p className="mt-2 text-sm text-amber-700">Could not read: {escalations.unread.join(", ")}. Those are not checked here until they load.</p> : null}
+          <p className="mt-2 text-xs text-muted-foreground">Single items above {money(escalations.threshold)}: cash not banked at a shop, a GiftKarte month not matched to a payment, a transfer stuck in the air. Nothing is sent to you; this list is the escalation.</p>
+        </>
+      ) : (
+        <p className="mt-2 text-sm text-muted-foreground">The escalation list could not be built just now. Reload in a minute.</p>
+      )}
       {snap?.gl ? (
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"><p className="text-xs uppercase tracking-wide text-muted-foreground">Net after typed adjustment</p><p className="mt-1 text-2xl font-semibold tabular-nums">{snap.net == null ? "—" : money(snap.net)}</p></div>
