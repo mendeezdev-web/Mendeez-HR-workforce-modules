@@ -1,8 +1,9 @@
-import { FRESH_MS_5_MIN, NAME_PLACEHOLDERS, PURCHASE_WINDOW_MIN, SERVE_STALE } from "@/lib/constants";
-import type { BountyLedgerRow, CommissionBountyRules, CommissionFeed, CommissionFeedBill, CommissionFeedModel, CommissionFeedPack, CommissionManager, CommissionStaff, Meta, Purchase, RawRecord, Seller, TillLedgerRow, V2 } from "@/lib/types";
+import { FRESH_MS_5_MIN, NAME_PLACEHOLDERS, PURCHASE_WINDOW_MIN, RM_PAY_KEY, SERVE_STALE } from "@/lib/constants";
+import type { BountyLedgerRow, CommissionBountyRules, CommissionFeed, CommissionFeedBill, CommissionFeedModel, CommissionFeedPack, CommissionManager, CommissionStaff, Meta, Purchase, RawRecord, RmPayDoc, Seller, TillLedgerRow, V2 } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
+import { rmTierPcts } from "@/lib/rm-pay";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getRetailPeople } from "@/lib/live/retail-people-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
@@ -890,7 +891,9 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
   let regions: Record<string, unknown> | null = null;
   if (v2.regional?.territories && activeKey >= text(v2.regional._from).slice(0, 7)) {
     regions = {};
-    const tiers = [...(v2.regional.tiers_pct || [])].sort((a, b) => b - a);
+    // The tier percentages come from the finance pay tiers, the one place they are kept (the rupees stay there and
+    // never enter this feed). The list in the targets document is used only when the pay tiers cannot be read.
+    const tiers = rmTierPcts(await readAppConfig<RmPayDoc>(RM_PAY_KEY), v2.regional.tiers_pct);
     const gateMin = n(v2.regional.gate?.shop_min_pct);
     for (const [key, territory] of Object.entries(v2.regional.territories)) {
       let net = 0;

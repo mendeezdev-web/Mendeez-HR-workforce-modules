@@ -1,17 +1,20 @@
 "use server";
 
-import { RM_PAY_KEY, RM_PAY_PAGE } from "@/lib/constants";
+import { CASH_FINANCE_ROLES, RM_PAY_KEY, RM_PAY_PAGE } from "@/lib/constants";
 import type { RmPayDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { requireWrite } from "@/lib/access";
+import { person, requireWrite, shopLock } from "@/lib/access";
+import { invalidate } from "@/lib/services/cache";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { recordConfigChange } from "@/lib/live/config-history";
 import { readRmPayForm } from "@/lib/rm-pay-form";
 
-// Saves the RM pay tiers. Finance only (the finance module; the layout of /finance enforces it too). Refused if the
+// Saves the RM pay tiers. Finance and the owner only (the finance module, and a finance role). Refused if the
 // tiers changed after the form was opened, the same guard as the /config editor.
 export async function saveRmPay(formData: FormData) {
   const email = await requireWrite("finance");
+  // Pay rules are changed by finance and the owner only, the same people who close a pay month.
+  if (shopLock(email) || !CASH_FINANCE_ROLES.has(person(email)?.role || "")) redirect(`${RM_PAY_PAGE}?e=who`);
   const seen = String(formData.get("seen") || "");
 
   let current: { value: RmPayDoc; updated_at: string } | null;
@@ -43,5 +46,7 @@ export async function saveRmPay(formData: FormData) {
   if (saved === null) redirect(`${RM_PAY_PAGE}?e=save`);
   if (!saved) redirect(`${RM_PAY_PAGE}?e=changed`);
   await recordConfigChange({ key: RM_PAY_KEY, by: email, screen: "rm-pay", before: current.value, after: result.value });
+  // the commission screens take their tier percentages from these tiers
+  invalidate("feed:commission");
   redirect(`${RM_PAY_PAGE}?ok=1`);
 }

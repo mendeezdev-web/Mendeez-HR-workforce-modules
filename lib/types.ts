@@ -8633,6 +8633,21 @@ export type TripDoc = Record<string, unknown> & { id: number; date: string; dele
 
 export type RmTier = { min_achievement_pct: number; amount: number };
 
+/** One regional manager's pay for a month, worked out. Finance only. */
+export type RmPayRow = {
+  key: string;
+  label: string;
+  manager: string;
+  net: number;
+  target: number;
+  achievement: number | null;
+  shopsAtGate: number;
+  shopsNeeded: number;
+  tier: number | null;
+  amount: number;
+  why: string;
+};
+
 export type RmPayDoc = {
   _what?: string;
   from: string;

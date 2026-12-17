@@ -5491,6 +5491,7 @@ export const MAX_TIERS = 10;
 
 export const RM_PAY_ERRORS: Record<string, string> = {
   none: "Add at least one tier.",
+  who: "Only finance and the owner can change the pay tiers. Nothing was saved.",
   dup: "Two tiers have the same achievement. Each tier needs its own percentage.",
   from: "The start date must be a real date, written as YYYY-MM-DD.",
   "too-many": `At most ${MAX_TIERS} tiers.`,

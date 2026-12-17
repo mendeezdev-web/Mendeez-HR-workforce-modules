@@ -1,6 +1,6 @@
 import { Info } from "@/components/info";
 import { MAX_TIERS } from "@/lib/constants";
-import type { RmPayDoc } from "@/lib/types";
+import type { CommissionTerritory, RmPayDoc, RmPayRow } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,48 @@ import { requireModule } from "@/lib/access";
 import { saveRmPay } from "@/lib/actions/rm-pay";
 import { readAppConfigRow } from "@/lib/live/app-config";
 import { rmPayError } from "@/lib/rm-pay-form";
+import { rmPayRows, rmTiersDiffer } from "@/lib/rm-pay";
+import { getCommissionV2 } from "@/lib/live/commission-feed";
+import { readTargetsConfig } from "@/lib/live/targets-config";
+import { listClosedRegions } from "@/lib/records/commission-history";
+import { Badge } from "@/components/ui/badge";
+
+const money = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+
+function PayTable({ rows }: { rows: RmPayRow[] }) {
+  return (
+    <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Territory</TableHead>
+            <TableHead>Manager</TableHead>
+            <TableHead className="text-right">Net sales</TableHead>
+            <TableHead className="text-right">Target</TableHead>
+            <TableHead className="text-right">Achieved</TableHead>
+            <TableHead className="text-right">Shops at gate</TableHead>
+            <TableHead className="text-right">Pay (PKR)</TableHead>
+            <TableHead>Why</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((r) => (
+            <TableRow key={r.key}>
+              <TableCell>{r.label}</TableCell>
+              <TableCell>{r.manager || "not set"}</TableCell>
+              <TableCell className="text-right tabular-nums">{money.format(r.net)}</TableCell>
+              <TableCell className="text-right tabular-nums">{money.format(r.target)}</TableCell>
+              <TableCell className="text-right tabular-nums">{r.achievement == null ? "no target" : `${r.achievement}%`}</TableCell>
+              <TableCell className="text-right tabular-nums">{r.shopsAtGate} of {r.shopsNeeded}</TableCell>
+              <TableCell className="text-right font-medium tabular-nums">{money.format(r.amount)}</TableCell>
+              <TableCell className="text-muted-foreground">{r.why}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +69,22 @@ export default async function RmPayPage({ searchParams }: { searchParams: Promis
   } catch {
     loadError = "The pay tiers could not be read from the database. The form is not shown, so nothing can be overwritten.";
   }
+
+  // What the tiers pay: this month so far from the commission feed, and each closed month from its stored statement.
+  let now: { month: string; asOf: string; rows: RmPayRow[] } | null = null;
+  let nowError = "";
+  if (row) {
+    try {
+      const feed = await getCommissionV2();
+      now = { month: feed.month, asOf: feed.as_of, rows: rmPayRows(feed.regions as Record<string, CommissionTerritory> | null, row.value, feed.month) };
+    } catch {
+      nowError = "This month's sales could not be read, so the pay so far is not shown. The tiers below are not affected.";
+    }
+  }
+  const closed = row ? ((await listClosedRegions()) ?? []).map((c) => ({ month: c.month, rows: rmPayRows(c.regions, row.value, c.month) })).filter((c) => c.rows.length) : [];
+  const targets = row ? await readTargetsConfig().catch(() => null) : null;
+  const inTargets = (targets?.commission_v2 as { regional?: { tiers_pct?: number[] } } | undefined)?.regional?.tiers_pct;
+  const differ = row ? rmTiersDiffer(row.value, inTargets) : false;
 
   const tiers = [...(row?.value.tiers ?? [])].sort((a, b) => b.min_achievement_pct - a.min_achievement_pct);
   // The existing tiers, then blank rows for new ones, up to the limit.
@@ -51,8 +109,34 @@ export default async function RmPayPage({ searchParams }: { searchParams: Promis
       {err ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p> : null}
       {loadError ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{loadError}</p> : null}
 
+      {differ ? (
+        <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          The targets setting holds an older list of tier percentages ({(inTargets || []).join(", ")}). It is not used: the commission screens follow the tiers on this page.
+        </p>
+      ) : null}
+      {nowError ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{nowError}</p> : null}
+      {now ? (
+        <section className="mt-6">
+          <h2 className="flex flex-wrap items-center gap-2 text-sm font-medium uppercase tracking-wide text-muted-foreground">
+            {now.month} so far <Badge variant="secondary">not final</Badge>
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">Sales {now.asOf}. What each manager would be paid if the month ended at these numbers.</p>
+          {now.rows.length ? <PayTable rows={now.rows} /> : <p className="mt-2 text-sm text-muted-foreground">No territories are set up for this month.</p>}
+        </section>
+      ) : null}
+      {closed.map((c) => (
+        <section key={c.month} className="mt-6">
+          <h2 className="flex flex-wrap items-center gap-2 text-sm font-medium uppercase tracking-wide text-muted-foreground">
+            {c.month} <Badge>closed</Badge>
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">From the month&apos;s final statement, at the tiers saved now.</p>
+          <PayTable rows={c.rows} />
+        </section>
+      ))}
+
+      {row ? <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">The tiers</h2> : null}
       {row ? (
-        <form action={saveRmPay} className="mt-4 grid gap-4 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
+        <form action={saveRmPay} className="mt-2 grid gap-4 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
           <input type="hidden" name="seen" value={row.updated_at} />
 
           <div className="grid gap-2 sm:max-w-xs">
