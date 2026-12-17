@@ -6152,3 +6152,27 @@ WHERE rm.ReceiveType = 'Receive' AND ISNULL(rm.PoNo,'') <> '' AND rm.RecDate >= 
   AND NOT EXISTS (SELECT 1 FROM tblPurOrdDesignMst m WHERE m.PoNo = rm.PoNo) AND rm.PoNo NOT LIKE 'CND%'
 GROUP BY rm.RecNo, rm.PoNo, CONVERT(char(10), rm.RecDate, 120), ISNULL(s.Name, rm.Supplier)
 ORDER BY rec_date DESC`;
+
+// ---- Buy tab: order builder and PO drafts ----
+
+export const PO_DRAFTS_KEY = "po_drafts";
+
+export const BUY_POLICY_KEY = "buy_policy";
+
+/** Who sets the open-to-buy ceiling: the owner and the tech admin, as the live dashboard's admins. */
+export const BUY_POLICY_ROLES = new Set(["owner", "techmaster"]);
+
+export const BUY_ERRORS: Record<string, string> = {
+  who: "Only planning can draft orders. Nothing was saved.",
+  policy: "Only the owner or the tech admin can set the open-to-buy. Nothing was saved.",
+  cat: "That category is not on the buy list any more. Nothing was saved.",
+  supplier: "Choose the supplier for this order.",
+  pcs: "Enter how many pieces to order, a whole number above zero.",
+  draft: "That draft was not found. Nothing was saved.",
+  locked: "That draft has been sent, so its lines cannot be changed. Nothing was saved.",
+  move: "A draft cannot go to that status from where it is now. Nothing was saved.",
+  status: "Choose sent, received, cancelled or back to draft.",
+  amount: "The open-to-buy must be a whole number of rupees, or blank for not set.",
+  changed: "Someone saved the drafts at the same moment. Nothing was saved: try again.",
+  save: "The save failed. Nothing was changed. Try again.",
+};

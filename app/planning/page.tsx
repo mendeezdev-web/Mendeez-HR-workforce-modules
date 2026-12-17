@@ -27,7 +27,12 @@ import { getRecentTransfers } from "@/lib/live/planning-transfers";
 import { getPlanning } from "@/lib/live/planning";
 import { getProduction } from "@/lib/live/production";
 import { requireUser } from "@/lib/session";
-import { canOpen } from "@/lib/access";
+import { canOpen, person, shopLock } from "@/lib/access";
+import { BuyBuilder, BuyDrafts } from "./_buy-builder";
+import { BUY_POLICY_KEY, BUY_POLICY_ROLES, PO_DRAFTS_KEY, READ_ONLY_ROLES } from "@/lib/constants";
+import type { PoDraftsDoc } from "@/lib/types";
+import { readAppConfig } from "@/lib/live/app-config";
+import { draftsDoc } from "@/lib/buy-order";
 import { AskPanel } from "@/components/ask-panel";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +45,7 @@ function dbError(e: unknown) {
     : "GTech did not answer. The login is saved, but the SQL port may be blocked from this PC.";
 }
 
-export default async function PlanningPage({ searchParams }: { searchParams: Promise<{ view?: string; page?: string; q?: string; stage?: string; shop?: string; sort?: string; dir?: string; offer?: string; gap?: string; rank?: string; cat?: string; sup?: string; show?: string; group?: string; cut?: string; sku?: string; when?: string; under?: string; band?: string; win?: string }> }) {
+export default async function PlanningPage({ searchParams }: { searchParams: Promise<{ view?: string; page?: string; q?: string; stage?: string; shop?: string; sort?: string; dir?: string; offer?: string; gap?: string; rank?: string; cat?: string; sup?: string; show?: string; group?: string; cut?: string; sku?: string; when?: string; under?: string; band?: string; win?: string; lead?: string; cover?: string; e?: string; ok?: string }> }) {
   const email = await requireUser();
   const q = await searchParams;
   const view = (PLANNING_VIEWS.some((v) => v[0] === q.view) ? q.view : "command") as PlanningPlanningView;
@@ -76,7 +81,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
       {view === "command" ? <Command page={readPage(q.page)} q={q.q} /> : null}
       {view === "moves" ? <Movement page={readPage(q.page)} gapPage={readPage(q.gap)} stage={q.stage} shop={q.shop} q={q.q} sort={q.sort} dir={q.dir} offer={q.offer} cost={canOpen(email, "finance") || canOpen(email, "ceo")} /> : null}
       {view === "transfers" ? <Transfers page={readPage(q.page)} q={q.q} /> : null}
-      {view === "buy" ? <Buy page={readPage(q.page)} supPage={readPage(q.sup)} rank={q.rank} cat={q.cat} q={q.q} /> : null}
+      {view === "buy" ? <Buy page={readPage(q.page)} supPage={readPage(q.sup)} rank={q.rank} cat={q.cat} q={q.q} lead={q.lead} cover={q.cover} flag={{ e: q.e, ok: q.ok }} email={email} /> : null}
       {view === "cutting" ? <Cutting page={readPage(q.page)} skuPage={readPage(q.sku)} q={q.q} cut={q.cut} /> : null}
       {view === "po" ? <Purchase page={readPage(q.page)} q={q.q} when={q.when} /> : null}
       {view === "accuracy" ? <Accuracy page={readPage(q.page)} underPage={readPage(q.under)} q={q.q} /> : null}
@@ -806,13 +811,19 @@ async function Cutting({ page, skuPage, q, cut }: { page: number; skuPage: numbe
   );
 }
 
-async function Buy({ page, supPage, rank, cat, q }: { page: number; supPage: number; rank?: string; cat?: string; q?: string }) {
+async function Buy({ page, supPage, rank, cat, q, lead, cover, flag, email }: { page: number; supPage: number; rank?: string; cat?: string; q?: string; lead?: string; cover?: string; flag: { e?: string; ok?: string }; email: string }) {
   const data = await getBuyList({ rank, cat, q });
   if (data.error || !("rows" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
   const rows = slicePage(data.rows, page);
   const baskets = slicePage(data.baskets, supPage);
   const filters = { rank: data.rank, q: data.q };
   const picked = data.picked;
+  const keep = { rank: data.rank || undefined, q: data.q || undefined, cat: picked?.category, lead, cover };
+  const canDraft = !shopLock(email) && !READ_ONLY_ROLES.has(person(email)?.role || "");
+  const drafts = draftsDoc(await readAppConfig<PoDraftsDoc>(PO_DRAFTS_KEY));
+  const policy = await readAppConfig<{ open_to_buy_pkr?: number | null; open_to_buy_month?: string }>(BUY_POLICY_KEY);
+  const otb = policy?.open_to_buy_pkr == null ? null : Number(policy.open_to_buy_pkr);
+  const otbMonth = String(policy?.open_to_buy_month ?? "");
   const need = picked ? (picked.cls === "winter" ? picked.seasonSales : Math.round(picked.perMonth * (picked.lead + picked.policy))) : 0;
   return (
     <>
@@ -894,6 +905,8 @@ async function Buy({ page, supPage, rank, cat, q }: { page: number; supPage: num
           {picked.sizes.length ? <p className="mt-2 text-sm">By the last 12 months of sizes: {picked.sizes.map((item) => `${item.size} ${num.format(item.pieces)}`).join(" · ")}.</p> : null}
         </div>
       ) : <p className="mt-4 text-sm text-muted-foreground">Open a category to see the working.</p>}
+      {picked ? <BuyBuilder row={picked} keep={keep} canWrite={canDraft} /> : null}
+      <BuyDrafts drafts={drafts.drafts} otb={otb} otbMonth={otbMonth} keep={keep} canWrite={canDraft} canSetCeiling={canDraft && BUY_POLICY_ROLES.has(person(email)?.role || "")} flag={flag} />
       <h2 className="mt-8 text-sm font-medium">Who makes it</h2>
       <ReadMore className="mt-1 text-sm text-muted-foreground" lines={2} text="From recent receipts and the open orders. A star is the main source for that category. The buy lines are categories below lead-time cover whose main source is this supplier." />
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">

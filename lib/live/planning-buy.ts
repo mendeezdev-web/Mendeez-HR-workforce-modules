@@ -1,6 +1,8 @@
 import { FRESH_MS_1_MIN, RANKS } from "@/lib/constants";
 import type { PlanningBuyPack, PlanningBuySize, RawRecord } from "@/lib/types";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
+import { readAppConfig } from "@/lib/live/app-config";
+import { splitSizes } from "@/lib/buy-order";
 
 let cache: PlanningBuyPack | null = null;
 
@@ -20,16 +22,7 @@ function dec(value: unknown) {
 }
 
 function split(curve: { size: string; share: number }[], total: number): PlanningBuySize[] {
-  const source = curve.length ? curve : [{ size: "All", share: 100 }];
-  const sizes = source.map((item) => ({ size: item.size, pieces: Math.floor(total * item.share / 100) }));
-  const sum = sizes.reduce((totalPieces, item) => totalPieces + item.pieces, 0);
-  // The pieces lost to rounding go to the size with the biggest share (the live dashboard's rule), not the first listed.
-  if (sizes.length && total > sum) {
-    let biggest = 0;
-    for (let i = 1; i < source.length; i++) if (source[i].share > source[biggest].share) biggest = i;
-    sizes[biggest].pieces += total - sum;
-  }
-  return sizes.filter((item) => item.pieces > 0);
+  return splitSizes(curve, total);
 }
 
 async function load(): Promise<PlanningBuyPack | null> {
@@ -38,6 +31,10 @@ async function load(): Promise<PlanningBuyPack | null> {
     const data = (await getStockPicture()) as unknown as RawRecord;
     const summary = data.summary && typeof data.summary === "object" ? data.summary as RawRecord : {};
     const policy = data.cover_policy && typeof data.cover_policy === "object" ? data.cover_policy as RawRecord : {};
+    const sMap = data.supplier_map && typeof data.supplier_map === "object" ? data.supplier_map as RawRecord : {};
+    const primary = (sMap.primary_by_cat && typeof sMap.primary_by_cat === "object" ? sMap.primary_by_cat : {}) as Record<string, string>;
+    const makers = Array.isArray(sMap.suppliers) ? sMap.suppliers as RawRecord[] : [];
+    const leadKeys = Object.keys(((await readAppConfig<RawRecord>("buy_policy"))?.lead_time_weeks as Record<string, number> | undefined) || {}).filter((k) => k !== "default");
     const rows = (Array.isArray(data.categories) ? data.categories as RawRecord[] : [])
       .filter((row) => num(row.units) >= 50 || num(row.on_order) > 0)
       .map((row) => {
@@ -71,6 +68,28 @@ async function load(): Promise<PlanningBuyPack | null> {
           toOrder,
           suppliers: names.slice(0, 3).join(", "),
           sizes: split(curve, toOrder),
+          curve,
+          costEach: Number(row.cost_each) > 0 ? Math.round(Number(row.cost_each)) : 0,
+          moq: num(row.moq),
+          supplierChoices: (() => {
+            const cat = text(row.cat, 40);
+            const list: string[] = [];
+            const add = (name: string) => {
+              const n = text(name, 80);
+              if (n && n !== "?" && !list.includes(n)) list.push(n);
+            };
+            add(primary[cat]);
+            makers
+              .filter((m) => text(m.supplier, 80) !== "?" && (Array.isArray(m.categories) ? m.categories as RawRecord[] : []).some((c) => text(c.cat, 40) === cat))
+              .sort((a, b) => {
+                const got = (m: RawRecord) => num(((m.categories as RawRecord[]).find((c) => text(c.cat, 40) === cat) || {}).received);
+                return got(b) - got(a);
+              })
+              .forEach((m) => add(String(m.supplier)));
+            names.forEach(add);
+            leadKeys.forEach(add);
+            return list;
+          })(),
         };
       });
     const rank = { BUY: 0, HOLD: 1, OVER: 2 } as Record<string, number>;
@@ -134,4 +153,10 @@ export async function getBuyList(raw: { rank?: string; cat?: string; q?: string 
   const picked = pack.rows.find((row) => row.category === raw.cat) || null;
   const orderPieces = pack.rows.filter((row) => row.status === "BUY").reduce((sum, row) => sum + row.toOrder, 0);
   return { error: "", ...pack, rank, q, picked, orderPieces, rows };
+}
+
+/** One category as the Buy tab shows it, for the order builder. Null when it is not on the list. */
+export async function getBuyRow(category: string) {
+  const pack = await load();
+  return pack?.rows.find((row) => row.category === category) || null;
 }

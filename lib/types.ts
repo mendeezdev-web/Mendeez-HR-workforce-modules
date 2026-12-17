@@ -4588,6 +4588,12 @@ export type PlanningBuyRow = {
   toOrder: number;
   suppliers: string;
   sizes: PlanningBuySize[];
+  /** The category's 12-month size curve, so the builder can split any number of pieces. */
+  curve: { size: string; share: number }[];
+  costEach: number;
+  moq: number;
+  /** Where it can be ordered: the main source first, then the others that make it. */
+  supplierChoices: string[];
 };
 
 export type Basket = { name: string; lead: number; received: number; onOrder: number; making: number; unanswered: number; makes: string; lines: string };
@@ -9375,3 +9381,38 @@ export type OpenOrdersView = {
   weeks: ({ week: string } & PoWeekStamp)[];
   feed_generated: string | null;
 };
+
+// ---- lib/buy-order ----
+
+export type PoDraftStatus = "draft" | "sent" | "received" | "cancelled";
+
+export type PoDraftLine = {
+  cat: string;
+  design: string | null;
+  pcs: number;
+  sizes: Record<string, number>;
+  cost_each: number;
+  moq_note: string | null;
+  need?: number;
+  lead?: number;
+  cover?: number | null;
+};
+
+export type PoDraft = {
+  id: string;
+  supplier: string;
+  note: string;
+  lines: PoDraftLine[];
+  pcs: number;
+  cost: number;
+  status: PoDraftStatus;
+  created_at: string;
+  created_by: string;
+  updated_at: string;
+  updated_by: string;
+  by_name?: string;
+  status_at?: string;
+  status_by?: string;
+};
+
+export type PoDraftsDoc = { drafts: PoDraft[]; next_id: number; [key: string]: unknown };
