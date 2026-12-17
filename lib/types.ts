@@ -1200,6 +1200,8 @@ export type SalesTotals = {
   retail_cogs: number;
   retail_gp: number;
   retail_gm_pct: number | null;
+  /** Empty when shop sales without GST are about sales / 1.18, as they should be; otherwise why the margin cannot be trusted. */
+  ex_note: string;
   ecom_sales: number;
   /** Share of units whose barcode was found in MasterData (cost known). */
   match_pct: number;

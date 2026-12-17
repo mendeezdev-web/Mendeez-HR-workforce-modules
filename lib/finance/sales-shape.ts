@@ -83,10 +83,25 @@ export function shapeStores(raw: StoreRaw[]): { stores: StoreRow[]; totals: Sale
     retail_cogs: Math.round(retailCogs),
     retail_gp: Math.round(retailEx - retailCogs),
     retail_gm_pct: pct(retailEx - retailCogs, retailEx),
+    ex_note: exGstNote(retail.reduce((t, r) => t + r.sales, 0), retailEx),
     ecom_sales: Math.round(rows.filter((r) => r.ecom).reduce((t, r) => t + r.sales, 0)),
     match_pct: totalUnits > 0 ? r2(((totalUnits - unmatched) / totalUnits) * 100) : 100,
   };
   return { stores, totals };
+}
+
+/**
+ * A check on the margin's base. GTech gives every shop line its own sales-without-GST value; if some lines come with none
+ * (or a wrong one) the margin reads silently low or high. With 18% GST, shop sales without GST are 84.75% of sales. This
+ * was 84.75% in every month from September to December 2026, so a figure far from it means the column is broken.
+ * Small samples are not judged.
+ */
+export function exGstNote(sales: number, ex: number, gst = 0.18, tolerance = 0.02): string {
+  if (sales < 100000) return "";
+  const expected = 1 / (1 + gst);
+  const got = ex / sales;
+  if (Math.abs(got - expected) <= tolerance) return "";
+  return `Shop sales without GST come to ${(got * 100).toFixed(1)}% of sales; with 18% GST it should be about ${(expected * 100).toFixed(1)}%. Treat the margin as unproven until the GTech column is checked.`;
 }
 
 export function shapeCategories(raw: CategoryRaw[]): CategoryRow[] {

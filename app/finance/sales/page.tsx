@@ -56,6 +56,7 @@ export default async function FinanceSalesPage({ searchParams }: { searchParams:
       {data ? (
         <>
           <p className="mt-4 text-sm text-muted-foreground">{data.period.label}, {data.period.start} to {data.period.end}. Read from GTech at {data.generated} PKT. Cost found for {data.totals.match_pct.toFixed(1)}% of units. <Info>Sales include GST, net of returns and discounts, and include GiftKarte bills. Margin is shop sales without GST, less cost at MasterData prime cost. E-commerce orders carry no GST split, so their margin is blank.</Info></p>
+          {data.totals.ex_note ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-red-700 ring-1 ring-foreground/10">{data.totals.ex_note}</p> : null}
           <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
             <Stat label="Sales (with GST)" value={money(data.totals.sales)} />
             <Stat label="Shop sales without GST" value={money(data.totals.retail_ex_gst)} />

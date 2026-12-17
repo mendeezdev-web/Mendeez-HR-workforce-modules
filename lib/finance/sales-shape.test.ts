@@ -47,3 +47,17 @@ describe("shapeCategories", () => {
     expect(rows[2].retail_gm_pct).toBeNull();
   });
 });
+
+describe("exGstNote", () => {
+  it("is quiet when shop sales without GST are sales / 1.18", async () => {
+    const { exGstNote } = await import("./sales-shape");
+    expect(exGstNote(1_000_000, 847_458)).toBe("");
+    expect(exGstNote(1_000_000, 847_000)).toBe("");
+  });
+  it("speaks when lines are missing their value, and ignores tiny samples", async () => {
+    const { exGstNote } = await import("./sales-shape");
+    expect(exGstNote(1_000_000, 700_000)).toMatch(/70\.0% of sales/);
+    expect(exGstNote(1_000_000, 1_000_000)).toMatch(/unproven/);
+    expect(exGstNote(50_000, 10_000)).toBe("");
+  });
+});
