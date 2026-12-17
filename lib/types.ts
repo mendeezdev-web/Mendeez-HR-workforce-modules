@@ -1,6 +1,7 @@
 // All shared types for the app, grouped by the module they belong to.
 // Type-only: this file holds no runtime code.
 import type {
+  PO_ANSWER_STATUSES,
   AISHA_FLAGS,
   APPROVAL_TYPES,
   ASK_DEPTS,
@@ -9274,3 +9275,102 @@ export type AttendanceRow = {
 };
 
 export type AttendanceResult = { ok: true; message: string } | { ok: false; message: string };
+
+// ---- lib/open-orders ----
+
+export type PoAnswerStatus = (typeof PO_ANSWER_STATUSES)[number];
+
+export type OpenOrderLine = {
+  po_no: string;
+  kind: "po" | "production";
+  po_date: string;
+  age_days: number;
+  supplier: string;
+  design_no: string;
+  design_desc: string;
+  category: string;
+  colour?: string;
+  pcs: number;
+  received: number;
+  remaining: number;
+  amount_pkr: number;
+  first_receipt: string;
+  last_receipt: string;
+  wop_no?: string | null;
+};
+
+export type ReceiptWithoutPo = { rec_no: string; rec_date: string; supplier: string; design_no: string; design_desc: string; category: string; qty: number };
+
+export type ReceiptOrphanPo = { rec_no: string; po_no: string; rec_date: string; supplier: string; qty: number };
+
+export type OpenOrdersFeed = { generated: string; orders: OpenOrderLine[]; receipts_without_po: ReceiptWithoutPo[]; receipts_orphan_po: ReceiptOrphanPo[] };
+
+export type PoAnswer = { status: PoAnswerStatus; qty_remaining: number | null; promised_date: string | null; note: string; at: string; by: string; by_name?: string; week: string };
+
+export type PoLink = { po_no: string | null; reason: string; at: string; by: string; by_name?: string };
+
+export type PoWeekStamp = { at: string; by: string; by_name?: string; open_pos: number; remaining: number };
+
+export type PoConfirmDoc = {
+  confirmations: Record<string, PoAnswer>;
+  weeks: Record<string, PoWeekStamp>;
+  links: Record<string, PoLink>;
+  history: (PoAnswer & { po_no: string; previous: string | null })[];
+  [key: string]: unknown;
+};
+
+export type PoView = {
+  po_no: string;
+  po_date: string;
+  age_days: number;
+  supplier: string;
+  kind: "po" | "production";
+  wop_no: string | null;
+  lines: OpenOrderLine[];
+  pcs: number;
+  received: number;
+  remaining: number;
+  amount_pkr: number;
+  categories: string[];
+  first_receipt: string;
+  last_receipt: string;
+  status: PoAnswerStatus | "unconfirmed";
+  promised_date: string | null;
+  qty_remaining: number | null;
+  note: string;
+  answered_at: string | null;
+  answered_by: string | null;
+  answered_week: string | null;
+  needs_answer: boolean;
+  flags: string[];
+  grace_days: number;
+  counted: boolean;
+};
+
+export type OpenOrdersView = {
+  today: string;
+  week: string;
+  attested: boolean;
+  attested_at: string | null;
+  attested_by: string | null;
+  grace_days: number;
+  grace_days_production: number;
+  totals: {
+    pos: number;
+    remaining: number;
+    counted_remaining: number;
+    excluded_remaining: number;
+    need_answer: number;
+    past_promised: number;
+    receipts_without_po: number;
+    receipts_without_po_unlinked: number;
+    orphan_po_receipts: number;
+    production: { cards: number; remaining: number; counted: number };
+    amount_pkr: number;
+  };
+  pos: PoView[];
+  receipts_without_po: (ReceiptWithoutPo & { link: PoLink | null })[];
+  receipts_orphan_po: ReceiptOrphanPo[];
+  weeks: ({ week: string } & PoWeekStamp)[];
+  feed_generated: string | null;
+};

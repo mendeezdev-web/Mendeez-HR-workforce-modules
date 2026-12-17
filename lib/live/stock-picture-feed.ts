@@ -2,6 +2,8 @@ import { FRESH_MS_10_MIN, SERVE_STALE, STOCK_PICTURE_FEED_SELL } from "@/lib/con
 import type { RawRecord, StockPicture } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
+import { getOpenOrdersFeed } from "@/lib/live/open-orders";
+import { countedRemaining } from "@/lib/open-orders";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getCatSales } from "@/lib/live/cat-sales-feed";
 import { getDiscountAssignments, getDiscountLive } from "@/lib/live/discount-feed";
@@ -235,23 +237,27 @@ GROUP BY CONVERT(char(7), BookingDate, 126);`,
   let ooTotal = 0;
   let ooUnconfirmed = 0;
   let ooProd = 0;
-  for (const line of plan.in_line_production) {
+  // Purchase orders and production cards together, each with its own grace period (30 days for a purchase order, a
+  // production cycle for a card): the same list and the same rule as the open-orders page. Before this only the
+  // purchase orders were read, and they were given the production grace.
+  let orderLines: { po_no: string; kind: string; age_days: number; remaining: number; category: string; supplier: string }[];
+  try {
+    orderLines = (await getOpenOrdersFeed()).orders;
+  } catch (e) {
+    console.warn("[stock-picture] open orders not read, using the plan's purchase orders only:", e instanceof Error ? e.message : e);
+    orderLines = plan.in_line_production.map((line) => ({ ...line, kind: "po" }));
+  }
+  for (const line of orderLines) {
     const confirmation = confirmations[line.po_no] || null;
-    const status = confirmation ? String(confirmation.status || "unconfirmed") : "unconfirmed";
-    let remaining = line.remaining;
-    if (status === "cancelled" || status === "closed") remaining = 0;
-    else if (status === "reduced" && confirmation?.qty_remaining != null) remaining = Math.min(remaining, num(confirmation.qty_remaining));
-    const counted = status === "cancelled" || status === "closed"
-      ? false
-      : !(status === "unconfirmed" && line.age_days > graceProd);
+    const { status, remaining, counted } = countedRemaining(line, confirmation, grace, graceProd);
     if (!counted && status === "unconfirmed") ooUnconfirmed += remaining;
     if (!counted) continue;
     ooTotal += remaining;
-    ooProd += remaining;
+    if (line.kind === "production") ooProd += remaining;
     const key = line.category || "?";
     const found = ooCat.get(key) || { on_order: 0, in_production: 0, pos: new Set<string>(), suppliers: new Set<string>(), oldest: 0, confirmed: 0 };
     found.on_order += remaining;
-    found.in_production += remaining;
+    if (line.kind === "production") found.in_production += remaining;
     found.pos.add(line.po_no);
     found.suppliers.add(line.supplier);
     found.oldest = Math.max(found.oldest, line.age_days);
@@ -683,12 +689,10 @@ GROUP BY CONVERT(char(7), BookingDate, 126);`,
     bucket.set(sup, (bucket.get(sup) || 0) + raw.qty);
     receivedByCat.set(cat, bucket);
   }
-  for (const line of plan.in_line_production) {
+  for (const line of orderLines) {
     const confirmation = confirmations[line.po_no] || null;
-    const status = confirmation ? String(confirmation.status || "unconfirmed") : "unconfirmed";
+    const { status, remaining, unanswered } = countedRemaining(line, confirmation, grace, graceProd);
     if (status === "cancelled" || status === "closed") continue;
-    let remaining = line.remaining;
-    if (status === "reduced" && confirmation?.qty_remaining != null) remaining = Math.min(remaining, num(confirmation.qty_remaining));
     const sup = line.supplier || "?";
     const cat = line.category || "?";
     if (!catStatus.has(cat)) continue;
@@ -696,8 +700,8 @@ GROUP BY CONVERT(char(7), BookingDate, 126);`,
     const found = catEntry(entry, cat);
     found.on_order += remaining;
     entry.on_order += remaining;
-    entry.in_production += remaining;
-    if (status === "unconfirmed" && line.age_days > graceProd) entry.on_order_unanswered += remaining;
+    if (line.kind === "production") entry.in_production += remaining;
+    if (unanswered) entry.on_order_unanswered += remaining;
   }
   const primaryByCat: Record<string, string> = {};
   for (const [cat, sups] of receivedByCat) {

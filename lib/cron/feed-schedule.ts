@@ -57,6 +57,7 @@ import { getSellThroughFeed } from "@/lib/live/planning-reports-feed";
 import { getPoAccuracyFeed } from "@/lib/live/po-accuracy-feed";
 import { policyChecks } from "@/lib/live/policies";
 import { getProduction } from "@/lib/live/production";
+import { getOpenOrdersFeed } from "@/lib/live/open-orders";
 import { getProductionCards } from "@/lib/live/production-cards";
 import { getFabricStock } from "@/lib/live/production-fabric-stock";
 import { getProductionOrders } from "@/lib/live/production-orders";
@@ -170,6 +171,7 @@ export const TIERS: Record<FeedTier, { minAgeMinutes: number; jobs: () => Job[] 
       job("planning-plan", getPlanningPlan),
       job("production", getProduction),
       job("production-cards", getProductionCards),
+      job("open-orders", getOpenOrdersFeed),
       job("production-orders", getProductionOrders),
       job("fabric-stock", () => getFabricStock({})),
       job("trims-stock", () => getTrimsStock({})),

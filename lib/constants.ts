@@ -6067,3 +6067,88 @@ export const AD_CHANNELS = [
 
 /** A stored figure older than this many days is marked as old on the page. */
 export const AD_CHANNEL_OLD_DAYS = 2;
+
+// ---- lib/open-orders ----
+
+export const PO_ANSWER_STATUSES = ["coming", "reduced", "cancelled", "closed", "unknown"] as const;
+
+export const PO_CONFIRM_KEY = "po_confirmations";
+
+export const OPEN_ORDERS_PAGE = "/planning/orders";
+
+export const PO_STATUS_LABEL: Record<string, string> = {
+  unconfirmed: "Not answered",
+  coming: "Coming",
+  reduced: "Reduced",
+  cancelled: "Cancelled",
+  closed: "Closed",
+  unknown: "Not known",
+};
+
+export const OPEN_ORDERS_ERRORS: Record<string, string> = {
+  who: "Only planning can answer. Nothing was saved.",
+  po: "That order is not in the open list any more (received in full, or not found). Nothing was saved.",
+  status: "Choose coming, reduced, cancelled, closed or not known.",
+  qty: "Reduced to how many pieces? Give a whole number.",
+  date: "The promised date must be a real date.",
+  when: "Coming when? Give the promised date.",
+  rec: "That receipt is not in the list any more. Nothing was saved.",
+  reason: "Give the PO number, or say why there is none (at least four letters).",
+  feed: "The open orders could not be read from GTech, so nothing was saved. Try again in a minute.",
+  changed: "Someone else saved an answer at the same moment. Nothing was saved: try again.",
+  save: "The save failed. Nothing was changed. Try again.",
+};
+
+/** Every open purchase-order line (PO x design) raised in the window and not yet fully received. Read-only. */
+export const OPEN_ORDERS_PO_SQL = `
+WITH ord AS (
+  SELECT m.PoNo, m.PoDate, m.Supplier, d.DesignNo, MAX(d.DesignDesc) design_desc, COUNT(DISTINCT d.Color) colours,
+         SUM(d.TotalPcs) pcs, SUM(d.NetAmount) amount
+  FROM tblPurOrdDesignMst m JOIN tblPurOrdDesignDtl d ON d.PoNo = m.PoNo
+  WHERE ISNULL(m.Closed,0)=0 AND ISNULL(m.Cancel,0)=0
+    AND m.PoDate >= DATEADD(DAY, -${WINDOW_DAYS_400}, CAST(GETDATE() AS DATE))
+  GROUP BY m.PoNo, m.PoDate, m.Supplier, d.DesignNo
+),
+recvDesign AS (
+  SELECT rm.PoNo, rd.DesignNo, SUM(rd.Qty) received, MIN(rm.RecDate) first_rec, MAX(rm.RecDate) last_rec
+  FROM tblReceiveFinishMst rm JOIN tblReceiveFinishDtl rd ON rd.RecNo = rm.RecNo
+  WHERE rm.ReceiveType = 'Receive' GROUP BY rm.PoNo, rd.DesignNo
+),
+recvPo AS (
+  SELECT rm.PoNo, SUM(rd.Qty) received FROM tblReceiveFinishMst rm JOIN tblReceiveFinishDtl rd ON rd.RecNo = rm.RecNo
+  WHERE rm.ReceiveType = 'Receive' GROUP BY rm.PoNo
+),
+ordPo AS ( SELECT PoNo, SUM(pcs) ordered FROM ord GROUP BY PoNo ),
+openPo AS ( SELECT op.PoNo FROM ordPo op LEFT JOIN recvPo rp ON rp.PoNo = op.PoNo WHERE ISNULL(rp.received,0) < op.ordered ),
+cat AS ( SELECT DesignNo, MAX(ISNULL(CategoryName,'')) category FROM MasterData GROUP BY DesignNo )
+SELECT o.PoNo, CONVERT(char(10), o.PoDate, 120) po_date, ISNULL(s.Name, o.Supplier) supplier_name, o.DesignNo, o.design_desc, ISNULL(c.category,'') category,
+       o.colours, o.pcs, o.amount, ISNULL(rd.received,0) received,
+       CASE WHEN o.pcs - ISNULL(rd.received,0) > 0 THEN o.pcs - ISNULL(rd.received,0) ELSE 0 END remaining,
+       DATEDIFF(DAY, o.PoDate, CAST(GETDATE() AS DATE)) age_days,
+       CONVERT(char(10), rd.first_rec, 120) first_rec, CONVERT(char(10), rd.last_rec, 120) last_rec
+FROM ord o JOIN openPo ON openPo.PoNo = o.PoNo
+LEFT JOIN recvDesign rd ON rd.PoNo = o.PoNo AND rd.DesignNo = o.DesignNo
+LEFT JOIN cat c ON c.DesignNo = o.DesignNo
+LEFT JOIN tblSupplier s ON s.Code = o.Supplier
+ORDER BY o.PoDate DESC, o.PoNo, o.DesignNo`;
+
+/** Finished-goods receipts of the last 90 days that carry no PO number. Read-only. */
+export const OPEN_ORDERS_NO_PO_SQL = `
+SELECT rm.RecNo, CONVERT(char(10), rm.RecDate, 120) rec_date, ISNULL(s.Name, rm.Supplier) supplier, rd.DesignNo,
+       MAX(ISNULL(md.DesignDesc,'')) design_desc, MAX(ISNULL(md.CategoryName,'')) category, SUM(rd.Qty) qty
+FROM tblReceiveFinishMst rm JOIN tblReceiveFinishDtl rd ON rd.RecNo = rm.RecNo
+LEFT JOIN (SELECT DesignNo, MAX(DesignDesc) DesignDesc, MAX(CategoryName) CategoryName FROM MasterData GROUP BY DesignNo) md ON md.DesignNo = rd.DesignNo
+LEFT JOIN tblSupplier s ON s.Code = rm.Supplier
+WHERE rm.ReceiveType = 'Receive' AND ISNULL(rm.PoNo,'') = '' AND rm.RecDate >= DATEADD(DAY,-90,CAST(GETDATE() AS DATE))
+GROUP BY rm.RecNo, CONVERT(char(10), rm.RecDate, 120), ISNULL(s.Name, rm.Supplier), rd.DesignNo
+ORDER BY rec_date DESC`;
+
+/** Receipts whose PO number matches no purchase order (production deliveries, the CND series, are left out). Read-only. */
+export const OPEN_ORDERS_ORPHAN_SQL = `
+SELECT rm.RecNo, rm.PoNo, CONVERT(char(10), rm.RecDate, 120) rec_date, ISNULL(s.Name, rm.Supplier) supplier, SUM(rd.Qty) qty
+FROM tblReceiveFinishMst rm JOIN tblReceiveFinishDtl rd ON rd.RecNo = rm.RecNo
+LEFT JOIN tblSupplier s ON s.Code = rm.Supplier
+WHERE rm.ReceiveType = 'Receive' AND ISNULL(rm.PoNo,'') <> '' AND rm.RecDate >= DATEADD(DAY,-90,CAST(GETDATE() AS DATE))
+  AND NOT EXISTS (SELECT 1 FROM tblPurOrdDesignMst m WHERE m.PoNo = rm.PoNo) AND rm.PoNo NOT LIKE 'CND%'
+GROUP BY rm.RecNo, rm.PoNo, CONVERT(char(10), rm.RecDate, 120), ISNULL(s.Name, rm.Supplier)
+ORDER BY rec_date DESC`;

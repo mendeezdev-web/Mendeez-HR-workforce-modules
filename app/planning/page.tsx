@@ -65,6 +65,8 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
         />
       </div>
       <p className="mt-3 text-sm">
+        <Link href="/planning/orders" className="underline">Open orders</Link>
+        <span className="mx-2 text-muted-foreground">·</span>
         <Link href="/planning/bounty" className="underline">Old-stock bounty list</Link>
         <span className="mx-2 text-muted-foreground">·</span>
         <Link href="/planning/push" className="underline">Push to shops</Link>
