@@ -737,6 +737,11 @@ export type AuditedMonth = {
   tax: number | null;
   net: number | null;
   grossMargin: number | null; // percent of net sales
+  /** Sale including GST, discounts, returns and sales tax as the management accounts give them; null when blank. */
+  saleInclGst: number | null;
+  discount: number | null;
+  returns: number | null;
+  salesTax: number | null;
 };
 
 export type AuditedCheck =

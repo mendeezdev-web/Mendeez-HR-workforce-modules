@@ -102,11 +102,26 @@ export function glConfigured() {
  * the 1st never shows last month's figures.
  */
 export function getGlMonth(): Promise<GlMonth> {
-  return cached(`gl:month:${pktParts().month}`, FRESH_MS_1_MIN / 1000, buildGlMonth, SERVE_STALE);
+  return cached(`gl:month:${pktParts().month}`, FRESH_MS_1_MIN / 1000, () => buildGlMonth(), SERVE_STALE);
 }
 
-async function buildGlMonth(): Promise<GlMonth> {
-  const { from, to, stamp } = pktParts();
+/**
+ * A past month's trial balance, whole month (first to last day), as the ledger stands today. It takes about 20 s, so each month
+ * is saved for every server and kept a day; a month that has passed changes only when finance posts a late entry.
+ * The current month is the live read above, so asking for it here gives that.
+ */
+export function getGlForMonth(month: string): Promise<GlMonth> {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return Promise.reject(new Error("bad month"));
+  const now = pktParts();
+  if (month >= now.month) return getGlMonth();
+  const [y, m] = month.split(/-/).map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const mm = String(m).padStart(2, "0");
+  return cached(`gl:full:${month}`, 24 * 3600, () => buildGlMonth({ from: `${mm}/01/${y}`, to: `${mm}/${String(last).padStart(2, "0")}/${y}`, stamp: now.stamp }), { persist: true, staleSeconds: 7 * 24 * 3600 });
+}
+
+async function buildGlMonth(range?: { from: string; to: string; stamp: string }): Promise<GlMonth> {
+  const { from, to, stamp } = range ?? pktParts();
   const map = await accounts();
   const rows = await trialBalance(from, to);
   const pl = new Map<number, number>();

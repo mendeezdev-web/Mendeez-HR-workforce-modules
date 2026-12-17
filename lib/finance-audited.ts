@@ -41,9 +41,31 @@ export function auditedMonths(doc: unknown): AuditedMonth[] {
       tax: at(monthly?.tax, i),
       net: at(monthly?.net, i),
       grossMargin: pctOf(grossProfit, netSales),
+      saleInclGst: at(monthly?.sales, i),
+      discount: at(monthly?.discount, i),
+      returns: at(monthly?.returns, i),
+      salesTax: at(monthly?.sales_tax, i),
     });
   });
   return rows.sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
+}
+
+/** One audited financial year (the file's `yearly` block, one list per line running parallel to `fy`). */
+export type AuditedYear = { fy: string; netSales: number | null; costOfSales: number | null; grossProfit: number | null; opex: number | null; ebit: number | null; financialCost: number | null; net: number | null };
+
+export function auditedYears(doc: unknown): AuditedYear[] {
+  const y = (doc as { yearly?: Record<string, unknown> } | null)?.yearly;
+  if (!y || !Array.isArray(y.fy)) return [];
+  return (y.fy as unknown[]).map((fy, i) => ({
+    fy: String(fy ?? ""),
+    netSales: at(y.net_sales, i),
+    costOfSales: at(y.cost_of_sales, i),
+    grossProfit: at(y.gross_profit, i),
+    opex: at(y.opex_total, i),
+    ebit: at(y.ebit, i),
+    financialCost: at(y.financial_cost, i),
+    net: at(y.net, i),
+  })).filter((r) => r.fy);
 }
 
 /** The audited row for one month, or null when the management accounts do not have it yet. */
