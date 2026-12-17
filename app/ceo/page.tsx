@@ -18,6 +18,9 @@ import { CeoTabs } from "./_tabs";
 import { FeedStrip } from "@/components/feed-strip";
 import { requireModule } from "@/lib/access";
 import { getEscalations } from "@/lib/live/escalations";
+import { buildPl } from "@/lib/finance-pl";
+import { plCaveat } from "@/lib/finance/pl-caveat";
+import { readAuditedMonths } from "@/lib/live/finance-audited";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +49,10 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
   const escalations = await getEscalations().catch(() => null);
   const notes = slicePage(await ceoNotes(), readPage(q.note));
   const banks = slicePage(snap?.banks || [], readPage(q.page));
+  // The ledger posts most cost of sales when the month is closed, so this month's net is far too high until then.
+  const caveat = snap?.gl
+    ? plCaveat({ month: snap.gl.from.slice(6, 10) + "-" + snap.gl.from.slice(0, 2), isCurrent: true, pl: buildPl(snap.gl.pl, snap.typed?.adjustment ?? null), audited: await readAuditedMonths().catch(() => []) })
+    : null;
   let brief: BriefEntry | null = null;
   try {
     brief = (await readAppConfig<{ latest: BriefEntry | null }>(MORNING_KEY, { fresh: true }))?.latest ?? null;
@@ -94,6 +101,9 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">The escalation list could not be built just now. Reload in a minute.</p>
       )}
+      {snap?.gl && caveat?.text ? (
+        <p className={`mt-4 rounded-xl p-3 text-sm ring-1 ${caveat.level === "warn" ? "bg-amber-50 text-amber-900 ring-amber-300" : "bg-card ring-foreground/10"}`}>Before you read the net figure: {caveat.text}</p>
+      ) : null}
       {snap?.gl ? (
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"><p className="text-xs uppercase tracking-wide text-muted-foreground">Net after typed adjustment</p><p className="mt-1 text-2xl font-semibold tabular-nums">{snap.net == null ? "—" : money(snap.net)}</p></div>
