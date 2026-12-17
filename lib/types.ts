@@ -537,8 +537,9 @@ export type AppConfig = {
   ownerEmail: string;
   isProduction: boolean;
   /**
-   * False (the default) keeps every shop login read-only: the live dashboard is the system of record, and a shop that
-   * types the same cash into both ends up with two books. SHOP_WRITES_OPEN=true reopens saving for shop logins.
+   * True (the default since 2026-12-17, the owner's decision): shop logins can save here. SHOP_WRITES_OPEN=false makes
+   * every shop login read-only again (they can look but not save), e.g. while a module is still entered on the live
+   * dashboard and entering it in both would split the record.
    */
   shopWritesOpen: boolean;
   /** Null when the SQL Server settings are incomplete; the reporting screens then show "not configured". */
