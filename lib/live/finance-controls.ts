@@ -14,6 +14,12 @@ import { getOpenOrdersFeed, readPoConfirmations } from "@/lib/live/open-orders";
 import { readAppConfig } from "@/lib/live/app-config";
 import { ordersView } from "@/lib/open-orders";
 import { getRetailAudit } from "@/lib/live/retail-audit";
+import { SHOPS } from "@/lib/constants";
+import { getOutletCash } from "@/lib/live/outlet-cash";
+import { getCommissionLedger } from "@/lib/live/commission-feed";
+import { listCashStores } from "@/lib/records/shop-cash";
+import { rewardAudit } from "@/lib/cash-period";
+import { monthVoids } from "@/lib/finance/cash-voids";
 import { getLiveDigest } from "@/lib/live/pwalk-digest-live";
 import { listGiftkarteSettlements } from "@/lib/records/giftkarte";
 
@@ -22,6 +28,26 @@ const settle = <T,>(p: Promise<T>) => p.then((v) => v, () => null);
 async function auditRows() {
   const a = await getRetailAudit();
   return a.shops.map((s) => ({ name: s.name, pct: s.compliance, counted: s.onTime + s.late }));
+}
+
+async function rewardsOpen(today: string) {
+  const ledger = await getCommissionLedger();
+  const from = `${today.slice(0, 7)}-01`;
+  let open = 0;
+  let flagged = 0;
+  for (const shop of SHOPS) {
+    const data = await getOutletCash(shop.code);
+    if (data.error) throw new Error("cash book unreadable");
+    const a = rewardAudit(ledger.till, shop.code, data.allEntries, from, today);
+    open += a.flaggedOpen;
+    flagged += a.flagged;
+  }
+  return { open, flagged };
+}
+
+async function voidCounts(today: string) {
+  const book = await listCashStores();
+  return monthVoids(book.stores, `${today.slice(0, 7)}-01`, SHOPS.map((s) => ({ code: s.code, name: s.name })));
 }
 
 async function walkSummary(today: string) {
@@ -42,7 +68,7 @@ async function openOrdersCount(today: string) {
 export async function loadFinanceControls(): Promise<FinanceControlState> {
   const today = pktToday();
   const yesterday = addDays(today, -1);
-  const [{ controls, source }, cash, shopCash, air, targets, gk, settlements, orders, audit, walk] = await Promise.all([
+  const [{ controls, source }, cash, shopCash, air, targets, gk, settlements, orders, audit, walk, rewards, voids] = await Promise.all([
     readFinanceControls(),
     settle(getCashRecon()),
     settle(getShopCash()),
@@ -53,6 +79,8 @@ export async function loadFinanceControls(): Promise<FinanceControlState> {
     settle(openOrdersCount(today)),
     settle(auditRows()),
     settle(walkSummary(today)),
+    settle(rewardsOpen(today)),
+    settle(voidCounts(today)),
   ]);
   const gift = gk && settlements ? giftkarteRows(gk.months, settlements.map((s) => s.doc), today, controls.giftkarte) : null;
   const closed = gift?.rows.filter((r) => r.age >= 0 && r.open > 0) ?? [];
@@ -64,6 +92,8 @@ export async function loadFinanceControls(): Promise<FinanceControlState> {
     orders: orders ?? null,
     audit: audit ?? null,
     walk: walk ?? null,
+    rewards: rewards ?? null,
+    voids: voids ?? null,
     giftkarte: gift
       ? {
           outstanding: gift.outstanding,

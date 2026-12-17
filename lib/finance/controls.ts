@@ -161,11 +161,44 @@ export function controlCards(input: ControlInputs, c: FinanceControls): ControlC
       });
   }
 
+  // 10 flagged till rewards paid with no verdict from the area manager or finance
+  {
+    const r = input.rewards;
+    const base = { key: "rewards", title: "Flagged rewards awaiting a verdict", owner: "Faraz, then Shoaib", href: "/outlets/cash" };
+    const rule = `amber at ${c.reward_reviews.amber_open} open, red at ${c.reward_reviews.red_open}`;
+    if (!r) cards.push({ ...base, status: "grey", value: "The commission ledger or the cash book could not be read.", rule });
+    else
+      cards.push({
+        ...base,
+        rule,
+        status: r.open >= c.reward_reviews.red_open ? "red" : r.open >= c.reward_reviews.amber_open ? "amber" : "green",
+        value: `${r.open} flagged rewards paid without a review this month (${r.flagged} flagged in all)`,
+      });
+  }
+
+  // 11 voided cash entries: a shop that voids a lot is worth a look
+  {
+    const v = input.voids;
+    const base = { key: "voids", title: "Voided cash entries", owner: "Shoaib", href: "/outlets/cash" };
+    const rule = `amber at ${c.voids.amber_per_shop} voids in a shop in a month, red at ${c.voids.red_per_shop}`;
+    if (!v) cards.push({ ...base, status: "grey", value: "The cash book could not be read.", rule });
+    else {
+      const total = v.reduce((s, x) => s + x.count, 0);
+      const worst = v.reduce((m, x) => Math.max(m, x.count), 0);
+      const top = [...v].filter((x) => x.count > 0).sort((a, b) => b.count - a.count).slice(0, 3);
+      const late = v.reduce((s, x) => s + x.late, 0);
+      cards.push({
+        ...base,
+        rule,
+        status: worst >= c.voids.red_per_shop ? "red" : worst >= c.voids.amber_per_shop ? "amber" : "green",
+        value: `${total} entries voided this month (${rs(v.reduce((s, x) => s + x.amount, 0))})${late ? `, ${late} of them for an earlier month` : ""}${top.length ? " · most: " + top.map((x) => `${x.name} ${x.count}`).join(", ") : ""}`,
+      });
+    }
+  }
+
   // Not measured on the new app yet: say so instead of showing green.
   const notYet = (key: string, title: string, owner: string, href: string, why: string) =>
     cards.push({ key, title, status: "grey", value: why, rule: "not measured here yet", owner, href });
-  notYet("rewards", "Flagged rewards awaiting a verdict", "Faraz, then Shoaib", "/outlets/cash", "The split-bill reward flags are not read on this screen yet.");
-  notYet("voids", "Voided cash entries", "Shoaib", "/outlets/cash", "The void trail is not read on this screen yet.");
   notYet("outliers", "Discount and return outliers", "Faraz, escalates to Shoaib", "/consultant", "The exceptions feed is not built on the new app yet.");
 
   return cards.sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);

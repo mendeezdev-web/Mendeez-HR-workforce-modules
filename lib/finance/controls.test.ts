@@ -3,7 +3,7 @@ import type { ControlInputs } from "@/lib/types";
 import { DEFAULT_FINANCE_CONTROLS } from "@/lib/constants";
 import { controlCards, unsettledCardDays } from "./controls";
 
-const none: ControlInputs = { cash: null, cardDays: null, transfers: null, targets: null, giftkarte: null, orders: null, audit: null, walk: null };
+const none: ControlInputs = { cash: null, cardDays: null, transfers: null, targets: null, giftkarte: null, orders: null, audit: null, walk: null, rewards: null, voids: null };
 const card = (cards: ReturnType<typeof controlCards>, key: string) => cards.find((c) => c.key === key)!;
 
 describe("controlCards", () => {
@@ -78,5 +78,21 @@ describe("self audit and photo walk cards", () => {
     expect(card(controlCards(walk({ notWalked: 1 }), DEFAULT_FINANCE_CONTROLS), "pwalk").status).toBe("amber");
     expect(card(controlCards(walk({ over7: 1 }), DEFAULT_FINANCE_CONTROLS), "pwalk").status).toBe("red");
     expect(card(controlCards(walk({ visitDue: ["Ocean"] }), DEFAULT_FINANCE_CONTROLS), "pwalk").status).toBe("red");
+  });
+});
+
+describe("rewards and voids cards", () => {
+  it("are grey when unreadable", () => {
+    const cards = controlCards(none, DEFAULT_FINANCE_CONTROLS);
+    expect(card(cards, "rewards").status).toBe("grey");
+    expect(card(cards, "voids").status).toBe("grey");
+  });
+  it("rewards: amber from 1 open, red from 10", () => {
+    const r = (open: number) => card(controlCards({ ...none, rewards: { open, flagged: 20 } }, DEFAULT_FINANCE_CONTROLS), "rewards").status;
+    expect([r(0), r(1), r(10)]).toEqual(["green", "amber", "red"]);
+  });
+  it("voids: judged by the busiest shop", () => {
+    const v = (...counts: number[]) => card(controlCards({ ...none, voids: counts.map((count, i) => ({ name: `S${i}`, count, amount: count * 100, late: 0 })) }, DEFAULT_FINANCE_CONTROLS), "voids").status;
+    expect([v(0, 2), v(0, 3), v(8, 1)]).toEqual(["green", "amber", "red"]);
   });
 });

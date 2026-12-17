@@ -27,6 +27,8 @@ export function financeControls(doc: unknown): FinanceControls {
   const oo = pick("open_orders");
   const sa = pick("self_audit");
   const pw = pick("photo_walk");
+  const rr = pick("reward_reviews");
+  const vo = pick("voids");
   return {
     unbanked: { amber_deposit_pct: n(u.amber_deposit_pct, D.unbanked.amber_deposit_pct), red_deposit_pct: n(u.red_deposit_pct, D.unbanked.red_deposit_pct) },
     card_slips: { amber_missing_days: n(c.amber_missing_days, D.card_slips.amber_missing_days), red_missing_days: n(c.red_missing_days, D.card_slips.red_missing_days) },
@@ -43,6 +45,8 @@ export function financeControls(doc: unknown): FinanceControls {
     open_orders: { amber_unanswered: n(oo.amber_unanswered, D.open_orders.amber_unanswered), red_unanswered: n(oo.red_unanswered, D.open_orders.red_unanswered) },
     self_audit: { amber_on_time_pct: n(sa.amber_on_time_pct, D.self_audit.amber_on_time_pct), red_on_time_pct: n(sa.red_on_time_pct, D.self_audit.red_on_time_pct) },
     photo_walk: { red_defects_over_days: n(pw.red_defects_over_days, D.photo_walk.red_defects_over_days) },
+    reward_reviews: { amber_open: n(rr.amber_open, D.reward_reviews.amber_open), red_open: n(rr.red_open, D.reward_reviews.red_open) },
+    voids: { amber_per_shop: n(vo.amber_per_shop, D.voids.amber_per_shop), red_per_shop: n(vo.red_per_shop, D.voids.red_per_shop) },
     escalation_pkr: n(d.escalation_pkr, D.escalation_pkr),
   };
 }

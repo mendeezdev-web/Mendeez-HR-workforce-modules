@@ -1782,6 +1782,8 @@ export const DEFAULT_FINANCE_CONTROLS: FinanceControls = {
   open_orders: { amber_unanswered: 1, red_unanswered: 5 },
   self_audit: { amber_on_time_pct: 80, red_on_time_pct: 50 },
   photo_walk: { red_defects_over_days: 7 },
+  reward_reviews: { amber_open: 1, red_open: 10 },
+  voids: { amber_per_shop: 3, red_per_shop: 8 },
   escalation_pkr: 50000,
 };
 

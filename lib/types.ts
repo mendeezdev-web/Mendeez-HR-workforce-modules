@@ -952,6 +952,8 @@ export type FinanceControls = {
   open_orders: { amber_unanswered: number; red_unanswered: number };
   self_audit: { amber_on_time_pct: number; red_on_time_pct: number };
   photo_walk: { red_defects_over_days: number };
+  reward_reviews: { amber_open: number; red_open: number };
+  voids: { amber_per_shop: number; red_per_shop: number };
   escalation_pkr: number;
 };
 
@@ -986,6 +988,10 @@ export type ControlInputs = {
   /** this month's stock-count on-time percentage per shop (null = no past day to judge yet); null when the audit could not be read */
   audit: { name: string; pct: number | null; counted: number }[] | null;
   /** the photo-walk digest for today; null when it could not be read */
+  /** flagged till rewards (split bills and the like) that were paid and have no verdict yet, this month, all shops; null when unreadable */
+  rewards: { open: number; flagged: number } | null;
+  /** cash entries voided this month: per shop; null when the cash book could not be read */
+  voids: { name: string; count: number; amount: number; late: number }[] | null;
   walk: { open: number; red: number; over7: number; notWalked: number; visitDue: string[] } | null;
 };
 
