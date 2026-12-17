@@ -20,6 +20,7 @@ import { getCommissionLedger } from "@/lib/live/commission-feed";
 import { listCashStores } from "@/lib/records/shop-cash";
 import { rewardAudit } from "@/lib/cash-period";
 import { monthVoids } from "@/lib/finance/cash-voids";
+import { EXCEPTION_DAYS, getExceptions } from "@/lib/live/exceptions";
 import { getLiveDigest } from "@/lib/live/pwalk-digest-live";
 import { listGiftkarteSettlements } from "@/lib/records/giftkarte";
 
@@ -50,6 +51,11 @@ async function voidCounts(today: string) {
   return monthVoids(book.stores, `${today.slice(0, 7)}-01`, SHOPS.map((s) => ({ code: s.code, name: s.name })));
 }
 
+async function outlierCounts() {
+  const e = await getExceptions();
+  return { discount: e.discount.length, returns: e.returns.length, shops: e.shopReturns.length, days: EXCEPTION_DAYS, names: [...new Set([...e.discount.map((x) => x.name), ...e.returns.map((x) => x.name), ...e.shopReturns.map((x) => x.name)])] };
+}
+
 async function walkSummary(today: string) {
   const d = (await getLiveDigest(today)).summary;
   return { open: d.open_defects, red: d.red_defects, over7: d.defects_over_7d, notWalked: d.not_walked, visitDue: d.visit_due };
@@ -68,7 +74,7 @@ async function openOrdersCount(today: string) {
 export async function loadFinanceControls(): Promise<FinanceControlState> {
   const today = pktToday();
   const yesterday = addDays(today, -1);
-  const [{ controls, source }, cash, shopCash, air, targets, gk, settlements, orders, audit, walk, rewards, voids] = await Promise.all([
+  const [{ controls, source }, cash, shopCash, air, targets, gk, settlements, orders, audit, walk, rewards, voids, outliers] = await Promise.all([
     readFinanceControls(),
     settle(getCashRecon()),
     settle(getShopCash()),
@@ -81,6 +87,7 @@ export async function loadFinanceControls(): Promise<FinanceControlState> {
     settle(walkSummary(today)),
     settle(rewardsOpen(today)),
     settle(voidCounts(today)),
+    settle(outlierCounts()),
   ]);
   const gift = gk && settlements ? giftkarteRows(gk.months, settlements.map((s) => s.doc), today, controls.giftkarte) : null;
   const closed = gift?.rows.filter((r) => r.age >= 0 && r.open > 0) ?? [];
@@ -94,6 +101,7 @@ export async function loadFinanceControls(): Promise<FinanceControlState> {
     walk: walk ?? null,
     rewards: rewards ?? null,
     voids: voids ?? null,
+    outliers: outliers ?? null,
     giftkarte: gift
       ? {
           outstanding: gift.outstanding,

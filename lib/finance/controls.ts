@@ -196,10 +196,24 @@ export function controlCards(input: ControlInputs, c: FinanceControls): ControlC
     }
   }
 
+  // 12 discount and return outliers (median and MAD rule, last 30 days)
+  {
+    const o = input.outliers;
+    const base = { key: "outliers", title: "Discount and return outliers", owner: "Faraz, escalates to Shoaib", href: "/retail" };
+    const rule = "amber on any outlier (median and MAD rule)";
+    if (!o) cards.push({ ...base, status: "grey", value: "The exceptions could not be read from GTech.", rule });
+    else
+      cards.push({
+        ...base,
+        rule,
+        status: o.discount + o.returns + o.shops ? "amber" : "green",
+        value: `${o.discount} salesperson discount outlier(s), ${o.returns} return outlier(s), ${o.shops} shop return outlier(s) in ${o.days} days${o.names.length ? ": " + o.names.slice(0, 4).join(", ") : ""}`,
+      });
+  }
+
   // Not measured on the new app yet: say so instead of showing green.
   const notYet = (key: string, title: string, owner: string, href: string, why: string) =>
     cards.push({ key, title, status: "grey", value: why, rule: "not measured here yet", owner, href });
-  notYet("outliers", "Discount and return outliers", "Faraz, escalates to Shoaib", "/consultant", "The exceptions feed is not built on the new app yet.");
 
   return cards.sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
 }

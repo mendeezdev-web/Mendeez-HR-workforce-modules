@@ -992,6 +992,8 @@ export type ControlInputs = {
   rewards: { open: number; flagged: number } | null;
   /** cash entries voided this month: per shop; null when the cash book could not be read */
   voids: { name: string; count: number; amount: number; late: number }[] | null;
+  /** people and shops whose discount or returns sit far above the others over the last 30 days; null when unreadable */
+  outliers: { discount: number; returns: number; shops: number; names: string[]; days: number } | null;
   walk: { open: number; red: number; over7: number; notWalked: number; visitDue: string[] } | null;
 };
 
