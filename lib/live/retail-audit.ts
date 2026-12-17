@@ -403,22 +403,30 @@ export async function getRetailAuditShop(month: string, code: string) {
   return (await bundle(month)).details.get(code) || null;
 }
 
-/** Today's stock count at every shop, for the All shops board on Stock count: status, cards planned, cards off,
- *  open variances (and how many are older than the unresolved limit), and the current round. */
-export async function getAuditBoard() {
-  const data = await bundle("");
+/** One day's stock count at every shop, for the All shops board on Stock count: status, cards planned, cards off,
+ *  open variances (and how many are older than the unresolved limit), and the current round. `date` (YYYY-MM-DD) picks
+ *  a past day; empty or a future date means today. Open variances and the round are always as they stand now. */
+export async function getAuditBoard(date = "") {
+  const today = pktToday();
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= today ? date : today;
+  const data = await bundle(day.slice(0, 7));
+  const now = day === today ? data : await bundle("");
   return {
     today: data.today,
+    date: day,
+    start: data.config.start,
     unresolved: data.config.unresolved,
-    shops: data.shops.map((shop) => {
-      const day = data.details.get(shop.code)?.days.find((row) => row.date === data.today) || null;
+    shops: now.shops.map((shop) => {
+      const row = data.details.get(shop.code)?.days.find((r) => r.date === day) || null;
+      // A day that is not a working day (Friday off, a holiday) has no row: no count was due.
+      const status = day === today ? shop.today : row ? row.status : "rest";
       return {
         code: shop.code,
         name: shop.name,
-        today: shop.today,
-        by: day?.name || "", // who counted
-        cards: day ? day.planned : null,
-        off: day && day.status !== "pending" && day.status !== "counting" ? day.variances : null,
+        today: status,
+        by: row?.name || "", // who counted
+        cards: row ? row.planned : null,
+        off: row && row.status !== "pending" && row.status !== "counting" && row.status !== "missed" ? row.variances : null,
         open: shop.open,
         old: shop.unresolved,
         round: shop.round ? { pct: shop.round.pct, no: shop.round.no } : null,

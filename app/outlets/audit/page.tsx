@@ -176,8 +176,8 @@ export default async function OutletAuditPage({
       )}
       {shops.length > 1 ? (
         <details className="group mt-8" open={!typing}>
-          <summary className="cursor-pointer text-base font-semibold">All shops today</summary>
-          <AllShopsAudit codes={shops.map((item) => item.code)} current={shop.code} />
+          <summary className="cursor-pointer text-base font-semibold">{asksToday ? "All shops today" : "All shops"}</summary>
+          <AllShopsAudit codes={shops.map((item) => item.code)} current={shop.code} date={raw.date || ""} />
         </details>
       ) : null}
       </div>
