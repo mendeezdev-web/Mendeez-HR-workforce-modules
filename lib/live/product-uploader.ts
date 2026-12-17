@@ -4,6 +4,8 @@ import { DbError, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { shopifyGraph } from "@/lib/api/shopify";
 import { invalidatePrefix } from "@/lib/services/cache";
 import { askClaudeJson } from "@/lib/live/claude-check";
+import { readAppConfig } from "@/lib/live/app-config";
+import { UPLOAD_LESSONS_KEY, lessonsDoc, lessonsForChecker } from "@/lib/upload-lessons";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
 import { centralUnitsByBarcode, fillMissingAlt, logPublish, setActiveAndPublishOnline, uErr } from "@/lib/live/shopify-publish";
 
@@ -149,10 +151,10 @@ export async function shopifyClashes(p: UploadProduct): Promise<string[]> {
   return out;
 }
 
-export async function productChecker(p: UploadProduct): Promise<AiCheck> {
+export async function productChecker(p: UploadProduct, lessons: string[] = []): Promise<AiCheck> {
   const unavailable = (why: string): AiCheck => ({ verdict: "unavailable", reasons: [why], fix: "", description: "", seo_description: "" });
   const r = await askClaudeJson<AiRaw>(
-    PRODUCT_RULES + "\n\n" + MENDEEZ_BRAND_GUARDRAILS,
+    PRODUCT_RULES + "\n\n" + MENDEEZ_BRAND_GUARDRAILS + (lessons.length ? "\nLESSONS THE TEAM HAS LEARNED (follow them)\n" + lessons.join("\n") : ""),
     "Check this product and write its texts.\n\n" +
       JSON.stringify({ title: p.title, product_type: p.product_type, gtech_name: p.gtech_name, colour: p.colour, fabric: p.fabric, factory_stock_online_only: p.factory, price_pkr: p.price, was_price_pkr: p.compare_at, tags: p.tags, sizes: p.sizes.map((x) => x.size), description_given: p.description_in }, null, 1),
   );
@@ -365,8 +367,15 @@ export async function checkSheet(text: string, by: string, label: string): Promi
       p.rules.warn.push("Could not check Shopify for clashes: " + clean(errText(e), 100));
     }
   });
+  // lessons the approver has written are added to the checker's rules; a missing document means none
+  let lessons: string[] = [];
+  try {
+    lessons = lessonsForChecker(lessonsDoc(await readAppConfig(UPLOAD_LESSONS_KEY)));
+  } catch {
+    lessons = [];
+  }
   await pool(products.filter((p) => !p.rules.block.length), 4, async (p) => {
-    p.ai = await productChecker(p);
+    p.ai = await productChecker(p, lessons);
   });
   for (const p of products) p.status = ready(p) ? "ready" : "blocked";
 

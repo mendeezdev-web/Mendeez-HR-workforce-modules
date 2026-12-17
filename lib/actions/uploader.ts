@@ -5,6 +5,9 @@ import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
 import { checkSheet, createDrafts, publishBatch } from "@/lib/live/product-uploader";
 import { canPublish } from "@/lib/live/shopify-publish";
+import { person } from "@/lib/access";
+import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
+import { UPLOAD_LESSONS_KEY, addLesson, lessonsDoc, type UploadLessonsDoc } from "@/lib/upload-lessons";
 
 // Check a pasted sheet. Writes nothing to Shopify (the AI checker, which runs on Gemini, only reads the sheet).
 export async function checkSheetAction(formData: FormData) {
@@ -33,4 +36,30 @@ export async function publishBatchAction(formData: FormData) {
   const result = await publishBatch(id, email);
   if ("error" in result) redirect(`${UPLOADER_PAGE}?batch=${id}&error=${encodeURIComponent(result.error)}`);
   redirect(`${UPLOADER_PAGE}?batch=${id}&done=${result.published}`);
+}
+
+// Teach the checker. An approver writes what was wrong with a batch; the next sheet is checked with it in the rules.
+// It changes nothing in Shopify and does not stop a batch from being published.
+export async function teachCheckerAction(formData: FormData) {
+  const email = await requireModule("ecom-ops");
+  const id = Number(formData.get("batch")) || 0;
+  const back = (flag: string): never => redirect(`${UPLOADER_PAGE}?${id ? `batch=${id}&` : ""}${flag}`);
+  if (!canPublish(email)) back(`error=${encodeURIComponent("Only the approvers can teach the checker.")}`);
+  let row: Awaited<ReturnType<typeof readAppConfigRow<UploadLessonsDoc>>>;
+  try {
+    row = await readAppConfigRow<UploadLessonsDoc>(UPLOAD_LESSONS_KEY);
+  } catch {
+    return back(`error=${encodeURIComponent("The lessons could not be read. Try again.")}`);
+  }
+  const at = new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19);
+  const result = addLesson(lessonsDoc(row?.value), { by: person(email)?.name || email, batch: id, text: String(formData.get("lesson") ?? ""), at });
+  if (!result.ok) return back(`error=${encodeURIComponent("Write the lesson in a full sentence.")}`);
+  let wrote = false;
+  try {
+    wrote = await writeAppConfigIf<UploadLessonsDoc>(UPLOAD_LESSONS_KEY, result.doc, email, row?.updated_at ?? null);
+  } catch {
+    wrote = false;
+  }
+  if (!wrote) return back(`error=${encodeURIComponent("The lesson was not saved (someone saved at the same moment). Try again.")}`);
+  back("taught=1");
 }
