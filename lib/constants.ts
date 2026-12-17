@@ -1779,6 +1779,7 @@ export const DEFAULT_FINANCE_CONTROLS: FinanceControls = {
   trajectory: { from_day: 10, amber_pct: 95, red_pct: 90 },
   giftkarte: { amber_days_after_month: 30, red_days_after_month: 60 },
   policy_conflicts: { open: 0, items: [] },
+  open_orders: { amber_unanswered: 1, red_unanswered: 5 },
   escalation_pkr: 50000,
 };
 

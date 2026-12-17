@@ -949,6 +949,7 @@ export type FinanceControls = {
   trajectory: { from_day: number; amber_pct: number; red_pct: number };
   giftkarte: { amber_days_after_month: number; red_days_after_month: number };
   policy_conflicts: { open: number; items: string[] };
+  open_orders: { amber_unanswered: number; red_unanswered: number };
   escalation_pkr: number;
 };
 
@@ -978,6 +979,8 @@ export type ControlInputs = {
     ecom: { target: number; mtd: number; proj: number };
   } | null;
   giftkarte: { outstanding: number; recorded: number; openMonths: number; worst: "red" | "amber" | "open" | "none" } | null;
+  /** purchase orders past their grace with no weekly answer, from the open-orders view; null when it could not be read */
+  orders: { needAnswer: number; pos: number; remaining: number } | null;
 };
 
 // ---- lib/finance/courier-recon ----

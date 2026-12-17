@@ -111,6 +111,21 @@ export function controlCards(input: ControlInputs, c: FinanceControls): ControlC
     });
   }
 
+  // 7 purchase orders past their grace with no weekly answer (same count as Planning > Open orders)
+  {
+    const o = input.orders;
+    const base = { key: "po", title: "Open purchase orders unanswered", owner: "Sufyan", href: "/planning/orders" };
+    const rule = `amber at ${c.open_orders.amber_unanswered}, red at ${c.open_orders.red_unanswered}`;
+    if (!o) cards.push({ ...base, status: "grey", value: "The open orders could not be read from GTech.", rule });
+    else
+      cards.push({
+        ...base,
+        rule,
+        status: o.needAnswer >= c.open_orders.red_unanswered ? "red" : o.needAnswer >= c.open_orders.amber_unanswered ? "amber" : "green",
+        value: `${o.needAnswer} purchase orders past their grace without a weekly answer · ${o.pos} open POs, ${pkr.format(o.remaining)} pieces`,
+      });
+  }
+
   // Not measured on the new app yet: say so instead of showing green.
   const notYet = (key: string, title: string, owner: string, href: string, why: string) =>
     cards.push({ key, title, status: "grey", value: why, rule: "not measured here yet", owner, href });
@@ -119,7 +134,6 @@ export function controlCards(input: ControlInputs, c: FinanceControls): ControlC
   notYet("selfaudit", "Daily self audit", "Faraz; Shoaib reviews variances", "/retail/audit", "On-time percentages per shop are not computed on this screen yet.");
   notYet("pwalk", "Photo walk defects and ASM visits", "Faraz", "/outlets/walk", "The photo walk digest is not built on the new app yet.");
   notYet("outliers", "Discount and return outliers", "Faraz, escalates to Shoaib", "/consultant", "The exceptions feed is not built on the new app yet.");
-  notYet("po", "Open purchase orders unanswered", "Sufyan", "/planning", "The weekly PO answers are not counted on this screen yet.");
 
   return cards.sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
 }

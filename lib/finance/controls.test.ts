@@ -3,7 +3,7 @@ import type { ControlInputs } from "@/lib/types";
 import { DEFAULT_FINANCE_CONTROLS } from "@/lib/constants";
 import { controlCards, unsettledCardDays } from "./controls";
 
-const none: ControlInputs = { cash: null, cardDays: null, transfers: null, targets: null, giftkarte: null };
+const none: ControlInputs = { cash: null, cardDays: null, transfers: null, targets: null, giftkarte: null, orders: null };
 const card = (cards: ReturnType<typeof controlCards>, key: string) => cards.find((c) => c.key === key)!;
 
 describe("controlCards", () => {
@@ -43,5 +43,17 @@ describe("unsettledCardDays", () => {
     const day = (d: string, card: number, settle: number | null) => ({ d, pos: { card }, dsr: { filed: settle != null, terminals: settle == null ? undefined : [{ settle }] } });
     const shops = [{ days: [day("2026-12-01", 1000, 1000), day("2026-12-02", 500, 0), day("2026-12-03", 300, null), day("2026-12-04", 0, 0), day("2026-11-30", 900, 0)] }];
     expect(unsettledCardDays(shops, "2026-12-01", "2026-12-06")).toEqual({ days: 2, amount: 800 });
+  });
+});
+
+describe("purchase order card", () => {
+  const orders = (needAnswer: number) => ({ ...none, orders: { needAnswer, pos: 40, remaining: 12000 } });
+  it("is grey when the open orders could not be read, and never green", () => {
+    expect(card(controlCards(none, DEFAULT_FINANCE_CONTROLS), "po").status).toBe("grey");
+  });
+  it("turns amber at one unanswered order and red at five", () => {
+    expect(card(controlCards(orders(0), DEFAULT_FINANCE_CONTROLS), "po").status).toBe("green");
+    expect(card(controlCards(orders(1), DEFAULT_FINANCE_CONTROLS), "po").status).toBe("amber");
+    expect(card(controlCards(orders(5), DEFAULT_FINANCE_CONTROLS), "po").status).toBe("red");
   });
 });

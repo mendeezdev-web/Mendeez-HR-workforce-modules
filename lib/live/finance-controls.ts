@@ -10,14 +10,27 @@ import { getGiftkarte } from "@/lib/live/finance-giftkarte";
 import { getShopCash } from "@/lib/live/shop-cash-feed";
 import { getTargetProgress } from "@/lib/live/target-progress";
 import { getWarehouseAir } from "@/lib/live/warehouse-air";
+import { getOpenOrdersFeed, readPoConfirmations } from "@/lib/live/open-orders";
+import { readAppConfig } from "@/lib/live/app-config";
+import { ordersView } from "@/lib/open-orders";
 import { listGiftkarteSettlements } from "@/lib/records/giftkarte";
 
 const settle = <T,>(p: Promise<T>) => p.then((v) => v, () => null);
 
+async function openOrdersCount(today: string) {
+  const [feed, doc, policy] = await Promise.all([
+    getOpenOrdersFeed(),
+    readPoConfirmations(),
+    readAppConfig<{ unconfirmed_order_grace_days?: number; unconfirmed_production_grace_days?: number }>("buy_policy"),
+  ]);
+  const v = ordersView(feed, doc, Number(policy?.unconfirmed_order_grace_days) || 30, Number(policy?.unconfirmed_production_grace_days) || 120, today);
+  return { needAnswer: v.totals.need_answer, pos: v.totals.pos, remaining: v.totals.remaining };
+}
+
 export async function loadFinanceControls(): Promise<FinanceControlState> {
   const today = pktToday();
   const yesterday = addDays(today, -1);
-  const [{ controls, source }, cash, shopCash, air, targets, gk, settlements] = await Promise.all([
+  const [{ controls, source }, cash, shopCash, air, targets, gk, settlements, orders] = await Promise.all([
     readFinanceControls(),
     settle(getCashRecon()),
     settle(getShopCash()),
@@ -25,6 +38,7 @@ export async function loadFinanceControls(): Promise<FinanceControlState> {
     settle(getTargetProgress()),
     settle(getGiftkarte()),
     settle(listGiftkarteSettlements()),
+    settle(openOrdersCount(today)),
   ]);
   const gift = gk && settlements ? giftkarteRows(gk.months, settlements.map((s) => s.doc), today, controls.giftkarte) : null;
   const closed = gift?.rows.filter((r) => r.age >= 0 && r.open > 0) ?? [];
@@ -33,6 +47,7 @@ export async function loadFinanceControls(): Promise<FinanceControlState> {
     cardDays: shopCash ? unsettledCardDays(shopCash.shops, `${yesterday.slice(0, 7)}-01`, yesterday) : null,
     transfers: air && !air.error ? { count: air.count, pieces: air.pieces, oldest: air.oldest } : null,
     targets: targets ?? null,
+    orders: orders ?? null,
     giftkarte: gift
       ? {
           outstanding: gift.outstanding,
