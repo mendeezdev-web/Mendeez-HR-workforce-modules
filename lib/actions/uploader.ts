@@ -8,6 +8,9 @@ import { canPublish } from "@/lib/live/shopify-publish";
 import { person } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { UPLOAD_LESSONS_KEY, addLesson, lessonsDoc, type UploadLessonsDoc } from "@/lib/upload-lessons";
+import { UPLOAD_REJECTIONS_KEY, REJECT_ERROR_TEXT, rejectBatch, rejectionsDoc, type UploadRejectionsDoc } from "@/lib/upload-rejections";
+import { getBatch } from "@/lib/live/product-uploader";
+import { recordConfigChange } from "@/lib/live/config-history";
 
 // Check a pasted sheet. Writes nothing to Shopify (the AI checker, which runs on Gemini, only reads the sheet).
 export async function checkSheetAction(formData: FormData) {
@@ -36,6 +39,47 @@ export async function publishBatchAction(formData: FormData) {
   const result = await publishBatch(id, email);
   if ("error" in result) redirect(`${UPLOADER_PAGE}?batch=${id}&error=${encodeURIComponent(result.error)}`);
   redirect(`${UPLOADER_PAGE}?batch=${id}&done=${result.published}`);
+}
+
+// Reject a batch (approvers only): it is closed, with the reason, so no drafts are made and nothing is published from it.
+// Ata may reject and publish her own batches: the approvers are the second pair of eyes for everyone else's. Drafts already
+// in Shopify stay drafts. With the box ticked the reason also becomes a lesson for the checker.
+export async function rejectBatchAction(formData: FormData) {
+  const email = await requireModule("ecom-ops");
+  const id = Number(formData.get("batch")) || 0;
+  const back = (flag: string): never => redirect(`${UPLOADER_PAGE}?batch=${id}&${flag}`);
+  if (!canPublish(email)) back(`error=${encodeURIComponent("Only the approvers can reject a batch.")}`);
+  const batch = await getBatch(id);
+  if (!batch) back(`error=${encodeURIComponent("Batch not found.")}`);
+  let row: Awaited<ReturnType<typeof readAppConfigRow<UploadRejectionsDoc>>>;
+  try {
+    row = await readAppConfigRow<UploadRejectionsDoc>(UPLOAD_REJECTIONS_KEY);
+  } catch {
+    return back(`error=${encodeURIComponent("The rejections could not be read. Try again.")}`);
+  }
+  const at = new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19);
+  const reason = String(formData.get("reason") ?? "");
+  const name = person(email)?.name || email;
+  const result = rejectBatch(rejectionsDoc(row?.value), batch!, name, at, reason);
+  if (!result.ok) return back(`error=${encodeURIComponent(REJECT_ERROR_TEXT[result.error])}`);
+  let wrote = false;
+  try {
+    wrote = await writeAppConfigIf<UploadRejectionsDoc>(UPLOAD_REJECTIONS_KEY, result.doc, email, row?.updated_at ?? null);
+  } catch {
+    return back(`error=${encodeURIComponent("The rejection could not be saved. Nothing was changed.")}`);
+  }
+  if (!wrote) return back(`error=${encodeURIComponent("Someone else changed the rejections a moment ago. Open the batch again.")}`);
+  await recordConfigChange({ key: UPLOAD_REJECTIONS_KEY, by: email, screen: "ecom-ops/uploader", before: row?.value ?? null, after: result.doc });
+  if (formData.get("teach") === "yes") {
+    try {
+      const lessons = await readAppConfigRow<UploadLessonsDoc>(UPLOAD_LESSONS_KEY);
+      const added = addLesson(lessonsDoc(lessons?.value), { by: name, batch: id, text: reason, at });
+      if (added.ok) await writeAppConfigIf<UploadLessonsDoc>(UPLOAD_LESSONS_KEY, added.doc, email, lessons?.updated_at ?? null);
+    } catch {
+      // the batch is rejected either way; the lesson can be written by hand below
+    }
+  }
+  return back("rejected=1");
 }
 
 // Teach the checker. An approver writes what was wrong with a batch; the next sheet is checked with it in the rules.

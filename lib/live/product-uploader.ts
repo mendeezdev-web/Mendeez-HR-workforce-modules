@@ -6,6 +6,7 @@ import { invalidatePrefix } from "@/lib/services/cache";
 import { askClaudeJson } from "@/lib/live/claude-check";
 import { readAppConfig } from "@/lib/live/app-config";
 import { UPLOAD_LESSONS_KEY, lessonsDoc, lessonsForChecker } from "@/lib/upload-lessons";
+import { UPLOAD_REJECTIONS_KEY, rejectionOf, rejectionsDoc } from "@/lib/upload-rejections";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
 import { centralUnitsByBarcode, fillMissingAlt, logPublish, setActiveAndPublishOnline, uErr } from "@/lib/live/shopify-publish";
 
@@ -383,10 +384,17 @@ export async function checkSheet(text: string, by: string, label: string): Promi
   return { id };
 }
 
+/** The rejection of a batch, or null. A batch that is rejected is closed: no drafts, no publishing. */
+export async function batchRejection(id: number) {
+  return rejectionOf(rejectionsDoc(await readAppConfig(UPLOAD_REJECTIONS_KEY)), id);
+}
+const REJECTED_NOTE = "This batch was rejected by an approver. Fix the sheet and check it again as a new batch.";
+
 // ---- CREATE DRAFTS: only the ready rows; each is written, then the batch records which went in ------------------------------
 export async function createDrafts(batchId: number, by: string): Promise<{ ok: number; failed: number } | { error: string }> {
   const batch = await getBatch(batchId);
   if (!batch) return { error: "Batch not found." };
+  if (await batchRejection(batch.id)) return { error: REJECTED_NOTE };
   if (batch.status !== "checked") return { error: `This batch is already ${batch.status}.` };
   // Take the batch before writing anything to Shopify: only one request can set drafted_at on a checked batch, so a
   // second press (or a second person) is refused here and cannot create the same drafts again. A run that stops half
@@ -489,6 +497,7 @@ export async function createDrafts(batchId: number, by: string): Promise<{ ok: n
 export async function publishBatch(batchId: number, by: string): Promise<{ published: number; left: number } | { error: string }> {
   const batch = await getBatch(batchId);
   if (!batch) return { error: "Batch not found." };
+  if (await batchRejection(batch.id)) return { error: REJECTED_NOTE };
   if (batch.status !== "drafts") return { error: `This batch is ${batch.status}, not waiting for publishing.` };
   const drafts = batch.products.filter((p) => p.status === "draft" && p.shopify_id);
   if (!drafts.length) return { error: "No drafts are left to publish in this batch." };
