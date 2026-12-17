@@ -2,6 +2,7 @@ import { READ_ONLY_NOTE, SESSION_COOKIE } from "@/lib/constants";
 import type { Metadata } from "next";
 import { Arimo } from "next/font/google";
 import { cookies } from "next/headers";
+import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SubmitWatcher } from "@/components/form-busy";
@@ -69,6 +70,8 @@ export default async function RootLayout({
         {/* the pages a signed-in person opens, for their journey on Users and My profile */}
         {email ? <PageTrack /> : null}
         <SpeedInsights />
+        {/* visits and page views, counted by Vercel Analytics (no cookies, no personal data) */}
+        <Analytics />
       </body>
     </html>
   );
