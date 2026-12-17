@@ -4,8 +4,15 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   if (process.env.NEXT_PHASE === "phase-production-build") return;
-  const { assertAuthSecret, getConfig } = await import("@/lib/config");
+  const { assertAuthSecret, getConfig, weakSecretReason } = await import("@/lib/config");
   assertAuthSecret(getConfig().authSecret);
+  // A secret that passes the minimum can still be guessable: say so in the log, and stop a production server that
+  // is running on an obvious placeholder (anyone could then sign a session for any person).
+  const weak = weakSecretReason(getConfig().authSecret);
+  if (weak) {
+    console.warn(`[security] AUTH_SECRET ${weak}. Replace it with 32 or more random characters (openssl rand -base64 48); everyone signs in again afterwards.`);
+    if (process.env.NODE_ENV === "production" && /placeholder|few different/.test(weak)) throw new Error(`AUTH_SECRET ${weak}`);
+  }
   // After a deploy that changes the data code every saved feed is cold; start rebuilding them now rather than at the
   // next scheduled run (up to an hour at night). Not awaited, so the server does not wait for it.
   void import("@/lib/cron/deploy-kick").then((m) => m.kickFromServerStart()).catch(() => {});

@@ -60,6 +60,16 @@ export function getConfig(): AppConfig {
   return readConfig(process.env);
 }
 
+/** Why a secret is weaker than it should be, or "" when it is fine. Used for a warning at start-up and for the owner's notice topic. */
+export function weakSecretReason(secret: string, minLength = 32): string {
+  const s = secret.trim();
+  if (!s) return "is not set";
+  if (s.length < minLength) return `is only ${s.length} characters (use at least ${minLength})`;
+  if (/^(change[-_ ]?me|secret|password|test|example|dev|local|default|xxx+|1234)/i.test(s)) return "looks like a placeholder";
+  if (new Set(s).size < 8) return "has too few different characters";
+  return "";
+}
+
 /** Returns the session secret, or throws with the reason it cannot be used. */
 export function assertAuthSecret(secret: string): string {
   if (secret.length < MIN_AUTH_SECRET_LENGTH) {
