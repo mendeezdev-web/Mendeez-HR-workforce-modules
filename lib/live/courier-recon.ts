@@ -14,6 +14,7 @@ import { oldJson } from "@/lib/live/old-dashboard";
 import { fromOldRun, judgeAll, normCn, reconcileFile } from "@/lib/finance/courier-recon";
 import { COURIER_LINKS_KEY, linkMap, linksDoc, type CnLinksDoc } from "@/lib/courier-links";
 import { readAppConfig } from "@/lib/live/app-config";
+import { readEvidence } from "@/lib/live/courier-statements";
 
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
 
@@ -155,12 +156,12 @@ export async function pendingItems(): Promise<{ items: PendingItem[]; live: bool
     let shipments: Shipment[] | null = null;
     let error = "";
     try { shipments = await courierShipments(); } catch (e) { error = e instanceof Error ? e.message : "GTech could not be read"; }
-    const [clears, links] = await Promise.all([readClears(), readLinks()]);
+    const [clears, links, evidence] = await Promise.all([readClears(), readLinks(), readEvidence()]);
     const input = runs.map((r) => ({
       meta: { id: r.id, courier: r.courier, label: r.label, file_name: r.file_name, at: r.at, recheck_of: r.recheck_of, removed: !!r.removed } satisfies RunMeta,
       lines: (r.compact || []).map(([cn, order, cat, date, flag]) => ({ cn, order, cat, date, flag })),
     }));
-    return { items: judgeAll(input, shipments, shipments ? feedStart(shipments) : "", pktToday(), clears, linkMap(links)), live: !!shipments, error };
+    return { items: judgeAll(input, shipments, shipments ? feedStart(shipments) : "", pktToday(), clears, linkMap(links), evidence), live: !!shipments, error };
   });
 }
 

@@ -11,6 +11,7 @@
 // and per run, a CN is counted once, by its CURRENT state: clean, pending or resolved (runStatus()).
 
 import { AMBER, APPROVAL_OVER, APPROVAL_PROBLEM, CLEAN, COURIER_ALIAS, COURIER_FLAGS, COURIER_RECON_DAY, OTHER, PROBLEM, RED, STUCK_DAYS } from "@/lib/constants";
+import { NO_EVIDENCE, settledByStatement, type Evidence } from "@/lib/courier-statements";
 import type { Clear, CourierCat, CourierCols, CourierReconFeed, FileRow, Flag, ItemStatus, OldRun, PendingItem, RunLine, RunMeta, RunResult, RunStatus, RunSummary, Shipment } from "@/lib/types";
 
 const s = (v: unknown, max = 120) => String(v ?? "").trim().slice(0, max);
@@ -145,7 +146,7 @@ export function reconcileFile(rows: FileRow[], courier: string, shipments: Shipm
  * Status: pending (a problem now, not cleared) | resolved (was a problem; GTech fixed it, a later file settled it, or a
  * written clear) | clean (never a problem). A CN is exactly one of these, so a clean row is never also pending.
  */
-export function judgeAll(runs: { meta: RunMeta; lines: Pick<RunLine, "cn" | "order" | "cat" | "date" | "flag">[] }[], shipments: Shipment[] | null, feedFrom: string, today: string, clears: Record<string, Clear>, links: Record<string, string> = {}): PendingItem[] {
+export function judgeAll(runs: { meta: RunMeta; lines: Pick<RunLine, "cn" | "order" | "cat" | "date" | "flag">[] }[], shipments: Shipment[] | null, feedFrom: string, today: string, clears: Record<string, Clear>, links: Record<string, string> = {}, evidence: Evidence = NO_EVIDENCE): PendingItem[] {
   const supersededBy = new Map<number, number>();
   for (const r of runs) if (r.meta.recheck_of) supersededBy.set(r.meta.recheck_of, r.meta.id);
   const byKey = new Map<string, { run: RunMeta; line: Pick<RunLine, "cn" | "order" | "cat" | "date" | "flag"> }>();
@@ -164,11 +165,15 @@ export function judgeAll(runs: { meta: RunMeta; lines: Pick<RunLine, "cn" | "ord
   const out: PendingItem[] = [];
   for (const [k, { run, line }] of byKey) {
     const [sh] = F ? find(F, k.startsWith("O:") ? "" : k, line.order) : [null];
-    const now: Flag = F ? judgeLine(line.cat, sh, line.date, feedFrom, today) : line.flag;
+    let now: Flag = F ? judgeLine(line.cat, sh, line.date, feedFrom, today) : line.flag;
+    // a courier statement that paid the parcel, or lists it as returned, settles the three problems it can settle
+    const settled = PROBLEM.has(now) ? settledByStatement(now, k, evidence) : null;
+    if (settled) now = settled.now;
     const was = everProblem.has(k) || PROBLEM.has(line.flag);
     let status: ItemStatus = PROBLEM.has(now) ? "pending" : was ? "resolved" : "clean";
     let how = "";
-    if (status === "resolved") how = PROBLEM.has(line.flag) ? "GTech now matches" : "a later courier file settled it";
+    if (status === "resolved") how = settled ? settled.how : PROBLEM.has(line.flag) ? "GTech now matches" : "a later courier file settled it";
+    else if (settled) how = settled.how;
     const c = clears[k];
     let awaiting = false;
     if (status === "pending" && c) {

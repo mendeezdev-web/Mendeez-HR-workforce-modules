@@ -8,6 +8,8 @@ import { courierShipments, deleteClear, getRun, importOldRuns, logClearActs, pen
 import { COURIER_LINKS_KEY, LINK_ERROR_TEXT, linkCn, linksDoc, removeLink, setLink, type CnLinksDoc } from "@/lib/courier-links";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { recordConfigChange } from "@/lib/live/config-history";
+import { importOldStatements, removeStatement, saveStatement } from "@/lib/live/courier-statements";
+import { STATEMENT_ERROR_TEXT, parseReturns, parseStatement } from "@/lib/courier-statements";
 import { clearWaits, needsApproval, parseCourierFile } from "@/lib/finance/courier-recon";
 import { parseDelimited } from "@/lib/finance/bank-recon";
 import { invalidatePrefix } from "@/lib/services/cache";
@@ -221,4 +223,53 @@ export async function linkSecondCnAction(formData: FormData) {
     back({ error: `Not saved: ${msg(e)}` });
   }
   back({ done: remove ? "The link is removed." : "Linked. The pending list is judged again with it." });
+}
+
+/** Saves a courier's payment statement (Finance). Its paid lines and return sheet become evidence on the pending list. */
+export async function uploadStatementAction(formData: FormData) {
+  const email = await requireModule("finance");
+  const back = (params: Record<string, string>): never => go({ view: "statements", ...params });
+  const parsed = parseStatement(parseDelimited(String(formData.get("csv") || "")));
+  if (parsed.error) back({ error: parsed.error });
+  let result: Awaited<ReturnType<typeof saveStatement>>;
+  try {
+    result = await saveStatement({
+      courier: clean(formData.get("courier"), 20), label: clean(formData.get("label"), 80), fileName: clean(formData.get("file"), 120), ref: clean(formData.get("ref"), 60),
+      by: email, byName: person(email)?.name || email, lines: parsed.lines, returns: parseReturns(String(formData.get("returns") || "")),
+    });
+  } catch (e) {
+    return back({ error: `Not saved: ${msg(e)}. Has scripts/sql/courier-statements.sql been run?` });
+  }
+  if (!result.ok) return back({ error: result.error === "save" ? `Not saved: ${result.detail ?? "failed"}. Has scripts/sql/courier-statements.sql been run?` : STATEMENT_ERROR_TEXT[result.error] });
+  back({ done: `Statement #${result.id} saved: ${result.rows} lines, Rs ${result.paid.toLocaleString("en-US")} paid, ${result.returns} returned. The pending list uses it now.` });
+}
+
+/** Removes a statement from the evidence, with a reason. The statement stays on file. */
+export async function removeStatementAction(formData: FormData) {
+  const email = await requireModule("finance");
+  const id = Number(formData.get("id"));
+  const reason = clean(formData.get("reason"), 300);
+  if (!Number.isInteger(id) || id <= 0) go({ view: "statements", error: "Statement not found." });
+  if (reason.length < 8) go({ view: "statements", error: STATEMENT_ERROR_TEXT.reason });
+  let found = false;
+  try {
+    found = await removeStatement(id, email, reason);
+  } catch (e) {
+    go({ view: "statements", error: `Not removed: ${msg(e)}` });
+  }
+  go({ view: "statements", ...(found ? { done: `Statement #${id} removed. What it settled is pending again.` } : { error: "That statement is not there, or is already removed." }) });
+}
+
+/** Copies the old dashboard's statements that are not here yet, with their own numbers. */
+export async function importOldStatementsAction(formData: FormData) {
+  await requireModule("finance");
+  const ids = [...new Set(formData.getAll("id").map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200);
+  if (!ids.length) go({ view: "old", error: "Tick the statements to bring across." });
+  let r = { added: 0, skipped: [] as number[] };
+  try {
+    r = await importOldStatements(ids);
+  } catch (e) {
+    go({ view: "old", error: `Stopped: ${msg(e)}. Statements copied before the error stay; running it again skips them.` });
+  }
+  go({ done: `${r.added} statement${r.added === 1 ? "" : "s"} brought across from the old dashboard${r.skipped.length ? `; ${r.skipped.map((n) => "#" + n).join(", ")} skipped (already here or not readable)` : ""}.` });
 }

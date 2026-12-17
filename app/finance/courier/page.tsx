@@ -11,8 +11,10 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { FinanceNav } from "../_nav";
-import { approveClearAction, clearPendingAction, importOldRunsAction, linkSecondCnAction, recheckRunAction, removeRunAction, reopenAction, runCourierAction } from "@/lib/actions/courier";
+import { approveClearAction, clearPendingAction, importOldRunsAction, importOldStatementsAction, linkSecondCnAction, removeStatementAction, uploadStatementAction, recheckRunAction, removeRunAction, reopenAction, runCourierAction } from "@/lib/actions/courier";
 import { getRun, listRuns, oldCourierPlan, pendingItems, readLinks } from "@/lib/live/courier-recon";
+import { listStatements, oldStatementPlan } from "@/lib/live/courier-statements";
+import { STATEMENT_COURIERS } from "@/lib/courier-statements";
 import { CourierFileUpload } from "@/components/courier-file-upload";
 import { runStatus } from "@/lib/finance/courier-recon";
 import { requireUser } from "@/lib/session";
@@ -36,7 +38,7 @@ async function attempt<T>(fn: () => Promise<T>): Promise<{ data: T | null; error
 export default async function CourierPage({ searchParams }: { searchParams: Promise<CourierQ> }) {
   const email = await requireUser();
   const q = await searchParams;
-  const view = q.view === "pending" ? "pending" : q.view === "old" ? "old" : "runs";
+  const view = q.view === "pending" ? "pending" : q.view === "old" ? "old" : q.view === "statements" ? "statements" : "runs";
   const [runs, pend, links] = await Promise.all([attempt(() => listRuns()), attempt(() => pendingItems()), view === "pending" ? readLinks() : Promise.resolve(null)]);
   const items = pend.data?.items || [];
   const perRun = runStatus(items);
@@ -55,6 +57,7 @@ export default async function CourierPage({ searchParams }: { searchParams: Prom
         items={[
           { href: "/finance/courier", label: "Runs", current: view === "runs" },
           { href: "/finance/courier?view=pending", label: `Pending list (${pendingNow.length})`, current: view === "pending" },
+          { href: "/finance/courier?view=statements", label: "Payment statements", current: view === "statements" },
           { href: "/finance/courier?view=old", label: "From the old dashboard", current: view === "old" },
         ]}
       />
@@ -71,7 +74,7 @@ export default async function CourierPage({ searchParams }: { searchParams: Prom
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Awaiting approval</p><p className="mt-1 text-2xl font-semibold tabular-nums">{pendingNow.filter((i) => i.awaiting).length}</p><p className="mt-1 text-xs text-muted-foreground">hand clears over Rs 10,000</p></div>
       </section>
 
-      {view === "runs" ? <RunsView q={q} runs={runs.data || []} perRun={perRun} /> : view === "old" ? <OldView /> : <PendingView q={q} items={items} email={email} links={links ? Object.entries(links.links) : []} />}
+      {view === "runs" ? <RunsView q={q} runs={runs.data || []} perRun={perRun} /> : view === "old" ? <OldView /> : view === "statements" ? <StatementsView /> : <PendingView q={q} items={items} email={email} links={links ? Object.entries(links.links) : []} />}
     </Shell>
   );
 }
@@ -281,6 +284,91 @@ function PendingView({ q, items, email, links }: { q: CourierQ; items: PendingIt
   );
 }
 
+async function StatementsView() {
+  const list = await attempt(() => listStatements());
+  const rows = list.data || [];
+  const kept = rows.filter((r) => !r.removed);
+  return (
+    <>
+      <h2 className={H2}>Save a courier payment statement</h2>
+      <p className="mt-1 text-xs text-muted-foreground"><Info label="How this works">A line the courier paid cash for was delivered; a parcel on the return sheet came back. The pending list uses both as evidence: an in-transit parcel that a statement paid or returned is settled, a parcel the courier returned that a statement paid is settled as delivered, and a parcel GTech has a return for that a statement lists as returned is settled as returned. Nothing here changes GTech or the bank.</Info></p>
+      <form action={uploadStatementAction} className="mt-2 grid gap-2">
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="grid gap-1 text-xs text-muted-foreground">Courier
+            <NativeSelect name="courier" defaultValue="BlueEx">{STATEMENT_COURIERS.map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}</NativeSelect>
+          </label>
+          <label className="grid gap-1 text-xs text-muted-foreground">Statement no<Input name="ref" placeholder="510280" /></label>
+          <label className="grid gap-1 text-xs text-muted-foreground">Label<Input name="label" placeholder="BlueEx 16/10 to 30/11/2025" /></label>
+          <label className="grid gap-1 text-xs text-muted-foreground">File name<Input name="file" placeholder="510280.xlsx" /></label>
+        </div>
+        <Textarea name="csv" rows={6} placeholder={"CN,Order No,COD,Charges,Tax,Net,Delivery Date\n5037291378,MND-198213,7980,300,50,7630,01/12/2025"} />
+        <Textarea name="returns" rows={2} placeholder="Returned parcels on this statement (CNs, one per line or separated by commas) - optional" />
+        <div><Button type="submit">Save the statement</Button></div>
+      </form>
+      <h2 className={H2}>Statements · {kept.length} kept</h2>
+      {list.error ? <p className={NOTE_CARD}>The statements could not be read: {list.error}. Has scripts/sql/courier-statements.sql been run?</p> : null}
+      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+        <Table>
+          <TableHeader><TableRow><TableHead>#</TableHead><TableHead>Saved</TableHead><TableHead>Courier</TableHead><TableHead>Label · file</TableHead><TableHead className="text-right">Lines</TableHead><TableHead className="text-right">Paid</TableHead><TableHead className="text-right">Returned</TableHead><TableHead>Dates</TableHead><TableHead /></TableRow></TableHeader>
+          <TableBody>
+            {!rows.length ? <TableRow><TableCell colSpan={9} className="text-muted-foreground">No statements yet.</TableCell></TableRow> : rows.map((r) => (
+              <TableRow key={r.id} className={r.removed ? "opacity-60" : ""}>
+                <TableCell>#{r.id}</TableCell>
+                <TableCell className="whitespace-nowrap text-xs">{String(r.at).slice(0, 10)}<div className="text-muted-foreground">{r.by_name}</div></TableCell>
+                <TableCell>{r.courier}</TableCell>
+                <TableCell className="max-w-72">{r.label}<div className="text-xs text-muted-foreground">{r.file_name}{r.ref ? ` · ${r.ref}` : ""}</div></TableCell>
+                <TableCell className="text-right tabular-nums">{r.summary.rows ?? 0}</TableCell>
+                <TableCell className="text-right tabular-nums">{pkr(r.summary.paid ?? 0)}</TableCell>
+                <TableCell className="text-right tabular-nums">{r.summary.returns ?? 0}</TableCell>
+                <TableCell className="whitespace-nowrap text-xs">{r.summary.from ? `${r.summary.from} to ${r.summary.to}` : ""}</TableCell>
+                <TableCell>
+                  {r.removed ? <span className="text-xs text-muted-foreground">removed: {r.removed.reason}</span> : (
+                    <form action={removeStatementAction} className="flex gap-1"><input type="hidden" name="id" value={r.id} /><Input name="reason" placeholder="why remove" className="h-7 w-32 text-xs" /><Button type="submit" size="sm" variant="outline">Remove</Button></form>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </>
+  );
+}
+
+async function OldStatementsPlan() {
+  const plan = await attempt(() => oldStatementPlan());
+  if (plan.error) return <p className={NOTE_CARD}>The old dashboard&apos;s statements could not be read: {plan.error}</p>;
+  const list = plan.data || [];
+  const fresh = list.filter((r) => r.state === "new");
+  return (
+    <>
+      <h2 className={H2}>Courier payment statements saved in the old dashboard · {list.length}</h2>
+      <form action={importOldStatementsAction}>
+        <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Table>
+            <TableHeader><TableRow><TableHead /><TableHead>#</TableHead><TableHead>When</TableHead><TableHead>Courier</TableHead><TableHead>Label</TableHead><TableHead className="text-right">Lines</TableHead><TableHead className="text-right">Paid</TableHead><TableHead /></TableRow></TableHeader>
+            <TableBody>
+              {!list.length ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">The old dashboard has no statements.</TableCell></TableRow> : list.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell>{r.state === "new" ? <input type="checkbox" name="id" value={r.id} defaultChecked aria-label={`bring statement ${r.id}`} /> : null}</TableCell>
+                  <TableCell>#{r.id}</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs">{r.at.slice(0, 10)}</TableCell>
+                  <TableCell>{r.courier}</TableCell>
+                  <TableCell className="max-w-72">{r.label}{r.removed ? <span className="text-xs text-muted-foreground"> · removed there</span> : null}</TableCell>
+                  <TableCell className="text-right tabular-nums">{r.rows}</TableCell>
+                  <TableCell className="text-right tabular-nums">{pkr(r.paid)}</TableCell>
+                  <TableCell className="text-xs">{r.state === "here" ? <span className="text-emerald-700">already here</span> : "not here yet"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        {fresh.length ? <div className="mt-3"><Button type="submit">Bring {fresh.length} statement{fresh.length === 1 ? "" : "s"} across</Button></div> : <p className="mt-3 text-sm text-muted-foreground">Every statement of the old dashboard is already here.</p>}
+      </form>
+    </>
+  );
+}
+
 async function OldView() {
   const plan = await attempt(() => oldCourierPlan());
   if (plan.error) return <p className={NOTE_CARD}>The old dashboard could not be read: {plan.error}</p>;
@@ -310,6 +398,7 @@ async function OldView() {
         </div>
         {fresh.length ? <div className="mt-3"><Button type="submit">Bring {fresh.length} run{fresh.length === 1 ? "" : "s"} across</Button></div> : <p className="mt-3 text-sm text-muted-foreground">Every run of the old dashboard is already here.</p>}
       </form>
+      <OldStatementsPlan />
     </>
   );
 }
