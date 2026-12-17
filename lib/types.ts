@@ -4913,7 +4913,7 @@ export type MoveFeed = {
   shop_overcap: ShopOvercap[];
   shop_refill: ShopRefill[];
   plan_ceiling_fit: string[];
-  self_audit: { passed: boolean; issues: string[]; notes: string[] };
+  self_audit: { passed: boolean; checks?: number; issues: string[]; notes: string[] };
   dead_stock: RawRecord[];
 };
 
@@ -4965,6 +4965,9 @@ export type PlanningMovesPack = {
   lines: PlanningMovesLine[];
   dropped: number;
   audit: boolean;
+  auditChecks: number;
+  auditIssues: string[];
+  auditNotes: string[];
   emptySize: number;
   basicsUnmet: number;
   basicsKept: number;
@@ -4986,6 +4989,9 @@ export type MovesPack = {
   byStage: Record<string, number>;
   shops: { code: string; name: string }[];
   audit: boolean;
+  auditChecks: number;
+  auditIssues: string[];
+  auditNotes: string[];
   dropped: number;
   emptySize: number;
   basicsUnmet: number;

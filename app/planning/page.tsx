@@ -1090,11 +1090,25 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost 
       <h2 className="mt-4 flex flex-wrap items-center gap-2 text-base font-semibold">
         Movement Plan — every physical move, one list
         {data.audit ? (
-          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-900" title="Checked after generation: no duplicate lines, nothing promised twice, no size taken out of a live colour, nothing shipped that is not on the shelf.">✓ audited — safe to action</span>
+          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-900" title="Checked after generation: no duplicate lines, nothing promised twice, no size taken out of a live colour, nothing shipped that is not on the shelf, no packaging or rejects sent to a shop, no shop sent over its ceiling.">✓ audited, {data.auditChecks} checks — safe to action</span>
         ) : (
           <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">⚠ the check found issues — DO NOT ACTION</span>
         )}
       </h2>
+      {data.auditIssues.length ? (
+        <ul className="mt-2 grid gap-1 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+          {data.auditIssues.map((issue) => (
+            <li key={issue}>{issue}</li>
+          ))}
+        </ul>
+      ) : null}
+      {data.auditNotes.length ? (
+        <ul className="mt-2 grid gap-1 text-sm text-muted-foreground">
+          {data.auditNotes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      ) : null}
       <ReadMore
         className="mt-1 text-sm text-muted-foreground"
         lines={3}

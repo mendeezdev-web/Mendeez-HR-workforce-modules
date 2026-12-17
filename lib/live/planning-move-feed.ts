@@ -5,6 +5,7 @@ import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getPlanningPlan } from "@/lib/live/planning-plan-feed";
+import { PLAN_CHECKS, auditPlanLines, formatIssue } from "@/lib/plan-audit";
 import { shopByCode } from "@/lib/shops";
 
 /**
@@ -564,10 +565,13 @@ GROUP BY s.Location, ISNULL(m.ItemName,''), ISNULL(m.ColorName,''), CONVERT(char
     if (capOf(code) <= 0) continue;
     const rows = floor.filter((row) => row.loc === code);
     const colourways = new Map<string, { s90: number; oh: number; sizes: number }>();
+    // sizes already sold out are not on the floor but their sales still count for the colourway
+    const sold90 = new Map<string, number>();
+    for (const row of state) if (row.loc === code && row.sell && row.u90 > 0) bump(sold90, `${row.dn}|${row.col}`, row.u90);
     for (const row of rows) {
       const key = `${row.dn}|${row.col}`;
       const found = colourways.get(key) || { s90: 0, oh: 0, sizes: 0 };
-      found.s90 += row.u90;
+      found.s90 = sold90.get(key) || 0;
       found.oh += row.oh;
       found.sizes += 1;
       colourways.set(key, found);
@@ -1436,18 +1440,24 @@ GROUP BY s.Location, ISNULL(m.ItemName,''), ISNULL(m.ColorName,''), CONVERT(char
   const noCeiling = SHOP_CODES.filter((code) => capOf(code) <= 0);
   if (!capacityDoc) issues.push("The shop capacity ceilings could not be read, so this plan was built with no ceiling for any shop: nothing is sent to a shop and no shop is checked for being over-full.");
   else if (noCeiling.length) issues.push(`No capacity ceiling is saved for ${noCeiling.map((code) => placeName(code)).join(", ")}: the plan sends ${noCeiling.length === 1 ? "it" : "them"} nothing and does not check ${noCeiling.length === 1 ? "it" : "them"} for being over-full. Add the ceiling under Settings > Shop capacity.`);
-  for (const entries of pool.values()) {
-    for (const entry of entries) if (entry.taken > entry.onhand) issues.push(`${placeName(entry.loc)} is asked for ${entry.taken} of ${entry.bc} and holds ${entry.onhand}.`);
-  }
-  const outOf = new Map<string, number>();
-  for (const line of plan_) if (SHOP_SET.has(line.from_loc)) bump(outOf, `${line.from_loc}|${line.barcode}`, line.units);
-  for (const [key, units] of outOf) {
-    const held = rowAt.get(key)?.oh || 0;
-    if (units > held) issues.push(`${placeName(split(key)[0])} is asked to send ${units} of ${split(key)[1]} and holds ${held}.`);
-  }
-  for (const shop of beforeAfter) {
-    if (shop.capacity > 0 && shop.units_after > shop.capacity && shop.units_after > shop.units_before) issues.push(`${shop.name} would end at ${shop.units_after} pieces, over its ceiling of ${shop.capacity}.`);
-  }
+  // The plan-level checks (duplicates, self-moves, missing barcode or size, a colour still selling, packaging, rejects to a
+  // shop, a source asked for more than it holds, a shop sent over its ceiling), from lib/plan-audit.ts.
+  const held = new Map<string, number>();
+  for (const [key, row] of rowAt) held.set(key, row.oh);
+  for (const entries of pool.values()) for (const entry of entries) held.set(`${entry.loc}|${entry.bc}`, entry.onhand);
+  const colourSold90 = new Map<string, number>();
+  for (const row of state) if (SHOP_SET.has(row.loc) && row.u90 > 0) bump(colourSold90, `${row.loc}|${row.dn}|${row.col}`, row.u90);
+  const audited = auditPlanLines(plan_, {
+    shops: SHOP_SET,
+    held,
+    capacity: new Map(SHOP_CODES.map((code) => [code, capOf(code)])),
+    onHand: shopTotal,
+    colourSold90,
+    nonSellable: (line) => NONSELL_CAT.test(line.category) || NONSELL_NAME.test(`${line.item_name} ${line.design_desc}`),
+    name: placeName,
+  });
+  issues.push(...audited.issues.map(formatIssue));
+  const auditNotes = audited.notes;
 
   const locations: Record<string, { name: string; type: string }> = {};
   for (const shop of SHOPS) locations[shop.code] = { name: shop.name, type: "shop" };
@@ -1563,8 +1573,10 @@ GROUP BY s.Location, ISNULL(m.ItemName,''), ISNULL(m.ColorName,''), CONVERT(char
     plan_ceiling_fit: ceilingFit,
     self_audit: {
       passed: issues.length === 0,
+      checks: PLAN_CHECKS.length,
       issues: issues.slice(0, 40),
       notes: [
+        ...auditNotes.slice(0, 20),
         "Every line is drawn against one warehouse ledger and one shop-floor ledger, so no piece is promised twice.",
         `B-grade and reject lines are blocked from any shop floor (${bgradeBlocked} unit(s) held back this run).`,
         `Red Table designs (${redDesigns.size}) are e-commerce only: no stage sends them to a shop (${redBlocked} unit(s) stopped at the last check).`,
