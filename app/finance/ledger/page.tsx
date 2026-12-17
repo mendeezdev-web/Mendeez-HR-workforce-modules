@@ -4,6 +4,11 @@ import { Table, TableBody, TableHead, TableHeader, TableRow, TableCell } from "@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { saveFinanceInputs } from "@/lib/actions/finance";
+import { classifyAccountsAction } from "@/lib/actions/gl-classify";
+import { CLASS_CHOICES, CLASSIFY_ERROR_TEXT } from "@/lib/gl-classify";
+import { CASH_FINANCE_ROLES } from "@/lib/constants";
+import { person } from "@/lib/access";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { getBillSales } from "@/lib/api/bill-sales";
@@ -22,7 +27,7 @@ function money(n: number) {
   return "Rs " + pkr.format(Math.round(n));
 }
 
-export default async function FinanceLedgerPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; bill?: string }> }) {
+export default async function FinanceLedgerPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; bill?: string; classify?: string; n?: string }> }) {
   const email = await requireUser();
   const q = await searchParams;
   let error = "";
@@ -46,6 +51,8 @@ export default async function FinanceLedgerPage({ searchParams }: { searchParams
   }
   const month = data ? data.from.slice(6, 10) + "-" + data.from.slice(0, 2) : "";
   const typed = month ? await inputsFor(month) : { inputGst: null, adjustment: null, note: "" };
+  const canClassify = !!person(email) && CASH_FINANCE_ROLES.has(person(email)?.role || "");
+  const classifyNote = q.classify === "ok" ? `Saved: ${Number(q.n) || 0} account(s) placed. The figures above now include them.` : q.classify ? (CLASSIFY_ERROR_TEXT as Record<string, string>)[q.classify] || "" : "";
   const pl = slicePage(data?.pl || [], readPage(q.page));
   const bill = slicePage(sales?.slices || [], readPage(q.bill));
 
@@ -101,14 +108,34 @@ export default async function FinanceLedgerPage({ searchParams }: { searchParams
           {(data.unclassifiedAccounts ?? []).length ? (
             <details className="mt-2 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">
               <summary className="cursor-pointer font-medium">Accounts left out ({(data.unclassifiedAccounts ?? []).length})</summary>
-              <Table>
-                <TableHeader><TableRow><TableHead>Account</TableHead><TableHead>Name</TableHead><TableHead className="text-right">Movement this month</TableHead><TableHead className="text-right">Closing balance</TableHead></TableRow></TableHeader>
-                <TableBody>
-                  {(data.unclassifiedAccounts ?? []).map((a) => (
-                    <TableRow key={a.code}><TableCell>{a.code}</TableCell><TableCell>{a.name || "no name from GTech"}</TableCell><TableCell className="text-right tabular-nums">{money(a.movement)}</TableCell><TableCell className="text-right tabular-nums">{money(a.closing)}</TableCell></TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              {classifyNote ? <p className="mt-2 text-sm">{classifyNote}</p> : null}
+              <form action={classifyAccountsAction}>
+                <Table>
+                  <TableHeader><TableRow><TableHead>Account</TableHead><TableHead>Name</TableHead><TableHead className="text-right">Movement this month</TableHead><TableHead className="text-right">Closing balance</TableHead>{canClassify ? <TableHead>Class</TableHead> : null}</TableRow></TableHeader>
+                  <TableBody>
+                    {(data.unclassifiedAccounts ?? []).map((a) => (
+                      <TableRow key={a.code}>
+                        <TableCell>{a.code}</TableCell><TableCell>{a.name || "no name from GTech"}</TableCell>
+                        <TableCell className="text-right tabular-nums">{money(a.movement)}</TableCell><TableCell className="text-right tabular-nums">{money(a.closing)}</TableCell>
+                        {canClassify ? (
+                          <TableCell>
+                            <NativeSelect name={`class:${a.code}`} defaultValue="" aria-label={`Class for ${a.code}`}>
+                              <option value="">Leave out</option>
+                              {CLASS_CHOICES.map((c) => <option key={c.sort} value={c.sort}>{c.label} ({c.stmt === "BS" ? "balance sheet" : "P&amp;L"})</option>)}
+                            </NativeSelect>
+                          </TableCell>
+                        ) : null}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                {canClassify ? (
+                  <div className="mt-3">
+                    <Button type="submit">Save the classes chosen</Button>
+                    <p className="mt-2 text-xs text-muted-foreground">Only rows with a class chosen are saved. Every figure on this page and on profit and loss moves when an account is placed, so check the name and the sign first. Each save is kept in the settings history.</p>
+                  </div>
+                ) : null}
+              </form>
             </details>
           ) : null}
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Bill sales</h2>
