@@ -6,6 +6,7 @@ import { Info } from "@/components/info";
 import type { AreaLink, RetailSale, SaleShop, VisitShop } from "@/lib/types";
 import Link from "next/link";
 import { ReadMore } from "@/components/read-more";
+import { DayChart } from "@/components/retail-day-chart";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
@@ -249,58 +250,6 @@ export function WhereToGo({ shops, today, error, fallback }: { shops: VisitShop[
         })}
       </div>
     </section>
-  );
-}
-
-function short(value: number) {
-  if (value >= 1_000_000) return (value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1) + "M";
-  if (value >= 1_000) return Math.round(value / 1_000) + "k";
-  return String(Math.round(value));
-}
-
-/** Sales by day as bars, with the day's target as a short line across each bar. One series, so no legend; each bar
- *  carries its figures as a hover title, and the table beside it is the text view. */
-function DayChart({ days }: { days: { day: string; net: number; target: number | null; bills: number }[] }) {
-  if (!days.length) return null;
-  const width = 640;
-  const height = 180;
-  const top = 12;
-  const bottom = 22;
-  const left = 40;
-  const plot = height - top - bottom;
-  const max = Math.max(1, ...days.map((row) => Math.max(row.net, row.target || 0)));
-  const slot = (width - left) / days.length;
-  const bar = Math.max(2, Math.min(28, slot - 2));
-  const y = (value: number) => top + plot - (plot * Math.max(0, value)) / max;
-  const every = Math.ceil(days.length / 8);
-  return (
-    <div className="mt-2 rounded-xl bg-card p-3 text-card-foreground ring-1 ring-foreground/10">
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Sales by day against the day's target" className="h-auto w-full">
-        {[0, 0.5, 1].map((share) => (
-          <g key={share}>
-            <line x1={left} x2={width} y1={y(max * share)} y2={y(max * share)} className="stroke-foreground/10" strokeWidth={1} />
-            <text x={left - 6} y={y(max * share) + 4} textAnchor="end" className="fill-muted-foreground text-[10px]">{short(max * share)}</text>
-          </g>
-        ))}
-        {days.map((row, index) => {
-          const x = left + index * slot + (slot - bar) / 2;
-          const h = Math.max(0, top + plot - y(row.net));
-          const hit = pctOf(row.net, row.target);
-          const label = `${row.day}: ${money(row.net)}${row.target ? ` of ${money(row.target)} (${hit}%)` : ""} · ${num.format(row.bills)} bills`;
-          return (
-            <g key={row.day}>
-              <title>{label}</title>
-              <rect x={left + index * slot} y={top} width={slot} height={plot} fill="transparent" />
-              {h > 0 ? <path d={`M${x},${top + plot} V${top + plot - h + Math.min(4, h)} q0,-${Math.min(4, h)} ${Math.min(4, bar / 2)},-${Math.min(4, h)} H${x + bar - Math.min(4, bar / 2)} q${Math.min(4, bar / 2)},0 ${Math.min(4, bar / 2)},${Math.min(4, h)} V${top + plot} Z`} className="fill-primary" /> : null}
-              {row.target ? <line x1={x - 2} x2={x + bar + 2} y1={y(row.target)} y2={y(row.target)} className="stroke-foreground" strokeWidth={2} /> : null}
-              {index % every === 0 ? (
-                <text x={x + bar / 2} y={height - 6} textAnchor="middle" className="fill-muted-foreground text-[10px]">{row.day.slice(8, 10)}</text>
-              ) : null}
-            </g>
-          );
-        })}
-      </svg>
-    </div>
   );
 }
 
