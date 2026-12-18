@@ -1,0 +1,87 @@
+import { AD_CONNECT_MESSAGES } from "@/lib/constants";
+import { headers } from "next/headers";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { disconnectAdAction } from "@/lib/actions/ad-connect";
+import { adConnections, callbackUrl } from "@/lib/live/ad-connect";
+import { adChannelViews } from "@/lib/live/ad-channels";
+import { cn } from "@/lib/utils";
+import { money, pkr } from "./ui";
+
+const HOW: Record<string, { where: string; steps: string }> = {
+  tiktok: {
+    where: "business-api.tiktok.com → Become a Developer → Create App (reporting / ad-account read)",
+    steps: "Put the redirect address below in the app, then add its App ID and Secret in Vercel as TIKTOK_APP_ID and TIKTOK_APP_SECRET.",
+  },
+  snapchat: {
+    where: "business.snapchat.com → Business Details → OAuth Apps → New OAuth App (an organization admin)",
+    steps: "Put the redirect address below in the app, then add its Client ID and Client Secret in Vercel as SNAP_CLIENT_ID and SNAP_CLIENT_SECRET.",
+  },
+};
+
+/** Marketing > Ad accounts: connect TikTok and Snapchat once, then their figures are read live (lib/live/ad-connect.ts). */
+export async function ConnectTab({ ok, error }: { ok?: string; error?: string }) {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") || h.get("host") || "";
+  const origin = `${(h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https")).split(",")[0]}://${host.split(",")[0]}`;
+  const [connections, views] = await Promise.all([adConnections(), adChannelViews()]);
+  const message = AD_CONNECT_MESSAGES[ok || error || ""];
+  return (
+    <>
+      {message ? <p className={cn("mt-4 rounded-md px-3 py-2 text-sm", message[0] ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700")}>{message[1]}</p> : null}
+      <p className="mt-4 text-sm text-muted-foreground">
+        Connect each ad account once. After that its spend, purchases and ROAS are read from the platform whenever Marketing opens, next to Meta. The key the platform gives back is stored encrypted and never shown.
+      </p>
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        {connections.map((c) => {
+          const view = views.find((v) => v.id === c.id);
+          return (
+            <Card key={c.id}>
+              <CardHeader>
+                <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                  {c.label}
+                  {c.connected && !c.broken ? <Badge variant="secondary">Connected</Badge> : c.broken ? <Badge variant="destructive">Connect again</Badge> : <Badge variant="outline">Not connected</Badge>}
+                  {view?.live ? <Badge>Live</Badge> : null}
+                </CardTitle>
+                <CardDescription>
+                  {c.connected ? `Connected by ${c.by} on ${c.at.slice(0, 10)}.` : c.appReady ? "The app is set up. Press Connect and approve read access." : `Waiting for ${c.missing.join(" and ")} in Vercel.`}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-3 text-sm">
+                {view?.live ? (
+                  <p>
+                    {money(view.month.spend)} this month · {money(view.week.spend)} last 7 days · {pkr.format(Math.round(view.month.purchases))} purchases · ROAS{" "}
+                    {view.month.spend > 0 ? (view.month.revenue / view.month.spend).toFixed(2) : "0.00"}
+                  </p>
+                ) : null}
+                {view?.liveError ? <p className="text-red-700">The live read failed: {view.liveError}</p> : null}
+                <div className="flex flex-wrap items-center gap-2">
+                  {c.appReady ? (
+                    <a href={`/api/oauth/${c.id}/start`} className={buttonVariants({ size: "sm", variant: c.connected && !c.broken ? "outline" : "default" })}>
+                      {c.connected ? "Reconnect" : `Connect ${c.label}`}
+                    </a>
+                  ) : (
+                    <Button size="sm" disabled>Connect {c.label}</Button>
+                  )}
+                  {c.connected ? (
+                    <form action={disconnectAdAction}>
+                      <input type="hidden" name="channel" value={c.id} />
+                      <Button type="submit" size="sm" variant="ghost">Disconnect</Button>
+                    </form>
+                  ) : null}
+                </div>
+                {!c.appReady || !c.connected ? (
+                  <div className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
+                    <p><span className="font-medium text-foreground">Set up once:</span> {HOW[c.id].where}. {HOW[c.id].steps}</p>
+                    <p className="mt-1.5">Redirect address: <code className="break-all rounded bg-background px-1 py-0.5 text-foreground">{callbackUrl(origin, c.id)}</code></p>
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+    </>
+  );
+}

@@ -11,7 +11,9 @@ import { MonthlyTab } from "./_tabs/monthly";
 import { InfluencersTab } from "./_tabs/influencers";
 import { PoliciesTab } from "./_tabs/policies";
 import { SpendTab } from "./_tabs/spend";
+import { ConnectTab } from "./_tabs/connect";
 import { LinkTabs } from "@/components/link-tabs";
+import Link from "next/link";
 import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
@@ -64,6 +66,15 @@ export default async function MarketingPage({
     );
   }
 
+  if (view === "connect") {
+    return (
+      <Shell title="Marketing" email={email}>
+        {tabs}
+        <ConnectTab ok={q.ok} error={q.e} />
+      </Shell>
+    );
+  }
+
   if (view === "pulse") {
     return (
       <Shell title="Marketing" email={email}>
@@ -110,7 +121,7 @@ export default async function MarketingPage({
   return (
     <Shell title="Marketing" email={email}>
       {tabs}
-      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Meta spend is read when this page opens. TikTok and Snapchat are not read live: they are pulled once a day through Supermetrics, and each card shows the date of its pull. Snapchat is billed in dollars and shown in rupees. Google stays blank until that account is connected.</Info></p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Meta spend is read when this page opens. TikTok and Snapchat are read live once they are connected under Ad accounts; until then the last daily Supermetrics pull is shown with its date. Snapchat is billed in dollars and shown in rupees. Google stays blank until that account is connected.</Info></p>
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {meta ? (
         <>
@@ -152,11 +163,14 @@ export default async function MarketingPage({
           <li key={c.id} className={CARD + " px-4 py-3"}>
             <p>{c.label} · {money(c.month.spend)} this month · {money(c.week.spend)} last 7 days</p>
             <p className="mt-1 text-muted-foreground">
-              {pkr.format(Math.round(c.month.purchases))} purchases · ROAS {c.month.spend > 0 ? (c.month.revenue / c.month.spend).toFixed(2) : "0.00"} · pulled {c.asOf}{c.old ? ", so these figures are old" : ""}
+              {pkr.format(Math.round(c.month.purchases))} purchases · ROAS {c.month.spend > 0 ? (c.month.revenue / c.month.spend).toFixed(2) : "0.00"} · {c.live ? "live" : `pulled ${c.asOf}${c.old ? ", so these figures are old" : ""}`}
             </p>
+            {c.liveError ? <p className="mt-1 text-red-700">The live read failed ({c.liveError}), so the last pulled figures are shown.</p> : null}
           </li>
         ) : (
-          <li key={c.id} className={CARD + " px-4 py-3"}>{c.label} · no figures pulled yet</li>
+          <li key={c.id} className={CARD + " px-4 py-3"}>
+            {c.label} · {c.liveError ? `the live read failed: ${c.liveError}` : <>not connected · <Link href="/marketing?view=connect" className="underline">connect it</Link></>}
+          </li>
         ))}
       </ul>
     </Shell>

@@ -1,0 +1,238 @@
+// Live TikTok and Snapchat ad figures, read straight from each platform's Marketing API once it is connected.
+//
+// Connecting: a person with the Marketing screen presses "Connect" on Marketing, signs in to the platform and approves
+// read access. The platform sends them back to /api/oauth/<channel>/callback with a one-time code, which is swapped
+// here for a token. The token is sealed (lib/services/secret-box.ts) and kept in app_config (AD_TOKENS_KEY); it is
+// never shown on a page. The app's own ID and secret come from Vercel: TIKTOK_APP_ID / TIKTOK_APP_SECRET and
+// SNAP_CLIENT_ID / SNAP_CLIENT_SECRET. Until they are set, the buttons say what is missing.
+//
+// Figures: this month to today, and the 7 days before today (Meta's this_month and last_7d), in the account's currency.
+// TikTok's long-term token does not expire; Snapchat's access token lasts 30 minutes and is renewed from the stored
+// refresh token each time. Server-only.
+import { AD_CHANNELS, AD_TOKENS_KEY } from "@/lib/constants";
+import type { AdChannelId, AdChannelPeriod } from "@/lib/types";
+import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
+import { openSealed, seal } from "@/lib/services/secret-box";
+
+type StoredToken = { sealed: string; by: string; at: string; account?: string };
+type TokenDoc = Partial<Record<AdChannelId, StoredToken>>;
+
+export type AdConnection = {
+  id: AdChannelId;
+  label: string;
+  /** the app ID and secret are in Vercel */
+  appReady: boolean;
+  /** which Vercel settings are still missing */
+  missing: string[];
+  connected: boolean;
+  by: string;
+  at: string;
+  /** the stored token can no longer be opened (AUTH_SECRET changed): connect again */
+  broken: boolean;
+};
+
+const TIKTOK_API = "https://business-api.tiktok.com/open_api/v1.3";
+const SNAP_AUTH = "https://accounts.snapchat.com/login/oauth2";
+const SNAP_API = "https://adsapi.snapchat.com/v1";
+
+const env = (k: string) => (process.env[k] || "").trim();
+const app = (id: AdChannelId) =>
+  id === "tiktok" ? { id: env("TIKTOK_APP_ID"), secret: env("TIKTOK_APP_SECRET"), keys: ["TIKTOK_APP_ID", "TIKTOK_APP_SECRET"] } : { id: env("SNAP_CLIENT_ID"), secret: env("SNAP_CLIENT_SECRET"), keys: ["SNAP_CLIENT_ID", "SNAP_CLIENT_SECRET"] };
+const channel = (id: AdChannelId) => AD_CHANNELS.find((c) => c.id === id)!;
+export const isAdChannel = (v: string): v is AdChannelId => AD_CHANNELS.some((c) => c.id === v);
+
+/** The address the platform sends people back to. It must be entered exactly like this in the platform's app. */
+export function callbackUrl(origin: string, id: AdChannelId) {
+  return `${origin}/api/oauth/${id}/callback`;
+}
+
+/** The platform's sign-in page for this channel. */
+export function authorizeUrl(id: AdChannelId, origin: string, state: string): string {
+  const a = app(id);
+  if (!a.id || !a.secret) throw new Error("app-not-set");
+  const redirect = callbackUrl(origin, id);
+  if (id === "tiktok") {
+    return `https://business-api.tiktok.com/portal/auth?app_id=${encodeURIComponent(a.id)}&state=${encodeURIComponent(state)}&redirect_uri=${encodeURIComponent(redirect)}`;
+  }
+  const q = new URLSearchParams({ response_type: "code", client_id: a.id, redirect_uri: redirect, scope: "snapchat-marketing-api", state });
+  return `${SNAP_AUTH}/authorize?${q}`;
+}
+
+async function readTokens() {
+  return readAppConfigRow<TokenDoc>(AD_TOKENS_KEY);
+}
+
+async function changeTokens(by: string, edit: (doc: TokenDoc) => void) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const row = await readTokens();
+    const doc: TokenDoc = { ...(row?.value || {}) };
+    edit(doc);
+    if (await writeAppConfigIf(AD_TOKENS_KEY, doc, by, row?.updated_at ?? null)) return;
+  }
+  throw new Error("busy");
+}
+
+async function tiktokJson(path: string, init: RequestInit & { token?: string }) {
+  const res = await fetch(TIKTOK_API + path, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...(init.token ? { "Access-Token": init.token } : {}) },
+    cache: "no-store",
+    signal: AbortSignal.timeout(20_000),
+  });
+  const body = (await res.json().catch(() => null)) as { code?: number; message?: string; data?: Record<string, unknown> } | null;
+  if (!res.ok || !body || body.code !== 0) throw new Error(`TikTok: ${body?.message || `HTTP ${res.status}`}`);
+  return body.data || {};
+}
+
+async function snapToken(form: Record<string, string>) {
+  const res = await fetch(`${SNAP_AUTH}/access_token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(form),
+    cache: "no-store",
+    signal: AbortSignal.timeout(20_000),
+  });
+  const body = (await res.json().catch(() => null)) as { access_token?: string; refresh_token?: string; error?: string; error_description?: string } | null;
+  if (!res.ok || !body?.access_token) throw new Error(`Snapchat: ${body?.error_description || body?.error || `HTTP ${res.status}`}`);
+  return body;
+}
+
+/** Swaps the one-time code from the platform for a token and stores it sealed. Throws a plain message. */
+export async function finishConnect(id: AdChannelId, code: string, origin: string, by: string): Promise<void> {
+  const a = app(id);
+  if (!a.id || !a.secret) throw new Error("app-not-set");
+  let secret = "";
+  if (id === "tiktok") {
+    const data = await tiktokJson("/oauth2/access_token/", { method: "POST", body: JSON.stringify({ app_id: a.id, secret: a.secret, auth_code: code }) });
+    secret = String(data.access_token || "");
+    const ids = (Array.isArray(data.advertiser_ids) ? data.advertiser_ids : []).map(String);
+    if (ids.length && !ids.includes(channel("tiktok").accountId)) throw new Error(`that login cannot see the Mendeez TikTok account (${channel("tiktok").accountId})`);
+  } else {
+    const t = await snapToken({ grant_type: "authorization_code", client_id: a.id, client_secret: a.secret, code, redirect_uri: callbackUrl(origin, id) });
+    secret = String(t.refresh_token || "");
+  }
+  if (!secret) throw new Error("the platform did not give a token");
+  await changeTokens(by, (doc) => {
+    doc[id] = { sealed: seal(secret), by, at: new Date().toISOString(), account: channel(id).accountId };
+  });
+  liveCache.delete(id);
+}
+
+export async function disconnect(id: AdChannelId, by: string): Promise<void> {
+  await changeTokens(by, (doc) => {
+    delete doc[id];
+  });
+  liveCache.delete(id);
+}
+
+/** Each channel's connection state, for the buttons. Never throws. */
+export async function adConnections(): Promise<AdConnection[]> {
+  const doc = (await readTokens().catch(() => null))?.value || {};
+  return AD_CHANNELS.map((c) => {
+    const a = app(c.id);
+    const t = doc[c.id];
+    const missing = a.keys.filter((k) => !env(k));
+    return { id: c.id, label: c.label, appReady: !missing.length, missing, connected: !!t, by: t?.by || "", at: t?.at || "", broken: !!t && openSealed(t.sealed) == null };
+  });
+}
+
+// ---- live figures ----------------------------------------------------------------------------------------------------
+
+const pktDay = (shift = 0) => new Date(Date.now() + 5 * 3_600_000 + shift * 86_400_000).toISOString().slice(0, 10);
+
+async function tiktokPeriod(token: string, from: string, to: string): Promise<AdChannelPeriod> {
+  const q = new URLSearchParams({
+    advertiser_id: channel("tiktok").accountId,
+    report_type: "BASIC",
+    data_level: "AUCTION_ADVERTISER",
+    dimensions: JSON.stringify(["advertiser_id"]),
+    metrics: JSON.stringify(["spend", "complete_payment", "complete_payment_roas"]),
+    start_date: from,
+    end_date: to,
+  });
+  const data = await tiktokJson(`/report/integrated/get/?${q}`, { method: "GET", token });
+  const m = ((Array.isArray(data.list) ? data.list[0] : null) as { metrics?: Record<string, string> } | null)?.metrics || {};
+  const spend = Number(m.spend) || 0;
+  return { spend, purchases: Number(m.complete_payment) || 0, revenue: spend * (Number(m.complete_payment_roas) || 0) };
+}
+
+/** Minutes the zone is ahead of UTC at that moment. */
+function zoneOffset(zone: string, at: Date): number {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(at).map((x) => [x.type, x.value]));
+  return Math.round((Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - at.getTime()) / 60_000);
+}
+
+/** A wall-clock time in the zone, written with the zone's offset (Snapchat wants hour-aligned times in the account's zone). */
+function zoned(zone: string, day: string, hour = 0): string {
+  const guess = new Date(`${day}T${String(hour).padStart(2, "0")}:00:00Z`);
+  const off = zoneOffset(zone, guess);
+  const sign = off >= 0 ? "+" : "-";
+  const abs = Math.abs(off);
+  return `${day}T${String(hour).padStart(2, "0")}:00:00${sign}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
+}
+
+async function snapGet(path: string, token: string) {
+  const res = await fetch(SNAP_API + path, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: AbortSignal.timeout(20_000) });
+  const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!res.ok || !body || body.request_status === "ERROR") throw new Error(`Snapchat: ${String(body?.debug_message || body?.display_message || `HTTP ${res.status}`)}`);
+  return body;
+}
+
+async function snapFigures(refresh: string, by: string): Promise<{ currency: "USD" | "PKR"; month: AdChannelPeriod; week: AdChannelPeriod }> {
+  const a = app("snapchat");
+  const t = await snapToken({ grant_type: "refresh_token", refresh_token: refresh, client_id: a.id, client_secret: a.secret });
+  if (t.refresh_token && t.refresh_token !== refresh) {
+    await changeTokens(by, (doc) => {
+      if (doc.snapchat) doc.snapchat = { ...doc.snapchat, sealed: seal(t.refresh_token!) };
+    }).catch(() => undefined);
+  }
+  const token = t.access_token!;
+  const acct = channel("snapchat").accountId;
+  const info = await snapGet(`/adaccounts/${acct}`, token);
+  const row = ((info.adaccounts as { adaccount?: { timezone?: string; currency?: string } }[] | undefined)?.[0]?.adaccount) || {};
+  const zone = row.timezone || "Asia/Karachi";
+  const currency = row.currency === "PKR" ? "PKR" : "USD";
+  // the account's own today and the hour now, so the end is never in the future
+  const now = new Date();
+  const local = new Date(now.getTime() + zoneOffset(zone, now) * 60_000);
+  const today = local.toISOString().slice(0, 10);
+  const hour = local.getUTCHours();
+  const back = (n: number) => new Date(Date.parse(today + "T00:00:00Z") - n * 86_400_000).toISOString().slice(0, 10);
+  const period = async (start: string, end: string): Promise<AdChannelPeriod> => {
+    const q = new URLSearchParams({ granularity: "TOTAL", fields: "spend,conversion_purchases,conversion_purchases_value", start_time: start, end_time: end });
+    const body = await snapGet(`/adaccounts/${acct}/stats?${q}`, token);
+    const stats = ((body.total_stats as { total_stat?: { stats?: Record<string, number> } }[] | undefined)?.[0]?.total_stat?.stats) || {};
+    return { spend: (Number(stats.spend) || 0) / 1e6, purchases: Number(stats.conversion_purchases) || 0, revenue: (Number(stats.conversion_purchases_value) || 0) / 1e6 };
+  };
+  const monthStart = today.slice(0, 8) + "01";
+  const [month, week] = await Promise.all([
+    hour > 0 || today !== monthStart ? period(zoned(zone, monthStart), zoned(zone, today, hour)) : Promise.resolve({ spend: 0, purchases: 0, revenue: 0 }),
+    period(zoned(zone, back(7)), zoned(zone, today)),
+  ]);
+  return { currency, month, week };
+}
+
+export type LiveAdFigures = { currency: "USD" | "PKR"; month: AdChannelPeriod; week: AdChannelPeriod; at: string };
+
+const liveCache = new Map<AdChannelId, { t: number; v: LiveAdFigures }>();
+const LIVE_MS = 5 * 60_000;
+
+/** Live figures for a connected channel, kept 5 minutes; null when it is not connected. Throws a plain message on failure. */
+export async function liveAdFigures(id: AdChannelId): Promise<LiveAdFigures | null> {
+  const held = liveCache.get(id);
+  if (held && Date.now() - held.t < LIVE_MS) return held.v;
+  const t = (await readTokens())?.value?.[id];
+  if (!t) return null;
+  const secret = openSealed(t.sealed);
+  if (!secret) throw new Error("the stored key can no longer be read: press Connect again");
+  if (!app(id).id || !app(id).secret) throw new Error("the app ID or secret is missing in Vercel");
+  let v: LiveAdFigures;
+  if (id === "tiktok") {
+    const [month, week] = await Promise.all([tiktokPeriod(secret, pktDay().slice(0, 8) + "01", pktDay()), tiktokPeriod(secret, pktDay(-7), pktDay(-1))]);
+    v = { currency: "PKR", month, week, at: new Date().toISOString() };
+  } else {
+    v = { ...(await snapFigures(secret, t.by)), at: new Date().toISOString() };
+  }
+  liveCache.set(id, { t: Date.now(), v });
+  return v;
+}

@@ -212,7 +212,7 @@ async function AdSpendLedger() {
   return (
     <>
       <h2 className={SECTION}>Ad and SMS spend this month</h2>
-      <p className="mt-2 text-sm text-muted-foreground">Meta is read live when this page opens, month to date, all Mendeez ad accounts. TikTok and Snapchat are pulled once a day through Supermetrics; the date of the pull is beside each name. None of it is added to the run-rate above.</p>
+      <p className="mt-2 text-sm text-muted-foreground">Meta is read live when this page opens, month to date, all Mendeez ad accounts. TikTok and Snapchat are read live once connected under Ad accounts; until then the last daily Supermetrics pull is shown with its date. None of it is added to the run-rate above.</p>
       {note ? <p className="mt-2 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">{note}</p> : null}
       <div className={MARKETING_TABLE_WRAP}>
         <Table>
@@ -241,7 +241,7 @@ async function AdSpendLedger() {
             </TableRow>
             {channels.map((c) => (
               <TableRow key={c.id}>
-                <TableCell>{c.label}{c.asOf ? <span className="text-muted-foreground"> · pulled {c.asOf}{c.old ? " (old)" : ""}</span> : null}</TableCell>
+                <TableCell>{c.label}{c.live ? <span className="text-muted-foreground"> · live</span> : c.asOf ? <span className="text-muted-foreground"> · pulled {c.asOf}{c.old ? " (old)" : ""}</span> : null}</TableCell>
                 {c.asOf ? (
                   <>
                     <TableCell className="text-right tabular-nums">{money(c.month.spend)}</TableCell>
@@ -250,7 +250,7 @@ async function AdSpendLedger() {
                     <TableCell className="text-right tabular-nums">{c.month.spend > 0 ? (c.month.revenue / c.month.spend).toFixed(2) : "0.00"}</TableCell>
                   </>
                 ) : (
-                  <TableCell className="text-right text-muted-foreground" colSpan={4}>no figures pulled yet</TableCell>
+                  <TableCell className="text-right text-muted-foreground" colSpan={4}>{c.liveError ? "live read failed" : "not connected"}</TableCell>
                 )}
               </TableRow>
             ))}

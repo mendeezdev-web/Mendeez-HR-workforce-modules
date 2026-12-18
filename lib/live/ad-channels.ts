@@ -1,9 +1,10 @@
-// TikTok and Snapchat ad figures. These are NOT read live: the site has no API access to either platform. A daily
-// pull through Supermetrics posts them to /api/cron/ad-channels, which stores them in app_config with the date they
-// were pulled. Pages show that date beside every figure.
+// TikTok and Snapchat ad figures. Once a channel is connected on Marketing (lib/live/ad-connect.ts) its figures are read
+// live from the platform. Otherwise, or when the live read fails, the last stored snapshot is shown: a daily pull through
+// Supermetrics posts those to /api/cron/ad-channels, kept in app_config with the date they were pulled.
 import { AD_CHANNEL_OLD_DAYS, AD_CHANNELS, AD_CHANNELS_KEY, USD_TO_PKR } from "@/lib/constants";
 import { readAppConfig, readAppConfigRow, writeAppConfig } from "@/lib/live/app-config";
 import type { AdChannelId, AdChannelPeriod, AdChannelSnapshot, AdChannelsDoc } from "@/lib/types";
+import { liveAdFigures } from "@/lib/live/ad-connect";
 
 export type AdChannelView = {
   id: AdChannelId;
@@ -15,6 +16,10 @@ export type AdChannelView = {
   /** Figures in PKR (USD accounts converted at USD_TO_PKR). */
   month: AdChannelPeriod;
   week: AdChannelPeriod;
+  /** read from the platform just now (the channel is connected) */
+  live: boolean;
+  /** the channel is connected but the live read failed; the stored snapshot (if any) is shown instead */
+  liveError: string;
 };
 
 const ZERO: AdChannelPeriod = { spend: 0, purchases: 0, revenue: 0 };
@@ -27,24 +32,39 @@ function toPkr(p: AdChannelPeriod, rate: number): AdChannelPeriod {
   return { spend: p.spend * rate, purchases: p.purchases, revenue: p.revenue * rate };
 }
 
-/** Every snapshot channel, in display order, with or without stored figures. Never throws. */
+/** Every channel, in display order: live when connected, else the stored snapshot. Never throws. */
 export async function adChannelViews(): Promise<AdChannelView[]> {
   const doc = (await readAppConfig<AdChannelsDoc>(AD_CHANNELS_KEY)) || {};
   const today = Date.parse(pktToday());
-  return AD_CHANNELS.map((c) => {
-    const s = doc[c.id];
-    if (!s) return { id: c.id, label: c.label, asOf: null, old: false, converted: false, month: ZERO, week: ZERO };
-    const rate = s.currency === "USD" ? USD_TO_PKR : 1;
-    return {
-      id: c.id,
-      label: c.label,
-      asOf: s.asOf,
-      old: (today - Date.parse(s.asOf)) / 86_400_000 > AD_CHANNEL_OLD_DAYS,
-      converted: rate !== 1,
-      month: toPkr(s.month, rate),
-      week: toPkr(s.week, rate),
-    };
-  });
+  return Promise.all(
+    AD_CHANNELS.map(async (c): Promise<AdChannelView> => {
+      let liveError = "";
+      try {
+        const live = await liveAdFigures(c.id);
+        if (live) {
+          const rate = live.currency === "USD" ? USD_TO_PKR : 1;
+          return { id: c.id, label: c.label, asOf: pktToday(), old: false, converted: rate !== 1, month: toPkr(live.month, rate), week: toPkr(live.week, rate), live: true, liveError: "" };
+        }
+      } catch (e) {
+        liveError = (e instanceof Error ? e.message : "the live read failed").slice(0, 200);
+        console.warn(`[ad-channels] ${c.id} live read failed:`, liveError);
+      }
+      const s = doc[c.id];
+      if (!s) return { id: c.id, label: c.label, asOf: null, old: false, converted: false, month: ZERO, week: ZERO, live: false, liveError };
+      const rate = s.currency === "USD" ? USD_TO_PKR : 1;
+      return {
+        id: c.id,
+        label: c.label,
+        asOf: s.asOf,
+        old: (today - Date.parse(s.asOf)) / 86_400_000 > AD_CHANNEL_OLD_DAYS,
+        converted: rate !== 1,
+        month: toPkr(s.month, rate),
+        week: toPkr(s.week, rate),
+        live: false,
+        liveError,
+      };
+    }),
+  );
 }
 
 function period(v: unknown, where: string): AdChannelPeriod {

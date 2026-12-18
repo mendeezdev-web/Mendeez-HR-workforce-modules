@@ -609,6 +609,7 @@ export const MARKETING_VIEWS = [
   { id: "influencers", label: "Influencers" },
   { id: "spend", label: "Spend" },
   { id: "policies", label: "Policies" },
+  { id: "connect", label: "Ad accounts" },
 ] as const;
 
 // ---- app/outlets/audit/page ----
@@ -6076,6 +6077,21 @@ export const AD_CHANNELS = [
 
 /** A stored figure older than this many days is marked as old on the page. */
 export const AD_CHANNEL_OLD_DAYS = 2;
+
+/** app_config key of the sealed TikTok / Snapchat tokens (lib/live/ad-connect.ts). Never shown on a page. */
+export const AD_TOKENS_KEY = "marketing_ad_tokens";
+
+export const AD_CONNECT_MESSAGES: Record<string, [ok: boolean, text: string]> = {
+  "connected-tiktok": [true, "TikTok is connected. Its figures are now read live."],
+  "connected-snapchat": [true, "Snapchat is connected. Its figures are now read live."],
+  "disconnected-tiktok": [true, "TikTok is disconnected."],
+  "disconnected-snapchat": [true, "Snapchat is disconnected."],
+  "connect-app": [false, "The platform's app ID and secret are not in Vercel yet, so it cannot be connected."],
+  "connect-state": [false, "That sign-in link was too old or not yours. Press Connect again."],
+  "connect-denied": [false, "Access was not given on the platform, so nothing was connected."],
+  "connect-failed": [false, "The platform did not accept the sign-in. Press Connect again; if it keeps failing, check the app's redirect address."],
+  "connect-forbidden": [false, "Only people with the Marketing screen can connect ad accounts."],
+};
 
 // ---- lib/open-orders ----
 
