@@ -90,6 +90,40 @@ export async function attendanceOf(email: string, from: string): Promise<{ ready
   }
 }
 
+/** The first day of the month after `month` (YYYY-MM), for a half-open date range. */
+function nextMonthStart(month: string): string {
+  const d = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 1, 12));
+  return d.toISOString().slice(0, 10);
+}
+
+/** One employee's rows for a month (YYYY-MM), by the HR employee ID, newest first. */
+export async function attendanceOfEmployee(employeeId: string, month: string): Promise<{ ready: boolean; rows: AttendanceRow[] }> {
+  try {
+    const rows = await dbSelect<AttendanceRow>(
+      ATTENDANCE_TABLE,
+      `select=${COLS}&employee_id=${eq(employeeId)}&day=gte.${month}-01&day=lt.${nextMonthStart(month)}&order=at.desc&limit=1000`,
+    );
+    return { ready: true, rows };
+  } catch (e) {
+    if (missingTable(e)) return { ready: false, rows: [] };
+    throw e;
+  }
+}
+
+/** Everyone's rows for a month (YYYY-MM), for the month sheet and the pay cut preview. */
+export async function attendanceOfMonth(month: string): Promise<{ ready: boolean; rows: AttendanceRow[] }> {
+  try {
+    const rows = await dbSelect<AttendanceRow>(
+      ATTENDANCE_TABLE,
+      `select=${COLS}&day=gte.${month}-01&day=lt.${nextMonthStart(month)}&order=at.asc&limit=30000`,
+    );
+    return { ready: true, rows };
+  } catch (e) {
+    if (missingTable(e)) return { ready: false, rows: [] };
+    throw e;
+  }
+}
+
 /** Everyone's rows for one day, oldest first (HR > Check-ins). */
 export async function attendanceOn(day: string): Promise<{ ready: boolean; rows: AttendanceRow[] }> {
   try {

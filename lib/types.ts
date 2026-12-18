@@ -9514,3 +9514,187 @@ export type Feedback = {
 };
 
 export type FeedbackMonth = Record<string, Feedback>;
+
+// ---- lib/hr/* (HR people: leave, pay items, attendance marks, policy) ----
+
+export type HrLeaveType = {
+  id: string;
+  name: string;
+  /** days a year; 0 on an unpaid type means no balance */
+  days: number;
+  paid: boolean;
+  half_ok: boolean;
+  /** a person who joined this year gets days in proportion to the months left */
+  prorate: boolean;
+  /** days of notice a request needs; 0 = none */
+  notice_days: number;
+  /** most days in one request; 0 = no limit */
+  max_run: number;
+  note: string;
+};
+
+export type HrPayCutPolicy = {
+  /** days a month the daily rate divides by */
+  divisor: number;
+  /** HH:MM the shift starts, unless the person's HR file has its own */
+  shift_start: string;
+  late_grace_mins: number;
+  /** arriving this many minutes after the start counts as a half day */
+  half_day_after_mins: number;
+  /** every N late days cost `late_cut_days` of a day's pay */
+  lates_per_cut: number;
+  late_cut_days: number;
+  absent_cut_days: number;
+  half_day_cut_days: number;
+  unpaid_leave_cut_days: number;
+  /** the cuts together never take more than this share of gross */
+  max_cut_pct: number;
+};
+
+export type HrHoliday = { date: string; name: string };
+
+export type HrPolicy = {
+  leave_types: HrLeaveType[];
+  holidays: HrHoliday[];
+  /** 0 = Sunday ... 6 = Saturday */
+  week_off: number[];
+  /** how many days back a person may ask for leave themselves */
+  backdate_days: number;
+  pay_cut: HrPayCutPolicy;
+  updated_at?: string;
+  updated_by?: string;
+};
+
+export type HrLeaveStatus = "pending" | "approved" | "rejected" | "cancelled";
+
+export type HrLeaveRequest = {
+  id: string;
+  employee_id: string;
+  email: string;
+  name: string;
+  type: string;
+  from: string;
+  to: string;
+  days: number;
+  half: "" | "am" | "pm";
+  reason: string;
+  status: HrLeaveStatus;
+  source: "self" | "hr";
+  by: string;
+  at: string;
+  decided_by?: string;
+  decided_at?: string;
+  decision_note?: string;
+};
+
+export type HrLeaveGrant = { id: string; employee_id: string; type: string; days: number; note: string; by: string; at: string };
+
+export type HrLeaveDoc = { requests: HrLeaveRequest[]; grants: HrLeaveGrant[] };
+
+export type HrLeaveBalance = { type: HrLeaveType; entitled: number; granted: number; used: number; pending: number; left: number };
+
+export type HrPayItem = {
+  id: string;
+  employee_id: string;
+  kind: "add" | "cut";
+  type: string;
+  amount: number;
+  note: string;
+  by: string;
+  at: string;
+  /** set on items the system made: "policy" for pay cuts applied from the policy */
+  source?: "policy";
+};
+
+export type HrPayDoc = { items: HrPayItem[] };
+
+export type HrRecurring = {
+  id: string;
+  employee_id: string;
+  kind: "add" | "cut";
+  type: string;
+  amount: number;
+  /** YYYY-MM it starts, and the last YYYY-MM it applies ("" = until stopped) */
+  from: string;
+  to: string;
+  note: string;
+  by: string;
+  at: string;
+};
+
+export type HrLoan = {
+  id: string;
+  employee_id: string;
+  kind: "loan" | "advance";
+  total: number;
+  instalment: number;
+  /** YYYY-MM of the first instalment */
+  start: string;
+  /** set when HR stops it early: the last YYYY-MM an instalment is taken */
+  stop?: string;
+  note: string;
+  by: string;
+  at: string;
+};
+
+export type HrRecurringDoc = { items: HrRecurring[]; loans: HrLoan[] };
+
+export type HrIncrement = { date: string; from: number; to: number; note: string; by: string };
+
+export type HrFile = {
+  shift_start?: string;
+  probation_end?: string;
+  confirmed_on?: string;
+  contract_end?: string;
+  emergency_name?: string;
+  emergency_phone?: string;
+  address?: string;
+  notes?: string;
+  increments?: HrIncrement[];
+  updated_at?: string;
+  updated_by?: string;
+};
+
+export type HrAttStatus = "present" | "late" | "half" | "absent" | "wfh";
+
+export type HrAttMark = { status: HrAttStatus; late_mins?: number; note: string; by: string; at: string };
+
+/** key is `${employee id}|${YYYY-MM-DD}` */
+export type HrAttDoc = { marks: Record<string, HrAttMark> };
+
+export type HrDayState = "present" | "late" | "half" | "absent" | "leave" | "leave-unpaid" | "wfh" | "off" | "holiday" | "none" | "future";
+
+export type HrDayLine = { day: string; state: HrDayState; mins_late: number; source: "mark" | "checkin" | "leave" | "calendar" | ""; note: string };
+
+export type HrMonthAttendance = {
+  days: HrDayLine[];
+  working_days: number;
+  present: number;
+  late: number;
+  late_mins: number;
+  half: number;
+  absent: number;
+  leave_paid: number;
+  leave_unpaid: number;
+  none: number;
+  /** true when any day came from a mark or a check-in; false means the payroll file's counts are used */
+  recorded: boolean;
+};
+
+export type HrCutLine = { label: string; days: number; amount: number };
+
+export type HrCutResult = { daily: number; lines: HrCutLine[]; days: number; amount: number; capped: boolean };
+
+export type HrPayslip = {
+  period: string;
+  employee_id: string;
+  file: { gross: number; net: number; penalty: number; loan: number; advance: number; ot_amount: number } | null;
+  adds: HrPayItem[];
+  cuts: HrPayItem[];
+  add_total: number;
+  cut_total: number;
+  /** file net plus added pay minus cuts; null when the person is not on the payroll file of that month */
+  net: number | null;
+};
+
+export type HrFeedback = { id: string; kind: "praise" | "concern" | "note"; text: string; by: string; at: string };

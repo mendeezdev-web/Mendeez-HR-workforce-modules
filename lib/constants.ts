@@ -518,11 +518,15 @@ export const HR_TABS = [
   { key: "overview", label: "Overview" },
   { key: "workforce", label: "Workforce" },
   { key: "payroll", label: "Payroll" },
+  { key: "payitems", label: "Pay items" },
+  { key: "requests", label: "Leave requests" },
+  { key: "attendance", label: "Month sheet" },
   { key: "leave", label: "Leave and attendance" },
   { key: "flags", label: "Red flags" },
   { key: "roadmap", label: "Roadmap" },
   { key: "left", label: "Left the company" },
   { key: "checkins", label: "Check-ins" },
+  { key: "policy", label: "Policies" },
 ] as const;
 
 /** app_config document of the staff HR marked as left (lib/live/hr-leavers.ts). Kept across payroll months. */
@@ -6308,3 +6312,62 @@ Listen to the audio. It may be in English, Urdu, Punjabi, Sindhi, Pashto, or a m
 Write what the person said in clear, plain English, in the first person, as they meant it. Translate anything that is not English. Keep every detail: what they were doing, which page or screen, what went wrong, numbers, names of shops, products and people. Do not add anything they did not say, and do not answer them.
 If nothing can be heard or understood, say so in "english" and set "heard" to false.
 Answer with JSON only: {"language": "<main language spoken, in English, e.g. Urdu>", "heard": true|false, "english": "<the text in English>"}`;
+
+// ---- lib/hr/* (HR people: leave, pay items, attendance marks, policy) ----
+
+/** app_config: the leave policy, holidays and pay-cut policy HR edits on HR > Policies. */
+export const HR_POLICY_KEY = "hr_policy";
+/** app_config: { [employee id]: HrFile }. Probation, contract, emergency contact, increments, shift start. */
+export const HR_FILES_KEY = "hr_files";
+/** app_config: monthly pay items that repeat, and loans or advances taken back in instalments. */
+export const HR_RECURRING_KEY = "hr_recurring";
+/** app_config, one document per year: leave requests and balance grants. */
+export const hrLeaveKey = (year: string | number) => `hr_leave_${year}`;
+/** app_config, one document per payroll cycle (YYYY-MM): pay items added by HR. */
+export const hrPayKey = (period: string) => `hr_pay_${period}`;
+/** app_config, one document per month (YYYY-MM): attendance days HR marked by hand. */
+export const hrAttKey = (month: string) => `hr_att_${month}`;
+
+export const HR_ADD_TYPES = ["Bonus", "Allowance", "Commission", "Overtime", "Reimbursement", "Arrears", "Other addition"] as const;
+export const HR_CUT_TYPES = ["Fine", "Late or absent cut", "Advance recovery", "Loan instalment", "Tax", "Damage or shortage", "Other deduction"] as const;
+
+export const HR_ATT_STATUSES = [
+  { key: "present", label: "Present" },
+  { key: "late", label: "Late" },
+  { key: "half", label: "Half day" },
+  { key: "absent", label: "Absent" },
+  { key: "wfh", label: "Out on duty" },
+] as const;
+
+/** What a new install starts with. HR changes every number on HR > Policies. */
+export const DEFAULT_HR_POLICY: import("@/lib/types").HrPolicy = {
+  leave_types: [
+    { id: "annual", name: "Annual leave", days: 14, paid: true, half_ok: true, prorate: true, notice_days: 3, max_run: 0, note: "Plan ahead; approved by HR." },
+    { id: "casual", name: "Casual leave", days: 10, paid: true, half_ok: true, prorate: true, notice_days: 0, max_run: 3, note: "Short, unplanned time off." },
+    { id: "sick", name: "Sick leave", days: 8, paid: true, half_ok: true, prorate: true, notice_days: 0, max_run: 0, note: "Tell HR the same day; a medical note after 2 days." },
+    { id: "unpaid", name: "Unpaid leave", days: 0, paid: false, half_ok: true, prorate: false, notice_days: 1, max_run: 0, note: "No balance. The day's pay is cut." },
+  ],
+  holidays: [],
+  week_off: [0],
+  backdate_days: 7,
+  pay_cut: {
+    divisor: 30,
+    shift_start: "09:00",
+    late_grace_mins: 15,
+    half_day_after_mins: 120,
+    lates_per_cut: 3,
+    late_cut_days: 0.5,
+    absent_cut_days: 1,
+    half_day_cut_days: 0.5,
+    unpaid_leave_cut_days: 1,
+    max_cut_pct: 50,
+  },
+};
+
+/** app_config: { [employee id]: HrFeedback[] }. Feedback HR writes about a person. Only the owner (the CEO) can read it. */
+export const HR_FEEDBACK_KEY = "hr_feedback";
+export const HR_FEEDBACK_KINDS = [
+  { key: "praise", label: "Doing well" },
+  { key: "concern", label: "Concern" },
+  { key: "note", label: "Note" },
+] as const;

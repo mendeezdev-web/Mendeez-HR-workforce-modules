@@ -1,5 +1,9 @@
 import { Info } from "@/components/info";
 import { CheckIns } from "./_checkins";
+import { MonthSheet } from "./_attendance";
+import { PayItems } from "./_payitems";
+import { Policies } from "./_policy";
+import { Requests } from "./_requests";
 import { CARD, FIELD, HR_LEAVE_REASONS, HR_TABS, SEVERITY_TONE, WRAP } from "@/lib/constants";
 import type { Filter, HrBankMasked, HrBankRevealLog, HrEmployee, HrEntryTab, HrLeaver, HrSnapshot, Tab } from "@/lib/types";
 import Link from "next/link";
@@ -298,7 +302,7 @@ function Workforce({ d, f, page, period, left }: { d: HrSnapshot; f: Filter; pag
             {rows.rows.map((e) => (
               <TableRow key={e.id}>
                 <TableCell className="text-muted-foreground">{e.id}</TableCell>
-                <TableCell className="font-medium">{e.name}</TableCell>
+                <TableCell className="font-medium"><Link href={`/hr/person/${encodeURIComponent(String(e.id))}`} className="hover:underline">{e.name}</Link></TableCell>
                 <TableCell className="text-muted-foreground">{e.designation}</TableCell>
                 <TableCell>{e.branch}</TableCell>
                 <TableCell>{e.department}</TableCell>
@@ -528,7 +532,7 @@ function Payroll({ d, page, bank, reveals, period }: { d: HrSnapshot; page: numb
             {rows.rows.map((e) => (
               <TableRow key={e.id}>
                 <TableCell className="text-muted-foreground">{e.id}</TableCell>
-                <TableCell className="font-medium">{e.name}</TableCell>
+                <TableCell className="font-medium"><Link href={`/hr/person/${encodeURIComponent(String(e.id))}?tab=pay`} className="hover:underline">{e.name}</Link></TableCell>
                 <TableCell className="text-muted-foreground">{e.designation}</TableCell>
                 <TableCell>{e.branch}</TableCell>
                 <TableCell className="text-right tabular-nums">{rs(e.gross)}</TableCell>
@@ -681,7 +685,7 @@ function Roadmap({ d, period }: { d: HrSnapshot; period: string }) {
   );
 }
 
-export default async function HrPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; branch?: string; dept?: string; sort?: string; page?: string; e?: string; who?: string; day?: string; ok?: string }> }) {
+export default async function HrPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; branch?: string; dept?: string; sort?: string; page?: string; e?: string; who?: string; day?: string; ok?: string; period?: string; month?: string; year?: string; status?: string }> }) {
   // Payroll figures: only people the HR screen is open to (a shop or other role is sent to its own home).
   const email = await requireModule("hr");
   const q = await searchParams;
@@ -731,6 +735,10 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
           {tab === "leave" ? <Leave d={d} period={hr.period} /> : null}
           {tab === "flags" ? <Flags d={d} period={hr.period} /> : null}
           {tab === "roadmap" ? <Roadmap d={d} period={hr.period} /> : null}
+          {tab === "payitems" ? <PayItems employees={d.employees} period={/^\d{4}-(0[1-9]|1[0-2])$/.test(q.period || "") ? q.period! : hr.period} e={q.e} ok={q.ok} /> : null}
+          {tab === "requests" ? <Requests employees={d.employees} year={q.year} status={q.status} e={q.e} ok={q.ok} /> : null}
+          {tab === "attendance" ? <MonthSheet employees={d.employees} month={/^\d{4}-(0[1-9]|1[0-2])$/.test(q.month || "") ? q.month! : pktToday().slice(0, 7)} q={q.q} e={q.e} ok={q.ok} /> : null}
+          {tab === "policy" ? <Policies e={q.e} ok={q.ok} /> : null}
           {tab === "checkins" ? <CheckIns day={q.day} e={q.e} ok={q.ok} employees={d.employees} /> : null}
         </>
       ) : (

@@ -231,7 +231,6 @@ export function MyLeave({ pay, linked, rows, ready }: { pay: MyPayRead | null; l
       <div className="mt-4">
         <MyAttendance rows={rows} ready={ready} title={`Check-ins this year${ready && month ? ` (${thisMonth} day${thisMonth === 1 ? "" : "s"} this month)` : ""}`} />
       </div>
-      <p className="mt-3 text-xs text-muted-foreground">To ask for leave, speak to your manager or HR.</p>
     </>
   );
 }

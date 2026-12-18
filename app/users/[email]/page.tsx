@@ -28,6 +28,8 @@ import { endUserSessionsAction, saveUserProfileAction } from "@/lib/actions/user
 import { readSessionId } from "@/lib/services/auth";
 import { eventsOf, loginsOf, sessionViews } from "@/lib/services/user-activity";
 import { profileOf } from "@/lib/services/user-profiles";
+import { hrFullAccess } from "@/lib/live/hr";
+import { staffLoginOf } from "@/lib/services/staff-logins";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -75,7 +77,8 @@ export default async function UserPage({
   const since = new Date(now - days * 86_400_000);
   const base = `/users/${encodeURIComponent(p.email)}`;
 
-  const [logins, events, profile] = await Promise.all([loginsOf(p.email, since), eventsOf(p.email, since), profileOf(p.email)]);
+  const [logins, events, profile, staffLogin] = await Promise.all([loginsOf(p.email, since), eventsOf(p.email, since), profileOf(p.email), staffLoginOf(p.email)]);
+  const hrId = hrFullAccess(me) ? staffLogin?.employee_id?.trim() || "" : "";
   const sessions = sessionViews(logins, events.rows, now);
   const totals = personTotals(logins, sessions, events.rows, now);
   const status = statusOf(logins[0], now);
@@ -88,6 +91,7 @@ export default async function UserPage({
     <Shell title={p.name || p.email} email={me} info={<>One person: profile, every sign-in, the pages they opened in order and how long they stayed, and failed sign-ins. Role, shop and access are changed on Access.</>}>
       <p className="text-sm">
         <Link href="/users" className="text-muted-foreground hover:underline">← All users</Link>
+        {hrId ? <> · <Link href={`/hr/person/${encodeURIComponent(hrId)}`} className="underline">HR record: pay, leave, attendance</Link></> : null}
       </p>
       {error ? <p className={cn(card, "mt-3 p-4 text-sm text-destructive")}>{error}</p> : null}
       {sp.ok ? <p className={cn(card, "mt-3 p-4 text-sm")}>Saved.</p> : null}

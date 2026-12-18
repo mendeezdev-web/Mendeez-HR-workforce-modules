@@ -132,3 +132,22 @@ export async function mobileSignIn(mobile: string, password: string): Promise<st
   const ok = await checkPassword(password, email ? doc[email].hash : "s1$AAAAAAAAAAAAAAAAAAAAAA$AAAA");
   return email && ok ? email : "";
 }
+
+/** Links a login to an HR employee ID without touching its mobile number or password ("" unlinks). Throws "busy". */
+export async function linkEmployee(email: string, employeeId: string, by: string): Promise<void> {
+  const addr = email.toLowerCase();
+  const id = employeeId.trim().slice(0, 30);
+  const now = new Date().toISOString();
+  await change(by, (doc) => {
+    const old = doc[addr] || { mobile: "", employee_id: "" };
+    doc[addr] = { ...old, employee_id: id, updated_at: now, updated_by: by };
+  });
+}
+
+/** The login email linked to an HR employee ID, or "". */
+export async function emailOfEmployee(employeeId: string): Promise<string> {
+  const id = employeeId.trim();
+  if (!id) return "";
+  const doc = await readStaffLogins();
+  return Object.keys(doc).find((e) => doc[e].employee_id.trim() === id) || "";
+}

@@ -33,6 +33,11 @@ import { CheckIn } from "@/components/staff/check-in";
 import { MyAttendance, MyLeave, MyPay, PhoneKeys } from "@/components/staff/my-records";
 import { changeMyPasswordAction } from "@/lib/actions/staff";
 import { myPay } from "@/lib/live/my-pay";
+import { MyLeaveRequests } from "@/components/staff/my-leave";
+import { Flash } from "@/components/hr/people-ui";
+import { payslip, standingItems } from "@/lib/hr/pay";
+import { getLeaveDoc, getPayDoc, getPolicy, getRecurring } from "@/lib/live/hr-docs";
+import { employeeOf } from "@/lib/live/hr-people";
 import { attendanceOf, openCheckIn, pktDay } from "@/lib/services/staff-attendance";
 import { staffLoginOf } from "@/lib/services/staff-logins";
 import { passkeysOf } from "@/lib/services/staff-passkeys";
@@ -98,20 +103,30 @@ export default async function ProfilePage({
       : Promise.resolve({ ready: true, rows: [] }),
     tab === "pay" || tab === "leave" ? myPay(staff?.employee_id || "") : Promise.resolve(null),
   ]);
+  const empId = staff?.employee_id?.trim() || "";
+  const year = Number(pktDay().slice(0, 4));
+  const [policy, leaveDoc, emp] = tab === "leave" && empId ? await Promise.all([getPolicy(), getLeaveDoc(year), employeeOf(empId)]) : [null, null, null];
+  // HR's pay items for the latest cycle, on top of the payroll file
+  const latest = pay && pay.ok ? pay.rows[0] : undefined;
+  const [payDoc, standing] = tab === "pay" && latest ? await Promise.all([getPayDoc(latest.period), getRecurring()]) : [null, null];
+  const slip = latest && payDoc && standing
+    ? payslip(latest.period, empId, { gross: latest.e.gross, net: latest.e.net, penalty: latest.e.penalty, loan: latest.e.loan, advance: latest.e.advance, ot_amount: latest.e.ot_amount }, payDoc.items, standingItems(standing, empId, latest.period))
+    : null;
   const open = openCheckIn(att.rows);
   const sessions = sessionViews(logins, events.rows, now);
   const totals = personTotals(logins, sessions, events.rows, now);
   const jar = await cookies();
   const mySid = readSessionId(jar.get(SESSION_COOKIE)?.value);
   const others = sessions.filter((s) => s.open && s.id && s.id !== mySid);
-  const error = sp.e ? ERRORS[sp.e] || "That was not saved." : "";
+  const error = sp.e && ERRORS[sp.e] ? ERRORS[sp.e] : "";
   const okText = sp.ok ? OKS[sp.ok] || "Saved." : "";
   const selfFields = PROFILE_FIELDS.filter((f) => f.self);
 
   return (
     <Shell title="My profile" email={email} info={<>Your account: your details, where you are signed in, what you opened and when, and any failed sign-ins on your email. Only you and the people who run Users see this.</>}>
       {error ? <p className={cn(card, "p-4 text-sm text-destructive")}>{error}</p> : null}
-      {okText ? <p className={cn(card, "p-4 text-sm")}>{okText}</p> : null}
+      {okText && OKS[sp.ok || ""] ? <p className={cn(card, "p-4 text-sm")}>{okText}</p> : null}
+      {(!sp.e || !ERRORS[sp.e]) && (!sp.ok || !OKS[sp.ok]) ? <Flash e={sp.e} ok={sp.ok} /> : null}
       {sp.ended ? (
         <p className={cn(card, "p-4 text-sm")}>
           {sp.ended === "0" ? "There were no other sessions to end." : `${sp.ended} other session${sp.ended === "1" ? "" : "s"} ended. Those devices are signed out within about 2 minutes.`}
@@ -232,9 +247,37 @@ export default async function ProfilePage({
         </div>
       ) : null}
 
-      {tab === "pay" ? <MyPay pay={pay} linked={!!staff?.employee_id} /> : null}
+      {tab === "pay" ? (
+        <>
+          <MyPay pay={pay} linked={!!staff?.employee_id} />
+          {slip && (slip.adds.length || slip.cuts.length) ? (
+            <section className={cn(card, "mt-4 p-4")}>
+              <h2 className="text-sm font-medium">Added by HR on top of the file, {slip.period}</h2>
+              <ul className="mt-2 grid gap-1 text-sm">
+                {[...slip.adds, ...slip.cuts].map((i) => (
+                  <li key={i.id} className="flex justify-between gap-3">
+                    <span>{i.type}{i.note ? <span className="block text-xs text-muted-foreground">{i.note}</span> : null}</span>
+                    <span className={cn("tabular-nums", i.kind === "cut" ? "text-destructive" : "text-emerald-700 dark:text-emerald-400")}>{i.kind === "cut" ? "−" : "+"}Rs {Math.round(i.amount).toLocaleString("en-PK")}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-sm font-medium">Net after these: Rs {Math.round(slip.net ?? 0).toLocaleString("en-PK")}</p>
+            </section>
+          ) : null}
+        </>
+      ) : null}
 
-      {tab === "leave" ? <MyLeave pay={pay} linked={!!staff?.employee_id} rows={att.rows} ready={att.ready} /> : null}
+      {tab === "leave" ? (
+        <>
+          {policy && leaveDoc && emp && !emp.left ? (
+            <MyLeaveRequests doc={leaveDoc} policy={policy} employeeId={empId} joined={emp.e.doj} email={email} year={year} />
+          ) : (
+            <p className={cn(card, "mt-4 p-4 text-sm text-muted-foreground")}>HR has not linked your login to your employee record yet, so leave cannot be asked here. Ask HR.</p>
+          )}
+          <h2 className="mt-6 text-sm font-medium">From the payroll file and your check-ins</h2>
+          <MyLeave pay={pay} linked={!!staff?.employee_id} rows={att.rows} ready={att.ready} />
+        </>
+      ) : null}
 
       {tab === "journey" ? <Journey sessions={sessions} ready={events.ready} linkPages /> : null}
 
