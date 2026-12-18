@@ -4,6 +4,7 @@ import { getTargetProgress } from "@/lib/live/target-progress";
 import { getRetailDaily } from "@/lib/live/retail-daily";
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
+import { dbSelect, eq } from "@/lib/api/db";
 
 let cache: OutletTeamPack | null = null;
 
@@ -78,6 +79,42 @@ async function held() {
   return cache;
 }
 
+// A finished month's own targets, from its closed pay statement (app_commission_history): "Last month" must not show
+// this month's targets beside last month's sales (bug doc tab 79). Kept 10 minutes; a month not closed has none.
+const closedTargets = new Map<string, { at: number; byShop: Map<string, Map<string, Target>> | null }>();
+
+async function targetsOfClosedMonth(month: string): Promise<Map<string, Map<string, Target>> | null> {
+  const held = closedTargets.get(month);
+  if (held && Date.now() - held.at < 600_000) return held.byShop;
+  let byShop: Map<string, Map<string, Target>> | null = null;
+  try {
+    const rows = await dbSelect<{ staff: unknown }>("app_commission_history", `select=staff:feed->staff&month=${eq(month)}&limit=1`);
+    if (rows.length && Array.isArray(rows[0].staff)) {
+      byShop = new Map();
+      for (const item of rows[0].staff) {
+        if (!item || typeof item !== "object") continue;
+        const person = item as Record<string, unknown>;
+        const shop = text(person.store_code);
+        const id = text(person.code);
+        if (!shop || !id) continue;
+        const people = byShop.get(shop) || new Map<string, Target>();
+        people.set(id, {
+          name: text(person.name),
+          target: num(person.target),
+          achievement: person.achievement == null ? null : Math.round(num(person.achievement)),
+          projected: person.proj_achievement == null ? null : Math.round(num(person.proj_achievement)),
+        });
+        byShop.set(shop, people);
+      }
+    }
+  } catch (e) {
+    console.warn("[outlet-team] closed month not read:", e instanceof Error ? e.message : e);
+    return null;
+  }
+  closedTargets.set(month, { at: Date.now(), byShop });
+  return byShop;
+}
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -124,7 +161,10 @@ export async function getOutletTeam(code: string, raw: { range?: string; from?: 
   const empty = { range, ...window, month: "", saved: "", through: "", basisTo: "", elapsed: 0, days: 0, pace: 0, error: "", rows: [] as TeamRow[] };
   const pack = await held();
   if (!pack) return { ...empty, error: "The team list is not on this server." };
-  const goals = pack.targets.get(code) || new Map<string, Target>();
+  // "Last month": that month's own targets from its closed statement, not this month's board
+  const lastMonth = range === "last" ? window.from.slice(0, 7) : "";
+  const closed = lastMonth ? await targetsOfClosedMonth(lastMonth) : null;
+  const goals = (lastMonth ? closed?.get(code) : pack.targets.get(code)) || new Map<string, Target>();
   const by = new Map<string, { name: string; bills: number; units: number; sales: number; cap: number }>();
   for (const row of pack.daysByShop.get(code) || []) {
     if (row.d < window.from || row.d > window.to || !row.sp) continue;
@@ -153,6 +193,11 @@ export async function getOutletTeam(code: string, raw: { range?: string; from?: 
       };
     })
     .sort((a, b) => b.sales - a.sales || a.name.localeCompare(b.name));
+  if (lastMonth) {
+    const days = Number(window.to.slice(8, 10));
+    const month = closed ? `${lastMonth} closed` : `${lastMonth} (not closed yet, so no targets)`;
+    return { ...empty, month, saved: pack.saved, through: pack.through, basisTo: window.to, elapsed: days, days, pace: 100, rows };
+  }
   const pace = pack.days > 0 ? Math.round((pack.elapsed / pack.days) * 100) : 0;
   return { ...empty, month: pack.month, saved: pack.saved, through: pack.through, basisTo: pack.basisTo, elapsed: pack.elapsed, days: pack.days, pace, rows };
 }
