@@ -143,6 +143,7 @@ export async function countView(store: string, who: Who): Promise<CountView> {
       design: c?.design || p.id.split("|")[0],
       desc: c?.desc || "",
       colour: c?.colour || p.id.split("|")[1] || "",
+      img: c?.img || null,
       sizesRequired: p.sizes_required,
       sizes: p.sizes,
     };

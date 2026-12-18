@@ -625,6 +625,9 @@ export type DigestShop = {
   status: "none" | "open" | "done";
   started_at: string | null;
   finished_at: string | null;
+  /** pictures finished (taken or skipped) and pictures the walk needs; 0 and 0 when no walk was started */
+  pics_done: number;
+  pics_total: number;
   late: boolean;
   condition: number | null;
   compliance: number | null;
@@ -3962,7 +3965,7 @@ export type NewCustomersBuilt = { feed: NewCustomersFeed; metaReason: string | n
 
 export type OutletAuditCfg = { start: string; cards: number; deadline: string; friday: string; unresolved: number; working: number[]; holidays: string[] };
 
-export type OutletAuditCard = { design: string; desc: string; colour: string; category: string; price: number };
+export type OutletAuditCard = { design: string; desc: string; colour: string; category: string; price: number; img: string | null };
 
 export type DayFile = Record<string, unknown>;
 
@@ -3972,6 +3975,7 @@ export type CountCard = {
   desc: string;
   colour: string;
   category: string;
+  img: string | null;
   counted: number | null;
   expected: number | null;
   diff: number | null;
@@ -7308,7 +7312,7 @@ export type MonthDoc = { store: string; month: string; days: Record<string, Day>
 
 export type Loaded = { store: string; today: string; monthYm: string; rules: SelfAuditRules; book: Book | null; round: RoundDoc; month: MonthDoc; roundBefore: string; monthBefore: string };
 
-export type CountRow = { id: string; design: string; desc: string; colour: string; sizesRequired: boolean; sizes: { bc: string; size: string }[] };
+export type CountRow = { id: string; design: string; desc: string; colour: string; img: string | null; sizesRequired: boolean; sizes: { bc: string; size: string }[] };
 
 export type CountView = {
   store: string;

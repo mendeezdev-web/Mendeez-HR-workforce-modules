@@ -35,6 +35,8 @@ export function buildDigest(date: string, walks: WalkDoc[], defects: Defect[], a
       status: w ? w.status : "none",
       started_at: w ? w.started_at : null,
       finished_at: w?.finished_at || null,
+      pics_done: w ? (w.plan || []).filter((k) => w.stations?.[k]?.status === "done" || w.stations?.[k]?.status === "skipped").length : 0,
+      pics_total: w ? (w.plan || []).length : 0,
       late: !!(w?.finished_at && w.finished_at.slice(11, 16) > dueByFor(date)),
       condition: sc ? sc.condition : null,
       compliance: sc ? sc.compliance : null,

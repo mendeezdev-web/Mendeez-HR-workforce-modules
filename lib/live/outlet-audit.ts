@@ -78,6 +78,7 @@ async function bookOf(code: string) {
       colour: String(row.colour || ""),
       category: String(row.category || ""),
       price: Number(row.price) || 0,
+      img: typeof row.img === "string" && row.img ? row.img : null,
     });
   }
   return cards;
@@ -107,6 +108,7 @@ function cardsOf(day: DayFile, book: Map<string, OutletAuditCard>): CountCard[] 
       desc: card?.desc || "",
       colour: card?.colour || colourId || "",
       category: card?.category || "",
+      img: card?.img || null,
       counted: counts[id] ? Number(counts[id].n) || 0 : null,
       expected: show ? Number(result.expected) || 0 : null,
       diff,

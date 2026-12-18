@@ -14,6 +14,7 @@ import { getOutletAudit } from "@/lib/live/outlet-audit";
 import { pktToday } from "@/lib/services/dates";
 import { shopByCode } from "@/lib/shops";
 import { AllShopsAudit } from "@/components/all-shops-boards";
+import { ArticleThumb } from "@/components/article-thumb";
 
 export const dynamic = "force-dynamic";
 
@@ -159,7 +160,7 @@ export default async function OutletAuditPage({
           <TableBody>
             {cards.rows.map((row) => (
               <TableRow key={row.id}>
-                <TableCell>{row.design}{row.desc ? <span className="block text-muted-foreground">{row.desc}</span> : null}</TableCell>
+                <TableCell><span className="flex items-center gap-3"><ArticleThumb src={row.img} /><span>{row.design}{row.desc ? <span className="block text-muted-foreground">{row.desc}</span> : null}</span></span></TableCell>
                 <TableCell>{row.colour}</TableCell>
                 <TableCell className="text-right">{row.counted == null ? "—" : row.counted}</TableCell>
                 <TableCell className="text-right">{row.expected == null ? "Hidden" : row.expected}</TableCell>

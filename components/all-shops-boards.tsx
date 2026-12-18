@@ -6,6 +6,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { getLiveDigest } from "@/lib/live/pwalk-digest-live";
 import { getAuditBoard } from "@/lib/live/retail-audit";
 import { addDays } from "@/lib/services/dates";
+import { profileFor, seededKeys } from "@/lib/photo-walk/defs";
+import { pinsByStore } from "@/lib/records/photo-walks";
 
 // The "All shops" boards on Daily walk and Stock count, as the old dashboard had them: one row per shop the login can
 // see, today's state at a glance, a row opens that shop below. Shown only to logins with more than one shop.
@@ -26,6 +28,8 @@ export async function AllShopsWalk({ codes, current, date, today }: { codes: str
   } catch {
     digest = null;
   }
+  // Shop pins (where check-in and walks are measured from): confirmed, or still provisional. Missing = not pinned.
+  const pins = await pinsByStore().catch(() => null);
   const rows = digest ? digest.shops.filter((s) => codes.includes(s.code)) : [];
   const walked = rows.filter((s) => s.status === "done").length;
   const href = (d: string, shop = current) => `/outlets/walk?shop=${shop}${d === today ? "" : `&date=${d}`}`;
@@ -46,7 +50,10 @@ export async function AllShopsWalk({ codes, current, date, today }: { codes: str
         <p className="mt-3 text-sm text-red-700">The walks of all shops could not be read just now. Reload in a minute.</p>
       ) : (
         <>
-          <p className="mt-2 text-sm text-muted-foreground">{walked} of {rows.length} walked{rows.some((s) => s.status === "open") ? ` · ${rows.filter((s) => s.status === "open").length} in progress` : ""}</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {walked} of {rows.length} walked{rows.some((s) => s.status === "open") ? ` · ${rows.filter((s) => s.status === "open").length} in progress` : ""}
+            {digest.line ? <> · <b className="font-medium text-foreground">{digest.at.slice(11, 16)} digest:</b> {digest.line}</> : null}
+          </p>
           <div className="mt-2 overflow-x-auto">
             <Table>
               <TableHeader>
@@ -58,20 +65,30 @@ export async function AllShopsWalk({ codes, current, date, today }: { codes: str
                   <TableHead className="text-right">Issues</TableHead>
                   <TableHead className="text-right">Open defects</TableHead>
                   <TableHead>ASM</TableHead>
+                  <TableHead>Pin</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((s) => (
                   <TableRow key={s.code} className={s.code === current ? "bg-muted/60" : ""}>
-                    <TableCell><Link href={href(date, s.code)} className={s.code === current ? "font-semibold underline" : "underline"}>{s.name}</Link></TableCell>
+                    <TableCell>
+                      <Link href={href(date, s.code)} className={s.code === current ? "font-semibold underline" : "underline"}>{s.name}</Link>
+                      <span className="block text-xs text-muted-foreground">{profileFor(s.code)} · {seededKeys(s.code, date).length} pics</span>
+                    </TableCell>
                     <TableCell className={s.status === "done" ? (s.late ? "text-amber-700" : "text-emerald-700") : s.status === "open" ? "text-amber-700" : "text-muted-foreground"}>
-                      {s.status === "done" ? `done ${time(s.finished_at)}${s.late ? " (late)" : ""}` : s.status === "open" ? `in progress since ${time(s.started_at)}` : "not started"}
+                      {s.status === "done" ? `done ${time(s.finished_at)}${s.late ? " (late)" : ""}` : s.status === "open" ? (
+                        <>
+                          {s.pics_done} of {s.pics_total} pictures
+                          <span className="block text-xs">{s.pics_total > 0 && s.pics_done >= s.pics_total ? "all pictures in: ready to submit" : `in progress since ${time(s.started_at)}`}</span>
+                        </>
+                      ) : "Not started"}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{s.condition ?? "—"}</TableCell>
                     <TableCell className="text-right tabular-nums">{s.compliance ?? "—"}</TableCell>
                     <TableCell className="text-right tabular-nums">{s.status === "none" ? "—" : s.issues}</TableCell>
                     <TableCell className="text-right tabular-nums">{pill(s.open_defects, s.red_defects ? "red" : "amber")}</TableCell>
                     <TableCell>{s.asm_walk === "done" ? "visited" : s.asm_walk === "open" ? "pending" : s.visit_due ? <span className="text-red-700">due</span> : "—"}</TableCell>
+                    <TableCell>{!pins ? "—" : !pins[s.code] ? <span className="text-red-700">not pinned</span> : pins[s.code].provisional ? <span className="text-amber-700">provisional</span> : <span className="text-emerald-700">✓</span>}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

@@ -1,5 +1,6 @@
 // The shop's daily stock count: the form a shop types its counts into. Server components; the actions are in
 // lib/actions/self-audit.ts. The book quantities are never sent here: the rows only carry names and sizes.
+import { ArticleThumb } from "@/components/article-thumb";
 import { Info } from "@/components/info";
 import { REASON_ERROR_TEXT, SELF_AUDIT_FORMS_MESSAGES } from "@/lib/constants";
 import type { CountView } from "@/lib/types";
@@ -42,12 +43,15 @@ const SIZE_INPUT = "h-10 w-16 rounded-lg border bg-background px-2 text-right te
 const COUNT_GRID = "mt-3 grid items-start gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4";
 
 /** One card to count: the design and colour on the left, the box (or the size boxes underneath) on the right. */
-function CountCard({ row, children }: { row: { design: string; desc?: string | null; colour?: string | null }; children: React.ReactNode }) {
+function CountCard({ row, children }: { row: { design: string; desc?: string | null; colour?: string | null; img?: string | null }; children: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl bg-card px-3 py-2.5 ring-1 ring-foreground/10 focus-within:ring-2 focus-within:ring-ring/60">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{row.design}{row.colour ? <span className="font-normal text-muted-foreground"> · {row.colour}</span> : null}</p>
-        {row.desc ? <p className="truncate text-xs text-muted-foreground">{row.desc}</p> : null}
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <ArticleThumb src={row.img} size={48} />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium">{row.design}{row.colour ? <span className="font-normal text-muted-foreground"> · {row.colour}</span> : null}</p>
+          {row.desc ? <p className="truncate text-xs text-muted-foreground">{row.desc}</p> : null}
+        </div>
       </div>
       {children}
     </div>
@@ -147,9 +151,12 @@ export function CountForm({ view, shop }: { view: CountView; shop: string }) {
               <form key={row.id} action={explainCount} className="flex flex-col gap-3 rounded-xl bg-card p-3 ring-1 ring-foreground/10">
                 {shopField}
                 <input type="hidden" name="id" value={row.id} />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{row.design}{row.colour ? <span className="font-normal text-muted-foreground"> · {row.colour}</span> : null}</p>
-                  {row.desc ? <p className="truncate text-xs text-muted-foreground">{row.desc}</p> : null}
+                <div className="flex min-w-0 items-center gap-3">
+                  <ArticleThumb src={row.img} size={48} />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{row.design}{row.colour ? <span className="font-normal text-muted-foreground"> · {row.colour}</span> : null}</p>
+                    {row.desc ? <p className="truncate text-xs text-muted-foreground">{row.desc}</p> : null}
+                  </div>
                 </div>
                 <label className="flex flex-col gap-1 text-sm">
                   Reason
