@@ -123,7 +123,7 @@ export async function Policies({ e, ok }: { e?: string; ok?: string }) {
           <Num id="c-div" name="divisor" label="Days in a month for the daily rate" value={c.divisor} />
           <div className="grid gap-1.5">
             <Label htmlFor="c-shift">Shift starts</Label>
-            <Input id="c-shift" name="shift_start" defaultValue={c.shift_start} required pattern="([01]?[0-9]|2[0-3]):[0-5][0-9]" placeholder="09:00" />
+            <Input id="c-shift" name="shift_start" defaultValue={c.shift_start} required pattern="([01]?[0-9]|2[0-3]):[0-5][0-9]" placeholder="10:00" />
             <span className="text-xs text-muted-foreground">A person&apos;s HR file can set its own.</span>
           </div>
           <Num id="c-grace" name="late_grace_mins" label="Grace (minutes)" value={c.late_grace_mins} hint="Not late until after this." />

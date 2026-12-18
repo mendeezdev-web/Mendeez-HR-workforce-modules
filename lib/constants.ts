@@ -6352,7 +6352,7 @@ export const DEFAULT_HR_POLICY: import("@/lib/types").HrPolicy = {
   backdate_days: 7,
   pay_cut: {
     divisor: 30,
-    shift_start: "09:00",
+    shift_start: "10:00",
     late_grace_mins: 15,
     half_day_after_mins: 120,
     lates_per_cut: 3,

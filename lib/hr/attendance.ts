@@ -5,7 +5,7 @@ import { addDays, isWorkingDay, leaveDates } from "@/lib/hr/leave";
 
 const hm = (s: string) => {
   const m = s.match(/^(\d{1,2}):(\d{2})$/);
-  return m ? Number(m[1]) * 60 + Number(m[2]) : 9 * 60;
+  return m ? Number(m[1]) * 60 + Number(m[2]) : 10 * 60;
 };
 
 /** Minutes past PKT midnight of an ISO instant. */

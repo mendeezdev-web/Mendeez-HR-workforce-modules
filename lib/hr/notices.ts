@@ -27,7 +27,7 @@ const ERRORS: Record<string, string> = {
   "file-date": "A date is not valid.",
   "fb-kind": "Pick what kind of feedback it is.",
   "fb-text": "Write the feedback (at least 5 letters).",
-  "cut-shift_start": "Give the start time as hours and minutes, like 09:00.",
+  "cut-shift_start": "Give the start time as hours and minutes, like 10:00.",
   "cut-divisor": "Days in a month: between 20 and 31.",
   "cut-late_grace_mins": "Grace minutes: between 0 and 120.",
   "cut-half_day_after_mins": "Half day after: between 15 and 480 minutes.",

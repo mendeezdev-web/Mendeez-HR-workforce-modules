@@ -112,7 +112,7 @@ describe("monthAttendance", () => {
   const base = { month: "2026-12", employeeId: "E1", policy, marks: { marks: {} }, leave: [], today: "2026-12-18" };
   const row = (day: string, hhmm: string) => ({ id: 1, at: `${day}T${hhmm}:00+05:00`, day, email: "e", employee_id: "E1", kind: "in" as const, place: "s", place_name: "S", dist_m: 1 });
   it("marks late and half day from the first check-in", () => {
-    const a = monthAttendance({ ...base, rows: [row("2026-12-01", "09:05"), row("2026-12-02", "09:40"), row("2026-12-03", "11:30")] });
+    const a = monthAttendance({ ...base, rows: [row("2026-12-01", "10:05"), row("2026-12-02", "10:40"), row("2026-12-03", "12:30")] });
     const state = (d: string) => a.days.find((x) => x.day === d)!.state;
     expect(state("2026-12-01")).toBe("present");
     expect(state("2026-12-02")).toBe("late");
@@ -129,7 +129,7 @@ describe("monthAttendance", () => {
   it("lets a mark win over the check-in, and leave win over both", () => {
     const marks = { marks: { "E1|2026-12-02": { status: "absent" as const, note: "", by: "", at: "" } } };
     const leave = [{ id: "r", employee_id: "E1", email: "", name: "", type: "annual", from: "2026-12-03", to: "2026-12-03", days: 1, half: "" as const, reason: "", status: "approved" as const, source: "self" as const, by: "", at: "" }];
-    const a = monthAttendance({ ...base, marks, leave, rows: [row("2026-12-02", "09:00"), row("2026-12-03", "09:00")] });
+    const a = monthAttendance({ ...base, marks, leave, rows: [row("2026-12-02", "10:00"), row("2026-12-03", "10:00")] });
     expect(a.days.find((d) => d.day === "2026-12-02")!.state).toBe("absent");
     expect(a.days.find((d) => d.day === "2026-12-03")!.state).toBe("leave");
     expect(a.leave_paid).toBe(1);
