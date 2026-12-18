@@ -67,7 +67,7 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
     <Shell
       title="Admin expenses"
       email={email}
-      info={<>The admin expense sheet. Add your entries (any days, as many as you need), then press Send for approval at the bottom: they all go to Ata Sb together, who approves or rejects each one. Totals count the approved and waiting entries; rejected ones stay on the sheet but are left out.</>}
+      info={<>The admin expense sheet. Save your entries (any days, as many as you need), then tick them and press Send for approval at the bottom: they go to Ata Sb together, who approves or rejects each one. Totals count the approved and waiting entries; rejected ones stay on the sheet but are left out.</>}
     >
       <p className="text-sm">
         <Link href="/admin-desk" className="text-muted-foreground underline">Back to Admin and IT</Link>
@@ -105,7 +105,7 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
                 {ADMIN_EXPENSE_HEADS.map((h) => <NativeSelectOption key={h.key} value={h.key}>{h.label}</NativeSelectOption>)}
               </NativeSelect>
             </div>
-            <Button type="submit" className="w-fit">Add to my list</Button>
+            <Button type="submit" className="w-fit">Save</Button>
           </form>
         </CardContent>
       </Card>
@@ -201,7 +201,7 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
       {!readError ? (
         <Card className="mt-8">
           <CardHeader>
-            <CardTitle className="text-base">Your list, not sent yet ({drafts.length})</CardTitle>
+            <CardTitle className="text-base">Saved, not sent yet ({drafts.length})</CardTitle>
           </CardHeader>
           <CardContent>
             {drafts.length === 0 ? (
@@ -211,6 +211,7 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      <TableHead className="w-10"><span className="sr-only">Send</span></TableHead>
                       <TableHead>Date</TableHead>
                       <TableHead className="min-w-56">Account Titles &amp; Explanation</TableHead>
                       <TableHead>Head</TableHead>
@@ -221,6 +222,10 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
                   <TableBody>
                     {drafts.map((r) => (
                       <TableRow key={r.id}>
+                        <TableCell>
+                          {/* belongs to the Send form below (form=), so the Remove forms in this table stay separate */}
+                          <input type="checkbox" name="ids" value={r.id} form="send-drafts" defaultChecked aria-label={`Send ${r.title}`} className="size-4 accent-primary" />
+                        </TableCell>
                         <TableCell className="whitespace-nowrap">{dayText(r.date)} {r.date.slice(0, 4)}</TableCell>
                         <TableCell className="whitespace-normal">{r.title}</TableCell>
                         <TableCell>{ADMIN_EXPENSE_HEADS.find((h) => h.key === r.head)?.label}</TableCell>
@@ -237,16 +242,17 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
                   </TableBody>
                   <TableFooter>
                     <TableRow>
-                      <TableCell colSpan={3} className="font-medium">Total of your list</TableCell>
+                      <TableCell colSpan={4} className="font-medium">Total of your list</TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">{pkr.format(sumOf(drafts))}</TableCell>
                       <TableCell />
                     </TableRow>
                   </TableFooter>
                 </Table>
-                <form action={sendDraftsAction} className="mt-4 flex flex-wrap items-center gap-3">
+                <form id="send-drafts" action={sendDraftsAction} className="mt-4 flex flex-wrap items-center gap-3">
                   <input type="hidden" name="month" value={month} />
-                  <Button type="submit">Send for approval ({drafts.length} {drafts.length === 1 ? "entry" : "entries"}, Rs {pkr.format(sumOf(drafts))})</Button>
-                  <span className="text-xs text-muted-foreground">Sends everything in your list to Ata Sb in one go. Until then nobody else sees these entries.</span>
+                  <input type="hidden" name="pick" value="1" />
+                  <Button type="submit">Send for approval</Button>
+                  <span className="text-xs text-muted-foreground">Sends the ticked entries to Ata Sb in one go (all {drafts.length} are ticked to start, Rs {pkr.format(sumOf(drafts))}). Untick any to keep them here for later. Until sent, nobody else sees them.</span>
                 </form>
               </>
             )}

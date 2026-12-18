@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { saveHrEntry } from "@/lib/actions/hr-entry";
 import { entryExampleCsv, readEntryCsv, readEntryRow } from "@/lib/hr/tab-entry";
+import { readSheetFile, SHEET_ACCEPT } from "@/lib/hr/sheet-file";
 
 type FileRead = { name: string; rows: HrEntryRow[]; found: string[]; ignored: string[]; dropped: string[]; notes: string[] };
 
@@ -105,11 +106,12 @@ export function TabEntry({ tab, period, periodLabel }: { tab: HrEntryTab; period
     setDone("");
     setProblems([]);
     if (!f) return;
-    if (!/\.csv$/i.test(f.name)) {
-      setProblems(["Choose a .csv file. In Excel: File > Save as > CSV (comma delimited)."]);
+    const sheet = await readSheetFile(f);
+    if (!sheet.ok) {
+      setProblems([sheet.problem]);
       return;
     }
-    const res = readEntryCsv(tab, await f.text());
+    const res = readEntryCsv(tab, sheet.text);
     if (!res.ok) setProblems(res.problems);
     else setFile({ name: f.name, rows: res.rows, found: res.found, ignored: res.ignored, dropped: res.dropped, notes: res.notes });
   }
@@ -145,7 +147,7 @@ export function TabEntry({ tab, period, periodLabel }: { tab: HrEntryTab; period
         >
           <TabsList>
             <TabsTrigger value="form">Form</TabsTrigger>
-            <TabsTrigger value="file">CSV upload</TabsTrigger>
+            <TabsTrigger value="file">File upload</TabsTrigger>
           </TabsList>
 
           <TabsContent value="form">
@@ -160,8 +162,8 @@ export function TabEntry({ tab, period, periodLabel }: { tab: HrEntryTab; period
           <TabsContent value="file">
             <div className="mt-2 grid gap-4">
               <div className="grid gap-1.5">
-                <Label htmlFor={`hr-${tab}-file`}>File (.csv)</Label>
-                <Input id={`hr-${tab}-file`} type="file" accept=".csv,text/csv" onChange={(e) => onPick(e.target.files?.[0])} />
+                <Label htmlFor={`hr-${tab}-file`}>File (Excel .xlsx or .csv; the first sheet is read)</Label>
+                <Input id={`hr-${tab}-file`} type="file" accept={SHEET_ACCEPT} onChange={(e) => onPick(e.target.files?.[0])} />
               </div>
               {spec.list ? (
                 <Label>

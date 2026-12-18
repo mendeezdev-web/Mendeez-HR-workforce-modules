@@ -58,9 +58,13 @@ export async function sendDraftsAction(formData: FormData) {
   const email = await requireUser();
   if (!usesExpenses(email)) back("", "e=forbidden");
   const month = text(formData.get("month"), 7);
+  // the list ticks which saved entries go (bug doc tab 87); a form without ticks sends them all
+  const ticked = formData.get("pick") === "1";
+  const ids = new Set(formData.getAll("ids").map((v) => text(v, 20)).filter(Boolean));
+  if (ticked && ids.size === 0) back(month, "e=nonepicked");
   let flag = "ok=sent";
   try {
-    if ((await sendDrafts(email)) === 0) flag = "e=none";
+    if ((await sendDrafts(email, ticked ? ids : undefined)) === 0) flag = "e=none";
   } catch (e) {
     flag = failFlag(e);
   }

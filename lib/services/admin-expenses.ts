@@ -81,16 +81,18 @@ export async function draftsOf(email: string): Promise<AdminExpense[]> {
  * Sends every draft of this person to Ata Sb at once, whatever the dates: they become waiting entries. Returns how
  * many were sent. A month is changed only if it holds a draft of theirs.
  */
-export async function sendDrafts(email: string): Promise<number> {
+/** Sends `email`'s drafts for approval: all of them, or only the ids in `only` (the ticked ones). Returns how many. */
+export async function sendDrafts(email: string, only?: Set<string>): Promise<number> {
   const me = email.toLowerCase();
+  const picked = (id: string) => !only || only.has(id);
   let sent = 0;
   for (const month of openMonths()) {
-    const has = (await expensesOf(month)).some((e) => e.status === "draft" && e.by.toLowerCase() === me);
+    const has = (await expensesOf(month)).some((e) => e.status === "draft" && e.by.toLowerCase() === me && picked(e.id));
     if (!has) continue;
     await change(month, email, (doc) => {
       const at = new Date().toISOString();
       for (const [id, e] of Object.entries(doc)) {
-        if (e.status === "draft" && e.by.toLowerCase() === me) {
+        if (e.status === "draft" && e.by.toLowerCase() === me && picked(id)) {
           doc[id] = { ...e, status: "waiting", sent_at: at };
           sent++;
         }

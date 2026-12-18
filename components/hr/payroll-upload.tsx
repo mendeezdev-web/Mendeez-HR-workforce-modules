@@ -7,6 +7,7 @@ import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { checkPayrollUpload, savePayrollUpload } from "@/lib/actions/hr-upload";
 import { readPayrollCsv } from "@/lib/hr/payroll-file";
+import { readSheetFile, SHEET_ACCEPT } from "@/lib/hr/sheet-file";
 
 const num = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 
@@ -49,11 +50,12 @@ export function PayrollUpload({ defaultPeriod }: { defaultPeriod: string }) {
     reset();
     if (!f) return;
     setFile(f.name);
-    if (!/\.csv$/i.test(f.name)) {
-      setProblems(["Choose a .csv file. In Excel: File > Save as > CSV (comma delimited)."]);
+    const sheet = await readSheetFile(f);
+    if (!sheet.ok) {
+      setProblems([sheet.problem]);
       return;
     }
-    const res = readPayrollCsv(await f.text());
+    const res = readPayrollCsv(sheet.text);
     if (!res.ok) {
       setProblems(res.problems);
       return;
@@ -96,8 +98,8 @@ export function PayrollUpload({ defaultPeriod }: { defaultPeriod: string }) {
           <input type="month" value={period} onChange={(e) => onPeriod(e.target.value)} className="h-9 w-48 rounded-md border bg-background px-2" />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-muted-foreground">Payroll file (.csv)</span>
-          <input type="file" accept=".csv,text/csv" onChange={(e) => onPick(e.target.files?.[0])} className="text-sm" />
+          <span className="text-muted-foreground">Payroll file (Excel .xlsx or .csv; the first sheet is read)</span>
+          <input type="file" accept={SHEET_ACCEPT} onChange={(e) => onPick(e.target.files?.[0])} className="text-sm" />
         </label>
       </div>
 

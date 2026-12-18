@@ -47,7 +47,7 @@ export default async function HrUploadPage() {
   const bank = hrBankAccess(email);
 
   return (
-    <Shell title="Upload payroll" email={email} info={<><Link href="/hr" className="underline">HR</Link> shows the latest payroll month saved here. In Excel, open the month&apos;s payroll sheet and use File &gt; Save as &gt; CSV (comma delimited), then choose that file below. Nothing is saved until you press Save.</>}>
+    <Shell title="Upload payroll" email={email} info={<><Link href="/hr" className="underline">HR</Link> shows the latest payroll month saved here. Choose the month&apos;s payroll file below: the Excel file itself (.xlsx, its first sheet is read) or a CSV saved from it. Nothing is saved until you press Save.</>}>
       
       {readError ? (
         <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">The saved months could not be read ({readError}). You can still check a file; saving may fail until this clears.</p>
