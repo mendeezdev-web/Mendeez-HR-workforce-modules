@@ -5,7 +5,7 @@ import type { AppSidebarItem } from "@/lib/types";
 import { useState } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight, Circle, LogOut, MessageSquare, UserRound } from "lucide-react";
+import { ChevronRight, Circle, LogOut, MessageSquarePlus } from "lucide-react";
 import { logout } from "@/lib/actions/login";
 import { NAV_ICONS } from "@/components/nav-icons";
 import { Button } from "@/components/ui/button";
@@ -52,7 +52,18 @@ function carryQuery(href: string, child: string) {
   return query ? `${child}?${query}` : child;
 }
 
-export function AppSidebar({ email, items }: { email: string; items: AppSidebarItem[] }) {
+// The name shown on the profile card: the directory name, else the email's first part ("test-superadmin" -> "Test Superadmin").
+function displayName(name: string, email: string) {
+  const base = name.trim() || email.split("@")[0].replace(/[._-]+/g, " ");
+  return base.replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function initials(name: string) {
+  const parts = name.split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] || "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
+}
+
+export function AppSidebar({ email, name = "", items }: { email: string; name?: string; items: AppSidebarItem[] }) {
   const pathname = usePathname();
   const byId = new Map(items.map((item) => [item.id, item]));
   const here =
@@ -60,6 +71,9 @@ export function AppSidebar({ email, items }: { email: string; items: AppSidebarI
     items.find((item) => NAV_CHILDREN[item.id]?.some((child) => isCurrent(pathname, child.href)))?.id ??
     "";
   const [picked, setPicked] = useState("");
+  const feedbackHere = isCurrent(pathname, "/feedback");
+  const profileHere = isCurrent(pathname, "/profile");
+  const shown = displayName(name, email);
   const openId = picked === "none" ? "" : picked || here;
 
   return (
@@ -164,46 +178,53 @@ export function AppSidebar({ email, items }: { email: string; items: AppSidebarI
           );
         })}
       </SidebarContent>
-      <SidebarFooter>
+      <SidebarFooter className="gap-2 border-t border-sidebar-border">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              tooltip="Feedback"
-              isActive={isCurrent(pathname, "/feedback")}
+              tooltip="Send feedback"
+              isActive={feedbackHere}
               className={cn(
                 "hover:bg-foreground/5 hover:text-sidebar-foreground!",
-                isCurrent(pathname, "/feedback") && "hover:bg-sidebar-primary! hover:text-sidebar-primary-foreground!",
+                feedbackHere && "hover:bg-sidebar-primary! hover:text-sidebar-primary-foreground!",
               )}
-              render={<Link href={isCurrent(pathname, "/feedback") ? "/feedback" : `/feedback?from=${encodeURIComponent(pathname)}`} />}
+              render={<Link href={feedbackHere ? "/feedback" : `/feedback?from=${encodeURIComponent(pathname)}`} />}
             >
-              <NavIcon Icon={MessageSquare} />
-              <span className="text-xs font-medium">Feedback</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              tooltip="My profile"
-              isActive={isCurrent(pathname, "/profile")}
-              className={cn(
-                "hover:bg-foreground/5 hover:text-sidebar-foreground!",
-                isCurrent(pathname, "/profile") && "hover:bg-sidebar-primary! hover:text-sidebar-primary-foreground!",
-              )}
-              render={<Link href="/profile" />}
-            >
-              <NavIcon Icon={UserRound} />
-              <span className="flex min-w-0 flex-col leading-tight">
-                <span className="text-xs font-medium">My profile</span>
-                <span className="truncate text-[11px] opacity-70">{email}</span>
-              </span>
+              <NavIcon Icon={MessageSquarePlus} />
+              <span>Send feedback</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-        <form action={logout}>
-          <Button variant="outline" size="sm" className="w-full" type="submit">
-            <LogOut />
-            <span className="group-data-[collapsible=icon]:hidden">Sign out</span>
-          </Button>
-        </form>
+        <div className="flex items-center gap-1 rounded-lg bg-foreground/[0.03] p-1 ring-1 ring-sidebar-border group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:ring-0">
+          <Link
+            href="/profile"
+            title="My profile"
+            aria-current={profileHere ? "page" : undefined}
+            className={cn(
+              "flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1.5 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+              profileHere ? "bg-sidebar-primary text-sidebar-primary-foreground" : "hover:bg-foreground/5",
+              "group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:p-0",
+            )}
+          >
+            <span
+              className={cn(
+                "grid size-8 flex-none place-items-center rounded-full text-xs font-semibold",
+                profileHere ? "bg-sidebar-primary-foreground/20" : "bg-sidebar-primary/15 text-sidebar-primary dark:text-sidebar-foreground",
+              )}
+            >
+              {initials(shown)}
+            </span>
+            <span className="min-w-0 flex-1 leading-tight group-data-[collapsible=icon]:hidden">
+              <span className="block truncate text-sm font-medium">{shown}</span>
+              <span className={cn("block truncate text-xs", profileHere ? "opacity-80" : "text-muted-foreground")}>{email}</span>
+            </span>
+          </Link>
+          <form action={logout}>
+            <Button variant="ghost" size="icon" type="submit" title="Sign out" aria-label="Sign out" className="text-muted-foreground hover:text-foreground">
+              <LogOut />
+            </Button>
+          </form>
+        </div>
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

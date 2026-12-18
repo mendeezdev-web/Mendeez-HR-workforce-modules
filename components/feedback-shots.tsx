@@ -128,10 +128,10 @@ export function FeedbackShots({ name }: { name: string }) {
         }}
       />
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={full} onClick={() => picker.current?.click()}>
+        <Button type="button" variant="outline" disabled={full} onClick={() => picker.current?.click()}>
           <ImagePlus /> Add screenshot
         </Button>
-        <span className="text-xs text-muted-foreground">
+        <span className="text-sm text-muted-foreground">
           {busy ? "Adding…" : `Up to ${FEEDBACK_SHOTS_MAX}. You can also paste one (Ctrl+V).`}
         </span>
       </div>
@@ -140,7 +140,7 @@ export function FeedbackShots({ name }: { name: string }) {
           {shots.map((s) => (
             <li key={s.key} className="relative">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={s.preview} alt="Screenshot to send" className="h-20 w-auto rounded-md border object-cover" />
+              <img src={s.preview} alt="Screenshot to send" className="h-24 w-auto rounded-lg border object-cover" />
               <button
                 type="button"
                 onClick={() => remove(s.key)}
@@ -153,7 +153,7 @@ export function FeedbackShots({ name }: { name: string }) {
           ))}
         </ul>
       ) : null}
-      {error ? <p className="text-xs text-red-600">{error}</p> : null}
+      {error ? <p className="text-sm text-red-700 dark:text-red-400">{error}</p> : null}
     </div>
   );
 }

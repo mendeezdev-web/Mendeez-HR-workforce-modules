@@ -9,7 +9,7 @@ import { SubmitWatcher } from "@/components/form-busy";
 import { PageTrack } from "@/components/page-track";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { navFor } from "@/lib/access";
+import { navFor, person } from "@/lib/access";
 import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
 import { readSession } from "@/lib/services/auth";
 import { isReadOnlyLogin } from "@/lib/session";
@@ -48,7 +48,7 @@ export default async function RootLayout({
           <SidebarProvider>
             {email ? (
               <>
-                <AppSidebar email={email} items={navFor(email)} />
+                <AppSidebar email={email} name={person(email)?.name || ""} items={navFor(email)} />
                 <SidebarInset>
                   {/* shop logins can look but not save until their module is cut over from the live dashboard */}
                   {isReadOnlyLogin(email) ? (

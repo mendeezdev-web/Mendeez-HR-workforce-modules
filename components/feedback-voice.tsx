@@ -132,18 +132,18 @@ export function FeedbackVoice({ target, languageField }: { target: string; langu
     <div className="grid gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
         {phase === "recording" ? (
-          <Button type="button" size="sm" variant="destructive" onClick={stop}>
+          <Button type="button" variant="destructive" onClick={stop}>
             <Square /> Stop ({seconds}s of {FEEDBACK_VOICE_MAX_S}s)
           </Button>
         ) : (
-          <Button type="button" size="sm" variant="outline" onClick={start} disabled={phase === "working"}>
+          <Button type="button" variant="outline" onClick={start} disabled={phase === "working"}>
             <Mic /> {phase === "working" ? "Writing it out…" : "Record a voice note"}
           </Button>
         )}
-        <span className="text-xs text-muted-foreground">Speak in any language; it is written out in English.</span>
+        <span className="text-sm text-muted-foreground">Speak in any language; it is written out in English.</span>
       </div>
-      {note ? <p className="text-xs text-emerald-700">{note}</p> : null}
-      {error ? <p className="text-xs text-red-700">{error}</p> : null}
+      {note ? <p className="text-sm text-emerald-700 dark:text-emerald-400">{note}</p> : null}
+      {error ? <p className="text-sm text-red-700 dark:text-red-400">{error}</p> : null}
     </div>
   );
 }
