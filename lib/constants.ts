@@ -6245,7 +6245,9 @@ export const ADMIN_EXPENSE_BACK_DAYS = 120;
 export const ADMIN_EXPENSE_MAX_AMOUNT = 10_000_000;
 
 export const ADMIN_EXPENSE_MESSAGES: Record<string, [ok: boolean, text: string]> = {
-  added: [true, "Saved and sent to Ata Sb for approval."],
+  added: [true, "Added to your list below. Nothing is sent yet: add as many as you need, then press Send for approval at the bottom."],
+  sent: [true, "Sent to Ata Sb for approval."],
+  none: [false, "You have no entries waiting to be sent."],
   approved: [true, "Approved."],
   rejected: [true, "Rejected."],
   removed: [true, "Removed."],

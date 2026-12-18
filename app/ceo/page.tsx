@@ -6,6 +6,9 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ask } from "@/lib/actions/ceo";
 import { writeMorningBrief } from "@/lib/actions/ceo-brief";
 import { readAppConfig } from "@/lib/live/app-config";
+import { ADMIN_EXPENSE_HEADS, ADMIN_EXPENSE_MESSAGES } from "@/lib/constants";
+import { approveAllExpensesAction, decideExpenseAction } from "@/lib/actions/admin-expenses";
+import { approvesExpenses, waitingEntries } from "@/lib/services/admin-expenses";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableRow, TableCell } from "@/components/ui/table";
@@ -33,7 +36,7 @@ function pktTime(iso: string) {
   return new Date(Date.parse(iso) + 5 * 3600_000).toISOString().slice(0, 16).replace("T", " ") + " PKT";
 }
 
-export default async function CeoPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; note?: string; brief?: string }> }) {
+export default async function CeoPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; note?: string; brief?: string; ok?: string }> }) {
   const email = await requireModule("ceo");
   const q = await searchParams;
   let error = "";
@@ -47,6 +50,9 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
     }
   }
   const escalations = await getEscalations().catch(() => null);
+  // Admin expenses the team sent for approval (Admin > Expenses): decided here or on the sheet
+  const expenses = approvesExpenses(email) ? await waitingEntries().catch(() => null) : null;
+  const expenseMsg = ADMIN_EXPENSE_MESSAGES[q.ok || q.e || ""];
   const notes = slicePage(await ceoNotes(), readPage(q.note));
   const banks = slicePage(snap?.banks || [], readPage(q.page));
   // The ledger posts most cost of sales when the month is closed, so this month's net is far too high until then.
@@ -80,6 +86,44 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
       {q.e === "key" ? <ReadMore text="Add GEMINI_API_KEY to mendeez-live/.env.local, then restart. The numbers above stay. The strategist does not answer without that key." lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" /> : null}
       {q.e === "1" ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">The strategist did not answer. The ledger above is unchanged.</p> : null}
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      {expenseMsg && (q.ok || q.e) && expenseMsg[1] ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-3 text-sm">{expenseMsg[1]}</p> : null}
+      {expenses?.length ? (
+        <section className="mt-6 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-sm font-medium">Admin expenses for your approval ({expenses.length}, Rs {money(expenses.reduce((s, e) => s + e.amount, 0)).replace(/^Rs\s*/, "")})</h2>
+            <Link href="/admin-desk/expenses" className="text-xs underline">Open the sheet</Link>
+          </div>
+          <ul className="mt-3 grid gap-3">
+            {expenses.slice(0, 15).map((e) => (
+              <li key={e.id} className="text-sm">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <span>
+                    {e.title}
+                    <span className="block text-xs text-muted-foreground">{e.date} · {ADMIN_EXPENSE_HEADS.find((h) => h.key === e.head)?.label} · by {e.by_name}</span>
+                  </span>
+                  <span className="font-medium tabular-nums">{money(e.amount)}</span>
+                </div>
+                <form action={decideExpenseAction} className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <input type="hidden" name="return" value="ceo" />
+                  <input type="hidden" name="month" value={e.date.slice(0, 7)} />
+                  <input type="hidden" name="id" value={e.id} />
+                  <Input name="note" maxLength={200} placeholder="Note (needed to reject)" className="h-8 w-48" />
+                  <Button type="submit" size="sm" name="decision" value="approved">Approve</Button>
+                  <Button type="submit" size="sm" variant="outline" name="decision" value="rejected">Reject</Button>
+                </form>
+              </li>
+            ))}
+          </ul>
+          {expenses.length > 15 ? <p className="mt-2 text-xs text-muted-foreground">{expenses.length - 15} more on the sheet.</p> : null}
+          {[...new Set(expenses.map((e) => e.date.slice(0, 7)))].map((m) => (
+            <form key={m} action={approveAllExpensesAction} className="mt-3">
+              <input type="hidden" name="return" value="ceo" />
+              <input type="hidden" name="month" value={m} />
+              <Button type="submit" size="sm" variant="outline">Approve all of {m}</Button>
+            </form>
+          ))}
+        </section>
+      ) : null}
       <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Needs your attention</h2>
       {escalations ? (
         <>

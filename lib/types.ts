@@ -9479,7 +9479,10 @@ export type AdminExpense = {
   by_name: string;
   /** ISO time it was entered */
   at: string;
-  status: "waiting" | "approved" | "rejected";
+  /** "draft": entered but not sent yet, visible to the person who entered it only */
+  status: "draft" | "waiting" | "approved" | "rejected";
+  /** ISO time the person pressed Send for approval */
+  sent_at?: string;
   decided_by?: string;
   decided_at?: string;
   note?: string;

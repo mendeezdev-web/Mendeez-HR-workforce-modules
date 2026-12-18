@@ -1,21 +1,24 @@
 "use server";
 
-// Admin expense sheet actions (bug doc tab 78). Anyone who may use the sheet adds entries; only Ata Sb (APPROVERS)
+// Admin expense sheet actions (bug doc tabs 79 and 83). Anyone who may use the sheet adds entries (drafts), then sends them all together; only Ata Sb (APPROVERS)
 // approves or rejects them; the person who entered a waiting entry may remove it. Every action re-checks who is signed in.
 import { ADMIN_EXPENSE_BACK_DAYS, ADMIN_EXPENSE_MAX_AMOUNT, ADMIN_EXPENSES_PAGE } from "@/lib/constants";
 import { redirect } from "next/navigation";
 import { person } from "@/lib/access";
 import { requireUser } from "@/lib/session";
 import { addDays, isDay, pktToday } from "@/lib/services/dates";
-import { addExpense, approveAllWaiting, approvesExpenses, decideExpense, isHead, isMonth, removeExpense, usesExpenses } from "@/lib/services/admin-expenses";
+import { addExpense, approveAllWaiting, approvesExpenses, decideExpense, isHead, isMonth, removeExpense, sendDrafts, usesExpenses } from "@/lib/services/admin-expenses";
 
 function text(value: FormDataEntryValue | null, max: number) {
   return String(value ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
-function back(month: string, flag: string): never {
-  const m = isMonth(month) ? `month=${month}&` : "";
-  redirect(`${ADMIN_EXPENSES_PAGE}?${m}${flag}`);
+/** Where a decision goes back to: the CEO page when it was made there, else the expense sheet. */
+const pageOf = (formData: FormData) => (formData.get("return") === "ceo" ? "/ceo" : ADMIN_EXPENSES_PAGE);
+
+function back(month: string, flag: string, page = ADMIN_EXPENSES_PAGE): never {
+  const m = isMonth(month) && page === ADMIN_EXPENSES_PAGE ? `month=${month}&` : "";
+  redirect(`${page}?${m}${flag}`);
 }
 
 const known = new Set(["gone", "forbidden", "busy"]);
@@ -46,37 +49,54 @@ export async function addExpenseAction(formData: FormData) {
   } catch (e) {
     flag = failFlag(e);
   }
+  // the form comes back on the day just used, so several entries for one day need no re-picking
+  back(month, `${flag}&date=${date}`);
+}
+
+/** Sends all of this person's drafts to Ata Sb in one go. */
+export async function sendDraftsAction(formData: FormData) {
+  const email = await requireUser();
+  if (!usesExpenses(email)) back("", "e=forbidden");
+  const month = text(formData.get("month"), 7);
+  let flag = "ok=sent";
+  try {
+    if ((await sendDrafts(email)) === 0) flag = "e=none";
+  } catch (e) {
+    flag = failFlag(e);
+  }
   back(month, flag);
 }
 
 export async function decideExpenseAction(formData: FormData) {
   const email = await requireUser();
   const month = text(formData.get("month"), 7);
-  if (!approvesExpenses(email)) back(month, "e=forbidden");
+  const page = pageOf(formData);
+  if (!approvesExpenses(email)) back(month, "e=forbidden", page);
   const id = text(formData.get("id"), 20);
   const status = formData.get("decision") === "rejected" ? "rejected" : "approved";
   const note = text(formData.get("note"), 200);
-  if (status === "rejected" && note.length < 3) back(month, "e=reject-note");
+  if (status === "rejected" && note.length < 3) back(month, "e=reject-note", page);
   let flag = `ok=${status}`;
   try {
     await decideExpense(month, id, status, email, note);
   } catch (e) {
     flag = failFlag(e);
   }
-  back(month, flag);
+  back(month, flag, page);
 }
 
 export async function approveAllExpensesAction(formData: FormData) {
   const email = await requireUser();
   const month = text(formData.get("month"), 7);
-  if (!approvesExpenses(email) || !isMonth(month)) back(month, "e=forbidden");
+  const page = pageOf(formData);
+  if (!approvesExpenses(email) || !isMonth(month)) back(month, "e=forbidden", page);
   let flag = "ok=approved-all";
   try {
     await approveAllWaiting(month, email);
   } catch (e) {
     flag = failFlag(e);
   }
-  back(month, flag);
+  back(month, flag, page);
 }
 
 export async function removeExpenseAction(formData: FormData) {

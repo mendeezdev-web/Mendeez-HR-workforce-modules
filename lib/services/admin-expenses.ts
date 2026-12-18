@@ -1,6 +1,7 @@
 // The admin expense sheet (bug doc tab 78): the head office's expense entries in the columns of the paper sheet
 // (S. No., Date, Account Titles & Explanation, Amount, the five expense heads, Total). Every entry waits for Ata Sb
-// (APPROVERS) to approve or reject it.
+// (APPROVERS) to approve or reject it. An entry starts as a draft that only its author sees; the author adds as many
+// as they need, for any days, then sends them all at once with one button (sendDrafts).
 //
 // One app_config document per month, ADMIN_EXPENSES_KEY + "YYYY-MM", keyed by entry id; the month is the month of the
 // expense date. Writes check that nobody saved in between and retry once. Server-only.
@@ -45,6 +46,12 @@ export async function waitingCount(months: string[] = openMonths()): Promise<{ n
   return { n: waiting.length, amount: waiting.reduce((a, e) => a + e.amount, 0) };
 }
 
+/** Every waiting entry over the open months, oldest date first, for the CEO's list. Months that cannot be read count as none. */
+export async function waitingEntries(): Promise<AdminExpense[]> {
+  const lists = await Promise.all(openMonths().map((m) => expensesOf(m).catch(() => [] as AdminExpense[])));
+  return lists.flat().filter((e) => e.status === "waiting").sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at));
+}
+
 async function change(month: string, by: string, edit: (doc: AdminExpenseMonth) => void): Promise<void> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const row = await readAppConfigRow<AdminExpenseMonth>(keyOf(month));
@@ -55,11 +62,42 @@ async function change(month: string, by: string, edit: (doc: AdminExpenseMonth) 
   throw new Error("busy");
 }
 
+/** Adds an entry as a draft: only its author sees it, and Ata Sb gets nothing until sendDrafts. */
 export async function addExpense(entry: Omit<AdminExpense, "id" | "status">): Promise<void> {
   const id = randomBytes(6).toString("hex");
   await change(entry.date.slice(0, 7), entry.by, (doc) => {
-    doc[id] = { ...entry, id, status: "waiting" };
+    doc[id] = { ...entry, id, status: "draft" };
   });
+}
+
+/** One person's drafts over every month an entry may be dated in, oldest date first. Throws when a month cannot be read. */
+export async function draftsOf(email: string): Promise<AdminExpense[]> {
+  const me = email.toLowerCase();
+  const lists = await Promise.all(openMonths().map((m) => expensesOf(m)));
+  return lists.flat().filter((e) => e.status === "draft" && e.by.toLowerCase() === me).sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at));
+}
+
+/**
+ * Sends every draft of this person to Ata Sb at once, whatever the dates: they become waiting entries. Returns how
+ * many were sent. A month is changed only if it holds a draft of theirs.
+ */
+export async function sendDrafts(email: string): Promise<number> {
+  const me = email.toLowerCase();
+  let sent = 0;
+  for (const month of openMonths()) {
+    const has = (await expensesOf(month)).some((e) => e.status === "draft" && e.by.toLowerCase() === me);
+    if (!has) continue;
+    await change(month, email, (doc) => {
+      const at = new Date().toISOString();
+      for (const [id, e] of Object.entries(doc)) {
+        if (e.status === "draft" && e.by.toLowerCase() === me) {
+          doc[id] = { ...e, status: "waiting", sent_at: at };
+          sent++;
+        }
+      }
+    });
+  }
+  return sent;
 }
 
 /** Approve or reject one waiting entry. Throws "gone" when it is not there or not waiting any more. */
@@ -86,11 +124,11 @@ export async function approveAllWaiting(month: string, by: string): Promise<numb
   return n;
 }
 
-/** Removes a waiting entry; only the person who entered it may. Throws "gone" or "forbidden". */
+/** Removes a draft or a waiting entry; only the person who entered it may. Throws "gone" or "forbidden". */
 export async function removeExpense(month: string, id: string, by: string): Promise<void> {
   await change(month, by, (doc) => {
     const e = doc[id];
-    if (!e || e.status !== "waiting") throw new Error("gone");
+    if (!e || (e.status !== "waiting" && e.status !== "draft")) throw new Error("gone");
     if (e.by.toLowerCase() !== by.toLowerCase()) throw new Error("forbidden");
     delete doc[id];
   });

@@ -11,10 +11,10 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { homeFor } from "@/lib/access";
-import { addExpenseAction, approveAllExpensesAction, decideExpenseAction, removeExpenseAction } from "@/lib/actions/admin-expenses";
+import { addExpenseAction, approveAllExpensesAction, decideExpenseAction, removeExpenseAction, sendDraftsAction } from "@/lib/actions/admin-expenses";
 import { requireUser } from "@/lib/session";
 import { monthStart, pktToday } from "@/lib/services/dates";
-import { approvesExpenses, expensesOf, isMonth, usesExpenses } from "@/lib/services/admin-expenses";
+import { approvesExpenses, draftsOf, expensesOf, isMonth, usesExpenses } from "@/lib/services/admin-expenses";
 import { userMessage } from "@/lib/services/errors";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +26,7 @@ const monthName = (m: string) => new Date(m + "-01T00:00:00Z").toLocaleString("e
 const dayText = (d: string) => new Date(d + "T00:00:00Z").toLocaleString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 const STATUS: Record<AdminExpense["status"], { label: string; variant: "secondary" | "outline" | "destructive" }> = {
+  draft: { label: "Not sent yet", variant: "outline" },
   waiting: { label: "Waiting for Ata Sb", variant: "outline" },
   approved: { label: "Approved", variant: "secondary" },
   rejected: { label: "Rejected", variant: "destructive" },
@@ -33,7 +34,7 @@ const STATUS: Record<AdminExpense["status"], { label: string; variant: "secondar
 
 // Admin > Expenses (bug doc tab 78): the expense sheet in the columns of the paper format. Entries go to Ata Sb for
 // approval; a rejected entry stays on the sheet, struck through, and is left out of the totals.
-export default async function AdminExpensesPage({ searchParams }: { searchParams: Promise<{ month?: string; ok?: string; e?: string }> }) {
+export default async function AdminExpensesPage({ searchParams }: { searchParams: Promise<{ month?: string; ok?: string; e?: string; date?: string }> }) {
   const email = await requireUser();
   if (!usesExpenses(email)) redirect(homeFor(email));
   const sp = await searchParams;
@@ -43,12 +44,15 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
   const approver = approvesExpenses(email);
 
   let rows: AdminExpense[] = [];
+  let drafts: AdminExpense[] = [];
   let readError = "";
   try {
-    rows = await expensesOf(month);
+    // drafts are the author's own and stay off the sheet until they are sent
+    [rows, drafts] = await Promise.all([expensesOf(month).then((l) => l.filter((r) => r.status !== "draft")), draftsOf(email)]);
   } catch (e) {
     readError = userMessage(e, "The sheet could not be read.");
   }
+  const formDate = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) && sp.date <= today ? sp.date : today;
   const counted = rows.filter((r) => r.status !== "rejected");
   const waiting = rows.filter((r) => r.status === "waiting");
   const sumOf = (list: AdminExpense[]) => list.reduce((a, r) => a + r.amount, 0);
@@ -63,7 +67,7 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
     <Shell
       title="Admin expenses"
       email={email}
-      info={<>The admin expense sheet. Each entry is sent to Ata Sb, who approves or rejects it. Totals count the approved and waiting entries; rejected ones stay on the sheet but are left out.</>}
+      info={<>The admin expense sheet. Add your entries (any days, as many as you need), then press Send for approval at the bottom: they all go to Ata Sb together, who approves or rejects each one. Totals count the approved and waiting entries; rejected ones stay on the sheet but are left out.</>}
     >
       <p className="text-sm">
         <Link href="/admin-desk" className="text-muted-foreground underline">Back to Admin and IT</Link>
@@ -84,7 +88,7 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
           <form action={addExpenseAction} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[10rem_1fr_9rem_14rem_auto] lg:items-end">
             <div className="grid gap-1.5">
               <Label htmlFor="x-date">Date</Label>
-              <Input id="x-date" name="date" type="date" required defaultValue={today} max={today} />
+              <Input id="x-date" name="date" type="date" required defaultValue={formDate} max={today} />
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="x-title">Account title &amp; explanation</Label>
@@ -101,7 +105,7 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
                 {ADMIN_EXPENSE_HEADS.map((h) => <NativeSelectOption key={h.key} value={h.key}>{h.label}</NativeSelectOption>)}
               </NativeSelect>
             </div>
-            <Button type="submit" className="w-fit">Send for approval</Button>
+            <Button type="submit" className="w-fit">Add to my list</Button>
           </form>
         </CardContent>
       </Card>
@@ -192,6 +196,62 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
             </TableFooter>
           ) : null}
         </Table>
+      ) : null}
+
+      {!readError ? (
+        <Card className="mt-8">
+          <CardHeader>
+            <CardTitle className="text-base">Your list, not sent yet ({drafts.length})</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {drafts.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nothing in your list. Add entries above, for one day or many days, and they appear here until you send them.</p>
+            ) : (
+              <>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead className="min-w-56">Account Titles &amp; Explanation</TableHead>
+                      <TableHead>Head</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {drafts.map((r) => (
+                      <TableRow key={r.id}>
+                        <TableCell className="whitespace-nowrap">{dayText(r.date)} {r.date.slice(0, 4)}</TableCell>
+                        <TableCell className="whitespace-normal">{r.title}</TableCell>
+                        <TableCell>{ADMIN_EXPENSE_HEADS.find((h) => h.key === r.head)?.label}</TableCell>
+                        <TableCell className="text-right tabular-nums">{pkr.format(r.amount)}</TableCell>
+                        <TableCell>
+                          <form action={removeExpenseAction}>
+                            <input type="hidden" name="month" value={r.date.slice(0, 7)} />
+                            <input type="hidden" name="id" value={r.id} />
+                            <Button type="submit" size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground">Remove</Button>
+                          </form>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={3} className="font-medium">Total of your list</TableCell>
+                      <TableCell className="text-right font-semibold tabular-nums">{pkr.format(sumOf(drafts))}</TableCell>
+                      <TableCell />
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+                <form action={sendDraftsAction} className="mt-4 flex flex-wrap items-center gap-3">
+                  <input type="hidden" name="month" value={month} />
+                  <Button type="submit">Send for approval ({drafts.length} {drafts.length === 1 ? "entry" : "entries"}, Rs {pkr.format(sumOf(drafts))})</Button>
+                  <span className="text-xs text-muted-foreground">Sends everything in your list to Ata Sb in one go. Until then nobody else sees these entries.</span>
+                </form>
+              </>
+            )}
+          </CardContent>
+        </Card>
       ) : null}
     </Shell>
   );
