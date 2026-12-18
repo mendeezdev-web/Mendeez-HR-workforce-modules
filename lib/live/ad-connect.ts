@@ -1,14 +1,16 @@
-// Live TikTok and Snapchat ad figures, read straight from each platform's Marketing API once it is connected.
+// Live TikTok, Snapchat and Google Ads figures, read straight from each platform's Marketing API once it is connected.
 //
 // Connecting: a person with the Marketing screen presses "Connect" on Marketing, signs in to the platform and approves
 // read access. The platform sends them back to /api/oauth/<channel>/callback with a one-time code, which is swapped
 // here for a token. The token is sealed (lib/services/secret-box.ts) and kept in app_config (AD_TOKENS_KEY); it is
-// never shown on a page. The app's own ID and secret come from Vercel: TIKTOK_APP_ID / TIKTOK_APP_SECRET and
-// SNAP_CLIENT_ID / SNAP_CLIENT_SECRET. Until they are set, the buttons say what is missing.
+// never shown on a page. The app's own ID and secret come from Vercel: TIKTOK_APP_ID / TIKTOK_APP_SECRET,
+// SNAP_CLIENT_ID / SNAP_CLIENT_SECRET, and for Google GOOGLE_ADS_CLIENT_ID / GOOGLE_ADS_CLIENT_SECRET plus
+// GOOGLE_ADS_DEVELOPER_TOKEN (and GOOGLE_ADS_LOGIN_CUSTOMER_ID, the manager account, when the account sits under one).
+// Until they are set, the buttons say what is missing.
 //
 // Figures: this month to today, and the 7 days before today (Meta's this_month and last_7d), in the account's currency.
-// TikTok's long-term token does not expire; Snapchat's access token lasts 30 minutes and is renewed from the stored
-// refresh token each time. Server-only.
+// TikTok's long-term token does not expire; Snapchat's and Google's access tokens are short and are renewed from the
+// stored refresh token each time. Server-only.
 import { AD_CHANNELS, AD_TOKENS_KEY } from "@/lib/constants";
 import type { AdChannelId, AdChannelPeriod } from "@/lib/types";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
@@ -34,10 +36,19 @@ export type AdConnection = {
 const TIKTOK_API = "https://business-api.tiktok.com/open_api/v1.3";
 const SNAP_AUTH = "https://accounts.snapchat.com/login/oauth2";
 const SNAP_API = "https://adsapi.snapchat.com/v1";
+const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
+const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
+// Google retires an Ads API version about a year after it comes out. The newest that answers is used and remembered;
+// GOOGLE_ADS_API_VERSION (e.g. v23) puts one first.
+const GOOGLE_ADS_VERSIONS = ["v24", "v23", "v22", "v21"];
 
 const env = (k: string) => (process.env[k] || "").trim();
-const app = (id: AdChannelId) =>
-  id === "tiktok" ? { id: env("TIKTOK_APP_ID"), secret: env("TIKTOK_APP_SECRET"), keys: ["TIKTOK_APP_ID", "TIKTOK_APP_SECRET"] } : { id: env("SNAP_CLIENT_ID"), secret: env("SNAP_CLIENT_SECRET"), keys: ["SNAP_CLIENT_ID", "SNAP_CLIENT_SECRET"] };
+const APP_KEYS: Record<AdChannelId, [id: string, secret: string, ...more: string[]]> = {
+  tiktok: ["TIKTOK_APP_ID", "TIKTOK_APP_SECRET"],
+  snapchat: ["SNAP_CLIENT_ID", "SNAP_CLIENT_SECRET"],
+  google: ["GOOGLE_ADS_CLIENT_ID", "GOOGLE_ADS_CLIENT_SECRET", "GOOGLE_ADS_DEVELOPER_TOKEN"],
+};
+const app = (id: AdChannelId) => ({ id: env(APP_KEYS[id][0]), secret: env(APP_KEYS[id][1]), keys: APP_KEYS[id] as string[] });
 const channel = (id: AdChannelId) => AD_CHANNELS.find((c) => c.id === id)!;
 export const isAdChannel = (v: string): v is AdChannelId => AD_CHANNELS.some((c) => c.id === v);
 
@@ -49,8 +60,12 @@ export function callbackUrl(origin: string, id: AdChannelId) {
 /** The platform's sign-in page for this channel. */
 export function authorizeUrl(id: AdChannelId, origin: string, state: string): string {
   const a = app(id);
-  if (!a.id || !a.secret) throw new Error("app-not-set");
+  if (app(id).keys.some((k) => !env(k))) throw new Error("app-not-set");
   const redirect = callbackUrl(origin, id);
+  if (id === "google") {
+    const q = new URLSearchParams({ client_id: a.id, redirect_uri: redirect, response_type: "code", scope: "https://www.googleapis.com/auth/adwords", access_type: "offline", prompt: "consent", include_granted_scopes: "true", state });
+    return `${GOOGLE_AUTH}?${q}`;
+  }
   if (id === "tiktok") {
     return `https://business-api.tiktok.com/portal/auth?app_id=${encodeURIComponent(a.id)}&state=${encodeURIComponent(state)}&redirect_uri=${encodeURIComponent(redirect)}`;
   }
@@ -84,8 +99,8 @@ async function tiktokJson(path: string, init: RequestInit & { token?: string }) 
   return body.data || {};
 }
 
-async function snapToken(form: Record<string, string>) {
-  const res = await fetch(`${SNAP_AUTH}/access_token`, {
+async function snapToken(form: Record<string, string>, url = `${SNAP_AUTH}/access_token`, who = "Snapchat") {
+  const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(form),
@@ -93,23 +108,27 @@ async function snapToken(form: Record<string, string>) {
     signal: AbortSignal.timeout(20_000),
   });
   const body = (await res.json().catch(() => null)) as { access_token?: string; refresh_token?: string; error?: string; error_description?: string } | null;
-  if (!res.ok || !body?.access_token) throw new Error(`Snapchat: ${body?.error_description || body?.error || `HTTP ${res.status}`}`);
+  if (!res.ok || !body?.access_token) throw new Error(`${who}: ${body?.error_description || body?.error || `HTTP ${res.status}`}`);
   return body;
 }
 
 /** Swaps the one-time code from the platform for a token and stores it sealed. Throws a plain message. */
 export async function finishConnect(id: AdChannelId, code: string, origin: string, by: string): Promise<void> {
   const a = app(id);
-  if (!a.id || !a.secret) throw new Error("app-not-set");
+  if (a.keys.some((k) => !env(k))) throw new Error("app-not-set");
   let secret = "";
   if (id === "tiktok") {
     const data = await tiktokJson("/oauth2/access_token/", { method: "POST", body: JSON.stringify({ app_id: a.id, secret: a.secret, auth_code: code }) });
     secret = String(data.access_token || "");
     const ids = (Array.isArray(data.advertiser_ids) ? data.advertiser_ids : []).map(String);
     if (ids.length && !ids.includes(channel("tiktok").accountId)) throw new Error(`that login cannot see the Mendeez TikTok account (${channel("tiktok").accountId})`);
-  } else {
+  } else if (id === "snapchat") {
     const t = await snapToken({ grant_type: "authorization_code", client_id: a.id, client_secret: a.secret, code, redirect_uri: callbackUrl(origin, id) });
     secret = String(t.refresh_token || "");
+  } else {
+    const t = await snapToken({ grant_type: "authorization_code", client_id: a.id, client_secret: a.secret, code, redirect_uri: callbackUrl(origin, id) }, GOOGLE_TOKEN, "Google");
+    secret = String(t.refresh_token || "");
+    if (!secret) throw new Error("Google gave no refresh token: remove the dashboard's access at myaccount.google.com/permissions and connect again");
   }
   if (!secret) throw new Error("the platform did not give a token");
   await changeTokens(by, (doc) => {
@@ -212,6 +231,50 @@ async function snapFigures(refresh: string, by: string): Promise<{ currency: "US
   return { currency, month, week };
 }
 
+let googleVersion = "";
+
+async function googleFigures(refresh: string): Promise<{ currency: "PKR" | "USD"; month: AdChannelPeriod; week: AdChannelPeriod }> {
+  const a = app("google");
+  const t = await snapToken({ grant_type: "refresh_token", refresh_token: refresh, client_id: a.id, client_secret: a.secret }, GOOGLE_TOKEN, "Google");
+  const customer = channel("google").accountId;
+  const manager = env("GOOGLE_ADS_LOGIN_CUSTOMER_ID").replace(/\D/g, "");
+  const headers: Record<string, string> = { Authorization: `Bearer ${t.access_token}`, "developer-token": env("GOOGLE_ADS_DEVELOPER_TOKEN"), "Content-Type": "application/json" };
+  if (manager) headers["login-customer-id"] = manager;
+  const search = async (query: string) => {
+    const preferred = env("GOOGLE_ADS_API_VERSION");
+    const versions = [...new Set([googleVersion, preferred, ...GOOGLE_ADS_VERSIONS].filter(Boolean))];
+    let last = "";
+    for (const v of versions) {
+      const res = await fetch(`https://googleads.googleapis.com/${v}/customers/${customer}/googleAds:search`, { method: "POST", headers, body: JSON.stringify({ query }), cache: "no-store", signal: AbortSignal.timeout(20_000) });
+      if (res.status === 404) {
+        last = `API version ${v} not found`;
+        continue;
+      }
+      const body = (await res.json().catch(() => null)) as { results?: Record<string, Record<string, string | number>>[]; error?: { message?: string; details?: { errors?: { message?: string }[] }[] } } | null;
+      if (!res.ok) throw new Error(`Google: ${body?.error?.details?.[0]?.errors?.[0]?.message || body?.error?.message || `HTTP ${res.status}`}`);
+      googleVersion = v;
+      return body?.results || [];
+    }
+    throw new Error(`Google: ${last || "no API version answered"}`);
+  };
+  const period = async (from: string, to: string): Promise<AdChannelPeriod> => {
+    const rows = await search(`SELECT customer.currency_code, metrics.cost_micros, metrics.conversions, metrics.conversions_value FROM customer WHERE segments.date BETWEEN '${from}' AND '${to}'`);
+    let spend = 0;
+    let purchases = 0;
+    let revenue = 0;
+    for (const r of rows) {
+      spend += (Number(r.metrics?.costMicros) || 0) / 1e6;
+      purchases += Number(r.metrics?.conversions) || 0;
+      revenue += Number(r.metrics?.conversionsValue) || 0;
+    }
+    return { spend, purchases, revenue };
+  };
+  const cur = await search("SELECT customer.currency_code FROM customer LIMIT 1");
+  const currency = String(cur[0]?.customer?.currencyCode || "PKR") === "USD" ? "USD" : "PKR";
+  const [month, week] = await Promise.all([period(pktDay().slice(0, 8) + "01", pktDay()), period(pktDay(-7), pktDay(-1))]);
+  return { currency, month, week };
+}
+
 export type LiveAdFigures = { currency: "USD" | "PKR"; month: AdChannelPeriod; week: AdChannelPeriod; at: string };
 
 const liveCache = new Map<AdChannelId, { t: number; v: LiveAdFigures }>();
@@ -225,13 +288,16 @@ export async function liveAdFigures(id: AdChannelId): Promise<LiveAdFigures | nu
   if (!t) return null;
   const secret = openSealed(t.sealed);
   if (!secret) throw new Error("the stored key can no longer be read: press Connect again");
-  if (!app(id).id || !app(id).secret) throw new Error("the app ID or secret is missing in Vercel");
+  const gone = app(id).keys.filter((k) => !env(k));
+  if (gone.length) throw new Error(`${gone.join(" and ")} missing in Vercel`);
   let v: LiveAdFigures;
   if (id === "tiktok") {
     const [month, week] = await Promise.all([tiktokPeriod(secret, pktDay().slice(0, 8) + "01", pktDay()), tiktokPeriod(secret, pktDay(-7), pktDay(-1))]);
     v = { currency: "PKR", month, week, at: new Date().toISOString() };
-  } else {
+  } else if (id === "snapchat") {
     v = { ...(await snapFigures(secret, t.by)), at: new Date().toISOString() };
+  } else {
+    v = { ...(await googleFigures(secret)), at: new Date().toISOString() };
   }
   liveCache.set(id, { t: Date.now(), v });
   return v;

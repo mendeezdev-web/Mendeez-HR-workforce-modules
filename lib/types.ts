@@ -9274,7 +9274,7 @@ export type CompetitorScan = {
 
 // ---- lib/live/ad-channels ----
 
-export type AdChannelId = "tiktok" | "snapchat";
+export type AdChannelId = "tiktok" | "snapchat" | "google";
 
 export type AdChannelPeriod = { spend: number; purchases: number; revenue: number };
 

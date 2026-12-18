@@ -6073,6 +6073,8 @@ export const AD_CHANNELS_KEY = "marketing_ad_channels";
 export const AD_CHANNELS = [
   { id: "tiktok", label: "TikTok", accountId: "7177202828169986049" },
   { id: "snapchat", label: "Snapchat", accountId: "b72425b3-c617-4093-ad72-e8a9306a265c" },
+  // Google Ads customer 133-350-4497, written without dashes as the Google Ads API wants it
+  { id: "google", label: "Google", accountId: "1333504497" },
 ] as const;
 
 /** A stored figure older than this many days is marked as old on the page. */
@@ -6084,6 +6086,8 @@ export const AD_TOKENS_KEY = "marketing_ad_tokens";
 export const AD_CONNECT_MESSAGES: Record<string, [ok: boolean, text: string]> = {
   "connected-tiktok": [true, "TikTok is connected. Its figures are now read live."],
   "connected-snapchat": [true, "Snapchat is connected. Its figures are now read live."],
+  "connected-google": [true, "Google Ads is connected. Its figures are now read live."],
+  "disconnected-google": [true, "Google Ads is disconnected."],
   "disconnected-tiktok": [true, "TikTok is disconnected."],
   "disconnected-snapchat": [true, "Snapchat is disconnected."],
   "connect-app": [false, "The platform's app ID and secret are not in Vercel yet, so it cannot be connected."],

@@ -14,6 +14,10 @@ const HOW: Record<string, { where: string; steps: string }> = {
     where: "business-api.tiktok.com → Become a Developer → Create App (reporting / ad-account read)",
     steps: "Put the redirect address below in the app, then add its App ID and Secret in Vercel as TIKTOK_APP_ID and TIKTOK_APP_SECRET.",
   },
+  google: {
+    where: "Google Ads → Tools → API Center for a developer token (Basic access), and console.cloud.google.com → enable the Google Ads API → Credentials → OAuth client ID (Web application)",
+    steps: "Put the redirect address below in the OAuth client, then add GOOGLE_ADS_CLIENT_ID, GOOGLE_ADS_CLIENT_SECRET and GOOGLE_ADS_DEVELOPER_TOKEN in Vercel (and GOOGLE_ADS_LOGIN_CUSTOMER_ID if the account sits under a manager account). Connect with a Google login that can see account 133-350-4497.",
+  },
   snapchat: {
     where: "business.snapchat.com → Business Details → OAuth Apps → New OAuth App (an organization admin)",
     steps: "Put the redirect address below in the app, then add its Client ID and Client Secret in Vercel as SNAP_CLIENT_ID and SNAP_CLIENT_SECRET.",
@@ -33,7 +37,7 @@ export async function ConnectTab({ ok, error }: { ok?: string; error?: string })
       <p className="mt-4 text-sm text-muted-foreground">
         Connect each ad account once. After that its spend, purchases and ROAS are read from the platform whenever Marketing opens, next to Meta. The key the platform gives back is stored encrypted and never shown.
       </p>
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         {connections.map((c) => {
           const view = views.find((v) => v.id === c.id);
           return (

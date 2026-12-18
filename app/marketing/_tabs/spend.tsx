@@ -207,12 +207,12 @@ async function AdSpendLedger() {
     }
   }
   const channels = await adChannelViews();
-  const others = ["Google", "SMS"];
+  const others = ["SMS"];
 
   return (
     <>
       <h2 className={SECTION}>Ad and SMS spend this month</h2>
-      <p className="mt-2 text-sm text-muted-foreground">Meta is read live when this page opens, month to date, all Mendeez ad accounts. TikTok and Snapchat are read live once connected under Ad accounts; until then the last daily Supermetrics pull is shown with its date. None of it is added to the run-rate above.</p>
+      <p className="mt-2 text-sm text-muted-foreground">Meta is read live when this page opens, month to date, all Mendeez ad accounts. TikTok, Snapchat and Google are read live once connected under Ad accounts; until then the last daily Supermetrics pull is shown with its date. None of it is added to the run-rate above.</p>
       {note ? <p className="mt-2 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">{note}</p> : null}
       <div className={MARKETING_TABLE_WRAP}>
         <Table>

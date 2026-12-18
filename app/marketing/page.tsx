@@ -105,12 +105,12 @@ export default async function MarketingPage({
   // Overview (Meta)
   let error = "";
   let meta = null as Awaited<ReturnType<typeof getMeta>> | null;
-  if (!metaConfigured()) error = "Add META_ACCESS_TOKEN to mendeez-live/.env.local, then restart. META_AD_ACCOUNT_ID is already set. Google, TikTok, and Snapchat are not connected.";
+  if (!metaConfigured()) error = "Add META_ACCESS_TOKEN to mendeez-live/.env.local, then restart. META_AD_ACCOUNT_ID is already set.";
   else {
     try {
       meta = await getMeta();
     } catch (e) {
-      error = `${metaProblem(e)} Google is not connected.`;
+      error = metaProblem(e);
     }
   }
 
@@ -121,7 +121,7 @@ export default async function MarketingPage({
   return (
     <Shell title="Marketing" email={email}>
       {tabs}
-      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Meta spend is read when this page opens. TikTok and Snapchat are read live once they are connected under Ad accounts; until then the last daily Supermetrics pull is shown with its date. Snapchat is billed in dollars and shown in rupees. Google stays blank until that account is connected.</Info></p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Meta spend is read when this page opens. TikTok, Snapchat and Google are read live once they are connected under Ad accounts; until then the last daily pull is shown with its date, or nothing. Snapchat is billed in dollars and shown in rupees.</Info></p>
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {meta ? (
         <>
@@ -158,7 +158,6 @@ export default async function MarketingPage({
       ) : null}
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Other channels</h2>
       <ul className="mt-2 grid gap-2 text-sm">
-        <li className={CARD + " px-4 py-3"}>Google · not connected</li>
         {channels.map((c) => c.asOf ? (
           <li key={c.id} className={CARD + " px-4 py-3"}>
             <p>{c.label} · {money(c.month.spend)} this month · {money(c.week.spend)} last 7 days</p>
