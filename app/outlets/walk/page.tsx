@@ -4,6 +4,7 @@ import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { person, requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave, scopeFor } from "@/lib/access-shops";
@@ -11,19 +12,24 @@ import {
   confirmPinAction,
   defectChangeAction,
   finishVisitAction,
+  finishWalkAction,
   reviewVisitStationAction,
   saveVisitAction,
+  skipStationAction,
   skipVisitStationAction,
   startVisitAction,
+  startWalkAction,
 } from "@/lib/actions/photo-walk";
 import { complaintCount } from "@/lib/records/photo-walk";
 import { DefectActions } from "@/components/photo-walk/defect-actions";
 import { FinishVisit, ReviewPicture } from "@/components/photo-walk/visit-actions";
 import { VisitForm } from "@/components/photo-walk/visit-form";
+import { FinishForm } from "@/components/photo-walk/finish-form";
 import { GpsButton } from "@/components/photo-walk/gps-button";
 import { SkipForm } from "@/components/photo-walk/skip-form";
 import { StationPhoto } from "@/components/photo-walk/station-photo";
 import { getOutletWalk } from "@/lib/live/outlet-walk";
+import { shopByCode } from "@/lib/shops";
 import { AllShopsWalk } from "@/components/all-shops-boards";
 
 export const dynamic = "force-dynamic";
@@ -53,10 +59,15 @@ async function readWalk(code: string, date: string | undefined): Promise<{ data:
   }
 }
 
+function mark(ok: boolean | null) {
+  if (ok == null) return "—";
+  return ok ? "Yes" : "No";
+}
+
 export default async function OutletWalkPage({
   searchParams,
 }: {
-  searchParams: Promise<{ shop?: string; date?: string; page?: string }>;
+  searchParams: Promise<{ shop?: string; date?: string; page?: string; station?: string }>;
 }) {
   const email = await requireModule("outlets");
   const raw = await searchParams;
@@ -81,7 +92,9 @@ export default async function OutletWalkPage({
   const headOffice = (await scopeFor(email)).all;
   // The ASM visit: head office at any shop, a regional manager at the shops of their territory (the shop list above).
   const visits = headOffice || (!locked && person(email)?.role === "regional_manager");
+  const walkId = `PW-${shop.code}-${data.today}`;
   const visitLeft = data.visit.stations.filter((s) => s.status !== "done" && s.status !== "skipped").length;
+  const stations = slicePage(data.day?.stations || [], readPage(raw.station));
   const defects = slicePage(data.defects, readPage(raw.page));
   const query = { shop: shop.code, date: data.date === data.today ? undefined : data.date };
 
@@ -93,17 +106,145 @@ export default async function OutletWalkPage({
         {visits && data.date === data.today ? <a href="#asm-visit" className="text-sm underline">ASM visit</a> : null}
       </div>
       <ReadMore
-        text={`${shop.name}. This page is the ASM visit: the visit pictures, the cash count against the books, what was seen, the shelf check, attendance, and the complaints register. The shop's own daily picture walk is no longer done.`}
+        text={`${shop.name}. The daily walk is pictures of the shop, taken in the shop, before ${data.due === "17:00" ? "5:00 pm on Friday" : "1:00 pm"}. Condition is what the pictures showed. Compliance is on time, inside the shop, and without a flag. A defect stays open until a later picture shows it gone.`}
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
       {shops.length > 1 ? <AllShopsWalk codes={shops.map((item) => item.code)} current={shop.code} date={data.date} today={data.today} /> : null}
       {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
 
-      {headOffice && data.date === data.today && data.pin !== "confirmed" ? (
-        <div className="mt-4">
-          <GpsButton label="Confirm shop location" run={confirmPinAction.bind(null, shop.code)} />
-        </div>
+      <form action="/outlets/walk" className="mt-3 flex flex-wrap items-end gap-2">
+        <input type="hidden" name="shop" value={shop.code} />
+        <label className="text-sm">Day <input type="date" name="date" defaultValue={data.date} max={data.today} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
+        <Button type="submit" variant="outline">Show</Button>
+        {data.date !== data.today ? <Link href={`/outlets/walk?shop=${shop.code}`} className="text-sm underline">Today</Link> : null}
+      </form>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {data.week.map((day) => (
+          <Link key={day.date} href={day.date === data.today ? `/outlets/walk?shop=${shop.code}` : `/outlets/walk?shop=${shop.code}&date=${day.date}`} className={`rounded-lg px-3 py-2 text-center text-sm ring-1 ring-foreground/10 ${day.date === data.date ? "bg-primary text-primary-foreground" : "bg-card"}`}>
+            <span className="block">{dayLabel(day.date)}</span>
+            <span className="block">{day.status === "done" ? (day.condition == null ? "Done" : day.condition + "%") : day.status === "open" ? `${day.done}/${day.of || "—"}` : "—"}</span>
+          </Link>
+        ))}
+      </div>
+
+      {data.day ? (
+        <>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Tile label={data.date === data.today ? "Today" : dayLabel(data.date)} value={data.day.status === "done" ? `Done ${data.day.finished}` : data.day.status === "open" ? "In progress" : "Not started"} detail={data.day.status === "open" ? `${data.day.stations.filter((row) => row.status === "done" || row.status === "skipped").length} of ${data.day.stations.length} pictures` : `Due by ${data.due}`} />
+            <Tile label="Condition" value={data.day.condition == null ? "—" : data.day.condition + "%"} />
+            <Tile label="Compliance" value={data.day.compliance == null ? "—" : data.day.compliance + "%"} />
+            <Tile label="Open defects" value={String(data.openDefects)} detail={data.pin === "confirmed" ? "Shop location confirmed" : data.pin === "provisional" ? "Shop location not confirmed" : "Shop location not pinned"} />
+          </div>
+          {data.day.flags.length ? <ReadMore text={data.day.flags.join(" · ")} lines={2} className="mt-3 text-sm text-amber-700" /> : null}
+          {data.day.critical ? <p className="mt-2 text-sm text-red-700">{data.day.critical} critical {data.day.critical === 1 ? "issue" : "issues"} on this walk.</p> : null}
+          {data.day.reported ? <ReadMore text={`Reported: ${data.day.reported}${data.day.note ? ` — ${data.day.note}` : ""}`} lines={2} className="mt-2 text-sm" /> : null}
+          {data.day.remarks.length ? (
+            <div className="mt-4 overflow-x-auto">
+              <Table>
+                <TableHeader><TableRow><TableHead>Check</TableHead><TableHead>Answer</TableHead><TableHead>Note</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {data.day.remarks.map((row) => (
+                    <TableRow key={row.label}>
+                      <TableCell>{row.label}</TableCell>
+                      <TableCell className={row.ok === false ? "font-medium text-red-700" : ""}>{row.label === "Staff present" ? row.detail || "—" : mark(row.ok)}</TableCell>
+                      <TableCell>{row.label === "Staff present" ? "" : row.detail}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ) : null}
+          {data.day.issues.length ? (
+            <ul className="mt-4 space-y-1 text-sm">
+              {data.day.issues.map((issue, index) => (
+                <li key={index}><ReadMore text={`${issue.station ? `${issue.station}: ` : ""}${issue.text}`} lines={2} className={issue.severity === "critical" || issue.severity === "high" ? "text-red-700" : ""} /></li>
+              ))}
+            </ul>
+          ) : null}
+          {stations.total ? (
+            <>
+              <h2 className="mt-6 text-sm font-medium">Pictures</h2>
+              <div className="mt-3 overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Place</TableHead>
+                      <TableHead>Picture</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Retakes</TableHead>
+                      <TableHead>Note</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {stations.rows.map((row) => (
+                      <TableRow key={row.key}>
+                        <TableCell>{row.label}</TableCell>
+                        <TableCell>
+                          {row.photo ? (
+                            <a href={`/api/walk/photo?id=${encodeURIComponent(row.photo)}`} target="_blank" rel="noreferrer">
+                              {/* eslint-disable-next-line @next/next/no-img-element -- served by our own route, already sized */}
+                              <img src={`/api/walk/photo?id=${encodeURIComponent(row.photo)}`} alt={`${row.label} picture`} loading="lazy" className="h-12 w-16 rounded object-cover ring-1 ring-foreground/10" />
+                            </a>
+                          ) : "—"}
+                        </TableCell>
+                        <TableCell>{row.status === "done" ? "Accepted" : row.status === "skipped" ? "Skipped" : "Waiting"}</TableCell>
+                        <TableCell className="text-right">{row.retakes || "—"}</TableCell>
+                        <TableCell>{row.skip || (row.forced ? "Flagged for review" : "")}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <Pager {...stations} href={(n) => pageHref("/outlets/walk", query, n, "station")} />
+            </>
+          ) : null}
+        </>
+      ) : null}
+
+      {data.date === data.today ? (
+        <section className="mt-6">
+          <h2 className="text-sm font-medium">Today&apos;s pictures</h2>
+          {!data.day || data.day.status === "none" ? (
+            <div className="mt-3">
+              <GpsButton label="Start today's walk" run={startWalkAction.bind(null, shop.code)} />
+            </div>
+          ) : data.day.status === "done" ? (
+            <p className="mt-2 text-sm">This walk is finished.</p>
+          ) : (
+            <ul className="mt-3 space-y-3 text-sm">
+              {data.day.stations
+                .filter((s) => s.status !== "done" && s.status !== "skipped")
+                .map((s) => (
+                  <li key={s.key} className="flex flex-wrap items-center gap-3">
+                    <span className="w-56">
+                      {s.label}{s.status === "received" ? " · photo received" : ""}
+                      {s.retake ? (
+                        <span className="mt-1 flex items-start gap-2 text-xs text-red-700">
+                          {s.photo ? (
+                            // eslint-disable-next-line @next/next/no-img-element -- served by our own route, already sized
+                            <img src={`/api/walk/photo?id=${encodeURIComponent(s.photo)}`} alt={`${s.label}, the picture sent back`} loading="lazy" className="h-10 w-12 flex-none rounded object-cover ring-1 ring-foreground/10" />
+                          ) : null}
+                          <span>Picture received but sent back: {s.retake} Take it again.</span>
+                        </span>
+                      ) : null}
+                    </span>
+                    <StationPhoto walkId={walkId} station={s.key} label={s.label} />
+                    <SkipForm station={s.key} label={s.label} run={skipStationAction.bind(null, shop.code)} />
+                  </li>
+                ))}
+            </ul>
+          )}
+          {data.day?.status === "open" && data.day.stations.every((s) => s.status === "done" || s.status === "skipped") ? (
+            <FinishForm label={shop.name} run={finishWalkAction.bind(null, shop.code)} />
+          ) : null}
+          {headOffice && data.pin !== "confirmed" ? (
+            <div className="mt-4">
+              <GpsButton label="Confirm shop location" run={confirmPinAction.bind(null, shop.code)} />
+            </div>
+          ) : null}
+        </section>
       ) : null}
 
       {visits && data.date === data.today ? (
@@ -232,7 +373,7 @@ export default async function OutletWalkPage({
           </TableBody>
         </Table>
       </div>
-      <Pager {...defects} href={(n) => pageHref("/outlets/walk", query, n)} />
+      <Pager {...defects} href={(n) => pageHref("/outlets/walk", { ...query, station: stations.page > 1 ? String(stations.page) : undefined }, n)} />
     </Shell>
   );
 }
@@ -249,5 +390,15 @@ function VisitStatus({ left, formSaved }: { left: number; formSaved: boolean }) 
     <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
       Pending: this visit is not finished yet{formSaved ? " (the form is saved)" : ""}. To finish it, {steps.join(", then ")}. Until then it shows as started, not done, on Store visits.
     </p>
+  );
+}
+
+function Tile({ label, value, detail }: { label: string; value: string; detail?: string }) {
+  return (
+    <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+      {detail ? <p className="mt-1 text-sm text-muted-foreground">{detail}</p> : null}
+    </div>
   );
 }

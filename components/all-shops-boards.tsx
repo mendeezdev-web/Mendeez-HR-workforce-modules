@@ -11,6 +11,7 @@ import { addDays } from "@/lib/services/dates";
 // see, today's state at a glance, a row opens that shop below. Shown only to logins with more than one shop.
 
 const BOX = "mt-4 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10";
+const time = (stamp: string | null) => (stamp ? stamp.slice(11, 16) : "");
 function dayText(iso: string, today: string) {
   const label = new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   return iso === today ? `Today · ${label}` : label;
@@ -26,11 +27,11 @@ export async function AllShopsWalk({ codes, current, date, today }: { codes: str
     digest = null;
   }
   const rows = digest ? digest.shops.filter((s) => codes.includes(s.code)) : [];
-  const visited = rows.filter((s) => s.asm_walk === "done").length;
+  const walked = rows.filter((s) => s.status === "done").length;
   const href = (d: string, shop = current) => `/outlets/walk?shop=${shop}${d === today ? "" : `&date=${d}`}`;
   return (
     <section className={BOX}>
-      <h2 className="font-medium">All shops — ASM visits · {dayText(date, today)}</h2>
+      <h2 className="font-medium">All shops — photo walk · {dayText(date, today)}</h2>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
         <Link href={href(addDays(date, -1))} className="rounded-md px-2 py-1 ring-1 ring-foreground/15" aria-label="Day before">◀</Link>
         <span className="font-medium">{dayText(date, today)}</span>
@@ -45,12 +46,16 @@ export async function AllShopsWalk({ codes, current, date, today }: { codes: str
         <p className="mt-3 text-sm text-red-700">The walks of all shops could not be read just now. Reload in a minute.</p>
       ) : (
         <>
-          <p className="mt-2 text-sm text-muted-foreground">{visited} of {rows.length} visited{rows.some((s) => s.asm_walk === "open") ? ` · ${rows.filter((s) => s.asm_walk === "open").length} pending` : ""}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{walked} of {rows.length} walked{rows.some((s) => s.status === "open") ? ` · ${rows.filter((s) => s.status === "open").length} in progress` : ""}</p>
           <div className="mt-2 overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Shop</TableHead>
+                  <TableHead>Walk</TableHead>
+                  <TableHead className="text-right">Condition</TableHead>
+                  <TableHead className="text-right">Compliance</TableHead>
+                  <TableHead className="text-right">Issues</TableHead>
                   <TableHead className="text-right">Open defects</TableHead>
                   <TableHead>ASM</TableHead>
                 </TableRow>
@@ -59,6 +64,12 @@ export async function AllShopsWalk({ codes, current, date, today }: { codes: str
                 {rows.map((s) => (
                   <TableRow key={s.code} className={s.code === current ? "bg-muted/60" : ""}>
                     <TableCell><Link href={href(date, s.code)} className={s.code === current ? "font-semibold underline" : "underline"}>{s.name}</Link></TableCell>
+                    <TableCell className={s.status === "done" ? (s.late ? "text-amber-700" : "text-emerald-700") : s.status === "open" ? "text-amber-700" : "text-muted-foreground"}>
+                      {s.status === "done" ? `done ${time(s.finished_at)}${s.late ? " (late)" : ""}` : s.status === "open" ? `in progress since ${time(s.started_at)}` : "not started"}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{s.condition ?? "—"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{s.compliance ?? "—"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{s.status === "none" ? "—" : s.issues}</TableCell>
                     <TableCell className="text-right tabular-nums">{pill(s.open_defects, s.red_defects ? "red" : "amber")}</TableCell>
                     <TableCell>{s.asm_walk === "done" ? "visited" : s.asm_walk === "open" ? "pending" : s.visit_due ? <span className="text-red-700">due</span> : "—"}</TableCell>
                   </TableRow>
