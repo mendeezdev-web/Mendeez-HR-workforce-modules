@@ -2,6 +2,8 @@
 // Type-only: this file holds no runtime code.
 import type {
   ADMIN_EXPENSE_HEADS,
+  FEEDBACK_KINDS,
+  FEEDBACK_STATUSES,
   PO_ANSWER_STATUSES,
   AISHA_FLAGS,
   APPROVAL_TYPES,
@@ -9485,3 +9487,28 @@ export type AdminExpense = {
 
 /** One month of the sheet, keyed by entry id. */
 export type AdminExpenseMonth = Record<string, AdminExpense>;
+
+// ---- feedback (lib/services/feedback) ----
+
+export type FeedbackKind = (typeof FEEDBACK_KINDS)[number]["key"];
+export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number]["key"];
+
+export type Feedback = {
+  id: string;
+  /** ISO time it was sent */
+  at: string;
+  email: string;
+  name: string;
+  kind: FeedbackKind;
+  /** the page the person came from, e.g. /outlets/audit */
+  page: string;
+  text: string;
+  /** the language spoken, when the text came from a voice note written out by Gemini */
+  voice?: string;
+  status: FeedbackStatus;
+  reply?: string;
+  reply_by?: string;
+  reply_at?: string;
+};
+
+export type FeedbackMonth = Record<string, Feedback>;

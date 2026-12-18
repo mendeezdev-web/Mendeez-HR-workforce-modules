@@ -1023,6 +1023,8 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
     { title: "Card balances", href: "/finance/card" },
   ],
   ecom: [{ title: "E-com report", href: "/ecom-report" }],
+  // Super admins only: the Users screen is techmaster-only, and so is reading everyone's feedback.
+  users: [{ title: "Feedback", href: "/feedback" }],
   "ecom-ops": [
     { title: "Catalog sorter", href: "/ecom-ops/catalog" },
     { title: "Product uploader", href: "/ecom-ops/uploader" },
@@ -6254,3 +6256,50 @@ export const ADMIN_EXPENSE_MESSAGES: Record<string, [ok: boolean, text: string]>
   busy: [false, "Someone saved at the same moment. Nothing was changed. Try again."],
   save: [false, "The save failed. Nothing was changed. Check that Supabase is reachable and try again."],
 };
+
+// ---- feedback (every login; app/feedback) ------------------------------------------------------------------------------
+// One app_config document per month (FEEDBACK_KEY + "YYYY-MM"), keyed by entry id. Admins (the Users screen) see all.
+
+export const FEEDBACK_KEY = "feedback:";
+
+export const FEEDBACK_KINDS = [
+  { key: "bug", label: "Something is not working" },
+  { key: "flow", label: "Hard to use or confusing" },
+  { key: "idea", label: "An idea or request" },
+  { key: "question", label: "A question" },
+  { key: "other", label: "Something else" },
+] as const;
+
+export const FEEDBACK_STATUSES = [
+  { key: "new", label: "New" },
+  { key: "seen", label: "Seen" },
+  { key: "doing", label: "Being worked on" },
+  { key: "done", label: "Done" },
+  { key: "no", label: "Will not do" },
+] as const;
+
+/** How many months back the lists read. */
+export const FEEDBACK_MONTHS = 4;
+
+export const FEEDBACK_MESSAGES: Record<string, [ok: boolean, text: string]> = {
+  sent: [true, "Thank you. Your feedback is sent; you will see the reply here."],
+  saved: [true, "Saved."],
+  text: [false, "Write a few words (at least 5 letters)."],
+  kind: [false, "Pick what kind of feedback it is."],
+  forbidden: [false, "You cannot do that here."],
+  gone: [false, "That feedback is no longer there."],
+  busy: [false, "Someone saved at the same moment. Nothing was changed. Try again."],
+  save: [false, "The save failed. Nothing was changed. Try again in a minute."],
+};
+
+/** Longest voice note, in seconds. Kept as 16 kHz mono WAV: about 2.9 MB at the limit. */
+export const FEEDBACK_VOICE_MAX_S = 90;
+export const FEEDBACK_VOICE_MAX_BYTES = 4_000_000;
+/** Voice notes one person may have written out in an hour. */
+export const FEEDBACK_VOICE_PER_HOUR = 20;
+
+export const FEEDBACK_VOICE_PROMPT = `You write out voice notes that staff of Mendeez (a Pakistani menswear retailer with shops, an online store and a head office) leave as feedback about their internal dashboard app.
+Listen to the audio. It may be in English, Urdu, Punjabi, Sindhi, Pashto, or a mix (often Urdu with English words).
+Write what the person said in clear, plain English, in the first person, as they meant it. Translate anything that is not English. Keep every detail: what they were doing, which page or screen, what went wrong, numbers, names of shops, products and people. Do not add anything they did not say, and do not answer them.
+If nothing can be heard or understood, say so in "english" and set "heard" to false.
+Answer with JSON only: {"language": "<main language spoken, in English, e.g. Urdu>", "heard": true|false, "english": "<the text in English>"}`;

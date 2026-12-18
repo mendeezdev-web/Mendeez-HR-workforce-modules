@@ -38,7 +38,8 @@ function dataCodeFingerprint(): string {
 // only, so a local http://localhost is never pinned.
 //
 // Permissions-Policy: location is allowed for our own pages (shop check-in, the walk and visit pins); "()" would switch
-// it off for them too. Camera and microphone stay off: photos are taken through the file picker, which needs neither.
+// it off for them too. The microphone is allowed for our own pages only (voice notes on Feedback). The camera stays off:
+// photos are taken through the file picker, which does not need it.
 const contentSecurityPolicy = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com" + (process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'"),
@@ -58,7 +59,7 @@ const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(self)" },
   ...(process.env.NODE_ENV === "production" ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }] : []),
 ];
 

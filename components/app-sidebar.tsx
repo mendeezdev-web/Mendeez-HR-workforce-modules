@@ -5,7 +5,7 @@ import type { AppSidebarItem } from "@/lib/types";
 import { useState } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight, Circle, LogOut, UserRound } from "lucide-react";
+import { ChevronRight, Circle, LogOut, MessageSquare, UserRound } from "lucide-react";
 import { logout } from "@/lib/actions/login";
 import { NAV_ICONS } from "@/components/nav-icons";
 import { Button } from "@/components/ui/button";
@@ -55,7 +55,10 @@ function carryQuery(href: string, child: string) {
 export function AppSidebar({ email, items }: { email: string; items: AppSidebarItem[] }) {
   const pathname = usePathname();
   const byId = new Map(items.map((item) => [item.id, item]));
-  const here = items.find((item) => NAV_CHILDREN[item.id]?.length && isCurrent(pathname, item.href))?.id ?? "";
+  const here =
+    items.find((item) => NAV_CHILDREN[item.id]?.length && isCurrent(pathname, item.href))?.id ??
+    items.find((item) => NAV_CHILDREN[item.id]?.some((child) => isCurrent(pathname, child.href)))?.id ??
+    "";
   const [picked, setPicked] = useState("");
   const openId = picked === "none" ? "" : picked || here;
 
@@ -163,6 +166,20 @@ export function AppSidebar({ email, items }: { email: string; items: AppSidebarI
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip="Feedback"
+              isActive={isCurrent(pathname, "/feedback")}
+              className={cn(
+                "hover:bg-foreground/5 hover:text-sidebar-foreground!",
+                isCurrent(pathname, "/feedback") && "hover:bg-sidebar-primary! hover:text-sidebar-primary-foreground!",
+              )}
+              render={<Link href={isCurrent(pathname, "/feedback") ? "/feedback" : `/feedback?from=${encodeURIComponent(pathname)}`} />}
+            >
+              <NavIcon Icon={MessageSquare} />
+              <span className="text-xs font-medium">Feedback</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
               tooltip="My profile"
