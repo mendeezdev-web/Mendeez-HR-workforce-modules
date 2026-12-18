@@ -9,6 +9,12 @@ export const PRIVILEGED_ROLES = new Set(["owner", "techmaster", "aisha"]);
 /** The logins the owner chose to keep a password for (PASSWORD_OK_EMAILS, comma list). Empty by default. */
 export const passwordAllowed = (email: string, list: string | undefined) => String(list ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean).includes(email.trim().toLowerCase());
 
+/**
+ * Whether this login may sign in with a password. Everyone may, unless the owner turns the block on with
+ * BLOCK_ADMIN_PASSWORD=true; then the owner, tech master and CEO-room logins need PASSWORD_OK_EMAILS to name them.
+ */
+export const passwordOkFor = (email: string, block: string | undefined, list: string | undefined) => block !== "true" || passwordAllowed(email, list);
+
 export const isPrivileged = (role: string, isOwnerEmail = false) => isOwnerEmail || PRIVILEGED_ROLES.has(role);
 
 export type SignInFacts = {

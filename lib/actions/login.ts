@@ -14,7 +14,7 @@ import { person } from "@/lib/access";
 import { getConfig } from "@/lib/config";
 import { openShort, signShort } from "@/lib/services/auth";
 import { parseGate } from "@/lib/services/network-gate";
-import { decideSignIn, isPrivileged, passwordAllowed, type SignInDecision } from "@/lib/sign-in-rules";
+import { decideSignIn, isPrivileged, passwordOkFor, type SignInDecision } from "@/lib/sign-in-rules";
 import { authenticationOptions, passkeysOf, verifyAuthentication } from "@/lib/services/staff-passkeys";
 import type { AuthenticationResponseJSON, PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 
@@ -81,7 +81,7 @@ async function afterProof(email: string, method: "code" | "password", ip: string
   const owner = email === getConfig().ownerEmail;
   const role = person(email)?.role || "";
   const keys = isPrivileged(role, owner) ? (await passkeysOf(email).catch(() => [])).length : 0;
-  const decision: SignInDecision = decideSignIn({ role, isOwnerEmail: owner, method, ip, gate: parseGate(process.env.ADMIN_SIGNIN_IPS), requireKey: process.env.ADMIN_REQUIRE_KEY === "true", keys, passwordOk: passwordAllowed(email, process.env.PASSWORD_OK_EMAILS) });
+  const decision: SignInDecision = decideSignIn({ role, isOwnerEmail: owner, method, ip, gate: parseGate(process.env.ADMIN_SIGNIN_IPS), requireKey: process.env.ADMIN_REQUIRE_KEY === "true", keys, passwordOk: passwordOkFor(email, process.env.BLOCK_ADMIN_PASSWORD, process.env.PASSWORD_OK_EMAILS) });
   if (decision === "network") {
     await noteFailure(email, "sign-in from outside the approved network", false);
     redirect("/login?e=network");
@@ -171,8 +171,8 @@ export async function signInWithPassword(formData: FormData) {
   const password = String(formData.get("password") || "");
   if (!EMAIL_RE.test(email)) redirect("/login?e=email");
   if (!password || !(await canSignIn(email))) redirect("/login?e=password");
-  // The highest logins have no password path: the emailed code and the key step only. Same message as a wrong password.
-  if (isPrivileged(person(email)?.role || "", email === getConfig().ownerEmail) && !passwordAllowed(email, process.env.PASSWORD_OK_EMAILS)) redirect("/login?e=password");
+  // Every login may use a password. With BLOCK_ADMIN_PASSWORD=true the highest logins lose it (unless PASSWORD_OK_EMAILS names them); same message as a wrong password.
+  if (isPrivileged(person(email)?.role || "", email === getConfig().ownerEmail) && !passwordOkFor(email, process.env.BLOCK_ADMIN_PASSWORD, process.env.PASSWORD_OK_EMAILS)) redirect("/login?e=password");
   // Counted before the password is checked; see verifyCode.
   const ip = clientIp(await headers());
   if (!(await allowAttempt(email, ip))) redirect("/login?e=locked");

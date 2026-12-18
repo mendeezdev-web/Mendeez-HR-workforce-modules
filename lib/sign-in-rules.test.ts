@@ -40,6 +40,16 @@ describe("decideSignIn", () => {
   });
 });
 
+describe("who may use a password", () => {
+  it("everyone, unless the block is switched on", async () => {
+    const { passwordOkFor } = await import("@/lib/sign-in-rules");
+    expect(passwordOkFor("techmaster@mendeez.com", undefined, undefined)).toBe(true);
+    expect(passwordOkFor("techmaster@mendeez.com", "false", "")).toBe(true);
+    expect(passwordOkFor("techmaster@mendeez.com", "true", "")).toBe(false);
+    expect(passwordOkFor("Ata@mendeez.com", "true", "ata@mendeez.com")).toBe(true);
+  });
+});
+
 describe("a password kept on purpose", () => {
   it("is allowed only for a login named in PASSWORD_OK_EMAILS, and still passes the network gate and the key step", async () => {
     const { passwordAllowed } = await import("@/lib/sign-in-rules");
