@@ -75,8 +75,8 @@ export async function computeMonth(period: string, only?: string[]): Promise<{ r
       shiftStart: files[id]?.shift_start,
       today,
     });
-    // the payroll file's own figures only describe its own cycle
-    const counts = chargeableCounts(att, e);
+    // a month with no payroll file of its own must not borrow the latest file's late and absent days
+    const counts = chargeableCounts(att, fromLatest ? null : e);
     const cut = policyCut(e.gross || 0, counts, policy.pay_cut);
     return { e, att, counts, cut, applied: pay.items.filter((i) => i.employee_id === id && i.source === "policy") };
   });

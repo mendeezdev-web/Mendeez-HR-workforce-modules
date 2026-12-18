@@ -1,5 +1,6 @@
 import { Info } from "@/components/info";
 import { CheckIns } from "./_checkins";
+import { Issues } from "./_issues";
 import { MonthSheet } from "./_attendance";
 import { PayItems } from "./_payitems";
 import { Policies } from "./_policy";
@@ -728,7 +729,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
         <>
           <TabBar active={tab} />
           {tab === "workforce" || tab === "left" ? <LeftNotice flag={q.e} who={q.who?.slice(0, 60)} /> : null}
-          {tab === "overview" ? <Overview d={d} /> : null}
+          {tab === "overview" ? <><Issues d={d} /><Overview d={d} /></> : null}
           {tab === "workforce" ? <Workforce d={d} f={filter} page={page} period={hr.period} left={(await getHrLeavers()).rows} /> : null}
           {tab === "left" ? <LeftCompany d={d} left={(await getHrLeavers()).rows} /> : null}
           {tab === "payroll" ? <Payroll d={d} page={page} bank={await getHrBank(email, hr.period)} reveals={await recentBankReveals()} period={hr.period} /> : null}
