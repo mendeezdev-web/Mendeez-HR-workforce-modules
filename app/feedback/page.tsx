@@ -15,6 +15,7 @@ import { listFeedback, monthOf, readsAllFeedback } from "@/lib/services/feedback
 import { userMessage } from "@/lib/services/errors";
 import { cn } from "@/lib/utils";
 import { FeedbackVoice } from "@/components/feedback-voice";
+import { FeedbackShots } from "@/components/feedback-shots";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +53,7 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
   const openCount = admin && show !== "mine" ? rows.filter((r) => OPEN.has(r.status)).length : 0;
 
   return (
-    <Shell title="Feedback" email={email} info={<>Tell the team about any problem with the app or how it works, what you need, or ask a question. Type it, or record a voice note in any language and it is written out in English. {admin ? "You see everyone's feedback and answer it here." : "You see your own feedback here, with the answer when it comes."}</>}>
+    <Shell title="Feedback" email={email} info={<>Tell the team about any problem with the app or how it works, what you need, or ask a question. Type it, or record a voice note in any language and it is written out in English. Add screenshots to show what you see. {admin ? "You see everyone's feedback and answer it here." : "You see your own feedback here, with the answer when it comes."}</>}>
       {message ? <p className={cn("rounded-md px-3 py-2 text-sm", message[0] ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700")}>{message[1]}</p> : null}
 
       <Card className="mt-4 max-w-3xl">
@@ -80,6 +81,7 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
               <Label htmlFor="fb-text">Tell us (or record a voice note above)</Label>
               <Textarea id="fb-text" name="text" required minLength={5} maxLength={2000} rows={5} placeholder="What happened, what you expected, or what you need" />
             </div>
+            <FeedbackShots name="shots" />
             <Button type="submit" className="w-fit">Send</Button>
           </form>
         </CardContent>
@@ -113,6 +115,19 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
                   <span className="text-muted-foreground">· {when(f.at)}{admin && show !== "mine" ? ` · ${f.name}` : ""}{f.page ? ` · ${f.page}` : ""}{f.voice ? ` · voice note${f.voice !== "English" ? `, ${f.voice}` : ""}` : ""}</span>
                 </div>
                 <p className="whitespace-pre-wrap">{f.text}</p>
+                {f.shots?.length ? (
+                  <div className="flex flex-wrap gap-2">
+                    {f.shots.map((p, i) => {
+                      const src = `/api/feedback/shot?p=${encodeURIComponent(p)}`;
+                      return (
+                        <a key={p} href={src} target="_blank" rel="noreferrer" title="Open full size">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={src} alt={`Screenshot ${i + 1}`} loading="lazy" className="h-28 w-auto rounded-md border object-cover hover:opacity-90" />
+                        </a>
+                      );
+                    })}
+                  </div>
+                ) : null}
                 {f.reply && !(admin && show !== "mine") ? (
                   <p className="rounded-md bg-muted px-3 py-2 whitespace-pre-wrap"><span className="font-medium">Reply:</span> {f.reply}</p>
                 ) : null}

@@ -6292,6 +6292,11 @@ export const FEEDBACK_MESSAGES: Record<string, [ok: boolean, text: string]> = {
   save: [false, "The save failed. Nothing was changed. Try again in a minute."],
 };
 
+/** Screenshots on one feedback, the largest one after the browser shrinks it, and uploads one person may make an hour. */
+export const FEEDBACK_SHOTS_MAX = 3;
+export const FEEDBACK_SHOT_MAX_BYTES = 3_000_000;
+export const FEEDBACK_SHOTS_PER_HOUR = 30;
+
 /** Longest voice note, in seconds. Kept as 16 kHz mono WAV: about 2.9 MB at the limit. */
 export const FEEDBACK_VOICE_MAX_S = 90;
 export const FEEDBACK_VOICE_MAX_BYTES = 4_000_000;

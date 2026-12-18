@@ -9505,6 +9505,8 @@ export type Feedback = {
   text: string;
   /** the language spoken, when the text came from a voice note written out by Gemini */
   voice?: string;
+  /** storage paths of attached screenshots (feedback/...), read through /api/feedback/shot */
+  shots?: string[];
   status: FeedbackStatus;
   reply?: string;
   reply_by?: string;

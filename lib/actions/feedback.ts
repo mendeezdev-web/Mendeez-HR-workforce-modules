@@ -5,7 +5,7 @@
 import { redirect } from "next/navigation";
 import { person } from "@/lib/access";
 import { requireUser } from "@/lib/session";
-import { addFeedback, answerFeedback, isFeedbackKind, isFeedbackStatus, readsAllFeedback } from "@/lib/services/feedback";
+import { addFeedback, answerFeedback, isFeedbackKind, isFeedbackStatus, ownShots, readsAllFeedback } from "@/lib/services/feedback";
 
 function text(value: FormDataEntryValue | null, max: number) {
   return String(value ?? "").replace(/[<>]/g, "").replace(/[ \t]+/g, " ").trim().slice(0, max);
@@ -29,7 +29,8 @@ export async function sendFeedbackAction(formData: FormData) {
   let flag = "ok=sent";
   try {
     const voice = text(formData.get("voice"), 40).replace(/[^A-Za-z ()-]/g, "");
-    await addFeedback({ email, name: person(email)?.name || email, kind, page: page.startsWith("/") ? page : "", text: body, ...(voice ? { voice } : {}) });
+    const shots = ownShots(email, String(formData.get("shots") ?? "").slice(0, 1000));
+    await addFeedback({ email, name: person(email)?.name || email, kind, page: page.startsWith("/") ? page : "", text: body, ...(voice ? { voice } : {}), ...(shots.length ? { shots } : {}) });
   } catch (e) {
     flag = failFlag(e);
   }

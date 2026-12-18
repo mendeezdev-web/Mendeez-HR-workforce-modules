@@ -1,9 +1,9 @@
 // Feedback from every login (app/feedback): what is wrong, ideas, questions. One app_config document per month
 // (FEEDBACK_KEY + "YYYY-MM"), keyed by entry id. Everyone reads their own; admins (the Users screen) read all and set a
 // status and a reply. Writes check that nobody saved in between and retry once. Server-only.
-import { FEEDBACK_KEY, FEEDBACK_KINDS, FEEDBACK_MONTHS, FEEDBACK_STATUSES } from "@/lib/constants";
+import { FEEDBACK_KEY, FEEDBACK_KINDS, FEEDBACK_MONTHS, FEEDBACK_SHOTS_MAX, FEEDBACK_STATUSES } from "@/lib/constants";
 import type { Feedback, FeedbackKind, FeedbackMonth, FeedbackStatus } from "@/lib/types";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { canOpen } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { monthStart, pktToday } from "@/lib/services/dates";
@@ -13,6 +13,27 @@ export const isFeedbackStatus = (k: string): k is FeedbackStatus => FEEDBACK_STA
 
 /** Who reads every person's feedback and answers it: people with the Users screen. */
 export const readsAllFeedback = (email: string) => canOpen(email, "users");
+
+// Screenshots live in the private storage bucket under feedback/<month>/<owner>/<random>.jpg. <owner> is a keyed hash
+// of the sender's email, so a sent path can only be one's own upload, and only its owner or an admin may open it.
+const owner = (email: string) => createHmac("sha256", process.env.AUTH_SECRET || "mendeez-feedback").update(email.toLowerCase()).digest("hex").slice(0, 20);
+const SHOT_PATH = /^feedback\/\d{4}-\d{2}\/([a-f0-9]{20})\/[a-f0-9]{16}\.jpg$/;
+
+/** A fresh storage path for a screenshot `email` is uploading. */
+export const newShotPath = (email: string) => `feedback/${pktToday().slice(0, 7)}/${owner(email)}/${randomBytes(8).toString("hex")}.jpg`;
+
+/** Whether `email` may open the screenshot at `path`: their own, or any for an admin. */
+export function mayOpenShot(email: string, path: string): boolean {
+  const m = SHOT_PATH.exec(path);
+  return !!m && (m[1] === owner(email) || readsAllFeedback(email));
+}
+
+/** The screenshot paths from a sent form that really are `email`'s own uploads, at most FEEDBACK_SHOTS_MAX. */
+export function ownShots(email: string, raw: string): string[] {
+  const mine = owner(email);
+  const paths = raw.split(",").map((p) => p.trim()).filter((p) => SHOT_PATH.exec(p)?.[1] === mine);
+  return [...new Set(paths)].slice(0, FEEDBACK_SHOTS_MAX);
+}
 
 const keyOf = (month: string) => FEEDBACK_KEY + month;
 const isMonth = (m: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
