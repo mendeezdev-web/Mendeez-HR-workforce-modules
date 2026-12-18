@@ -162,7 +162,7 @@ export default async function MarketingPage({
           <li key={c.id} className={CARD + " px-4 py-3"}>
             <p>{c.label} · {money(c.month.spend)} this month · {money(c.week.spend)} last 7 days</p>
             <p className="mt-1 text-muted-foreground">
-              {pkr.format(Math.round(c.month.purchases))} purchases · ROAS {c.month.spend > 0 ? (c.month.revenue / c.month.spend).toFixed(2) : "0.00"} · {c.live ? "live" : `pulled ${c.asOf}${c.old ? ", so these figures are old" : ""}`}
+              {pkr.format(Math.round(c.month.purchases))} purchases · ROAS {c.month.spend > 0 ? (c.month.revenue / c.month.spend).toFixed(2) : "0.00"} · {c.live ? (c.source === "supermetrics" ? "live via Supermetrics" : "live") : `pulled ${c.asOf}${c.old ? ", so these figures are old" : ""}`}
             </p>
             {c.liveError ? <p className="mt-1 text-red-700">The live read failed ({c.liveError}), so the last pulled figures are shown.</p> : null}
           </li>

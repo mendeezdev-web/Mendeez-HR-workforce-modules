@@ -15,6 +15,7 @@ import { AD_CHANNELS, AD_TOKENS_KEY } from "@/lib/constants";
 import type { AdChannelId, AdChannelPeriod } from "@/lib/types";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { openSealed, seal } from "@/lib/services/secret-box";
+import { supermetricsFigures } from "@/lib/live/supermetrics";
 
 type StoredToken = { sealed: string; by: string; at: string; account?: string };
 type TokenDoc = Partial<Record<AdChannelId, StoredToken>>;
@@ -134,14 +135,14 @@ export async function finishConnect(id: AdChannelId, code: string, origin: strin
   await changeTokens(by, (doc) => {
     doc[id] = { sealed: seal(secret), by, at: new Date().toISOString(), account: channel(id).accountId };
   });
-  liveCache.delete(id);
+  forgetLiveAdFigures();
 }
 
 export async function disconnect(id: AdChannelId, by: string): Promise<void> {
   await changeTokens(by, (doc) => {
     delete doc[id];
   });
-  liveCache.delete(id);
+  forgetLiveAdFigures();
 }
 
 /** Each channel's connection state, for the buttons. Never throws. */
@@ -275,17 +276,35 @@ async function googleFigures(refresh: string): Promise<{ currency: "PKR" | "USD"
   return { currency, month, week };
 }
 
-export type LiveAdFigures = { currency: "USD" | "PKR"; month: AdChannelPeriod; week: AdChannelPeriod; at: string };
+/** source: "direct" = the platform's own API (connected here); "supermetrics" = through the Supermetrics API key. */
+export type LiveAdFigures = { currency: "USD" | "PKR"; month: AdChannelPeriod; week: AdChannelPeriod; at: string; source: "direct" | "supermetrics" };
 
 const liveCache = new Map<AdChannelId, { t: number; v: LiveAdFigures }>();
 const LIVE_MS = 5 * 60_000;
 
-/** Live figures for a connected channel, kept 5 minutes; null when it is not connected. Throws a plain message on failure. */
+/** Forget the held figures (after a connection or a Supermetrics setting changes). */
+export function forgetLiveAdFigures() {
+  liveCache.clear();
+}
+
+// A USD account's figures stay in USD here; the page converts them.
+const SUPERMETRICS_CURRENCY: Record<AdChannelId, "USD" | "PKR"> = { tiktok: "PKR", snapchat: "USD", google: "PKR" };
+
+/**
+ * Live figures for a channel, kept 5 minutes: from its direct connection when there is one, otherwise through
+ * Supermetrics when its API key is saved; null when neither. Throws a plain message on failure.
+ */
 export async function liveAdFigures(id: AdChannelId): Promise<LiveAdFigures | null> {
   const held = liveCache.get(id);
   if (held && Date.now() - held.t < LIVE_MS) return held.v;
   const t = (await readTokens())?.value?.[id];
-  if (!t) return null;
+  if (!t) {
+    const sm = await supermetricsFigures(id, pktDay(), pktDay(-7), pktDay(-1));
+    if (!sm) return null;
+    const v: LiveAdFigures = { currency: SUPERMETRICS_CURRENCY[id], ...sm, at: new Date().toISOString(), source: "supermetrics" };
+    liveCache.set(id, { t: Date.now(), v });
+    return v;
+  }
   const secret = openSealed(t.sealed);
   if (!secret) throw new Error("the stored key can no longer be read: press Connect again");
   const gone = app(id).keys.filter((k) => !env(k));
@@ -293,11 +312,11 @@ export async function liveAdFigures(id: AdChannelId): Promise<LiveAdFigures | nu
   let v: LiveAdFigures;
   if (id === "tiktok") {
     const [month, week] = await Promise.all([tiktokPeriod(secret, pktDay().slice(0, 8) + "01", pktDay()), tiktokPeriod(secret, pktDay(-7), pktDay(-1))]);
-    v = { currency: "PKR", month, week, at: new Date().toISOString() };
+    v = { currency: "PKR", month, week, at: new Date().toISOString(), source: "direct" };
   } else if (id === "snapchat") {
-    v = { ...(await snapFigures(secret, t.by)), at: new Date().toISOString() };
+    v = { ...(await snapFigures(secret, t.by)), at: new Date().toISOString(), source: "direct" };
   } else {
-    v = { ...(await googleFigures(secret)), at: new Date().toISOString() };
+    v = { ...(await googleFigures(secret)), at: new Date().toISOString(), source: "direct" };
   }
   liveCache.set(id, { t: Date.now(), v });
   return v;

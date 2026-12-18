@@ -3,7 +3,10 @@ import { headers } from "next/headers";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { disconnectAdAction } from "@/lib/actions/ad-connect";
+import { disconnectAdAction, removeSupermetricsKeyAction, saveSupermetricsKeyAction, saveSupermetricsSourceAction } from "@/lib/actions/ad-connect";
+import { supermetricsState } from "@/lib/live/supermetrics";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { adConnections, callbackUrl } from "@/lib/live/ad-connect";
 import { adChannelViews } from "@/lib/live/ad-channels";
 import { cn } from "@/lib/utils";
@@ -29,13 +32,13 @@ export async function ConnectTab({ ok, error }: { ok?: string; error?: string })
   const h = await headers();
   const host = h.get("x-forwarded-host") || h.get("host") || "";
   const origin = `${(h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https")).split(",")[0]}://${host.split(",")[0]}`;
-  const [connections, views] = await Promise.all([adConnections(), adChannelViews()]);
+  const [connections, views, sm] = await Promise.all([adConnections(), adChannelViews(), supermetricsState()]);
   const message = AD_CONNECT_MESSAGES[ok || error || ""];
   return (
     <>
       {message ? <p className={cn("mt-4 rounded-md px-3 py-2 text-sm", message[0] ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700")}>{message[1]}</p> : null}
       <p className="mt-4 text-sm text-muted-foreground">
-        Connect each ad account once. After that its spend, purchases and ROAS are read from the platform whenever Marketing opens, next to Meta. The key the platform gives back is stored encrypted and never shown.
+        Connect each ad account once, directly below or through Supermetrics further down. After that its spend, purchases and ROAS are read live whenever Marketing opens, next to Meta. Keys are stored encrypted and never shown.
       </p>
       <div className="mt-4 grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         {connections.map((c) => {
@@ -46,7 +49,7 @@ export async function ConnectTab({ ok, error }: { ok?: string; error?: string })
                 <CardTitle className="flex flex-wrap items-center gap-2 text-base">
                   {c.label}
                   {c.connected && !c.broken ? <Badge variant="secondary">Connected</Badge> : c.broken ? <Badge variant="destructive">Connect again</Badge> : <Badge variant="outline">Not connected</Badge>}
-                  {view?.live ? <Badge>Live</Badge> : null}
+                  {view?.live ? <Badge>{view.source === "supermetrics" ? "Live via Supermetrics" : "Live"}</Badge> : null}
                 </CardTitle>
                 <CardDescription>
                   {c.connected ? `Connected by ${c.by} on ${c.at.slice(0, 10)}.` : c.appReady ? "The app is set up. Press Connect and approve read access." : `Waiting for ${c.missing.join(" and ")} in Vercel.`}
@@ -86,6 +89,69 @@ export async function ConnectTab({ ok, error }: { ok?: string; error?: string })
           );
         })}
       </div>
+
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+            Supermetrics
+            {sm.connected && !sm.broken ? <Badge variant="secondary">Key saved</Badge> : sm.broken ? <Badge variant="destructive">Save the key again</Badge> : <Badge variant="outline">No key</Badge>}
+          </CardTitle>
+          <CardDescription>
+            A second way to read TikTok, Snapchat and Google live, for any of them that is not connected directly above. It uses the API key of the company&apos;s Supermetrics account (Supermetrics → Team settings → API keys; the plan must include API access).
+            {sm.connected ? ` Saved by ${sm.by} on ${sm.at.slice(0, 10)}.` : ""}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 text-sm">
+          <div className="flex flex-wrap items-end gap-2">
+            <form action={saveSupermetricsKeyAction} className="flex flex-wrap items-end gap-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor="sm-key">{sm.connected ? "Replace the API key" : "API key"}</Label>
+                <Input id="sm-key" name="key" type="password" autoComplete="off" required minLength={20} maxLength={400} placeholder="Paste the key" className="w-80 max-w-full" />
+              </div>
+              <Button type="submit" size="sm">Save key</Button>
+            </form>
+            {sm.connected ? (
+              <form action={removeSupermetricsKeyAction}>
+                <Button type="submit" size="sm" variant="ghost">Remove key</Button>
+              </form>
+            ) : null}
+          </div>
+          <details className="rounded-lg bg-muted/40 p-3">
+            <summary className="cursor-pointer font-medium">Query per channel (data source and field IDs)</summary>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Copy the IDs from Supermetrics&apos; Query Manager if a channel shows an error. Leave a channel off to skip it. A channel connected directly above always uses its direct connection.
+            </p>
+            <div className="mt-3 grid gap-3">
+              {connections.map((c) => {
+                const src = sm.sources[c.id];
+                return (
+                  <form key={c.id} action={saveSupermetricsSourceAction} className="grid gap-2 rounded-md bg-background p-3 sm:grid-cols-[7rem_repeat(5,minmax(0,1fr))_auto] sm:items-end">
+                    <input type="hidden" name="channel" value={c.id} />
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                      <input type="checkbox" name="on" defaultChecked={src.on} className="size-4" /> {c.label}
+                    </label>
+                    {(
+                      [
+                        ["ds_id", "Data source"],
+                        ["spend", "Spend field"],
+                        ["purchases", "Purchases field"],
+                        ["revenue", "Value field"],
+                        ["ds_user", "Login (optional)"],
+                      ] as const
+                    ).map(([k, label]) => (
+                      <div key={k} className="grid gap-1">
+                        <Label htmlFor={`${c.id}-${k}`} className="text-xs text-muted-foreground">{label}</Label>
+                        <Input id={`${c.id}-${k}`} name={k} defaultValue={src[k]} required={k !== "ds_user"} maxLength={k === "ds_user" ? 120 : 80} className="h-8" />
+                      </div>
+                    ))}
+                    <Button type="submit" size="sm" variant="outline">Save</Button>
+                  </form>
+                );
+              })}
+            </div>
+          </details>
+        </CardContent>
+      </Card>
     </>
   );
 }

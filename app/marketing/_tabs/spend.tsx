@@ -241,7 +241,7 @@ async function AdSpendLedger() {
             </TableRow>
             {channels.map((c) => (
               <TableRow key={c.id}>
-                <TableCell>{c.label}{c.live ? <span className="text-muted-foreground"> · live</span> : c.asOf ? <span className="text-muted-foreground"> · pulled {c.asOf}{c.old ? " (old)" : ""}</span> : null}</TableCell>
+                <TableCell>{c.label}{c.live ? <span className="text-muted-foreground"> · {c.source === "supermetrics" ? "live via Supermetrics" : "live"}</span> : c.asOf ? <span className="text-muted-foreground"> · pulled {c.asOf}{c.old ? " (old)" : ""}</span> : null}</TableCell>
                 {c.asOf ? (
                   <>
                     <TableCell className="text-right tabular-nums">{money(c.month.spend)}</TableCell>

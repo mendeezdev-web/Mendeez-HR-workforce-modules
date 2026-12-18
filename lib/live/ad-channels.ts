@@ -16,8 +16,10 @@ export type AdChannelView = {
   /** Figures in PKR (USD accounts converted at USD_TO_PKR). */
   month: AdChannelPeriod;
   week: AdChannelPeriod;
-  /** read from the platform just now (the channel is connected) */
+  /** read just now (the channel is connected, directly or through Supermetrics) */
   live: boolean;
+  /** where the live figures came from */
+  source: "direct" | "supermetrics" | "";
   /** the channel is connected but the live read failed; the stored snapshot (if any) is shown instead */
   liveError: string;
 };
@@ -43,14 +45,14 @@ export async function adChannelViews(): Promise<AdChannelView[]> {
         const live = await liveAdFigures(c.id);
         if (live) {
           const rate = live.currency === "USD" ? USD_TO_PKR : 1;
-          return { id: c.id, label: c.label, asOf: pktToday(), old: false, converted: rate !== 1, month: toPkr(live.month, rate), week: toPkr(live.week, rate), live: true, liveError: "" };
+          return { id: c.id, label: c.label, asOf: pktToday(), old: false, converted: rate !== 1, month: toPkr(live.month, rate), week: toPkr(live.week, rate), live: true, source: live.source, liveError: "" };
         }
       } catch (e) {
         liveError = (e instanceof Error ? e.message : "the live read failed").slice(0, 200);
         console.warn(`[ad-channels] ${c.id} live read failed:`, liveError);
       }
       const s = doc[c.id];
-      if (!s) return { id: c.id, label: c.label, asOf: null, old: false, converted: false, month: ZERO, week: ZERO, live: false, liveError };
+      if (!s) return { id: c.id, label: c.label, asOf: null, old: false, converted: false, month: ZERO, week: ZERO, live: false, source: "", liveError };
       const rate = s.currency === "USD" ? USD_TO_PKR : 1;
       return {
         id: c.id,
@@ -61,6 +63,7 @@ export async function adChannelViews(): Promise<AdChannelView[]> {
         month: toPkr(s.month, rate),
         week: toPkr(s.week, rate),
         live: false,
+        source: "",
         liveError,
       };
     }),

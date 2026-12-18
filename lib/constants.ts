@@ -6083,11 +6083,19 @@ export const AD_CHANNEL_OLD_DAYS = 2;
 /** app_config key of the sealed TikTok / Snapchat tokens (lib/live/ad-connect.ts). Never shown on a page. */
 export const AD_TOKENS_KEY = "marketing_ad_tokens";
 
+/** app_config key of the sealed Supermetrics API key and each channel's query settings (lib/live/supermetrics.ts). */
+export const SUPERMETRICS_KEY = "marketing_supermetrics";
+
 export const AD_CONNECT_MESSAGES: Record<string, [ok: boolean, text: string]> = {
   "connected-tiktok": [true, "TikTok is connected. Its figures are now read live."],
   "connected-snapchat": [true, "Snapchat is connected. Its figures are now read live."],
   "connected-google": [true, "Google Ads is connected. Its figures are now read live."],
   "disconnected-google": [true, "Google Ads is disconnected."],
+  "sm-saved": [true, "The Supermetrics key is saved. Channels without their own connection now read through Supermetrics."],
+  "sm-removed": [true, "The Supermetrics key is removed."],
+  "sm-source": [true, "The Supermetrics query for that channel is saved."],
+  "sm-key": [false, "Paste the whole Supermetrics API key (it is long; no spaces)."],
+  "sm-bad": [false, "Fill in the data source ID and the three field IDs (letters, digits, _ . - only)."],
   "disconnected-tiktok": [true, "TikTok is disconnected."],
   "disconnected-snapchat": [true, "Snapchat is disconnected."],
   "connect-app": [false, "The platform's app ID and secret are not in Vercel yet, so it cannot be connected."],
