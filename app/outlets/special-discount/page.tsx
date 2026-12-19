@@ -1,3 +1,5 @@
+import { BlockLoading } from "@/components/block-loading";
+import { Suspense } from "react";
 import { Shell } from "@/components/shell";
 import { NavMenu } from "@/components/nav-menu";
 import { ReadMore } from "@/components/read-more";
@@ -11,7 +13,10 @@ import { canOpen, requireModule } from "@/lib/access";
 import { requireUser } from "@/lib/session";
 import { pickShop, scopedCodes, scopedShopsOrLeave } from "@/lib/access-shops";
 import { recordSpecialDiscount, reviewSpecialDiscount } from "@/lib/actions/special-discount";
+import { dbConfigured } from "@/lib/api/gtech";
 import { listEntries } from "@/lib/live/special-discount";
+import { getSpecialDiscountCheck } from "@/lib/live/special-discount-check";
+import { CHECK_DAYS, CHECK_STATUS_TEXT, effectivePct, problemRows } from "@/lib/special-discount-check";
 import { shopByCode } from "@/lib/shops";
 import { SD_CATEGORIES, SD_CATEGORY_LABEL, SD_ERROR_TEXT, STANDARD_PCT, type SdError } from "@/lib/special-discount";
 
@@ -143,6 +148,109 @@ export default async function SpecialDiscountPage({ searchParams }: { searchPara
           </Table>
         </div>
       )}
+
+      {dbConfigured() ? (
+        <Suspense fallback={<BlockLoading label="GTech cross-check" />}>
+          <CheckBlock codes={codes} isCeo={isCeo} />
+        </Suspense>
+      ) : null}
     </Shell>
+  );
+}
+
+// The log against GTech: bills GTech holds with an unusual discount type and no log entry, and log entries GTech does not
+// back up. Read-only; it never changes the log or a bill.
+async function CheckBlock({ codes, isCeo }: { codes: string[] | undefined; isCeo: boolean }) {
+  const result = await getSpecialDiscountCheck(codes).catch(() => null);
+  const phone = (p: string) => (isCeo ? p : p ? `…${p.slice(-4)}` : "");
+  return (
+    <section className="mt-6">
+      <h2 className="text-sm font-medium">GTech cross-check, last {CHECK_DAYS} days</h2>
+      <ReadMore
+        lines={3}
+        className="mt-1 text-sm text-muted-foreground"
+        text="The log is filled in after the bill, so it cannot show a discount nobody logged. This checks it against GTech. First, bills GTech holds with an unusual discount type (anything but the usual offers, vouchers and card discounts) that have no log entry. Second, log entries GTech does not back up: the bill is missing, sits at another shop, or shows a different percent or amount. It does not stop a discount; it shows what to ask the shop about."
+      />
+      {!result ? (
+        <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-300">GTech did not answer, so the cross-check is not shown. Reload in a minute.</p>
+      ) : (
+        <>
+          <h3 className="mt-4 text-sm font-medium">In GTech with a special-type discount, not in the log ({result.unlogged.length})</h3>
+          {result.unlogged.length ? (
+            <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-red-300">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Shop</TableHead>
+                    <TableHead>Bill</TableHead>
+                    <TableHead>GTech discount type</TableHead>
+                    <TableHead className="text-right">Off</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                    <TableHead>Customer</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {result.unlogged.map((b) => (
+                    <TableRow key={b.bill}>
+                      <TableCell className="whitespace-nowrap">{b.date}</TableCell>
+                      <TableCell>{shopByCode(b.shop)?.name || b.shop}</TableCell>
+                      <TableCell>{b.bill}</TableCell>
+                      <TableCell className="font-medium text-red-700">{b.dtype}{b.manual > 0 ? <span className="block text-xs">manual {b.manual}%</span> : null}</TableCell>
+                      <TableCell className="text-right tabular-nums">{effectivePct(b)}%</TableCell>
+                      <TableCell className="text-right tabular-nums">Rs {pkr.format(b.disc)}</TableCell>
+                      <TableCell>{b.customer}<span className="block text-xs text-muted-foreground">{phone(b.phone)}</span></TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ) : (
+            <p className="mt-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-300">None. Every bill with an unusual discount type has a log entry.</p>
+          )}
+
+          {(() => {
+            const bad = problemRows(result.logged);
+            const waiting = result.logged.filter((r) => r.status === "waiting").length;
+            return (
+              <>
+                <h3 className="mt-4 text-sm font-medium">In the log, but GTech disagrees ({bad.length})</h3>
+                {bad.length ? (
+                  <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-red-300">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Entry</TableHead>
+                          <TableHead>Date</TableHead>
+                          <TableHead>Shop</TableHead>
+                          <TableHead>Bill</TableHead>
+                          <TableHead>Problem</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {bad.map((r) => (
+                          <TableRow key={r.entry.id}>
+                            <TableCell className="font-medium">{r.entry.id}</TableCell>
+                            <TableCell className="whitespace-nowrap">{r.entry.date}</TableCell>
+                            <TableCell>{shopByCode(r.entry.shop)?.name || r.entry.shop}</TableCell>
+                            <TableCell>{r.entry.bill}</TableCell>
+                            <TableCell className="text-red-700">{CHECK_STATUS_TEXT[r.status]}<span className="block text-xs">{r.note}</span></TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                ) : (
+                  <p className="mt-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-300">
+                    {result.logged.length ? "Every entry that is in GTech agrees with it." : "No entries in this window."}
+                    {waiting ? ` ${waiting} recent ${waiting === 1 ? "entry is" : "entries are"} not in GTech yet.` : ""}
+                  </p>
+                )}
+              </>
+            );
+          })()}
+        </>
+      )}
+    </section>
   );
 }
