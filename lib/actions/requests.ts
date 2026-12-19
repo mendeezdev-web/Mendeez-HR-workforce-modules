@@ -7,7 +7,8 @@ import { person, requireModule, shopLock } from "@/lib/access";
 import { canSeeShop } from "@/lib/access-shops";
 import { canActOnRequests } from "@/lib/live/admin-desk";
 import { readAppConfig } from "@/lib/live/app-config";
-import { forgetRequests, fromDefect } from "@/lib/live/retail-requests";
+import { forgetRequests } from "@/lib/live/retail-requests";
+import { fromDefect } from "@/lib/request-rules";
 import { defectDocs } from "@/lib/records/photo-walks";
 import { listShopRequestDocs, nextShopRequestId, saveShopRequest } from "@/lib/records/shop-requests";
 
