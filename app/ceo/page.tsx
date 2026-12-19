@@ -22,6 +22,9 @@ import { FeedStrip } from "@/components/feed-strip";
 import { requireModule } from "@/lib/access";
 import { getEscalations } from "@/lib/live/escalations";
 import { logSummary } from "@/lib/live/special-discount";
+import { getSpecialDiscountCheck } from "@/lib/live/special-discount-check";
+import { problemRows } from "@/lib/special-discount-check";
+import { dbConfigured } from "@/lib/api/gtech";
 import { pktToday } from "@/lib/services/dates";
 import { buildPl } from "@/lib/finance-pl";
 import { plCaveat } from "@/lib/finance/pl-caveat";
@@ -135,6 +138,11 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
             : ": none recorded this month."}
         </p>
       ) : null}
+      {dbConfigured() ? (
+        <Suspense fallback={null}>
+          <SpecialCheckLine />
+        </Suspense>
+      ) : null}
       <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Needs your attention</h2>
       {escalations ? (
         <>
@@ -221,5 +229,23 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
       </ul>
       <Pager {...notes} href={(n) => pageHref("/ceo", { e: q.e, page: q.page }, n, "note")} />
     </Shell>
+  );
+}
+
+// One line from the special discount cross-check (GTech against the log, last 35 days). It loads on its own, so the page never
+// waits for GTech, and it shows nothing when GTech does not answer.
+async function SpecialCheckLine() {
+  const check = await getSpecialDiscountCheck(undefined).catch(() => null);
+  if (!check) return null;
+  const unlogged = check.unlogged.length;
+  const off = problemRows(check.logged).length;
+  const bad = unlogged > 0 || off > 0;
+  return (
+    <p className={`mt-2 rounded-xl px-4 py-3 text-sm ring-1 ${bad ? "bg-red-50 text-red-900 ring-red-300" : "bg-card text-card-foreground ring-foreground/10"}`}>
+      <Link href="/outlets/special-discount" className="font-medium underline underline-offset-4">GTech cross-check</Link>
+      {bad
+        ? `: ${unlogged} bill${unlogged === 1 ? "" : "s"} in GTech with a special-type discount and no log entry, ${off} log entr${off === 1 ? "y" : "ies"} GTech does not back up (last 35 days).`
+        : ": no unlogged special-type discounts in GTech, and every logged entry agrees (last 35 days)."}
+    </p>
   );
 }
