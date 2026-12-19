@@ -1,0 +1,50 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Shell } from "@/components/shell";
+import { TaskFields } from "@/components/task-form";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { saveTask } from "@/lib/actions/tasks";
+import { directory, person, requireModule } from "@/lib/access";
+import { getTask } from "@/lib/records/tasks";
+
+export const dynamic = "force-dynamic";
+
+const when = (iso: string) => (iso ? new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
+const nameOf = (email: string) => (email ? person(email)?.name || email : "");
+
+export default async function TaskPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ e?: string }> }) {
+  const email = await requireModule("tasks");
+  const { id } = await params;
+  const q = await searchParams;
+  const task = await getTask(decodeURIComponent(id));
+  if (!task) notFound();
+  const people = directory().filter((p) => p.active && !p.shop).map((p) => ({ email: p.email, name: p.name }));
+  const lines = [
+    task.createdBy || task.assignedBy ? `Given by ${nameOf(task.createdBy || task.assignedBy)} on ${when(task.at)}` : `Made on ${when(task.at)}`,
+    task.updatedAt ? `Last changed ${when(task.updatedAt)}${task.updatedBy ? ` by ${nameOf(task.updatedBy)}` : ""}` : "",
+    task.completedAt ? `Done on ${when(task.completedAt)}` : "",
+    task.answeredAt ? `Answered ${when(task.answeredAt)}${task.answeredBy ? ` by ${nameOf(task.answeredBy)}` : ""}` : "",
+  ].filter(Boolean);
+
+  return (
+    <Shell title={`Task: ${task.title.slice(0, 60)}`} email={email}>
+      <Link href="/tasks" className="text-sm underline underline-offset-4">Back to tasks</Link>
+      {q.e ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-destructive ring-1 ring-foreground/10">That was not saved. It needs a title and a person it is assigned to.</p> : null}
+      <form action={saveTask} className="mt-4 grid gap-3 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
+        <input type="hidden" name="id" value={task.id} />
+        <TaskFields people={people} task={task} me={email.toLowerCase()} />
+        {task.responseType === "short" ? (
+          <label className="grid gap-1 text-sm">
+            <span className="text-muted-foreground">Answer</span>
+            <Textarea name="answer" defaultValue={task.answer} rows={3} />
+          </label>
+        ) : task.answer ? (
+          <p className="text-sm"><span className="text-muted-foreground">Answer: </span>{task.answer}</p>
+        ) : null}
+        <div className="text-xs text-muted-foreground">{lines.map((l) => <p key={l}>{l}</p>)}</div>
+        <Button className="w-fit" type="submit">Save task</Button>
+      </form>
+    </Shell>
+  );
+}

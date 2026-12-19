@@ -1,7 +1,6 @@
 // Tests for the dry-run copy helpers. Invented rows only; no files, no network.
 import { describe, it, expect } from "vitest";
 import * as bcModule from "./book-copy.mjs";
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const bc: any = bcModule;
 
 const reqA = { id: "R-0001", store_code: "S1", status: "done", cost_pkr: 1000, est_cost_pkr: 900, history: [{ at: "2026-01-01 10:00:00", note: "a" }], created_at: "2026-01-01 09:00:00" };

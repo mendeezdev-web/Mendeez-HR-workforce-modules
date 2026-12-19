@@ -8648,11 +8648,26 @@ export type Task = {
   id: string;
   title: string;
   team: (typeof TEAMS)[number];
+  /** The assignee's email (lower case), as live's assigned_to. Older rows may hold a plain name. */
   owner: string;
   due: string;
   priority: "low" | "medium" | "high";
   status: (typeof TASK_STATUSES)[number];
   at: string;
+  description: string;
+  /** Who gave the task (live's assigned_by). */
+  assignedBy: string;
+  notes: string;
+  responseType: "none" | "short" | "sheet";
+  sheetUrl: string;
+  answer: string;
+  answeredAt: string;
+  answeredBy: string;
+  createdBy: string;
+  updatedAt: string;
+  updatedBy: string;
+  /** When it was marked done; empty while open. */
+  completedAt: string;
 };
 
 export type TaskRow = {
@@ -8664,6 +8679,18 @@ export type TaskRow = {
   priority: Task["priority"];
   status: Task["status"];
   at: string;
+  description?: string;
+  assigned_by?: string;
+  notes?: string;
+  response_type?: Task["responseType"];
+  sheet_url?: string;
+  answer?: string;
+  answered_at?: string | null;
+  answered_by?: string;
+  created_by?: string;
+  updated_at?: string | null;
+  updated_by?: string;
+  completed_at?: string | null;
 };
 
 // ---- lib/records/transport-bills ----

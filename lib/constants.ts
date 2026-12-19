@@ -5499,7 +5499,18 @@ export const REQUESTS_TABLE = "app_shop_requests";
 
 // ---- lib/records/tasks ----
 
-export const TEAMS = ["general", "retail", "warehouse", "planning", "ecom", "finance", "marketing", "hr"] as const;
+export const TEAMS = ["general", "retail", "warehouse", "planning", "ecom", "finance", "marketing", "hr", "ceo", "treasury", "consultant"] as const;
+
+/** How a task wants its answer: nothing (just do it), a short answer on the screen, or a filled sheet (live's response_type). */
+export const TASK_RESPONSE_TYPES = ["none", "short", "sheet"] as const;
+
+/** The Tasks screen's sort choices, as live offers them. */
+export const TASK_SORTS = [
+  { id: "due", label: "Sort: due date" },
+  { id: "priority", label: "Sort: priority" },
+  { id: "created", label: "Sort: newest" },
+  { id: "updated", label: "Sort: recently updated" },
+] as const;
 
 export const TASK_STATUSES = ["todo", "doing", "blocked", "done"] as const;
 
