@@ -1,4 +1,4 @@
-import { BUILD_FEEDS_BUDGET_MS, BUILD_FEEDS_LOCK_MS, BUILD_FEEDS_MAX_CHAIN, runningTiers } from "@/lib/constants";
+import { BUILD_FEEDS_BUDGET_MS, BUILD_FEEDS_LOCK_MS, BUILD_FEEDS_MAX_CHAIN, BUILD_FEEDS_START_WAIT_MS, runningTiers } from "@/lib/constants";
 import type { BuildFeedsOutcome, FeedTier } from "@/lib/types";
 import { after } from "next/server";
 import { cronAuthorized } from "@/lib/cron/auth";
@@ -26,7 +26,7 @@ async function continueTier(req: Request, tier: FeedTier, chain: number) {
     url.searchParams.set("tier", tier);
     url.searchParams.set("chain", String(chain));
     url.searchParams.delete("wait");
-    await fetch(url, { headers: { authorization: req.headers.get("authorization") || "" }, cache: "no-store", signal: AbortSignal.timeout(15_000) });
+    await fetch(url, { headers: { authorization: req.headers.get("authorization") || "" }, cache: "no-store", signal: AbortSignal.timeout(BUILD_FEEDS_START_WAIT_MS) });
   } catch (e) {
     console.warn(`[build-feeds] ${tier}: could not continue:`, e instanceof Error ? e.message : e);
   }

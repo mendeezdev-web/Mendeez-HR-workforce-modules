@@ -47,7 +47,7 @@ async function cardsNow(back: string) {
 }
 
 async function manager(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireUser({ module: "ecom" });
   const back = backOf(formData);
   if (!canManageCards(email)) go(back, "error", "The cards are set up by the e-commerce team or finance. This login cannot change them.");
   return { email, back };
@@ -91,7 +91,7 @@ export async function deletePayCardAction(formData: FormData) {
 }
 
 async function enterer(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireUser({ module: "ecom" });
   const back = backOf(formData);
   if (!canEnterCard(email)) go(back, "error", "Card entries are typed by the e-commerce team. This login cannot add or change them.");
   return { email, back };
@@ -138,7 +138,7 @@ export async function deleteCardEntryAction(formData: FormData) {
 }
 
 export async function reviewCardEntryAction(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireUser({ module: "ecom" });
   const back = backOf(formData);
   if (!canReviewCard(email)) go(back, "error", "Only finance reviews card entries.");
   const action = String(formData.get("action") || "") as ReviewAction;

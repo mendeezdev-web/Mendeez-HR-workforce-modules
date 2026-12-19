@@ -63,7 +63,7 @@ describe("bill-wise sales parts", () => {
 
   it("gives closed ranges 90 seconds and the open range 45", async () => {
     await (await freshServer())();
-    expect(timeouts).toEqual([90_000, 90_000, 90_000, 90_000, 45_000]);
+    expect(timeouts).toEqual([90_000, 90_000, 90_000, 90_000, 75_000]);
   });
 
   it("saves the closed ranges as shared copies, under a key with the shape version", async () => {

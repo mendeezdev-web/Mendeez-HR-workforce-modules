@@ -216,7 +216,7 @@ export async function updateTransportBill(formData: FormData) {
  * A form with back=finance returns to /finance/transport for its month instead of the warehouse page.
  */
 export async function setBillStatus(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireUser({ module: "warehouse" });
   const fromFinance = text(formData.get("back"), 10) === "finance";
   const backMonth = text(formData.get("month"), 7);
   const fail = (flag: string, message = ""): never => {

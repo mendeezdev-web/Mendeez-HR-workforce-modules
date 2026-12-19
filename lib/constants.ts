@@ -136,6 +136,8 @@ export const BUILD_FEEDS_BUDGET_MS = 200_000;
  * so one start (a deploy, or one scheduled call) finishes the whole tier without waiting for the next scheduled call.
  */
 export const BUILD_FEEDS_MAX_CHAIN = 8;
+/** How long a call that starts a tier (deploy start, chained call) waits for its reply. The route answers at once, but a cold server in a deploy burst took past 15 s. */
+export const BUILD_FEEDS_START_WAIT_MS = 30_000;
 
 /** How long one server's claim on a tier lasts if it never reports back (its time budget plus a margin). */
 export const BUILD_FEEDS_LOCK_MS = BUILD_FEEDS_BUDGET_MS + 60_000;
@@ -5572,6 +5574,7 @@ export const READ_ONLY_ROLES = new Set(["head_read"]);
 
 export const READ_ONLY_ROLE_NOTE = "Your login can look at this screen but cannot change it. Ask finance, or the person who owns this record.";
 
+export const READ_ONLY_MODULE_NOTE = "This part is still entered in the live dashboard (dashboard.mendeez.com), so saving is closed here. It opens again here once it has been moved over.";
 export const READ_ONLY_NOTE = "Shop logins are read-only in this dashboard for now. Enter this in the live dashboard (dashboard.mendeez.com).";
 
 /** A sign-in lasts 9 hours from the moment it was made, active or not; then the person signs in again. */

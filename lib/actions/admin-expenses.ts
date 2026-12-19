@@ -30,7 +30,7 @@ const failFlag = (e: unknown) => {
 };
 
 export async function addExpenseAction(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireUser({ module: "admin-desk" });
   if (!usesExpenses(email)) back("", "e=forbidden");
   const date = text(formData.get("date"), 10);
   const title = text(formData.get("title"), 300);
@@ -55,7 +55,7 @@ export async function addExpenseAction(formData: FormData) {
 
 /** Sends all of this person's drafts to Ata Sb in one go. */
 export async function sendDraftsAction(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireUser({ module: "admin-desk" });
   if (!usesExpenses(email)) back("", "e=forbidden");
   const month = text(formData.get("month"), 7);
   // the list ticks which saved entries go (bug doc tab 87); a form without ticks sends them all
@@ -72,7 +72,7 @@ export async function sendDraftsAction(formData: FormData) {
 }
 
 export async function decideExpenseAction(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireUser({ module: "admin-desk" });
   const month = text(formData.get("month"), 7);
   const page = pageOf(formData);
   if (!approvesExpenses(email)) back(month, "e=forbidden", page);
@@ -90,7 +90,7 @@ export async function decideExpenseAction(formData: FormData) {
 }
 
 export async function approveAllExpensesAction(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireUser({ module: "admin-desk" });
   const month = text(formData.get("month"), 7);
   const page = pageOf(formData);
   if (!approvesExpenses(email) || !isMonth(month)) back(month, "e=forbidden", page);
@@ -104,7 +104,7 @@ export async function approveAllExpensesAction(formData: FormData) {
 }
 
 export async function removeExpenseAction(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireUser({ module: "admin-desk" });
   const month = text(formData.get("month"), 7);
   if (!usesExpenses(email)) back(month, "e=forbidden");
   let flag = "ok=removed";

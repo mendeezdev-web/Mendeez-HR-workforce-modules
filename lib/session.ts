@@ -6,6 +6,7 @@ import { touchLogin } from "@/lib/services/login-log";
 import { sessionEnded } from "@/lib/services/user-activity";
 import { isSignInAllowed, refreshAccess, usersSnapshot } from "@/lib/access-store";
 import { getConfig } from "@/lib/config";
+import { isFrozen } from "@/lib/module-freeze";
 
 /**
  * True for a login locked to one shop (the shared shop logins) while shop logins are read-only, which happens only
@@ -17,6 +18,11 @@ export function isReadOnlyLogin(email: string) {
   return !!row && SHOPS.some((s) => s.code === row.shop_code);
 }
 
+/** True while saving is closed for this module, or this area of it (NEW_APP_READONLY_MODULES). */
+export function isModuleClosed(moduleId: string, area?: string) {
+  return isFrozen(getConfig().readonlyModules, moduleId, area);
+}
+
 // Every protected page and action comes through here. It refreshes the access snapshot, then rejects a session whose
 // person was turned off or removed on /access, even if the 9-hour cookie is still valid. It also marks the session
 // as seen for the Users tab (throttled inside touchLogin), and signs out a session that was ended elsewhere.
@@ -24,7 +30,10 @@ export function isReadOnlyLogin(email: string) {
 // Shop logins are read-only only when SHOP_WRITES_OPEN is "false": a server action from a shop login is sent to
 // /read-only before it can save. Pass { own: true } from an action that only touches the person's own account or
 // rebuilds feeds (profile, sign-in keys, check-in, the refresh button); those stay open.
-export async function requireUser(opts?: { own?: boolean }) {
+//
+// Pass { module, area } from an action that saves into a module: while that module (or area) is in NEW_APP_READONLY_MODULES
+// (lib/module-freeze.ts) the save is refused for everyone, because the live dashboard still owns the record.
+export async function requireUser(opts?: { own?: boolean; module?: string; area?: string }) {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   const email = readSession(token);
@@ -32,6 +41,9 @@ export async function requireUser(opts?: { own?: boolean }) {
   await refreshAccess();
   if (!isSignInAllowed(email)) redirect("/login?e=access");
   if (!opts?.own && isReadOnlyLogin(email) && (await headers()).has("next-action")) redirect("/read-only");
+  if (opts?.module && !opts.own && isModuleClosed(opts.module, opts.area) && (await headers()).has("next-action")) {
+    redirect(`/read-only?why=module&m=${encodeURIComponent(opts.area && isFrozen(getConfig().readonlyModules, "", opts.area) ? opts.area : opts.module)}`);
+  }
   const sid = readSessionId(token);
   // Ended from the Users screen or from My profile on another device: clear the cookie and go to sign-in.
   if (sid && (await sessionEnded(sid))) redirect("/auth/ended");
@@ -45,7 +57,7 @@ export async function requireUser(opts?: { own?: boolean }) {
  * { write: true } a shop login also gets null while shop logins are read-only. The caller still checks the module. A route that
  * wants to say why a shop login was refused calls isReadOnlyLogin itself instead.
  */
-export async function sessionEmail(opts?: { write?: boolean }): Promise<string | null> {
+export async function sessionEmail(opts?: { write?: boolean; module?: string; area?: string }): Promise<string | null> {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   const email = readSession(token);
@@ -55,5 +67,6 @@ export async function sessionEmail(opts?: { write?: boolean }): Promise<string |
   const sid = readSessionId(token);
   if (sid && (await sessionEnded(sid))) return null;
   if (opts?.write && isReadOnlyLogin(email)) return null;
+  if (opts?.write && opts.module && isModuleClosed(opts.module, opts.area)) return null;
   return email;
 }

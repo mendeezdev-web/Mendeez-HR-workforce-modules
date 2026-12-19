@@ -84,10 +84,10 @@ export function getBillSales(): Promise<BillSales> {
 // ranges whose days are all over, as last read: this server's copy, backed by the saved one every server shares
 const held = new Map<string, { at: number; part: BillPart }>();
 
-// The open range (today's) is asked again every few minutes, so it gives up sooner. A closed range is read rarely and
+// The open range (today's) is asked again every few minutes, so it gives up sooner (it still ran 32-41 s on busy afternoons and hit 45 s once on 19 Dec). A closed range is read rarely and
 // in the background, and the early-month ranges are the biggest (median 36 s on 1-4 Dec 2026, a third of the calls past
 // 45 s), so they are allowed longer rather than failing the whole month's figure.
-const OPEN_PART_TIMEOUT_MS = 45_000;
+const OPEN_PART_TIMEOUT_MS = 75_000;
 const CLOSED_PART_TIMEOUT_MS = 90_000;
 
 async function readPart(from: string, to: string, timeoutMs = OPEN_PART_TIMEOUT_MS): Promise<BillPart> {

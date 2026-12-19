@@ -551,6 +551,8 @@ export type AppConfig = {
    * dashboard and entering it in both would split the record.
    */
   shopWritesOpen: boolean;
+  /** Modules (or areas like "outlets:cash") closed for saving while the live dashboard still owns them. Empty by default. */
+  readonlyModules: string[];
   /** Null when the SQL Server settings are incomplete; the reporting screens then show "not configured". */
   db: DbConfig | null;
 };

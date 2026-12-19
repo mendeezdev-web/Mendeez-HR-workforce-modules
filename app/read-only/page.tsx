@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { READ_ONLY_NOTE, READ_ONLY_ROLE_NOTE } from "@/lib/constants";
+import { READ_ONLY_MODULE_NOTE, READ_ONLY_NOTE, READ_ONLY_ROLE_NOTE } from "@/lib/constants";
 import { homeFor } from "@/lib/access";
 import { requireUser } from "@/lib/session";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,9 +8,11 @@ export const dynamic = "force-dynamic";
 
 // Where a save is sent when the login may look but not change: a shop login while shop logins are read-only
 // (lib/session.ts), or a read-only role on a money or pay record (requireWrite in lib/access.ts). Nothing was saved.
-export default async function ReadOnlyPage({ searchParams }: { searchParams: Promise<{ why?: string }> }) {
+export default async function ReadOnlyPage({ searchParams }: { searchParams: Promise<{ why?: string; m?: string }> }) {
   const email = await requireUser();
-  const role = (await searchParams).why === "role";
+  const q = await searchParams;
+  const role = q.why === "role";
+  const closed = q.why === "module";
   return (
     <main className="mx-auto max-w-xl p-6">
       <Card>
@@ -18,8 +20,8 @@ export default async function ReadOnlyPage({ searchParams }: { searchParams: Pro
           <CardTitle>Nothing was saved</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
-          <p>{role ? READ_ONLY_ROLE_NOTE : READ_ONLY_NOTE}</p>
-          {role ? null : <p className="text-muted-foreground">You can still open every screen here to look at your shop&apos;s numbers.</p>}
+          <p>{closed ? READ_ONLY_MODULE_NOTE : role ? READ_ONLY_ROLE_NOTE : READ_ONLY_NOTE}</p>
+          {role ? null : <p className="text-muted-foreground">You can still open every screen here to look at the numbers.</p>}
           <Link href={homeFor(email)} className="inline-block font-medium underline underline-offset-4">
             Back to my screens
           </Link>

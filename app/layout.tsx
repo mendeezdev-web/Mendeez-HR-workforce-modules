@@ -12,7 +12,9 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { navFor, person } from "@/lib/access";
 import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
 import { readSession } from "@/lib/services/auth";
+import { getConfig } from "@/lib/config";
 import { isReadOnlyLogin } from "@/lib/session";
+import { FrozenBanner } from "@/components/frozen-banner";
 import "./globals.css";
 
 const arimo = Arimo({
@@ -56,6 +58,8 @@ export default async function RootLayout({
                       {READ_ONLY_NOTE}
                     </p>
                   ) : null}
+                  {/* a module the live dashboard still owns opens here but does not save (NEW_APP_READONLY_MODULES) */}
+                  <FrozenBanner tokens={getConfig().readonlyModules} />
                   {children}
                 </SidebarInset>
               </>

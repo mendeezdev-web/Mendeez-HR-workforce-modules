@@ -6,7 +6,7 @@
 // version or a scheduled call, starts every tier at once, each in its own call (its own time budget). A marker saved
 // for the version makes this happen once, whichever server gets there; a deploy that keeps the copies keeps the marker.
 
-import { DEPLOY_KICK_TIERS, KICK_KEY, KICK_PENDING_KEY } from "@/lib/constants";
+import { BUILD_FEEDS_START_WAIT_MS, DEPLOY_KICK_TIERS, KICK_KEY, KICK_PENDING_KEY } from "@/lib/constants";
 import type { FeedTier } from "@/lib/types";
 import { claimKey, feedStoreOn, loadSaved, saveFeed } from "@/lib/services/feed-store";
 
@@ -27,7 +27,7 @@ async function startTiers(origin: string, auth: string, tiers: FeedTier[]) {
       try {
         const url = new URL("/api/cron/build-feeds", origin);
         url.searchParams.set("tier", t);
-        await fetch(url, { headers: { authorization: auth }, cache: "no-store", signal: AbortSignal.timeout(15_000) });
+        await fetch(url, { headers: { authorization: auth }, cache: "no-store", signal: AbortSignal.timeout(BUILD_FEEDS_START_WAIT_MS) });
       } catch (e) {
         console.warn(`[deploy-kick] could not start ${t}:`, e instanceof Error ? e.message : e);
       }

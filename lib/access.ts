@@ -106,14 +106,14 @@ export function homeFor(email: string) {
  * For an action that changes a record on a screen the read-only head-office role can open: the module check, then a
  * refusal for READ_ONLY_ROLES. Those people look at everything but do not decide or administer.
  */
-export async function requireWrite(moduleId: string) {
-  const email = await requireModule(moduleId);
+export async function requireWrite(moduleId: string, area?: string) {
+  const email = await requireModule(moduleId, area);
   if (READ_ONLY_ROLES.has(person(email)?.role || "")) redirect("/read-only?why=role");
   return email;
 }
 
-export async function requireModule(moduleId: string) {
-  const email = await requireUser();
+export async function requireModule(moduleId: string, area?: string) {
+  const email = await requireUser({ module: moduleId, area });
   if (!canOpen(email, moduleId)) {
     const shop = shopLock(email);
     redirect(shop ? `/outlets?shop=${shop}` : homeFor(email));

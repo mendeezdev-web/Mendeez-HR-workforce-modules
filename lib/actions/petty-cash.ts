@@ -27,7 +27,7 @@ function text(value: FormDataEntryValue | null, max: number) {
 
 /** Who is acting, and on which shop. Shop logins are always locked to their own shop. */
 async function who(formData: FormData, floatOnly: boolean) {
-  const email = await requireUser();
+  const email = await requireUser({ module: "outlets", area: "outlets:petty" });
   if (!canOpen(email, "outlets") && !canOpen(email, "finance")) return back("", "forbidden");
   const locked = shopLock(email);
   const requested = locked || text(formData.get("store"), 20);

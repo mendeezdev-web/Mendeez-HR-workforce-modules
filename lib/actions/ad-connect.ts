@@ -9,7 +9,7 @@ import { removeSupermetricsKey, saveSupermetricsKey, saveSupermetricsSource } fr
 import { requireUser } from "@/lib/session";
 
 export async function disconnectAdAction(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireUser({ module: "marketing" });
   const id = String(formData.get("channel") || "");
   if (!canOpen(email, "marketing") || shopLock(email) || !isAdChannel(id)) redirect("/marketing?view=connect&e=connect-forbidden");
   let flag = `ok=disconnected-${id}`;
@@ -24,7 +24,7 @@ export async function disconnectAdAction(formData: FormData) {
 // ---- Supermetrics (an API key, not a sign-in) ----
 
 async function marketingEditor() {
-  const email = await requireUser();
+  const email = await requireUser({ module: "marketing" });
   if (!canOpen(email, "marketing") || shopLock(email)) redirect("/marketing?view=connect&e=connect-forbidden");
   return email;
 }

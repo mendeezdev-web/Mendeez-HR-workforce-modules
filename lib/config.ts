@@ -7,6 +7,7 @@
 // when the server starts, so a missing or weak secret stops the server instead of failing on the first sign-in.
 
 import { MIN_AUTH_SECRET_LENGTH } from "@/lib/constants";
+import { parseFrozen } from "@/lib/module-freeze";
 import type { AppConfig, DbConfig, Env } from "@/lib/types";
 
 function flag(value: string | undefined, fallback: boolean): boolean {
@@ -53,6 +54,7 @@ export function readConfig(env: Env): AppConfig {
     ownerEmail: (env.LOGIN_EMAIL || "").trim().toLowerCase(),
     isProduction: env.NODE_ENV === "production",
     shopWritesOpen: flag(env.SHOP_WRITES_OPEN, true),
+    readonlyModules: parseFrozen(env.NEW_APP_READONLY_MODULES),
     db: readDb(env),
   };
 }

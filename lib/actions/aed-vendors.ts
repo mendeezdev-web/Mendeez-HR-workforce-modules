@@ -33,7 +33,7 @@ const who = (email: string) => person(email)?.name || email;
 const f = (d: FormData, k: string) => String(d.get(k) ?? "");
 
 async function enterer(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireUser({ module: "ecom" });
   const back = backOf(formData);
   if (!canEnterCard(email)) go(back, "error", "AED card vendors are kept by the e-commerce team. This login cannot change them.");
   return { email, back };
@@ -151,7 +151,7 @@ export async function importAedStatementAction(formData: FormData) {
 }
 
 export async function reviewAedAction(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireUser({ module: "ecom" });
   const back = backOf(formData);
   if (!canReviewCard(email)) go(back, "error", "Only finance reviews AED card rows.");
   const action = f(formData, "action") as ReviewAction;

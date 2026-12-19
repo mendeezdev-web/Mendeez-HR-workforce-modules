@@ -13,6 +13,10 @@ export async function register() {
     console.warn(`[security] AUTH_SECRET ${weak}. Replace it with 32 or more random characters (openssl rand -base64 48); everyone signs in again afterwards.`);
     if (process.env.NODE_ENV === "production" && /placeholder|few different/.test(weak)) throw new Error(`AUTH_SECRET ${weak}`);
   }
+  // A typo in the closed-modules list would leave a module open while it looks closed: name it in the log.
+  const { unknownFrozen } = await import("@/lib/module-freeze");
+  const typo = unknownFrozen(getConfig().readonlyModules);
+  if (typo.length) console.warn(`[config] NEW_APP_READONLY_MODULES names ${typo.join(", ")}, which is not a module or area, so it closes nothing.`);
   // Secrets the app never reads but that sit in its environment: named (never their values) so they can be taken out.
   const { presentUnusedSecrets } = await import("@/lib/services/env-audit");
   const extra = presentUnusedSecrets(process.env);
