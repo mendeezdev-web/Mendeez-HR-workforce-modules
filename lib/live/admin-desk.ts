@@ -8,9 +8,9 @@
 //   a shop login                                                  its own shop's requests, raises for its own shop
 //   everyone else                                                 raises for Head office / Warehouse / E-commerce and
 //                                                                 follows the requests they raised
-import { ADMINS, READERS, SHOPS } from "@/lib/constants";
 import type { DeskAccess } from "@/lib/types";
 import { person, shopLock } from "@/lib/access";
+import { deskAccessRule, mayActRule } from "@/lib/desk-access-rules";
 import { readAppConfig } from "@/lib/live/app-config";
 import { requestPlaces } from "@/lib/live/retail-requests";
 
@@ -25,20 +25,14 @@ export async function deskOwners(fresh = false): Promise<string[]> {
  */
 export async function canActOnRequests(email: string, opts: { fresh?: boolean } = {}): Promise<boolean> {
   const me = person(email);
-  if (me && me.active && ADMINS.has(me.role)) return true;
-  return (await deskOwners(opts.fresh)).includes(email.toLowerCase());
+  const listedOwner = (await deskOwners(opts.fresh)).includes(email.toLowerCase());
+  return mayActRule({ active: !!me?.active, role: me?.role || "", listedOwner });
 }
 
 export async function deskAccess(email: string, opts: { fresh?: boolean } = {}): Promise<DeskAccess> {
   const me = person(email);
-  const role = me?.role || "";
-  const shop = shopLock(email);
   const places = requestPlaces().map((p) => ({ code: p.code, name: p.name }));
-  const offices = places.filter((p) => !SHOPS.some((s) => s.code === p.code));
   // acting on a request is for the listed desk owners only (lib/actions/requests.ts checks the same list)
-  const owner = (await deskOwners(opts.fresh)).includes(email.toLowerCase());
-  if (owner || ADMINS.has(role)) return { owner, codes: null, ownOnly: false, raisePlaces: places };
-  if (shop) return { owner: false, codes: [shop], ownOnly: false, raisePlaces: places.filter((p) => p.code === shop) };
-  if (READERS.has(role)) return { owner: false, codes: null, ownOnly: false, raisePlaces: offices };
-  return { owner: false, codes: null, ownOnly: true, raisePlaces: offices };
+  const listedOwner = (await deskOwners(opts.fresh)).includes(email.toLowerCase());
+  return deskAccessRule({ role: me?.role || "", shop: shopLock(email) || "", listedOwner, places });
 }

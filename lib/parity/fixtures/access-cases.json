@@ -1,0 +1,157 @@
+{
+ "about": "What live's viewerFor (api/_lib/requests.js) answers per kind of login. Role labels only. Regenerate with scripts/parity/gen-access-fixtures.mjs.",
+ "cases": [
+  {
+   "label": "ASM / retail",
+   "caps": {
+    "sees": "all",
+    "raise": "offices",
+    "acts": false
+   }
+  },
+  {
+   "label": "Audit Manager / all",
+   "caps": {
+    "sees": "all",
+    "raise": "offices",
+    "acts": false
+   }
+  },
+  {
+   "label": "CEO / all (admin)",
+   "caps": {
+    "sees": "all",
+    "raise": "all",
+    "acts": true
+   }
+  },
+  {
+   "label": "Consultant / all (admin)",
+   "caps": {
+    "sees": "all",
+    "raise": "all",
+    "acts": true
+   }
+  },
+  {
+   "label": "Creative / creative",
+   "caps": {
+    "sees": "none",
+    "raise": "none",
+    "acts": false
+   }
+  },
+  {
+   "label": "Creative & Marketing / creative",
+   "caps": {
+    "sees": "own",
+    "raise": "offices",
+    "acts": false
+   }
+  },
+  {
+   "label": "Desk owner named in the settings",
+   "caps": {
+    "sees": "all",
+    "raise": "all",
+    "acts": true
+   }
+  },
+  {
+   "label": "Director / all (admin)",
+   "caps": {
+    "sees": "all",
+    "raise": "all",
+    "acts": true
+   }
+  },
+  {
+   "label": "Ecommerce / ecom",
+   "caps": {
+    "sees": "own",
+    "raise": "offices",
+    "acts": false
+   }
+  },
+  {
+   "label": "Finance / all",
+   "caps": {
+    "sees": "all",
+    "raise": "offices",
+    "acts": false
+   }
+  },
+  {
+   "label": "Finance Consultant / finance",
+   "caps": {
+    "sees": "all",
+    "raise": "offices",
+    "acts": false
+   }
+  },
+  {
+   "label": "Known login without a profile",
+   "caps": {
+    "sees": "own",
+    "raise": "offices",
+    "acts": false
+   }
+  },
+  {
+   "label": "Not a Mendeez login",
+   "caps": {
+    "sees": "none",
+    "raise": "none",
+    "acts": false
+   }
+  },
+  {
+   "label": "Planning / planning",
+   "caps": {
+    "sees": "own",
+    "raise": "offices",
+    "acts": false
+   }
+  },
+  {
+   "label": "Product/Refunds / retail",
+   "caps": {
+    "sees": "own",
+    "raise": "offices",
+    "acts": false
+   }
+  },
+  {
+   "label": "Store manager",
+   "caps": {
+    "sees": "shop",
+    "raise": "shop",
+    "acts": false
+   }
+  },
+  {
+   "label": "Systems Coordinator / all",
+   "caps": {
+    "sees": "all",
+    "raise": "offices",
+    "acts": false
+   }
+  },
+  {
+   "label": "Tech & AI / all",
+   "caps": {
+    "sees": "all",
+    "raise": "offices",
+    "acts": false
+   }
+  },
+  {
+   "label": "Warehouse / warehouse",
+   "caps": {
+    "sees": "own",
+    "raise": "offices",
+    "acts": false
+   }
+  }
+ ]
+}
