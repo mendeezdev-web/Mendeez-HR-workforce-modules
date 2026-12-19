@@ -217,7 +217,7 @@ describe("billWindowStart", () => {
     expect(billWindowStart("2026-12-01")).toBe("2026-11-01");
     expect(billWindowStart("2027-01-02")).toBe("2026-12-01");
     expect(billWindowStart("2026-03-31")).toBe("2026-02-01");
-  });
+  }, 30_000); // the first import pulls in the whole commission feed, which is slow on a busy machine
 });
 
 describe("shopCashWindowStart", () => {

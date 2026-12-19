@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const email = await sessionEmail();
   if (!email) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
-  if (!canOpen(email, "outlets")) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
+  if (!canOpen(email, "outlets") && !canOpen(email, "ceo")) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
 
   const id = new URL(request.url).searchParams.get("id") || "";
   if (!/^CS-\d{11}-\d{10,16}$/.test(id)) return NextResponse.json({ error: "Unknown slip." }, { status: 400 });

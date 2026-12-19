@@ -21,6 +21,8 @@ import { CeoTabs } from "./_tabs";
 import { FeedStrip } from "@/components/feed-strip";
 import { requireModule } from "@/lib/access";
 import { getEscalations } from "@/lib/live/escalations";
+import { logSummary } from "@/lib/live/special-discount";
+import { pktToday } from "@/lib/services/dates";
 import { buildPl } from "@/lib/finance-pl";
 import { plCaveat } from "@/lib/finance/pl-caveat";
 import { readAuditedMonths } from "@/lib/live/finance-audited";
@@ -55,6 +57,7 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
   const expenseMsg = ADMIN_EXPENSE_MESSAGES[q.ok || q.e || ""];
   const notes = slicePage(await ceoNotes(), readPage(q.note));
   const banks = slicePage(snap?.banks || [], readPage(q.page));
+  const specials = await logSummary(pktToday().slice(0, 7));
   // The ledger posts most cost of sales when the month is closed, so this month's net is far too high until then.
   const caveat = snap?.gl
     ? plCaveat({ month: snap.gl.from.slice(6, 10) + "-" + snap.gl.from.slice(0, 2), isCurrent: true, pl: buildPl(snap.gl.pl, snap.typed?.adjustment ?? null), audited: await readAuditedMonths().catch(() => []) })
@@ -123,6 +126,14 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
             </form>
           ))}
         </section>
+      ) : null}
+      {specials ? (
+        <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 px-4 py-3 text-sm">
+          <Link href="/outlets/special-discount" className="font-medium underline underline-offset-4">Special 25% discount</Link>
+          {specials.count
+            ? `: ${specials.count} use${specials.count === 1 ? "" : "s"} this month, Rs ${pkr.format(specials.amount)} given. ${specials.waiting} waiting for your review${specials.disputed ? `, ${specials.disputed} disputed` : ""}${specials.offRate ? `, ${specials.offRate} not at 25%` : ""}.`
+            : ": none recorded this month."}
+        </p>
       ) : null}
       <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Needs your attention</h2>
       {escalations ? (
