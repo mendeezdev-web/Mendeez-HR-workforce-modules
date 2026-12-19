@@ -1699,7 +1699,15 @@ export const BALANCE_SHEET_LINES: [string, string][] = [
 export const BANKS: { id: BankId; label: string; short: string; gl_code: string }[] = [
   { id: "hbl", label: "Habib Bank - PKR", short: "HBL", gl_code: "01020110020002" },
   { id: "hmb", label: "HMB Philips Chowrangi 4012-1238", short: "HMB", gl_code: "01020110020005" },
+  // the courier accounts (bug doc tab 88). PostEx Bank is on the GTech chart; Dex has no GTech account in the saved
+  // chart (GL Classification, Aug 2026), so it is book-only until its code is filled in here. A blank code is left out
+  // of every GTech lookup (GL_BANKS).
+  { id: "postex", label: "PostEx Bank", short: "PostEx", gl_code: "01020110020007" },
+  { id: "dex", label: "Dex", short: "Dex", gl_code: "" },
 ];
+
+/** The banks with a GTech ledger: only these are looked up in GTech. */
+export const GL_BANKS = BANKS.filter((b) => b.gl_code);
 
 export const MODES = { in: "Incoming Receipt", out: "Outgoing Payment" } as const;
 

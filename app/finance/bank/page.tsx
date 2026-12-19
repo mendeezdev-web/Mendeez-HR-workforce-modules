@@ -72,7 +72,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
           <input type="hidden" name="view" value={view} />
           <label className="grid gap-1 text-xs text-muted-foreground">Bank
             <NativeSelect name="account" defaultValue={account}>
-              <NativeSelectOption value="all">Both banks</NativeSelectOption>
+              <NativeSelectOption value="all">All banks</NativeSelectOption>
               {BANKS.map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.short}</NativeSelectOption>)}
             </NativeSelect>
           </label>
@@ -437,7 +437,7 @@ async function BookView({ q, today, href }: { q: BankQ; today: string; href: (x:
       <form method="get" action="/finance/bank" className="mt-6 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="book" />
         <NativeSelect name="month" defaultValue={month}><NativeSelectOption value="">All months</NativeSelectOption>{months.map((m) => <NativeSelectOption key={m} value={m}>{m}</NativeSelectOption>)}</NativeSelect>
-        <NativeSelect name="account" defaultValue={bank}><NativeSelectOption value="">Both banks</NativeSelectOption>{BANKS.map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.short}</NativeSelectOption>)}</NativeSelect>
+        <NativeSelect name="account" defaultValue={bank}><NativeSelectOption value="">All banks</NativeSelectOption>{BANKS.map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.short}</NativeSelectOption>)}</NativeSelect>
         <Button type="submit" size="sm">Filter</Button>
         <Link className="px-2 py-2 text-sm underline" href={`/finance/bank/export?kind=book&month=${month}&account=${bank || "all"}`}>CSV</Link>
         <span className="ml-auto text-xs text-muted-foreground">{shown.length} entries · in {rs(tin)} · out {rs(tout)}</span>

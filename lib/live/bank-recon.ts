@@ -7,7 +7,7 @@
 //   GL account list     : the chart of accounts saved in the app (app_config gl_classification), for the book form.
 // Each read reports its own failure, so one dead source leaves the others on the page.
 import { sqlText } from "@/lib/services/sql";
-import { BANKS, FRESH_S_10_MIN, SERVE_STALE } from "@/lib/constants";
+import { BANKS, FRESH_S_10_MIN, GL_BANKS, SERVE_STALE } from "@/lib/constants";
 import type { BankReconCashRow, GtechTxn, ShopRecord } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
 import { dbSelect } from "@/lib/api/db";
@@ -22,7 +22,7 @@ const s = (v: unknown) => (v == null ? "" : String(v).trim());
 /** GTech receipts, payments, and journal lines on the two bank ledgers, dated [from, to]. Cancelled receipts are left out. */
 export async function gtechBankTxns(from: string, to: string): Promise<GtechTxn[]> {
   if (!isDay(from) || !isDay(to)) throw new Error("bad dates");
-  const codes = BANKS.map((b) => sqlText(b.gl_code)).join(",");
+  const codes = GL_BANKS.map((b) => sqlText(b.gl_code)).join(",");
   return cached(`bank:gtech:${from}:${to}`, FRESH_S_10_MIN, async () => {
     const receipts = await gtechRows(`
 SELECT r.EntryNo AS entry_no, ISNULL(r.VoucherNo,'') AS voucher, CONVERT(varchar(10), r.EntryDate, 23) AS d, ISNULL(r.Party,'') AS party,
@@ -76,7 +76,7 @@ WHERE d.AccountCode IN (${codes}) AND m.BillDate >= ${sqlText(from)} AND m.BillD
 export async function gtechLedgerTotals(from: string, to: string) {
   if (!glConfigured()) return null;
   return cached(`bank:gl:${from}:${to}`, FRESH_S_10_MIN, async () => {
-    const m = await glAccountTotals(BANKS.map((b) => b.gl_code), from, to);
+    const m = await glAccountTotals(GL_BANKS.map((b) => b.gl_code), from, to);
     return BANKS.map((b) => ({ account: b.id, ...(m.get(b.gl_code) || { name: "", opening: 0, debit: 0, credit: 0, closing: 0 }) }));
   }, SERVE_STALE);
 }

@@ -15,7 +15,7 @@ import { AMOUNT_TOLERANCE, BANKS, BUILTIN, DATE_WINDOW, DEPTS, DEP_BACK, DEP_FWD
 import type { BankId, BankSide, BookEntry, CashFlow, DirectBillRow, GtechTxn, LineMatch, LineStatus, Mode, Opening, ParsedRow, Recon, ShopMatch, ShopRecord, StatementCols, StatementLine } from "@/lib/types";
 
 export const bankOf = (id: string) => BANKS.find((b) => b.id === id) || null;
-export const bankByGl = (code: string) => BANKS.find((b) => b.gl_code === code) || null;
+export const bankByGl = (code: string) => (code ? BANKS.find((b) => b.gl_code === code) || null : null);
 
 /**
  * Journal lines that post a bank GL. A purchase direct-bill detail debits the bank (money in). A sales direct-bill

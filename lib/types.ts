@@ -787,7 +787,7 @@ export type OldAccount = { id?: unknown; gl_code?: unknown };
 
 // ---- lib/finance/bank-recon ----
 
-export type BankId = "hbl" | "hmb";
+export type BankId = "hbl" | "hmb" | "postex" | "dex";
 
 export type Mode = keyof typeof MODES;
 

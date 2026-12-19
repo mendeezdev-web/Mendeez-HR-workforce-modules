@@ -13,7 +13,8 @@ export function oldAccountBank(fileId: string, accounts: OldAccount[]): BankId |
   const direct = BANKS.find((b) => b.id === fileId);
   if (direct) return direct.id;
   const acc = accounts.find((a) => String(a.id ?? "") === fileId);
-  return BANKS.find((b) => b.gl_code === String(acc?.gl_code ?? ""))?.id ?? null;
+  const gl = String(acc?.gl_code ?? "");
+  return gl ? BANKS.find((b) => b.gl_code === gl)?.id ?? null : null;
 }
 
 /** Old statement lines as rows to import. The old category finance set (not the guessed "Unclassified") rides as the comment. */
