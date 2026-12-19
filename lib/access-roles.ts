@@ -1,6 +1,6 @@
 // The roles and the screens each one may open. A user has exactly one role (users table, app_users.role), so a
 // screen is open to a person only if their role lists it. Change a role here and every user with that role changes.
-// The owner (LOGIN_EMAIL) is not a role: the owner can open every screen except the CEO room.
+// The owner (LOGIN_EMAIL) is not a role: the owner can open every screen, the CEO room included.
 //
 // This file has no server imports, so it is safe to read anywhere.
 

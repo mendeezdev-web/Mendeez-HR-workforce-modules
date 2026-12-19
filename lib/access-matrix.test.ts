@@ -82,9 +82,9 @@ describe("every role against every screen", () => {
     }
   }
 
-  it("the owner opens every screen except the CEO room (aisha)", async () => {
+  it("the owner opens every screen, the CEO room (aisha) included", async () => {
     for (const id of MODULE_IDS) {
-      expect(await guard("owner@example.com", id), id).toBe(id === "aisha" ? `REDIRECT ${homeFor("owner@example.com")}` : "OPEN");
+      expect(await guard("owner@example.com", id), id).toBe("OPEN");
     }
   });
 

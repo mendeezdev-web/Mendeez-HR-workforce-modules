@@ -149,8 +149,8 @@ describe("canOpen: the owner", () => {
     expect(canOpen("owner@example.com", "access")).toBe(true);
   });
 
-  it("does not open the CEO room (aisha) through the owner's list", () => {
-    expect(canOpen("owner@example.com", "aisha")).toBe(false);
+  it("opens the CEO room (aisha) through the owner's list: complete access", () => {
+    expect(canOpen("owner@example.com", "aisha")).toBe(true);
   });
 });
 

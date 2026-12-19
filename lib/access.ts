@@ -1,6 +1,6 @@
 // Who may open which screen. The people and their roles come from the users table (lib/access-store.ts); the screens
-// each role opens come from lib/access-roles.ts. The owner (LOGIN_EMAIL) is not in the table and opens every screen
-// except the CEO room, so a bad edit on /access can never lock the owner out.
+// each role opens come from lib/access-roles.ts. The owner (LOGIN_EMAIL) is not in the table and opens every screen,
+// the CEO room included (complete access, like the tech master role), so a bad edit on /access can never lock the owner out.
 //
 // The checks are synchronous and read the snapshot the store keeps. Pages reach them after requireUser(), which
 // refreshes the snapshot first.
@@ -20,7 +20,7 @@ function owner(): Person | null {
     email,
     name: "Owner",
     role: "owner",
-    modules: MODULES.map((m) => m.id).filter((id) => id !== "aisha"),
+    modules: MODULES.map((m) => m.id),
     shop: "",
     territory: null,
     active: true,
