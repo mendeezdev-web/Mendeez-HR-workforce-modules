@@ -1239,7 +1239,7 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost 
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <NavMenu label="Stage" items={[{ href: moveHref({ ...filters, stage: "" }), label: "All stages", current: !data.stage }, ...MOVE_STAGES.filter((item) => data.byStage[item]).map((item) => ({ href: moveHref({ ...filters, stage: item }), label: `${MOVE_STAGE_GUIDE[item].n} (${num.format(data.byStage[item])}u)`, current: data.stage === item }))]} />
         <NavMenu label="Location" items={[{ href: moveHref({ ...filters, shop: "" }), label: "All locations", current: !data.shop }, ...data.shops.map((place) => ({ href: moveHref({ ...filters, shop: place.code }), label: place.name, current: data.shop === place.code }))]} />
-        <NavMenu label="Offer" items={[{ href: moveHref({ ...filters, offer: "" }), label: "Retail plan · all offers", current: !data.offer }, ...MOVE_OFFERS.map((item) => ({ href: moveHref({ ...filters, offer: item, ...(item === "red" || data.offer === "red" ? { stage: "", shop: "" } : {}) }), label: item === "red" ? `${MOVE_OFFER_LONG[item]} (${num.format(data.redLines)} lines)` : MOVE_OFFER_LONG[item], current: data.offer === item }))]} />
+        <NavMenu label="Offer" items={[{ href: moveHref({ ...filters, offer: "" }), label: "All offers", current: !data.offer }, ...MOVE_OFFERS.map((item) => ({ href: moveHref({ ...filters, offer: item }), label: item === "red" ? `${MOVE_OFFER_LONG[item]} (${num.format(data.redLines)} lines)` : MOVE_OFFER_LONG[item], current: data.offer === item }))]} />
         <form action="/planning" className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="view" value="moves" />
           {data.offer ? <input type="hidden" name="offer" value={data.offer} /> : null}
@@ -1267,7 +1267,7 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost 
         {sorted ? <Link href={moveHref({ ...filters, sort: "seq", dir: "asc" })} scroll={false} className="text-sm underline">Back to work order</Link> : null}
         <span className="text-xs text-muted-foreground">Or click a column heading. The downloads follow the same order; the # column always keeps the work order number.</span>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">{data.offer === "red" ? `Red Table items are the e-commerce channel. The plan never sends them to a shop: these ${num.format(data.redLines)} lines (${num.format(data.redUnits)} units) bring dead Red Table colours back from the floors (and carry any locked push). They are not part of the retail plan or its work order.` : `Retail plan: B2G1 and Full Price items only. ${num.format(data.redLines)} Red Table lines (${num.format(data.redUnits)} units) are kept out of it; open them under Offer → Red Table · E-commerce.`}</p>
+      <p className="mt-2 text-xs text-muted-foreground">The plan covers every offer, Red Table included: {num.format(data.redLines)} Red Table lines ({num.format(data.redUnits)} units) move like any other design. Use Offer to narrow the view.</p>
       {scope.partial ? <p className="mt-2 text-xs text-amber-700">Filters are on: a download now holds only these lines and is named PARTIAL. The other {num.format(data.lines - data.rows.length)} lines of the plan are not in it and will not move.</p> : null}
       <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>

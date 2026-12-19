@@ -167,11 +167,10 @@ export async function getMovementPlan(raw: { stage?: string; shop?: string; q?: 
   const pack = await load();
   if (!pack) return { error: "The movement plan could not be read." };
   const stage = (PLANNING_MOVES_STAGES as readonly string[]).includes(raw.stage || "") ? String(raw.stage) : "";
-  // Red Table lines are the e-commerce channel: the retail plan (the default view, its cards and its work order) leaves
-  // them out, and ?offer=red shows them on their own.
+  // Every line is part of the plan, Red Table included (CEO ruling, 18 Dec 2026); ?offer= only narrows the view.
   const offer = (MOVE_OFFERS as readonly string[]).includes(raw.offer || "") ? String(raw.offer) : "";
   const red = pack.lines.filter((line) => line.offer === "red");
-  const inScope = offer === "red" ? red : pack.lines.filter((line) => line.offer !== "red");
+  const inScope = pack.lines;
   const shops = new Map<string, string>();
   for (const line of inScope) {
     if (line.fromCode) shops.set(line.fromCode, line.from);
@@ -236,11 +235,9 @@ export function moveScope(data: MovesPack): { partial: boolean; label: string; f
   if (data.stage) bits.push(MOVE_STAGE_GUIDE[data.stage as keyof typeof MOVE_STAGE_GUIDE]?.n || data.stage);
   if (data.shop) bits.push(data.shops.find((place) => place.code === data.shop)?.name || data.shop);
   if (data.q) bits.push(`"${data.q}"`);
-  if (data.offer && data.offer !== "red") bits.push(MOVE_OFFER_LABEL[data.offer]);
+  if (data.offer) bits.push(MOVE_OFFER_LABEL[data.offer]);
   const partial = data.rows.length < data.lines;
-  const red = data.offer === "red";
-  const whole = red ? "RED TABLE (E-COMMERCE)" : "FULL RETAIL PLAN";
-  return { partial, label: partial ? `PARTIAL${red ? " RED TABLE" : ""}: ${bits.join(" · ") || "filtered"}` : whole, file: `${red ? "REDTABLE_" : ""}${partial ? "PARTIAL" : "FULL"}` };
+  return { partial, label: partial ? `PARTIAL: ${bits.join(" · ") || "filtered"}` : "FULL RETAIL PLAN", file: partial ? "PARTIAL" : "FULL" };
 }
 
 /**
@@ -253,6 +250,6 @@ export function moveSheet(data: MovesPack, cost: boolean): unknown[][] {
   const head = ["Scope", "Seq", "Stage", "FromCode", "From", "DaysAtSource", "ToCode", "To", "Design", "Description", "Category", "Colour", "Size", "Barcode", "Units", ...(cost ? ["ValueCostPKR"] : []), "Offer", "Channel", "Why", "Note"];
   return [head, ...data.rows.map((m) => [
     scope, m.seq, MOVE_STAGE_GUIDE[m.stage as keyof typeof MOVE_STAGE_GUIDE]?.n || m.stage, m.fromCode, m.from, m.days ?? "", m.toCode, m.to,
-    m.design, m.name, m.category, m.colour, m.size, m.barcode, m.units, ...(cost ? [m.value] : []), MOVE_OFFER_LABEL[m.offer] || m.offer, m.offer === "red" ? "E-commerce" : "Retail", m.why, m.note || (m.star ? "EMPTY SIZE" : ""),
+    m.design, m.name, m.category, m.colour, m.size, m.barcode, m.units, ...(cost ? [m.value] : []), MOVE_OFFER_LABEL[m.offer] || m.offer, "Retail", m.why, m.note || (m.star ? "EMPTY SIZE" : ""),
   ])];
 }

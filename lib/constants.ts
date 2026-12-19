@@ -1793,7 +1793,7 @@ export const DEFAULT_FINANCE_CONTROLS: FinanceControls = {
   self_audit: { amber_on_time_pct: 80, red_on_time_pct: 50 },
   photo_walk: { red_defects_over_days: 7 },
   reward_reviews: { amber_open: 1, red_open: 10 },
-  voids: { amber_per_shop: 3, red_per_shop: 8 },
+  voids: { amber_per_shop: 8, red_per_shop: 12 },
   escalation_pkr: 50000,
 };
 
@@ -3413,10 +3413,10 @@ export const MOVE_SORT_LABEL: Record<string, string> = { seq: "Work order (#)", 
 
 export const MOVE_SORTS = ["seq", "stage", "from", "days", "to", "design", "colour", "barcode", "units", "value", "why", "offer"] as const;
 
-/** What a Movement Plan line sells as, from the sale setup's zones. Red Table lines are the e-commerce channel: they are kept out of the retail plan and shown on their own. */
+/** What a Movement Plan line sells as, from the sale setup's zones. Red Table lines are part of the plan like any other; the Offer filter can narrow the view to them. */
 export const MOVE_OFFERS = ["b2g1", "full", "red"] as const;
 export const MOVE_OFFER_LABEL: Record<string, string> = { b2g1: "B2G1", full: "Full Price", red: "Red Table" };
-export const MOVE_OFFER_LONG: Record<string, string> = { b2g1: "B2G1 (Buy 2 Get 1 Free)", full: "Full Price", red: "Red Table · E-commerce" };
+export const MOVE_OFFER_LONG: Record<string, string> = { b2g1: "B2G1 (Buy 2 Get 1 Free)", full: "Full Price", red: "Red Table" };
 
 export const MOVE_STAGE_LABEL: Record<(typeof PLANNING_MOVES_STAGES)[number], string> = {
   "pull-back": "Pull back",

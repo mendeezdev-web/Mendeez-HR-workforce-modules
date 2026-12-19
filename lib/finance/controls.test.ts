@@ -93,7 +93,7 @@ describe("rewards and voids cards", () => {
   });
   it("voids: judged by the busiest shop", () => {
     const v = (...counts: number[]) => card(controlCards({ ...none, voids: counts.map((count, i) => ({ name: `S${i}`, count, amount: count * 100, late: 0 })) }, DEFAULT_FINANCE_CONTROLS), "voids").status;
-    expect([v(0, 2), v(0, 3), v(8, 1)]).toEqual(["green", "amber", "red"]);
+    expect([v(0, 7), v(0, 8), v(11, 1), v(12, 1)]).toEqual(["green", "amber", "amber", "red"]);
   });
 });
 
