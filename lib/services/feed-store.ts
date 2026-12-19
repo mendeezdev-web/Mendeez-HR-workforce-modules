@@ -52,16 +52,27 @@ export function deployVersion(): string {
   return version;
 }
 
+/**
+ * The version label of copies that outlive a deploy. A saved feed is normally tied to the data code that wrote it
+ * (deployVersion), because its shape may change with the code. A copy saved with `shared: true` is for plain history
+ * whose shape is fixed by its own key (put a v1, v2 in the key when the shape changes): a deploy leaves it alone.
+ */
+export const SHARED_VERSION = "shared";
+
+function versionFor(opts?: { shared?: boolean }) {
+  return opts?.shared ? SHARED_VERSION : deployVersion();
+}
+
 export function feedStoreOn(): boolean {
   return process.env.FEED_STORE === "1" && supabaseConfigured();
 }
 
-/** The saved copy of `key` written by this deploy, or null. Never throws. */
-export async function loadSaved(key: string): Promise<{ at: number; value: unknown } | null> {
+/** The saved copy of `key` written by this deploy (or a shared one, with `shared: true`), or null. Never throws. */
+export async function loadSaved(key: string, opts?: { shared?: boolean }): Promise<{ at: number; value: unknown } | null> {
   if (!feedStoreOn()) return null;
   try {
     const rows = await timed("supabase", `feed-store load ${key}`, () =>
-      dbSelect<FeedStoreRow>(FEED_STORE_TABLE, `select=payload,built_at,version&key=eq.${encodeURIComponent(key)}&version=eq.${encodeURIComponent(deployVersion())}&limit=1`),
+      dbSelect<FeedStoreRow>(FEED_STORE_TABLE, `select=payload,built_at,version&key=eq.${encodeURIComponent(key)}&version=eq.${encodeURIComponent(versionFor(opts))}&limit=1`),
     );
     const row = rows[0];
     if (!row) return null;
@@ -131,8 +142,8 @@ export async function releaseKey(key: string): Promise<void> {
   }
 }
 
-/** Saves the copy of `key` built at `at`. Never throws. */
-export async function saveFeed(key: string, value: unknown, at: number): Promise<void> {
+/** Saves the copy of `key` built at `at` (shared across deploys with `shared: true`). Never throws. */
+export async function saveFeed(key: string, value: unknown, at: number, opts?: { shared?: boolean }): Promise<void> {
   if (!feedStoreOn()) return;
   try {
     const packed = gzipSync(serialize(value));
@@ -143,7 +154,7 @@ export async function saveFeed(key: string, value: unknown, at: number): Promise
     await timed("supabase", `feed-store save ${key} (${Math.round(packed.length / 1024)} KB)`, () =>
       dbUpsert(
         FEED_STORE_TABLE,
-        [{ key, payload: packed.toString("base64"), built_at: new Date(at).toISOString(), version: deployVersion(), bytes: packed.length }],
+        [{ key, payload: packed.toString("base64"), built_at: new Date(at).toISOString(), version: versionFor(opts), bytes: packed.length }],
         "key",
       ),
     );

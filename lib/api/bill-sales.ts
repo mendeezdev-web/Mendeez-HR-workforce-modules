@@ -84,7 +84,13 @@ export function getBillSales(): Promise<BillSales> {
 // ranges whose days are all over, as last read: this server's copy, backed by the saved one every server shares
 const held = new Map<string, { at: number; part: BillPart }>();
 
-async function readPart(from: string, to: string): Promise<BillPart> {
+// The open range (today's) is asked again every few minutes, so it gives up sooner. A closed range is read rarely and
+// in the background, and the early-month ranges are the biggest (median 36 s on 1-4 Dec 2026, a third of the calls past
+// 45 s), so they are allowed longer rather than failing the whole month's figure.
+const OPEN_PART_TIMEOUT_MS = 45_000;
+const CLOSED_PART_TIMEOUT_MS = 90_000;
+
+async function readPart(from: string, to: string, timeoutMs = OPEN_PART_TIMEOUT_MS): Promise<BillPart> {
   const key = process.env.GTECH_API_KEY?.trim();
   const base = (process.env.GTECH_API_BASE || "https://mandeez.gtech-api.com/api/post").replace(/\/$/, "");
   if (!key) throw new Error("missing-gl-key");
@@ -95,7 +101,7 @@ async function readPart(from: string, to: string): Promise<BillPart> {
   // the label names the date range only: the URL carries the API key and must not reach the log
   return glSerial(() =>
     timed("gl", `BillWiseSales ${from}..${to}`, async () => {
-      const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(45000) });
+      const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = (await res.text()).trim();
       // a range with no bills yet (early on the 1st, or today before the first sale) comes back as an empty body
@@ -107,16 +113,17 @@ async function readPart(from: string, to: string): Promise<BillPart> {
 async function closedPart(saveKey: string, from: string, to: string): Promise<BillPart> {
   const mine = held.get(saveKey);
   if (mine && Date.now() - mine.at < BILL_SALES_PART_KEEP_MS) return mine.part;
-  const saved = await loadSaved(saveKey);
+  // shared: a closed range is plain history of the past days, so a deploy does not throw it away (the key carries the shape version)
+  const saved = await loadSaved(saveKey, { shared: true });
   const part = saved?.value as BillPart | undefined;
   if (saved && part && Array.isArray(part.slices) && Date.now() - saved.at < BILL_SALES_PART_KEEP_MS) {
     held.set(saveKey, { at: saved.at, part });
     return part;
   }
-  const fresh = await readPart(from, to);
+  const fresh = await readPart(from, to, CLOSED_PART_TIMEOUT_MS);
   const at = Date.now();
   held.set(saveKey, { at, part: fresh });
-  await saveFeed(saveKey, fresh, at);
+  await saveFeed(saveKey, fresh, at, { shared: true });
   return fresh;
 }
 
@@ -128,7 +135,7 @@ async function buildBillSales(): Promise<BillSales> {
   for (const p of monthParts(today)) {
     const a = day(p.first);
     const b = day(p.last);
-    parts.push(p.closed ? await closedPart(`gl:bill-sales:part:${y}-${m}-${p.first}-${p.last}`, a, b) : await readPart(a, b));
+    parts.push(p.closed ? await closedPart(`gl:bill-sales:part:v1:${y}-${m}-${p.first}-${p.last}`, a, b) : await readPart(a, b));
   }
   if (!parts.some((p) => p.rows)) throw new Error("BillWiseSales returned no rows");
   const slices = mergeBillParts(parts);
