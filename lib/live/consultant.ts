@@ -6,6 +6,7 @@ import { listApprovals } from "@/lib/records/approvals";
 import { listComplaints } from "@/lib/records/complaints";
 import { listDemands } from "@/lib/records/demands";
 import { listTasks } from "@/lib/records/tasks";
+import { consultantKind, pktDay } from "@/lib/tasks-rules";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { loadShopNames, retailExclusion } from "@/lib/live/retail-scope";
@@ -21,12 +22,11 @@ export async function consultantWork(): Promise<WorkRow[]> {
   const now = Date.now();
   const week = 7 * 86400000;
   const rows: WorkRow[] = [];
-  const today = new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10);
+  const today = pktDay(Date.now());
   for (const t of await listTasks()) {
-    if (t.status === "done") continue;
-    const overdue = Boolean(t.due) && t.due < today;
-    if (t.status !== "blocked" && !overdue) continue;
-    rows.push({ kind: t.status === "blocked" ? "Blocked task" : "Overdue task", title: `${t.team} · ${t.title}`, since: t.due || t.at.slice(0, 10) });
+    const kind = consultantKind(t, today);
+    if (!kind) continue;
+    rows.push({ kind, title: `${t.team} · ${t.title}`, since: t.due || t.at.slice(0, 10) });
   }
   for (const a of await listApprovals()) {
     if (a.status !== "pending") continue;

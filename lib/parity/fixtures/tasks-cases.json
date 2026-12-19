@@ -1,0 +1,1858 @@
+{
+ "about": "Invented tasks and the live dashboard's task rules' answers (copy in lib/parity/live-tasks-rules.mjs). Regenerate with scripts/parity/gen-tasks-fixtures.mjs.",
+ "cases": [
+  {
+   "name": "mixed book of 60 invented tasks",
+   "tasks": [
+    {
+     "id": 1,
+     "title": "Test task 1",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "treasury",
+     "due_date": "2026-12-17",
+     "priority": "low",
+     "status": "blocked",
+     "notes": "",
+     "created_at": "2026-11-29T09:00:00.000Z",
+     "updated_at": "2026-11-29T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 2,
+     "title": "Test task 2",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "ecom",
+     "due_date": "2026-12-19",
+     "priority": "high",
+     "status": "done",
+     "notes": "",
+     "created_at": "2026-11-05T09:00:00.000Z",
+     "updated_at": "2026-11-05T12:00:00.000Z",
+     "completed_at": "2026-10-21T15:00:00.000Z"
+    },
+    {
+     "id": 3,
+     "title": "Test task 3",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "finance",
+     "due_date": null,
+     "priority": "medium",
+     "status": "done",
+     "notes": "",
+     "created_at": "2026-12-13T09:00:00.000Z",
+     "updated_at": "2026-12-13T12:00:00.000Z",
+     "completed_at": "2026-10-26T15:00:00.000Z"
+    },
+    {
+     "id": 4,
+     "title": "Test task 4",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "general",
+     "due_date": "2026-12-30",
+     "priority": "medium",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-10-07T09:00:00.000Z",
+     "updated_at": "2026-10-07T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 5,
+     "title": "Test task 5",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "general",
+     "due_date": "2026-12-23",
+     "priority": "high",
+     "status": "doing",
+     "notes": "",
+     "created_at": "2026-11-02T09:00:00.000Z",
+     "updated_at": "2026-11-02T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 6,
+     "title": "Test task 6",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "retail",
+     "due_date": "2026-12-17",
+     "priority": "high",
+     "status": "blocked",
+     "notes": "",
+     "created_at": "2026-09-29T09:00:00.000Z",
+     "updated_at": "2026-09-29T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 7,
+     "title": "Test task 7",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "warehouse",
+     "due_date": null,
+     "priority": "low",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-11-24T09:00:00.000Z",
+     "updated_at": "2026-11-24T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 8,
+     "title": "Test task 8",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "finance",
+     "due_date": "2026-12-08",
+     "priority": "low",
+     "status": "blocked",
+     "notes": "",
+     "created_at": "2026-12-11T09:00:00.000Z",
+     "updated_at": "2026-12-11T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 9,
+     "title": "Test task 9",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "planning",
+     "due_date": "",
+     "priority": "high",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-10-10T09:00:00.000Z",
+     "updated_at": "2026-10-10T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 10,
+     "title": "Test task 10",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "warehouse",
+     "due_date": "2026-12-30",
+     "priority": "high",
+     "status": "doing",
+     "notes": "",
+     "created_at": "2026-11-11T09:00:00.000Z",
+     "updated_at": "2026-11-11T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 11,
+     "title": "Test task 11",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "warehouse",
+     "due_date": null,
+     "priority": "high",
+     "status": "doing",
+     "notes": "",
+     "created_at": "2026-11-19T09:00:00.000Z",
+     "updated_at": "2026-11-19T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 12,
+     "title": "Test task 12",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "ceo",
+     "due_date": "2026-12-17",
+     "priority": "high",
+     "status": "blocked",
+     "notes": "",
+     "created_at": "2026-10-09T09:00:00.000Z",
+     "updated_at": "2026-10-09T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 13,
+     "title": "Test task 13",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "planning",
+     "due_date": "2026-12-18",
+     "priority": "low",
+     "status": "doing",
+     "notes": "",
+     "created_at": "2026-10-03T09:00:00.000Z",
+     "updated_at": "2026-10-03T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 14,
+     "title": "Test task 14",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "warehouse",
+     "due_date": "2026-12-19",
+     "priority": "low",
+     "status": "doing",
+     "notes": "",
+     "created_at": "2026-11-24T09:00:00.000Z",
+     "updated_at": "2026-11-24T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 15,
+     "title": "Test task 15",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "planning",
+     "due_date": "2026-12-19",
+     "priority": "high",
+     "status": "done",
+     "notes": "",
+     "created_at": "2026-11-29T09:00:00.000Z",
+     "updated_at": "2026-11-29T12:00:00.000Z",
+     "completed_at": "2026-11-18T15:00:00.000Z"
+    },
+    {
+     "id": 16,
+     "title": "Test task 16",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "hr",
+     "due_date": "2026-12-08",
+     "priority": "high",
+     "status": "blocked",
+     "notes": "",
+     "created_at": "2026-12-18T09:00:00.000Z",
+     "updated_at": "2026-12-18T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 17,
+     "title": "Test task 17",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "finance",
+     "due_date": "2026-12-18",
+     "priority": "high",
+     "status": "doing",
+     "notes": "",
+     "created_at": "2026-10-30T09:00:00.000Z",
+     "updated_at": "2026-10-30T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 18,
+     "title": "Test task 18",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "ecom",
+     "due_date": "2026-12-18",
+     "priority": "medium",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-10-23T09:00:00.000Z",
+     "updated_at": "2026-10-23T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 19,
+     "title": "Test task 19",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "planning",
+     "due_date": "2026-12-19",
+     "priority": "medium",
+     "status": "doing",
+     "notes": "",
+     "created_at": "2026-10-23T09:00:00.000Z",
+     "updated_at": "2026-10-23T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 20,
+     "title": "Test task 20",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "retail",
+     "due_date": "2026-12-18",
+     "priority": "high",
+     "status": "blocked",
+     "notes": "",
+     "created_at": "2026-10-30T09:00:00.000Z",
+     "updated_at": "2026-10-30T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 21,
+     "title": "Test task 21",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "retail",
+     "due_date": "2026-12-08",
+     "priority": "low",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-09-21T09:00:00.000Z",
+     "updated_at": "2026-09-21T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 22,
+     "title": "Test task 22",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "marketing",
+     "due_date": "2026-12-23",
+     "priority": "medium",
+     "status": "doing",
+     "notes": "",
+     "created_at": "2026-11-29T09:00:00.000Z",
+     "updated_at": "2026-11-29T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 23,
+     "title": "Test task 23",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "general",
+     "due_date": "",
+     "priority": "high",
+     "status": "doing",
+     "notes": "",
+     "created_at": "2026-11-19T09:00:00.000Z",
+     "updated_at": "2026-11-19T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 24,
+     "title": "Test task 24",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "planning",
+     "due_date": "2026-12-15",
+     "priority": "medium",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-10-02T09:00:00.000Z",
+     "updated_at": "2026-10-02T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 25,
+     "title": "Test task 25",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "warehouse",
+     "due_date": "2026-12-19",
+     "priority": "low",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-09-22T09:00:00.000Z",
+     "updated_at": "2026-09-22T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 26,
+     "title": "Test task 26",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "retail",
+     "due_date": "2026-12-23",
+     "priority": "high",
+     "status": "done",
+     "notes": "",
+     "created_at": "2026-10-19T09:00:00.000Z",
+     "updated_at": "2026-10-19T12:00:00.000Z",
+     "completed_at": "2026-10-29T15:00:00.000Z"
+    },
+    {
+     "id": 27,
+     "title": "Test task 27",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "treasury",
+     "due_date": "2026-12-18",
+     "priority": "low",
+     "status": "doing",
+     "notes": "",
+     "created_at": "2026-11-13T09:00:00.000Z",
+     "updated_at": "2026-11-13T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 28,
+     "title": "Test task 28",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "retail",
+     "due_date": "2026-12-15",
+     "priority": "low",
+     "status": "doing",
+     "notes": "",
+     "created_at": "2026-11-13T09:00:00.000Z",
+     "updated_at": "2026-11-13T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 29,
+     "title": "Test task 29",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "planning",
+     "due_date": "2026-12-08",
+     "priority": "high",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-11-01T09:00:00.000Z",
+     "updated_at": "2026-11-01T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 30,
+     "title": "Test task 30",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "retail",
+     "due_date": "2026-12-19",
+     "priority": "high",
+     "status": "blocked",
+     "notes": "",
+     "created_at": "2026-12-07T09:00:00.000Z",
+     "updated_at": "2026-12-07T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 31,
+     "title": "Test task 31",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "retail",
+     "due_date": "2026-12-18",
+     "priority": "low",
+     "status": "done",
+     "notes": "",
+     "created_at": "2026-10-29T09:00:00.000Z",
+     "updated_at": "2026-10-29T12:00:00.000Z",
+     "completed_at": "2026-11-13T15:00:00.000Z"
+    },
+    {
+     "id": 32,
+     "title": "Test task 32",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "retail",
+     "due_date": null,
+     "priority": "high",
+     "status": "done",
+     "notes": "",
+     "created_at": "2026-10-15T09:00:00.000Z",
+     "updated_at": "2026-10-15T12:00:00.000Z",
+     "completed_at": "2026-10-25T15:00:00.000Z"
+    },
+    {
+     "id": 33,
+     "title": "Test task 33",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "hr",
+     "due_date": "2026-12-23",
+     "priority": "low",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-10-07T09:00:00.000Z",
+     "updated_at": "2026-10-07T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 34,
+     "title": "Test task 34",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "general",
+     "due_date": "2026-12-30",
+     "priority": "high",
+     "status": "done",
+     "notes": "",
+     "created_at": "2026-11-07T09:00:00.000Z",
+     "updated_at": "2026-11-07T12:00:00.000Z",
+     "completed_at": "2026-12-01T15:00:00.000Z"
+    },
+    {
+     "id": 35,
+     "title": "Test task 35",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "treasury",
+     "due_date": "2026-12-23",
+     "priority": "high",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-12-15T09:00:00.000Z",
+     "updated_at": "2026-12-15T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 36,
+     "title": "Test task 36",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "marketing",
+     "due_date": null,
+     "priority": "low",
+     "status": "done",
+     "notes": "",
+     "created_at": "2026-12-04T09:00:00.000Z",
+     "updated_at": "2026-12-04T12:00:00.000Z",
+     "completed_at": "2026-10-22T15:00:00.000Z"
+    },
+    {
+     "id": 37,
+     "title": "Test task 37",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "hr",
+     "due_date": "2026-12-30",
+     "priority": "low",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-11-25T09:00:00.000Z",
+     "updated_at": "2026-11-25T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 38,
+     "title": "Test task 38",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "finance",
+     "due_date": "2026-12-15",
+     "priority": "low",
+     "status": "blocked",
+     "notes": "",
+     "created_at": "2026-10-29T09:00:00.000Z",
+     "updated_at": "2026-10-29T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 39,
+     "title": "Test task 39",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "treasury",
+     "due_date": "2026-12-18",
+     "priority": "low",
+     "status": "doing",
+     "notes": "",
+     "created_at": "2026-10-07T09:00:00.000Z",
+     "updated_at": "2026-10-07T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 40,
+     "title": "Test task 40",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "planning",
+     "due_date": "2026-12-18",
+     "priority": "high",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-10-30T09:00:00.000Z",
+     "updated_at": "2026-10-30T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 41,
+     "title": "Test task 41",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "treasury",
+     "due_date": "2026-12-17",
+     "priority": "medium",
+     "status": "done",
+     "notes": "",
+     "created_at": "2026-12-15T09:00:00.000Z",
+     "updated_at": "2026-12-15T12:00:00.000Z",
+     "completed_at": "2026-11-04T15:00:00.000Z"
+    },
+    {
+     "id": 42,
+     "title": "Test task 42",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "marketing",
+     "due_date": "2026-12-18",
+     "priority": "low",
+     "status": "blocked",
+     "notes": "",
+     "created_at": "2026-11-25T09:00:00.000Z",
+     "updated_at": "2026-11-25T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 43,
+     "title": "Test task 43",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "planning",
+     "due_date": "2026-12-18",
+     "priority": "low",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-11-30T09:00:00.000Z",
+     "updated_at": "2026-11-30T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 44,
+     "title": "Test task 44",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "ecom",
+     "due_date": "2026-12-18",
+     "priority": "high",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-10-22T09:00:00.000Z",
+     "updated_at": "2026-10-22T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 45,
+     "title": "Test task 45",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "marketing",
+     "due_date": "2026-12-18",
+     "priority": "high",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-11-01T09:00:00.000Z",
+     "updated_at": "2026-11-01T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 46,
+     "title": "Test task 46",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "retail",
+     "due_date": "2026-12-19",
+     "priority": "low",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-10-02T09:00:00.000Z",
+     "updated_at": "2026-10-02T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 47,
+     "title": "Test task 47",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "ecom",
+     "due_date": null,
+     "priority": "medium",
+     "status": "blocked",
+     "notes": "",
+     "created_at": "2026-12-09T09:00:00.000Z",
+     "updated_at": "2026-12-09T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 48,
+     "title": "Test task 48",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "consultant",
+     "due_date": "2026-12-15",
+     "priority": "high",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-10-08T09:00:00.000Z",
+     "updated_at": "2026-10-08T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 49,
+     "title": "Test task 49",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "ceo",
+     "due_date": "2026-12-18",
+     "priority": "high",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-11-17T09:00:00.000Z",
+     "updated_at": "2026-11-17T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 50,
+     "title": "Test task 50",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "consultant",
+     "due_date": null,
+     "priority": "low",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-12-18T09:00:00.000Z",
+     "updated_at": "2026-12-18T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 51,
+     "title": "Test task 51",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "ceo",
+     "due_date": "2026-12-15",
+     "priority": "medium",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-10-20T09:00:00.000Z",
+     "updated_at": "2026-10-20T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 52,
+     "title": "Test task 52",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "consultant",
+     "due_date": "",
+     "priority": "medium",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-11-19T09:00:00.000Z",
+     "updated_at": "2026-11-19T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 53,
+     "title": "Test task 53",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "finance",
+     "due_date": "2026-12-23",
+     "priority": "high",
+     "status": "done",
+     "notes": "",
+     "created_at": "2026-09-29T09:00:00.000Z",
+     "updated_at": "2026-09-29T12:00:00.000Z",
+     "completed_at": "2026-12-12T15:00:00.000Z"
+    },
+    {
+     "id": 54,
+     "title": "Test task 54",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "warehouse",
+     "due_date": "2026-12-19",
+     "priority": "medium",
+     "status": "done",
+     "notes": "",
+     "created_at": "2026-10-04T09:00:00.000Z",
+     "updated_at": "2026-10-04T12:00:00.000Z",
+     "completed_at": "2026-10-23T15:00:00.000Z"
+    },
+    {
+     "id": 55,
+     "title": "Test task 55",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "hr",
+     "due_date": null,
+     "priority": "low",
+     "status": "done",
+     "notes": "",
+     "created_at": "2026-11-11T09:00:00.000Z",
+     "updated_at": "2026-11-11T12:00:00.000Z",
+     "completed_at": "2026-11-23T15:00:00.000Z"
+    },
+    {
+     "id": 56,
+     "title": "Test task 56",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "retail",
+     "due_date": null,
+     "priority": "medium",
+     "status": "blocked",
+     "notes": "",
+     "created_at": "2026-11-11T09:00:00.000Z",
+     "updated_at": "2026-11-11T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 57,
+     "title": "Test task 57",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "hr",
+     "due_date": "2026-12-17",
+     "priority": "low",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-11-11T09:00:00.000Z",
+     "updated_at": "2026-11-11T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 58,
+     "title": "Test task 58",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "ecom",
+     "due_date": "2026-12-08",
+     "priority": "low",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-12-17T09:00:00.000Z",
+     "updated_at": "2026-12-17T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 59,
+     "title": "Test task 59",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "general",
+     "due_date": "2026-12-19",
+     "priority": "low",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-11-15T09:00:00.000Z",
+     "updated_at": "2026-11-15T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 60,
+     "title": "Test task 60",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "finance",
+     "due_date": "2026-12-18",
+     "priority": "low",
+     "status": "doing",
+     "notes": "",
+     "created_at": "2026-10-30T09:00:00.000Z",
+     "updated_at": "2026-10-30T12:00:00.000Z",
+     "completed_at": null
+    }
+   ],
+   "me": "user0@example.test",
+   "nowIso": "2026-12-18T10:00:00+05:00",
+   "validations": [
+    {
+     "name": "plain",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "finance",
+      "priority": "high"
+     }
+    },
+    {
+     "name": "blank title",
+     "body": {
+      "title": "   ",
+      "assigned_to": "a@example.test"
+     }
+    },
+    {
+     "name": "owner missing",
+     "body": {
+      "title": "Do it",
+      "department": "finance"
+     }
+    },
+    {
+     "name": "priority unknown",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "priority": "urgent"
+     }
+    },
+    {
+     "name": "department treasury",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "treasury"
+     }
+    },
+    {
+     "name": "department consultant",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "consultant"
+     }
+    },
+    {
+     "name": "department all",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "all"
+     }
+    },
+    {
+     "name": "department ceo",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "ceo"
+     }
+    },
+    {
+     "name": "department missing",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test"
+     }
+    },
+    {
+     "name": "department capitals",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "Finance"
+     }
+    },
+    {
+     "name": "title 300 characters",
+     "body": {
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "assigned_to": "a@example.test"
+     }
+    },
+    {
+     "name": "bad due date text",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "due_date": "tomorrow"
+     }
+    }
+   ],
+   "expected": {
+    "kpis": {
+     "overdue": 14,
+     "todo": 24,
+     "doing": 13,
+     "blocked": 11,
+     "done": 4,
+     "mine": 13,
+     "overdueIds": [
+      "1",
+      "6",
+      "8",
+      "12",
+      "16",
+      "21",
+      "24",
+      "28",
+      "29",
+      "38",
+      "48",
+      "51",
+      "57",
+      "58"
+     ]
+    },
+    "views": {
+     "default": [
+      "21",
+      "29",
+      "1",
+      "57",
+      "13",
+      "17",
+      "45",
+      "49",
+      "25",
+      "5",
+      "33",
+      "37",
+      "9"
+     ],
+     "openAll": [
+      "8",
+      "16",
+      "21",
+      "29",
+      "58",
+      "24",
+      "28",
+      "38",
+      "48",
+      "51",
+      "1",
+      "6",
+      "12",
+      "57",
+      "13",
+      "17",
+      "18",
+      "20",
+      "27",
+      "39",
+      "40",
+      "42",
+      "43",
+      "44",
+      "45",
+      "49",
+      "60",
+      "14",
+      "19",
+      "25",
+      "30",
+      "46",
+      "59",
+      "5",
+      "22",
+      "33",
+      "35",
+      "4",
+      "10",
+      "37",
+      "7",
+      "9",
+      "11",
+      "23",
+      "47",
+      "50",
+      "52",
+      "56"
+     ],
+     "openByPriority": [
+      "5",
+      "6",
+      "9",
+      "10",
+      "11",
+      "12",
+      "16",
+      "17",
+      "20",
+      "23",
+      "29",
+      "30",
+      "35",
+      "40",
+      "44",
+      "45",
+      "48",
+      "49",
+      "4",
+      "18",
+      "19",
+      "22",
+      "24",
+      "47",
+      "51",
+      "52",
+      "56",
+      "1",
+      "7",
+      "8",
+      "13",
+      "14",
+      "21",
+      "25",
+      "27",
+      "28",
+      "33",
+      "37",
+      "38",
+      "39",
+      "42",
+      "43",
+      "46",
+      "50",
+      "57",
+      "58",
+      "59",
+      "60"
+     ],
+     "doneAll": [
+      "41",
+      "31",
+      "2",
+      "15",
+      "54",
+      "26",
+      "53",
+      "34",
+      "3",
+      "32",
+      "36",
+      "55"
+     ]
+    },
+    "validations": [
+     {
+      "name": "plain",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "finance",
+       "priority": "high",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "blank title",
+      "error": "title is required"
+     },
+     {
+      "name": "owner missing",
+      "error": "assigned_to (email) is required"
+     },
+     {
+      "name": "priority unknown",
+      "error": "priority must be one of low, medium, high"
+     },
+     {
+      "name": "department treasury",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "treasury",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "department consultant",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "consultant",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "department all",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "all",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "department ceo",
+      "error": "department must be one of finance, ecom, planning, retail, marketing, warehouse, hr, consultant, treasury, general, all"
+     },
+     {
+      "name": "department missing",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "general",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "department capitals",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "finance",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "title 300 characters",
+      "stored": {
+       "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "assigned_to": "a@example.test",
+       "department": "general",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "bad due date text",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "general",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": "tomorrow"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "small book of 8 invented tasks",
+   "tasks": [
+    {
+     "id": 101,
+     "title": "Test task 101",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "marketing",
+     "due_date": "2026-12-23",
+     "priority": "low",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-11-06T09:00:00.000Z",
+     "updated_at": "2026-11-06T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 102,
+     "title": "Test task 102",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "ecom",
+     "due_date": null,
+     "priority": "medium",
+     "status": "blocked",
+     "notes": "",
+     "created_at": "2026-10-07T09:00:00.000Z",
+     "updated_at": "2026-10-07T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 103,
+     "title": "Test task 103",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "planning",
+     "due_date": "2026-12-18",
+     "priority": "medium",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-10-31T09:00:00.000Z",
+     "updated_at": "2026-10-31T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 104,
+     "title": "Test task 104",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "warehouse",
+     "due_date": "",
+     "priority": "medium",
+     "status": "done",
+     "notes": "",
+     "created_at": "2026-11-29T09:00:00.000Z",
+     "updated_at": "2026-11-29T12:00:00.000Z",
+     "completed_at": "2026-11-15T15:00:00.000Z"
+    },
+    {
+     "id": 105,
+     "title": "Test task 105",
+     "description": "",
+     "assigned_to": "user0@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "retail",
+     "due_date": "2026-12-23",
+     "priority": "high",
+     "status": "done",
+     "notes": "",
+     "created_at": "2026-12-02T09:00:00.000Z",
+     "updated_at": "2026-12-02T12:00:00.000Z",
+     "completed_at": "2026-11-20T15:00:00.000Z"
+    },
+    {
+     "id": 106,
+     "title": "Test task 106",
+     "description": "",
+     "assigned_to": "user1@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "warehouse",
+     "due_date": "2026-12-30",
+     "priority": "low",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-09-20T09:00:00.000Z",
+     "updated_at": "2026-09-20T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 107,
+     "title": "Test task 107",
+     "description": "",
+     "assigned_to": "user2@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "ecom",
+     "due_date": "2026-12-18",
+     "priority": "high",
+     "status": "blocked",
+     "notes": "",
+     "created_at": "2026-11-02T09:00:00.000Z",
+     "updated_at": "2026-11-02T12:00:00.000Z",
+     "completed_at": null
+    },
+    {
+     "id": 108,
+     "title": "Test task 108",
+     "description": "",
+     "assigned_to": "user3@example.test",
+     "assigned_by": "boss@example.test",
+     "department": "warehouse",
+     "due_date": null,
+     "priority": "high",
+     "status": "todo",
+     "notes": "",
+     "created_at": "2026-10-17T09:00:00.000Z",
+     "updated_at": "2026-10-17T12:00:00.000Z",
+     "completed_at": null
+    }
+   ],
+   "me": "user0@example.test",
+   "nowIso": "2026-12-18T10:00:00+05:00",
+   "validations": [
+    {
+     "name": "plain",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "finance",
+      "priority": "high"
+     }
+    },
+    {
+     "name": "blank title",
+     "body": {
+      "title": "   ",
+      "assigned_to": "a@example.test"
+     }
+    },
+    {
+     "name": "owner missing",
+     "body": {
+      "title": "Do it",
+      "department": "finance"
+     }
+    },
+    {
+     "name": "priority unknown",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "priority": "urgent"
+     }
+    },
+    {
+     "name": "department treasury",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "treasury"
+     }
+    },
+    {
+     "name": "department consultant",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "consultant"
+     }
+    },
+    {
+     "name": "department all",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "all"
+     }
+    },
+    {
+     "name": "department ceo",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "ceo"
+     }
+    },
+    {
+     "name": "department missing",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test"
+     }
+    },
+    {
+     "name": "department capitals",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "Finance"
+     }
+    },
+    {
+     "name": "title 300 characters",
+     "body": {
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "assigned_to": "a@example.test"
+     }
+    },
+    {
+     "name": "bad due date text",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "due_date": "tomorrow"
+     }
+    }
+   ],
+   "expected": {
+    "kpis": {
+     "overdue": 0,
+     "todo": 4,
+     "doing": 0,
+     "blocked": 2,
+     "done": 1,
+     "mine": 1,
+     "overdueIds": []
+    },
+    "views": {
+     "default": [
+      "101"
+     ],
+     "openAll": [
+      "103",
+      "107",
+      "101",
+      "106",
+      "102",
+      "108"
+     ],
+     "openByPriority": [
+      "107",
+      "108",
+      "102",
+      "103",
+      "101",
+      "106"
+     ],
+     "doneAll": [
+      "105",
+      "104"
+     ]
+    },
+    "validations": [
+     {
+      "name": "plain",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "finance",
+       "priority": "high",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "blank title",
+      "error": "title is required"
+     },
+     {
+      "name": "owner missing",
+      "error": "assigned_to (email) is required"
+     },
+     {
+      "name": "priority unknown",
+      "error": "priority must be one of low, medium, high"
+     },
+     {
+      "name": "department treasury",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "treasury",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "department consultant",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "consultant",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "department all",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "all",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "department ceo",
+      "error": "department must be one of finance, ecom, planning, retail, marketing, warehouse, hr, consultant, treasury, general, all"
+     },
+     {
+      "name": "department missing",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "general",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "department capitals",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "finance",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "title 300 characters",
+      "stored": {
+       "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "assigned_to": "a@example.test",
+       "department": "general",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "bad due date text",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "general",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": "tomorrow"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "empty book",
+   "tasks": [],
+   "me": "user0@example.test",
+   "nowIso": "2026-12-18T10:00:00+05:00",
+   "validations": [
+    {
+     "name": "plain",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "finance",
+      "priority": "high"
+     }
+    },
+    {
+     "name": "blank title",
+     "body": {
+      "title": "   ",
+      "assigned_to": "a@example.test"
+     }
+    },
+    {
+     "name": "owner missing",
+     "body": {
+      "title": "Do it",
+      "department": "finance"
+     }
+    },
+    {
+     "name": "priority unknown",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "priority": "urgent"
+     }
+    },
+    {
+     "name": "department treasury",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "treasury"
+     }
+    },
+    {
+     "name": "department consultant",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "consultant"
+     }
+    },
+    {
+     "name": "department all",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "all"
+     }
+    },
+    {
+     "name": "department ceo",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "ceo"
+     }
+    },
+    {
+     "name": "department missing",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test"
+     }
+    },
+    {
+     "name": "department capitals",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "department": "Finance"
+     }
+    },
+    {
+     "name": "title 300 characters",
+     "body": {
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "assigned_to": "a@example.test"
+     }
+    },
+    {
+     "name": "bad due date text",
+     "body": {
+      "title": "Do it",
+      "assigned_to": "a@example.test",
+      "due_date": "tomorrow"
+     }
+    }
+   ],
+   "expected": {
+    "kpis": {
+     "overdue": 0,
+     "todo": 0,
+     "doing": 0,
+     "blocked": 0,
+     "done": 0,
+     "mine": 0,
+     "overdueIds": []
+    },
+    "views": {
+     "default": [],
+     "openAll": [],
+     "openByPriority": [],
+     "doneAll": []
+    },
+    "validations": [
+     {
+      "name": "plain",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "finance",
+       "priority": "high",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "blank title",
+      "error": "title is required"
+     },
+     {
+      "name": "owner missing",
+      "error": "assigned_to (email) is required"
+     },
+     {
+      "name": "priority unknown",
+      "error": "priority must be one of low, medium, high"
+     },
+     {
+      "name": "department treasury",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "treasury",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "department consultant",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "consultant",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "department all",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "all",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "department ceo",
+      "error": "department must be one of finance, ecom, planning, retail, marketing, warehouse, hr, consultant, treasury, general, all"
+     },
+     {
+      "name": "department missing",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "general",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "department capitals",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "finance",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "title 300 characters",
+      "stored": {
+       "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "assigned_to": "a@example.test",
+       "department": "general",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": null
+      }
+     },
+     {
+      "name": "bad due date text",
+      "stored": {
+       "title": "Do it",
+       "assigned_to": "a@example.test",
+       "department": "general",
+       "priority": "medium",
+       "status": "todo",
+       "due_date": "tomorrow"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -1,4 +1,4 @@
-import { TASK_STATUSES, TEAMS } from "@/lib/constants";
+import { cleanNewTask, isTaskStatus, sortTasks } from "@/lib/tasks-rules";
 import type { Task, TaskRow } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 
@@ -16,26 +16,17 @@ function fromRow(r: TaskRow): Task {
 }
 
 export async function listTasks(): Promise<Task[]> {
-  const rank = { high: 0, medium: 1, low: 2 };
   const rows = await dbSelect<TaskRow>("app_tasks");
-  return rows
-    .map(fromRow)
-    .sort((a, b) => rank[a.priority] - rank[b.priority] || (a.due || "9999").localeCompare(b.due || "9999"));
+  return sortTasks(rows.map(fromRow));
 }
 
 export async function addTask(input: { title: string; team: string; owner: string; due: string; priority: string }) {
-  const title = input.title.trim().slice(0, 180);
-  const team = TEAMS.find((t) => t === input.team);
-  const priority = input.priority === "high" || input.priority === "low" ? input.priority : "medium";
-  if (!title || !team) throw new Error("bad-task");
+  const clean = cleanNewTask(input);
+  if (!clean) throw new Error("bad-task");
   await dbInsert("app_tasks", [
     {
       id: Date.now().toString(36),
-      title,
-      team,
-      owner: input.owner.trim().slice(0, 80),
-      due: /^\d{4}-\d{2}-\d{2}$/.test(input.due) ? input.due : "",
-      priority,
+      ...clean,
       status: "todo",
       at: new Date().toISOString(),
     },
@@ -43,7 +34,7 @@ export async function addTask(input: { title: string; team: string; owner: strin
 }
 
 export async function setTask(id: string, status: Task["status"]) {
-  if (!TASK_STATUSES.includes(status)) throw new Error("bad-status");
+  if (!isTaskStatus(status)) throw new Error("bad-status");
   const rows = await dbUpdate<TaskRow>("app_tasks", `id=${eq(id)}`, { status });
   if (rows.length === 0) throw new Error("missing");
 }

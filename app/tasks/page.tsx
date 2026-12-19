@@ -8,6 +8,7 @@ import { createTask, moveTask } from "@/lib/actions/tasks";
 import { Shell } from "@/components/shell";
 import { listTasks } from "@/lib/records/tasks";
 import { requireModule } from "@/lib/access";
+import { splitTasks } from "@/lib/tasks-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +16,9 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const email = await requireModule("tasks");
   const q = await searchParams;
   const tasks = await listTasks();
-  const open = slicePage(tasks.filter((t) => t.status !== "done"), readPage(q.page));
-  const done = slicePage(tasks.filter((t) => t.status === "done"), readPage(q.done));
+  const split = splitTasks(tasks);
+  const open = slicePage(split.open, readPage(q.page));
+  const done = slicePage(split.done, readPage(q.done));
 
   return (
     <Shell title="Tasks" email={email} info={<>One list for every team. Saved on this server. The consultant page reads the ones that are overdue or blocked.</>}>
