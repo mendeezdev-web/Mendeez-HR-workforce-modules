@@ -105,10 +105,15 @@ FROM tblTransferReceiveDesignMst m JOIN tblTransferReceiveDesignDtl d ON d.Recei
 WHERE m.LocationTo NOT IN (${exclude}) AND ISNULL(d.DesignNo,'')<>''
 GROUP BY m.LocationTo, d.DesignNo`;
 
+  // A shelf promo lists its designs and shops. One that lists neither ("Buy 2 Get 1 For Special Customer", entry 00000176,
+  // 18-19 Dec 2026) is for named customers, not the shelf, so it is not counted: counting it made the guard below throw on
+  // every run while it was live. A header that does list designs and shops but returns none through the join still throws.
   const b2HeaderSql = `
 SELECT COUNT(*) n FROM tblPromotionMst m
 WHERE m.PromotionType LIKE '%Buy 2 Get 1%'
-  AND CAST(GETDATE() AS DATE) BETWEEN CAST(m.StartDate AS DATE) AND CAST(m.EndDate AS DATE)`;
+  AND CAST(GETDATE() AS DATE) BETWEEN CAST(m.StartDate AS DATE) AND CAST(m.EndDate AS DATE)
+  AND EXISTS (SELECT 1 FROM tblPromotionDesign d WHERE d.EntryNo=m.EntryNo AND ISNULL(d.DesignNo,'')<>'')
+  AND EXISTS (SELECT 1 FROM tblPromotionLocation l WHERE l.EntryNo=m.EntryNo)`;
 
   const b2DesignSql = `
 SELECT DISTINCT LTRIM(RTRIM(l.Location)) loc, LTRIM(RTRIM(d.DesignNo)) dn

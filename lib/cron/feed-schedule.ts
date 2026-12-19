@@ -100,15 +100,17 @@ export const TIERS: Record<FeedTier, { minAgeMinutes: number; jobs: () => Job[] 
   // Sales of the day: shop boards, retail, finance today. Schedule every 5 minutes in shop hours.
   today: {
     minAgeMinutes: 4,
+    // The feeds the Retail page reads come first (the sale board, the period figures, the comparison), so after a deploy
+    // the page the shops open is warm before the rest of the tier is.
     jobs: () => [
-      job("retail-today", getRetailToday),
       job("retail-sale", () => getRetailSale()),
-      job("retail-daily", getRetailDaily),
-      job("target-progress", getTargetProgress),
-      job("finance-today", getFinanceToday),
       ...PERIODS.map((p) => job(`retail-period:${p}`, () => getRetailPeriod(p))),
       job("retail-compare", getRetailCompare),
+      job("retail-today", getRetailToday),
+      job("retail-daily", getRetailDaily),
       job("retail-month", getRetailMonth),
+      job("target-progress", getTargetProgress),
+      job("finance-today", getFinanceToday),
       ...SHOPS.map((s) => job(`outlet:${s.code}`, () => getOutlet(s.code))),
       ...SHOPS.map((s) => job(`outlet-report:${s.code}`, () => getOutletReportFeed(s.code))),
       job("shop-cash", getShopCash),

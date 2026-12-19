@@ -6,7 +6,7 @@
 // version or a scheduled call, starts every tier at once, each in its own call (its own time budget). A marker saved
 // for the version makes this happen once, whichever server gets there; a deploy that keeps the copies keeps the marker.
 
-import { DEPLOY_KICK_TIERS, KICK_KEY } from "@/lib/constants";
+import { DEPLOY_KICK_TIERS, KICK_KEY, KICK_PENDING_KEY } from "@/lib/constants";
 import type { FeedTier } from "@/lib/types";
 import { claimKey, feedStoreOn, loadSaved, saveFeed } from "@/lib/services/feed-store";
 
@@ -35,10 +35,41 @@ async function startTiers(origin: string, auth: string, tiers: FeedTier[]) {
   );
 }
 
-/** From the schedule route: the first scheduled call of a new version also starts the other two tiers. */
+/**
+ * From the schedule route: the first scheduled call of a new version starts the other tiers.
+ *
+ * When that first call is the today tier, the other tiers are held back: they are only noted as waiting, and
+ * kickAfterToday starts them once the today tier has finished a full pass. Until then the sale board and the period
+ * figures (the Retail page) have GTech to themselves instead of sharing it with the stock and slow tiers. When the
+ * first call is another tier, the today tier starts at once, as before. If the held-back start is ever missed, the
+ * normal schedule still reaches the stock tier within 15 to 30 minutes and the slow tier within the hour.
+ */
 export async function kickFromSchedule(req: Request, tier: FeedTier) {
   if (!(await claim(`schedule:${tier}`))) return;
-  await startTiers(new URL(req.url).origin, req.headers.get("authorization") || "", DEPLOY_KICK_TIERS.filter((t) => t !== tier));
+  const others = DEPLOY_KICK_TIERS.filter((t) => t !== tier);
+  if (tier === "today") {
+    await saveFeed(KICK_PENDING_KEY, { tiers: others }, Date.now());
+    return;
+  }
+  await startTiers(new URL(req.url).origin, req.headers.get("authorization") || "", others);
+}
+
+/**
+ * From the schedule route, when the today tier has finished a full pass (or used up its chained calls): starts the tiers
+ * kickFromSchedule held back. Only one caller gets to start them. Never throws.
+ */
+export async function kickAfterToday(req: Request) {
+  try {
+    if (!feedStoreOn()) return;
+    const waiting = (await loadSaved(KICK_PENDING_KEY))?.value as { tiers?: FeedTier[] } | undefined;
+    const tiers = (waiting?.tiers || []).filter((t) => DEPLOY_KICK_TIERS.includes(t));
+    if (!tiers.length) return;
+    if (!(await claimKey(`${KICK_PENDING_KEY}:claim`, 60_000))) return;
+    await saveFeed(KICK_PENDING_KEY, { tiers: [] }, Date.now());
+    await startTiers(new URL(req.url).origin, req.headers.get("authorization") || "", tiers);
+  } catch (e) {
+    console.warn("[deploy-kick] could not start the held-back tiers:", e instanceof Error ? e.message : e);
+  }
 }
 
 /**

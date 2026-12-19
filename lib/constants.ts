@@ -1522,6 +1522,9 @@ export const COST_ERROR_TEXT: Record<string, string> = {
 
 export const KICK_KEY = "build-feeds:deploy-kick";
 
+/** Set when a deploy's rebuild starts on the today tier: the stock and slow tiers wait until the today tier has finished its first full pass. */
+export const KICK_PENDING_KEY = "build-feeds:deploy-kick:pending";
+
 export const DEPLOY_KICK_TIERS: FeedTier[] = ["today", "stock", "slow"];
 
 // ---- lib/cron/feed-health ----

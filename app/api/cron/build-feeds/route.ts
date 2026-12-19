@@ -4,7 +4,7 @@ import { after } from "next/server";
 import { cronAuthorized } from "@/lib/cron/auth";
 import { TIERS, isTier } from "@/lib/cron/feed-schedule";
 import { rebuildFeeds } from "@/lib/services/cache";
-import { kickFromSchedule } from "@/lib/cron/deploy-kick";
+import { kickAfterToday, kickFromSchedule } from "@/lib/cron/deploy-kick";
 import { claimKey, loadSaved, releaseKey, saveFeed } from "@/lib/services/feed-store";
 
 export const dynamic = "force-dynamic";
@@ -88,6 +88,8 @@ export async function GET(req: Request) {
     const { left } = await runTier(tier);
     // out of time with feeds still to build: go on in a new call (its own time budget) instead of waiting for the schedule
     if (left > 0 && chain < BUILD_FEEDS_MAX_CHAIN) await continueTier(req, tier, chain + 1);
+    // the today tier is warm (or out of chained calls): now the tiers a deploy held back may start
+    else if (tier === "today") await kickAfterToday(req);
   });
   return Response.json({ ok: true, tier, status: "started" }, { status: 202 });
 }
