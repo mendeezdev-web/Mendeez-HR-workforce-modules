@@ -37,11 +37,10 @@ jobs:
       - name: Unit tests (pay, cash, finance, access and planning rules)
         run: npm test
 
-      # Reported on every run but does not fail it yet: the SQL Server driver (tedious, through mssql) has a high advisory
-      # whose fix is a major upgrade that needs its own test. Remove continue-on-error once that is done.
+      # Fails the run on any known high or critical advisory (mssql and vitest were upgraded on 2026-12-19 to clear them).
+      # If a new one appears, upgrade the package; if no fix exists yet, decide that on purpose before loosening this step.
       - name: Dependency audit (known vulnerabilities, high level or above)
         run: npm audit --audit-level=high
-        continue-on-error: true
 
       - name: Secret scan (keys and tokens committed by mistake fail)
         run: |
