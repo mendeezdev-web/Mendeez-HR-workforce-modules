@@ -4235,6 +4235,9 @@ export const REQUEST_FILTERS = [
 
 export const RETAIL_SALE_FALLBACK_KEY = "retail-sale";
 
+/** How long the Red November stock count is kept before it is read again. Sales move every few minutes; this count is the slowest read of the sale board (4 to 5 s) and changes more slowly, so it has its own timer. */
+export const RETAIL_SALE_STOCK_FRESH_MS = 15 * 60_000;
+
 export const RETAIL_SALE_GIFT = "AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
 
 // ---- lib/live/retail-scope ----

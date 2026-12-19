@@ -1,5 +1,5 @@
 import { sqlText } from "@/lib/services/sql";
-import { CENTRAL_WAREHOUSE, ECOM, FRESH_MS_1_MIN, RETAIL_SALE_FALLBACK_KEY, RETAIL_SALE_GIFT, SERVE_STALE, SHOPS } from "@/lib/constants";
+import { CENTRAL_WAREHOUSE, ECOM, FRESH_MS_1_MIN, RETAIL_SALE_FALLBACK_KEY, RETAIL_SALE_GIFT, RETAIL_SALE_STOCK_FRESH_MS, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { RetailSale, RetailSaleConfig, RetailSaleStore, RetailSaleTerritory, SaleDesign, SaleShop, Zone } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
@@ -7,6 +7,7 @@ import { readAppConfig } from "@/lib/live/app-config";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { addDays, pktToday } from "@/lib/services/dates";
+import { createHash } from "node:crypto";
 
 function n(value: unknown) {
   const x = Number(value);
@@ -173,6 +174,37 @@ export async function getRetailSale(codes?: string[]): Promise<RetailSale | null
   return cached(`retail-sale:v2:${key}:${pktToday()}`, FRESH_MS_1_MIN / 1000, () => build(all, codes), SERVE_STALE);
 }
 
+/**
+ * Red November stock on hand by shop and design: the slowest read of the sale board (4 to 5 s against GTech), and a count
+ * that changes more slowly than sales. It is a feed of its own with a 15-minute timer, so most rebuilds of the board skip it.
+ * The key carries the shop scope and the design list, so a changed setup or a different scope never reads another's count.
+ * A refresh of the board does not re-read it; it is read again once 15 minutes have passed.
+ */
+async function getRedStock(stockIn: string, redIn: string, scope: string): Promise<Record<string, unknown>[]> {
+  if (redIn === "''") return [];
+  const designs = createHash("sha1").update(redIn).digest("hex").slice(0, 10);
+  return cached(
+    `retail-sale-stock:v1:${scope}:${designs}:${pktToday()}`,
+    RETAIL_SALE_STOCK_FRESH_MS / 1000,
+    async () => {
+      const db = await getPool();
+      const request = db.request();
+      request.timeout = 120000;
+      const result = await request.query(`
+    SELECT b.Location loc, LTRIM(RTRIM(m.design)) dn,
+      CAST(SUM(b.OpQty+b.PurQty+b.StockIn+b.Adjustment-b.NetSales-b.StockOut-b.Hold) AS float) units
+    FROM FinishGoodsStockBalance b
+    JOIN (SELECT Barcode, MAX(NULLIF(LTRIM(RTRIM(DesignNo)),'')) design FROM MasterData GROUP BY Barcode) m ON m.Barcode=b.Barcode
+    WHERE b.Location IN (${stockIn}) AND LTRIM(RTRIM(m.design)) IN (${redIn})
+    GROUP BY b.Location, LTRIM(RTRIM(m.design))
+    HAVING SUM(b.OpQty+b.PurQty+b.StockIn+b.Adjustment-b.NetSales-b.StockOut-b.Hold)>0;
+  `);
+      return ((result.recordset || []) as Record<string, unknown>[]).map((row) => ({ loc: row.loc, dn: row.dn, units: row.units }));
+    },
+    SERVE_STALE,
+  );
+}
+
 async function build(all: RetailSaleConfig, codes?: string[]): Promise<RetailSale> {
   const cfg = codes ? scopedConfig(all, codes) : all;
   const today = pktToday();
@@ -192,6 +224,8 @@ async function build(all: RetailSaleConfig, codes?: string[]): Promise<RetailSal
   const db = await getPool();
   const request = db.request();
   request.timeout = 120000;
+  // The stock count runs beside the sales statements (its own connection) and is kept on its own, slower timer.
+  const stockRows = getRedStock(stockIn, redIn, codes ? [...codes].sort().join(",") : "all");
   const batch = await request.query(`
     SELECT CONVERT(char(10), s.BillDate, 126) d, s.Location loc,
       COUNT(DISTINCT CASE WHEN s.NetSale>0 THEN s.BillNo END) bills,
@@ -208,20 +242,14 @@ async function build(all: RetailSaleConfig, codes?: string[]): Promise<RetailSal
     WHERE s.BillDate>=${sqlText(start)} AND s.BillDate<${sqlText(end)} AND s.Location IN (${shopIn}) ${RETAIL_SALE_GIFT}
     GROUP BY CONVERT(char(10), s.BillDate, 126), s.Location, LTRIM(RTRIM(m.design));
 
-    SELECT b.Location loc, LTRIM(RTRIM(m.design)) dn,
-      CAST(SUM(b.OpQty+b.PurQty+b.StockIn+b.Adjustment-b.NetSales-b.StockOut-b.Hold) AS float) units
-    FROM FinishGoodsStockBalance b
-    JOIN (SELECT Barcode, MAX(NULLIF(LTRIM(RTRIM(DesignNo)),'')) design FROM MasterData GROUP BY Barcode) m ON m.Barcode=b.Barcode
-    WHERE b.Location IN (${stockIn}) AND LTRIM(RTRIM(m.design)) IN (${redIn})
-    GROUP BY b.Location, LTRIM(RTRIM(m.design))
-    HAVING SUM(b.OpQty+b.PurQty+b.StockIn+b.Adjustment-b.NetSales-b.StockOut-b.Hold)>0;
-
     SELECT CONVERT(char(10), BookingDate, 126) d, COUNT(DISTINCT order_id) orders, CAST(SUM(ISNULL(ItemNetSale,0)) AS bigint) net
     FROM tbl_oe_orders
     WHERE BookingDate>=${sqlText(start)} AND BookingDate<${sqlText(end)} ${codes ? "AND 1=0" : ""}
     GROUP BY CONVERT(char(10), BookingDate, 126);
   `);
-  const sets = (batch.recordsets || []) as Record<string, unknown>[][];
+  // assemble() reads the sets in the order sales per day, sales per design, stock, online orders.
+  const got = (batch.recordsets || []) as Record<string, unknown>[][];
+  const sets: Record<string, unknown>[][] = [got[0] || [], got[1] || [], await stockRows, got[2] || []];
   const stamp = new Date(Date.now() + 5 * 3600 * 1000).toISOString();
   const data: RetailSale = {
     ...assemble(cfg, today, asOf, preview, closed, month, days, left, sets),
