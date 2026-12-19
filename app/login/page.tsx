@@ -221,6 +221,10 @@ export default async function LoginPage({
           <p className="mt-10 text-xs leading-relaxed text-muted-foreground">
             Only people who have been added can sign in. If you need access, ask the owner to add your email.
           </p>
+          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+            To keep the system secure it records each sign-in and each page you open, with your IP address and browser, and page speed is
+            measured by Vercel. Sign-in and page-visit records are deleted after 90 days.
+          </p>
         </div>
       </section>
     </main>

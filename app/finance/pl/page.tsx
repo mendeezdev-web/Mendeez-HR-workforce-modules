@@ -229,7 +229,7 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
         </>
       ) : null}
 
-      <h2 id="bridge" className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">From sale including GST to net sales{" "}<Info>Audited net sales = sale including GST − output GST + input GST. Finance types the two GST figures for each month. The last two columns show how far the ledger&apos;s revenue is from the audited net sales; that gap is not explained yet, and it is shown as it is.</Info></h2>
+      <h2 id="bridge" className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">From sale including GST to net sales{" "}<Info>Audited net sales = sale including GST − output GST + input GST. Finance types the two GST figures for each month. The last two columns show how far the ledger&apos;s revenue is from the audited net sales; the last two columns test the idea that the ledger leaves out GST and the audited figure has it in: for May 2026 the ledger plus 18% GST is within 0.4% of the audited net sales. Confirm with Shoaib before relying on it.</Info></h2>
       <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
         <Table>
           <TableHeader>
@@ -243,6 +243,8 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
               <TableHead className="text-right">Check</TableHead>
               <TableHead className="text-right">Ledger revenue</TableHead>
               <TableHead className="text-right">Ledger − audited</TableHead>
+              <TableHead className="text-right">Ledger + 18% GST</TableHead>
+              <TableHead className="text-right">That − audited</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -255,6 +257,8 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
                 <TableCell className={`text-right tabular-nums ${r.check != null && Math.abs(r.check) > 1000 ? "text-red-700" : ""}`}>{r.check == null ? "" : money(r.check)}</TableCell>
                 <TableCell className="text-right tabular-nums">{r.ledgerRevenue == null ? "" : money(r.ledgerRevenue)}</TableCell>
                 <TableCell className="text-right tabular-nums">{r.ledgerGap == null ? "" : money(r.ledgerGap)}</TableCell>
+                <TableCell className="text-right tabular-nums">{r.ledgerWithGst == null ? "" : money(r.ledgerWithGst)}</TableCell>
+                <TableCell className="text-right tabular-nums">{r.gstGap == null ? "" : money(r.gstGap)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

@@ -9,6 +9,7 @@ import { PERIOD } from "@/lib/constants";
 import type { HrBankMasked, HrBankReveal, HrBankRevealLog, HrBankRow } from "@/lib/types";
 import { person } from "@/lib/access";
 import { dbInsert, dbSelect } from "@/lib/api/db";
+import { openField } from "@/lib/services/field-crypto";
 
 /** True when this login may see staff bank details: an active user with the HR role, nobody else. */
 export function hrBankAccess(email: string) {
@@ -21,8 +22,12 @@ export async function getHrBank(email: string, period: string): Promise<Map<stri
   if (!hrBankAccess(email) || !PERIOD.test(period)) return null;
   try {
     const rows = await dbSelect<HrBankRow>("app_hr_bank", `select=employee_id,bank_name,bank_account&period=eq.${period}&order=employee_id.asc`);
+    // A sealed account number (lib/services/field-crypto.ts) is opened here, on the server, to take the last four digits.
     return new Map(
-      rows.map((r) => [r.employee_id, { bank_name: r.bank_name, last4: r.bank_account.slice(-4), has_account: !!r.bank_account }]),
+      rows.map((r) => {
+        const account = openField(r.bank_account) ?? "";
+        return [r.employee_id, { bank_name: r.bank_name, last4: account.slice(-4), has_account: !!r.bank_account }];
+      }),
     );
   } catch {
     return null;
@@ -48,7 +53,9 @@ export async function revealBank(email: string, period: string, employeeId: stri
         employee_name: employeeName.slice(0, 120),
       },
     ]);
-    return { ok: true, account: row.bank_account, title: row.bank_acc_title };
+    const account = openField(row.bank_account);
+    if (account === null) return { ok: false, error: "The account number is sealed and could not be opened: check FIELD_ENCRYPTION_KEY." };
+    return { ok: true, account, title: row.bank_acc_title };
   } catch {
     return { ok: false, error: "Could not record the reveal, so the number is not shown. Try again in a minute." };
   }

@@ -13,6 +13,7 @@ import type { FeedTier, Job } from "@/lib/types";
 import { getBillSales } from "@/lib/api/bill-sales";
 import { getGlMonth, getGlForMonth, glConfigured } from "@/lib/api/gl";
 import { closedMonths, fyOf } from "@/lib/finance/fiscal";
+import { purgeOldActivity } from "@/lib/services/retention";
 import { getAddonReports } from "@/lib/live/addon-reports-feed";
 import { getAuditStart } from "@/lib/live/audit";
 import { getCatSales } from "@/lib/live/cat-sales-feed";
@@ -168,6 +169,8 @@ export const TIERS: Record<FeedTier, { minAgeMinutes: number; jobs: () => Job[] 
     minAgeMinutes: 50,
     jobs: () => [
       job("planning", getPlanning),
+      // housekeeping: activity logs older than ACTIVITY_RETENTION_DAYS (default 90) are deleted
+      job("activity-retention", purgeOldActivity),
       // the closed months of this financial year, so the P&L month picker and year view open at once (each read is ~20 s, saved a day)
       ...(glConfigured() ? closedMonths(fyOf(pktToday().slice(0, 7)), pktToday().slice(0, 7)).slice(-6).map((m) => job(`gl-history:${m}`, () => getGlForMonth(m))) : []),
       job("planning-lists", getPlanningLists),

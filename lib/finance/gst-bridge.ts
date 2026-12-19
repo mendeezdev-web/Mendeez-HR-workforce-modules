@@ -62,7 +62,13 @@ export type BridgeRow = {
   ledgerRevenue: number | null;
   /** ledger revenue minus audited net sales */
   ledgerGap: number | null;
+  /** ledger revenue with 18% GST added: the CEO's first guess is that the ledger leaves GST out and the audited figure has it in */
+  ledgerWithGst: number | null;
+  /** ledger revenue with GST, minus audited net sales: close to 0 when that guess is right */
+  gstGap: number | null;
 };
+
+export const GST_RATE = 0.18;
 
 /** One row per month that has audited accounts or typed GST, newest first. `ledger` holds the revenue the ledger shows for months it was read for. */
 export function bridgeRows(audited: AuditedMonth[], doc: BridgeDoc, ledger: Record<string, number>): BridgeRow[] {
@@ -74,7 +80,7 @@ export function bridgeRows(audited: AuditedMonth[], doc: BridgeDoc, ledger: Reco
     const net = sale != null && g ? sale - g.output + g.input : null;
     const auditedNet = a?.netSales ?? null;
     const lr = ledger[month] ?? null;
-    return { month, saleInclGst: sale, output: g ? g.output : null, input: g ? g.input : null, netSales: net, auditedNetSales: auditedNet, check: net != null && auditedNet != null ? net - auditedNet : null, ledgerRevenue: lr, ledgerGap: lr != null && auditedNet != null ? lr - auditedNet : null };
+    return { month, saleInclGst: sale, output: g ? g.output : null, input: g ? g.input : null, netSales: net, auditedNetSales: auditedNet, check: net != null && auditedNet != null ? net - auditedNet : null, ledgerRevenue: lr, ledgerGap: lr != null && auditedNet != null ? lr - auditedNet : null, ledgerWithGst: lr != null ? Math.round(lr * (1 + GST_RATE)) : null, gstGap: lr != null && auditedNet != null ? Math.round(lr * (1 + GST_RATE)) - auditedNet : null };
   });
 }
 

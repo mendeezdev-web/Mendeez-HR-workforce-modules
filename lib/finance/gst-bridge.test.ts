@@ -17,6 +17,9 @@ describe("gst bridge", () => {
     expect(row.netSales).toBe(27871451);
     expect(row.check).toBe(0);
     expect(row.ledgerGap).toBe(23521270 - 27871451);
+    // the ledger plus 18% GST lands within half a percent of the audited net sales
+    expect(row.ledgerWithGst).toBe(Math.round(23521270 * 1.18));
+    expect(Math.abs(row.gstGap as number) / 27871451).toBeLessThan(0.005);
   });
   it("leaves a month blank when a part is missing", () => {
     const rows = bridgeRows([may], bridgeDoc(null), {});

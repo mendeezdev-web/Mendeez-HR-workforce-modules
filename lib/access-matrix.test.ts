@@ -132,6 +132,7 @@ const appFiles = walk(path.join(ROOT, "app"));
 const PUBLIC_PAGES = new Set(["app/login/page.tsx", "app/login/key/page.tsx"]);
 // auth/ended only clears the cookie of a session that was ended elsewhere. track is the page-view beacon: it reads the
 // session itself, records nothing for a login that was turned off or ended, and returns no data.
+const FEEDBACK_ROUTES = new Set(["app/api/feedback/shot/route.ts", "app/api/feedback/transcribe/route.ts"]);
 const PUBLIC_ROUTES = new Set(["app/auth/ended/route.ts", "app/api/track/route.ts"]);
 
 describe("every entry point reaches a guard", () => {
@@ -161,6 +162,10 @@ describe("every entry point reaches a guard", () => {
         // sessionEmail is requireUser for routes (lib/session.ts); the studio helpers call it and check the module
         (/sessionEmail\(/.test(src) && /canOpen\(|canSeeCardBalances\(/.test(src)) ||
         /studio(?:User|Viewer)\(/.test(src) ||
+        // connector() is sessionEmail plus canOpen("marketing") and the shop-login refusal (lib/live/ad-connect-http.ts)
+        /connector\(\)/.test(src) ||
+        // feedback is open to any signed-in login on purpose: the route refuses a missing or ended session itself
+        FEEDBACK_ROUTES.has(rel(f)) ||
         PUBLIC_ROUTES.has(rel(f)) ||
         /cronAuthorized\(/.test(src) ||
         /signatureOk\(/.test(src);

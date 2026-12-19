@@ -24,6 +24,25 @@ export const dynamic = "force-dynamic";
 // The picture check (a vision call of up to a minute) runs inside this request.
 export const maxDuration = 120;
 
+/** The request body as bytes, or null when it is longer than `max`. */
+async function readCapped(request: Request, max: number): Promise<Buffer | null> {
+  const reader = request.body?.getReader();
+  if (!reader) return Buffer.alloc(0);
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    parts.push(value);
+  }
+  return Buffer.concat(parts);
+}
+
 // The outlet walk is for people with the outlets module. The shop scope decides which shop's photos they may touch.
 async function signedInEmail(): Promise<string | null> {
   const email = await sessionEmail();
@@ -38,6 +57,10 @@ export async function POST(request: Request) {
   if (!email) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
   if (isReadOnlyLogin(email)) return NextResponse.json({ error: READ_ONLY_NOTE }, { status: 403 });
 
+  // A browser sends Origin on a cross-site POST: refuse one that is not this site (the cookie is SameSite=Lax as well).
+  const origin = request.headers.get("origin");
+  if (origin && new URL(origin).host !== (request.headers.get("host") || new URL(request.url).host)) return NextResponse.json({ error: "Not allowed from another site." }, { status: 403 });
+
   const url = new URL(request.url);
   const walkId = url.searchParams.get("walk") || "";
   const station = url.searchParams.get("station") || "";
@@ -51,7 +74,9 @@ export async function POST(request: Request) {
   const declared = Number(request.headers.get("content-length") || 0);
   if (declared > MAX_PHOTO_BYTES) return NextResponse.json({ error: "Photo too large (max 4 MB)." }, { status: 413 });
   const contentType = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  const bytes = Buffer.from(await request.arrayBuffer());
+  // Read the body up to the limit only, so a request that sends no content-length cannot make the server hold more.
+  const bytes = await readCapped(request, MAX_PHOTO_BYTES);
+  if (!bytes) return NextResponse.json({ error: "Photo too large (max 4 MB)." }, { status: 413 });
   const refused = checkPhoto(contentType, bytes);
   if (refused) return NextResponse.json({ error: refused }, { status: refused.startsWith("Photo too large") ? 413 : 400 });
 

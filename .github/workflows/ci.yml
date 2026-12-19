@@ -37,5 +37,17 @@ jobs:
       - name: Unit tests (pay, cash, finance, access and planning rules)
         run: npm test
 
+      # Reported on every run but does not fail it yet: the SQL Server driver (tedious, through mssql) has a high advisory
+      # whose fix is a major upgrade that needs its own test. Remove continue-on-error once that is done.
+      - name: Dependency audit (known vulnerabilities, high level or above)
+        run: npm audit --audit-level=high
+        continue-on-error: true
+
+      - name: Secret scan (keys and tokens committed by mistake fail)
+        run: |
+          if git grep -nE '(sb_secret_[A-Za-z0-9_-]{20,}|sbp_[a-f0-9]{30,}|shpat_[a-f0-9]{30,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)' -- . ':!package-lock.json' ':!*.test.ts'; then
+            echo "A secret-looking value is in the repository."; exit 1
+          fi
+
       - name: Build
         run: npm run build
