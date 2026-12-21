@@ -9,6 +9,7 @@ import { canSignIn, homeFor } from "@/lib/access";
 import { readSession } from "@/lib/services/auth";
 import { requestCode, signInWithMobile, signInWithPassword, verifyCode } from "@/lib/actions/login";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/password-input";
 import { Label } from "@/components/ui/label";
 
 export default async function LoginPage({
@@ -134,7 +135,7 @@ export default async function LoginPage({
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="mobile-password">Password</Label>
-                  <Input id="mobile-password" name="password" type="password" required autoComplete="current-password" className="h-11 text-base md:text-sm" />
+                  <PasswordInput id="mobile-password" name="password" required autoComplete="current-password" className="h-11 text-base md:text-sm" />
                 </div>
                 <LoginButton label="Sign in" className="h-11" />
                 <p className="rounded-lg bg-muted/60 p-3 text-xs leading-relaxed text-muted-foreground">
@@ -211,7 +212,7 @@ export default async function LoginPage({
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="pw-password">Password</Label>
-                  <Input id="pw-password" name="password" type="password" required autoComplete="current-password" className="h-11 text-base md:text-sm" />
+                  <PasswordInput id="pw-password" name="password" required autoComplete="current-password" className="h-11 text-base md:text-sm" />
                 </div>
                 <LoginButton label="Sign in with password" className="h-11" />
               </form>
