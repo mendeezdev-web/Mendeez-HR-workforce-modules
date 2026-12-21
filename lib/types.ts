@@ -2550,8 +2550,8 @@ export type BoardRow = {
 
 export type CardOut = { key: CardKey; title: string; help: string; owner: string; n: number; late: number; soon: number; timed: boolean; partial: boolean; rows: BoardRow[] };
 
-/** `contact` and `phone`: the delivery name and phone of the Shopify order (blank when the order is outside the 60-day pull). */
-export type CourierShip = Ship & { status: string; state: CourierState; days: number; amount: number | null; shopify: string; contact: string; phone: string };
+/** `contact`, `phone` and `city`: the delivery name, phone and city of the Shopify order (blank when the order is outside the 60-day pull). */
+export type CourierShip = Ship & { status: string; state: CourierState; days: number; amount: number | null; shopify: string; contact: string; phone: string; city?: string };
 
 export type CourierState = "delivered" | "returned" | "coming_back" | "not_posted" | "in_transit" | "missing";
 

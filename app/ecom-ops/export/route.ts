@@ -4,6 +4,7 @@ import { sheetResponse } from "@/lib/services/xlsx";
 import { COURIER_UPLOAD_HEAD } from "@/lib/finance/courier-recon";
 import { pktToday } from "@/lib/services/dates";
 import { boardCsvRow, cardRows, courierRows, getBoard, getOlderCourierParcels, olderRows } from "@/lib/live/ecom-board";
+import { isDelayed } from "@/lib/courier-delay";
 
 export const dynamic = "force-dynamic";
 
@@ -39,10 +40,11 @@ export async function GET(request: Request) {
     return sheetResponse([COURIER_UPLOAD_HEAD, ...body], `courier-${courier}-${st?.key || "all"}-${from}-to-${to}`, format);
   }
   if (courier) {
-    const state = COURIER_STATES.find((s) => s.key === url.searchParams.get("state"))?.key;
+    const wanted = url.searchParams.get("state");
+    const state = wanted === "delayed" ? "delayed" : COURIER_STATES.find((s) => s.key === wanted)?.key;
     const rows = courierRows(board, courier, state);
-    const head = ["courier", "dispatched", "gtech_challan", "order", "name", "phone", "cn", "state", "courier_status", "shopify", "days", "amount_rs", "gtech_return_challan", "gtech_return_date"];
-    const body = rows.map((s) => [s.courier, s.date, s.dc, s.order, s.contact, s.phone, s.cn, s.state, s.status, s.shopify, s.days, s.amount ?? "", s.retDc, s.retDate]);
+    const head = ["courier", "dispatched", "gtech_challan", "order", "name", "phone", "city", "cn", "state", "courier_status", "shopify", "age_days", "delayed", "amount_rs", "gtech_return_challan", "gtech_return_date"];
+    const body = rows.map((s) => [s.courier, s.date, s.dc, s.order, s.contact, s.phone, s.city ?? "", s.cn, s.state, s.status, s.shopify, s.days, isDelayed(s) ? "yes" : "", s.amount ?? "", s.retDc, s.retDate]);
     return sheetResponse([head, ...body], `courier-${courier}-${state || "all"}-${day}`, format);
   }
   const card = String(url.searchParams.get("card") || "");

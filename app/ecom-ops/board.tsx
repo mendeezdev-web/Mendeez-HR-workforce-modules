@@ -1,7 +1,7 @@
 import { Info } from "@/components/info";
 import { FormBusy } from "@/components/form-busy";
-import { BOARD_BOX, CFG, COURIER_STATES, OLDER_COURIER_STATES, OUTCOMES, OUTCOME_CARDS } from "@/lib/constants";
-import type { Board, BoardRow, CardOut, CourierHistory, OlderParcel } from "@/lib/types";
+import { BOARD_BOX, CFG, COURIER_STATES, DELAY_DAYS_KARACHI, DELAY_DAYS_OTHER, OLDER_COURIER_STATES, OUTCOMES, OUTCOME_CARDS } from "@/lib/constants";
+import type { Board, BoardRow, CardOut, CourierHistory, CourierShip, OlderParcel } from "@/lib/types";
 import Link from "next/link";
 import { Pager, pageHref, slicePage } from "@/components/pager";
 import { SubmitMenu } from "@/components/submit-menu";
@@ -9,7 +9,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { recordOutcome } from "@/lib/actions/ecom-ops";
 import { importCourierFileAction } from "@/lib/actions/courier";
 import { CourierFileUpload } from "@/components/courier-file-upload";
-import { cardRows, courierRows, olderRows } from "@/lib/live/ecom-board";
+import { cardRows, courierRows, delayedRows, olderRows } from "@/lib/live/ecom-board";
+import { delayLimit, isDelayed } from "@/lib/courier-delay";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const rs = (n: number | null | undefined) => (n == null ? "—" : "Rs " + pkr.format(Math.round(n)));
@@ -286,8 +287,23 @@ export function CouriersView({ board, courier, state, page, showMoney, history =
   ];
   const stuckN = stuck.reduce((a, s) => a + s.n, 0);
   const stuckValue = stuck.reduce((a, s) => a + s.value, 0);
+  const lateAll = delayedRows(board);
+  const lateBy = board.couriers.map((c) => ({ courier: c.courier, n: lateAll.filter((s) => s.courier === c.courier).length })).filter((x) => x.n > 0);
   return (
     <>
+      {lateAll.length ? (
+        <div role="alert" className="mt-4 flex items-start gap-3 rounded-xl bg-amber-50 px-4 py-3 text-amber-900 ring-1 ring-amber-300">
+          <span aria-hidden className="text-2xl leading-7">⏱</span>
+          <div className="min-w-0 text-sm">
+            <p className="font-semibold">{n0(lateAll.length)} parcel{lateAll.length === 1 ? " is" : "s are"} delayed with the courier</p>
+            <p className="text-xs">Karachi: not delivered after more than {DELAY_DAYS_KARACHI} days. Other cities: more than {DELAY_DAYS_OTHER} days. Counted from the GTech dispatch date.</p>
+            <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+              <Link href="/ecom-ops?view=delayed" className="font-medium underline">All delayed parcels</Link>
+              {lateBy.map((x) => <Link key={x.courier} href={`/ecom-ops?view=delayed&courier=${encodeURIComponent(x.courier)}`} className="font-medium underline">{x.courier}: {n0(x.n)}</Link>)}
+            </p>
+          </div>
+        </div>
+      ) : null}
       {stuckN ? (
         <div role="alert" className="mt-4 flex items-start gap-3 rounded-xl bg-red-50 px-4 py-3 text-red-800 ring-1 ring-red-300">
           <span aria-hidden className="text-2xl leading-7">⚠</span>
@@ -317,6 +333,7 @@ export function CouriersView({ board, courier, state, page, showMoney, history =
                 <Stat key={s.key} href={link(c.courier, s.key)} label={s.label} n={c[s.key]} bad={(s.key === "missing" || s.key === "not_posted") && c[s.key] > 0} />
               ))}
               <dt>Return rate</dt><dd className="text-right tabular-nums">{c.return_rate == null ? "—" : `${c.return_rate}%`}</dd>
+              <Stat href={`/ecom-ops?view=delayed&courier=${encodeURIComponent(c.courier)}`} label={`Delayed (Karachi ${DELAY_DAYS_KARACHI}+ d, other ${DELAY_DAYS_OTHER}+ d)`} n={delayedRows(board, c.courier).length} bad={delayedRows(board, c.courier).length > 0} />
               {c.missing ? (<><dt>Missing value</dt><dd className="text-right tabular-nums text-red-700">{rs(c.missing_value)}</dd></>) : null}
             </dl>
           </div>
@@ -476,20 +493,21 @@ function OlderCourierList({ courier, rows: all, state, page, range }: { courier:
 
 function CourierList({ board, courier, state, page }: { board: Board; courier: string; state?: string; page: number }) {
   const st = COURIER_STATES.find((s) => s.key === state);
-  const rows = courierRows(board, courier, st?.key);
+  const lateOnly = state === "delayed";
+  const rows = courierRows(board, courier, lateOnly ? "delayed" : st?.key);
   const list = slicePage(rows, page);
-  const keep = { view: "couriers", courier, state: st?.key };
+  const keep = { view: "couriers", courier, state: lateOnly ? "delayed" : st?.key };
   return (
     <>
       <p className="mt-4 text-sm"><Link href="/ecom-ops?view=couriers" className="underline">← All couriers</Link></p>
       <div className="mt-2 flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-lg font-semibold">{courier} · {st ? st.label : "All dispatches"}</h2>
+        <h2 className="text-lg font-semibold">{courier} · {lateOnly ? "Delayed parcels" : st ? st.label : "All dispatches"}</h2>
         <span className="text-2xl font-semibold tabular-nums">{n0(rows.length)}</span>
-        <Downloads href={`/ecom-ops/export?courier=${encodeURIComponent(courier)}${st ? `&state=${st.key}` : ""}`} />
+        <Downloads href={`/ecom-ops/export?courier=${encodeURIComponent(courier)}${lateOnly ? "&state=delayed" : st ? `&state=${st.key}` : ""}`} />
       </div>
       <nav className="mt-2 flex flex-wrap gap-2">
-        {[{ key: "", label: "All" }, ...COURIER_STATES].map((s) => (
-          <Link key={s.key || "all"} href={`/ecom-ops?view=couriers&courier=${encodeURIComponent(courier)}${s.key ? `&state=${s.key}` : ""}`} className={(st?.key ?? "") === s.key ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}>{s.label}</Link>
+        {[{ key: "", label: "All" }, ...COURIER_STATES, { key: "delayed", label: "Delayed" }].map((s) => (
+          <Link key={s.key || "all"} href={`/ecom-ops?view=couriers&courier=${encodeURIComponent(courier)}${s.key ? `&state=${s.key}` : ""}`} className={(lateOnly ? "delayed" : st?.key ?? "") === s.key ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}>{s.label}</Link>
         ))}
       </nav>
       <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
@@ -497,19 +515,74 @@ function CourierList({ board, courier, state, page }: { board: Board; courier: s
           <TableHeader>
             <TableRow>
               <TableHead>Dispatched</TableHead><TableHead>GTech challan</TableHead><TableHead>Order</TableHead><TableHead>Customer</TableHead><TableHead>CN</TableHead>
-              <TableHead>Courier status</TableHead><TableHead>Shopify</TableHead><TableHead className="text-right">Days</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>GTech return</TableHead>
+              <TableHead>Courier status</TableHead><TableHead>Shopify</TableHead><TableHead className="text-right">Age (days)</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>GTech return</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {list.rows.length === 0 ? <TableRow><TableCell colSpan={10} className="text-muted-foreground">Nothing in this list.</TableCell></TableRow> : list.rows.map((s) => (
-              <TableRow key={s.dc}>
+              <TableRow key={s.dc} className={isDelayed(s) ? "bg-amber-50 hover:bg-amber-100" : undefined}>
                 <TableCell className="whitespace-nowrap">{s.date}</TableCell><TableCell>{s.dc}</TableCell><TableCell>{s.order || "—"}</TableCell>
-                <TableCell>{s.contact || "—"}{s.phone ? <a href={`tel:${s.phone}`} className="block text-xs underline">{s.phone}</a> : null}</TableCell>
+                <TableCell>{s.contact || "—"}{s.city ? <span className="block text-xs text-muted-foreground">{s.city}</span> : null}{s.phone ? <a href={`tel:${s.phone}`} className="block text-xs underline">{s.phone}</a> : null}</TableCell>
                 <TableCell>{s.cn || "—"}</TableCell>
                 <TableCell>{s.status || "—"}<span className="block text-xs text-muted-foreground">{COURIER_STATES.find((x) => x.key === s.state)?.label}</span></TableCell>
                 <TableCell className="text-xs">{s.shopify}</TableCell>
-                <TableCell className="text-right tabular-nums">{s.days}</TableCell><TableCell className="text-right tabular-nums">{rs(s.amount)}</TableCell>
+                <TableCell className={`text-right tabular-nums ${isDelayed(s) ? "font-semibold text-amber-800" : ""}`}>{s.days}{isDelayed(s) ? <span className="block text-xs font-normal">delayed</span> : null}</TableCell><TableCell className="text-right tabular-nums">{rs(s.amount)}</TableCell>
                 <TableCell className="whitespace-nowrap">{s.retDate ? `${s.retDc} · ${s.retDate}` : "—"}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <Pager {...list} href={(n) => pageHref("/ecom-ops", keep, n)} />
+    </>
+  );
+}
+
+/** The Delayed parcels tab: every parcel still with its courier past the limit (Karachi over 5 days, other cities over 6), worst first. */
+export function DelayedView({ board, courier, page }: { board: Board; courier?: string; page: number }) {
+  const all = delayedRows(board);
+  const rows = courier ? all.filter((s) => s.courier === courier) : all;
+  const list = slicePage(rows, page);
+  const keep = { view: "delayed", courier };
+  const tab = (c: string, label: string, n: number) => (
+    <Link key={c || "all"} href={`/ecom-ops?view=delayed${c ? `&courier=${encodeURIComponent(c)}` : ""}`} className={(courier ?? "") === c ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-lg px-3 py-1.5 text-sm underline"}>{label} · {n0(n)}</Link>
+  );
+  const over = (s: CourierShip) => s.days - delayLimit(s.city);
+  return (
+    <>
+      <div className="mt-4 flex flex-wrap items-baseline gap-x-3">
+        <h2 className="text-lg font-semibold">Delayed parcels{courier ? ` · ${courier}` : ""}</h2>
+        <span className="text-2xl font-semibold tabular-nums">{n0(rows.length)}</span>
+        {courier ? <Downloads href={`/ecom-ops/export?courier=${encodeURIComponent(courier)}&state=delayed`} /> : null}
+      </div>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Not delivered and not returned: Karachi after more than {DELAY_DAYS_KARACHI} days, every other city after more than {DELAY_DAYS_OTHER} days. Age is counted in days from the GTech dispatch date.
+        A parcel whose city is not known (its order is outside the 60-day Shopify pull) is held to the {DELAY_DAYS_OTHER}-day limit. Most days over the limit first.
+      </p>
+      <nav className="mt-2 flex flex-wrap gap-2">
+        {tab("", "All couriers", all.length)}
+        {board.couriers.map((c) => tab(c.courier, c.courier, all.filter((s) => s.courier === c.courier).length))}
+      </nav>
+      <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="text-right">Age (days)</TableHead><TableHead>Over by</TableHead><TableHead>Courier</TableHead><TableHead>Dispatched</TableHead><TableHead>Order</TableHead>
+              <TableHead>Customer · city</TableHead><TableHead>CN</TableHead><TableHead>Courier status</TableHead><TableHead className="text-right">Amount</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {list.rows.length === 0 ? <TableRow><TableCell colSpan={9} className="text-muted-foreground">No delayed parcels.</TableCell></TableRow> : list.rows.map((s) => (
+              <TableRow key={`${s.courier}-${s.dc}`} className="bg-amber-50 hover:bg-amber-100">
+                <TableCell className="text-right text-base font-semibold tabular-nums text-amber-800">{s.days}</TableCell>
+                <TableCell className="whitespace-nowrap text-xs text-amber-900">{over(s)} d over the {delayLimit(s.city)}-day limit{s.state === "missing" ? " · missing" : ""}</TableCell>
+                <TableCell>{s.courier}</TableCell>
+                <TableCell className="whitespace-nowrap">{s.date}<span className="block text-xs text-muted-foreground">{s.dc}</span></TableCell>
+                <TableCell>{s.order || "—"}</TableCell>
+                <TableCell>{s.contact || "—"}<span className="block text-xs text-muted-foreground">{s.city || "city not known"}</span>{s.phone ? <a href={`tel:${s.phone}`} className="block text-xs underline">{s.phone}</a> : null}</TableCell>
+                <TableCell>{s.cn || "—"}</TableCell>
+                <TableCell>{s.status || "—"}</TableCell>
+                <TableCell className="text-right tabular-nums">{rs(s.amount)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

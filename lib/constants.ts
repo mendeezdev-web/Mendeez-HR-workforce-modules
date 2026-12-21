@@ -221,6 +221,7 @@ export const OUTCOMES = [
 export const ECOM_OPS_VIEWS = [
   ["today", "Do this now · all cards"],
   ["couriers", "Couriers"],
+  ["delayed", "Delayed parcels"],
   ["confirm", "To confirm"],
   ["dispatch", "Dispatch"],
   ["returns", "Returns"],
@@ -229,6 +230,10 @@ export const ECOM_OPS_VIEWS = [
 ] as const;
 
 export const BOARD_WAIT_MS = 25_000;
+
+/** A parcel still with the courier (not delivered, not returned) after more days than this is delayed: Karachi, then every other city. */
+export const DELAY_DAYS_KARACHI = 5;
+export const DELAY_DAYS_OTHER = 6;
 
 // ---- app/ecom-ops/uploader/page ----
 

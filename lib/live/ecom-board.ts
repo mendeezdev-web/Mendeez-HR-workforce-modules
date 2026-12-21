@@ -24,6 +24,7 @@ import { fileStatusByChallan } from "./courier-recon";
 import { earlierOutcomes } from "@/lib/ecom-desk-rules";
 import { detailProgress, historyOf, payOf, postexDeskConfigured, pxTime, readDeskPostex, refreshDetails } from "./ecom-postex-desk";
 import { readXstakForBoard } from "./xstak-orders";
+import { delayLimit, isDelayed } from "@/lib/courier-delay";
 
 export const CARD_KEYS = CARDS.map((c) => c[0]) as CardKey[];
 
@@ -430,7 +431,7 @@ async function buildBoard(): Promise<Board> {
     else if (delivered) state = "delivered";
     else if (days > 30) state = "missing";
     else state = "in_transit";
-    courierShips.push({ ...s, courier: name, status, state, days, amount: px ? px.cod : o ? o.tot : null, contact: o?.cname ?? "", phone: o?.cphone ?? "", shopify: o ? `${o.fin.replace(/_/g, " ").toLowerCase()} · ${o.ful.replace(/_/g, " ").toLowerCase()}` : "not in the 60-day Shopify pull" });
+    courierShips.push({ ...s, courier: name, status, state, days, amount: px ? px.cod : o ? o.tot : null, contact: o?.cname ?? "", phone: o?.cphone ?? "", city: o?.city ?? "", shopify: o ? `${o.fin.replace(/_/g, " ").toLowerCase()} · ${o.ful.replace(/_/g, " ").toLowerCase()}` : "not in the 60-day Shopify pull" });
   }
   const byCourier = new Map<string, CourierCard>();
   for (const s of courierShips) {
@@ -647,8 +648,15 @@ export function cardRows(board: Board, key: string, clock?: string): { title: st
 
 export function courierRows(board: Board, courier: string, state?: string) {
   return board.courierShips
-    .filter((s) => s.courier === courier && (!state || s.state === state))
+    .filter((s) => s.courier === courier && (state === "delayed" ? isDelayed(s) : !state || s.state === state))
     .sort((a, b) => b.days - a.days);
+}
+
+/** Every parcel past its delay limit, all couriers, the most days over first. */
+export function delayedRows(board: Board, courier?: string) {
+  return board.courierShips
+    .filter((s) => isDelayed(s) && (!courier || s.courier === courier))
+    .sort((a, b) => b.days - delayLimit(b.city) - (a.days - delayLimit(a.city)) || b.days - a.days);
 }
 
 export function boardCsvRow(r: BoardRow) {

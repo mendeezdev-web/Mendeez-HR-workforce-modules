@@ -15,7 +15,7 @@ import { getEcomOps } from "@/lib/live/ecom-ops";
 import { shopifyConfigured } from "@/lib/api/shopify";
 import { canOpen, shopLock, requireModule } from "@/lib/access";
 import { getBoard, getCourierHistory, getOlderCourierParcels } from "@/lib/live/ecom-board";
-import { CouriersView, TodayView } from "./board";
+import { CouriersView, DelayedView, TodayView } from "./board";
 import { pktToday } from "@/lib/services/dates";
 
 export const dynamic = "force-dynamic";
@@ -65,7 +65,7 @@ export default async function EcomOpsPage({ searchParams }: { searchParams: Prom
 
 /** The desk's figures: the board for Today and Couriers, the Shopify lists for the rest. */
 async function OpsBody({ view, q, page, email }: { view: EcomOpsView; q: OpsQuery; page: number; email: string }) {
-  const boardView = view === "today" || view === "couriers";
+  const boardView = view === "today" || view === "couriers" || view === "delayed";
   let error = "";
   let data = null as Awaited<ReturnType<typeof getEcomOps>> | null;
   let board: Board | null = null;
@@ -100,6 +100,7 @@ async function OpsBody({ view, q, page, email }: { view: EcomOpsView; q: OpsQuer
     <>
       {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
       {board && view === "today" ? <TodayView board={board} card={q.card} clock={q.clock} page={page} /> : null}
+      {board && view === "delayed" ? <DelayedView board={board} courier={q.courier} page={page} /> : null}
       {board && view === "couriers" ? <CouriersView board={board} courier={q.courier} state={q.state} page={page} showMoney={!shopLock(email)} history={history} range={range} older={olderParcels} imported={{ id: q.imported, rows: q.rows, courier: q.co, error: q.err?.slice(0, 300), finance: canOpen(email, "finance") }} /> : null}
       {data && !data.postex ? (
         <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
