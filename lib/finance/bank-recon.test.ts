@@ -190,9 +190,10 @@ describe("withLedgerTotals", () => {
     expect(r.gtech.some((x) => x.id === "GL-IN-postex")).toBe(false);
     expect(r.adjusted).toEqual(["postex"]);
   });
-  it("leaves a bank with its own source alone", () => {
-    const r = withLedgerTotals([], ["hbl"], { hbl: "book" } as never, [{ account: "hbl", opening: 1, debit: 5, credit: 5 }], "2026-11-01", "2026-11-30", {});
+  it("adds no ledger line for a bank with its own source, but fills a missing opening", () => {
+    const r = withLedgerTotals([], ["hbl", "dex"], { hbl: "book", dex: "statement" } as never, [{ account: "hbl", opening: 1, debit: 5, credit: 5 }, { account: "dex", opening: 0, debit: 0, credit: 0 }], "2026-11-01", "2026-11-30", { hbl: { date: "2026-11-01", amount: 1397009 } });
     expect(r.adjusted).toEqual([]);
-    expect(r.opening.hbl).toBeUndefined();
+    expect(r.opening.hbl?.amount).toBe(1397009);
+    expect(r.opening.dex).toMatchObject({ date: "2026-11-01", amount: 0 });
   });
 });

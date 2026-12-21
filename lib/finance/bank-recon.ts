@@ -433,7 +433,7 @@ export function cashFlow(all: StatementLine[], recon: Map<string, LineMatch>, ac
       // lines dated before the opening are already inside it; only those from the opening date on move it
       if (o && o.date <= from) {
         open = money(o.amount + before.filter((l) => l.date >= o.date).reduce((s, l) => s + l.credit - l.debit, 0));
-        src.push(`${b.toUpperCase()}: opening ${o.date} carried forward by the lines since`);
+        src.push(o.source === "GTech ledger" && o.date === from ? `${b.toUpperCase()}: GTech ledger balance on ${o.date} (no opening set)` : `${b.toUpperCase()}: opening ${o.date} carried forward by the lines since`);
       }
     }
     if (open == null) { openSum = null; src.push(`${b.toUpperCase()}: no opening balance`); }
@@ -483,7 +483,7 @@ export function cashFlow(all: StatementLine[], recon: Map<string, LineMatch>, ac
  * A bank built from GTech vouchers, set against GTech's ledger totals (trial balance over [from, to]). Some entries are
  * posted straight into GTech's accounts database, which this app cannot read line by line; the difference between the
  * ledger's debits/credits and the vouchers read goes in as one line each way, so the totals and the closing balance equal
- * the ledger. A bank with no opening set takes the ledger's opening on `from`. Returns the vouchers to use, the openings
+ * the ledger. Any bank with no opening set (whatever its source) takes the ledger's opening on `from`. Returns the vouchers to use, the openings
  * and the banks that needed a ledger line.
  */
 export function withLedgerTotals(
@@ -494,9 +494,11 @@ export function withLedgerTotals(
   const open = { ...opening };
   const adjusted: BankId[] = [];
   for (const b of banks) {
-    const t = sides[b] === "gtech" ? ledger?.find((x) => x.account === b) : undefined;
+    const row = ledger?.find((x) => x.account === b);
+    // any bank with no opening set (PostEx, Dex) takes the ledger's balance on `from`, so the all-banks opening is not blank
+    if (row && !open[b]) open[b] = { date: from, amount: Math.round(row.opening), source: "GTech ledger" };
+    const t = sides[b] === "gtech" ? row : undefined;
     if (!t) continue;
-    if (!open[b]) open[b] = { date: from, amount: Math.round(t.opening), source: "GTech ledger" };
     const mine = out.filter((g) => g.account === b && g.date >= from && g.date <= to);
     const seen = (side: "in" | "out") => mine.filter((g) => g.side === side).reduce((s, g) => s + g.amount, 0);
     const otherIn = Math.round(t.debit - seen("in"));
