@@ -1,4 +1,4 @@
-// Courier money for the couriers that have no payment feed (BlueEx, M&P, TCS, Leopards ...). PostEx money is read from
+// Courier money for the couriers that have no payment feed (BlueEx, M&P, TCS, Leopards, Dex ...). PostEx money is read from
 // PostEx itself; for the others the only record of what was paid is the payment statements finance saves. This sets the
 // delivered cash-on-delivery parcels GTech dispatched against those statements: what each courier has paid, what it
 // still owes, and the mistakes (paid twice, paid a different amount, paid for a parcel that came back, a statement line
@@ -44,6 +44,7 @@ export function courierName(raw: unknown): string {
   if (/m ?& ?p|mnp/.test(t)) return "M&P";
   if (/leopard/.test(t)) return "Leopards";
   if (/\btcs\b/.test(t)) return "TCS";
+  if (/\bdex\b/.test(t)) return "Dex"; // Dex courier: no payment feed, paid by statement (bug doc tab 93)
   if (/staff/.test(t)) return "Staff sale";
   if (/advance|self|test|manual/.test(t)) return "Other";
   return t.trim() ? "Other" : "No courier";

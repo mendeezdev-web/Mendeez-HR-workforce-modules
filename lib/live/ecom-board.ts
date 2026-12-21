@@ -13,7 +13,7 @@
 // Read-only everywhere. The delivery name and phone are read for the desk that calls the customer (no address); the
 // saved copy of the board (app_feed_cache) is readable only with the service key.
 import { sqlText } from "@/lib/services/sql";
-import { BOARD_DAYS, CARDS, COURIER_HISTORY_FROM, CFG, CLOCK_STEPS, DETAIL_WAIT_MS, ECOM_BOARD_DAY, ECOM_BOARD_QUERY, ECOM_BOARD_STAGES, HOUR, OWNER, PX_ACTIVE, STORE_DAYS, STORE_REFRESH_MS } from "@/lib/constants";
+import { BOARD_DAYS, CARDS, COURIER_HISTORY_FROM, CFG, CLOCK_STEPS, DETAIL_WAIT_MS, ECOM_BOARD_DAY, ECOM_BOARD_QUERY, ECOM_BOARD_STAGES, HOUR, OWNER, PX_ACTIVE, PX_RECEIPT_LEAD_DAYS, STORE_DAYS, STORE_REFRESH_MS } from "@/lib/constants";
 import type { Board, BoardRow, CardKey, CardOut, Clock, CourierCard, CourierFileCount, CourierHistory, CourierShip, OlderParcel, CourierState, EcomBoardNode, Ff, Ord, Page, PostexMoney, Px, Ship } from "@/lib/types";
 import { gtechBatch, dbConfigured } from "@/lib/api/gtech";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
@@ -212,10 +212,12 @@ async function buildBoard(): Promise<Board> {
   const today = new Date(now + 5 * HOUR).toISOString().slice(0, 10);
   const from = new Date(now + 5 * HOUR - STORE_DAYS * ECOM_BOARD_DAY).toISOString().slice(0, 10);
   const boardFrom = now - BOARD_DAYS * ECOM_BOARD_DAY;
+  // PostEx is read from earlier on, only so the receipts table has every parcel a receipt paid (tab 93)
+  const pxFrom = new Date(now + 5 * HOUR - (STORE_DAYS + PX_RECEIPT_LEAD_DAYS) * ECOM_BOARD_DAY).toISOString().slice(0, 10);
 
   const [ordersR, pxR, shipsR, stockR, deskR, xsR] = await Promise.allSettled([
     readOrders(),
-    readDeskPostex(from),
+    readDeskPostex(pxFrom),
     dbConfigured() ? getShipments() : Promise.reject(new Error("The GTech SQL login is not set")),
     getStockLookup(),
     deskState(),
@@ -229,7 +231,9 @@ async function buildBoard(): Promise<Board> {
   const net = stockR.status === "fulfilled" ? networkStock(stockR.value.variants) : null;
   const outcomes = deskR.status === "fulfilled" ? deskR.value.outcomes : {};
   const stories = deskR.status === "fulfilled" ? deskR.value.stories : {};
-  const parcels = pxRead.live ? pxRead.parcels : [];
+  // the window's parcels drive every card as before; the earlier ones only fill in the receipts
+  const parcels = pxRead.live ? pxRead.parcels.filter((p) => p.at.slice(0, 10) >= from) : [];
+  const earlier = pxRead.live ? pxRead.parcels.filter((p) => p.at.slice(0, 10) < from && p.st === "Delivered") : [];
 
   // GTech: latest challan per order (courierIndex)
   const gByOrder = new Map<string, Ship>();
@@ -249,7 +253,7 @@ async function buildBoard(): Promise<Board> {
   if (pxRead.live) {
     // the first time, wait a little for the per-parcel reads; afterwards they refresh behind the page without waiting
     const before = detailProgress(parcels, want);
-    await refreshDetails(parcels, want, before.histRead || before.payRead ? 0 : DETAIL_WAIT_MS);
+    await refreshDetails([...parcels, ...earlier], want, before.histRead || before.payRead ? 0 : DETAIL_WAIT_MS);
   }
   const pxFull: Px[] = parcels.map((p) => {
     const pay = payOf(p.cn);
@@ -467,7 +471,12 @@ async function buildBoard(): Promise<Board> {
     const netOf = (a: Px[]) => Math.round(a.reduce((s, p) => s + p.cod - p.fee, 0));
     const ageDays = (p: Px) => (now - pxTime(p.at)) / ECOM_BOARD_DAY;
     const cprs = new Map<string, { cpr: string; date: string; n: number; net: number }>();
-    for (const p of set) {
+    // a receipt is made of every parcel it paid, booked in the window or before it
+    const paidEarlier = earlier.flatMap((p) => {
+      const pay = payOf(p.cn);
+      return pay?.settle ? [{ ...p, sdate: pay.sdate, cpr: pay.cpr }] : [];
+    });
+    for (const p of [...set, ...paidEarlier]) {
       const k = p.cpr || "(no receipt no.)";
       const c = cprs.get(k) ?? { cpr: k, date: p.sdate, n: 0, net: 0 };
       c.n++;
@@ -492,7 +501,8 @@ async function buildBoard(): Promise<Board> {
       unknown: del.length - uns.length - set.length,
       charges: { delivered: Math.round(feeDel), returns: Math.round(ret.reduce((s, p) => s + p.rfee, 0)), per_delivered: del.length ? Math.round(feeDel / del.length) : null },
       returns: { n: ret.length, rate_pct: del.length + ret.length ? Math.round((1000 * ret.length) / (del.length + ret.length)) / 10 : null },
-      receipts: [...cprs.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20).map((c) => ({ ...c, net: Math.round(c.net) })),
+      // every receipt paid since the window opened (no longer only the latest 20); older receipts are left out
+      receipts: [...cprs.values()].filter((c) => c.date >= from).sort((a, b) => b.date.localeCompare(a.date)).map((c) => ({ ...c, net: Math.round(c.net) })),
     };
   }
 

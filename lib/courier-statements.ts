@@ -10,7 +10,7 @@
 import type { Flag } from "@/lib/types";
 import { keyOf } from "@/lib/finance/courier-recon";
 
-export const STATEMENT_COURIERS = ["BlueEx", "M&P", "TCS", "Leopards", "Other"] as const;
+export const STATEMENT_COURIERS = ["BlueEx", "M&P", "TCS", "Leopards", "Dex", "Other"] as const;
 export const STATEMENT_MAX_ROWS = 20000;
 
 export type StatementLine = { cn: string; order: string; cod: number; charges: number; paid: number; date: string; ref: string };

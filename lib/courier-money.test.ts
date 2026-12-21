@@ -10,6 +10,8 @@ describe("courier money", () => {
   it("names couriers as the old dashboard did", () => {
     expect(courierName("Blue Ex")).toBe("BlueEx");
     expect(courierName("M & P Courier")).toBe("M&P");
+    expect(courierName("Dex courier")).toBe("Dex");
+    expect(courierName("DEX COURIER BANK")).toBe("Dex");
     expect(courierName("")).toBe("No courier");
     expect(courierName("self pickup")).toBe("Other");
   });

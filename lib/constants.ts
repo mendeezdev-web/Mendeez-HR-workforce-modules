@@ -1857,9 +1857,9 @@ export const FLAG_LABEL: Record<Flag, string> = {
 
 export const COURIER_RECON_DAY = 86_400_000;
 
-export const COURIER_ALIAS: Record<string, string> = { postex: "postex", postx: "postex", mp: "mnp", mnp: "mnp", mandp: "mnp", mpcourier: "mnp", mandpcourier: "mnp", muller: "mnp", bluex: "blueex", blueex: "blueex", blue: "blueex", tcs: "tcs", leopard: "leopards", leopards: "leopards", trax: "trax", daewoo: "daewoo", callcourier: "callcourier" };
+export const COURIER_ALIAS: Record<string, string> = { postex: "postex", postx: "postex", mp: "mnp", mnp: "mnp", mandp: "mnp", mpcourier: "mnp", mandpcourier: "mnp", muller: "mnp", bluex: "blueex", blueex: "blueex", blue: "blueex", tcs: "tcs", leopard: "leopards", leopards: "leopards", trax: "trax", daewoo: "daewoo", callcourier: "callcourier", dexcourier: "dex", dex: "dex" };
 
-export const COURIERS = ["M&P Courier", "blueEX", "PostEX", "TCS", "Leopards", "Trax", "Other"];
+export const COURIERS = ["M&P Courier", "blueEX", "PostEX", "TCS", "Leopards", "Trax", "Dex courier", "Other"];
 
 // A hand clear of "courier delivered it, GTech posted a return" over Rs 10,000 in total (or with a parcel of unknown
 // value) waits for the finance head's approval (Ata 2026-12-03). Everything else: a written reason.
@@ -2545,6 +2545,9 @@ export const HOUR = 3600e3;
 
 export const COURIER_HISTORY_FROM = "2026-01-01"; // couriers no longer in use (blueEX, M&P): GTech totals from here
 export const STORE_DAYS = 60; // Shopify, PostEx and GTech window (courier cards)
+// PostEx pays a receipt (CPR) for parcels booked up to a few weeks before it, so the receipts table also reads parcels
+// booked this many days before the window. Without them the oldest receipts came out short (bug doc tab 93).
+export const PX_RECEIPT_LEAD_DAYS = 45;
 
 export const BOARD_DAYS = 35; // orders the work cards look at (old desk: 35 days)
 
