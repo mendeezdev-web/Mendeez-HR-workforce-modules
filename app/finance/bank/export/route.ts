@@ -3,8 +3,8 @@ import type { BankId, BankSide } from "@/lib/types";
 import { requireModule } from "@/lib/access";
 import { csvResponse } from "@/lib/services/csv";
 import { listBook, readOpening, statementLines } from "@/lib/records/bank";
-import { glAccountList, gtechBankTxns, shopBankRecords } from "@/lib/live/bank-recon";
-import { bankOf, bankSide, cashFlow, pickSides } from "@/lib/finance/bank-recon";
+import { glAccountList, gtechBankTxns, gtechLedgerTotals, shopBankRecords } from "@/lib/live/bank-recon";
+import { bankOf, bankSide, cashFlow, pickSides, withLedgerTotals } from "@/lib/finance/bank-recon";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 
 export const dynamic = "force-dynamic";
@@ -40,12 +40,19 @@ export async function GET(req: Request) {
     glAccountList().catch(() => []),
   ]);
   // the same bank side as the page: the statement, else the bank book (else GTech vouchers, for the cash flow)
-  const open = opening as Awaited<ReturnType<typeof readOpening>>;
+  const open = { ...(opening as Awaited<ReturnType<typeof readOpening>>) };
   const book = kind === "cashflow" ? bookAll.filter((e) => !open[e.account] || e.date >= open[e.account]!.date) : bookAll;
   let gtech = gtechNear;
   const sides = pickSides(banks, from, to, lines, book, kind === "cashflow" ? gtech : [], force, { keepBook: kind === "cashflow" && !force });
   const needFrom = banks.filter((b) => sides[b] === "gtech" && open[b] && open[b]!.date < addDays(from, -5)).map((b) => open[b]!.date).sort()[0];
   if (needFrom) gtech = await gtechBankTxns(needFrom, addDays(to, 5)).catch(() => gtech);
+  // the cash flow is set against GTech's ledger totals, as on the page
+  if (kind === "cashflow") {
+    const ledger = await gtechLedgerTotals(from, to).catch(() => null);
+    const led = withLedgerTotals(gtech, banks, sides, ledger, from, to, open);
+    gtech = led.gtech;
+    Object.assign(open, led.opening);
+  }
   const { all, recon, map, coverage } = bankSide({
     banks, from, to, sides, statement: lines, book, gtech: gtech.filter((g) => banks.includes(g.account)), shop: shop.filter((r) => r.date <= to),
     glName: new Map(gl.map((g) => [g.code, g.name])),
@@ -55,15 +62,15 @@ export async function GET(req: Request) {
   if (kind === "cashflow") {
     const cf = cashFlow(all, map, account, from, to, open);
     return csvResponse([
-      ["section", "label", "lines", "amount"],
-      ["source", source, "", ""],
-      ["opening", cf.opening_source, "", cf.opening ?? ""],
-      ...cf.inflows.map((x) => ["inflow", x.label, x.lines, x.amount]),
-      ["inflow", "Total inflows", "", cf.total_in],
-      ...cf.outflows.map((x) => ["outflow", x.label, x.lines, x.amount]),
-      ["outflow", "Total outflows", "", cf.total_out],
-      ["closing", "Closing balance", "", cf.closing ?? ""],
-      ["closing", "Closing per the statement", "", cf.statement_closing ?? ""],
+      ["section", "label", "lines", "gross", "deductions", "amount"],
+      ["source", source, "", "", "", ""],
+      ["opening", cf.opening_source, "", "", "", cf.opening ?? ""],
+      ...cf.inflows.map((x) => ["inflow", x.label, x.lines, x.gross, x.gross - x.amount, x.amount]),
+      ["inflow", "Total inflows", "", cf.total_in_gross, cf.total_in_gross - cf.total_in, cf.total_in],
+      ...cf.outflows.map((x) => ["outflow", x.label, x.lines, "", "", x.amount]),
+      ["outflow", "Total outflows", "", "", "", cf.total_out],
+      ["closing", "Closing balance", "", "", "", cf.closing ?? ""],
+      ["closing", "Closing per the statement", "", "", "", cf.statement_closing ?? ""],
     ], `cash-flow-${account}-${from}-${to}.csv`);
   }
 

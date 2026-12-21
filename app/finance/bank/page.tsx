@@ -18,7 +18,7 @@ import { listBook, readOpening, statementLines } from "@/lib/records/bank";
 import { oldBankPlan } from "@/lib/live/bank-old-import";
 import { BankStatementUpload } from "@/components/bank-statement-upload";
 import { glAccountList, gtechBankTxns, gtechLedgerTotals, shopBankRecords } from "@/lib/live/bank-recon";
-import { bankOf, bankSide, balanceBreaks, bookBalances, cashFlow, matchBook, pickSides, withPostexReceipts } from "@/lib/finance/bank-recon";
+import { bankOf, bankSide, balanceBreaks, bookBalances, cashFlow, matchBook, pickSides, withLedgerTotals, withPostexReceipts } from "@/lib/finance/bank-recon";
 import { postexReceipts } from "@/lib/live/postex-receipts";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 import { LinkTabs } from "@/components/link-tabs";
@@ -331,31 +331,29 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
     const more = await attempt(() => gtechBankTxns(needFrom, addDays(to, 5)));
     if (more.data) gt = px(more.data); else gtError = more.error;
   }
-  // A bank built from GTech vouchers is set against GTech's ledger totals (trial balance). Some payments are posted straight
-  // into GTech's accounts database, which this app cannot read line by line; they go in as one line so the totals and the
-  // closing balance equal the ledger. With no opening set, the ledger's opening on `from` is used.
-  const ledgerNotes: string[] = [];
-  for (const b of banks) {
-    const t = sides[b] === "gtech" ? gl.data?.find((x) => x.account === b) : undefined;
-    if (!t) continue;
-    if (!open[b]) open[b] = { date: from, amount: Math.round(t.opening), source: "GTech ledger" };
-    const mine = gt.filter((g) => g.account === b && g.date >= from && g.date <= to);
-    const seen = (side: "in" | "out") => mine.filter((g) => g.side === side).reduce((s, g) => s + g.amount, 0);
-    const otherIn = Math.round(t.debit - seen("in"));
-    const otherOut = Math.round(t.credit - seen("out"));
-    if (Math.abs(otherIn) >= 1) gt.push({ id: `GL-IN-${b}`, account: b, date: to, side: otherIn > 0 ? "in" : "out", amount: Math.abs(otherIn), party: "", party_name: otherIn > 0 ? "Other receipts posted in GTech accounts" : "Ledger receipts less than the vouchers", gl_code: "", ref: "" });
-    if (Math.abs(otherOut) >= 1) gt.push({ id: `GL-OUT-${b}`, account: b, date: to, side: otherOut > 0 ? "out" : "in", amount: Math.abs(otherOut), party: "", party_name: otherOut > 0 ? "Other payments posted in GTech accounts" : "Ledger payments less than the vouchers", gl_code: "", ref: "" });
-    if (Math.abs(otherIn) >= 1 || Math.abs(otherOut) >= 1) ledgerNotes.push(bankOf(b)?.short || b);
-  }
+  // set against GTech's ledger totals (opening, and one line for entries this app cannot read line by line)
+  const led = withLedgerTotals(gt, banks, sides, gl.data, from, to, open);
+  gt = led.gtech;
+  Object.assign(open, led.opening);
+  const ledgerNotes = led.adjusted.map((b) => bankOf(b)?.short || b);
   const glName = new Map((glList.data || []).map((g) => [g.code, g.name]));
   const { all, map, coverage } = bankSide({ banks, from, to, sides, statement: everything, book: bookLive, gtech: gt, shop: shop.data || [], glName });
   const short = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const gaps = banks.filter((b) => sides[b] === "book" && coverage[b]?.lastBook && coverage[b].lastBook < to);
   const cf = cashFlow(all, map, account, from, to, open);
   const anyLines = all.some((l) => l.date >= from && l.date <= to);
-  const row = (label: string, amount: number | null, strong = false) => (
-    <TableRow><TableCell className={strong ? "font-medium" : ""}>{label}</TableCell><TableCell className={`text-right tabular-nums ${strong ? "font-medium" : ""}`}>{amount == null ? "" : rs(amount)}</TableCell></TableRow>
-  );
+  // Gross | Deductions | Net: a receipt's gross before deductions (PostEx charges, card bank charges); net is what reached the bank
+  const row = (label: string, amount: number | null, strong = false, gross?: number) => {
+    const c = `text-right tabular-nums ${strong ? "font-medium" : ""}`;
+    return (
+      <TableRow>
+        <TableCell className={strong ? "font-medium" : ""}>{label}</TableCell>
+        <TableCell className={`${c} text-muted-foreground`}>{gross == null || amount == null ? "" : rs(gross)}</TableCell>
+        <TableCell className={`${c} text-muted-foreground`}>{gross == null || amount == null ? "" : gross - amount ? rs(gross - amount) : "—"}</TableCell>
+        <TableCell className={c}>{amount == null ? "" : rs(amount)}</TableCell>
+      </TableRow>
+    );
+  };
   return (
     <>
       {gtError ? <p className={NOTE_CARD}>GTech could not be read, so receipts are not named by customer and GTech cannot stand in for a missing statement: {gtError}</p> : null}
@@ -375,14 +373,14 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
       {!anyLines ? <p className={NOTE_CARD}>Nothing for these dates: no statement lines, no bank book entries{gtError ? "" : " and no GTech vouchers"}.</p> : null}
       <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
         <Table>
-          <TableHeader><TableRow><TableHead>Cash flow · {account === "all" ? "HBL + HMB" : bankOf(account)?.label} · {from} to {to} · {banks.every((b) => sides[b] === "statement") ? "statement" : banks.map((b) => `${bankOf(b)?.short}: ${sides[b] === "statement" ? "statement" : sides[b] === "book" ? "bank book" : "GTech vouchers"}`).join(", ")}</TableHead><TableHead className="text-right">PKR</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Cash flow · {account === "all" ? "HBL + HMB" : bankOf(account)?.label} · {from} to {to} · {banks.every((b) => sides[b] === "statement") ? "statement" : banks.map((b) => `${bankOf(b)?.short}: ${sides[b] === "statement" ? "statement" : sides[b] === "book" ? "bank book" : "GTech vouchers"}`).join(", ")}</TableHead><TableHead className="text-right">Gross</TableHead><TableHead className="text-right">Deductions</TableHead><TableHead className="text-right">Net (PKR)</TableHead></TableRow></TableHeader>
           <TableBody>
             {row("Opening balance", cf.opening, true)}
-            <TableRow><TableCell colSpan={2} className="text-xs text-muted-foreground">{cf.opening_source}</TableCell></TableRow>
-            <TableRow><TableCell colSpan={2} className="pt-4 text-xs uppercase tracking-wide text-muted-foreground">Inflows</TableCell></TableRow>
-            {cf.inflows.map((x) => row(`${x.label} (${x.lines})`, x.amount))}
-            {row("Total inflows", cf.total_in, true)}
-            <TableRow><TableCell colSpan={2} className="pt-4 text-xs uppercase tracking-wide text-muted-foreground">Outflows (by the GL on the book entry, else the note, else GTech&apos;s payee, else the category)</TableCell></TableRow>
+            <TableRow><TableCell colSpan={4} className="text-xs text-muted-foreground">{cf.opening_source}</TableCell></TableRow>
+            <TableRow><TableCell colSpan={4} className="pt-4 text-xs uppercase tracking-wide text-muted-foreground">Inflows</TableCell></TableRow>
+            {cf.inflows.map((x) => row(`${x.label} (${x.lines})`, x.amount, false, x.gross))}
+            {row("Total inflows", cf.total_in, true, cf.total_in_gross)}
+            <TableRow><TableCell colSpan={4} className="pt-4 text-xs uppercase tracking-wide text-muted-foreground">Outflows (by the GL on the book entry, else the note, else GTech&apos;s payee, else the category)</TableCell></TableRow>
             {cf.outflows.map((x) => row(`${x.label} (${x.lines})`, x.amount))}
             {row("Total outflows", cf.total_out, true)}
             {row("Closing balance", cf.closing, true)}

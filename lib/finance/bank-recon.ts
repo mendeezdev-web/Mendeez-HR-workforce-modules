@@ -444,6 +444,7 @@ export function cashFlow(all: StatementLine[], recon: Map<string, LineMatch>, ac
   }
   const lines = all.filter((l) => banks.includes(l.account) && l.date >= from && l.date <= to);
   const inn = new Map<string, { amount: number; lines: number }>();
+  const grossOf = new Map<string, number>();
   const outm = new Map<string, { amount: number; lines: number }>();
   const add = (m: Map<string, { amount: number; lines: number }>, k: string, a: number) => { const x = m.get(k) || { amount: 0, lines: 0 }; x.amount = money(x.amount + a); x.lines++; m.set(k, x); };
   for (const l of lines) {
@@ -454,6 +455,9 @@ export function cashFlow(all: StatementLine[], recon: Map<string, LineMatch>, ac
       else if (r?.book) k = r.book.type === "cash_deposit" ? "Shop cash deposits" : r.book.type === "card_settlement" ? "Card settlements" : TYPES[r.book.type]?.label || k;
       else if (r?.gtech?.party_name) k = `Receipt: ${r.gtech.party_name}`;
       add(inn, k, l.credit);
+      // gross before deductions: from the GTech receipt that is this same money (same amount reached the bank)
+      const g = r?.gtech?.gross && Math.abs(r.gtech.amount - l.credit) < 0.01 ? r.gtech.gross : l.credit;
+      grossOf.set(k, money((grossOf.get(k) ?? 0) + g));
     }
     if (l.debit > 0) {
       let k = "";
@@ -466,12 +470,42 @@ export function cashFlow(all: StatementLine[], recon: Map<string, LineMatch>, ac
   }
   const list = (m: Map<string, { amount: number; lines: number }>) => [...m.entries()].map(([label, v]) => ({ label, ...v })).sort((a, b) => b.amount - a.amount);
   const total_in = money(lines.reduce((s, l) => s + l.credit, 0));
+  const inflows = list(inn).map((x) => ({ ...x, gross: grossOf.get(x.label) ?? x.amount }));
   const total_out = money(lines.reduce((s, l) => s + l.debit, 0));
   const closing = openSum == null ? null : money(openSum + total_in - total_out);
   return {
-    account, from, to, opening: openSum, opening_source: src.join("; "), inflows: list(inn), outflows: list(outm), total_in, total_out, closing,
+    account, from, to, opening: openSum, opening_source: src.join("; "), inflows, outflows: list(outm), total_in, total_in_gross: money(inflows.reduce((s, x) => s + x.gross, 0)), total_out, closing,
     statement_closing: closeSum, difference: closing != null && closeSum != null ? money(closing - closeSum) : null,
   };
+}
+
+/**
+ * A bank built from GTech vouchers, set against GTech's ledger totals (trial balance over [from, to]). Some entries are
+ * posted straight into GTech's accounts database, which this app cannot read line by line; the difference between the
+ * ledger's debits/credits and the vouchers read goes in as one line each way, so the totals and the closing balance equal
+ * the ledger. A bank with no opening set takes the ledger's opening on `from`. Returns the vouchers to use, the openings
+ * and the banks that needed a ledger line.
+ */
+export function withLedgerTotals(
+  gtech: GtechTxn[], banks: BankId[], sides: Record<BankId, BankSide>, ledger: { account: BankId; opening: number; debit: number; credit: number }[] | null | undefined,
+  from: string, to: string, opening: Partial<Record<BankId, Opening>>,
+): { gtech: GtechTxn[]; opening: Partial<Record<BankId, Opening>>; adjusted: BankId[] } {
+  const out = [...gtech];
+  const open = { ...opening };
+  const adjusted: BankId[] = [];
+  for (const b of banks) {
+    const t = sides[b] === "gtech" ? ledger?.find((x) => x.account === b) : undefined;
+    if (!t) continue;
+    if (!open[b]) open[b] = { date: from, amount: Math.round(t.opening), source: "GTech ledger" };
+    const mine = out.filter((g) => g.account === b && g.date >= from && g.date <= to);
+    const seen = (side: "in" | "out") => mine.filter((g) => g.side === side).reduce((s, g) => s + g.amount, 0);
+    const otherIn = Math.round(t.debit - seen("in"));
+    const otherOut = Math.round(t.credit - seen("out"));
+    if (Math.abs(otherIn) >= 1) out.push({ id: `GL-IN-${b}`, account: b, date: to, side: otherIn > 0 ? "in" : "out", amount: Math.abs(otherIn), party: "", party_name: otherIn > 0 ? "Other receipts posted in GTech accounts" : "Ledger receipts less than the vouchers", gl_code: "", ref: "" });
+    if (Math.abs(otherOut) >= 1) out.push({ id: `GL-OUT-${b}`, account: b, date: to, side: otherOut > 0 ? "out" : "in", amount: Math.abs(otherOut), party: "", party_name: otherOut > 0 ? "Other payments posted in GTech accounts" : "Ledger payments less than the vouchers", gl_code: "", ref: "" });
+    if (Math.abs(otherIn) >= 1 || Math.abs(otherOut) >= 1) adjusted.push(b);
+  }
+  return { gtech: out, opening: open, adjusted };
 }
 
 /**

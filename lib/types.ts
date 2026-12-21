@@ -842,6 +842,7 @@ export type GtechTxn = {
   party_name: string;
   gl_code: string; // the account on the other side (receipt CreditAccount); blank for payments
   ref: string; // cheque / instrument no, or the direct-bill number for a journal line
+  gross?: number; // a receipt: the amount before deductions (PostEx charges, card bank charges); `amount` is what reached the bank
 };
 
 export type DirectBillRow = {
@@ -903,9 +904,10 @@ export type CashFlow = {
   to: string;
   opening: number | null;
   opening_source: string;
-  inflows: { label: string; amount: number; lines: number }[];
+  inflows: { label: string; amount: number; lines: number; gross: number }[]; // amount = net (what reached the bank); gross - amount = deductions
   outflows: { label: string; amount: number; lines: number }[];
   total_in: number;
+  total_in_gross: number;
   total_out: number;
   closing: number | null;
   statement_closing: number | null; // the running balance on the last line, when the statement has one

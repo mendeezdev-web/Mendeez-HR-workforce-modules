@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BookEntry, GtechTxn, LineMatch, ShopRecord, StatementLine } from "@/lib/types";
-import { balanceBreaks, bookBalances, cashFlow, categorise, checkEntry, duplicateOf, matchGtech, matchShop, parseStatement, reconcile, toIsoDate, withPostexReceipts } from "./bank-recon";
+import { balanceBreaks, bookBalances, cashFlow, categorise, checkEntry, duplicateOf, matchGtech, matchShop, parseStatement, reconcile, toIsoDate, withLedgerTotals, withPostexReceipts } from "./bank-recon";
 
 let seq = 0;
 const line = (p: Partial<StatementLine> & { date: string }): StatementLine => ({
@@ -176,5 +176,23 @@ describe("withPostexReceipts", () => {
     expect(out.map((g) => g.id).sort()).toEqual(["BBP-1", "BBR-1", "HBL-1", "PX-CPR-A", "PX-CPR-B", "PXC-CPR-A", "PXC-CPR-B"]);
     expect(out.find((g) => g.id === "PX-CPR-B")).toMatchObject({ side: "in", amount: 106713, party_name: "PostEx", date: "2026-12-18" });
     expect(out.find((g) => g.id === "PXC-CPR-A")).toMatchObject({ side: "out", amount: 66282 });
+  });
+});
+
+describe("withLedgerTotals", () => {
+  const g = (id: string, date: string, side: "in" | "out", amount: number): GtechTxn => ({ id, account: "postex", date, side, amount, party: "", party_name: id, gl_code: "", ref: "" });
+  it("adds the ledger's unread payments as one line and takes the ledger opening", () => {
+    const gt = [g("BBR-1", "2026-11-04", "in", 383790), g("BBP-1", "2026-11-05", "out", 51500), g("BBP-0", "2026-10-30", "out", 9)];
+    const sides = { postex: "gtech" } as Record<string, "gtech">;
+    const r = withLedgerTotals(gt, ["postex"], sides as never, [{ account: "postex", opening: 525937, debit: 383790, credit: 151500 }], "2026-11-01", "2026-11-30", {});
+    expect(r.opening.postex).toMatchObject({ date: "2026-11-01", amount: 525937 });
+    expect(r.gtech.find((x) => x.id === "GL-OUT-postex")).toMatchObject({ side: "out", amount: 100000, date: "2026-11-30" });
+    expect(r.gtech.some((x) => x.id === "GL-IN-postex")).toBe(false);
+    expect(r.adjusted).toEqual(["postex"]);
+  });
+  it("leaves a bank with its own source alone", () => {
+    const r = withLedgerTotals([], ["hbl"], { hbl: "book" } as never, [{ account: "hbl", opening: 1, debit: 5, credit: 5 }], "2026-11-01", "2026-11-30", {});
+    expect(r.adjusted).toEqual([]);
+    expect(r.opening.hbl).toBeUndefined();
   });
 });

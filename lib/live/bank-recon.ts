@@ -29,7 +29,7 @@ SELECT r.EntryNo AS entry_no, ISNULL(r.VoucherNo,'') AS voucher, CONVERT(varchar
   ISNULL((SELECT TOP 1 c.ClientName FROM tblClientMaster c WHERE c.ClientCode = r.Party),'') AS party_name,
   -- ChequeAmount is what reached the bank: ReceiptAmount less the deductions (PostEx's charges, card bank charges); the
   -- ledger posts this to the bank and the deductions to their own expense accounts
-  ISNULL(r.ChequeAmount, ISNULL(r.ReceiptAmount,0)) AS amount, ISNULL(r.CreditAccount,'') AS gl, ISNULL(r.ChequeNo,'') AS ref, r.Bank AS bank
+  ISNULL(r.ChequeAmount, ISNULL(r.ReceiptAmount,0)) AS amount, ISNULL(r.ReceiptAmount,0) AS gross, ISNULL(r.CreditAccount,'') AS gl, ISNULL(r.ChequeNo,'') AS ref, r.Bank AS bank
 FROM tblReceiptVoucherMst r
 WHERE r.Bank IN (${codes}) AND ISNULL(r.Cancel,0) = 0 AND r.EntryDate >= ${sqlText(from)} AND r.EntryDate < DATEADD(DAY,1,${sqlText(to)})
 ORDER BY r.EntryDate, r.EntryNo;`);
@@ -44,7 +44,8 @@ ORDER BY p.EntryDate, p.EntryNo;`);
     for (const r of receipts) {
       const b = bankByGl(s(r.bank));
       if (!b) continue;
-      out.push({ id: s(r.voucher) || s(r.entry_no), account: b.id, date: s(r.d), side: "in", amount: money(r.amount), party: s(r.party), party_name: s(r.party_name), gl_code: s(r.gl), ref: s(r.ref) });
+      const amount = money(r.amount), gross = money(r.gross);
+      out.push({ id: s(r.voucher) || s(r.entry_no), account: b.id, date: s(r.d), side: "in", amount, ...(gross > amount ? { gross } : {}), party: s(r.party), party_name: s(r.party_name), gl_code: s(r.gl), ref: s(r.ref) });
     }
     for (const p of payments) {
       const b = bankByGl(s(p.bank));
