@@ -18,7 +18,8 @@ import { listBook, readOpening, statementLines } from "@/lib/records/bank";
 import { oldBankPlan } from "@/lib/live/bank-old-import";
 import { BankStatementUpload } from "@/components/bank-statement-upload";
 import { glAccountList, gtechBankTxns, gtechLedgerTotals, shopBankRecords } from "@/lib/live/bank-recon";
-import { bankOf, bankSide, balanceBreaks, bookBalances, cashFlow, matchBook, pickSides } from "@/lib/finance/bank-recon";
+import { bankOf, bankSide, balanceBreaks, bookBalances, cashFlow, matchBook, pickSides, withPostexReceipts } from "@/lib/finance/bank-recon";
+import { postexReceipts } from "@/lib/live/postex-receipts";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 import { LinkTabs } from "@/components/link-tabs";
 import { requireModule } from "@/lib/access";
@@ -307,7 +308,7 @@ function ShopTable({ rows, empty }: { rows: ShopRecord[]; empty: string }) {
 
 async function CashFlowView({ account, from, to, side }: { account: BankId | "all"; from: string; to: string; side?: BankSide }) {
   const { lines, gtech, shop, book } = await loadSides(from, to);
-  const [opening, everythingRead, glList] = await Promise.all([attempt(() => readOpening()), attempt(() => statementLines(undefined, to)), attempt(() => glAccountList())]);
+  const [opening, everythingRead, glList, pxReceipts] = await Promise.all([attempt(() => readOpening()), attempt(() => statementLines(undefined, to)), attempt(() => glAccountList()), attempt(() => postexReceipts())]);
   if (lines.error) return <p className={NOTE_CARD}>Statement lines could not be read: {lines.error}</p>;
   // the opening needs the lines before the window too
   const everything = everythingRead.data || lines.data || [];
@@ -315,14 +316,16 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
   const open = opening.data || {};
   // book entries before a bank's opening date are not part of its balance (as on the bank book)
   const bookLive = (book.data || []).filter((e) => !open[e.account] || e.date >= open[e.account]!.date);
-  let gt = gtech.data || [];
+  // PostEx Bank money in: PostEx's own receipts where they are complete (GTech posts them late, gross, without charges)
+  const px = (list: GtechTxn[]) => (pxReceipts.data ? withPostexReceipts(list, pxReceipts.data) : list);
+  let gt = px(gtech.data || []);
   const sides = pickSides(banks, from, to, everything, bookLive, gt, side, { keepBook: !side });
   // GTech as the bank side carries the opening forward voucher by voucher, so it needs every voucher since the opening date
   const needFrom = banks.filter((b) => sides[b] === "gtech" && open[b] && open[b]!.date < addDays(from, -5)).map((b) => open[b]!.date).sort()[0];
   let gtError = gtech.error;
   if (needFrom) {
     const more = await attempt(() => gtechBankTxns(needFrom, addDays(to, 5)));
-    if (more.data) gt = more.data; else gtError = more.error;
+    if (more.data) gt = px(more.data); else gtError = more.error;
   }
   const glName = new Map((glList.data || []).map((g) => [g.code, g.name]));
   const { all, map, coverage } = bankSide({ banks, from, to, sides, statement: everything, book: bookLive, gtech: gt, shop: shop.data || [], glName });
@@ -340,6 +343,7 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
       <p className={NOTE_CARD}>
         Built from: {banks.map((b) => `${bankOf(b)?.short} - ${SIDE_LABEL[sides[b]]}`).join("; ")}.
         {banks.some((b) => sides[b] !== "statement") ? " Once a statement covering these dates is uploaded, it is used instead." : ""}
+        {banks.includes("postex") && sides.postex === "gtech" ? (pxReceipts.data ? ` PostEx money in is PostEx's own receipts paid from ${pxReceipts.data.since} on (gross COD, with PostEx's charges as money out); before that, GTech's vouchers.` : ` PostEx could not be read (${pxReceipts.error}), so PostEx money in is GTech's vouchers only, which lag.`) : ""}
       </p>
       {gaps.length ? (
         <p className={`${NOTE_CARD} text-amber-800`}>

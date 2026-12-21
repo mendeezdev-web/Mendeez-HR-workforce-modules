@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BookEntry, GtechTxn, LineMatch, ShopRecord, StatementLine } from "@/lib/types";
-import { balanceBreaks, bookBalances, cashFlow, categorise, checkEntry, duplicateOf, matchGtech, matchShop, parseStatement, reconcile, toIsoDate } from "./bank-recon";
+import { balanceBreaks, bookBalances, cashFlow, categorise, checkEntry, duplicateOf, matchGtech, matchShop, parseStatement, reconcile, toIsoDate, withPostexReceipts } from "./bank-recon";
 
 let seq = 0;
 const line = (p: Partial<StatementLine> & { date: string }): StatementLine => ({
@@ -162,5 +162,19 @@ describe("bank book", () => {
     const e = [entry({ id: "BB-1", date: "2026-11-02", amount: 100 }), entry({ id: "BB-2", date: "2026-11-02", amount: 50, mode: "out", void: true })];
     expect(duplicateOf({ account: "hbl", date: "2026-11-02", mode: "in", amount: 100, dept: "atrium", ref: "" }, e)?.id).toBe("BB-1");
     expect(bookBalances(e, { hbl: { date: "2026-11-01", amount: 1000 } })[0]).toMatchObject({ in: 100, out: 0, balance: 1100 });
+  });
+});
+
+describe("withPostexReceipts", () => {
+  const v = (id: string, date: string, amount: number, extra: Partial<GtechTxn> = {}): GtechTxn => ({ id, account: "postex", date, side: "in", amount, party: "0010017", party_name: "PostEx", gl_code: "01020030010001", ref: "PostEx", ...extra });
+  it("swaps GTech's late PostEx vouchers for PostEx's receipts from the complete date on, keeping the rest", () => {
+    const gt = [v("BBR-1", "2026-10-20", 500), v("BBR-2", "2026-12-02", 876692), v("BBP-1", "2026-12-10", 45500, { side: "out", party: "S-1", party_name: "Supplier" }), v("HBL-1", "2026-12-02", 9, { account: "hbl" })];
+    const out = withPostexReceipts(gt, { since: "2026-10-22", receipts: [
+      { cpr: "CPR-A", date: "2026-12-01", cod: 876692, charges: 66282 },
+      { cpr: "CPR-B", date: "2026-12-18", cod: 106713, charges: 11013 },
+    ] });
+    expect(out.map((g) => g.id).sort()).toEqual(["BBP-1", "BBR-1", "HBL-1", "PX-CPR-A", "PX-CPR-B", "PXC-CPR-A", "PXC-CPR-B"]);
+    expect(out.find((g) => g.id === "PX-CPR-B")).toMatchObject({ side: "in", amount: 106713, party_name: "PostEx", date: "2026-12-18" });
+    expect(out.find((g) => g.id === "PXC-CPR-A")).toMatchObject({ side: "out", amount: 66282 });
   });
 });

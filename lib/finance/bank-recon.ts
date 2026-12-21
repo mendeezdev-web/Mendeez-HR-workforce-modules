@@ -474,6 +474,25 @@ export function cashFlow(all: StatementLine[], recon: Map<string, LineMatch>, ac
   };
 }
 
+/**
+ * The PostEx Bank's money in, from PostEx's own receipts instead of GTech's receipt vouchers. GTech posts each receipt
+ * as the gross COD about a day after PostEx pays it, and only once someone posts it; the fees and tax are not in the
+ * vouchers. So, for receipts PostEx fully covers (paid on or after `since`): GTech's PostEx receipt vouchers dated after
+ * `since` are dropped, and each PostEx receipt goes in as its gross COD ("Receipt: PostEx") with PostEx's charges on it as
+ * money out. Earlier vouchers, and the PostEx Bank's payment vouchers, stay as GTech has them.
+ */
+export function withPostexReceipts(gtech: GtechTxn[], px: { since: string; receipts: { cpr: string; date: string; cod: number; charges: number }[] }): GtechTxn[] {
+  const isPostexReceipt = (g: GtechTxn) => g.account === "postex" && g.side === "in" && (g.party === POSTEX_PARTY || /post\s*ex/i.test(g.party_name)) && g.date > px.since;
+  const out = gtech.filter((g) => !isPostexReceipt(g));
+  for (const r of px.receipts) {
+    if (r.date < px.since) continue;
+    out.push({ id: `PX-${r.cpr}`, account: "postex", date: r.date, side: "in", amount: r.cod, party: POSTEX_PARTY, party_name: "PostEx", gl_code: "", ref: r.cpr });
+    if (r.charges > 0) out.push({ id: `PXC-${r.cpr}`, account: "postex", date: r.date, side: "out", amount: r.charges, party: "", party_name: "PostEx charges (fees + tax)", gl_code: "", ref: r.cpr });
+  }
+  return out;
+}
+const POSTEX_PARTY = "0010017"; // GTech customer code of PostEx
+
 /** Running-balance arithmetic: places where a line's balance does not follow from the one before (a missing or extra line). */
 export function balanceBreaks(lines: StatementLine[]) {
   const out: { id: string; account: BankId; date: string; expected: number; found: number }[] = [];
