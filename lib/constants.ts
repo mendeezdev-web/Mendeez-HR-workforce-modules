@@ -1038,8 +1038,9 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
   // Super admins only: the Users screen is techmaster-only, and so is reading everyone's feedback.
   users: [{ title: "Feedback", href: "/feedback" }],
   "ecom-ops": [
-    { title: "Catalog sorter", href: "/ecom-ops/catalog" },
-    { title: "Product uploader", href: "/ecom-ops/uploader" },
+    // hidden from the menu on Ata Sb's instruction (bug doc tab 91); the pages still exist. Uncomment to show them again.
+    // { title: "Catalog sorter", href: "/ecom-ops/catalog" },
+    // { title: "Product uploader", href: "/ecom-ops/uploader" },
     { title: "Order intake", href: "/ecom-ops/intake" },
   ],
   creative: [
