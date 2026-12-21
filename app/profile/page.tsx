@@ -5,6 +5,7 @@ import { Shell } from "@/components/shell";
 import { LinkTabs } from "@/components/link-tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/password-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -296,11 +297,11 @@ export default async function ProfilePage({
               <p className="text-xs text-muted-foreground">You sign in with {staff.mobile} and this password.</p>
               <div className="grid gap-1.5">
                 <Label htmlFor="pw-new">New password</Label>
-                <Input id="pw-new" name="password" type="password" minLength={6} required autoComplete="new-password" />
+                <PasswordInput id="pw-new" name="password" minLength={6} required autoComplete="new-password" />
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="pw-confirm">New password again</Label>
-                <Input id="pw-confirm" name="confirm" type="password" minLength={6} required autoComplete="new-password" />
+                <PasswordInput id="pw-confirm" name="confirm" minLength={6} required autoComplete="new-password" />
               </div>
               <Button type="submit" size="sm" className="w-fit">Change password</Button>
             </form>
