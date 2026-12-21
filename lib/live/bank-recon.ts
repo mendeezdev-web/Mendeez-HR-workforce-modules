@@ -27,7 +27,9 @@ export async function gtechBankTxns(from: string, to: string): Promise<GtechTxn[
     const receipts = await gtechRows(`
 SELECT r.EntryNo AS entry_no, ISNULL(r.VoucherNo,'') AS voucher, CONVERT(varchar(10), r.EntryDate, 23) AS d, ISNULL(r.Party,'') AS party,
   ISNULL((SELECT TOP 1 c.ClientName FROM tblClientMaster c WHERE c.ClientCode = r.Party),'') AS party_name,
-  ISNULL(r.ReceiptAmount,0) AS amount, ISNULL(r.CreditAccount,'') AS gl, ISNULL(r.ChequeNo,'') AS ref, r.Bank AS bank
+  -- ChequeAmount is what reached the bank: ReceiptAmount less the deductions (PostEx's charges, card bank charges); the
+  -- ledger posts this to the bank and the deductions to their own expense accounts
+  ISNULL(r.ChequeAmount, ISNULL(r.ReceiptAmount,0)) AS amount, ISNULL(r.CreditAccount,'') AS gl, ISNULL(r.ChequeNo,'') AS ref, r.Bank AS bank
 FROM tblReceiptVoucherMst r
 WHERE r.Bank IN (${codes}) AND ISNULL(r.Cancel,0) = 0 AND r.EntryDate >= ${sqlText(from)} AND r.EntryDate < DATEADD(DAY,1,${sqlText(to)})
 ORDER BY r.EntryDate, r.EntryNo;`);

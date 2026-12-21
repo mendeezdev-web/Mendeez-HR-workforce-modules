@@ -1,6 +1,6 @@
 import { Info } from "@/components/info";
 import { BANKS, BANK_STATUS, BANK_VIEWS, CARD, DEPTS, H2, MODES, NOTE_CARD, SIDE_LABEL, TYPES } from "@/lib/constants";
-import type { BankId, BankQ, BankSide, BookEntry, GtechTxn, LineMatch, LineStatus, ShopRecord, StatementLine } from "@/lib/types";
+import type { BankId, BankQ, BankSide, BookEntry, GtechTxn, LineMatch, LineStatus, Opening, ShopRecord, StatementLine } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
 import Link from "next/link";
@@ -307,13 +307,17 @@ function ShopTable({ rows, empty }: { rows: ShopRecord[]; empty: string }) {
 // ---------------------------------------------------------------- cash flow
 
 async function CashFlowView({ account, from, to, side }: { account: BankId | "all"; from: string; to: string; side?: BankSide }) {
-  const { lines, gtech, shop, book } = await loadSides(from, to);
-  const [opening, everythingRead, glList, pxReceipts] = await Promise.all([attempt(() => readOpening()), attempt(() => statementLines(undefined, to)), attempt(() => glAccountList()), attempt(() => postexReceipts())]);
+  const { lines, gtech, shop, book, gl } = await loadSides(from, to);
+  const [opening, everythingRead, glList] = await Promise.all([attempt(() => readOpening()), attempt(() => statementLines(undefined, to)), attempt(() => glAccountList())]);
+  // PostEx's own receipts (gross COD less fee and tax) are switched off here: the user wants the cash flow to match GTech's
+  // ledger, which posts what reached the bank (the receipt voucher's ChequeAmount). Kept for a later use.
+  // const pxReceipts = await attempt(() => postexReceipts());
+  const pxReceipts: { data: Awaited<ReturnType<typeof postexReceipts>> | null; error: string } = { data: null, error: "" };
   if (lines.error) return <p className={NOTE_CARD}>Statement lines could not be read: {lines.error}</p>;
   // the opening needs the lines before the window too
   const everything = everythingRead.data || lines.data || [];
   const banks = account === "all" ? BANKS.map((b) => b.id) : [account];
-  const open = opening.data || {};
+  const open: Partial<Record<BankId, Opening>> = { ...(opening.data || {}) };
   // book entries before a bank's opening date are not part of its balance (as on the bank book)
   const bookLive = (book.data || []).filter((e) => !open[e.account] || e.date >= open[e.account]!.date);
   // PostEx Bank money in: PostEx's own receipts where they are complete (GTech posts them late, gross, without charges)
@@ -326,6 +330,22 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
   if (needFrom) {
     const more = await attempt(() => gtechBankTxns(needFrom, addDays(to, 5)));
     if (more.data) gt = px(more.data); else gtError = more.error;
+  }
+  // A bank built from GTech vouchers is set against GTech's ledger totals (trial balance). Some payments are posted straight
+  // into GTech's accounts database, which this app cannot read line by line; they go in as one line so the totals and the
+  // closing balance equal the ledger. With no opening set, the ledger's opening on `from` is used.
+  const ledgerNotes: string[] = [];
+  for (const b of banks) {
+    const t = sides[b] === "gtech" ? gl.data?.find((x) => x.account === b) : undefined;
+    if (!t) continue;
+    if (!open[b]) open[b] = { date: from, amount: Math.round(t.opening), source: "GTech ledger" };
+    const mine = gt.filter((g) => g.account === b && g.date >= from && g.date <= to);
+    const seen = (side: "in" | "out") => mine.filter((g) => g.side === side).reduce((s, g) => s + g.amount, 0);
+    const otherIn = Math.round(t.debit - seen("in"));
+    const otherOut = Math.round(t.credit - seen("out"));
+    if (Math.abs(otherIn) >= 1) gt.push({ id: `GL-IN-${b}`, account: b, date: to, side: otherIn > 0 ? "in" : "out", amount: Math.abs(otherIn), party: "", party_name: otherIn > 0 ? "Other receipts posted in GTech accounts" : "Ledger receipts less than the vouchers", gl_code: "", ref: "" });
+    if (Math.abs(otherOut) >= 1) gt.push({ id: `GL-OUT-${b}`, account: b, date: to, side: otherOut > 0 ? "out" : "in", amount: Math.abs(otherOut), party: "", party_name: otherOut > 0 ? "Other payments posted in GTech accounts" : "Ledger payments less than the vouchers", gl_code: "", ref: "" });
+    if (Math.abs(otherIn) >= 1 || Math.abs(otherOut) >= 1) ledgerNotes.push(bankOf(b)?.short || b);
   }
   const glName = new Map((glList.data || []).map((g) => [g.code, g.name]));
   const { all, map, coverage } = bankSide({ banks, from, to, sides, statement: everything, book: bookLive, gtech: gt, shop: shop.data || [], glName });
@@ -343,7 +363,8 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
       <p className={NOTE_CARD}>
         Built from: {banks.map((b) => `${bankOf(b)?.short} - ${SIDE_LABEL[sides[b]]}`).join("; ")}.
         {banks.some((b) => sides[b] !== "statement") ? " Once a statement covering these dates is uploaded, it is used instead." : ""}
-        {banks.includes("postex") && sides.postex === "gtech" ? (pxReceipts.data ? ` PostEx money in is PostEx's own receipts paid from ${pxReceipts.data.since} on (gross COD, with PostEx's charges as money out); before that, GTech's vouchers.` : ` PostEx could not be read (${pxReceipts.error}), so PostEx money in is GTech's vouchers only, which lag.`) : ""}
+        {ledgerNotes.length ? ` ${ledgerNotes.join(", ")}: some entries are posted straight into GTech's accounts, which this app cannot read line by line; they are shown as one "Other ... posted in GTech accounts" line, so the totals match GTech's ledger.` : ""}
+        {banks.includes("postex") && sides.postex === "gtech" && pxReceipts.data ? (pxReceipts.data ? ` PostEx money in is PostEx's own receipts paid from ${pxReceipts.data.since} on (gross COD, with PostEx's charges as money out); before that, GTech's vouchers.` : ` PostEx could not be read (${pxReceipts.error}), so PostEx money in is GTech's vouchers only, which lag.`) : ""}
       </p>
       {gaps.length ? (
         <p className={`${NOTE_CARD} text-amber-800`}>
