@@ -7469,7 +7469,8 @@ export type ShopCashFeed = {
 
 // ---- lib/live/shop-ledger ----
 
-export type EcomPartyDay = { day: string; client: string; sales: number; returns: number; docs: number };
+/** sales and returns are item-line totals; charged and chargedReturns are the order totals, with each order's own charges and discounts. */
+export type EcomPartyDay = { day: string; client: string; sales: number; returns: number; docs: number; charged: number; chargedReturns: number };
 
 export type ShopLedger = {
   from: string;

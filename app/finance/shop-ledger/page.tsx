@@ -195,7 +195,7 @@ function Ecom({ data }: { data: ShopLedger }) {
       <ReadMore
         className="mt-2 text-sm text-muted-foreground"
         lines={2}
-        text="PostEx, Dex courier, Advance Customer and Staff Sale are checked together, day by day: their delivery notes against the finance invoice (INVI) and sales return (SRBI) posted for the E-Commerce location. Those are the figures on GTech's receivable statement. The split by customer below comes from the delivery notes."
+        text="PostEx, Dex courier, Advance Customer and Staff Sale are checked together, day by day: their delivery notes against the finance invoice (INVI) and sales return (SRBI) posted for the E-Commerce location. Those are the figures on GTech's receivable statement. Delivery notes are totalled from their item lines, which is what finance invoices. Where orders carry extra charges or discounts of their own, the order total is shown in small text. The split by customer below comes from the delivery notes."
       />
       {extra && (Math.abs(extra.debit) > TOLERANCE || Math.abs(extra.credit) > TOLERANCE) ? (
         <p className={`${NOTE_CARD} text-amber-800`}>
@@ -218,6 +218,11 @@ function Ecom({ data }: { data: ShopLedger }) {
           </TableHeader>
           <TableBody>
             {data.ecom.map((r) => {
+              const notes = data.ecomParties.filter((p) => p.day === r.day);
+              const charged = notes.reduce((a, p) => a + p.charged, 0);
+              const chargedReturns = notes.reduce((a, p) => a + p.chargedReturns, 0);
+              const orderTotal = (total: number, items: number) =>
+                Math.abs(total - items) > TOLERANCE ? <span className="block text-xs text-muted-foreground">order total {rs(total)}</span> : null;
               const dS = r.debit - r.sales;
               const dR = r.credit - r.returns;
               const ok = Math.abs(dS) <= TOLERANCE && Math.abs(dR) <= TOLERANCE;
@@ -225,10 +230,10 @@ function Ecom({ data }: { data: ShopLedger }) {
               return (
                 <TableRow key={r.day}>
                   <TableCell className="whitespace-nowrap">{dayLabel(r.day)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{rs(r.sales)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{rs(r.sales)}{orderTotal(charged, r.sales)}</TableCell>
                   <TableCell className="text-right tabular-nums">{rs(r.debit)}</TableCell>
                   <TableCell className="text-right tabular-nums">{dS ? rs(dS) : "0"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{rs(r.returns)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{rs(r.returns)}{orderTotal(chargedReturns, r.returns)}</TableCell>
                   <TableCell className="text-right tabular-nums">{rs(r.credit)}</TableCell>
                   <TableCell className="text-right tabular-nums">{dR ? rs(dR) : "0"}</TableCell>
                   <TableCell className={`whitespace-nowrap ${st.cls}`}>{st.text}</TableCell>
