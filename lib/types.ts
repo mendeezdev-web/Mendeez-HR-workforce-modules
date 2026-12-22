@@ -9736,3 +9736,25 @@ export type HrPayslip = {
 };
 
 export type HrFeedback = { id: string; kind: "praise" | "concern" | "note"; text: string; by: string; at: string };
+
+// ---- vendor aging (lib/vendor-aging.ts, lib/live/vendor-aging.ts) ----
+export type VendorAgingData = {
+  vendors: { code: string; name: string; inactive: boolean }[];
+  /** opening balance at 31 Dec 2022: positive = owed to the vendor */
+  openings: { vendor: string; amount: number }[];
+  /** purchase bills: `date` is the invoice date, `posted` the day it entered the books */
+  bills: { vendor: string; no: string; date: string; posted: string; amount: number }[];
+  /** payments and returns */
+  credits: { vendor: string; date: string; amount: number }[];
+  generated: string;
+};
+export type VendorAgingRow = {
+  code: string;
+  name: string;
+  payable: number;
+  buckets: number[];
+  /** part of the last bucket that no bill covers */
+  unallocated: number;
+  invoices: { no: string; date: string; amount: number; allocated: number; age: number }[];
+};
+export type VendorAgingReport = { asOf: string; rows: VendorAgingRow[]; total: number; buckets: number[]; unallocated: number };

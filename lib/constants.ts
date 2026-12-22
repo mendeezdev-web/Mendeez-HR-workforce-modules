@@ -1031,6 +1031,7 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
     { title: "Bank", href: "/finance/bank" },
     { title: "Reconciliation", href: "/finance/recon" },
     { title: "Courier", href: "/finance/courier" },
+    { title: "Vendor aging", href: "/finance/vendor-aging" },
     { title: "Reports", href: "/finance/reports" },
     { title: "Card balances", href: "/finance/card" },
   ],
