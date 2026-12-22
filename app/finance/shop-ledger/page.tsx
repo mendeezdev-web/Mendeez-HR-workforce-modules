@@ -39,7 +39,7 @@ export default async function ShopLedgerPage({ searchParams }: { searchParams: P
       <ReadMore
         className="mt-3 text-sm text-muted-foreground"
         lines={3}
-        text={`Each shop, each day, one check on the net. A = sales less returns less loyalty points redeemed in the sales module (SalesBI, incl. GST; a return is a negative line and is subtracted). B = finance's own figures, taken as finance posted them with no calculation by the dashboard: the invoice value is the day's debit to the shop's receivable (Trade Debtors, the shop's GL sector) and the SRB is the day's credit to it, read from the GTech ledger. That is the figure on GTech's receivable statement (the invoice total less its loyalty redemption, as finance posts it). Only on a day whose ledger could not be read are the posted documents (INVI, SRBI) shown instead, marked "from documents". Matched when A = B; otherwise the difference is A − B. Sales and returns are shown as figures but are not judged on their own, because GTech raises the invoice for the day's net. Where the invoice has return lines in it, that amount is shown under the invoice; if an SRB was posted for the same returns as well, finance has taken them off twice and the row says so. A missing document on either side is a mismatch for the full amount. Within Rs ${TOLERANCE} counts as matched. The check also runs on the hourly schedule for the last 7 days. The e-commerce customers (PostEx, Dex, Advance Customer, Staff Sale) are still checked together against the MENDEEZ ECOMM ledger, because that ledger is not split into Invoice and SRB. Up to ${MAX_DAYS} days at a time.`}
+        text={`Each shop, each day, one check on the net. A = sales less returns less loyalty points redeemed in the sales module (SalesBI, incl. GST; a return is a negative line and is subtracted). B = finance's own figures, taken as finance posted them with no calculation by the dashboard: the invoice value is the day's debit to the shop's receivable (Trade Debtors, the shop's GL sector) and the SRB is the day's credit to it, read from the GTech ledger. That is the figure on GTech's receivable statement (the invoice total less its loyalty redemption, as finance posts it). Only on a day whose ledger could not be read are the posted documents (INVI, SRBI) shown instead, marked "from documents". Matched when A = B; otherwise the difference is A − B. Sales and returns are shown as figures but are not judged on their own, because GTech raises the invoice for the day's net. Where the invoice has return lines in it, that amount is shown under the invoice; if an SRB was posted for the same returns as well, finance has taken them off twice and the row says so. A missing document on either side is a mismatch for the full amount. Within Rs ${TOLERANCE} counts as matched. The check also runs on the hourly schedule for the last 7 days. The e-commerce customers (PostEx, Dex, Advance Customer, Staff Sale) are checked together: their delivery notes against the E-Commerce location's finance invoice and sales return. Up to ${MAX_DAYS} days at a time.`}
       />
       <form key={`${from}:${to}:${shop}`} method="get" action="/finance/shop-ledger" className="mt-4 flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-xs text-muted-foreground">From<Input type="date" name="from" defaultValue={from} max={today} /></label>
@@ -81,7 +81,7 @@ async function Body({ from, to, shop }: { from: string; to: string; shop: string
   return (
     <>
       {data.ecomError ? <p className={`${NOTE_CARD} text-red-700`}>{data.ecomError} The shop rows below are complete.</p> : null}
-      {data.failedDays.length ? <p className={`${NOTE_CARD} text-red-700`}>The finance ledger could not be read for {data.failedDays.map(dayLabel).join(", ")}. Those e-commerce days are left out, and those shop rows show the posted finance documents instead of the ledger (marked &quot;from documents&quot;). Reload to try again.</p> : null}
+      {data.failedDays.length ? <p className={`${NOTE_CARD} text-red-700`}>The finance ledger could not be read for {data.failedDays.map(dayLabel).join(", ")}. Those shop rows show the posted finance documents instead of the ledger (marked &quot;from documents&quot;). Reload to try again.</p> : null}
       <section className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Matched</p><p className="mt-1 text-2xl font-semibold text-emerald-700">{sum.netMatched}</p><p className="text-xs text-muted-foreground">shop-days, A = B</p></div>
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Mismatch</p><p className={`mt-1 text-2xl font-semibold ${sum.netProblem ? "text-red-700" : ""}`}>{sum.netProblem}</p><p className="text-xs text-muted-foreground">{rs(sum.netDiff)} A − B</p></div>
@@ -188,19 +188,18 @@ function Ecom({ data }: { data: ShopLedger }) {
     x.docs += p.docs;
     totals.set(p.client, x);
   }
-  const sDebit = data.ecom.reduce((a, r) => a + r.debit, 0);
-  const sSales = data.ecom.reduce((a, r) => a + r.sales, 0);
+  const extra = data.ecomExtra;
   return (
     <>
       <h2 className={H2}>E-commerce customers</h2>
       <ReadMore
         className="mt-2 text-sm text-muted-foreground"
         lines={2}
-        text="PostEx, Dex courier, Advance Customer and Staff Sale all post to the ledger's MENDEEZ ECOMM sector, so the ledger is compared with their e-com invoices together, day by day: sales against the ledger debits, returns against the ledger credits. The split by customer below comes from the invoices."
+        text="PostEx, Dex courier, Advance Customer and Staff Sale are checked together, day by day: their delivery notes against the finance invoice (INVI) and sales return (SRBI) posted for the E-Commerce location. Those are the figures on GTech's receivable statement. The split by customer below comes from the delivery notes."
       />
-      {sSales > 0 && sDebit > sSales * 1.5 ? (
+      {extra && (Math.abs(extra.debit) > TOLERANCE || Math.abs(extra.credit) > TOLERANCE) ? (
         <p className={`${NOTE_CARD} text-amber-800`}>
-          The ledger&apos;s e-commerce debits ({rs(sDebit)}) are about {(sDebit / sSales).toFixed(1)} times the e-com invoices&apos; sales ({rs(sSales)}) over these dates, while the returns match. That looks like the sales being posted twice in GTech; finance should check the e-com sales posting.
+          GTech&apos;s trial balance holds {rs(extra.debit)} of e-commerce debits and {rs(extra.credit)} of credits on top of the finance invoices and returns below. The delivery notes are posted to the same ledger as the invoice, so the books count these twice. The figures below leave that out; finance should correct the posting in GTech.
         </p>
       ) : null}
       <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
@@ -208,11 +207,11 @@ function Ecom({ data }: { data: ShopLedger }) {
           <TableHeader>
             <TableRow>
               <TableHead>Day</TableHead>
-              <TableHead className="text-right">Invoices: sales</TableHead>
-              <TableHead className="text-right">Ledger debit</TableHead>
+              <TableHead className="text-right">Delivery notes: sales</TableHead>
+              <TableHead className="text-right">Finance invoice</TableHead>
               <TableHead className="text-right">Difference</TableHead>
-              <TableHead className="text-right">Invoices: returns</TableHead>
-              <TableHead className="text-right">Ledger credit</TableHead>
+              <TableHead className="text-right">Delivery notes: returns</TableHead>
+              <TableHead className="text-right">Finance return</TableHead>
               <TableHead className="text-right">Difference</TableHead>
               <TableHead>Result</TableHead>
             </TableRow>
@@ -236,13 +235,13 @@ function Ecom({ data }: { data: ShopLedger }) {
                 </TableRow>
               );
             })}
-            {!data.ecom.length ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">No e-com invoices and no ledger entries for these dates.</TableCell></TableRow> : null}
+            {!data.ecom.length ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">No delivery notes and no finance invoices for these dates.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
       </div>
       <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
         <Table>
-          <TableHeader><TableRow><TableHead>Customer (from the invoices)</TableHead><TableHead className="text-right">Invoices</TableHead><TableHead className="text-right">Sales</TableHead><TableHead className="text-right">Returns</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Customer (from the delivery notes)</TableHead><TableHead className="text-right">Notes</TableHead><TableHead className="text-right">Sales</TableHead><TableHead className="text-right">Returns</TableHead></TableRow></TableHeader>
           <TableBody>
             {[...party.entries()].map(([client, label]) => {
               const t = totals.get(client);

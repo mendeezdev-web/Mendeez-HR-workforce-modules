@@ -7478,6 +7478,8 @@ export type ShopLedger = {
   shops: (LedgerShopDay & { name: string; gtech: string })[];
   ecom: ReconRow[];
   ecomParties: EcomPartyDay[];
+  /** What the MENDEEZ ECOMM ledger holds on top of finance's invoice and return; null when the ledger is not read. */
+  ecomExtra: { debit: number; credit: number } | null;
   failedDays: string[];
   /** Set when the e-commerce ledger could not be read. Shop rows are still filled. */
   ecomError: string | null;

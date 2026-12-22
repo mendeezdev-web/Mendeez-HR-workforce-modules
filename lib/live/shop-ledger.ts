@@ -4,12 +4,14 @@
 //    balance). Checked 7 Nov 2026: every shop's debit is its INVI invoice as posted and every credit its SRB. The
 //    documents (tblInvoiceInternalMst, tblInvoiceReturnInternalMst) are still read to explain a difference, and stand in
 //    only on a day whose ledger could not be read.
-//  * E-commerce: GTech's e-com invoices (goods delivery notes) per customer and day, against the trial balance for the
-//    MENDEEZ ECOMM sector (GL API). A past day's trial balance is saved and kept 6 hours, today's 5 minutes.
+//  * E-commerce: GTech's goods delivery notes per customer and day, against finance's posted invoice (INVI) and sales
+//    return (SRBI) for the E-Commerce location, the figures on the receivable statement. The MENDEEZ ECOMM ledger is not
+//    used as finance's figure: it carries the delivery notes' own postings as well as that invoice (checked 25 Nov 2026:
+//    debit 557,208 = delivery notes 280,858 + INVI-010055 276,350). It is read only to report that second copy.
 // Server-only.
 
 import { sqlText } from "@/lib/services/sql";
-import { DEBTORS_GL, ECOM_SECTOR, LEDGER_ACCOUNTS } from "@/lib/constants";
+import { DEBTORS_GL, ECOM_LOCATION, ECOM_SECTOR, LEDGER_ACCOUNTS } from "@/lib/constants";
 import type { DayLedger, EcomPartyDay, ReconRow, ShopLedger } from "@/lib/types";
 import { gtechBatch } from "@/lib/api/gtech";
 import { glConfigured, glTrialRows } from "@/lib/api/gl";
@@ -67,6 +69,7 @@ async function salesSide(from: string, to: string) {
   const locs = shops.map((a) => sqlText(a.location ?? "")).join(",");
   const clients = LEDGER_ACCOUNTS.filter((a) => a.kind === "ecom").map((a) => sqlText(a.client ?? "")).join(",");
   const end = `DATEADD(DAY,1,${sqlText(to)})`;
+  const invoiceClients = `${locs},${sqlText(ECOM_LOCATION)}`;
   const sets = await gtechBatch(
     `
 SELECT Location loc, CONVERT(varchar(10), BillDate, 23) d,
@@ -75,10 +78,10 @@ SELECT Location loc, CONVERT(varchar(10), BillDate, 23) d,
 FROM SalesBI WHERE BillDate >= ${sqlText(from)} AND BillDate < ${end} AND Location IN (${locs})
 GROUP BY Location, CONVERT(varchar(10), BillDate, 23);
 SELECT Client client, CONVERT(varchar(10), InvoiceDate, 23) d, CAST(SUM(ISNULL(NetSales,0)) AS float) net, CAST(SUM(ISNULL(RedemptionAmount,0)) AS float) redeem
-FROM tblInvoiceInternalMst WHERE InvoiceDate >= ${sqlText(from)} AND InvoiceDate < ${end} AND ISNULL(Posting,0) <> 0 AND Client IN (${locs})
+FROM tblInvoiceInternalMst WHERE InvoiceDate >= ${sqlText(from)} AND InvoiceDate < ${end} AND ISNULL(Posting,0) <> 0 AND Client IN (${invoiceClients})
 GROUP BY Client, CONVERT(varchar(10), InvoiceDate, 23);
 SELECT Client client, CONVERT(varchar(10), InvoiceDate, 23) d, CAST(SUM(ISNULL(NetSales,0)) AS float) net
-FROM tblInvoiceReturnInternalMst WHERE InvoiceDate >= ${sqlText(from)} AND InvoiceDate < ${end} AND ISNULL(Posting,0) <> 0 AND Client IN (${locs})
+FROM tblInvoiceReturnInternalMst WHERE InvoiceDate >= ${sqlText(from)} AND InvoiceDate < ${end} AND ISNULL(Posting,0) <> 0 AND Client IN (${invoiceClients})
 GROUP BY Client, CONVERT(varchar(10), InvoiceDate, 23);
 SELECT m.Client client, CONVERT(varchar(10), m.InvoiceDate, 23) d, CAST(-SUM(ISNULL(x.NetSales,0)) AS float) net
 FROM tblInvoiceInternalMst m JOIN tblInvoiceInternalDtl x ON x.InvoiceNo = m.InvoiceNo
@@ -127,8 +130,8 @@ export async function getShopLedger(from: string, to: string): Promise<ShopLedge
   if (!isDay(from) || !isDay(to) || to < from) throw new Error("bad dates");
   const ttl = to >= addDays(pktToday(), -2) ? 3600 : 6 * 3600;
   // past its life the last copy is shown at once while one rebuild runs behind the page
-  // v5: finance's side is read from the ledger as posted (no calculation); copies saved before that are not read back
-  return cached(`shop-ledger:v5:${from}:${to}`, ttl, () => loadShopLedger(from, to), { persist: true, staleSeconds: 6 * 3600 });
+  // v6: the e-commerce side is finance's invoice and return, not the ledger; copies saved before that are not read back
+  return cached(`shop-ledger:v6:${from}:${to}`, ttl, () => loadShopLedger(from, to), { persist: true, staleSeconds: 6 * 3600 });
 }
 
 async function loadShopLedger(from: string, to: string): Promise<ShopLedger> {
@@ -146,11 +149,12 @@ async function loadShopLedger(from: string, to: string): Promise<ShopLedger> {
         }
       })
     : null;
-  if (!ledger) ecomError = "The GTech GL API key is not set on this server, so the e-commerce ledger cannot be read.";
+  if (!ledger) ecomError = "The GTech GL API key is not set on this server, so the e-commerce ledger cannot be checked for a second posting.";
 
   const shops: ShopLedger["shops"] = [];
   const ecom: ReconRow[] = [];
   const ecomParties: EcomPartyDay[] = [];
+  const extra = { debit: 0, credit: 0 };
   for (const day of days) {
     // Finance's side is the ledger as finance posted it: the shop sector's debit (the invoice value) and credit (the
     // sales return) on Trade Debtors. No figure is worked out here. A day whose ledger could not be read shows the
@@ -166,8 +170,6 @@ async function loadShopLedger(from: string, to: string): Promise<ShopLedger> {
       const row = compareShop(day, a.location!, s?.sales ?? 0, s?.returns ?? 0, invoice, srb, sales.invReturns.get(k) ?? 0, sales.redeem.get(k) ?? 0, docRedeem, posted ? "ledger" : "documents");
       if (shopOpen(row)) shops.push({ ...row, name: a.name, gtech: a.gtech });
     }
-    const l = posted;
-    if (!l) continue; // the day's e-commerce ledger could not be read: it is listed, not guessed
     let s = 0;
     let r = 0;
     for (const a of LEDGER_ACCOUNTS.filter((x) => x.kind === "ecom")) {
@@ -177,9 +179,18 @@ async function loadShopLedger(from: string, to: string): Promise<ShopLedger> {
       r += x.returns;
       ecomParties.push({ day, client: a.client, ...x });
     }
-    const row = compareDay(day, "ecom", s || r ? { sales: s, returns: r } : undefined, l.get(ECOM_SECTOR));
+    const k = `${ECOM_LOCATION}|${day}`;
+    const debit = (sales.invoice.get(k) ?? 0) - (sales.invRedeem.get(k) ?? 0);
+    const credit = sales.srb.get(k) ?? 0;
+    const row = compareDay(day, "ecom", s || r ? { sales: s, returns: r } : undefined, { debit, credit });
     if (row.status !== "none") ecom.push(row);
+    // what the books hold on top of the invoice and return, where that day's ledger was read
+    if (posted) {
+      const books = posted.get(ECOM_SECTOR);
+      extra.debit += (books?.debit ?? 0) - debit;
+      extra.credit += (books?.credit ?? 0) - credit;
+    }
   }
   const stamp = new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
-  return { from, to, generated: stamp, shops, ecom, ecomParties, failedDays: failedDays.sort(), ecomError };
+  return { from, to, generated: stamp, shops, ecom, ecomParties, ecomExtra: ledger ? extra : null, failedDays: failedDays.sort(), ecomError };
 }
