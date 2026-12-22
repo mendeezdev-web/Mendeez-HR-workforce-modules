@@ -143,12 +143,21 @@ export async function getShopLedger(from: string, to: string): Promise<ShopLedge
   return cached(`shop-ledger:v7:${from}:${to}`, ttl, () => loadShopLedger(from, to), { persist: true, staleSeconds: 6 * 3600 });
 }
 
-async function loadShopLedger(from: string, to: string): Promise<ShopLedger> {
+/**
+ * The same page from GTech's posted documents alone, without the ledger: seconds instead of minutes (the GL API answers
+ * one day at a time). Shown while getShopLedger reads the ledger. The e-commerce table is the same in both.
+ */
+export async function getShopLedgerFromDocuments(from: string, to: string): Promise<ShopLedger> {
+  if (!isDay(from) || !isDay(to) || to < from) throw new Error("bad dates");
+  return cached(`shop-ledger:v7:documents:${from}:${to}`, 300, () => loadShopLedger(from, to, false));
+}
+
+async function loadShopLedger(from: string, to: string, readLedger = true): Promise<ShopLedger> {
   const days = daysBetween(from, to);
   const failedDays: string[] = [];
   let ecomError: string | null = null;
   const sales = await salesSide(from, to);
-  const ledger = glConfigured()
+  const ledger = readLedger && glConfigured()
     ? await eachDay(days, async (day) => {
         try {
           return await ledgerDay(day);
@@ -158,7 +167,7 @@ async function loadShopLedger(from: string, to: string): Promise<ShopLedger> {
         }
       })
     : null;
-  if (!ledger) ecomError = "The GTech GL API key is not set on this server, so the e-commerce ledger cannot be checked for a second posting.";
+  if (readLedger && !ledger) ecomError = "The GTech GL API key is not set on this server, so the e-commerce ledger cannot be checked for a second posting.";
 
   const shops: ShopLedger["shops"] = [];
   const ecom: ReconRow[] = [];

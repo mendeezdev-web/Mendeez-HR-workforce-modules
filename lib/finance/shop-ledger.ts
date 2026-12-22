@@ -15,7 +15,8 @@
 // E-commerce is outside that writeup. Those customers (PostEx, Dex, Advance Customer, Staff Sale) post to one GL sector,
 // MENDEEZ ECOMM, under Trade Debtors - Local Customers (01020030010001): sales as debits, returns as credits.
 
-import { TOLERANCE } from "@/lib/constants";
+import { LEDGER_ACCOUNTS, MAX_DAYS, TOLERANCE } from "@/lib/constants";
+import { addDays, isDay } from "@/lib/services/dates";
 import type { DayLedger, DaySales, LedgerShopDay, ReconRow, Side, Status } from "@/lib/types";
 
 const r0 = (n: number) => Math.round(n);
@@ -162,6 +163,16 @@ export function compareDay(day: string, key: string, sales: DaySales | undefined
     day, key, sales: r0(s), returns: r0(ret), net, ledger: posted, debit, credit, difference: posted - net, status,
     cash: sales?.cash == null ? undefined : r0(sales.cash), card: sales?.card == null ? undefined : r0(sales.card), bills: sales?.bills,
   };
+}
+
+/** The dates and shop asked for, as the page and its download both read them: the last 7 days when none are given. */
+export function ledgerQuery(q: { from?: string; to?: string; shop?: string }, today: string) {
+  let to = isDay(q.to) && q.to! <= today ? q.to! : addDays(today, -1);
+  let from = isDay(q.from) && q.from! <= to ? q.from! : addDays(to, -6);
+  if (daysBetween(from, to).length > MAX_DAYS) from = addDays(to, -(MAX_DAYS - 1));
+  if (from > to) [from, to] = [to, from];
+  const shop = LEDGER_ACCOUNTS.some((a) => a.location === q.shop) ? q.shop! : "";
+  return { from, to, shop };
 }
 
 /** Every day in [from, to] (YYYY-MM-DD, inclusive). */

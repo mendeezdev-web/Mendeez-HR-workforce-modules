@@ -9,9 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { addDays, isDay, pktToday } from "@/lib/services/dates";
-import { daysBetween, shopProblem, shopReason, summariseShops, takenOffTwice } from "@/lib/finance/shop-ledger";
-import { getShopLedger } from "@/lib/live/shop-ledger";
+import { pktToday } from "@/lib/services/dates";
+import { daysBetween, ledgerQuery, shopProblem, shopReason, summariseShops, takenOffTwice } from "@/lib/finance/shop-ledger";
+import { getShopLedger, getShopLedgerFromDocuments } from "@/lib/live/shop-ledger";
 import { FinanceNav } from "../_nav";
 import { userMessage } from "@/lib/services/errors";
 
@@ -26,12 +26,7 @@ export default async function ShopLedgerPage({ searchParams }: { searchParams: P
   const email = await requireModule("finance");
   const q = await searchParams;
   const today = pktToday();
-  const yesterday = addDays(today, -1);
-  let to = isDay(q.to) && q.to! <= today ? q.to! : yesterday;
-  let from = isDay(q.from) && q.from! <= to ? q.from! : addDays(to, -6);
-  if (daysBetween(from, to).length > MAX_DAYS) from = addDays(to, -(MAX_DAYS - 1));
-  if (from > to) [from, to] = [to, from];
-  const shop = LEDGER_ACCOUNTS.some((a) => a.location === q.shop) ? q.shop! : "";
+  const { from, to, shop } = ledgerQuery(q, today);
 
   return (
     <Shell title="Finance: shop ledger" email={email}>
@@ -52,17 +47,25 @@ export default async function ShopLedgerPage({ searchParams }: { searchParams: P
         </label>
         <Button type="submit" size="sm">Show</Button>
       </form>
-      <Suspense key={`${from}:${to}:${shop}`} fallback={<p className={NOTE_CARD}>Reading sales and the finance ledger for {daysBetween(from, to).length} days…</p>}>
+      {/* the tables from GTech's documents show first; the ledger figures replace them when they arrive */}
+      <Suspense
+        key={`${from}:${to}:${shop}`}
+        fallback={
+          <Suspense fallback={<p className={NOTE_CARD}>Reading sales and finance documents for {daysBetween(from, to).length} days…</p>}>
+            <Body from={from} to={to} shop={shop} quick />
+          </Suspense>
+        }
+      >
         <Body from={from} to={to} shop={shop} />
       </Suspense>
     </Shell>
   );
 }
 
-async function Body({ from, to, shop }: { from: string; to: string; shop: string }) {
+async function Body({ from, to, shop, quick = false }: { from: string; to: string; shop: string; quick?: boolean }) {
   let data: ShopLedger;
   try {
-    data = await getShopLedger(from, to);
+    data = await (quick ? getShopLedgerFromDocuments : getShopLedger)(from, to);
   } catch (e) {
     return <p className={`${NOTE_CARD} text-red-700`}>The reconciliation could not be built: {userMessage(e, "GTech did not answer")}. Nothing is shown rather than a guess.</p>;
   }
@@ -77,16 +80,18 @@ async function Body({ from, to, shop }: { from: string; to: string; shop: string
   const totA = totX - totY - totL;
   const twice = problems.filter((r) => takenOffTwice(r) > 0);
   const twiceAmount = twice.reduce((a, r) => a + takenOffTwice(r), 0);
+  const file = `/finance/shop-ledger/export?from=${from}&to=${to}${shop ? `&shop=${shop}` : ""}${quick ? "&source=documents" : ""}`;
 
   return (
     <>
+      {quick ? <p className={`${NOTE_CARD} text-amber-800`} role="status">The finance ledger is still being read. The shop rows below come from the posted finance documents and switch to the ledger when it arrives; the e-commerce table is already final. A long date range can take several minutes; if this note stays, reload the page.</p> : null}
       {data.ecomError ? <p className={`${NOTE_CARD} text-red-700`}>{data.ecomError} The shop rows below are complete.</p> : null}
       {data.failedDays.length ? <p className={`${NOTE_CARD} text-red-700`}>The finance ledger could not be read for {data.failedDays.map(dayLabel).join(", ")}. Those shop rows show the posted finance documents instead of the ledger (marked &quot;from documents&quot;). Reload to try again.</p> : null}
       <section className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Matched</p><p className="mt-1 text-2xl font-semibold text-emerald-700">{sum.netMatched}</p><p className="text-xs text-muted-foreground">shop-days, A = B</p></div>
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">Mismatch</p><p className={`mt-1 text-2xl font-semibold ${sum.netProblem ? "text-red-700" : ""}`}>{sum.netProblem}</p><p className="text-xs text-muted-foreground">{rs(sum.netDiff)} A − B</p></div>
         <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">A: sales module, net</p><p className="mt-1 text-2xl font-semibold">{rs(totA)}</p><p className="text-xs text-muted-foreground">sales {rs(totX)} − returns {rs(totY)}{totL ? <> − loyalty {rs(totL)}</> : null}</p></div>
-        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">B: finance, net</p><p className="mt-1 text-2xl font-semibold">{rs(totQ - totR)}</p><p className="text-xs text-muted-foreground">Invoice {rs(totQ)} − SRB {rs(totR)}, as posted in the ledger</p></div>
+        <div className={CARD}><p className="text-xs uppercase tracking-wide text-muted-foreground">B: finance, net</p><p className="mt-1 text-2xl font-semibold">{rs(totQ - totR)}</p><p className="text-xs text-muted-foreground">Invoice {rs(totQ)} − SRB {rs(totR)}, {quick ? "from the posted documents" : "as posted in the ledger"}</p></div>
       </section>
       <p className="mt-2 text-xs text-muted-foreground">
         {from} to {to} · {sum.days} shop-days · read {data.generated} PKT.
@@ -102,9 +107,10 @@ async function Body({ from, to, shop }: { from: string; to: string; shop: string
       <Rows rows={problems} empty="Every shop-day in this range matches: A = B." />
 
       <h2 className={H2}>Every shop-day</h2>
+      <Downloads href={file} />
       <Rows rows={rows} empty="No sales and no finance documents for these dates." />
 
-      <Ecom data={data} />
+      <Ecom data={data} file={`${file}&view=ecom`} />
 
       <h2 className={H2}>Accounts checked</h2>
       <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
@@ -178,7 +184,17 @@ function Rows({ rows, empty }: { rows: (LedgerShopDay & { name: string; gtech: s
   );
 }
 
-function Ecom({ data }: { data: ShopLedger }) {
+/** CSV and Excel downloads of the table below (plain links, so the browser saves the file). */
+function Downloads({ href }: { href: string }) {
+  return (
+    <p className="mt-2 flex gap-4 text-sm">
+      <a href={href} className="underline">Download CSV</a>
+      <a href={`${href}&format=xlsx`} className="underline">Download Excel</a>
+    </p>
+  );
+}
+
+function Ecom({ data, file }: { data: ShopLedger; file: string }) {
   const party = new Map(LEDGER_ACCOUNTS.filter((a) => a.kind === "ecom").map((a) => [a.client, `${a.gtechName} (${a.gtech})`]));
   const totals = new Map<string, { sales: number; returns: number; docs: number }>();
   for (const p of data.ecomParties) {
@@ -192,6 +208,7 @@ function Ecom({ data }: { data: ShopLedger }) {
   return (
     <>
       <h2 className={H2}>E-commerce customers</h2>
+      <Downloads href={file} />
       <ReadMore
         className="mt-2 text-sm text-muted-foreground"
         lines={2}
