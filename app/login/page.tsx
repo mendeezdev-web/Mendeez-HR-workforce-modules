@@ -7,7 +7,7 @@ import { cn } from "cn";
 import { LoginButton, ResendButton } from "@/components/login-button";
 import { canSignIn, homeFor } from "@/lib/access";
 import { readSession } from "@/lib/services/auth";
-import { requestCode, signInWithMobile, signInWithPassword, verifyCode } from "@/lib/actions/login";
+import { requestCode, signInWithMobile, verifyCode } from "@/lib/actions/login";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/password-input";
 import { Label } from "@/components/ui/label";
@@ -31,7 +31,9 @@ export default async function LoginPage({
   // start its wait again.
   const sent = q.sent && /^\d{1,15}$/.test(q.sent) ? q.sent : "";
   // Staff sign in with their mobile number and password (Users > Staff logins); everyone else by email.
-  const mobile = q.mode === "mobile" && !askCode;
+  // Mobile and password sign-in are switched off for now: email code only. To bring mobile back:
+  // const mobile = q.mode === "mobile" && !askCode;
+  const mobile: boolean = false;
 
   return (
     <main className="grid min-h-svh bg-background lg:grid-cols-2">
@@ -57,6 +59,7 @@ export default async function LoginPage({
         <div className="mx-auto w-full max-w-sm">
           <img src="/brand/logo.png" alt="Mendeez" className="mb-10 w-44 max-w-none lg:hidden dark:invert" />
 
+          {/* Email / Mobile number tabs: off for now.
           {!askCode ? (
             <div className="mb-8 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm" role="tablist" aria-label="Sign in with">
               <Link
@@ -77,6 +80,7 @@ export default async function LoginPage({
               </Link>
             </div>
           ) : null}
+          */}
 
           {mobile ? null : (
           <>
@@ -203,6 +207,7 @@ export default async function LoginPage({
                 <LoginButton label="Send sign-in code" className="h-11" />
               </form>
             )}
+            {/* Password sign-in: off for now. To bring it back, also import signInWithPassword again.
             {!askCode && !mobile ? (
               <form action={signInWithPassword} className="mt-8 grid gap-5 border-t pt-8">
                 <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Or sign in with a password</p>
@@ -217,6 +222,7 @@ export default async function LoginPage({
                 <LoginButton label="Sign in with password" className="h-11" />
               </form>
             ) : null}
+            */}
           </div>
 
           <p className="mt-10 text-xs leading-relaxed text-muted-foreground">
