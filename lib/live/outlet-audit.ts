@@ -93,14 +93,17 @@ function cardsOf(day: DayFile, book: Map<string, OutletAuditCard>): CountCard[] 
     const card = book.get(id);
     const [designId, colourId] = id.split("|");
     const result = results[id];
-    const show = !!result && revealed(String(result.final || ""));
-    const sizes = show && Array.isArray(result.sizes)
-      ? (result.sizes as { size?: string; counted?: number; expected?: number }[])
+    const final = String(result?.final || "");
+    const show = !!result && revealed(final);
+    // A recounted card shows the recount: the first count is no longer what is on the shelf.
+    const last = (result?.recount || result) as Record<string, unknown> | undefined;
+    const sizes = show && Array.isArray(last?.sizes)
+      ? (last.sizes as { size?: string; counted?: number; expected?: number }[])
           .filter((size) => size.counted !== size.expected)
           .map((size) => `${size.size}: counted ${size.counted}, book ${size.expected}`)
           .join(", ")
       : "";
-    const diff = show ? Number(result.diff) || 0 : null;
+    const diff = show ? Number(last?.diff) || 0 : null;
     const price = card?.price || 0;
     return {
       id,
@@ -109,10 +112,10 @@ function cardsOf(day: DayFile, book: Map<string, OutletAuditCard>): CountCard[] 
       colour: card?.colour || colourId || "",
       category: card?.category || "",
       img: card?.img || null,
-      counted: counts[id] ? Number(counts[id].n) || 0 : null,
-      expected: show ? Number(result.expected) || 0 : null,
+      counted: show && result.recount ? Number(last?.counted) || 0 : counts[id] ? Number(counts[id].n) || 0 : null,
+      expected: show ? Number(last?.expected) || 0 : null,
       diff,
-      status: result ? (show ? String(result.status || "") : "waiting") : counts[id] ? "counted" : "pending",
+      status: result ? (show ? (final === "found_on_recount" || final === "mix_up" ? final : String(last?.status || "")) : "waiting") : counts[id] ? "counted" : "pending",
       sizes,
       tag: show && price && diff != null ? Math.round(diff * price) : null,
     };

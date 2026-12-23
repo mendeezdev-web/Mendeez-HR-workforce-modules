@@ -656,6 +656,8 @@ export const AUDIT_STATUS: Record<string, string> = {
   tolerance: "Within tolerance",
   size_mix: "Size mix",
   off: "Off",
+  found_on_recount: "Matched on recount",
+  mix_up: "Colour mix-up",
   waiting: "Still blind",
   counted: "Counted",
 };
