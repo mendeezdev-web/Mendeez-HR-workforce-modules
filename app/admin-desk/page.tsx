@@ -1,5 +1,5 @@
 import { Info } from "@/components/info";
-import { ADMIN_DESK_CARD, CHIPS, OPEN_REQUEST_STATUSES, REQUEST_CATEGORIES, REQUEST_FILTERS } from "@/lib/constants";
+import { CHIPS, OPEN_REQUEST_STATUSES, REQUEST_CATEGORIES, REQUEST_FILTERS } from "@/lib/constants";
 import type { AdminDeskQuery, RetailRequests } from "@/lib/types";
 import Link from "next/link";
 import { FieldSelect } from "@/components/field-select";
@@ -7,8 +7,11 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { RequestCard } from "@/components/request-dialog";
 import { OwnerRequestForm, RequestMessage } from "@/components/request-forms";
 import { Shell } from "@/components/shell";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { createDeskRequest } from "@/lib/actions/admin-desk";
 import { canActOnRequests, deskAccess } from "@/lib/live/admin-desk";
 import { getRetailRequests, requestMatch, requestPlaces } from "@/lib/live/retail-requests";
@@ -16,6 +19,7 @@ import { listShopRequestDocs } from "@/lib/records/shop-requests";
 import { requireModule } from "@/lib/access";
 import { userMessage } from "@/lib/services/errors";
 import { usesExpenses, waitingCount } from "@/lib/services/admin-expenses";
+import { opensPettySheets } from "@/lib/services/petty-sheets";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +65,11 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
   return (
     <Shell title="Admin and IT" email={email} info={<>Repairs, IT faults, and admin needs from the shops, head office, the warehouse, and e-commerce, with the daily walk&apos;s open maintenance findings beside them. One list: who is on it, by when, and what was spent. Saved in the shop request book, the same list as Retail &gt; Shop requests. {mine ? " You see the requests you raised." : ""}</>}>
       
+      {opensPettySheets(email) ? (
+        <p className="mt-2">
+          <Link href="/admin-desk/petty-cash" className={buttonVariants({ variant: "outline", size: "sm" })}>Petty Cash</Link>
+        </p>
+      ) : null}
       {expenses ? (
         <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
           <Link href="/admin-desk/expenses" className={buttonVariants({ variant: "outline", size: "sm" })}>Expense sheet</Link>
@@ -69,9 +78,11 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
       ) : null}
       <RequestMessage flag={q.sent ? "sent" : q.saved ? "saved" : q.e} />
       {readError ? (
-        <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-          The request book could not be read, so the list below is not shown. Nothing has been lost. Reload in a minute; if it keeps failing, send this to the tech team: {readError.slice(0, 240)}
-        </p>
+        <Alert variant="error" className="mt-3">
+          <AlertDescription className="text-inherit">
+            The request book could not be read, so the list below is not shown. Nothing has been lost. Reload in a minute; if it keeps failing, send this to the tech team: {readError.slice(0, 240)}
+          </AlertDescription>
+        </Alert>
       ) : null}
 
       {book && !mine ? (
@@ -83,10 +94,12 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
             ["Done this month", book.counts.done],
             ["Spent this month", `Rs ${pkr.format(book.counts.spend)}`],
           ].map(([label, value]) => (
-            <div key={String(label)} className={`${ADMIN_DESK_CARD} p-4`}>
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-            </div>
+            <Card key={String(label)}>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+              </CardContent>
+            </Card>
           ))}
         </section>
       ) : null}
@@ -101,7 +114,9 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
       ) : null}
 
       {access.raisePlaces.length ? (
-        <form action={createDeskRequest} className={`mt-4 ${ADMIN_DESK_CARD} p-4 grid gap-3 sm:grid-cols-2`}>
+        <Card className="mt-4">
+          <CardContent>
+        <form action={createDeskRequest} className="grid gap-3 sm:grid-cols-2">
           <p className="text-sm font-medium sm:col-span-2">Raise a request</p>
           <FieldSelect name="place" defaultValue={access.raisePlaces[0].code} options={access.raisePlaces.map((p) => ({ value: p.code, label: p.name }))} />
           <FieldSelect name="category" defaultValue="store" options={categories} />
@@ -120,6 +135,8 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
           <Button className="w-fit" type="submit">Send request</Button>
           <p className="text-xs text-muted-foreground sm:col-span-2"><Info label="How this works">Who is on it, the due date and the cost are set by the desk owners from &quot;Act on a request&quot;.</Info></p>
         </form>
+          </CardContent>
+        </Card>
       ) : null}
 
       {book ? (
@@ -130,7 +147,7 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
                 key={id}
                 href={chipHref(id)}
                 aria-current={status === id ? "true" : undefined}
-                className={status === id ? "rounded-lg bg-primary px-3 py-1.5 text-primary-foreground" : "rounded-lg px-3 py-1.5 ring-1 ring-foreground/10"}
+                className={buttonVariants({ variant: status === id ? "default" : "outline" })}
               >
                 {REQUEST_FILTERS.find((f) => f.id === id)?.label ?? id}
               </Link>
@@ -138,15 +155,15 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
           </nav>
           <form method="get" action="/admin-desk" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
             {status ? <input type="hidden" name="status" value={status} /> : null}
-            <select name="shop" defaultValue={shop} className="h-9 rounded-md border bg-background px-2">
-              <option value="">Every location</option>
-              {places.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
-            </select>
-            <select name="cat" defaultValue={cat} className="h-9 rounded-md border bg-background px-2">
-              <option value="">Every type</option>
-              {categories.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-            </select>
-            <Input name="q" defaultValue={search} placeholder="Search item, id, person" className="h-9 w-56" />
+            <NativeSelect name="shop" defaultValue={shop}>
+              <NativeSelectOption value="">Every location</NativeSelectOption>
+              {places.map((p) => <NativeSelectOption key={p.code} value={p.code}>{p.name}</NativeSelectOption>)}
+            </NativeSelect>
+            <NativeSelect name="cat" defaultValue={cat}>
+              <NativeSelectOption value="">Every type</NativeSelectOption>
+              {categories.map((c) => <NativeSelectOption key={c.value} value={c.value}>{c.label}</NativeSelectOption>)}
+            </NativeSelect>
+            <Input name="q" defaultValue={search} placeholder="Search item, id, person" className="w-56" />
             <Button type="submit" size="sm" variant="outline">Show</Button>
             {filtered ? <Link href="/admin-desk" className="underline">Clear</Link> : null}
           </form>

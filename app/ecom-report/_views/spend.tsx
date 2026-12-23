@@ -1,6 +1,9 @@
 import { Info } from "@/components/info";
-import { FormBusy } from "@/components/form-busy";
-import { BILLING_FALLBACK, BTN, SPEND_INPUT } from "@/lib/constants";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { BILLING_FALLBACK } from "@/lib/constants";
 import type { BillingItem, NextLine } from "@/lib/types";
 import { FallbackNote } from "@/components/fallback-note";
 import { ReadMore } from "@/components/read-more";
@@ -16,10 +19,10 @@ function pktMonth() {
 
 function Confirm({ text }: { text: string }) {
   return (
-    <label className="flex items-center gap-2 text-xs text-muted-foreground">
-      <input type="checkbox" name="confirm" value="yes" required className="size-4" />
+    <Label className="text-xs leading-normal font-normal text-muted-foreground">
+      <Checkbox name="confirm" value="yes" required />
       {text}
-    </label>
+    </Label>
   );
 }
 
@@ -38,19 +41,16 @@ function BillingRow({ item, month }: { item: BillingItem; month: string }) {
           {left != null ? ` · ${money(left)} left` : ""}
         </p>
       </div>
-      <label className="text-xs text-muted-foreground">
+      <Label className="text-xs leading-normal font-normal text-muted-foreground">
         Budget a month
-        <input name="budget" type="number" min="0" step="1" defaultValue={budget ?? ""} placeholder="Rs" className={`${SPEND_INPUT} ml-2`} />
-      </label>
-      <label className="text-xs text-muted-foreground">
+        <Input name="budget" type="number" min="0" step="1" defaultValue={budget ?? ""} placeholder="Rs" className="w-32 text-right tabular-nums" />
+      </Label>
+      <Label className="text-xs leading-normal font-normal text-muted-foreground">
         Charged in {month}
-        <input name="actual" type="number" min="0" step="1" defaultValue={actual ?? ""} placeholder="Rs" className={`${SPEND_INPUT} ml-2`} />
-      </label>
+        <Input name="actual" type="number" min="0" step="1" defaultValue={actual ?? ""} placeholder="Rs" className="w-32 text-right tabular-nums" />
+      </Label>
       <Confirm text="Confirm this change" />
-      <button type="submit" className={BTN}>
-        Save
-        <FormBusy />
-      </button>
+      <Button type="submit">Save</Button>
     </form>
   );
 }
@@ -151,23 +151,20 @@ export async function SpendView({ email }: { email: string }) {
               ) : null}
               <form action={addBillingLineAction} className="mt-4 flex flex-wrap items-end gap-2 border-t border-foreground/10 pt-4">
                 <input type="hidden" name="month" value={month} />
-                <label className="text-xs text-muted-foreground">
+                <Label className="text-xs leading-normal font-normal text-muted-foreground">
                   New line
-                  <input name="name" required maxLength={120} placeholder="e.g. influencer fee" className={`${SPEND_INPUT} ml-2 w-56 text-left`} />
-                </label>
-                <label className="text-xs text-muted-foreground">
+                  <Input name="name" required maxLength={120} placeholder="e.g. influencer fee" className="w-56" />
+                </Label>
+                <Label className="text-xs leading-normal font-normal text-muted-foreground">
                   Budget a month
-                  <input name="budget" type="number" min="0" step="1" placeholder="Rs" className={`${SPEND_INPUT} ml-2`} />
-                </label>
-                <label className="text-xs text-muted-foreground">
+                  <Input name="budget" type="number" min="0" step="1" placeholder="Rs" className="w-32 text-right tabular-nums" />
+                </Label>
+                <Label className="text-xs leading-normal font-normal text-muted-foreground">
                   Charged in {month}
-                  <input name="actual" type="number" min="0" step="1" placeholder="Rs" className={`${SPEND_INPUT} ml-2`} />
-                </label>
+                  <Input name="actual" type="number" min="0" step="1" placeholder="Rs" className="w-32 text-right tabular-nums" />
+                </Label>
                 <Confirm text="Confirm adding this line" />
-                <button type="submit" className={BTN}>
-                  Add line
-                  <FormBusy />
-                </button>
+                <Button type="submit">Add line</Button>
               </form>
             </>
           )}

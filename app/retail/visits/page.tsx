@@ -7,6 +7,9 @@ import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
+import { LinkTabs } from "@/components/link-tabs";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getRetailVisits, visitDays } from "@/lib/live/retail-visits";
 import { shopByCode } from "@/lib/shops";
@@ -52,7 +55,7 @@ function VisitLink({ row, today }: { row: VisitShop; today: string }) {
   const state = todayState(row, today);
   if (state === "done") return <p className="text-sm font-medium text-emerald-700">Visited today ✓</p>;
   return (
-    <Link href={`/outlets/walk?shop=${row.code}#asm-visit`} className="inline-flex rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">
+    <Link href={`/outlets/walk?shop=${row.code}#asm-visit`} className={buttonVariants({ size: "lg" })}>
       {state === "started" ? "Continue the visit" : "Start the visit here"}
     </Link>
   );
@@ -74,9 +77,11 @@ export default async function RetailVisitsPage({
   if (!read.data) {
     return (
       <Shell title="Store visits" email={email}>
-        <p className="mt-4 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">
-          {read.error} The visit itself still works from each shop&apos;s walk page:
-        </p>
+        <Card className="mt-4">
+          <CardContent>
+            {read.error} The visit itself still works from each shop&apos;s walk page:
+          </CardContent>
+        </Card>
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm">
           {visibleShops.map((item) => (
             <Link key={item.code} href={`/outlets/walk?shop=${item.code}#asm-visit`} className="underline">{item.name}</Link>
@@ -123,16 +128,18 @@ export default async function RetailVisitsPage({
       <h2 className="mt-8 text-sm font-medium">Where to go today{" "}<Info>Ranked by what needs a visit most. The visit starts on the shop&apos;s walk page, with the phone&apos;s location on, inside the shop.</Info></h2>
       <div className="mt-3 grid gap-3 md:grid-cols-3">
         {ranked.slice(0, 3).map((row) => (
-          <div key={row.code} className={`rounded-xl bg-card p-4 text-card-foreground ring-1 ${row.due ? "ring-red-300" : "ring-foreground/10"}`}>
-            <div className="flex items-start justify-between gap-3">
-              <p className="font-medium">{row.name}</p>
-              <span className={row.due ? "text-sm text-red-700" : "text-sm text-emerald-700"}>{row.due ? "Due" : row.lastVisit ? `Visited ${dayLabel(row.lastVisit)}` : "Visited"}</span>
-            </div>
-            <ReadMore text={row.why} lines={2} className="mt-2 text-sm text-muted-foreground" />
-            <div className="mt-3">
-              <VisitLink row={row} today={data.today} />
-            </div>
-          </div>
+          <Card key={row.code} className={row.due ? "ring-red-300" : undefined}>
+            <CardContent>
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-base font-medium">{row.name}</p>
+                <span className={row.due ? "text-sm text-red-700" : "text-sm text-emerald-700"}>{row.due ? "Due" : row.lastVisit ? `Visited ${dayLabel(row.lastVisit)}` : "Visited"}</span>
+              </div>
+              <ReadMore text={row.why} lines={2} className="mt-2 text-sm text-muted-foreground" />
+              <div className="mt-3">
+                <VisitLink row={row} today={data.today} />
+              </div>
+            </CardContent>
+          </Card>
         ))}
       </div>
       {ranked.length > 3 ? (
@@ -214,11 +221,11 @@ export default async function RetailVisitsPage({
           label="Shop"
           items={[...(seesAll ? [{ href: href({ shop: "" }), label: "All shops", current: !shop }] : []), ...visibleShops.map((item) => ({ href: href({ shop: item.code }), label: item.name, current: item.code === shop }))]}
         />
-        {VISITS_TABS.map((item) => (
-          <Link key={item.id} href={href({ tab: item.id })} className={item.id === tab ? "rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "text-sm underline"}>
-            {item.label} {counts[item.id]}
-          </Link>
-        ))}
+        <LinkTabs
+          label="Resolution board"
+          className="mt-0"
+          items={VISITS_TABS.map((item) => ({ href: href({ tab: item.id }), label: `${item.label} ${counts[item.id]}`, current: item.id === tab }))}
+        />
       </div>
       <div className="mt-3 overflow-x-auto">
         <Table>
@@ -251,7 +258,7 @@ export default async function RetailVisitsPage({
 
       <h2 className="mt-8 text-sm font-medium">Maintenance list — {maintenance.total} open</h2>
       <p className="mt-1 text-sm text-muted-foreground">Maintenance, IT/POS, and safety that are still open{shop ? " at this shop" : ""}.</p>
-      <p className="mt-2 text-sm"><Link href={csv} className="underline">Download CSV</Link></p>
+      <p className="mt-2 text-sm"><a href={csv} className="underline">Download CSV</a></p>
       <div className="mt-3 overflow-x-auto">
         <Table>
           <TableHeader>

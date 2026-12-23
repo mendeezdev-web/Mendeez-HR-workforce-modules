@@ -1,8 +1,12 @@
-import { FormBusy } from "@/components/form-busy";
-import { CARD, DRAFTS_TAKEN_NOTE, TEMPLATE_COLUMNS, TEMPLATE_EXAMPLE, UPLOADER_STATUS_TONE, VERDICT_TONE } from "@/lib/constants";
+import { DRAFTS_TAKEN_NOTE, TEMPLATE_COLUMNS, TEMPLATE_EXAMPLE, UPLOADER_STATUS_TONE, VERDICT_TONE } from "@/lib/constants";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { SheetField } from "@/components/sheet-field";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { checkSheetAction, createDraftsAction, publishBatchAction, rejectBatchAction, teachCheckerAction } from "@/lib/actions/uploader";
 import { getBatch, listBatches } from "@/lib/live/product-uploader";
@@ -30,18 +34,38 @@ export default async function UploaderPage({ searchParams }: { searchParams: Pro
   return (
     <Shell title="Product uploader" email={email} info={<>Paste or upload Sufyan&apos;s sheet (CSV) to check it. The check writes nothing to Shopify. Creating drafts makes DRAFT products only, for the rows that pass. Publishing to the website is Ata&apos;s step: each draft needs a picture, central stock in GTech and alt text.</>}>
       
-      {q.taught ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-emerald-700 ring-1 ring-foreground/10">The lesson is saved. The next sheet is checked with it.</p> : null}
-      {q.rejected ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-emerald-700 ring-1 ring-foreground/10">The batch is rejected. Nothing can be created or published from it.</p> : null}
-      {q.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-red-700 ring-1 ring-foreground/10">{q.error}</p> : null}
-      {q.done ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-emerald-700 ring-1 ring-foreground/10">Published {q.done} product{q.done === "1" ? "" : "s"} to the website.</p> : null}
+      {q.taught ? (
+        <Card className="mt-4 text-emerald-700">
+          <CardContent>The lesson is saved. The next sheet is checked with it.</CardContent>
+        </Card>
+      ) : null}
+      {q.rejected ? (
+        <Card className="mt-4 text-emerald-700">
+          <CardContent>The batch is rejected. Nothing can be created or published from it.</CardContent>
+        </Card>
+      ) : null}
+      {q.error ? (
+        <Card className="mt-4 text-red-700">
+          <CardContent>{q.error}</CardContent>
+        </Card>
+      ) : null}
+      {q.done ? (
+        <Card className="mt-4 text-emerald-700">
+          <CardContent>Published {q.done} product{q.done === "1" ? "" : "s"} to the website.</CardContent>
+        </Card>
+      ) : null}
 
-      <form action={checkSheetAction} className={`mt-4 grid gap-3 ${CARD}`}>
-        <label className="text-sm font-medium" htmlFor="label">Batch name (optional)</label>
-        <input id="label" name="label" className="rounded-md border bg-background px-3 py-2 text-sm" placeholder="e.g. Winter trunks, 28 Nov" />
-        <SheetField defaultValue={template} />
-        <div>
-          <button type="submit" className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Check sheet<FormBusy /></button>
-        </div>
+      <form action={checkSheetAction} className="mt-4">
+        <Card>
+          <CardContent className="grid gap-3">
+            <Label htmlFor="label">Batch name (optional)</Label>
+            <Input id="label" name="label" className="h-9 bg-background px-3" placeholder="e.g. Winter trunks, 28 Nov" />
+            <SheetField defaultValue={template} />
+            <div>
+              <Button type="submit" className="h-9 px-4">Check sheet</Button>
+            </div>
+          </CardContent>
+        </Card>
       </form>
 
       {recent.length ? (
@@ -70,36 +94,46 @@ export default async function UploaderPage({ searchParams }: { searchParams: Pro
           </p>
 
           {rejection ? (
-            <p className="mt-4 rounded-xl bg-card p-4 text-sm text-red-700 ring-1 ring-foreground/10">Rejected {rejection.at} by {rejection.by}: {rejection.reason}. Drafts already made in Shopify stay as drafts and are never published from here.</p>
+            <Card className="mt-4 text-red-700">
+              <CardContent>Rejected {rejection.at} by {rejection.by}: {rejection.reason}. Drafts already made in Shopify stay as drafts and are never published from here.</CardContent>
+            </Card>
           ) : null}
 
           {rejection ? null : batch.status === "checked" && batch.drafted_at ? (
             <p className="mt-4 text-sm text-muted-foreground">{DRAFTS_TAKEN_NOTE}</p>
           ) : batch.status === "checked" && ready > 0 ? (
-            <form action={createDraftsAction} className={`mt-4 grid gap-3 ${CARD}`}>
-              <input type="hidden" name="batch" value={batch.id} />
-              <label className="flex items-start gap-2 text-sm">
-                <input type="checkbox" name="confirm" value="yes" className="mt-1" />
-                <span>Create {ready} DRAFT product{ready === 1 ? "" : "s"} in Shopify now. They stay drafts until Ata publishes them below. Blocked rows are not created.</span>
-              </label>
-              <div>
-                <button type="submit" className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Create drafts<FormBusy /></button>
-              </div>
+            <form action={createDraftsAction} className="mt-4">
+              <Card>
+                <CardContent className="grid gap-3">
+                  <input type="hidden" name="batch" value={batch.id} />
+                  <Label className="items-start leading-normal font-normal">
+                    <Checkbox name="confirm" value="yes" className="mt-0.5" />
+                    <span>Create {ready} DRAFT product{ready === 1 ? "" : "s"} in Shopify now. They stay drafts until Ata publishes them below. Blocked rows are not created.</span>
+                  </Label>
+                  <div>
+                    <Button type="submit" className="h-9 px-4">Create drafts</Button>
+                  </div>
+                </CardContent>
+              </Card>
             </form>
           ) : null}
 
           {!rejection && batch.status === "drafts" && drafts > 0 ? (
             approver ? (
-              <form action={publishBatchAction} className={`mt-4 grid gap-3 ${CARD}`}>
-                <input type="hidden" name="batch" value={batch.id} />
-                <p className="text-sm">{drafts} draft{drafts === 1 ? "" : "s"} waiting. Each goes live only if it has a picture, central stock in GTech and alt text. The rest stay as drafts with a note.</p>
-                <label className="flex items-start gap-2 text-sm">
-                  <input type="checkbox" name="confirm" value="yes" className="mt-1" />
-                  <span>Make the ready drafts ACTIVE and publish them on the Online Store now.</span>
-                </label>
-                <div>
-                  <button type="submit" className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Publish to website<FormBusy /></button>
-                </div>
+              <form action={publishBatchAction} className="mt-4">
+                <Card>
+                  <CardContent className="grid gap-3">
+                    <input type="hidden" name="batch" value={batch.id} />
+                    <p className="text-sm">{drafts} draft{drafts === 1 ? "" : "s"} waiting. Each goes live only if it has a picture, central stock in GTech and alt text. The rest stay as drafts with a note.</p>
+                    <Label className="items-start leading-normal font-normal">
+                      <Checkbox name="confirm" value="yes" className="mt-0.5" />
+                      <span>Make the ready drafts ACTIVE and publish them on the Online Store now.</span>
+                    </Label>
+                    <div>
+                      <Button type="submit" className="h-9 px-4">Publish to website</Button>
+                    </div>
+                  </CardContent>
+                </Card>
               </form>
             ) : (
               <p className="mt-4 text-sm text-muted-foreground">{drafts} draft{drafts === 1 ? "" : "s"} waiting for Ata to publish.</p>
@@ -107,80 +141,90 @@ export default async function UploaderPage({ searchParams }: { searchParams: Pro
           ) : null}
 
           {approver && !rejection && batch.status !== "live" ? (
-            <form action={rejectBatchAction} className={`mt-4 grid gap-2 ${CARD}`}>
-              <input type="hidden" name="batch" value={batch.id} />
-              <label className="text-sm">Reject this batch. Say what is wrong; nothing can be created or published from it afterwards.
-                <input name="reason" maxLength={400} className="mt-1 w-full rounded-md border bg-background px-2 py-1" />
-              </label>
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="teach" value="yes" />Also teach the checker this as a rule</label>
-              <div><button type="submit" className="rounded-md border px-3 py-1 text-sm">Reject the batch<FormBusy /></button></div>
+            <form action={rejectBatchAction} className="mt-4">
+              <Card>
+                <CardContent className="grid gap-2">
+                  <input type="hidden" name="batch" value={batch.id} />
+                  <Label className="grid justify-items-stretch gap-1 leading-normal font-normal">Reject this batch. Say what is wrong; nothing can be created or published from it afterwards.
+                    <Input name="reason" maxLength={400} className="bg-background px-2" />
+                  </Label>
+                  <Label className="leading-normal font-normal"><Checkbox name="teach" value="yes" />Also teach the checker this as a rule</Label>
+                  <div><Button type="submit" variant="outline">Reject the batch</Button></div>
+                </CardContent>
+              </Card>
             </form>
           ) : null}
 
           {approver ? (
-            <form action={teachCheckerAction} className={`mt-4 grid gap-2 ${CARD}`}>
-              <input type="hidden" name="batch" value={batch.id} />
-              <label className="text-sm">Something the checker should have caught? Write it as one rule; every later sheet is checked with it.
-                <input name="lesson" maxLength={300} className="mt-1 w-full rounded-md border bg-background px-2 py-1" />
-              </label>
-              <div><button type="submit" className="rounded-md border px-3 py-1 text-sm">Teach the checker<FormBusy /></button></div>
+            <form action={teachCheckerAction} className="mt-4">
+              <Card>
+                <CardContent className="grid gap-2">
+                  <input type="hidden" name="batch" value={batch.id} />
+                  <Label className="grid justify-items-stretch gap-1 leading-normal font-normal">Something the checker should have caught? Write it as one rule; every later sheet is checked with it.
+                    <Input name="lesson" maxLength={300} className="bg-background px-2" />
+                  </Label>
+                  <div><Button type="submit" variant="outline">Teach the checker</Button></div>
+                </CardContent>
+              </Card>
             </form>
           ) : null}
 
-          <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Title</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead className="text-right">Price</TableHead>
-                  <TableHead className="text-right">Sizes</TableHead>
-                  <TableHead className="text-right">On hand</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead title={`The AI check of each row is done by Google Gemini (${CHECKER_MODEL}).`}>Checker (Gemini)</TableHead>
-                  <TableHead>Notes</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {batch.products.map((p) => (
-                  <TableRow key={p.key}>
-                    <TableCell>
-                      {p.title}
-                      {p.handle ? <div className="text-xs text-muted-foreground">/{p.handle}</div> : null}
-                    </TableCell>
-                    <TableCell>{p.product_type || "—"}</TableCell>
-                    <TableCell className="text-right">
-                      {p.price ? `Rs ${p.price}` : "—"}
-                      {p.compare_at ? <div className="text-xs text-muted-foreground">was {p.compare_at}</div> : null}
-                    </TableCell>
-                    <TableCell className="text-right">{p.sizes.map((s) => s.size).join(", ") || "—"}</TableCell>
-                    <TableCell className="text-right">{p.on_hand}</TableCell>
-                    <TableCell className={UPLOADER_STATUS_TONE[p.status]}>{p.status}</TableCell>
-                    <TableCell className="max-w-xs text-xs">
-                      {p.ai ? (
-                        <>
-                          <div className={VERDICT_TONE[p.ai.verdict] || ""}>{p.ai.verdict}</div>
-                          {p.ai.reasons.map((r) => <div key={"r" + r} className="text-muted-foreground">{r}</div>)}
-                          {p.ai.fix ? <div className="text-amber-700">Fix: {p.ai.fix}</div> : null}
-                          {p.ai.description ? <div className="mt-1 text-muted-foreground">Draft text: {p.ai.description}</div> : null}
-                        </>
-                      ) : (
-                        <span className="text-muted-foreground">not checked</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {p.rules.block.map((m) => <div key={"b" + m} className="text-red-700">Blocked: {m}</div>)}
-                      {p.rules.approve.map((m) => <div key={"a" + m} className="text-amber-700">Needs Ata: {m}</div>)}
-                      {p.rules.warn.map((m) => <div key={"w" + m} className="text-muted-foreground">Warning: {m}</div>)}
-                      {p.error ? <div className="text-red-700">Shopify: {p.error}</div> : null}
-                      {p.note ? <div className="text-amber-700">{p.note}</div> : null}
-                      {!p.rules.block.length && !p.rules.approve.length && !p.rules.warn.length && !p.error && !p.note ? <span className="text-muted-foreground">OK</span> : null}
-                    </TableCell>
+          <Card className="mt-4 py-0">
+            <CardContent className="px-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Title</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead className="text-right">Price</TableHead>
+                    <TableHead className="text-right">Sizes</TableHead>
+                    <TableHead className="text-right">On hand</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead title={`The AI check of each row is done by Google Gemini (${CHECKER_MODEL}).`}>Checker (Gemini)</TableHead>
+                    <TableHead>Notes</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {batch.products.map((p) => (
+                    <TableRow key={p.key}>
+                      <TableCell>
+                        {p.title}
+                        {p.handle ? <div className="text-xs text-muted-foreground">/{p.handle}</div> : null}
+                      </TableCell>
+                      <TableCell>{p.product_type || "—"}</TableCell>
+                      <TableCell className="text-right">
+                        {p.price ? `Rs ${p.price}` : "—"}
+                        {p.compare_at ? <div className="text-xs text-muted-foreground">was {p.compare_at}</div> : null}
+                      </TableCell>
+                      <TableCell className="text-right">{p.sizes.map((s) => s.size).join(", ") || "—"}</TableCell>
+                      <TableCell className="text-right">{p.on_hand}</TableCell>
+                      <TableCell className={UPLOADER_STATUS_TONE[p.status]}>{p.status}</TableCell>
+                      <TableCell className="max-w-xs text-xs">
+                        {p.ai ? (
+                          <>
+                            <div className={VERDICT_TONE[p.ai.verdict] || ""}>{p.ai.verdict}</div>
+                            {p.ai.reasons.map((r) => <div key={"r" + r} className="text-muted-foreground">{r}</div>)}
+                            {p.ai.fix ? <div className="text-amber-700">Fix: {p.ai.fix}</div> : null}
+                            {p.ai.description ? <div className="mt-1 text-muted-foreground">Draft text: {p.ai.description}</div> : null}
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">not checked</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {p.rules.block.map((m) => <div key={"b" + m} className="text-red-700">Blocked: {m}</div>)}
+                        {p.rules.approve.map((m) => <div key={"a" + m} className="text-amber-700">Needs Ata: {m}</div>)}
+                        {p.rules.warn.map((m) => <div key={"w" + m} className="text-muted-foreground">Warning: {m}</div>)}
+                        {p.error ? <div className="text-red-700">Shopify: {p.error}</div> : null}
+                        {p.note ? <div className="text-amber-700">{p.note}</div> : null}
+                        {!p.rules.block.length && !p.rules.approve.length && !p.rules.warn.length && !p.error && !p.note ? <span className="text-muted-foreground">OK</span> : null}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
         </>
       ) : null}
     </Shell>

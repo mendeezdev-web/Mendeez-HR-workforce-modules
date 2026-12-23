@@ -4,6 +4,7 @@ import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
@@ -73,10 +74,10 @@ export default async function OutletRequestsPage({
       <RequestMessage flag={raw.sent ? "sent" : raw.e} />
       <NewShopRequestForm shops={shops} lockedCode={locked} defaultCode={shop.code} categories={REQUEST_CATEGORIES_LIST} />
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Open</p><p className="mt-1 text-2xl font-semibold tabular-nums">{open.length}</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Overdue</p><p className="mt-1 text-2xl font-semibold tabular-nums">{open.filter((row) => row.overdue).length}</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Urgent</p><p className="mt-1 text-2xl font-semibold tabular-nums">{open.filter((row) => row.priority === "urgent").length}</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Done in 60 days</p><p className="mt-1 text-2xl font-semibold tabular-nums">{mine.filter((row) => row.status === "done").length}</p></div>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Open</p><p className="mt-1 text-2xl font-semibold tabular-nums">{open.length}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Overdue</p><p className="mt-1 text-2xl font-semibold tabular-nums">{open.filter((row) => row.overdue).length}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Urgent</p><p className="mt-1 text-2xl font-semibold tabular-nums">{open.filter((row) => row.priority === "urgent").length}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Done in 60 days</p><p className="mt-1 text-2xl font-semibold tabular-nums">{mine.filter((row) => row.status === "done").length}</p></CardContent></Card>
       </div>
       <div className="mt-4">
         <NavMenu label="Show" items={REQUESTS_VIEWS.map(([id, label]) => ({ href: href(shop.code, id), label, current: view === id }))} />

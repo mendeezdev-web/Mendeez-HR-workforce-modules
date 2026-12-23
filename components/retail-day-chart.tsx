@@ -2,10 +2,14 @@
 
 // Sales by day as animated bars (recharts), with the day's target as a short line across each bar. One series, so no
 // legend; hovering a bar shows that day's figures, and the table beside it on the Retail page is the text view.
-import { useSyncExternalStore } from "react"
+import { useSyncExternalStore, type CSSProperties } from "react"
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Card, CardContent } from "@/components/ui/card";
 
 type Day = { day: string; net: number; target: number | null; bills: number };
+
+/** Heights of the stand-in bars. */
+const WAITING = [55, 72, 48, 86, 64, 93, 70, 58, 80, 66, 90, 74];
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 
@@ -53,17 +57,26 @@ export function DayChart({ days }: { days: Day[] }) {
   const data = days;
   const every = Math.max(0, Math.ceil(data.length / 8) - 1);
   return (
-    <div className="mt-2 rounded-xl bg-card p-3 text-card-foreground ring-1 ring-foreground/10" role="img" aria-label="Sales by day against the day's target">
-      <ResponsiveContainer width="100%" height={220}>
-        <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap="18%">
-          <CartesianGrid vertical={false} stroke="var(--foreground)" strokeOpacity={0.1} />
-          <XAxis dataKey="day" tickFormatter={(d: string) => d.slice(8, 10)} interval={every} tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} />
-          <YAxis tickFormatter={short} width={44} tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} />
-          <Tooltip content={<Tip />} cursor={{ fill: "var(--foreground)", fillOpacity: 0.06 }} />
-          <Bar dataKey="net" fill="var(--primary)" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={!reduced} animationDuration={900} animationEasing="ease-out" />
-          <Line dataKey="target" stroke="none" dot={<Dash />} activeDot={false} isAnimationActive={!reduced} animationBegin={500} animationDuration={600} connectNulls={false} legendType="none" />
-        </ComposedChart>
-      </ResponsiveContainer>
-    </div>
+    <Card size="sm" className="group relative mt-2 overflow-visible" role="img" aria-label="Sales by day against the day's target">
+      <CardContent>
+        {/* recharts draws nothing until it has measured the card in the browser (the server sends it empty): stand-in
+            bars fill the space until the chart is there */}
+        <div className="absolute inset-3 flex items-end gap-2 group-has-[.recharts-wrapper]:hidden" aria-hidden>
+          {WAITING.map((height, i) => (
+            <div key={i} className="skeleton-bar flex-1 rounded-t-sm bg-foreground/10" style={{ height: `${height}%`, "--i": i } as CSSProperties} />
+          ))}
+        </div>
+        <ResponsiveContainer width="100%" height={220}>
+          <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap="18%">
+            <CartesianGrid vertical={false} stroke="var(--foreground)" strokeOpacity={0.1} />
+            <XAxis dataKey="day" tickFormatter={(d: string) => d.slice(8, 10)} interval={every} tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} />
+            <YAxis tickFormatter={short} width={44} tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} />
+            <Tooltip content={<Tip />} cursor={{ fill: "var(--foreground)", fillOpacity: 0.06 }} />
+            <Bar dataKey="net" fill="var(--primary)" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={!reduced} animationDuration={900} animationEasing="ease-out" />
+            <Line dataKey="target" stroke="none" dot={<Dash />} activeDot={false} isAnimationActive={!reduced} animationBegin={500} animationDuration={600} connectNulls={false} legendType="none" />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </CardContent>
+    </Card>
   );
 }

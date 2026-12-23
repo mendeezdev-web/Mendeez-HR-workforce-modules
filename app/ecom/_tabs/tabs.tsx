@@ -1,6 +1,7 @@
-import { CARD, ECOM_TABS } from "@/lib/constants";
+import { ECOM_TABS } from "@/lib/constants";
 import type { EcomTab } from "@/lib/types";
 import { LinkTabs } from "@/components/link-tabs";
+import { Card, CardContent } from "@/components/ui/card";
 
 export function ecomTab(value?: string): EcomTab {
   return ECOM_TABS.some((t) => t.key === value) ? (value as EcomTab) : "overview";
@@ -25,5 +26,9 @@ export function EcomTabs({ active, hide = [] }: { active: EcomTab; hide?: EcomTa
 }
 
 export function Notice({ children }: { children: React.ReactNode }) {
-  return <p className={`mt-4 text-sm ${CARD}`}>{children}</p>;
+  return (
+    <Card className="mt-4">
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
 }

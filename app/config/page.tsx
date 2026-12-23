@@ -1,6 +1,9 @@
 import { CONFIG_ERRORS, CONFIG_KEYS } from "@/lib/constants";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { cn } from "cn";
 import { Textarea } from "@/components/ui/textarea";
 import { saveConfig } from "@/lib/actions/config";
 import { Shell } from "@/components/shell";
@@ -37,26 +40,48 @@ export default async function ConfigPage({
     <Shell title="Settings" email={email} info={<>The hand-set documents the dashboard reads live: targets, capacity, policies, planning and buying inputs. Each one is a single JSON document saved in the database. Change it here, then save. Pages pick up the new value within a minute.</>}>
       
 
-      {q.ok ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">Saved.{q.kept && /^[\d,-]+$/.test(q.kept) ? ` The pay rates changed, so the old rates were kept for ${q.kept.split(",").join(", ")} (commission_v2.archive). Those months keep paying what they paid; the new rates apply from the next month.` : ""}</p> : null}
-      {q.e && CONFIG_ERRORS[q.e] ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{CONFIG_ERRORS[q.e]}</p> : null}
+      {q.ok ? (
+        <Card className="mt-4">
+          <CardContent>
+            <p>Saved.{q.kept && /^[\d,-]+$/.test(q.kept) ? ` The pay rates changed, so the old rates were kept for ${q.kept.split(",").join(", ")} (commission_v2.archive). Those months keep paying what they paid; the new rates apply from the next month.` : ""}</p>
+          </CardContent>
+        </Card>
+      ) : null}
+      {q.e && CONFIG_ERRORS[q.e] ? (
+        <Card className="mt-4">
+          <CardContent>
+            <p>{CONFIG_ERRORS[q.e]}</p>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <div className="mt-4 grid gap-4 md:grid-cols-[18rem_1fr]">
-        <nav className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-3 text-sm">
-          <ul className="grid gap-1">
-            {CONFIG_KEYS.map((c) => (
-              <li key={c.key}>
-                <Link
-                  href={`/config?key=${c.key}`}
-                  className={`block rounded-md px-2 py-1.5 ${c.key === key ? "bg-muted font-medium" : "hover:bg-muted"}`}
-                >
-                  {c.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <Card size="sm">
+          <CardContent>
+            <nav>
+              <ul className="grid gap-1">
+                {CONFIG_KEYS.map((c) => (
+                  <li key={c.key}>
+                    <Link
+                      href={`/config?key=${c.key}`}
+                      className={cn(
+                        buttonVariants({ variant: c.key === key ? "secondary" : "ghost" }),
+                        "h-auto w-full justify-start py-1.5 whitespace-normal",
+                        c.key === key ? null : "font-normal",
+                      )}
+                    >
+                      {c.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </CardContent>
+        </Card>
 
-        <section className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
+        <Card className="text-base">
+          <CardContent>
+            <section>
           {!key ? (
             <p className="text-sm text-muted-foreground">Pick a setting on the left.</p>
           ) : loadError ? (
@@ -64,9 +89,11 @@ export default async function ConfigPage({
           ) : (
             <div className="grid gap-3">
               {key === "ecom_targets" ? (
-                <p className="rounded-md bg-muted px-3 py-2 text-sm">
-                  Prefer the form for these targets: <Link href="/config/ecom-targets" className="underline">open the e-com targets form</Link>.
-                </p>
+                <Alert className="bg-muted">
+                  <AlertDescription className="text-inherit">
+                    Prefer the form for these targets: <Link href="/config/ecom-targets" className="underline">open the e-com targets form</Link>.
+                  </AlertDescription>
+                </Alert>
               ) : null}
             <form action={saveConfig} className="grid gap-3">
               <input type="hidden" name="key" value={key} />
@@ -104,7 +131,9 @@ export default async function ConfigPage({
             </div>
             </div>
           )}
-        </section>
+            </section>
+          </CardContent>
+        </Card>
       </div>
     </Shell>
   );

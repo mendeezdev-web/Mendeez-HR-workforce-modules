@@ -1,8 +1,13 @@
 import { Info } from "@/components/info";
-import { FormBusy } from "@/components/form-busy";
-import { BTN, NOTES_FALLBACK, PLAN_FALLBACK, TEXTAREA } from "@/lib/constants";
+import { Disclosure } from "@/components/disclosure";
+import { LinkTabs } from "@/components/link-tabs";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { NOTES_FALLBACK, PLAN_FALLBACK } from "@/lib/constants";
 import type { PlanMonth } from "@/lib/types";
-import Link from "next/link";
 import { FallbackNote } from "@/components/fallback-note";
 import { ReadMore } from "@/components/read-more";
 import { addPlanNoteAction, closePlanNoteAction } from "@/lib/actions/ecom-report";
@@ -70,17 +75,21 @@ function Bullets({ items, empty }: { items: string[]; empty: string }) {
 function MonthBody({ m }: { m: PlanMonth }) {
   return (
     <div className="space-y-4">
-      <section className="rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-        <p className="text-xs uppercase tracking-wide text-muted-foreground">
-          {m.month} · {m.runs}
-        </p>
-        <h3 className="mt-1 text-lg font-semibold">{m.chapter}</h3>
-        <div className="mt-1 flex min-w-0 gap-1 text-sm">
-          <span className="shrink-0 font-medium">{m.state}.</span>
-          <ReadMore text={m.state_note ?? ""} lines={3} className="min-w-0 flex-1" />
-        </div>
-        {m.next_chapter ? <p className="mt-1 text-xs text-muted-foreground">Next: {m.next_chapter}</p> : null}
-        <ReadMore text={m.idea ?? ""} lines={3} className="mt-3 text-sm" />
+      <section>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">
+              {m.month} · {m.runs}
+            </p>
+            <h3 className="mt-1 text-lg font-semibold">{m.chapter}</h3>
+            <div className="mt-1 flex min-w-0 gap-1 text-sm">
+              <span className="shrink-0 font-medium">{m.state}.</span>
+              <ReadMore text={m.state_note ?? ""} lines={3} className="min-w-0 flex-1" />
+            </div>
+            {m.next_chapter ? <p className="mt-1 text-xs text-muted-foreground">Next: {m.next_chapter}</p> : null}
+            <ReadMore text={m.idea ?? ""} lines={3} className="mt-3 text-sm" />
+          </CardContent>
+        </Card>
       </section>
 
       <Panel title="Targets and budgets">
@@ -201,17 +210,10 @@ export async function PlanView({ email, month }: { email: string; month?: string
       {note}
       <p className="mt-4 text-sm text-muted-foreground">Last updated {plan.updated}. <Info>The campaign plan for the next two months, with its questions and ideas. The plan is written on the marketing side and is read-only here. Saved in the app.</Info></p>
 
-      <nav className="mt-4 flex flex-wrap gap-1" aria-label="Plan months">
-        {monthKeys.map((k) => (
-          <Link
-            key={k}
-            href={`/ecom-report?view=plan&month=${k}`}
-            className={`rounded-full px-3 py-1 text-xs ring-1 ring-foreground/10 ${selected.month === k ? "bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:text-foreground"}`}
-          >
-            {k}
-          </Link>
-        ))}
-      </nav>
+      <LinkTabs
+        label="Plan months"
+        items={monthKeys.map((k) => ({ href: `/ecom-report?view=plan&month=${k}`, label: k, current: selected.month === k }))}
+      />
 
       <div className="mt-4">
         <MonthBody m={selected} />
@@ -220,18 +222,15 @@ export async function PlanView({ email, month }: { email: string; month?: string
       <Panel title="Questions and ideas" sub={ok ? `for ${selected.month}` : "the notes are not available, so the list may be incomplete"}>
         <form action={addPlanNoteAction} className="space-y-2 border-b border-foreground/10 pb-4">
           <input type="hidden" name="month" value={selected.month} />
-          <label className="block text-xs text-muted-foreground">
+          <Label className="grid justify-items-stretch gap-1 text-xs leading-normal font-normal text-muted-foreground">
             Question or idea
-            <textarea name="text" required minLength={3} maxLength={600} rows={3} className={TEXTAREA} placeholder="Write it in one or two lines" />
-          </label>
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <input type="checkbox" name="confirm" value="yes" required className="size-4" />
+            <Textarea name="text" required minLength={3} maxLength={600} rows={3} className="field-sizing-fixed" placeholder="Write it in one or two lines" />
+          </Label>
+          <Label className="text-xs leading-normal font-normal text-muted-foreground">
+            <Checkbox name="confirm" value="yes" required />
             Confirm: save this note to the shared plan notes
-          </label>
-          <button type="submit" className={BTN}>
-            Save note
-            <FormBusy />
-          </button>
+          </Label>
+          <Button type="submit">Save note</Button>
         </form>
 
         {open.length ? (
@@ -246,14 +245,13 @@ export async function PlanView({ email, month }: { email: string; month?: string
                   <form action={closePlanNoteAction} className="mt-1 flex items-center gap-2">
                     <input type="hidden" name="id" value={n.id} />
                     <input type="hidden" name="month" value={selected.month} />
-                    <label className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <input type="checkbox" name="confirm" value="yes" required className="size-3.5" />
+                    <Label className="gap-1 text-xs leading-normal font-normal text-muted-foreground">
+                      <Checkbox name="confirm" value="yes" required className="size-3.5" />
                       Confirm close
-                    </label>
-                    <button type="submit" className="text-xs underline underline-offset-4">
+                    </Label>
+                    <Button type="submit" variant="link" className="h-auto p-0 text-xs font-normal text-foreground underline">
                       Mark done
-                      <FormBusy />
-                    </button>
+                    </Button>
                   </form>
                 ) : null}
               </li>
@@ -264,16 +262,15 @@ export async function PlanView({ email, month }: { email: string; month?: string
         )}
 
         {closed.length ? (
-          <details className="mt-4">
-            <summary className="cursor-pointer text-xs text-muted-foreground">Done ({closed.length})</summary>
-            <ul className="mt-2 space-y-2">
+          <Disclosure summary={<span>Done ({closed.length})</span>} className="mt-4" triggerClassName="py-1 text-xs font-normal text-muted-foreground" contentClassName="pt-1 pb-0">
+            <ul className="space-y-2">
               {closed.map((n) => (
                 <li key={n.id} className="text-xs text-muted-foreground">
                   <span className="line-through">{n.text}</span> · {n.by} · done by {n.done_by ?? "someone"}
                 </li>
               ))}
             </ul>
-          </details>
+          </Disclosure>
         ) : null}
       </Panel>
     </>

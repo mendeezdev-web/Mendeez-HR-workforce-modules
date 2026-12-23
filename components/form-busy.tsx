@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useFormStatus } from "react-dom";
+import { NAV_END, NAV_START } from "@/components/loading/events";
 
 /**
  * The loading mark inside a submit button. While the form it sits in is being saved it renders a small spinner, and
@@ -27,6 +28,8 @@ export function SubmitWatcher() {
     const clear = () => {
       clearTimeout(timer);
       document.querySelectorAll("[data-loading]").forEach((el) => el.removeAttribute("data-loading"));
+      // the top bar started for this press stops with it (a file download never changes the page)
+      window.dispatchEvent(new Event(NAV_END));
     };
     const onSubmit = (e: SubmitEvent) => {
       const form = e.target instanceof HTMLFormElement ? e.target : null;
@@ -42,13 +45,22 @@ export function SubmitWatcher() {
         clear();
         button.setAttribute("data-loading", "");
         timer = setTimeout(clear, NATIVE_BUSY_MS);
+        // Search, Filter and Show forms are a page change too: run the top bar for them.
+        // (the attribute, not form.method: a field named "method" would hide the property)
+        const method = e.submitter?.getAttribute("formmethod") || form?.getAttribute("method") || "get";
+        if (method.toLowerCase() === "get") window.dispatchEvent(new CustomEvent(NAV_START));
       }, 0);
     };
+    // Only a page brought back by Back or Forward: the first "pageshow" of a streaming page can arrive after the next
+    // click, and would stop the bar for it.
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) clear();
+    };
     document.addEventListener("submit", onSubmit);
-    window.addEventListener("pageshow", clear);
+    window.addEventListener("pageshow", onShow);
     return () => {
       document.removeEventListener("submit", onSubmit);
-      window.removeEventListener("pageshow", clear);
+      window.removeEventListener("pageshow", onShow);
       clearTimeout(timer);
     };
   }, []);

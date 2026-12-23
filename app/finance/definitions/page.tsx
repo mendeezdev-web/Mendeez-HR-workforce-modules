@@ -1,5 +1,6 @@
 import { Info } from "@/components/info";
 import { Shell } from "@/components/shell";
+import { Card, CardContent } from "@/components/ui/card";
 import { requireModule } from "@/lib/access";
 import { FinanceNav } from "../_nav";
 
@@ -70,9 +71,13 @@ export default async function DefinitionsPage() {
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mt-4 rounded-xl bg-card p-4 text-sm leading-relaxed text-card-foreground ring-1 ring-foreground/10">
-      <h2 className="mb-2 font-medium">{title}</h2>
-      {children}
+    <section className="mt-4">
+      <Card>
+        <CardContent className="leading-relaxed">
+          <h2 className="mb-2 font-medium">{title}</h2>
+          {children}
+        </CardContent>
+      </Card>
     </section>
   );
 }

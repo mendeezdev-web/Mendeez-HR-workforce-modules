@@ -2,6 +2,7 @@ import { IMPORT_ERRORS } from "@/lib/constants";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { AuditedImport } from "@/components/audited-import";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { requireModule } from "@/lib/access";
 import { readAuditedMonths } from "@/lib/live/finance-audited";
 
@@ -20,8 +21,8 @@ export default async function AuditedImportPage({ searchParams }: { searchParams
       <p className="mt-2 text-sm">
         Stored now: {stored.length ? `${stored.length} months, ${first} to ${last}.` : "nothing yet."}
       </p>
-      {q.saved ? <p className="mt-4 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved. The audited P&amp;L now uses this file.</p> : null}
-      {q.e ? <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{IMPORT_ERRORS[q.e] ?? "Something went wrong. Try again."}</p> : null}
+      {q.saved ? <Alert variant="success" className="mt-4"><AlertDescription className="text-inherit">Saved. The audited P&amp;L now uses this file.</AlertDescription></Alert> : null}
+      {q.e ? <Alert variant="error" className="mt-4"><AlertDescription className="text-inherit">{IMPORT_ERRORS[q.e] ?? "Something went wrong. Try again."}</AlertDescription></Alert> : null}
       <AuditedImport />
       <p className="mt-6 text-sm">
         <Link href="/finance/pl" className="underline">Back to Profit and loss</Link>

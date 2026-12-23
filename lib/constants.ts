@@ -6414,3 +6414,46 @@ export const HR_FEEDBACK_KINDS = [
   { key: "concern", label: "Concern" },
   { key: "note", label: "Note" },
 ] as const;
+
+// ---- petty cash sheets (Admin > Petty Cash) ----
+// Head office prepares a petty cash report in Excel and uploads it; Ata Sb (APPROVERS) approves it, rejects it or sends
+// it back. One app_config document per sheet (key + first letters of the file's fingerprint), and the file beside it.
+
+export const PETTY_SHEETS_KEY = "petty_sheet:";
+export const PETTY_SHEET_FILE_KEY = "petty_sheet_file:";
+export const PETTY_SHEETS_PAGE = "/admin-desk/petty-cash";
+
+/** The template's columns, in order. Every one must be on the sheet; only Remarks may be left empty on a line. */
+export const PETTY_SHEET_COLUMNS = [
+  { key: "sr", label: "Sr. No.", width: 9 },
+  { key: "date", label: "Date", width: 14, format: "date" },
+  { key: "branch", label: "Branch / Department", width: 26 },
+  { key: "category", label: "Expense Category", width: 22 },
+  { key: "description", label: "Expense Description", width: 44 },
+  { key: "voucher", label: "Voucher / Bill Number", width: 24 },
+  { key: "amount", label: "Amount (PKR)", width: 16, format: "amount" },
+  { key: "requested_by", label: "Requested By", width: 22 },
+  { key: "remarks", label: "Remarks", width: 34 },
+] as const;
+
+/** A server action takes 1 MB in all, so the file is held well under it. */
+export const PETTY_SHEET_MAX_BYTES = 700_000;
+export const PETTY_SHEET_MAX_ROWS = 500;
+export const PETTY_SHEET_MAX_AMOUNT = 10_000_000;
+/** How far back an expense on a sheet may be dated. */
+export const PETTY_SHEET_BACK_DAYS = 365;
+
+/** Roles that see every sheet. Everyone else with the Admin screen sees their own. */
+export const PETTY_SHEET_SEE_ALL_ROLES = new Set(["hr", "techmaster", "finance", "head_read"]);
+
+export const PETTY_SHEET_MESSAGES: Record<string, [ok: boolean, text: string]> = {
+  sent: [true, "Sent to Ata Sb for approval."],
+  approved: [true, "Approved."],
+  rejected: [true, "Rejected."],
+  returned: [true, "Sent back for correction."],
+  note: [false, "Write a remark (at least 3 letters) to reject a sheet or send it back."],
+  gone: [false, "That sheet was already decided."],
+  busy: [false, "Someone else saved at the same moment. Try again."],
+  forbidden: [false, "You cannot do that here."],
+  save: [false, "It could not be saved. Try again in a minute."],
+};

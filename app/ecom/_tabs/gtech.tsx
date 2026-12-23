@@ -1,7 +1,8 @@
-import { CARD, GT_OUTLETS } from "@/lib/constants";
+import { GT_OUTLETS } from "@/lib/constants";
 import type { StockSummaryRow } from "@/lib/types";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
 import { getGtechStockSummary } from "@/lib/live/gtech-demand";
@@ -37,40 +38,46 @@ export async function GtechTab() {
         <Link href="/ecom?tab=gtech" className={buttonVariants({ size: "sm", variant: "outline" })}>Refresh all locations</Link>
       </div>
 
-      {error ? <p className={`mt-4 text-sm text-red-700 ${CARD}`}>{error}</p> : null}
+      {error ? (
+        <Card className="mt-4 text-red-700">
+          <CardContent>{error}</CardContent>
+        </Card>
+      ) : null}
 
       {rows ? (
-        <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Location</TableHead>
-                <TableHead className="text-right">Total SKUs</TableHead>
-                <TableHead className="text-right">In stock</TableHead>
-                <TableHead className="text-right">Balance qty</TableHead>
-                <TableHead>Location code</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {outlets.map((o) => (
-                <TableRow key={o.loc}>
-                  <TableCell className="font-medium">{o.name}</TableCell>
-                  <TableCell className="text-right tabular-nums">{num.format(o.data.skus)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{num.format(o.data.inStock)}</TableCell>
-                  <TableCell className="text-right tabular-nums font-medium">{num.format(o.data.qty)}</TableCell>
-                  <TableCell className="font-mono text-xs text-muted-foreground">{o.loc}</TableCell>
+        <Card className="mt-3 py-0">
+          <CardContent className="px-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Location</TableHead>
+                  <TableHead className="text-right">Total SKUs</TableHead>
+                  <TableHead className="text-right">In stock</TableHead>
+                  <TableHead className="text-right">Balance qty</TableHead>
+                  <TableHead>Location code</TableHead>
                 </TableRow>
-              ))}
-              <TableRow className="font-medium">
-                <TableCell>Total</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(total.skus)}</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(total.inStock)}</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(total.qty)}</TableCell>
-                <TableCell />
-              </TableRow>
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {outlets.map((o) => (
+                  <TableRow key={o.loc}>
+                    <TableCell className="font-medium">{o.name}</TableCell>
+                    <TableCell className="text-right tabular-nums">{num.format(o.data.skus)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{num.format(o.data.inStock)}</TableCell>
+                    <TableCell className="text-right tabular-nums font-medium">{num.format(o.data.qty)}</TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">{o.loc}</TableCell>
+                  </TableRow>
+                ))}
+                <TableRow className="font-medium">
+                  <TableCell>Total</TableCell>
+                  <TableCell className="text-right tabular-nums">{num.format(total.skus)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{num.format(total.inStock)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{num.format(total.qty)}</TableCell>
+                  <TableCell />
+                </TableRow>
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       ) : null}
 
       <DemandPanel />

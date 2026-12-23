@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
 import { requireModule } from "@/lib/access";
 import { saveTreasuryRegister } from "@/lib/actions/treasury";
 import { readTreasury } from "@/lib/records/treasury";
@@ -42,81 +44,87 @@ export default async function TreasuryPage({ searchParams }: { searchParams: Pro
           Last saved {new Date(row.updated_at).toLocaleString("en-GB", { timeZone: "Asia/Karachi" })} by {row.updated_by ?? "unknown"}.
         </p>
       ) : null}
-      {q.ok ? <p className="mt-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p> : null}
-      {err ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p> : null}
-      {loadError ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{loadError}</p> : null}
+      {q.ok ? <Alert variant="success" className="mt-3"><AlertDescription className="text-inherit">Saved.</AlertDescription></Alert> : null}
+      {err ? <Alert variant="error" className="mt-3"><AlertDescription className="text-inherit">{err}</AlertDescription></Alert> : null}
+      {loadError ? <Alert variant="error" className="mt-3"><AlertDescription className="text-inherit">{loadError}</AlertDescription></Alert> : null}
 
       {row ? (
         <form action={saveTreasuryRegister} className="mt-4 grid gap-4">
           <input type="hidden" name="seen" value={String(row.version)} />
 
-          <fieldset className="grid gap-3 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10 sm:grid-cols-2">
-            <legend className="px-1 text-sm font-medium">Assumptions and links</legend>
-            <div className="grid gap-2">
-              <Label htmlFor="cash_collection_pct">Cash collection (%)</Label>
-              <Input id="cash_collection_pct" name="cash_collection_pct" inputMode="numeric" required defaultValue={String(doc.assumptions?.cash_collection_pct ?? "")} />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="drive_folder_url">Drive folder link</Label>
-              <Input id="drive_folder_url" name="drive_folder_url" type="url" defaultValue={String(doc.drive_folder_url ?? "")} placeholder="https://" />
-            </div>
-            <div className="grid gap-2 sm:col-span-2">
-              <Label htmlFor="notes">Notes</Label>
-              <Textarea id="notes" name="notes" rows={3} defaultValue={String(doc.notes ?? "")} />
-            </div>
-          </fieldset>
+          <Card>
+            <CardContent>
+              <fieldset className="grid gap-3 sm:grid-cols-2">
+                <legend className="mb-3 text-sm font-medium">Assumptions and links</legend>
+                <div className="grid gap-2">
+                  <Label htmlFor="cash_collection_pct">Cash collection (%)</Label>
+                  <Input id="cash_collection_pct" name="cash_collection_pct" inputMode="numeric" required defaultValue={String(doc.assumptions?.cash_collection_pct ?? "")} />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="drive_folder_url">Drive folder link</Label>
+                  <Input id="drive_folder_url" name="drive_folder_url" type="url" defaultValue={String(doc.drive_folder_url ?? "")} placeholder="https://" />
+                </div>
+                <div className="grid gap-2 sm:col-span-2">
+                  <Label htmlFor="notes">Notes</Label>
+                  <Textarea id="notes" name="notes" rows={3} defaultValue={String(doc.notes ?? "")} className="field-sizing-fixed" />
+                </div>
+              </fieldset>
+            </CardContent>
+          </Card>
 
           {(Object.keys(LISTS) as (keyof typeof LISTS)[]).map((listKey) => {
             const list = LISTS[listKey];
             const items: TreasuryItem[] = (doc[listKey] as TreasuryItem[] | undefined) ?? [];
             const rows = [...items, ...Array.from({ length: BLANK_ROWS }, () => ({} as TreasuryItem))];
             return (
-              <section key={listKey} className="grid gap-2 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-                <h2 className="text-sm font-medium">{list.title}</h2>
-                <p className="text-xs text-muted-foreground">{items.length} saved. Leave a row blank to skip it. Clearing every box in a row removes it.</p>
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        {list.fields.map((f) => (
-                          <TableHead key={f.name}>{f.label}{f.required ? " *" : ""}</TableHead>
-                        ))}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {rows.map((item, i) => (
-                        <TableRow key={i}>
-                          {list.fields.map((f) => {
-                            const name = `${listKey}.${f.name}`;
-                            const value = item[f.name] === undefined ? "" : String(item[f.name]);
-                            const label = `${list.title} row ${i + 1}: ${f.label}`;
-                            return (
-                              <TableCell key={f.name}>
-                                {f.kind === "enum" ? (
-                                  <NativeSelect name={name} aria-label={label} defaultValue={value}>
-                                    <NativeSelectOption value="">Choose</NativeSelectOption>
-                                    {f.options?.map((o) => (
-                                      <NativeSelectOption key={o} value={o}>{o}</NativeSelectOption>
-                                    ))}
-                                  </NativeSelect>
-                                ) : (
-                                  <Input
-                                    name={name}
-                                    aria-label={label}
-                                    type={f.kind === "date" ? "date" : "text"}
-                                    inputMode={f.kind === "int" ? "numeric" : undefined}
-                                    defaultValue={value}
-                                    className={f.kind === "int" ? "min-w-28" : undefined}
-                                  />
-                                )}
-                              </TableCell>
-                            );
-                          })}
+              <section key={listKey}>
+                <Card>
+                  <CardContent className="grid gap-2">
+                    <h2 className="text-sm font-medium">{list.title}</h2>
+                    <p className="text-xs text-muted-foreground">{items.length} saved. Leave a row blank to skip it. Clearing every box in a row removes it.</p>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          {list.fields.map((f) => (
+                            <TableHead key={f.name}>{f.label}{f.required ? " *" : ""}</TableHead>
+                          ))}
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
+                      </TableHeader>
+                      <TableBody>
+                        {rows.map((item, i) => (
+                          <TableRow key={i}>
+                            {list.fields.map((f) => {
+                              const name = `${listKey}.${f.name}`;
+                              const value = item[f.name] === undefined ? "" : String(item[f.name]);
+                              const label = `${list.title} row ${i + 1}: ${f.label}`;
+                              return (
+                                <TableCell key={f.name}>
+                                  {f.kind === "enum" ? (
+                                    <NativeSelect name={name} aria-label={label} defaultValue={value}>
+                                      <NativeSelectOption value="">Choose</NativeSelectOption>
+                                      {f.options?.map((o) => (
+                                        <NativeSelectOption key={o} value={o}>{o}</NativeSelectOption>
+                                      ))}
+                                    </NativeSelect>
+                                  ) : (
+                                    <Input
+                                      name={name}
+                                      aria-label={label}
+                                      type={f.kind === "date" ? "date" : "text"}
+                                      inputMode={f.kind === "int" ? "numeric" : undefined}
+                                      defaultValue={value}
+                                      className={f.kind === "int" ? "min-w-28" : undefined}
+                                    />
+                                  )}
+                                </TableCell>
+                              );
+                            })}
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </CardContent>
+                </Card>
               </section>
             );
           })}

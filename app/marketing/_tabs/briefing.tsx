@@ -1,5 +1,5 @@
 import { Info } from "@/components/info";
-import { BRIEFING_ERRORS, CARD } from "@/lib/constants";
+import { BRIEFING_ERRORS } from "@/lib/constants";
 import { regenerateBriefing } from "@/lib/actions/marketing-briefing";
 import { geminiConfigured } from "@/lib/api/gemini";
 import { canOpen } from "@/lib/access";
@@ -7,7 +7,9 @@ import { briefingBlocks, dateLabel, splitBold } from "@/lib/marketing/briefing-r
 import { briefingFor } from "@/lib/live/marketing-briefing";
 import { addDay } from "@/lib/marketing/pulse-rules";
 import { pktToday } from "@/lib/services/dates";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 
 function Inline({ text }: { text: string }) {
   return (
@@ -20,7 +22,13 @@ function Inline({ text }: { text: string }) {
 /** The day's briefing: written from live numbers the first time it is opened, then stored. */
 export async function BriefingTab({ email, ok, error }: { email: string; ok?: string; error?: string }) {
   if (!canOpen(email, "marketing")) {
-    return <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">The briefing is not open to this login.</p>;
+    return (
+      <Card className="mt-4">
+        <CardContent>
+          <p>The briefing is not open to this login.</p>
+        </CardContent>
+      </Card>
+    );
   }
   const today = pktToday();
   const notice = ok ? "Written again from today's numbers." : error ? BRIEFING_ERRORS[error] ?? BRIEFING_ERRORS.failed : "";
@@ -42,21 +50,35 @@ export async function BriefingTab({ email, ok, error }: { email: string; ok?: st
   return (
     <>
       <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Written from yesterday&apos;s numbers, the first time it is opened each day, then kept. Meta and inventory are not part of it yet unless they are connected.</Info></p>
-      {notice ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{notice}</p> : null}
-      {failure ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{failure}</p> : null}
+      {notice ? (
+        <Alert variant={ok ? "success" : "error"} className="mt-4">
+          <AlertDescription className="text-inherit">{notice}</AlertDescription>
+        </Alert>
+      ) : null}
+      {failure ? (
+        <Card className="mt-4">
+          <CardContent>
+            <p>{failure}</p>
+          </CardContent>
+        </Card>
+      ) : null}
       {entry ? (
-        <article className={`${CARD} mt-4 text-sm leading-relaxed`}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">
-            Numbers for {dateLabel(addDay(today, -1))} · written {generated} PKT
-          </p>
-          <div className="mt-3 space-y-3">
-            {briefingBlocks(entry.text).map((block, i) => {
-              if (block.kind === "h1") return <h2 key={i} className="text-lg font-semibold"><Inline text={block.text} /></h2>;
-              if (block.kind === "h2") return <h3 key={i} className="text-base font-medium"><Inline text={block.text} /></h3>;
-              if (block.kind === "li") return <p key={i} className="pl-4"><span aria-hidden>• </span><Inline text={block.text} /></p>;
-              return <p key={i}><Inline text={block.text} /></p>;
-            })}
-          </div>
+        <article className="mt-4">
+          <Card>
+            <CardContent className="leading-relaxed">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                Numbers for {dateLabel(addDay(today, -1))} · written {generated} PKT
+              </p>
+              <div className="mt-3 space-y-3">
+                {briefingBlocks(entry.text).map((block, i) => {
+                  if (block.kind === "h1") return <h2 key={i} className="text-lg font-semibold"><Inline text={block.text} /></h2>;
+                  if (block.kind === "h2") return <h3 key={i} className="text-base font-medium"><Inline text={block.text} /></h3>;
+                  if (block.kind === "li") return <p key={i} className="pl-4"><span aria-hidden>• </span><Inline text={block.text} /></p>;
+                  return <p key={i}><Inline text={block.text} /></p>;
+                })}
+              </div>
+            </CardContent>
+          </Card>
         </article>
       ) : null}
       {geminiConfigured() ? (

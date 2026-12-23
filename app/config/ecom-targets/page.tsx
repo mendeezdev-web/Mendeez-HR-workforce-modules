@@ -1,6 +1,11 @@
 import { Info } from "@/components/info";
-import { FormBusy } from "@/components/form-busy";
-import { ECOM_TARGETS_INPUT, FIELD_GROUPS } from "@/lib/constants";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { FIELD_GROUPS } from "@/lib/constants";
 import type { EcomTargets, FieldDef } from "@/lib/types";
 import Link from "next/link";
 import { saveEcomTargets } from "@/lib/actions/ecom-targets";
@@ -29,24 +34,24 @@ function Field({ field, value }: { field: FieldDef; value: string }) {
   const name = fieldName(field);
   if (field.kind === "check") {
     return (
-      <label className="flex items-center gap-2 text-sm sm:col-span-2 xl:col-span-3">
-        <input type="checkbox" name={name} defaultChecked={value === "on"} />
+      <Label className="leading-normal font-normal sm:col-span-2 xl:col-span-3">
+        {/* key: the box keeps its own state, so it is drawn again when the saved value changes */}
+        <Checkbox key={value} name={name} defaultChecked={value === "on"} />
         {field.label}
-      </label>
+      </Label>
     );
   }
   return (
-    <label className="flex flex-col text-sm">
+    <Label className="grid content-start gap-1 leading-normal font-normal">
       {field.label}
-      <input
+      <Input
         name={name}
         defaultValue={value}
-        className={ECOM_TARGETS_INPUT}
         inputMode={field.kind === "text" ? "text" : "decimal"}
         required={field.kind !== "text" && !field.optional}
       />
-      {field.hint ? <span className="mt-1 text-xs text-muted-foreground">{field.hint}</span> : null}
-    </label>
+      {field.hint ? <span className="text-xs text-muted-foreground">{field.hint}</span> : null}
+    </Label>
   );
 }
 
@@ -77,23 +82,39 @@ export default async function EcomTargetsPage({
       {row ? (
         <p className="mt-2 text-xs text-muted-foreground">Last saved {new Date(row.updated_at).toLocaleString("en-GB", { timeZone: "Asia/Karachi" })} by {row.updated_by ?? "unknown"}.</p>
       ) : null}
-      {q.ok ? <p className="mt-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p> : null}
-      {err ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p> : null}
-      {loadError ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{loadError}</p> : null}
+      {q.ok ? (
+        <Alert variant="success" className="mt-3">
+          <AlertDescription className="text-inherit">Saved.</AlertDescription>
+        </Alert>
+      ) : null}
+      {err ? (
+        <Alert variant="error" className="mt-3">
+          <AlertDescription className="text-inherit">{err}</AlertDescription>
+        </Alert>
+      ) : null}
+      {loadError ? (
+        <Alert variant="error" className="mt-3">
+          <AlertDescription className="text-inherit">{loadError}</AlertDescription>
+        </Alert>
+      ) : null}
 
       {row ? (
         <form action={saveEcomTargets} className="mt-4 grid gap-4">
           <input type="hidden" name="seen" value={row.updated_at} />
           {FIELD_GROUPS.map((group) => (
-            <fieldset key={group.title} className="grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2 xl:grid-cols-3">
-              <legend className="px-1 text-sm font-medium">{group.title}</legend>
-              {group.fields.map((f) => (
-                <Field key={fieldName(f)} field={f} value={valueAt(row!.value, f.path)} />
-              ))}
-            </fieldset>
+            <Card key={group.title}>
+              <CardContent>
+                <fieldset className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <legend className="mb-3 text-sm font-medium">{group.title}</legend>
+                  {group.fields.map((f) => (
+                    <Field key={fieldName(f)} field={f} value={valueAt(row!.value, f.path)} />
+                  ))}
+                </fieldset>
+              </CardContent>
+            </Card>
           ))}
           <div>
-            <button type="submit" className="rounded-md bg-foreground px-4 py-2 text-sm text-background">Save targets<FormBusy /></button>
+            <Button type="submit">Save targets</Button>
           </div>
         </form>
       ) : null}

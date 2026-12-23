@@ -5,6 +5,8 @@ import Link from "next/link";
 import { AskPanel } from "@/components/ask-panel";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
 import { requireModule } from "@/lib/access";
 import { Suspense } from "react";
 import { FeedStrip } from "@/components/feed-strip";
@@ -55,7 +57,7 @@ export default async function FinanceTodayPage() {
       </p>
 
       <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Sales</h2>
-      {!sales ? <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">GTech did not answer, so the sales are not shown.</p> : null}
+      {!sales ? <Alert variant="error" className="mt-2"><AlertDescription className="text-inherit">GTech did not answer, so the sales are not shown.</AlertDescription></Alert> : null}
       <section className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-5">
         <Kpi
           label="Yesterday"
@@ -88,7 +90,7 @@ export default async function FinanceTodayPage() {
       </section>
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Cash in the shops</h2>
-      {!t ? <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">The daily sales reports could not be read.</p> : null}
+      {!t ? <Alert variant="error" className="mt-2"><AlertDescription className="text-inherit">The daily sales reports could not be read.</AlertDescription></Alert> : null}
       {t ? (
         <section className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-3">
           <Kpi label="Cash sitting in shops" value={money(t.float_now)} sub={`latest closing float · ${t.stores_reporting} shops reporting`} />
@@ -108,7 +110,8 @@ export default async function FinanceTodayPage() {
       ) : shops.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">No shop has a till day for {dayLabel(d.yesterday)} yet.</p>
       ) : (
-        <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+        <Card className="mt-2 py-0">
+          <CardContent className="px-0">
           <Table>
             <TableHeader>
               <TableRow>
@@ -139,7 +142,8 @@ export default async function FinanceTodayPage() {
             Till figures from GTech; banked and card settled from the shop&apos;s daily sales report. Banked = deposited + sent to head office + sent to
             the agency.{sunday ? " Yesterday was a Sunday: the banks were closed, so cash not banked is not flagged." : ""} A shop with no sales and no report is taken as closed.
           </p>
-        </div>
+          </CardContent>
+        </Card>
       )}
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Cash on delivery</h2>
@@ -160,31 +164,33 @@ export default async function FinanceTodayPage() {
             />
           </section>
           {feed.couriers.length ? (
-            <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Courier, dispatched in 30 days</TableHead>
-                    <TableHead className="text-right">Parcels</TableHead>
-                    <TableHead className="text-right">COD value</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {feed.couriers.map((c) => (
-                    <TableRow key={c.courier}>
-                      <TableCell>{c.courier}</TableCell>
-                      <TableCell className="text-right tabular-nums">{pkr.format(c.parcels)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{money(c.cod_value)}</TableCell>
+            <Card className="mt-3 py-0">
+              <CardContent className="px-0">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Courier, dispatched in 30 days</TableHead>
+                      <TableHead className="text-right">Parcels</TableHead>
+                      <TableHead className="text-right">COD value</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {feed.couriers.map((c) => (
+                      <TableRow key={c.courier}>
+                        <TableCell>{c.courier}</TableCell>
+                        <TableCell className="text-right tabular-nums">{pkr.format(c.parcels)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{money(c.cod_value)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
           ) : null}
           <p className="mt-2 text-xs text-muted-foreground"><Info label="How this works">Dispatched side only, from GTech: what the couriers should owe, not what they have confirmed. What PostEx has actually paid is on <Link href="/finance/recon#cod" className="underline">Reconciliation</Link>; the other couriers have no payment feed.</Info></p>
         </>
       ) : (
-        <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">GTech did not answer, so cash on delivery is not shown.</p>
+        <Alert variant="error" className="mt-2"><AlertDescription className="text-inherit">GTech did not answer, so cash on delivery is not shown.</AlertDescription></Alert>
       )}
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Controls</h2>
@@ -196,10 +202,14 @@ export default async function FinanceTodayPage() {
       {flagged.length ? (
         <ul className="mt-2 grid gap-2 text-sm">
           {flagged.map((c) => (
-            <li key={c.key} className="rounded-xl bg-card p-3 text-card-foreground ring-1 ring-foreground/10">
-              <span className={`mr-2 text-xs uppercase tracking-wide ${CARD_TONE[c.status]}`}>{c.status}</span>
-              <Link href={`/finance/controls#card-${c.key}`} className="font-medium underline-offset-4 hover:underline">{c.title}</Link>
-              <span className="block text-muted-foreground">{c.value}</span>
+            <li key={c.key}>
+              <Card size="sm">
+                <CardContent>
+                  <span className={`mr-2 text-xs uppercase tracking-wide ${CARD_TONE[c.status]}`}>{c.status}</span>
+                  <Link href={`/finance/controls#card-${c.key}`} className="font-medium underline-offset-4 hover:underline">{c.title}</Link>
+                  <span className="block text-muted-foreground">{c.value}</span>
+                </CardContent>
+              </Card>
             </li>
           ))}
         </ul>
@@ -226,12 +236,15 @@ function Kpi({ label, value, sub, tone = "", href }: { label: string; value: str
       {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
     </>
   );
-  const cls = "rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10";
   return href ? (
-    <Link href={href} className={`${cls} hover:ring-foreground/30`}>
-      {body}
+    <Link href={href} className="block rounded-xl">
+      <Card className="h-full hover:ring-foreground/30">
+        <CardContent>{body}</CardContent>
+      </Card>
     </Link>
   ) : (
-    <div className={cls}>{body}</div>
+    <Card>
+      <CardContent>{body}</CardContent>
+    </Card>
   );
 }

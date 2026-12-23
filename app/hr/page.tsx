@@ -5,14 +5,20 @@ import { MonthSheet } from "./_attendance";
 import { PayItems } from "./_payitems";
 import { Policies } from "./_policy";
 import { Requests } from "./_requests";
-import { CARD, FIELD, HR_LEAVE_REASONS, HR_TABS, SEVERITY_TONE, WRAP } from "@/lib/constants";
+import { HR_LEAVE_REASONS, HR_TABS, SEVERITY_TONE } from "@/lib/constants";
 import type { Filter, HrBankMasked, HrBankRevealLog, HrEmployee, HrEntryTab, HrLeaver, HrSnapshot, Tab } from "@/lib/types";
 import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Disclosure } from "@/components/disclosure";
+import { cn } from "cn";
 import { getHr, hrFullAccess } from "@/lib/live/hr";
 import { BankReveal } from "@/components/hr/bank-reveal";
 import { TabEntry } from "@/components/hr/tab-entry";
@@ -45,11 +51,22 @@ function monthLabel(period: string) {
 
 function Tile({ label, value, sub, tone = "" }: { label: string; value: string; sub?: string; tone?: string }) {
   return (
-    <div className={CARD}>
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${tone}`}>{value}</p>
-      {sub ? <p className="mt-1 text-sm text-muted-foreground">{sub}</p> : null}
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className={`mt-1 text-2xl font-semibold tabular-nums ${tone}`}>{value}</p>
+        {sub ? <p className="mt-1 text-sm text-muted-foreground">{sub}</p> : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+// the card a table sits in
+function TableCard({ children }: { children: React.ReactNode }) {
+  return (
+    <Card className="mt-2 py-0">
+      <CardContent className="px-0">{children}</CardContent>
+    </Card>
   );
 }
 
@@ -94,7 +111,7 @@ function Totals({ d, full }: { d: HrSnapshot; full: boolean }) {
       </section>
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Headcount and pay, last 12 cycles</h2>
-      <div className={WRAP}>
+      <TableCard>
         <Table>
           <TableHeader>
             <TableRow>
@@ -130,12 +147,12 @@ function Totals({ d, full }: { d: HrSnapshot; full: boolean }) {
             })}
           </TableBody>
         </Table>
-      </div>
+      </TableCard>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <section>
           <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Cost by department ({monthLabel(period)})</h2>
-          <div className={WRAP}>
+          <TableCard>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -152,11 +169,11 @@ function Totals({ d, full }: { d: HrSnapshot; full: boolean }) {
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableCard>
         </section>
         <section>
           <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Gross by branch ({monthLabel(period)})</h2>
-          <div className={WRAP}>
+          <TableCard>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -175,7 +192,7 @@ function Totals({ d, full }: { d: HrSnapshot; full: boolean }) {
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableCard>
         </section>
       </div>
     </>
@@ -192,26 +209,30 @@ function Overview({ d }: { d: HrSnapshot }) {
     <>
       <Totals d={d} full />
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
-        <section className={CARD}>
-          <h2 className="text-sm font-medium">Where to look first</h2>
-          <ul className="mt-2 grid gap-2 text-sm">
-            {top ? (
-              <li>
-                <b>Salary outlier:</b> {top.name} ({top.designation}) is {top.gap_pct > 0 ? "+" : ""}{top.gap_pct}% against the peer median (Rs {rs(top.peer_median)}).
-                {d.salary_outliers.length > 1 ? ` ${d.salary_outliers.length - 1} more on the Workforce tab.` : ""}
-              </li>
-            ) : null}
-            <li><b>Overtime, 12 cycles:</b> Rs {rs(ot)}.</li>
-            <li><b>Penalties, 12 cycles:</b> Rs {rs(pen)}.</li>
-            {d.kpi.ytd_exits != null && d.kpi.active_headcount ? (
-              <li><b>Exits:</b> {d.kpi.ytd_exits} in 12 months on a headcount of {d.kpi.active_headcount}.</li>
-            ) : null}
-            {first && last ? <li><b>Headcount:</b> {first.headcount} ({monthLabel(first.period)}) to {last.headcount} ({monthLabel(last.period)}).</li> : null}
-          </ul>
-        </section>
+        <Card>
+          <CardContent>
+            <section>
+              <h2 className="text-sm font-medium">Where to look first</h2>
+              <ul className="mt-2 grid gap-2 text-sm">
+                {top ? (
+                  <li>
+                    <b>Salary outlier:</b> {top.name} ({top.designation}) is {top.gap_pct > 0 ? "+" : ""}{top.gap_pct}% against the peer median (Rs {rs(top.peer_median)}).
+                    {d.salary_outliers.length > 1 ? ` ${d.salary_outliers.length - 1} more on the Workforce tab.` : ""}
+                  </li>
+                ) : null}
+                <li><b>Overtime, 12 cycles:</b> Rs {rs(ot)}.</li>
+                <li><b>Penalties, 12 cycles:</b> Rs {rs(pen)}.</li>
+                {d.kpi.ytd_exits != null && d.kpi.active_headcount ? (
+                  <li><b>Exits:</b> {d.kpi.ytd_exits} in 12 months on a headcount of {d.kpi.active_headcount}.</li>
+                ) : null}
+                {first && last ? <li><b>Headcount:</b> {first.headcount} ({monthLabel(first.period)}) to {last.headcount} ({monthLabel(last.period)}).</li> : null}
+              </ul>
+            </section>
+          </CardContent>
+        </Card>
         <section>
           <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Recent exits and final settlements</h2>
-          <div className={WRAP}>
+          <TableCard>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -234,7 +255,7 @@ function Overview({ d }: { d: HrSnapshot }) {
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableCard>
         </section>
       </div>
     </>
@@ -265,24 +286,24 @@ function Workforce({ d, f, page, period, left }: { d: HrSnapshot; f: Filter; pag
       <form action="/hr" className="mt-2 flex flex-wrap items-center gap-2">
         <input type="hidden" name="tab" value="workforce" />
         <Input name="q" defaultValue={f.q} placeholder="Name, ID or role" className="h-9 w-56" />
-        <select name="branch" defaultValue={f.branch} className={FIELD}>
-          <option value="">All branches</option>
-          {branches.map((b) => <option key={b} value={b}>{b}</option>)}
-        </select>
-        <select name="dept" defaultValue={f.dept} className={FIELD}>
-          <option value="">All departments</option>
-          {depts.map((x) => <option key={x} value={x}>{x}</option>)}
-        </select>
-        <select name="sort" defaultValue={f.sort} className={FIELD}>
-          {Object.entries(SORTS).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
-        </select>
+        <NativeSelect name="branch" defaultValue={f.branch} className="[&>select]:h-9">
+          <NativeSelectOption value="">All branches</NativeSelectOption>
+          {branches.map((b) => <NativeSelectOption key={b} value={b}>{b}</NativeSelectOption>)}
+        </NativeSelect>
+        <NativeSelect name="dept" defaultValue={f.dept} className="[&>select]:h-9">
+          <NativeSelectOption value="">All departments</NativeSelectOption>
+          {depts.map((x) => <NativeSelectOption key={x} value={x}>{x}</NativeSelectOption>)}
+        </NativeSelect>
+        <NativeSelect name="sort" defaultValue={f.sort} className="[&>select]:h-9">
+          {Object.entries(SORTS).map(([k, [label]]) => <NativeSelectOption key={k} value={k}>{label}</NativeSelectOption>)}
+        </NativeSelect>
         <Button type="submit" size="sm">Show</Button>
         <span className="text-sm text-muted-foreground">
           {list.length} of {active.length} active
           {gone ? <> · <Link href="/hr?tab=left" className="underline underline-offset-2">{gone} marked as left</Link> still on this payroll file</> : null}
         </span>
       </form>
-      <div className={WRAP}>
+      <TableCard>
         <Table>
           <TableHeader>
             <TableRow>
@@ -313,36 +334,35 @@ function Workforce({ d, f, page, period, left }: { d: HrSnapshot; f: Filter; pag
                 <TableCell className={`text-right tabular-nums ${e.leave_balance != null && e.leave_balance <= 5 ? "font-medium text-red-700" : ""}`}>{e.leave_balance ?? "—"}</TableCell>
                 <TableCell className={`text-right tabular-nums ${e.att_days_late >= 6 ? "font-semibold text-red-700" : e.att_days_late >= 3 ? "text-amber-700" : ""}`}>{e.att_days_late || "—"}</TableCell>
                 <TableCell>
-                  <details>
-                    <summary className="cursor-pointer text-sm text-muted-foreground underline underline-offset-2">Mark as left</summary>
-                    <form action={markLeft} className="mt-2 grid w-60 gap-2">
+                  <Disclosure summary="Mark as left" triggerClassName="py-0 font-normal whitespace-nowrap text-muted-foreground underline underline-offset-2" contentClassName="px-1 pt-2 pb-1">
+                    <form action={markLeft} className="grid w-60 gap-2">
                       <input type="hidden" name="id" value={e.id} />
-                      <label className="grid gap-1 text-xs text-muted-foreground">
+                      <Label className="grid justify-items-stretch gap-1 text-xs leading-normal font-normal text-muted-foreground">
                         Last working day
                         <Input type="date" name="left" required max={today} defaultValue={today} className="h-8" />
-                      </label>
-                      <label className="grid gap-1 text-xs text-muted-foreground">
+                      </Label>
+                      <Label className="grid justify-items-stretch gap-1 text-xs leading-normal font-normal text-muted-foreground">
                         Reason
-                        <select name="reason" required defaultValue="Resigned" className={FIELD}>
-                          {HR_LEAVE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
-                        </select>
-                      </label>
+                        <NativeSelect name="reason" required defaultValue="Resigned" className="w-full">
+                          {HR_LEAVE_REASONS.map((r) => <NativeSelectOption key={r} value={r}>{r}</NativeSelectOption>)}
+                        </NativeSelect>
+                      </Label>
                       <Input name="note" maxLength={300} placeholder="Note (optional)" className="h-8" />
                       <Button type="submit" size="sm" variant="outline">Remove {e.name.split(" ")[0]} from active staff</Button>
                     </form>
-                  </details>
+                  </Disclosure>
                 </TableCell>
               </TableRow>
             ))}
             {rows.total === 0 ? <TableRow><TableCell colSpan={11} className="text-muted-foreground">Nobody matches.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableCard>
       <Pager {...rows} href={(n) => pageHref("/hr", { tab: "workforce", q: f.q || undefined, branch: f.branch || undefined, dept: f.dept || undefined, sort: f.sort === "gross-desc" ? undefined : f.sort }, n)} />
       {d.salary_outliers.length ? (
         <>
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Salary outliers against the role median</h2>
-          <div className={WRAP}>
+          <TableCard>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -369,7 +389,7 @@ function Workforce({ d, f, page, period, left }: { d: HrSnapshot; f: Filter; pag
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableCard>
         </>
       ) : null}
     </>
@@ -392,7 +412,11 @@ function LeftNotice({ flag, who }: { flag?: string; who?: string }) {
   const text = flag ? LEFT_NOTICE[flag] : "";
   if (!text) return null;
   const good = flag === "left-saved" || flag === "left-restored";
-  return <p className={`mt-3 rounded-md px-3 py-2 text-sm ${good ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>{who && flag === "left-saved" ? `${who}: ` : ""}{text}</p>;
+  return (
+    <Alert variant={good ? "success" : "warning"} className="mt-3">
+      <AlertDescription className="text-inherit">{who && flag === "left-saved" ? `${who}: ` : ""}{text}</AlertDescription>
+    </Alert>
+  );
 }
 
 // Everyone HR marked as left, newest first, with the record kept from when they were marked. Put back undoes a mistake.
@@ -404,7 +428,7 @@ function LeftCompany({ d, left }: { d: HrSnapshot; left: Record<string, HrLeaver
       <p className="mt-3 text-sm text-muted-foreground">
         Staff HR has removed from the active list. Their record stays here as it was on the payroll file when they were marked. Mark someone on the Workforce tab. {rows.length} {rows.length === 1 ? "person" : "people"}.
       </p>
-      <div className={WRAP}>
+      <TableCard>
         <Table>
           <TableHeader>
             <TableRow>
@@ -451,7 +475,7 @@ function LeftCompany({ d, left }: { d: HrSnapshot; left: Record<string, HrLeaver
             {rows.length === 0 ? <TableRow><TableCell colSpan={11} className="text-muted-foreground">Nobody is marked as left yet.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableCard>
     </>
   );
 }
@@ -466,7 +490,7 @@ function Reveals({ log }: { log: HrBankRevealLog[] | null }) {
       ) : !log.length ? (
         <p className="mt-1 text-sm text-muted-foreground">Nobody has opened an account number yet.</p>
       ) : (
-        <div className={WRAP}>
+        <TableCard>
           <Table>
             <TableHeader>
               <TableRow>
@@ -489,7 +513,7 @@ function Reveals({ log }: { log: HrBankRevealLog[] | null }) {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </TableCard>
       )}
     </section>
   );
@@ -512,7 +536,7 @@ function Payroll({ d, page, bank, reveals, period }: { d: HrSnapshot; page: numb
         <Tile label="Net payable" value={`Rs ${rs(t.net)}`} tone="text-emerald-700" />
       </section>
       <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">This shows the calculated payroll for the cycle. Navaid prepares the bank file from the source Excel, as before. {bank ? " Bank details are shown to the HR role only. Show opens the whole account number, and every opening is logged below." : " Bank details are for the HR role only."}</Info></p>
-      <div className={WRAP}>
+      <TableCard>
         <Table>
           <TableHeader>
             <TableRow>
@@ -555,7 +579,7 @@ function Payroll({ d, page, bank, reveals, period }: { d: HrSnapshot; page: numb
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableCard>
       <Pager {...rows} href={(n) => pageHref("/hr", { tab: "payroll" }, n)} />
       <Reveals log={reveals} />
     </>
@@ -571,7 +595,7 @@ function Leave({ d, period }: { d: HrSnapshot; period: string }) {
     <div className="mt-2 grid gap-6 lg:grid-cols-2">
       <section>
         <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Low leave balance (5 days or less)</h2>
-        <div className={WRAP}>
+        <TableCard>
           <Table>
             <TableHeader>
               <TableRow>
@@ -593,11 +617,11 @@ function Leave({ d, period }: { d: HrSnapshot; period: string }) {
               {low.length === 0 ? <TableRow><TableCell colSpan={4} className="text-muted-foreground">Nobody is that low.</TableCell></TableRow> : null}
             </TableBody>
           </Table>
-        </div>
+        </TableCard>
       </section>
       <section>
         <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Most late days ({monthLabel(d.meta.latest_period || "")})</h2>
-        <div className={WRAP}>
+        <TableCard>
           <Table>
             <TableHeader>
               <TableRow>
@@ -619,7 +643,7 @@ function Leave({ d, period }: { d: HrSnapshot; period: string }) {
               {late.length === 0 ? <TableRow><TableCell colSpan={4} className="text-muted-foreground">No late days recorded.</TableCell></TableRow> : null}
             </TableBody>
           </Table>
-        </div>
+        </TableCard>
       </section>
     </div>
     </>
@@ -640,14 +664,18 @@ function Flags({ d, period }: { d: HrSnapshot; period: string }) {
       </p>
       <ul className="mt-2 grid gap-2">
         {d.red_flags.map((f, i) => (
-          <li key={`${f.flag_id}-${f.employee_id}-${i}`} className={`rounded-md border-l-4 p-3 text-sm ${SEVERITY_TONE[f.severity] || "border-neutral-400 bg-card"}`}>
-            <div className="flex justify-between gap-3">
-              <p className="font-medium">{f.flag_name} · {f.name}{f.employee_id ? ` (${f.employee_id})` : ""}</p>
-              <p className="text-xs font-semibold uppercase">{f.severity}</p>
-            </div>
-            <p className="mt-1 text-xs"><b>Evidence:</b> {f.evidence}</p>
-            <p className="mt-1 text-xs"><b>Recommended:</b> {f.recommended_action}</p>
-            {f.branch ? <p className="mt-1 text-xs opacity-70">Branch: {f.branch}</p> : null}
+          <li key={`${f.flag_id}-${f.employee_id}-${i}`}>
+            <Alert className={cn("rounded-md border-0 border-l-4 p-3", SEVERITY_TONE[f.severity] || "border-neutral-400 bg-card")}>
+              <AlertDescription className="text-inherit">
+                <div className="flex justify-between gap-3">
+                  <p className="font-medium">{f.flag_name} · {f.name}{f.employee_id ? ` (${f.employee_id})` : ""}</p>
+                  <p className="text-xs font-semibold uppercase">{f.severity}</p>
+                </div>
+                <p className="mt-1 text-xs"><b>Evidence:</b> {f.evidence}</p>
+                <p className="mt-1 text-xs"><b>Recommended:</b> {f.recommended_action}</p>
+                {f.branch ? <p className="mt-1 text-xs opacity-70">Branch: {f.branch}</p> : null}
+              </AlertDescription>
+            </Alert>
           </li>
         ))}
       </ul>
@@ -660,7 +688,7 @@ function Roadmap({ d, period }: { d: HrSnapshot; period: string }) {
     <>
       <Entry tab="roadmap" period={period} />
       <p className="mt-2 text-sm text-muted-foreground"><Info label="How this works">Show, then recommend, then automate. Hire, fire, final settlement, increment and promotion always stay with a person.</Info></p>
-      <div className={WRAP}>
+      <TableCard>
         <Table>
           <TableHeader>
             <TableRow>
@@ -681,7 +709,7 @@ function Roadmap({ d, period }: { d: HrSnapshot; period: string }) {
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableCard>
     </>
   );
 }

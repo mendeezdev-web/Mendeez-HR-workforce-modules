@@ -1,8 +1,11 @@
 import { Info } from "@/components/info";
-import { CARD, ISO_DATE_STRICT_RE } from "@/lib/constants";
+import { ISO_DATE_STRICT_RE } from "@/lib/constants";
 import type { Store } from "@/lib/types";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ReadMore } from "@/components/read-more";
 import { CardEntriesPanel } from "@/components/card-entries-panel";
@@ -24,6 +27,8 @@ const CURRENCIES = [
 ] as const;
 type Cur = (typeof CURRENCIES)[number]["key"];
 const aedFmt = (n: number) => `AED ${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const DATE_LABEL = "grid justify-items-start gap-1 text-xs leading-normal font-normal text-muted-foreground";
+const DATE_INPUT = "h-9 w-auto bg-card text-foreground";
 
 // Who sees the Card Balances tab: finance, and the e-commerce team (the card pays their ad platforms).
 // A shop-locked login never does (cost data stays away from shop sessions).
@@ -86,14 +91,14 @@ export async function CardsTab({ email, from, to, cur: curQ, card: cardQ, error,
         <input type="hidden" name="tab" value="cards" />
         {cur !== "pkr" ? <input type="hidden" name="cur" value={cur} /> : null}
         {picked ? <input type="hidden" name="card" value={picked.id} /> : null}
-        <label className="grid gap-1 text-xs text-muted-foreground">
+        <Label className={DATE_LABEL}>
           From
-          <input type="date" name="from" defaultValue={f} className="h-9 rounded-md bg-card px-2 text-sm text-foreground ring-1 ring-foreground/10" />
-        </label>
-        <label className="grid gap-1 text-xs text-muted-foreground">
+          <Input type="date" name="from" defaultValue={f} className={DATE_INPUT} />
+        </Label>
+        <Label className={DATE_LABEL}>
           To
-          <input type="date" name="to" defaultValue={t} className="h-9 rounded-md bg-card px-2 text-sm text-foreground ring-1 ring-foreground/10" />
-        </label>
+          <Input type="date" name="to" defaultValue={t} className={DATE_INPUT} />
+        </Label>
         <Button type="submit" size="sm">Filter</Button>
         {ranged ? <Link href={pageHref(cur, picked?.id ?? "", false)} className="px-2 py-2 text-sm underline">Clear</Link> : null}
         <span className="ml-auto text-xs text-muted-foreground">{s.rows ? `${s.rows} rows${s.last_date ? `, to ${s.last_date}` : ""}` : "No card rows yet"}</span>
@@ -117,7 +122,7 @@ export async function CardsTab({ email, from, to, cur: curQ, card: cardQ, error,
         <span className="text-xs text-muted-foreground">Show the cards in</span>
         <nav className="flex gap-1" aria-label="Currency">
           {CURRENCIES.map((c) => (
-            <Link key={c.key} href={curHref(c.key)} title={c.name} aria-current={cur === c.key ? "true" : undefined} className={cur === c.key ? "rounded-lg bg-primary px-3 py-1 text-sm text-primary-foreground" : "rounded-lg px-3 py-1 text-sm ring-1 ring-foreground/10"}>{c.label}</Link>
+            <Link key={c.key} href={curHref(c.key)} title={c.name} aria-current={cur === c.key ? "true" : undefined} className={buttonVariants({ variant: cur === c.key ? "default" : "outline", size: "sm" })}>{c.label}</Link>
           ))}
         </nav>
         <span className="text-xs text-muted-foreground">
@@ -126,93 +131,107 @@ export async function CardsTab({ email, from, to, cur: curQ, card: cardQ, error,
       </div>
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">{picked ? `Balance · ${cardLabel(picked)}` : "Card balance"}</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{!ranged && store.balance_usd != null ? money(store.balance_usd) : "—"}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{ranged ? "Balance shows only for all dates" : `${store.balance_usd != null ? alsoUsd(store.balance_usd) : ""}${store.balance_note}`}</p>
-        </div>
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Charged</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{money(charged)}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{alsoUsd(charged)}{s.months.length ? `${s.months.length} months shown` : "No charges in range"}</p>
-        </div>
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">{cur === "pkr" ? "About in rupees" : `Costed charges, in ${cur === "usd" ? "dollars" : "dirhams"}`}</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{aboutPkr ? costed : "—"}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{cur !== "pkr" && aboutPkr ? `${pkr(aboutPkr)} · ` : ""}{uncosted ? `${usd(uncosted)} not costed yet` : "Dollars times the last top-up rate"}</p>
-        </div>
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Rs per $ (last top-up)</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{rateRow?.topups.cost_per_usd != null ? `Rs ${rateRow.topups.cost_per_usd.toFixed(2)}` : "—"}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{topups.n ? `${topups.n} top-ups, ${usd(topups.usd)}${topups.pkr ? ` for ${pkr(topups.pkr)}` : ""}` : "No top-ups in range"}</p>
-        </div>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">{picked ? `Balance · ${cardLabel(picked)}` : "Card balance"}</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{!ranged && store.balance_usd != null ? money(store.balance_usd) : "—"}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{ranged ? "Balance shows only for all dates" : `${store.balance_usd != null ? alsoUsd(store.balance_usd) : ""}${store.balance_note}`}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Charged</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{money(charged)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{alsoUsd(charged)}{s.months.length ? `${s.months.length} months shown` : "No charges in range"}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">{cur === "pkr" ? "About in rupees" : `Costed charges, in ${cur === "usd" ? "dollars" : "dirhams"}`}</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{aboutPkr ? costed : "—"}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{cur !== "pkr" && aboutPkr ? `${pkr(aboutPkr)} · ` : ""}{uncosted ? `${usd(uncosted)} not costed yet` : "Dollars times the last top-up rate"}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Rs per $ (last top-up)</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{rateRow?.topups.cost_per_usd != null ? `Rs ${rateRow.topups.cost_per_usd.toFixed(2)}` : "—"}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{topups.n ? `${topups.n} top-ups, ${usd(topups.usd)}${topups.pkr ? ` for ${pkr(topups.pkr)}` : ""}` : "No top-ups in range"}</p>
+          </CardContent>
+        </Card>
       </div>
 
       {s.unknown.length ? (
-        <p className={`mt-3 text-sm ${CARD}`}>
-          {s.unknown.length} unknown merchant{s.unknown.length === 1 ? "" : "s"} need a yes or no from finance.{" "}
-          {finance ? <>Answer them on the <Link href="/finance/card" className="underline">Finance card page</Link>.</> : "Finance answers them on the Finance card page."}
-        </p>
+        <Card className="mt-3">
+          <CardContent>
+            {s.unknown.length} unknown merchant{s.unknown.length === 1 ? "" : "s"} need a yes or no from finance.{" "}
+            {finance ? <>Answer them on the <Link href="/finance/card" className="underline">Finance card page</Link>.</> : "Finance answers them on the Finance card page."}
+          </CardContent>
+        </Card>
       ) : null}
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Months</h2>
       {s.months.length ? (
-        <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Month</TableHead>
-                <TableHead className="text-right">Charged</TableHead>
-                <TableHead className="text-right">About (PKR)</TableHead>
-                <TableHead className="text-right">Top-ups</TableHead>
-                <TableHead className="text-right">Rs per $</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {s.months.map((m) => (
-                <TableRow key={m.month}>
-                  <TableCell>{m.month}</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {usd(m.usd)}
-                    {m.uncosted_usd ? <div className="text-xs text-muted-foreground">{usd(m.uncosted_usd)} not costed yet</div> : null}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{m.pkr ? pkr(m.pkr) : "not costed yet"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{m.topups.n ? `${usd(m.topups.usd)} (${pkr(m.topups.pkr)})` : "—"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{m.topups.cost_per_usd ?? "—"}</TableCell>
+        <Card className="mt-2 py-0">
+          <CardContent className="px-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Month</TableHead>
+                  <TableHead className="text-right">Charged</TableHead>
+                  <TableHead className="text-right">About (PKR)</TableHead>
+                  <TableHead className="text-right">Top-ups</TableHead>
+                  <TableHead className="text-right">Rs per $</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {s.months.map((m) => (
+                  <TableRow key={m.month}>
+                    <TableCell>{m.month}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {usd(m.usd)}
+                      {m.uncosted_usd ? <div className="text-xs text-muted-foreground">{usd(m.uncosted_usd)} not costed yet</div> : null}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{m.pkr ? pkr(m.pkr) : "not costed yet"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{m.topups.n ? `${usd(m.topups.usd)} (${pkr(m.topups.pkr)})` : "—"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{m.topups.cost_per_usd ?? "—"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       ) : null}
 
       {latest ? (
         <>
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Where the money went · {latest.month}</h2>
-          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Merchant</TableHead>
-                  <TableHead>Group</TableHead>
-                  <TableHead className="text-right">Charges</TableHead>
-                  <TableHead className="text-right">Charged</TableHead>
-                  <TableHead className="text-right">About (PKR)</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {latest.lines.map((l) => (
-                  <TableRow key={l.key}>
-                    <TableCell>{l.label}</TableCell>
-                    <TableCell>{l.group === "ads" ? "Ads" : l.group === "tools" ? "Tools" : "Other"}</TableCell>
-                    <TableCell className="text-right tabular-nums">{l.n}</TableCell>
-                    <TableCell className="text-right tabular-nums">{usd(l.usd)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{l.pkr ? pkr(l.pkr) : "not costed yet"}</TableCell>
+          <Card className="mt-2 py-0">
+            <CardContent className="px-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Merchant</TableHead>
+                    <TableHead>Group</TableHead>
+                    <TableHead className="text-right">Charges</TableHead>
+                    <TableHead className="text-right">Charged</TableHead>
+                    <TableHead className="text-right">About (PKR)</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {latest.lines.map((l) => (
+                    <TableRow key={l.key}>
+                      <TableCell>{l.label}</TableCell>
+                      <TableCell>{l.group === "ads" ? "Ads" : l.group === "tools" ? "Tools" : "Other"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{l.n}</TableCell>
+                      <TableCell className="text-right tabular-nums">{usd(l.usd)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{l.pkr ? pkr(l.pkr) : "not costed yet"}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
         </>
       ) : null}
 

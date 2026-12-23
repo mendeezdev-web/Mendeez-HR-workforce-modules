@@ -16,12 +16,15 @@ import { getCommissionV2 } from "@/lib/live/commission-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { listClosedRegions } from "@/lib/records/commission-history";
 import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
 
 const money = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 
 function PayTable({ rows }: { rows: RmPayRow[] }) {
   return (
-    <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+    <Card className="mt-2 py-0">
+      <CardContent className="px-0">
       <Table>
         <TableHeader>
           <TableRow>
@@ -50,7 +53,8 @@ function PayTable({ rows }: { rows: RmPayRow[] }) {
           ))}
         </TableBody>
       </Table>
-    </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -105,16 +109,18 @@ export default async function RmPayPage({ searchParams }: { searchParams: Promis
           Last saved {new Date(row.updated_at).toLocaleString("en-GB", { timeZone: "Asia/Karachi" })} by {row.updated_by ?? "unknown"}.
         </p>
       ) : null}
-      {q.ok ? <p className="mt-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p> : null}
-      {err ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p> : null}
-      {loadError ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{loadError}</p> : null}
+      {q.ok ? <Alert variant="success" className="mt-3"><AlertDescription className="text-inherit">Saved.</AlertDescription></Alert> : null}
+      {err ? <Alert variant="error" className="mt-3"><AlertDescription className="text-inherit">{err}</AlertDescription></Alert> : null}
+      {loadError ? <Alert variant="error" className="mt-3"><AlertDescription className="text-inherit">{loadError}</AlertDescription></Alert> : null}
 
       {differ ? (
-        <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          The targets setting holds an older list of tier percentages ({(inTargets || []).join(", ")}). It is not used: the commission screens follow the tiers on this page.
-        </p>
+        <Alert variant="warning" className="mt-3">
+          <AlertDescription className="text-inherit">
+            The targets setting holds an older list of tier percentages ({(inTargets || []).join(", ")}). It is not used: the commission screens follow the tiers on this page.
+          </AlertDescription>
+        </Alert>
       ) : null}
-      {nowError ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{nowError}</p> : null}
+      {nowError ? <Alert variant="error" className="mt-3"><AlertDescription className="text-inherit">{nowError}</AlertDescription></Alert> : null}
       {now ? (
         <section className="mt-6">
           <h2 className="flex flex-wrap items-center gap-2 text-sm font-medium uppercase tracking-wide text-muted-foreground">
@@ -136,44 +142,48 @@ export default async function RmPayPage({ searchParams }: { searchParams: Promis
 
       {row ? <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">The tiers</h2> : null}
       {row ? (
-        <form action={saveRmPay} className="mt-2 grid gap-4 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-          <input type="hidden" name="seen" value={row.updated_at} />
+        <form action={saveRmPay} className="mt-2">
+          <Card>
+            <CardContent className="grid gap-4">
+              <input type="hidden" name="seen" value={row.updated_at} />
 
-          <div className="grid gap-2 sm:max-w-xs">
-            <Label htmlFor="from">Applies from (first day of the month)</Label>
-            <Input id="from" name="from" type="date" required defaultValue={row.value.from ?? ""} />
-          </div>
+              <div className="grid gap-2 sm:max-w-xs">
+                <Label htmlFor="from">Applies from (first day of the month)</Label>
+                <Input id="from" name="from" type="date" required defaultValue={row.value.from ?? ""} />
+              </div>
 
-          <div>
-            <p className="text-sm font-medium">Tiers</p>
-            <p className="text-xs text-muted-foreground"><Info label="How this works">Achievement is the percentage of target reached. Leave both boxes blank to remove a tier. Up to {MAX_TIERS} tiers.</Info></p>
-            <div className="mt-2 overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Achievement from (%)</TableHead>
-                    <TableHead>Pay (PKR)</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((r, i) => (
-                    <TableRow key={i}>
-                      <TableCell>
-                        <Input name="min_achievement_pct" inputMode="numeric" defaultValue={r.min} aria-label={`Tier ${i + 1} achievement`} className="max-w-32" />
-                      </TableCell>
-                      <TableCell>
-                        <Input name="amount" inputMode="numeric" defaultValue={r.amount} aria-label={`Tier ${i + 1} amount`} className="max-w-40" />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </div>
+              <div>
+                <p className="text-sm font-medium">Tiers</p>
+                <p className="text-xs text-muted-foreground"><Info label="How this works">Achievement is the percentage of target reached. Leave both boxes blank to remove a tier. Up to {MAX_TIERS} tiers.</Info></p>
+                <div className="mt-2">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Achievement from (%)</TableHead>
+                        <TableHead>Pay (PKR)</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {rows.map((r, i) => (
+                        <TableRow key={i}>
+                          <TableCell>
+                            <Input name="min_achievement_pct" inputMode="numeric" defaultValue={r.min} aria-label={`Tier ${i + 1} achievement`} className="max-w-32" />
+                          </TableCell>
+                          <TableCell>
+                            <Input name="amount" inputMode="numeric" defaultValue={r.amount} aria-label={`Tier ${i + 1} amount`} className="max-w-40" />
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
 
-          <div>
-            <Button type="submit">Save tiers</Button>
-          </div>
+              <div>
+                <Button type="submit">Save tiers</Button>
+              </div>
+            </CardContent>
+          </Card>
         </form>
       ) : null}
     </Shell>

@@ -9761,3 +9761,44 @@ export type VendorAgingRow = {
   invoices: { no: string; date: string; amount: number; allocated: number; age: number }[];
 };
 export type VendorAgingReport = { asOf: string; rows: VendorAgingRow[]; total: number; buckets: number[]; unallocated: number };
+
+// ---- petty cash sheets (lib/petty-sheet, lib/services/petty-sheets) ----
+
+export type PettySheetLine = {
+  sr: number;
+  /** YYYY-MM-DD */
+  date: string;
+  branch: string;
+  category: string;
+  description: string;
+  voucher: string;
+  amount: number;
+  requested_by: string;
+  remarks: string;
+};
+
+export type PettySheetStatus = "waiting" | "approved" | "rejected" | "returned" | "replaced";
+
+export type PettySheetEvent = { at: string; by: string; by_name: string; action: "submitted" | "approved" | "rejected" | "returned" | "replaced"; note?: string };
+
+export type PettySheet = {
+  id: string;
+  file_name: string;
+  by: string;
+  by_name: string;
+  /** ISO time it was sent */
+  at: string;
+  status: PettySheetStatus;
+  lines: PettySheetLine[];
+  total: number;
+  decided_by?: string;
+  decided_by_name?: string;
+  decided_at?: string;
+  note?: string;
+  /** the sent-back sheet this one corrects */
+  replaces?: string;
+  /** the audit trail, oldest first; only ever added to */
+  history: PettySheetEvent[];
+};
+
+export type PettySheetCheck = { ok: boolean; problems: string[]; lines: PettySheetLine[]; total: number };

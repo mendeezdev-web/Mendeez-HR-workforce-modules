@@ -6,7 +6,9 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SubmitWatcher } from "@/components/form-busy";
+import { RouteProgress } from "@/components/loading/route-progress";
 import { PageTrack } from "@/components/page-track";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { navFor, person } from "@/lib/access";
@@ -54,9 +56,9 @@ export default async function RootLayout({
                 <SidebarInset>
                   {/* shop logins can look but not save until their module is cut over from the live dashboard */}
                   {isReadOnlyLogin(email) ? (
-                    <p role="status" className="border-b bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
-                      {READ_ONLY_NOTE}
-                    </p>
+                    <Alert variant="warning" role="status" className="rounded-none border-0 border-b px-4 py-2 dark:bg-amber-950 dark:text-amber-100">
+                      <AlertDescription className="text-inherit">{READ_ONLY_NOTE}</AlertDescription>
+                    </Alert>
                   ) : null}
                   {/* a module the live dashboard still owns opens here but does not save (NEW_APP_READONLY_MODULES) */}
                   <FrozenBanner tokens={getConfig().readonlyModules} />
@@ -68,6 +70,8 @@ export default async function RootLayout({
             )}
           </SidebarProvider>
         </TooltipProvider>
+        {/* the bar across the top while a page, tab or filter is on its way */}
+        <RouteProgress />
         {/* page load times from real visits, reported to Vercel Speed Insights (no personal data) */}
         {/* loading spinner on Search / Find / Filter buttons, which the browser submits itself */}
         <SubmitWatcher />

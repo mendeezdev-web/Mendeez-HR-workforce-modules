@@ -6,6 +6,10 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
@@ -55,15 +59,19 @@ export default async function OutletInventoryPage({
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
-      {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
-      {data.locked ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">Quantities for this shop are hidden until today’s stock count is closed. <Link href={`/outlets/audit?shop=${shop.code}`} className="underline">Open the count</Link>.</p> : null}
+      {data.error ? <Card className="mt-4"><CardContent><ReadMore text={data.error} lines={2} /></CardContent></Card> : null}
+      {data.locked ? <Card className="mt-4"><CardContent>Quantities for this shop are hidden until today’s stock count is closed. <Link href={`/outlets/audit?shop=${shop.code}`} className="underline">Open the count</Link>.</CardContent></Card> : null}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {INVENTORY_OFFERS.map((offer) => (
-          <Link key={offer} href={href({ offer, stage: "all", cat: "" })} className={`rounded-xl p-4 ring-1 ring-foreground/10 ${data.offer === offer ? "bg-primary text-primary-foreground" : "bg-card"}`}>
-            <p className="text-xs uppercase tracking-wide opacity-70">{INVENTORY_OFFER_LABEL[offer]}</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">{data.offers[offer]?.designs || 0}</p>
-            <p className="mt-1 text-sm opacity-70">{data.locked ? "designs" : `${num.format(data.offers[offer]?.pieces || 0)} pieces`}</p>
+          <Link key={offer} href={href({ offer, stage: "all", cat: "" })} className="rounded-xl">
+            <Card className={data.offer === offer ? "h-full bg-primary text-primary-foreground" : "h-full"}>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide opacity-70">{INVENTORY_OFFER_LABEL[offer]}</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums">{data.offers[offer]?.designs || 0}</p>
+                <p className="mt-1 text-sm opacity-70">{data.locked ? "designs" : `${num.format(data.offers[offer]?.pieces || 0)} pieces`}</p>
+              </CardContent>
+            </Card>
           </Link>
         ))}
       </div>
@@ -77,13 +85,13 @@ export default async function OutletInventoryPage({
         {data.offer !== "all" ? <input type="hidden" name="offer" value={data.offer} /> : null}
         {data.stage !== "all" ? <input type="hidden" name="stage" value={data.stage} /> : null}
         {data.sort !== "oh" ? <input type="hidden" name="sort" value={data.sort} /> : null}
-        <label className="text-sm">Category
-          <select name="cat" defaultValue={data.cat} className="ml-1 rounded-md border bg-background px-2 py-1">
-            <option value="">All</option>
-            {data.categories.map((cat) => <option key={cat.name} value={cat.name}>{cat.name} ({cat.n})</option>)}
-          </select>
-        </label>
-        <label className="text-sm">Search <input name="q" defaultValue={data.q} placeholder="Design, name, colour, size" className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
+        <Label className="leading-normal font-normal">Category
+          <NativeSelect name="cat" defaultValue={data.cat}>
+            <NativeSelectOption value="">All</NativeSelectOption>
+            {data.categories.map((cat) => <NativeSelectOption key={cat.name} value={cat.name}>{cat.name} ({cat.n})</NativeSelectOption>)}
+          </NativeSelect>
+        </Label>
+        <Label className="leading-normal font-normal">Search <Input name="q" defaultValue={data.q} placeholder="Design, name, colour, size" className="w-auto" /></Label>
         <Button type="submit" variant="outline">Apply</Button>
       </form>
       <p className="mt-3 text-sm text-muted-foreground">{rows.total} designs{data.locked ? "" : ` · ${num.format(data.rows.reduce((sum, row) => sum + row.oh, 0))} pieces`}.</p>

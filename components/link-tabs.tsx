@@ -26,7 +26,7 @@ export function LinkTabs({ label, items, className }: { label: string; items: Li
   const current = items.find((t) => t.current)?.href ?? null;
   return (
     <Tabs value={current} className={cn("mt-4", className)}>
-      <TabsList aria-label={label} className="h-auto max-w-full flex-wrap justify-start">
+      <TabsList aria-label={label} className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto">
         {items.map((t) => (
           <TabsTrigger
             key={t.href}

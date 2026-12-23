@@ -3,7 +3,14 @@
 import { BANKS, BANK_STATEMENT_UPLOAD_FIELDS, LIMIT } from "@/lib/constants";
 import type { BankId, StatementCols } from "@/lib/types";
 import { useMemo, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { LoadingStatus } from "@/components/loading/loading-status";
 import { readSheet } from "@/lib/finance/sheet-file";
 import { guessBank, money, statementCsv, statementFromRows } from "@/lib/finance/bank-recon";
 
@@ -51,74 +58,76 @@ export function BankStatementUpload({ action }: { action: (formData: FormData) =
   }
 
   return (
-    <div className="mt-2 grid gap-3 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">
-      <label className="grid gap-1">
-        <span className="text-muted-foreground">Statement file from the bank (.xlsx, .csv; an old binary .xls must be saved as .xlsx first)</span>
-        <input type="file" accept=".xlsx,.xls,.csv,.txt,.htm,.html" className="text-sm" onChange={(e) => onPick(e.target.files?.[0])} />
-      </label>
-      {reading ? <p className="text-muted-foreground">Reading…</p> : null}
-      {error ? <p className="rounded-md bg-red-50 px-3 py-2 text-red-700">{error}</p> : null}
+    <Card className="mt-2">
+      <CardContent className="grid gap-3">
+        <Label className="grid justify-items-start gap-1 leading-normal font-normal">
+          <span className="text-muted-foreground">Statement file from the bank (.xlsx, .csv; an old binary .xls must be saved as .xlsx first)</span>
+          <Input type="file" accept=".xlsx,.xls,.csv,.txt,.htm,.html" className="w-auto max-w-full" onChange={(e) => onPick(e.target.files?.[0])} />
+        </Label>
+        {reading ? <LoadingStatus kind="work" text="Reading the file…" /> : null}
+        {error ? <Alert variant="error"><AlertDescription className="text-inherit">{error}</AlertDescription></Alert> : null}
 
-      {raw && parsed ? (
-        <>
-          {!parsed.cols ? (
-            <p className="text-red-700">{name}: no header row with a date column was found in the first rows. Check that this is the statement export.</p>
-          ) : (
-            <>
-              <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
-                {BANK_STATEMENT_UPLOAD_FIELDS.map((f) => (
-                  <label key={f.key} className="grid gap-1 text-xs text-muted-foreground">{f.label}
-                    <select
-                      className="h-8 rounded-md border bg-background px-2 text-sm text-foreground"
-                      value={parsed.cols![f.key]}
-                      onChange={(e) => setOverride({ ...override, [f.key]: Number(e.target.value) })}
-                    >
-                      <option value={-1}>none</option>
-                      {parsed.header.map((h, i) => <option key={i} value={i}>{h || `(column ${i + 1})`}</option>)}
-                    </select>
-                  </label>
-                ))}
-              </div>
-              <p>
-                {name}: <b>{rows.length}</b> usable line{rows.length === 1 ? "" : "s"}
-                {parsed.skipped ? `, ${parsed.skipped} rows without a date or an amount left out (totals, blank lines)` : ""}
-                {dates.length ? ` · ${dates[0]} to ${dates[dates.length - 1]}` : ""} · in {rs(totalIn)} · out {rs(totalOut)}
-                {rows.some((r) => r.balance != null) ? ` · last balance ${rs(rows[rows.length - 1].balance ?? 0)}` : " · no balance column picked"}
-              </p>
-              {breaks ? <p className="text-amber-700">{breaks} place{breaks === 1 ? "" : "s"} where the balance does not follow the line before. Check the debit and credit columns before saving.</p> : null}
-              {descending ? <p className="text-muted-foreground">The file lists the newest line first: it is read oldest first.</p> : null}
-              <div className="max-h-64 overflow-auto rounded-md ring-1 ring-foreground/10">
-                <table className="w-full text-xs">
-                  <thead><tr className="text-left text-muted-foreground"><th className="p-1">Date</th><th className="p-1">Narration</th><th className="p-1">Ref</th><th className="p-1 text-right">Out</th><th className="p-1 text-right">In</th><th className="p-1 text-right">Balance</th></tr></thead>
-                  <tbody>
-                    {rows.slice(0, 8).map((r, i) => (
-                      <tr key={i} className="border-t">
-                        <td className="p-1 whitespace-nowrap">{r.date}</td><td className="p-1">{r.description}</td><td className="p-1">{r.ref}</td>
-                        <td className="p-1 text-right tabular-nums">{r.debit ? rs(r.debit) : ""}</td><td className="p-1 text-right tabular-nums">{r.credit ? rs(r.credit) : ""}</td>
-                        <td className="p-1 text-right tabular-nums">{r.balance != null ? rs(r.balance) : ""}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {csv.length > LIMIT ? <p className="text-red-700">This file is too big to send in one go. Split it into two files (for example by month) and upload each.</p> : null}
-              <form action={action} className="flex flex-wrap items-end gap-2">
-                <input type="hidden" name="view" value="import" />
-                <input type="hidden" name="file" value={name} />
-                <input type="hidden" name="csv" value={csv.length > LIMIT ? "" : csv} />
-                <label className="grid gap-1 text-xs text-muted-foreground">Which bank
-                  <select name="bank" required className="h-8 rounded-md border bg-background px-2 text-sm text-foreground" value={bank} onChange={(e) => setBank(e.target.value as BankId)}>
-                    <option value="">pick</option>
-                    {BANKS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
-                  </select>
-                </label>
-                <Button type="submit" disabled={!rows.length || !bank || csv.length > LIMIT}>Save {rows.length} lines{bank ? ` to ${bank.toUpperCase()}` : ""}</Button>
-                <span className="text-xs text-muted-foreground">Lines already kept are skipped, so saving an overlapping statement is safe.</span>
-              </form>
-            </>
-          )}
-        </>
-      ) : null}
-    </div>
+        {raw && parsed ? (
+          <>
+            {!parsed.cols ? (
+              <p className="text-red-700">{name}: no header row with a date column was found in the first rows. Check that this is the statement export.</p>
+            ) : (
+              <>
+                <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                  {BANK_STATEMENT_UPLOAD_FIELDS.map((f) => (
+                    <Label key={f.key} className="grid justify-items-stretch gap-1 text-xs font-normal text-muted-foreground">{f.label}
+                      <NativeSelect
+                        className="w-full text-foreground"
+                        value={parsed.cols![f.key]}
+                        onChange={(e) => setOverride({ ...override, [f.key]: Number(e.target.value) })}
+                      >
+                        <NativeSelectOption value={-1}>none</NativeSelectOption>
+                        {parsed.header.map((h, i) => <NativeSelectOption key={i} value={i}>{h || `(column ${i + 1})`}</NativeSelectOption>)}
+                      </NativeSelect>
+                    </Label>
+                  ))}
+                </div>
+                <p>
+                  {name}: <b>{rows.length}</b> usable line{rows.length === 1 ? "" : "s"}
+                  {parsed.skipped ? `, ${parsed.skipped} rows without a date or an amount left out (totals, blank lines)` : ""}
+                  {dates.length ? ` · ${dates[0]} to ${dates[dates.length - 1]}` : ""} · in {rs(totalIn)} · out {rs(totalOut)}
+                  {rows.some((r) => r.balance != null) ? ` · last balance ${rs(rows[rows.length - 1].balance ?? 0)}` : " · no balance column picked"}
+                </p>
+                {breaks ? <p className="text-amber-700">{breaks} place{breaks === 1 ? "" : "s"} where the balance does not follow the line before. Check the debit and credit columns before saving.</p> : null}
+                {descending ? <p className="text-muted-foreground">The file lists the newest line first: it is read oldest first.</p> : null}
+                <div className="max-h-64 overflow-auto rounded-md ring-1 ring-foreground/10">
+                  <Table className="text-xs">
+                    <TableHeader><TableRow><TableHead className="h-auto p-1">Date</TableHead><TableHead className="h-auto p-1">Narration</TableHead><TableHead className="h-auto p-1">Ref</TableHead><TableHead className="h-auto p-1 text-right">Out</TableHead><TableHead className="h-auto p-1 text-right">In</TableHead><TableHead className="h-auto p-1 text-right">Balance</TableHead></TableRow></TableHeader>
+                    <TableBody>
+                      {rows.slice(0, 8).map((r, i) => (
+                        <TableRow key={i}>
+                          <TableCell className="p-1 whitespace-nowrap">{r.date}</TableCell><TableCell className="p-1">{r.description}</TableCell><TableCell className="p-1">{r.ref}</TableCell>
+                          <TableCell className="p-1 text-right tabular-nums">{r.debit ? rs(r.debit) : ""}</TableCell><TableCell className="p-1 text-right tabular-nums">{r.credit ? rs(r.credit) : ""}</TableCell>
+                          <TableCell className="p-1 text-right tabular-nums">{r.balance != null ? rs(r.balance) : ""}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+                {csv.length > LIMIT ? <p className="text-red-700">This file is too big to send in one go. Split it into two files (for example by month) and upload each.</p> : null}
+                <form action={action} className="flex flex-wrap items-end gap-2">
+                  <input type="hidden" name="view" value="import" />
+                  <input type="hidden" name="file" value={name} />
+                  <input type="hidden" name="csv" value={csv.length > LIMIT ? "" : csv} />
+                  <Label className="grid justify-items-stretch gap-1 text-xs font-normal text-muted-foreground">Which bank
+                    <NativeSelect name="bank" required className="w-full text-foreground" value={bank} onChange={(e) => setBank(e.target.value as BankId)}>
+                      <NativeSelectOption value="">pick</NativeSelectOption>
+                      {BANKS.map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.label}</NativeSelectOption>)}
+                    </NativeSelect>
+                  </Label>
+                  <Button type="submit" disabled={!rows.length || !bank || csv.length > LIMIT}>Save {rows.length} lines{bank ? ` to ${bank.toUpperCase()}` : ""}</Button>
+                  <span className="text-xs text-muted-foreground">Lines already kept are skipped, so saving an overlapping statement is safe.</span>
+                </form>
+              </>
+            )}
+          </>
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }

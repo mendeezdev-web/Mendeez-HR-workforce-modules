@@ -1,5 +1,5 @@
 import { PageLoading } from "@/components/page-loading";
 
 export default function Loading() {
-  return <PageLoading title="Warehouse policies" />;
+  return <PageLoading title="Warehouse policies" kind="table" />;
 }

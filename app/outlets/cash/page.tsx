@@ -1,6 +1,7 @@
 import { Info } from "@/components/info";
 import { CASH_FINANCE_ROLES, MONTH_NAMES, PRESETS } from "@/lib/constants";
 import Link from "next/link";
+import { LinkTabs } from "@/components/link-tabs";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
@@ -8,7 +9,11 @@ import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CashEntriesTable } from "@/components/cash-entries";
 import { CashEntryForm, CashNotice, VoidEntryForm } from "@/components/cash-forms";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { addCashEntry, reviewReward, voidCashEntry } from "@/lib/actions/shop-cash";
 import { cardRecon, cashRecon, expenseRecon, readPeriod, rewardAudit } from "@/lib/cash-period";
 import { getCommissionLedger } from "@/lib/live/commission-feed";
@@ -113,17 +118,23 @@ export default async function OutletCashPage({
         finance={!locked && CASH_FINANCE_ROLES.has(person(email)?.role || "")}
       />
       <VoidEntryForm action={voidCashEntry} />
-      {data.error ? <ReadMore text={`${data.error} This is not a zero balance.`} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
+      {data.error ? <Card className="mt-4"><CardContent><ReadMore text={`${data.error} This is not a zero balance.`} lines={2} /></CardContent></Card> : null}
       {data.needsGolive ? (
-        <ReadMore text={`Since ${dayLabel("2026-09-15")} deposits, petty top-ups, and expenses stay closed until this shop saves its first count of the drawer and the petty box.`} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" />
+        <Card className="mt-4">
+          <CardContent>
+            <ReadMore text={`Since ${dayLabel("2026-09-15")} deposits, petty top-ups, and expenses stay closed until this shop saves its first count of the drawer and the petty box.`} lines={2} />
+          </CardContent>
+        </Card>
       ) : null}
 
       {data.waiting.length ? (
-        <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-          Recorded for a day the till has no full figures for yet, so not in any day below until it has:{" "}
-          {data.waiting.map((entry) => `${entry.type === "deposit" ? "deposit" : "petty top-up"} ${money(entry.amount)} for ${dayLabel(entry.date)} (${entry.id})`).join("; ")}.
-          {data.waiting.some((entry) => entry.type === "deposit") ? " A deposit is dated by the sales day its cash came from. If it was for an earlier day, void it and record it again for that day." : ""}
-        </p>
+        <Card className="mt-4">
+          <CardContent>
+            Recorded for a day the till has no full figures for yet, so not in any day below until it has:{" "}
+            {data.waiting.map((entry) => `${entry.type === "deposit" ? "deposit" : "petty top-up"} ${money(entry.amount)} for ${dayLabel(entry.date)} (${entry.id})`).join("; ")}.
+            {data.waiting.some((entry) => entry.type === "deposit") ? " A deposit is dated by the sales day its cash came from. If it was for an earlier day, void it and record it again for that day." : ""}
+          </CardContent>
+        </Card>
       ) : null}
 
       {data.latest ? (
@@ -214,28 +225,24 @@ export default async function OutletCashPage({
       <section id="period" className="mt-8 scroll-mt-4">
         <h2 className="text-base font-semibold">Reconciliation, {periodLabel}</h2>
         <div className="mt-3 flex flex-wrap items-end gap-2">
-          {PRESETS.map((item) => (
-            <Link
-              key={item.id}
-              href={`/outlets/cash?shop=${shop.code}&p=${item.id}#period`}
-              className={`rounded-md px-3 py-1.5 text-sm ring-1 ${period.preset === item.id ? "bg-foreground text-background ring-foreground" : "bg-card ring-foreground/15 hover:ring-foreground/40"}`}
-            >
-              {item.label}
-            </Link>
-          ))}
+          <LinkTabs
+            label="Period"
+            className="mt-0"
+            items={PRESETS.map((item) => ({ href: `/outlets/cash?shop=${shop.code}&p=${item.id}#period`, label: item.label, current: period.preset === item.id }))}
+          />
           <form method="get" action="/outlets/cash#period" className="flex flex-wrap items-end gap-2">
             <input type="hidden" name="shop" value={shop.code} />
-            <label className="grid gap-1 text-xs text-muted-foreground">
+            <Label className="grid justify-items-start gap-1 text-xs leading-normal font-normal text-muted-foreground">
               From
-              <input type="date" name="from" defaultValue={period.from} min={data.feedFrom || undefined} max={data.today} className="h-9 rounded-md bg-card px-2 text-sm text-foreground ring-1 ring-foreground/15" />
-            </label>
-            <label className="grid gap-1 text-xs text-muted-foreground">
+              <Input type="date" name="from" defaultValue={period.from} min={data.feedFrom || undefined} max={data.today} className="h-9 w-auto text-sm text-foreground" />
+            </Label>
+            <Label className="grid justify-items-start gap-1 text-xs leading-normal font-normal text-muted-foreground">
               To
-              <input type="date" name="to" defaultValue={period.to} min={data.feedFrom || undefined} max={data.today} className="h-9 rounded-md bg-card px-2 text-sm text-foreground ring-1 ring-foreground/15" />
-            </label>
+              <Input type="date" name="to" defaultValue={period.to} min={data.feedFrom || undefined} max={data.today} className="h-9 w-auto text-sm text-foreground" />
+            </Label>
             <Button type="submit" size="sm">Apply</Button>
           </form>
-          <a href={`/outlets/cash/export?shop=${shop.code}&from=${period.from}&to=${period.to}`} className="ml-auto rounded-md px-3 py-1.5 text-sm ring-1 ring-foreground/15 hover:ring-foreground/40">Download CSV, all sections</a>
+          <a href={`/outlets/cash/export?shop=${shop.code}&from=${period.from}&to=${period.to}`} className={cn(buttonVariants({ variant: "outline" }), "ml-auto")}>Download CSV, all sections</a>
         </div>
         <p className="mt-2 text-sm text-muted-foreground">{period.note ? ` ${period.note}` : ""}{data.feedFrom ? ` The cash figures go back to ${dayLabel(data.feedFrom)}; full days run through ${dayLabel(data.feedTo)}.` : ""} <Info>Every figure below is worked out from the till and from what is recorded here; nothing in it is typed in.</Info></p>
 
@@ -452,7 +459,7 @@ export default async function OutletCashPage({
                           <form action={reviewReward} className="mt-1 flex flex-wrap items-center gap-1">
                             <input type="hidden" name="id" value={row.paid.id} />
                             <input type="hidden" name="back" value={backHref} />
-                            <input name="note" maxLength={300} placeholder="Note (needed for not right)" className="h-7 w-44 rounded-md bg-card px-2 text-xs ring-1 ring-foreground/15" />
+                            <Input name="note" maxLength={300} placeholder="Note (needed for not right)" className="h-7 w-44 px-2 text-xs md:text-xs" />
                             <Button type="submit" name="ok" value="1" size="sm" variant="outline" className="h-7 px-2 text-xs">Looks right</Button>
                             <Button type="submit" name="ok" value="0" size="sm" variant="outline" className="h-7 px-2 text-xs">Not right</Button>
                           </form>
@@ -500,10 +507,12 @@ export default async function OutletCashPage({
 
 function Tile({ label, value, detail, tone = "" }: { label: string; value: string; detail?: string; tone?: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${tone}`}>{value}</p>
-      {detail ? <p className="mt-1 text-sm text-muted-foreground">{detail}</p> : null}
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className={`mt-1 text-2xl font-semibold tabular-nums ${tone}`}>{value}</p>
+        {detail ? <p className="mt-1 text-sm text-muted-foreground">{detail}</p> : null}
+      </CardContent>
+    </Card>
   );
 }

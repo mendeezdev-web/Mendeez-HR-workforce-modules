@@ -4,6 +4,7 @@ import type { Tile } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { getPlanningReports } from "@/lib/live/planning-reports";
 import { requireModule } from "@/lib/access";
@@ -35,17 +36,19 @@ export default async function PlanningReportsPage() {
         text={`The money side of the planning desk, saved ${pack?.refreshed || "earlier"}. Every other planning page counts pieces; this one puts rupees on the same picture for head office: what is dead, what is stuck in a markdown, what clearance can recover, and what the transfers are worth. The figures come from the planning snapshot, not from the ledger, and nothing here writes to GTech.`}
       />
       {data.error ? (
-        <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{data.error}</p>
+        <Card className="mt-4"><CardContent>{data.error}</CardContent></Card>
       ) : null}
       {pack ? (
         <>
           <section className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
             {pack.tiles.map((tile) => (
-              <div key={tile.label} className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
-                <p className="text-xs uppercase tracking-wide text-muted-foreground">{tile.label}</p>
-                <p className="text-xl font-semibold mt-1 tabular-nums">{value(tile)}</p>
-                <ReadMore className="text-xs text-muted-foreground mt-1" lines={2} text={tile.note} />
-              </div>
+              <Card key={tile.label}>
+                <CardContent>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">{tile.label}</p>
+                  <p className="text-xl font-semibold mt-1 tabular-nums">{value(tile)}</p>
+                  <ReadMore className="text-xs text-muted-foreground mt-1" lines={2} text={tile.note} />
+                </CardContent>
+              </Card>
             ))}
           </section>
 
@@ -55,7 +58,7 @@ export default async function PlanningReportsPage() {
             lines={2}
             text="The ceiling is the pieces a shop should carry. Over is what sits above it, and the pull is held to whole colour sets so a shop does not end up with odd sizes. Room is what the shop can still take before its ceiling, and send is what the last restock pass would give it."
           />
-          <div className="mt-3 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+          <Card className="mt-3 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -84,7 +87,7 @@ export default async function PlanningReportsPage() {
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           {pack.held.length ? (
             <ul className="mt-3 text-sm text-muted-foreground list-disc pl-5 space-y-1">
               {pack.held.map((line) => (
@@ -100,7 +103,7 @@ export default async function PlanningReportsPage() {
             shop. Grouped by the pair of shops, biggest value first, {pack.lanes.length} of {pack.lanesShown} lanes.
             Monday&apos;s order is on <Link href="/planning?view=moves" className="underline">Moves</Link>.
           </p>
-          <div className="mt-3 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+          <Card className="mt-3 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -125,7 +128,7 @@ export default async function PlanningReportsPage() {
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
 
           <h2 className="text-base font-semibold mt-8">Dead stock by category</h2>
           <ReadMore
@@ -133,7 +136,7 @@ export default async function PlanningReportsPage() {
             lines={2}
             text={`The ${pkr.format(pack.deadDesigns)} biggest dead designs in this file: ${pkr.format(pack.deadUnits)} pieces at ${money(pack.deadValue)} of cost. The whole network counts more than that, because this file keeps only the worst of them. A design here was tried and did not sell, so it is not in the sellable number.`}
           />
-          <div className="mt-3 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+          <Card className="mt-3 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -156,7 +159,7 @@ export default async function PlanningReportsPage() {
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
 
           <h2 className="text-base font-semibold mt-8">Where the detail lives{" "}<Info>Each figure above is a summary of a page that lists the pieces behind it.</Info></h2>
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">

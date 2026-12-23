@@ -4,6 +4,7 @@ import type { WarehouseInboxItem } from "@/lib/types";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -56,15 +57,17 @@ export function InboxItems({ id, items }: { id: number; items: WarehouseInboxIte
         <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label={`Show designs of request ${id}`} className="flex flex-wrap gap-1.5">
             {filters.map((f) => (
-              <button
+              <Button
                 key={f.key}
                 type="button"
+                variant={filter === f.key ? "default" : "outline"}
+                size="xs"
                 aria-pressed={filter === f.key}
                 onClick={() => { setFilter(f.key); setAll(false); }}
-                className={`rounded-full border px-2.5 py-1 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${filter === f.key ? "border-foreground bg-foreground text-background" : "hover:bg-accent"}`}
+                className="h-auto rounded-full px-2.5 py-1 font-normal"
               >
                 {f.label} <span className="tabular-nums opacity-70">{num.format(f.count)}</span>
-              </button>
+              </Button>
             ))}
           </div>
           {items.length > FIRST ? (
@@ -73,52 +76,54 @@ export function InboxItems({ id, items }: { id: number; items: WarehouseInboxIte
         </div>
       ) : null}
 
-      <div className="overflow-x-auto rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Design</TableHead>
-              <TableHead className="text-right">Asked</TableHead>
-              <TableHead>Sizes: asked, at the shop, can send, barcode</TableHead>
-              <TableHead>Advice</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {visible.map((item, n) => (
-              <TableRow key={`${item.design}-${item.colour}-${n}`} className="align-top">
-                <TableCell className="whitespace-normal">
-                  <p className="font-medium">{item.name}</p>
-                  <p className="text-xs text-muted-foreground">{[item.design, item.colour].filter(Boolean).join(" · ")}</p>
-                </TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(item.lines.reduce((sum, line) => sum + line.qty, 0))}</TableCell>
-                <TableCell className="whitespace-normal">
-                  <div className="flex flex-wrap gap-1.5">
-                    {item.lines.map((line, k) => {
-                      const can = line.central + line.shops;
-                      const lacking = can < line.qty;
-                      return (
-                        <span key={k} className={`rounded-md border px-2 py-1 text-xs tabular-nums ${lacking ? "border-red-200 bg-red-50" : ""}`}>
-                          <span className="font-medium">{line.size || "pcs"} × {num.format(line.qty)}</span>
-                          <span className="text-muted-foreground"> · shop has {num.format(line.here)} · can send {num.format(can)}</span>
-                          {line.bc ? <span className="block font-mono text-[11px] text-muted-foreground">{line.bc}</span> : null}
-                        </span>
-                      );
-                    })}
-                    {item.lines.length === 0 ? <span className="text-xs text-muted-foreground">No sizes given</span> : null}
-                  </div>
-                </TableCell>
-                <TableCell className="min-w-56 whitespace-normal">
-                  <Badge variant="secondary" className={toneOf(item.verdict)}>{item.verdict}</Badge>
-                  <p className="mt-1 text-xs text-muted-foreground">{item.reason}</p>
-                </TableCell>
+      <Card className="py-0">
+        <CardContent className="px-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Design</TableHead>
+                <TableHead className="text-right">Asked</TableHead>
+                <TableHead>Sizes: asked, at the shop, can send, barcode</TableHead>
+                <TableHead>Advice</TableHead>
               </TableRow>
-            ))}
-            {shown.length === 0 ? (
-              <TableRow><TableCell colSpan={4} className="text-muted-foreground">No design matches.</TableCell></TableRow>
-            ) : null}
-          </TableBody>
-        </Table>
-      </div>
+            </TableHeader>
+            <TableBody>
+              {visible.map((item, n) => (
+                <TableRow key={`${item.design}-${item.colour}-${n}`} className="align-top">
+                  <TableCell className="whitespace-normal">
+                    <p className="font-medium">{item.name}</p>
+                    <p className="text-xs text-muted-foreground">{[item.design, item.colour].filter(Boolean).join(" · ")}</p>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{num.format(item.lines.reduce((sum, line) => sum + line.qty, 0))}</TableCell>
+                  <TableCell className="whitespace-normal">
+                    <div className="flex flex-wrap gap-1.5">
+                      {item.lines.map((line, k) => {
+                        const can = line.central + line.shops;
+                        const lacking = can < line.qty;
+                        return (
+                          <Badge key={k} variant="outline" className={`block h-auto shrink rounded-md py-1 text-left font-normal whitespace-normal tabular-nums ${lacking ? "border-red-200 bg-red-50" : ""}`}>
+                            <span className="font-medium">{line.size || "pcs"} × {num.format(line.qty)}</span>
+                            <span className="text-muted-foreground"> · shop has {num.format(line.here)} · can send {num.format(can)}</span>
+                            {line.bc ? <span className="block font-mono text-[11px] text-muted-foreground">{line.bc}</span> : null}
+                          </Badge>
+                        );
+                      })}
+                      {item.lines.length === 0 ? <span className="text-xs text-muted-foreground">No sizes given</span> : null}
+                    </div>
+                  </TableCell>
+                  <TableCell className="min-w-56 whitespace-normal">
+                    <Badge variant="secondary" className={toneOf(item.verdict)}>{item.verdict}</Badge>
+                    <p className="mt-1 text-xs text-muted-foreground">{item.reason}</p>
+                  </TableCell>
+                </TableRow>
+              ))}
+              {shown.length === 0 ? (
+                <TableRow><TableCell colSpan={4} className="text-muted-foreground">No design matches.</TableCell></TableRow>
+              ) : null}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
       {shown.length > visible.length ? (
         <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setAll(true)}>Show all {num.format(shown.length)} designs</Button>
       ) : all && shown.length > FIRST ? (

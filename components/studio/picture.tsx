@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { cn } from "cn";
+import { Button } from "@/components/ui/button";
 
 /**
  * A studio picture that shows a loading tile until the file has arrived, and a "try again" tile when it fails.
@@ -34,9 +35,10 @@ export function Picture({ src, alt, className, frameClassName, lazy = false }: {
         </span>
       ) : null}
       {state === "failed" ? (
-        <button
+        <Button
           type="button"
-          className="absolute inset-0 grid place-items-center bg-muted p-2 text-center text-xs text-muted-foreground underline"
+          variant="ghost"
+          className="absolute inset-0 grid h-full w-full place-items-center rounded-[inherit] border-0 bg-muted p-2 text-center text-xs font-normal whitespace-normal text-muted-foreground underline hover:bg-muted hover:text-muted-foreground"
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -45,7 +47,7 @@ export function Picture({ src, alt, className, frameClassName, lazy = false }: {
           }}
         >
           Did not load. Press to try again.
-        </button>
+        </Button>
       ) : null}
     </span>
   );

@@ -1,9 +1,11 @@
 import { Info } from "@/components/info";
 import { COVER_POLICY_MONTHS } from "@/lib/constants";
 import type { FinanceInventory } from "@/lib/types";
-import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
+import { LinkTabs } from "@/components/link-tabs";
 import { requireModule } from "@/lib/access";
 import { getFinanceInventory } from "@/lib/live/finance-inventory";
 import { FinanceNav } from "../_nav";
@@ -34,7 +36,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     <Shell title="Finance: inventory" email={email}>
       <FinanceNav active="inventory" />
       <p className="mt-3 text-sm text-muted-foreground">{data ? ` Read from GTech at ${data.generated} PKT.` : ""} <Info>Stock in hand at cost (MasterData prime cost) and how many months it would last at the current cost of goods sold. Cover is stock at cost ÷ monthly cost of goods sold, never retail sales. Policy: at most {COVER_POLICY_MONTHS} months.</Info></p>
-      {!data ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">GTech did not answer, so no figures are shown. Try again in a minute.</p> : null}
+      {!data ? <Alert variant="error" className="mt-3"><AlertDescription className="text-inherit">GTech did not answer, so no figures are shown. Try again in a minute.</AlertDescription></Alert> : null}
 
       {data && t ? (
         <>
@@ -60,16 +62,14 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             />
           </section>
 
-          <div className="mt-4 flex gap-2 text-sm">
-            {(["categories", "locations"] as const).map((v) => (
-              <Link key={v} href={`/finance/inventory?view=${v}`} className={`rounded-md px-3 py-1 ring-1 ring-foreground/10 ${v === view ? "bg-foreground text-background" : ""}`}>
-                {v === "categories" ? "By category" : "By location"}
-              </Link>
-            ))}
-          </div>
+          <LinkTabs
+            label="Inventory views"
+            items={(["categories", "locations"] as const).map((v) => ({ href: `/finance/inventory?view=${v}`, label: v === "categories" ? "By category" : "By location", current: v === view }))}
+          />
 
           {view === "categories" ? (
-            <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+            <Card className="mt-3 py-0">
+              <CardContent className="px-0">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -106,9 +106,11 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                 Stock from GTech&apos;s barcode stock summary (all locations). Cost sold is shops and e-commerce on the same basis as Stores and
                 categories. Amber over {COVER_POLICY_MONTHS} months, red over {COVER_POLICY_MONTHS * 2}.
               </p>
-            </div>
+              </CardContent>
+            </Card>
           ) : (
-            <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+            <Card className="mt-3 py-0">
+              <CardContent className="px-0">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -139,7 +141,8 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                 category view, so the two totals can differ; the gap is itself worth checking. Internal locations (factory, defect stock, sampling)
                 are listed, not hidden.
               </p>
-            </div>
+              </CardContent>
+            </Card>
           )}
         </>
       ) : null}
@@ -149,10 +152,12 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
 
 function Kpi({ label, value, sub, cls = "" }: { label: string; value: string; sub?: string; cls?: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={`mt-1 text-xl font-semibold tabular-nums ${cls}`}>{value}</p>
-      {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className={`mt-1 text-xl font-semibold tabular-nums ${cls}`}>{value}</p>
+        {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
+      </CardContent>
+    </Card>
   );
 }

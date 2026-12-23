@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PAGE_SIZE, TASK_SORTS, TEAMS } from "@/lib/constants";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { Disclosure } from "@/components/disclosure";
 import { Shell } from "@/components/shell";
 import { TaskFields } from "@/components/task-form";
 import { Badge } from "@/components/ui/badge";
@@ -55,8 +56,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
 
   return (
     <Shell title="Tasks" email={email} info={<>One list for every team. Saved on this server. The consultant page reads the ones that are overdue or blocked.</>}>
-      {q.e ? <p className="rounded-xl bg-card p-4 text-sm text-destructive ring-1 ring-foreground/10">That task was not saved. It needs a title and a person it is assigned to.</p> : null}
-      {q.saved ? <p className="rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">Saved.</p> : null}
+      {q.e ? <Card><CardContent className="text-destructive">That task was not saved. It needs a title and a person it is assigned to.</CardContent></Card> : null}
+      {q.saved ? <Card><CardContent>Saved.</CardContent></Card> : null}
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {tiles.map(([label, n, hot]) => (
@@ -69,13 +70,16 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         ))}
       </div>
 
-      <details className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-        <summary className="cursor-pointer p-4 text-sm font-medium">New task</summary>
-        <form action={createTask} className="grid gap-3 p-4 pt-0">
-          <TaskFields people={people} me={me} />
-          <Button className="w-fit" type="submit">Add task</Button>
-        </form>
-      </details>
+      <Card className="mt-4 py-0">
+        <CardContent className="px-0">
+          <Disclosure summary="New task" triggerClassName="p-4" contentClassName="pb-0">
+            <form action={createTask} className="grid gap-3 p-4 pt-0">
+              <TaskFields people={people} me={me} />
+              <Button className="w-fit" type="submit">Add task</Button>
+            </form>
+          </Disclosure>
+        </CardContent>
+      </Card>
 
       <form method="get" className="mt-4 grid gap-2 sm:grid-cols-3 lg:grid-cols-7">
         <Input name="q" defaultValue={q.q} placeholder="Search tasks..." className="lg:col-span-2" />
@@ -113,58 +117,60 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         <Button type="submit" variant="outline" className="w-fit">Apply</Button>
       </form>
 
-      <div className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-10" />
-              <TableHead>Title</TableHead>
-              <TableHead>Assignee</TableHead>
-              <TableHead>Created by</TableHead>
-              <TableHead>Dept</TableHead>
-              <TableHead>Priority</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Due</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {page.total === 0 ? (
+      <Card className="mt-4 py-0">
+        <CardContent className="px-0">
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={8} className="text-muted-foreground">No tasks match these filters.</TableCell>
+                <TableHead className="w-10" />
+                <TableHead>Title</TableHead>
+                <TableHead>Assignee</TableHead>
+                <TableHead>Created by</TableHead>
+                <TableHead>Dept</TableHead>
+                <TableHead>Priority</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Due</TableHead>
               </TableRow>
-            ) : (
-              page.rows.map((t) => {
-                const done = t.status === "done";
-                const overdue = !done && isOverdue(t.due, today);
-                return (
-                  <TableRow key={t.id} className={done ? "opacity-60" : ""}>
-                    <TableCell>
-                      <form action={moveTask}>
-                        <input type="hidden" name="id" value={t.id} />
-                        <input type="hidden" name="status" value={done ? "todo" : "done"} />
-                        <input type="hidden" name="back" value={pageHref("/tasks", keep, page.page)} />
-                        <Button type="submit" variant="outline" size="icon-sm" aria-label={done ? "Reopen" : "Mark done"} title={done ? "Reopen" : "Mark done"}>
-                          {done ? "✓" : ""}
-                        </Button>
-                      </form>
-                    </TableCell>
-                    <TableCell className="max-w-md whitespace-normal">
-                      <Link href={`/tasks/${encodeURIComponent(t.id)}`} className="font-medium underline-offset-4 hover:underline">{t.title}</Link>
-                      {t.description ? <p className="mt-0.5 text-xs text-muted-foreground">{t.description.slice(0, 90)}{t.description.length > 90 ? "…" : ""}</p> : null}
-                    </TableCell>
-                    <TableCell>{nameOf(t.owner)}</TableCell>
-                    <TableCell className="text-muted-foreground">{nameOf(t.createdBy || t.assignedBy)}</TableCell>
-                    <TableCell className="text-muted-foreground">{t.team}</TableCell>
-                    <TableCell><Badge variant={t.priority === "high" ? "destructive" : "secondary"}>{t.priority}</Badge></TableCell>
-                    <TableCell><Badge variant="outline">{t.status}</Badge></TableCell>
-                    <TableCell>{overdue ? <Badge variant="destructive">OVERDUE · {dueText(t.due)}</Badge> : dueText(t.due)}</TableCell>
-                  </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
-      </div>
+            </TableHeader>
+            <TableBody>
+              {page.total === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={8} className="text-muted-foreground">No tasks match these filters.</TableCell>
+                </TableRow>
+              ) : (
+                page.rows.map((t) => {
+                  const done = t.status === "done";
+                  const overdue = !done && isOverdue(t.due, today);
+                  return (
+                    <TableRow key={t.id} className={done ? "opacity-60" : ""}>
+                      <TableCell>
+                        <form action={moveTask}>
+                          <input type="hidden" name="id" value={t.id} />
+                          <input type="hidden" name="status" value={done ? "todo" : "done"} />
+                          <input type="hidden" name="back" value={pageHref("/tasks", keep, page.page)} />
+                          <Button type="submit" variant="outline" size="icon-sm" aria-label={done ? "Reopen" : "Mark done"} title={done ? "Reopen" : "Mark done"}>
+                            {done ? "✓" : ""}
+                          </Button>
+                        </form>
+                      </TableCell>
+                      <TableCell className="max-w-md whitespace-normal">
+                        <Link href={`/tasks/${encodeURIComponent(t.id)}`} className="font-medium underline-offset-4 hover:underline">{t.title}</Link>
+                        {t.description ? <p className="mt-0.5 text-xs text-muted-foreground">{t.description.slice(0, 90)}{t.description.length > 90 ? "…" : ""}</p> : null}
+                      </TableCell>
+                      <TableCell>{nameOf(t.owner)}</TableCell>
+                      <TableCell className="text-muted-foreground">{nameOf(t.createdBy || t.assignedBy)}</TableCell>
+                      <TableCell className="text-muted-foreground">{t.team}</TableCell>
+                      <TableCell><Badge variant={t.priority === "high" ? "destructive" : "secondary"}>{t.priority}</Badge></TableCell>
+                      <TableCell><Badge variant="outline">{t.status}</Badge></TableCell>
+                      <TableCell>{overdue ? <Badge variant="destructive">OVERDUE · {dueText(t.due)}</Badge> : dueText(t.due)}</TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
       <Pager {...page} href={(n) => pageHref("/tasks", keep, n)} />
       <p className="mt-2 text-xs text-muted-foreground">{PAGE_SIZE} tasks to a page.</p>
     </Shell>

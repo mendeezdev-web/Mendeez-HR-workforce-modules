@@ -1,8 +1,10 @@
 "use client";
 
 import { Info } from "@/components/info";
+import { LoadingStatus } from "@/components/loading/loading-status";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 
 // Asks the assistant about one department. The question and answer live in this component only; nothing is saved.
@@ -36,34 +38,42 @@ export function AskPanel({ dept, examples }: { dept: "finance" | "planning"; exa
   }
 
   return (
-    <section className="mt-8 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
-      <h2 className="text-sm font-medium">Ask the assistant{" "}<Info>It answers from the numbers on this screen, up to the moment you ask. Nothing you type or get back is saved.</Info></h2>
-      <form onSubmit={ask} className="mt-3 space-y-2">
-        <Textarea
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          maxLength={1500}
-          placeholder="Ask a question about these numbers"
-          rows={3}
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" disabled={busy || !question.trim()}>
-            {busy ? "Asking…" : "Ask"}
-          </Button>
-          {examples.map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => setQuestion(item)}
-              className="rounded-md border px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
-            >
-              {item}
-            </button>
-          ))}
-        </div>
-      </form>
-      {error ? <p className="mt-3 text-sm">{error}</p> : null}
-      {answer ? <p className="mt-3 whitespace-pre-wrap text-sm">{answer}</p> : null}
+    <section className="mt-8">
+      <Card>
+        <CardContent>
+          <h2 className="text-sm font-medium">Ask the assistant{" "}<Info>It answers from the numbers on this screen, up to the moment you ask. Nothing you type or get back is saved.</Info></h2>
+          <form onSubmit={ask} className="mt-3 space-y-2">
+            <Textarea
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              maxLength={1500}
+              placeholder="Ask a question about these numbers"
+              rows={3}
+              className="field-sizing-fixed"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="submit" disabled={busy || !question.trim()}>
+                {busy ? "Asking…" : "Ask"}
+              </Button>
+              {examples.map((item) => (
+                <Button
+                  key={item}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setQuestion(item)}
+                  className="h-auto shrink justify-start py-1 text-left text-xs font-normal whitespace-normal text-muted-foreground"
+                >
+                  {item}
+                </Button>
+              ))}
+            </div>
+          </form>
+          {busy ? <LoadingStatus kind="work" text="Reading the numbers and writing an answer…" className="mt-3" /> : null}
+          {error ? <p className="mt-3 text-sm">{error}</p> : null}
+          {answer ? <p className="mt-3 whitespace-pre-wrap text-sm">{answer}</p> : null}
+        </CardContent>
+      </Card>
     </section>
   );
 }

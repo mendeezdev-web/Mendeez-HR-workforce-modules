@@ -1,15 +1,22 @@
 import { Info } from "@/components/info";
-import { BANKS, BANK_STATUS, BANK_VIEWS, CARD, DEPTS, H2, MODES, NOTE_CARD, SIDE_LABEL, TYPES } from "@/lib/constants";
+import { BANKS, BANK_STATUS, BANK_VIEWS, DEPTS, H2, MODES, SIDE_LABEL, TYPES } from "@/lib/constants";
 import type { BankId, BankQ, BankSide, BookEntry, GtechTxn, LineMatch, LineStatus, Opening, ShopRecord, StatementLine } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
 import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Disclosure } from "@/components/disclosure";
+import { cn } from "cn";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { FinanceNav } from "../_nav";
@@ -29,7 +36,7 @@ export const dynamic = "force-dynamic";
 
 const rs = (v: number | null | undefined) => (v == null ? "" : `Rs ${Math.round(v).toLocaleString("en-PK")}`);
 
-const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{children}</span>;
+const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <Badge variant="secondary" className={cn("h-auto whitespace-normal", tone)}>{children}</Badge>;
 
 async function attempt<T>(fn: () => Promise<T>): Promise<{ data: T | null; error: string }> {
   try {
@@ -64,31 +71,31 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
         text="HBL and HMB, reconciled three ways. The bank statement (uploaded under Statements; until one covers the dates, finance's bank book stands in for it, and says so) against GTech's bank ledger (receipt vouchers, payment vouchers, and journal lines on 01020110020002 and 01020110020005, with the GTech customer each receipt was credited to), against the shops' Cash Deposits and Card Settlements from My Outlet > Cash, and against finance's own bank book. Nothing is posted to GTech. A side that cannot be read shows blank, never an estimate."
       />
       <LinkTabs label="Bank views" items={BANK_VIEWS.map((v) => ({ href: href({ view: v.id, page: undefined }), label: v.label, current: v.id === view }))} />
-      {q.error ? <p className={`${NOTE_CARD} text-red-700`}>{q.error}</p> : null}
-      {q.done ? <p className={`${NOTE_CARD} text-emerald-700`}>{q.done}</p> : null}
+      {q.error ? <Alert variant="error" className="mt-4"><AlertDescription className="text-inherit">{q.error}</AlertDescription></Alert> : null}
+      {q.done ? <Alert variant="success" className="mt-4"><AlertDescription className="text-inherit">{q.done}</AlertDescription></Alert> : null}
 
       {view === "recon" || view === "cashflow" ? (
         // keyed on the choice, so the date boxes show the dates in the address after Show (an unkeyed form kept the old ones)
         <form key={`${view}:${account}:${from}:${to}:${side || ""}`} method="get" action="/finance/bank" className="mt-4 flex flex-wrap items-end gap-2">
           <input type="hidden" name="view" value={view} />
-          <label className="grid gap-1 text-xs text-muted-foreground">Bank
+          <Label className="grid gap-1 text-xs leading-normal font-normal text-muted-foreground">Bank
             <NativeSelect name="account" defaultValue={account}>
               <NativeSelectOption value="all">All banks</NativeSelectOption>
               {BANKS.map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.short}</NativeSelectOption>)}
             </NativeSelect>
-          </label>
-          <label className="grid gap-1 text-xs text-muted-foreground">From<Input type="date" name="from" defaultValue={from} /></label>
-          <label className="grid gap-1 text-xs text-muted-foreground">To<Input type="date" name="to" defaultValue={to} max={today} /></label>
-          <label className="grid gap-1 text-xs text-muted-foreground">Bank side
+          </Label>
+          <Label className="grid gap-1 text-xs leading-normal font-normal text-muted-foreground">From<Input type="date" name="from" defaultValue={from} /></Label>
+          <Label className="grid gap-1 text-xs leading-normal font-normal text-muted-foreground">To<Input type="date" name="to" defaultValue={to} max={today} /></Label>
+          <Label className="grid gap-1 text-xs leading-normal font-normal text-muted-foreground">Bank side
             <NativeSelect name="side" defaultValue={side || ""}>
               <NativeSelectOption value="">Statement, else bank book{view === "cashflow" ? ", else GTech" : ""}</NativeSelectOption>
               <NativeSelectOption value="statement">Statement only</NativeSelectOption>
               <NativeSelectOption value="book">Bank book only</NativeSelectOption>
               {view === "cashflow" ? <NativeSelectOption value="gtech">GTech vouchers only</NativeSelectOption> : null}
             </NativeSelect>
-          </label>
+          </Label>
           <Button type="submit" size="sm">Show</Button>
-          <Link className="px-2 py-2 text-sm underline" href={`/finance/bank/export?kind=${view}&from=${from}&to=${to}&account=${account}${side ? `&side=${side}` : ""}`}>CSV</Link>
+          <a className="px-2 py-2 text-sm underline" href={`/finance/bank/export?kind=${view}&from=${from}&to=${to}&account=${account}${side ? `&side=${side}` : ""}`}>CSV</a>
         </form>
       ) : null}
 
@@ -136,36 +143,43 @@ async function ReconView({ account, from, to, side, status, page, href }: { acco
   });
   const pg = slicePage(shown, page);
   const tile = (key: string, label: string, n: number, tone: string, sub: string) => (
-    <Link href={href({ status: status === key ? undefined : key, page: undefined })} className={`${CARD} block ${status === key ? "ring-2 ring-primary" : ""}`}>
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${n ? tone : ""}`}>{n}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{sub}</p>
+    <Link href={href({ status: status === key ? undefined : key, page: undefined })} className="block rounded-xl">
+      <Card className={cn("h-full", status === key && "ring-2 ring-primary")}>
+        <CardContent>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+          <p className={`mt-1 text-2xl font-semibold tabular-nums ${n ? tone : ""}`}>{n}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{sub}</p>
+        </CardContent>
+      </Card>
     </Link>
   );
   const totals = (side: "credit" | "debit") => inRange.reduce((s, l) => s + l[side], 0);
 
   return (
     <>
-      {[lines, gtech, shop, book].map((x, i) => x.error ? <p key={i} className={NOTE_CARD}>{["Statement lines", "GTech bank ledger (SQL)", "Shop cash records", "Bank book"][i]} could not be read: {x.error}</p> : null)}
-      <p className={NOTE_CARD}>
-        Bank side: {banks.map((b) => `${bankOf(b)?.short} - ${SIDE_LABEL[sides[b]]}`).join("; ")}.
-        {banks.some((b) => sides[b] !== "statement") ? <> Upload the statement under <Link className="underline" href={href({ view: "import", status: undefined })}>Statements</Link> to reconcile against the bank&apos;s own record.</> : null}
-      </p>
-      {!inRange.length && !lines.error ? <p className={NOTE_CARD}>No statement lines and no bank book entries for these dates, so every GTech voucher has nothing to pair with. The vouchers are listed below.</p> : null}
+      {[lines, gtech, shop, book].map((x, i) => x.error ? <Card key={i} className="mt-4"><CardContent>{["Statement lines", "GTech bank ledger (SQL)", "Shop cash records", "Bank book"][i]} could not be read: {x.error}</CardContent></Card> : null)}
+      <Card className="mt-4">
+        <CardContent>
+          Bank side: {banks.map((b) => `${bankOf(b)?.short} - ${SIDE_LABEL[sides[b]]}`).join("; ")}.
+          {banks.some((b) => sides[b] !== "statement") ? <> Upload the statement under <Link className="underline" href={href({ view: "import", status: undefined })}>Statements</Link> to reconcile against the bank&apos;s own record.</> : null}
+        </CardContent>
+      </Card>
+      {!inRange.length && !lines.error ? <Card className="mt-4"><CardContent>No statement lines and no bank book entries for these dates, so every GTech voucher has nothing to pair with. The vouchers are listed below.</CardContent></Card> : null}
 
       <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-8">
         {tile("matched", "Matched", recon.counts.matched, "text-emerald-700", "same date, amount, bank")}
         {tile("amount_mismatch", "Amount mismatch", recon.counts.amount_mismatch, "text-amber-700", "same day, amount differs")}
         {tile("date_mismatch", "Date mismatch", recon.counts.date_mismatch, "text-amber-700", "same amount, 1-3 days apart")}
         {tile("missing_in_gtech", "Missing in GTech", recon.counts.missing_in_gtech, "text-red-700", "on the statement, no voucher")}
-        <a href="#extra" className={`${CARD} block`}><p className="text-xs uppercase tracking-wide text-muted-foreground">Extra in GTech</p><p className={`mt-1 text-2xl font-semibold tabular-nums ${recon.counts.extra_in_gtech ? "text-red-700" : ""}`}>{gtech.error ? "—" : recon.counts.extra_in_gtech}</p><p className="mt-1 text-xs text-muted-foreground">voucher, not on the statement</p></a>
+        <a href="#extra" className="block rounded-xl"><Card className="h-full"><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Extra in GTech</p><p className={`mt-1 text-2xl font-semibold tabular-nums ${recon.counts.extra_in_gtech ? "text-red-700" : ""}`}>{gtech.error ? "—" : recon.counts.extra_in_gtech}</p><p className="mt-1 text-xs text-muted-foreground">voucher, not on the statement</p></CardContent></Card></a>
         {tile("shop", "Shop record found", recon.counts.credits_with_shop, "text-emerald-700", "credit tied to a deposit or slip")}
-        <a href="#shop" className={`${CARD} block`}><p className="text-xs uppercase tracking-wide text-muted-foreground">Unmatched deposits</p><p className={`mt-1 text-2xl font-semibold tabular-nums ${recon.counts.unmatched_deposits ? "text-red-700" : ""}`}>{shop.error ? "—" : recon.counts.unmatched_deposits}</p><p className="mt-1 text-xs text-muted-foreground">shop cash deposits not in the bank</p></a>
-        <a href="#shop" className={`${CARD} block`}><p className="text-xs uppercase tracking-wide text-muted-foreground">Unmatched card slips</p><p className={`mt-1 text-2xl font-semibold tabular-nums ${recon.counts.unmatched_settlements ? "text-red-700" : ""}`}>{shop.error ? "—" : recon.counts.unmatched_settlements}</p><p className="mt-1 text-xs text-muted-foreground">card settlements not in the bank</p></a>
+        <a href="#shop" className="block rounded-xl"><Card className="h-full"><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Unmatched deposits</p><p className={`mt-1 text-2xl font-semibold tabular-nums ${recon.counts.unmatched_deposits ? "text-red-700" : ""}`}>{shop.error ? "—" : recon.counts.unmatched_deposits}</p><p className="mt-1 text-xs text-muted-foreground">shop cash deposits not in the bank</p></CardContent></Card></a>
+        <a href="#shop" className="block rounded-xl"><Card className="h-full"><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Unmatched card slips</p><p className={`mt-1 text-2xl font-semibold tabular-nums ${recon.counts.unmatched_settlements ? "text-red-700" : ""}`}>{shop.error ? "—" : recon.counts.unmatched_settlements}</p><p className="mt-1 text-xs text-muted-foreground">card settlements not in the bank</p></CardContent></Card></a>
       </section>
 
       <h2 className={H2}>Totals for the period</h2>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-2 py-0">
+        <CardContent className="px-0">
         <Table>
           <TableHeader><TableRow><TableHead>Bank</TableHead><TableHead className="text-right">Bank side in</TableHead><TableHead className="text-right">GTech vouchers in</TableHead><TableHead className="text-right">GTech ledger debits</TableHead><TableHead className="text-right">Bank side out</TableHead><TableHead className="text-right">GTech vouchers out</TableHead><TableHead className="text-right">GTech ledger credits</TableHead><TableHead className="text-right">GTech closing</TableHead></TableRow></TableHeader>
           <TableBody>
@@ -188,19 +202,22 @@ async function ReconView({ account, from, to, side, status, page, href }: { acco
             })}
           </TableBody>
         </Table>
-      </div>
+        </CardContent>
+      </Card>
       <p className="mt-1 text-xs text-muted-foreground">{gl.error ? `GTech ledger totals could not be read (GL API): ${gl.error}. ` : gl.data ? "" : "GTech ledger totals: GTECH_API_KEY is not set. "}Ledger debits and credits are every posting on the bank GL. Bank side in {rs(totals("credit"))}, out {rs(totals("debit"))}. <Info>The GTech columns are receipt vouchers, payment vouchers, and journal lines from direct bills.</Info></p>
-      {breaks.length ? <p className={NOTE_CARD}>{breaks.length} place{breaks.length === 1 ? "" : "s"} where the running balance does not follow the line before (a missing or doubled line in the statement): {breaks.slice(0, 5).map((b) => `${b.account.toUpperCase()} ${b.date} expected ${rs(b.expected)} found ${rs(b.found)}`).join("; ")}</p> : null}
+      {breaks.length ? <Card className="mt-4"><CardContent>{breaks.length} place{breaks.length === 1 ? "" : "s"} where the running balance does not follow the line before (a missing or doubled line in the statement): {breaks.slice(0, 5).map((b) => `${b.account.toUpperCase()} ${b.date} expected ${rs(b.expected)} found ${rs(b.found)}`).join("; ")}</CardContent></Card> : null}
 
       <h2 className={H2}>Statement lines{status ? ` · ${BANK_STATUS[status as LineStatus]?.label || (status === "shop" ? "with a shop record" : status)}` : ""}</h2>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-        <Table>
-          <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Bank</TableHead><TableHead>Narration</TableHead><TableHead className="text-right">In</TableHead><TableHead className="text-right">Out</TableHead><TableHead>GTech</TableHead><TableHead>Shop record</TableHead><TableHead>Book · note</TableHead></TableRow></TableHeader>
-          <TableBody>
-            {pg.total === 0 ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">Nothing here.</TableCell></TableRow> : pg.rows.map((x) => <LineRow key={x.line.account + x.line.id} x={x} from={from} to={to} account={account} editable={sides[x.line.account] === "statement"} />)}
-          </TableBody>
-        </Table>
-      </div>
+      <Card className="mt-2 py-0">
+        <CardContent className="px-0">
+          <Table>
+            <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Bank</TableHead><TableHead>Narration</TableHead><TableHead className="text-right">In</TableHead><TableHead className="text-right">Out</TableHead><TableHead>GTech</TableHead><TableHead>Shop record</TableHead><TableHead>Book · note</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {pg.total === 0 ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">Nothing here.</TableCell></TableRow> : pg.rows.map((x) => <LineRow key={x.line.account + x.line.id} x={x} from={from} to={to} account={account} editable={sides[x.line.account] === "statement"} />)}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
       <Pager {...pg} href={(n) => pageHref("/finance/bank", { view: "recon", account: account === "all" ? undefined : account, from, to, status, side }, n)} />
 
       <h2 id="extra" className={H2}>Extra in GTech · vouchers on the bank ledger with no bank-side line ({recon.extra_in_gtech.length})</h2>
@@ -267,7 +284,8 @@ function LineRow({ x, from, to, account, editable }: { x: LineMatch; from: strin
 
 function VoucherTable({ rows, empty }: { rows: GtechTxn[]; empty: string }) {
   return (
-    <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+    <Card className="mt-2 py-0">
+      <CardContent className="px-0">
       <Table>
         <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Bank</TableHead><TableHead>Voucher</TableHead><TableHead>Customer / paid to</TableHead><TableHead>Cheque</TableHead><TableHead className="text-right">In</TableHead><TableHead className="text-right">Out</TableHead></TableRow></TableHeader>
         <TableBody>
@@ -281,13 +299,15 @@ function VoucherTable({ rows, empty }: { rows: GtechTxn[]; empty: string }) {
           ))}
         </TableBody>
       </Table>
-    </div>
+      </CardContent>
+    </Card>
   );
 }
 
 function ShopTable({ rows, empty }: { rows: ShopRecord[]; empty: string }) {
   return (
-    <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+    <Card className="mt-2 py-0">
+      <CardContent className="px-0">
       <Table>
         <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Shop</TableHead><TableHead>Type</TableHead><TableHead>Bank typed</TableHead><TableHead>Slip / batch</TableHead><TableHead>Record</TableHead><TableHead className="text-right">Amount</TableHead></TableRow></TableHeader>
         <TableBody>
@@ -300,7 +320,8 @@ function ShopTable({ rows, empty }: { rows: ShopRecord[]; empty: string }) {
           ))}
         </TableBody>
       </Table>
-    </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -313,7 +334,7 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
   // ledger, which posts what reached the bank (the receipt voucher's ChequeAmount). Kept for a later use.
   // const pxReceipts = await attempt(() => postexReceipts());
   const pxReceipts: { data: Awaited<ReturnType<typeof postexReceipts>> | null; error: string } = { data: null, error: "" };
-  if (lines.error) return <p className={NOTE_CARD}>Statement lines could not be read: {lines.error}</p>;
+  if (lines.error) return <Card className="mt-4"><CardContent>Statement lines could not be read: {lines.error}</CardContent></Card>;
   // the opening needs the lines before the window too
   const everything = everythingRead.data || lines.data || [];
   const banks = account === "all" ? BANKS.map((b) => b.id) : [account];
@@ -356,22 +377,27 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
   };
   return (
     <>
-      {gtError ? <p className={NOTE_CARD}>GTech could not be read, so receipts are not named by customer and GTech cannot stand in for a missing statement: {gtError}</p> : null}
-      {book.error ? <p className={NOTE_CARD}>The bank book could not be read: {book.error}</p> : null}
-      <p className={NOTE_CARD}>
-        Built from: {banks.map((b) => `${bankOf(b)?.short} - ${SIDE_LABEL[sides[b]]}`).join("; ")}.
-        {banks.some((b) => sides[b] !== "statement") ? " Once a statement covering these dates is uploaded, it is used instead." : ""}
-        {ledgerNotes.length ? ` ${ledgerNotes.join(", ")}: some entries are posted straight into GTech's accounts, which this app cannot read line by line; they are shown as one "Other ... posted in GTech accounts" line, so the totals match GTech's ledger.` : ""}
-        {banks.includes("postex") && sides.postex === "gtech" && pxReceipts.data ? (pxReceipts.data ? ` PostEx money in is PostEx's own receipts paid from ${pxReceipts.data.since} on (gross COD, with PostEx's charges as money out); before that, GTech's vouchers.` : ` PostEx could not be read (${pxReceipts.error}), so PostEx money in is GTech's vouchers only, which lag.`) : ""}
-      </p>
+      {gtError ? <Card className="mt-4"><CardContent>GTech could not be read, so receipts are not named by customer and GTech cannot stand in for a missing statement: {gtError}</CardContent></Card> : null}
+      {book.error ? <Card className="mt-4"><CardContent>The bank book could not be read: {book.error}</CardContent></Card> : null}
+      <Card className="mt-4">
+        <CardContent>
+          Built from: {banks.map((b) => `${bankOf(b)?.short} - ${SIDE_LABEL[sides[b]]}`).join("; ")}.
+          {banks.some((b) => sides[b] !== "statement") ? " Once a statement covering these dates is uploaded, it is used instead." : ""}
+          {ledgerNotes.length ? ` ${ledgerNotes.join(", ")}: some entries are posted straight into GTech's accounts, which this app cannot read line by line; they are shown as one "Other ... posted in GTech accounts" line, so the totals match GTech's ledger.` : ""}
+          {banks.includes("postex") && sides.postex === "gtech" && pxReceipts.data ? (pxReceipts.data ? ` PostEx money in is PostEx's own receipts paid from ${pxReceipts.data.since} on (gross COD, with PostEx's charges as money out); before that, GTech's vouchers.` : ` PostEx could not be read (${pxReceipts.error}), so PostEx money in is GTech's vouchers only, which lag.`) : ""}
+        </CardContent>
+      </Card>
       {gaps.length ? (
-        <p className={`${NOTE_CARD} text-amber-800`}>
-          Not complete: {gaps.map((b) => `${bankOf(b)?.short} has no bank book entries after ${short(coverage[b].lastBook)}`).join("; ")}, so money in and out after that is missing and the closing balance is only as of that day.
-          Enter the bank book up to {short(to)}, or upload the bank statement under Statements. GTech is not used to fill the gap, because its December receipts are not fully posted yet.
-        </p>
+        <Alert variant="warning" className="mt-4">
+          <AlertDescription className="text-inherit">
+            Not complete: {gaps.map((b) => `${bankOf(b)?.short} has no bank book entries after ${short(coverage[b].lastBook)}`).join("; ")}, so money in and out after that is missing and the closing balance is only as of that day.
+            Enter the bank book up to {short(to)}, or upload the bank statement under Statements. GTech is not used to fill the gap, because its December receipts are not fully posted yet.
+          </AlertDescription>
+        </Alert>
       ) : null}
-      {!anyLines ? <p className={NOTE_CARD}>Nothing for these dates: no statement lines, no bank book entries{gtError ? "" : " and no GTech vouchers"}.</p> : null}
-      <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      {!anyLines ? <Card className="mt-4"><CardContent>Nothing for these dates: no statement lines, no bank book entries{gtError ? "" : " and no GTech vouchers"}.</CardContent></Card> : null}
+      <Card className="mt-4 py-0">
+        <CardContent className="px-0">
         <Table>
           <TableHeader><TableRow><TableHead>Cash flow · {account === "all" ? "HBL + HMB" : bankOf(account)?.label} · {from} to {to} · {banks.every((b) => sides[b] === "statement") ? "statement" : banks.map((b) => `${bankOf(b)?.short}: ${sides[b] === "statement" ? "statement" : sides[b] === "book" ? "bank book" : "GTech vouchers"}`).join(", ")}</TableHead><TableHead className="text-right">Gross</TableHead><TableHead className="text-right">Deductions</TableHead><TableHead className="text-right">Net (PKR)</TableHead></TableRow></TableHeader>
           <TableBody>
@@ -388,7 +414,8 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
             {cf.difference ? row("Difference (missing or extra statement lines)", cf.difference, true) : null}
           </TableBody>
         </Table>
-      </div>
+        </CardContent>
+      </Card>
       <p className="mt-2 text-xs text-muted-foreground">The opening comes from the statement&apos;s running balance; without one, from the bank book&apos;s opening ({BANKS.filter((b) => banks.includes(b.id)).map((b) => `${b.short} ${open[b.id] ? `${open[b.id]!.date} ${rs(open[b.id]!.amount)}` : "not set"}`).join(", ")}) carried forward by the lines of the source shown. <Info>Unclassified payments: add a note on the statement line under Reconciliation, or a bank book entry with its GL. GTech lines are receipt vouchers, payment vouchers, and journal lines posted as direct bills.</Info></p>
     </>
   );
@@ -398,7 +425,7 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
 
 async function BookView({ q, today, href }: { q: BankQ; today: string; href: (x: Record<string, string | undefined>) => string }) {
   const [book, opening, gl, lines] = await Promise.all([attempt(() => listBook()), attempt(() => readOpening()), attempt(() => glAccountList()), attempt(() => statementLines())]);
-  if (book.error) return <p className={NOTE_CARD}>The bank book could not be read: {book.error}</p>;
+  if (book.error) return <Card className="mt-4"><CardContent>The bank book could not be read: {book.error}</CardContent></Card>;
   const entries = (book.data || []).slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.seq - a.seq));
   const bal = bookBalances(entries, opening.data || {});
   const byLine = matchBook(entries, lines.data || []);
@@ -418,13 +445,15 @@ async function BookView({ q, today, href }: { q: BankQ; today: string; href: (x:
     <>
       <section className="mt-4 grid gap-3 sm:grid-cols-2">
         {bal.map((b) => (
-          <div key={b.id} className={CARD}>
-            <p className="font-medium">{b.label}</p>
-            <p className="mt-1 text-sm">Opening {b.opening ? `${b.opening.date}: ${rs(b.opening.amount)}` : <span className="text-red-700">not set</span>}</p>
-            <p className="text-sm">In {rs(b.in)} · Out {rs(b.out)} · {b.entries} entries{b.last_date ? `, last ${b.last_date}` : ""}</p>
-            <p className="mt-1 text-xl font-semibold tabular-nums">{b.balance == null ? "" : rs(b.balance)}</p>
-            <p className="text-xs text-muted-foreground">Book balance now · statement {hasStatement.has(b.id) ? "pasted: entries pair with its lines" : "not pasted yet"}</p>
-          </div>
+          <Card key={b.id} className="text-base">
+            <CardContent>
+              <p className="font-medium">{b.label}</p>
+              <p className="mt-1 text-sm">Opening {b.opening ? `${b.opening.date}: ${rs(b.opening.amount)}` : <span className="text-red-700">not set</span>}</p>
+              <p className="text-sm">In {rs(b.in)} · Out {rs(b.out)} · {b.entries} entries{b.last_date ? `, last ${b.last_date}` : ""}</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums">{b.balance == null ? "" : rs(b.balance)}</p>
+              <p className="text-xs text-muted-foreground">Book balance now · statement {hasStatement.has(b.id) ? "pasted: entries pair with its lines" : "not pasted yet"}</p>
+            </CardContent>
+          </Card>
         ))}
       </section>
 
@@ -432,27 +461,27 @@ async function BookView({ q, today, href }: { q: BankQ; today: string; href: (x:
       <form action={addEntryAction} className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <input type="hidden" name="view" value="book" />
         {re ? <input type="hidden" name="replaces" value={re.id} /> : null}
-        <label className="grid gap-1 text-xs text-muted-foreground">Date<Input type="date" name="date" defaultValue={re?.date || today} max={today} /></label>
-        <label className="grid gap-1 text-xs text-muted-foreground">Bank
+        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Date<Input type="date" name="date" defaultValue={re?.date || today} max={today} /></Label>
+        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Bank
           <NativeSelect name="account" defaultValue={re?.account || "hbl"}>{BANKS.map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.label}</NativeSelectOption>)}</NativeSelect>
-        </label>
-        <label className="grid gap-1 text-xs text-muted-foreground">Mode
+        </Label>
+        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Mode
           <NativeSelect name="mode" defaultValue={re?.mode || "in"}>{Object.entries(MODES).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v}</NativeSelectOption>)}</NativeSelect>
-        </label>
-        <label className="grid gap-1 text-xs text-muted-foreground">Transaction type
+        </Label>
+        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Transaction type
           <NativeSelect name="type" defaultValue={re?.type || "cash_deposit"}>{Object.entries(TYPES).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v.label}</NativeSelectOption>)}</NativeSelect>
-        </label>
-        <label className="grid gap-1 text-xs text-muted-foreground">Department
+        </Label>
+        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Department
           <NativeSelect name="dept" defaultValue={re?.dept || "khadda"}>{Object.entries(DEPTS).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v.label}</NativeSelectOption>)}</NativeSelect>
-        </label>
-        <label className="grid gap-1 text-xs text-muted-foreground sm:col-span-2">GL on the other side (GTech code)
+        </Label>
+        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground sm:col-span-2">GL on the other side (GTech code)
           <Input name="gl_code" list="bank-gl" defaultValue={re?.gl_code || ""} placeholder="type a code or a name" autoComplete="off" />
           <datalist id="bank-gl">{(gl.data || []).map((g) => <option key={g.code} value={`${g.code} ${g.name}`} />)}</datalist>
-        </label>
-        <label className="grid gap-1 text-xs text-muted-foreground">Amount (Rs)<Input name="amount" inputMode="decimal" defaultValue={re ? String(re.amount) : ""} /></label>
-        <label className="grid gap-1 text-xs text-muted-foreground">Reference<Input name="ref" maxLength={60} defaultValue={re?.ref || ""} placeholder="slip / cheque no" /></label>
-        <label className="grid gap-1 text-xs text-muted-foreground sm:col-span-2">Note<Input name="note" maxLength={200} defaultValue={re?.note || ""} /></label>
-        <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" name="confirm_duplicate" value="yes" /> save anyway if it looks like a double entry</label>
+        </Label>
+        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Amount (Rs)<Input name="amount" inputMode="decimal" defaultValue={re ? String(re.amount) : ""} /></Label>
+        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Reference<Input name="ref" maxLength={60} defaultValue={re?.ref || ""} placeholder="slip / cheque no" /></Label>
+        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground sm:col-span-2">Note<Input name="note" maxLength={200} defaultValue={re?.note || ""} /></Label>
+        <Label className="text-xs leading-normal font-normal text-muted-foreground"><Checkbox name="confirm_duplicate" value="yes" /> save anyway if it looks like a double entry</Label>
         <div><Button type="submit">Save entry</Button></div>
       </form>
       {gl.error || !(gl.data || []).length ? <p className="mt-1 text-xs text-muted-foreground">The GTech chart of accounts is not available, so the GL code is not checked against it.</p> : null}
@@ -462,17 +491,19 @@ async function BookView({ q, today, href }: { q: BankQ; today: string; href: (x:
         <NativeSelect name="month" defaultValue={month}><NativeSelectOption value="">All months</NativeSelectOption>{months.map((m) => <NativeSelectOption key={m} value={m}>{m}</NativeSelectOption>)}</NativeSelect>
         <NativeSelect name="account" defaultValue={bank}><NativeSelectOption value="">All banks</NativeSelectOption>{BANKS.map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.short}</NativeSelectOption>)}</NativeSelect>
         <Button type="submit" size="sm">Filter</Button>
-        <Link className="px-2 py-2 text-sm underline" href={`/finance/bank/export?kind=book&month=${month}&account=${bank || "all"}`}>CSV</Link>
+        <a className="px-2 py-2 text-sm underline" href={`/finance/bank/export?kind=book&month=${month}&account=${bank || "all"}`}>CSV</a>
         <span className="ml-auto text-xs text-muted-foreground">{shown.length} entries · in {rs(tin)} · out {rs(tout)}</span>
       </form>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-        <Table>
-          <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Bank</TableHead><TableHead className="text-right">In</TableHead><TableHead className="text-right">Out</TableHead><TableHead>Type · department</TableHead><TableHead>GL (other side)</TableHead><TableHead>Ref · note</TableHead><TableHead>Statement</TableHead><TableHead>By</TableHead><TableHead /></TableRow></TableHeader>
-          <TableBody>
-            {!pg.total ? <TableRow><TableCell colSpan={10} className="text-muted-foreground">No entries.</TableCell></TableRow> : pg.rows.map((e) => <BookRow key={e.id} e={e} stmt={stmtOf.get(e.id)} hasStatement={hasStatement.has(e.account)} reHref={href({ view: "book", re: e.id })} />)}
-          </TableBody>
-        </Table>
-      </div>
+      <Card className="mt-2 py-0">
+        <CardContent className="px-0">
+          <Table>
+            <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Bank</TableHead><TableHead className="text-right">In</TableHead><TableHead className="text-right">Out</TableHead><TableHead>Type · department</TableHead><TableHead>GL (other side)</TableHead><TableHead>Ref · note</TableHead><TableHead>Statement</TableHead><TableHead>By</TableHead><TableHead /></TableRow></TableHeader>
+            <TableBody>
+              {!pg.total ? <TableRow><TableCell colSpan={10} className="text-muted-foreground">No entries.</TableCell></TableRow> : pg.rows.map((e) => <BookRow key={e.id} e={e} stmt={stmtOf.get(e.id)} hasStatement={hasStatement.has(e.account)} reHref={href({ view: "book", re: e.id })} />)}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
       <Pager {...pg} href={(n) => pageHref("/finance/bank", { view: "book", month, account: bank }, n)} />
     </>
   );
@@ -518,20 +549,19 @@ async function ImportView({ href, old }: { href: (x: Record<string, string | und
     <>
       <h2 className={H2}>Upload a statement file{" "}<Info>Download the statement from the bank&apos;s portal as Excel or CSV and choose it here. The columns are found by their names (date, narration, cheque/ref, debit, credit, balance; or one amount column with DR/CR) and can be changed before saving. Keep the balance column: it proves no line is missing. Each line is kept once, so uploading overlapping days again is safe.</Info></h2>
       <BankStatementUpload action={importStatementAction} />
-      <details className="mt-3">
-        <summary className="cursor-pointer text-sm text-muted-foreground">…or paste the rows (header row first)</summary>
-        <form action={importStatementAction} className="mt-2 grid gap-2">
+      <Disclosure summary="…or paste the rows (header row first)" className="mt-3" triggerClassName="py-0 font-normal text-muted-foreground" contentClassName="px-1 pt-2 pb-1">
+        <form action={importStatementAction} className="grid gap-2">
           <input type="hidden" name="view" value="import" />
           <div className="flex flex-wrap items-end gap-2">
-            <label className="grid gap-1 text-xs text-muted-foreground">Bank
+            <Label className="grid gap-1 text-xs leading-normal font-normal text-muted-foreground">Bank
               <NativeSelect name="bank" defaultValue="hbl">{BANKS.map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.label}</NativeSelectOption>)}</NativeSelect>
-            </label>
-            <label className="grid gap-1 text-xs text-muted-foreground">File name (for the record)<Input name="file" placeholder="HBL Nov 2026.xlsx" /></label>
+            </Label>
+            <Label className="grid gap-1 text-xs leading-normal font-normal text-muted-foreground">File name (for the record)<Input name="file" placeholder="HBL Nov 2026.xlsx" /></Label>
           </div>
-          <Textarea name="csv" rows={8} placeholder={"Date,Narration,Cheque No,Debit,Credit,Balance\n02/11/2026,CASH DEPOSIT 4471,,,12462,1562000\n03/11/2026,KE BILL,,4200,,1557800"} />
+          <Textarea name="csv" rows={8} className="field-sizing-fixed" placeholder={"Date,Narration,Cheque No,Debit,Credit,Balance\n02/11/2026,CASH DEPOSIT 4471,,,12462,1562000\n03/11/2026,KE BILL,,4200,,1557800"} />
           <div><Button type="submit">Import</Button></div>
         </form>
-      </details>
+      </Disclosure>
 
       <h2 className={H2}>From the old dashboard</h2>
       {old ? <OldDashboardPreview href={href} /> : (
@@ -541,9 +571,10 @@ async function ImportView({ href, old }: { href: (x: Record<string, string | und
         </p>
       )}
 
-      {lines.error ? <p className={NOTE_CARD}>Statement lines could not be read: {lines.error}</p> : null}
+      {lines.error ? <Card className="mt-4"><CardContent>Statement lines could not be read: {lines.error}</CardContent></Card> : null}
       <h2 className={H2}>What is kept</h2>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-2 py-0">
+        <CardContent className="px-0">
         <Table>
           <TableHeader><TableRow><TableHead>Bank</TableHead><TableHead className="text-right">Lines</TableHead><TableHead>From</TableHead><TableHead>To</TableHead><TableHead className="text-right">In</TableHead><TableHead className="text-right">Out</TableHead><TableHead className="text-right">Last balance</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>
@@ -565,21 +596,23 @@ async function ImportView({ href, old }: { href: (x: Record<string, string | und
             })}
           </TableBody>
         </Table>
-      </div>
+        </CardContent>
+      </Card>
     </>
   );
 }
 
 async function OldDashboardPreview({ href }: { href: (x: Record<string, string | undefined>) => string }) {
   const plan = await attempt(() => oldBankPlan());
-  if (plan.error) return <p className={NOTE_CARD}>The old dashboard could not be read: {plan.error}</p>;
+  if (plan.error) return <Card className="mt-4"><CardContent>The old dashboard could not be read: {plan.error}</CardContent></Card>;
   const p = plan.data!;
   const lines = p.statements.reduce((s, x) => s + x.fresh, 0);
   const book = p.book;
   const bookChanges = book ? book.add.length + book.update.length : 0;
   return (
     <div className="mt-2 grid gap-3">
-      <div className="overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="py-0">
+        <CardContent className="px-0">
         <Table>
           <TableHeader><TableRow><TableHead>Statement file</TableHead><TableHead>Bank</TableHead><TableHead>From</TableHead><TableHead>To</TableHead><TableHead className="text-right">Lines</TableHead><TableHead className="text-right">New here</TableHead><TableHead className="text-right">Already kept</TableHead><TableHead className="text-right">Left out</TableHead></TableRow></TableHeader>
           <TableBody>
@@ -598,22 +631,25 @@ async function OldDashboardPreview({ href }: { href: (x: Record<string, string |
             ))}
           </TableBody>
         </Table>
-      </div>
+        </CardContent>
+      </Card>
       {book ? (
-        <div className={CARD}>
-          <p className="font-medium">Bank book (data/app/bank/book.json): {book.total} entries in the old dashboard</p>
-          <p className="mt-1 text-sm">{book.add.length} not here yet{book.add.length ? ` (${book.add[0].id} to ${book.add[book.add.length - 1].id})` : ""} · {book.update.length} voided or re-entered there since · {book.same} already the same here</p>
-          {book.conflicts.length ? (
-            <p className="mt-1 text-sm text-amber-700">
-              {book.conflicts.length} entry number{book.conflicts.length === 1 ? " holds" : "s hold"} a different transaction in each app (both apps took the number), left alone: {book.conflicts.slice(0, 8).map((c) => `${c.old.id} (old ${c.old.date} ${rs(c.old.amount)}, here ${c.here.date} ${rs(c.here.amount)})`).join("; ")}{book.conflicts.length > 8 ? " …" : ""}. Enter those by hand in the bank book if they are missing.
-            </p>
-          ) : null}
-        </div>
-      ) : <p className={NOTE_CARD}>The old dashboard has no bank book file.</p>}
+        <Card className="text-base">
+          <CardContent>
+            <p className="font-medium">Bank book (data/app/bank/book.json): {book.total} entries in the old dashboard</p>
+            <p className="mt-1 text-sm">{book.add.length} not here yet{book.add.length ? ` (${book.add[0].id} to ${book.add[book.add.length - 1].id})` : ""} · {book.update.length} voided or re-entered there since · {book.same} already the same here</p>
+            {book.conflicts.length ? (
+              <p className="mt-1 text-sm text-amber-700">
+                {book.conflicts.length} entry number{book.conflicts.length === 1 ? " holds" : "s hold"} a different transaction in each app (both apps took the number), left alone: {book.conflicts.slice(0, 8).map((c) => `${c.old.id} (old ${c.old.date} ${rs(c.old.amount)}, here ${c.here.date} ${rs(c.here.amount)})`).join("; ")}{book.conflicts.length > 8 ? " …" : ""}. Enter those by hand in the bank book if they are missing.
+              </p>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : <Card className="mt-4"><CardContent>The old dashboard has no bank book file.</CardContent></Card>}
       {lines || bookChanges ? (
         <form action={importOldBankAction} className="flex flex-wrap items-center gap-3">
-          {lines ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="statements" value="yes" defaultChecked /> {lines} statement lines</label> : null}
-          {bookChanges ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="book" value="yes" defaultChecked /> {book!.add.length} bank book entries{book!.update.length ? ` and ${book!.update.length} voids` : ""}</label> : null}
+          {lines ? <Label className="leading-normal font-normal"><Checkbox name="statements" value="yes" defaultChecked /> {lines} statement lines</Label> : null}
+          {bookChanges ? <Label className="leading-normal font-normal"><Checkbox name="book" value="yes" defaultChecked /> {book!.add.length} bank book entries{book!.update.length ? ` and ${book!.update.length} voids` : ""}</Label> : null}
           <Button type="submit">Bring these across</Button>
           <Link className="text-sm underline" href={href({ view: "import", old: undefined })}>cancel</Link>
         </form>

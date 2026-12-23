@@ -1,9 +1,11 @@
 import { Info } from "@/components/info";
 import { PERIOD_KEYS, PERIOD_LABELS } from "@/lib/constants";
 import type { FinanceSales, PeriodKey } from "@/lib/types";
-import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
+import { LinkTabs } from "@/components/link-tabs";
 import { requireModule } from "@/lib/access";
 import { isPeriodKey } from "@/lib/finance/periods";
 import { getFinanceSales } from "@/lib/live/finance-sales";
@@ -37,26 +39,27 @@ export default async function FinanceSalesPage({ searchParams }: { searchParams:
   return (
     <Shell title="Finance: sales and margin" email={email}>
       <FinanceNav active="sales" />
-      <div className="mt-4 flex flex-wrap gap-2 text-sm">
-        {(["stores", "categories"] as const).map((v) => (
-          <Link key={v} href={href(v, period)} className={`rounded-md px-3 py-1 ring-1 ring-foreground/10 ${v === view ? "bg-foreground text-background" : ""}`}>
-            {v === "stores" ? "Stores" : "Categories"}
-          </Link>
-        ))}
+      <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+        <LinkTabs
+          label="Sales views"
+          className="mt-0"
+          items={(["stores", "categories"] as const).map((v) => ({ href: href(v, period), label: v === "stores" ? "Stores" : "Categories", current: v === view }))}
+        />
         <span className="mx-2 text-muted-foreground">·</span>
-        {PERIOD_KEYS.map((k) => (
-          <Link key={k} href={href(view, k)} className={`rounded-md px-3 py-1 ring-1 ring-foreground/10 ${k === period ? "bg-foreground text-background" : ""}`}>
-            {PERIOD_LABELS[k]}
-          </Link>
-        ))}
+        {/* six periods wrap on a narrow screen, so the tab strip must grow with them */}
+        <LinkTabs
+          label="Period"
+          className="mt-0 min-w-0"
+          items={PERIOD_KEYS.map((k) => ({ href: href(view, k), label: PERIOD_LABELS[k], current: k === period }))}
+        />
       </div>
 
-      {error ? <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
+      {error ? <Alert variant="error" className="mt-4"><AlertDescription className="text-inherit">{error}</AlertDescription></Alert> : null}
 
       {data ? (
         <>
           <p className="mt-4 text-sm text-muted-foreground">{data.period.label}, {data.period.start} to {data.period.end}. Read from GTech at {data.generated} PKT. Cost found for {data.totals.match_pct.toFixed(1)}% of units. <Info>Sales include GST, net of returns and discounts, and include GiftKarte bills. Margin is shop sales without GST, less cost at MasterData prime cost. E-commerce orders carry no GST split, so their margin is blank.</Info></p>
-          {data.totals.ex_note ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-red-700 ring-1 ring-foreground/10">{data.totals.ex_note}</p> : null}
+          {data.totals.ex_note ? <Alert variant="error" className="mt-4"><AlertDescription className="text-inherit">{data.totals.ex_note}</AlertDescription></Alert> : null}
           <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
             <Stat label="Sales (with GST)" value={money(data.totals.sales)} />
             <Stat label="Shop sales without GST" value={money(data.totals.retail_ex_gst)} />
@@ -66,7 +69,8 @@ export default async function FinanceSalesPage({ searchParams }: { searchParams:
           </section>
 
           {view === "stores" ? (
-            <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+            <Card className="mt-4 py-0">
+              <CardContent className="px-0">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -111,9 +115,11 @@ export default async function FinanceSalesPage({ searchParams }: { searchParams:
                 </TableBody>
               </Table>
               {data.stores.length === 0 ? <p className="p-4 text-sm text-muted-foreground">No sales in this period.</p> : null}
-            </div>
+              </CardContent>
+            </Card>
           ) : (
-            <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+            <Card className="mt-4 py-0">
+              <CardContent className="px-0">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -150,7 +156,8 @@ export default async function FinanceSalesPage({ searchParams }: { searchParams:
                 Sales and share include e-commerce. Gross profit and margin are the shop part only, without GST. Tier: Core is the categories
                 making the first 60% of sales, Supporting up to 90%, then Long tail.
               </p>
-            </div>
+              </CardContent>
+            </Card>
           )}
         </>
       ) : null}
@@ -160,9 +167,11 @@ export default async function FinanceSalesPage({ searchParams }: { searchParams:
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+      </CardContent>
+    </Card>
   );
 }

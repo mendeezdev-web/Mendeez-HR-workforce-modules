@@ -3,7 +3,10 @@ import type { TargetsMonthRow, TargetsTargetsDoc } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
+import { LinkTabs } from "@/components/link-tabs";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -38,7 +41,9 @@ export default async function MonthTargetsPage({ searchParams }: { searchParams:
   if (!allowed) {
     return (
       <Shell title="Month targets" email={email}>
-        <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">Shop targets are set by head office. Ask the retail manager or the CEO to set this month&apos;s target.</p>
+        <Card className="mt-4">
+          <CardContent>Shop targets are set by head office. Ask the retail manager or the CEO to set this month&apos;s target.</CardContent>
+        </Card>
       </Shell>
     );
   }
@@ -79,16 +84,21 @@ export default async function MonthTargetsPage({ searchParams }: { searchParams:
       <p className="mt-2 text-sm">
         <Link href={`/retail/roster?month=${month}`} className="underline underline-offset-2">Open the roster for {monthLabel(month)}</Link>
       </p>
-      {flag ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${q.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{flag}</p> : null}
-      {readError ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{readError}</p> : null}
+      {flag ? (
+        <Alert variant={q.ok ? "success" : "error"} className="mt-4">
+          <AlertDescription className="text-inherit">{flag}</AlertDescription>
+        </Alert>
+      ) : null}
+      {readError ? (
+        <Card className="mt-4">
+          <CardContent>{readError}</CardContent>
+        </Card>
+      ) : null}
 
-      <div className="mt-4 flex flex-wrap gap-2">
-        {window.map((m) => (
-          <Link key={m} href={`/retail/targets?month=${m}`} className={m === month ? "rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-md bg-card px-3 py-1.5 text-sm ring-1 ring-foreground/10"}>
-            {monthLabel(m)}
-          </Link>
-        ))}
-      </div>
+      <LinkTabs
+        label="Month"
+        items={window.map((m) => ({ href: `/retail/targets?month=${m}`, label: monthLabel(m), current: m === month }))}
+      />
 
       <p className="mt-4 text-sm text-muted-foreground">
         {row
@@ -99,7 +109,7 @@ export default async function MonthTargetsPage({ searchParams }: { searchParams:
       {!readError && codes.length ? (
         <form action={saveMonthTargets} className="mt-4 grid gap-4">
           <input type="hidden" name="month" value={month} />
-          <div className="overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Card className="py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -138,10 +148,10 @@ export default async function MonthTargetsPage({ searchParams }: { searchParams:
                 </TableRow>
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           <div className="grid gap-2">
             <Label htmlFor="note">Note (optional)</Label>
-            <Textarea id="note" name="note" rows={2} maxLength={1000} />
+            <Textarea id="note" name="note" rows={2} maxLength={1000} className="field-sizing-fixed" />
           </div>
           <div>
             <Button type="submit">Save targets for {monthLabel(month)}</Button>

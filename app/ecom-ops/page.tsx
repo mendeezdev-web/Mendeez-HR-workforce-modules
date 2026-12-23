@@ -6,8 +6,11 @@ import { FieldSelect } from "@/components/field-select";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { NavMenu } from "@/components/nav-menu";
 import { SubmitMenu } from "@/components/submit-menu";
+import { Disclosure } from "@/components/disclosure";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { finishIssue, recordIssue, recordOutcome } from "@/lib/actions/ecom-ops";
 import { Shell } from "@/components/shell";
@@ -21,6 +24,9 @@ import { pktToday } from "@/lib/services/dates";
 export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+
+// a label with its field under it
+const FIELD_LABEL = "grid justify-items-start gap-1 leading-normal font-normal";
 
 // The board's first build reads 60 days of Shopify orders and every PostEx parcel, which can take a minute. Past the
 // wait the page says so; the build keeps going and the next load shows it.
@@ -56,7 +62,7 @@ export default async function EcomOpsPage({ searchParams }: { searchParams: Prom
         />
       </div>
       {/* keyed on the desk: the header and the desk menu show at once; the board (up to 25 s cold) streams in */}
-      <Suspense key={view} fallback={<BlockLoading label={ECOM_OPS_VIEWS.find((v) => v[0] === view)?.[1] || "the desk"} />}>
+      <Suspense key={view} fallback={<BlockLoading label={ECOM_OPS_VIEWS.find((v) => v[0] === view)?.[1] || "the desk"} kind={view === "today" || view === "couriers" ? "tiles" : "table"} />}>
         <OpsBody view={view} q={q} page={page} email={email} />
       </Suspense>
     </Shell>
@@ -98,14 +104,20 @@ async function OpsBody({ view, q, page, email }: { view: EcomOpsView; q: OpsQuer
 
   return (
     <>
-      {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      {error ? (
+        <Card className="mt-4">
+          <CardContent>{error}</CardContent>
+        </Card>
+      ) : null}
       {board && view === "today" ? <TodayView board={board} card={q.card} clock={q.clock} page={page} /> : null}
       {board && view === "delayed" ? <DelayedView board={board} courier={q.courier} page={page} /> : null}
       {board && view === "couriers" ? <CouriersView board={board} courier={q.courier} state={q.state} page={page} showMoney={!shopLock(email)} history={history} range={range} older={olderParcels} imported={{ id: q.imported, rows: q.rows, courier: q.co, error: q.err?.slice(0, 300), finance: canOpen(email, "finance") }} /> : null}
       {data && !data.postex ? (
-        <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
-          Tracking, failed deliveries, and courier settlement stay blank until POSTEX_API_TOKEN and POSTEX_API_BASE are in mendeez-live/.env.local. They are not filled from an old file.
-        </p>
+        <Card className="mt-4">
+          <CardContent>
+            Tracking, failed deliveries, and courier settlement stay blank until POSTEX_API_TOKEN and POSTEX_API_BASE are in mendeez-live/.env.local. They are not filled from an old file.
+          </CardContent>
+        </Card>
       ) : null}
       {data && view === "confirm" ? <Orders rows={data.confirm} view="confirm" page={page} note={`${data.confirm.length} cash-on-delivery orders from the last 7 days that are still open and not confirmed.`} /> : null}
       {data && view === "dispatch" ? (
@@ -126,48 +138,49 @@ function Orders({ rows, view, note, page }: { rows: OpsOrder[]; view: string; no
   return (
     <>
       <p className="mt-4 text-sm text-muted-foreground">{note}</p>
-      <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Order</TableHead>
-              <TableHead>Customer · city</TableHead>
-              <TableHead>Items</TableHead>
-              <TableHead className="text-right">Total</TableHead>
-              <TableHead>Desk</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.length === 0 ? (
-              <TableRow><TableCell className="text-muted-foreground" colSpan={5}>Nothing in this list.</TableCell></TableRow>
-            ) : list.rows.map((o) => (
-              <TableRow key={o.name}>
-                <TableCell>{o.name}<span className="block text-neutral-400">{o.at} · {o.ageHours}h · {o.cod ? "COD" : "Prepaid"}</span></TableCell>
-                <TableCell>{o.contact ? <span className="block font-medium">{o.contact}</span> : null}{o.phone ? <a href={`tel:${o.phone}`} className="block text-xs underline">{o.phone}</a> : null}{o.city || "—"}{o.flags.length ? <span className="block text-neutral-400">{o.flags.join(" · ")}</span> : null}</TableCell>
-                <TableCell>{o.items}</TableCell>
-                <TableCell className="text-right">Rs {pkr.format(Math.round(o.total))}</TableCell>
-                <TableCell>
-                  {o.outcome ? <span className="block mb-1">{o.outcome.replace("_", " ")}</span> : null}
-                  {o.outcomeHist?.length ? (
-              <details className="mb-1 text-muted-foreground">
-                <summary className="cursor-pointer">{o.outcomeHist.length} earlier</summary>
-                {o.outcomeHist.map((h) => <span key={h} className="block">{h}</span>)}
-              </details>
-            ) : null}
-                  {view === "returns" || view === "cod" ? o.fulfillment : (
-                    <form id={`order-${o.name.replace(/[^a-zA-Z0-9]/g, "")}`} action={recordOutcome}>
-                      <input type="hidden" name="order" value={o.name} />
-                      <input type="hidden" name="view" value={view} />
-                      <input type="hidden" name="back" value={`/ecom-ops?view=${view}`} />
-                      <SubmitMenu form={`order-${o.name.replace(/[^a-zA-Z0-9]/g, "")}`} label="Outcome" name="outcome" items={OUTCOMES.map(([id, label]) => ({ value: id, label }))} />
-                    </form>
-                  )}
-                </TableCell>
+      <Card className="mt-2 py-0">
+        <CardContent className="px-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Order</TableHead>
+                <TableHead>Customer · city</TableHead>
+                <TableHead>Items</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+                <TableHead>Desk</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+            </TableHeader>
+            <TableBody>
+              {rows.length === 0 ? (
+                <TableRow><TableCell className="text-muted-foreground" colSpan={5}>Nothing in this list.</TableCell></TableRow>
+              ) : list.rows.map((o) => (
+                <TableRow key={o.name}>
+                  <TableCell>{o.name}<span className="block text-neutral-400">{o.at} · {o.ageHours}h · {o.cod ? "COD" : "Prepaid"}</span></TableCell>
+                  <TableCell>{o.contact ? <span className="block font-medium">{o.contact}</span> : null}{o.phone ? <a href={`tel:${o.phone}`} className="block text-xs underline">{o.phone}</a> : null}{o.city || "—"}{o.flags.length ? <span className="block text-neutral-400">{o.flags.join(" · ")}</span> : null}</TableCell>
+                  <TableCell>{o.items}</TableCell>
+                  <TableCell className="text-right">Rs {pkr.format(Math.round(o.total))}</TableCell>
+                  <TableCell>
+                    {o.outcome ? <span className="block mb-1">{o.outcome.replace("_", " ")}</span> : null}
+                    {o.outcomeHist?.length ? (
+                      <Disclosure summary={<>{o.outcomeHist.length} earlier</>} className="mb-1 text-muted-foreground" triggerClassName="flex-none justify-start gap-1 py-0 font-normal" contentClassName="pb-0">
+                        {o.outcomeHist.map((h) => <span key={h} className="block">{h}</span>)}
+                      </Disclosure>
+                    ) : null}
+                    {view === "returns" || view === "cod" ? o.fulfillment : (
+                      <form id={`order-${o.name.replace(/[^a-zA-Z0-9]/g, "")}`} action={recordOutcome}>
+                        <input type="hidden" name="order" value={o.name} />
+                        <input type="hidden" name="view" value={view} />
+                        <input type="hidden" name="back" value={`/ecom-ops?view=${view}`} />
+                        <SubmitMenu form={`order-${o.name.replace(/[^a-zA-Z0-9]/g, "")}`} label="Outcome" name="outcome" items={OUTCOMES.map(([id, label]) => ({ value: id, label }))} />
+                      </form>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
       <Pager {...list} href={(n) => pageHref("/ecom-ops", { view }, n)} />
     </>
   );
@@ -179,31 +192,33 @@ function Issues({ rows, page, view }: { rows: { id: number; order: string; type:
     <>
       <p className="mt-4 text-sm text-muted-foreground">A note for the team. It does not open a courier ticket.</p>
       <form action={recordIssue} className="mt-3 flex flex-wrap items-end gap-3">
-        <label className="text-sm"><span className="block text-muted-foreground mb-1">Order</span><Input name="order" className="w-32" /></label>
-        <label className="text-sm"><span className="block text-muted-foreground mb-1">Type</span>
+        <Label className={FIELD_LABEL}><span className="block text-muted-foreground">Order</span><Input name="order" className="w-32" /></Label>
+        <Label className={FIELD_LABEL}><span className="block text-muted-foreground">Type</span>
           <FieldSelect name="type" defaultValue="late" options={[{ value: "late", label: "Late delivery" }, { value: "wrong", label: "Wrong or missing" }, { value: "quality", label: "Quality" }, { value: "size", label: "Size or exchange" }, { value: "refund", label: "Refund" }, { value: "rider", label: "Rider" }, { value: "other", label: "Other" }]} />
-        </label>
-        <label className="text-sm"><span className="block text-muted-foreground mb-1">Note</span><Input name="note" className="w-64" /></label>
+        </Label>
+        <Label className={FIELD_LABEL}><span className="block text-muted-foreground">Note</span><Input name="note" className="w-64" /></Label>
         <Button type="submit">Add</Button>
       </form>
-      <div className="mt-3 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
-        <Table>
-          <TableHeader><TableRow><TableHead>When</TableHead><TableHead>Order</TableHead><TableHead>Type</TableHead><TableHead>Note</TableHead><TableHead></TableHead></TableRow></TableHeader>
-          <TableBody>
-            {rows.length === 0 ? <TableRow><TableCell className="text-muted-foreground" colSpan={5}>No open issues.</TableCell></TableRow> : list.rows.map((i) => (
-              <TableRow key={i.id}>
-                <TableCell>{i.at}</TableCell>
-                <TableCell>{i.order}</TableCell>
-                <TableCell>{i.type}</TableCell>
-                <TableCell>{i.note}</TableCell>
-                <TableCell>
-                  <form action={finishIssue}><input type="hidden" name="id" value={i.id} /><Button variant="outline" size="sm" type="submit">Close</Button></form>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <Card className="mt-3 py-0">
+        <CardContent className="px-0">
+          <Table>
+            <TableHeader><TableRow><TableHead>When</TableHead><TableHead>Order</TableHead><TableHead>Type</TableHead><TableHead>Note</TableHead><TableHead></TableHead></TableRow></TableHeader>
+            <TableBody>
+              {rows.length === 0 ? <TableRow><TableCell className="text-muted-foreground" colSpan={5}>No open issues.</TableCell></TableRow> : list.rows.map((i) => (
+                <TableRow key={i.id}>
+                  <TableCell>{i.at}</TableCell>
+                  <TableCell>{i.order}</TableCell>
+                  <TableCell>{i.type}</TableCell>
+                  <TableCell>{i.note}</TableCell>
+                  <TableCell>
+                    <form action={finishIssue}><input type="hidden" name="id" value={i.id} /><Button variant="outline" size="sm" type="submit">Close</Button></form>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
       <Pager {...list} href={(n) => pageHref("/ecom-ops", { view }, n)} />
     </>
   );

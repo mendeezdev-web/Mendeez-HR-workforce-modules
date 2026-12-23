@@ -4,8 +4,10 @@ import { STUDIO_ADS_PER_FRAME, STUDIO_AD_SIZES } from "@/lib/constants";
 import type { StudioAd } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Slider } from "@/components/ui/slider";
 import { Chips, Field } from "@/components/studio/ui";
 import { fileUrl, upload } from "@/components/studio/image";
 import { Picture } from "@/components/studio/picture";
@@ -235,14 +237,17 @@ export function PhotoAd({ frameId, src, fileBase, product, saved }: { frameId: s
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field id="ad-shift-y" label="Move picture up or down">
-            <input id="ad-shift-y" type="range" min={0} max={100} value={s.shiftY} onChange={(e) => set({ shiftY: Number(e.target.value) })} className="w-full accent-foreground" />
+            <Slider id="ad-shift-y" aria-labelledby="ad-shift-y-label" min={0} max={100} value={[s.shiftY]} onValueChange={(v) => set({ shiftY: typeof v === "number" ? v : v[0] })} className="py-1.5" />
           </Field>
           <Field id="ad-shift-x" label="Move picture left or right">
-            <input id="ad-shift-x" type="range" min={0} max={100} value={s.shiftX} onChange={(e) => set({ shiftX: Number(e.target.value) })} className="w-full accent-foreground" />
+            <Slider id="ad-shift-x" aria-labelledby="ad-shift-x-label" min={0} max={100} value={[s.shiftX]} onValueChange={(v) => set({ shiftX: typeof v === "number" ? v : v[0] })} className="py-1.5" />
           </Field>
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
-          <Button size="lg" disabled={!img || !!working || full} onClick={save}>{working || "Save to dashboard"}</Button>
+          <Button size="lg" disabled={!img || !!working || full} onClick={save}>
+            {working ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
+            {working || "Save to dashboard"}
+          </Button>
           <Button size="lg" variant="outline" disabled={!img} onClick={download}>Download</Button>
         </div>
         {note ? <p className="text-sm" role="status">{note}</p> : null}
@@ -263,7 +268,7 @@ export function PhotoAd({ frameId, src, fileBase, product, saved }: { frameId: s
               <p className="truncate text-muted-foreground">{ad.size}{ad.headline ? ` · ${ad.headline}` : ""}</p>
               <div className="flex gap-x-3">
                 <a className="underline underline-offset-2" href={fileUrl(ad.path, `${fileBase}-ad-${ad.size.replace(":", "x")}.jpg`)}>Download</a>
-                <button type="button" className="text-muted-foreground underline underline-offset-2 disabled:opacity-50" disabled={!!working} onClick={() => void remove(ad.id)}>Delete</button>
+                <Button type="button" variant="link" size="xs" className="h-auto p-0 font-normal text-muted-foreground underline underline-offset-2" disabled={!!working} onClick={() => void remove(ad.id)}>Delete</Button>
               </div>
             </li>
           ))}

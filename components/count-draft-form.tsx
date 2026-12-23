@@ -5,6 +5,7 @@
 // a card left blank is caught here, before anything is sent. The draft is per shop, day and step (count or recount);
 // drafts of other days are dropped when the form opens.
 import { useEffect, useRef, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const PREFIX = "mz-count|";
 
@@ -110,9 +111,11 @@ export function CountDraftForm({
       }}
     >
       {blank ? (
-        <p className="col-span-full rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-          {blank === 1 ? "1 card still has" : `${blank} cards still have`} a blank box. Fill it in (type 0 if there are none), then submit again. Nothing you typed is lost.
-        </p>
+        <Alert variant="error" className="col-span-full">
+          <AlertDescription className="text-inherit">
+            {blank === 1 ? "1 card still has" : `${blank} cards still have`} a blank box. Fill it in (type 0 if there are none), then submit again. Nothing you typed is lost.
+          </AlertDescription>
+        </Alert>
       ) : null}
       {children}
     </form>

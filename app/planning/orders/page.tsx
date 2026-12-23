@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -82,9 +83,9 @@ export default async function OpenOrdersPage({ searchParams }: { searchParams: P
         lines={2}
         text="Every purchase order and production card that GTech shows as not fully received. GTech never closes an order by hand, so planning answers each one every week: coming (with the promised date), reduced (to how many pieces), cancelled, closed, or not known. That answer is what the stock picture and the Buy tab count as on order. An order nobody has answered stops counting once it is older than the grace period. Nothing here writes to GTech."
       />
-      {done ? <p className="mt-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{done}</p> : null}
-      {err ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p> : null}
-      {loadError ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{loadError}</p> : null}
+      {done ? <Alert variant="success" className="mt-3"><AlertDescription className="text-inherit">{done}</AlertDescription></Alert> : null}
+      {err ? <Alert variant="error" className="mt-3"><AlertDescription className="text-inherit">{err}</AlertDescription></Alert> : null}
+      {loadError ? <Alert variant="error" className="mt-3"><AlertDescription className="text-inherit">{loadError}</AlertDescription></Alert> : null}
 
       {view ? (
         <>
@@ -105,7 +106,7 @@ export default async function OpenOrdersPage({ searchParams }: { searchParams: P
             ))}
           </section>
 
-          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">
+          <Card className="mt-4"><CardContent className="flex flex-wrap items-center gap-3">
             <p className="min-w-0 flex-1">
               <span className="font-medium">Week {view.week}.</span>{" "}
               {view.attested
@@ -121,7 +122,7 @@ export default async function OpenOrdersPage({ searchParams }: { searchParams: P
                 <Button type="submit" size="sm" disabled={view.totals.need_answer > 0}>All open orders checked</Button>
               </form>
             ) : null}
-          </div>
+          </CardContent></Card>
 
           <form className="mt-4 flex flex-wrap items-end gap-2" action="/planning/orders">
             <NativeSelect name="show" defaultValue={show} aria-label="Which orders">
@@ -133,7 +134,7 @@ export default async function OpenOrdersPage({ searchParams }: { searchParams: P
             <Button type="submit" variant="outline">Show</Button>
           </form>
 
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Card className="mt-3 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -202,14 +203,14 @@ export default async function OpenOrdersPage({ searchParams }: { searchParams: P
                 ) : null}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           <Pager {...rows} href={(n) => pageHref("/planning/orders", { show: show === "need" ? undefined : show, q: q || undefined }, n)} />
 
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Receipts without a purchase order, last 90 days</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {view.totals.receipts_without_po} receipt line(s), {view.totals.receipts_without_po_unlinked} not explained. Say which order each belongs to, or why there is none.
           </p>
-          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Card className="mt-2 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -249,8 +250,8 @@ export default async function OpenOrdersPage({ searchParams }: { searchParams: P
                 ) : null}
               </TableBody>
             </Table>
-          </div>
-          {view.receipts_without_po.length > 40 ? <p className="mt-1 text-xs text-muted-foreground">Showing the newest 40 of {view.receipts_without_po.length}.</p> : null}
+          </CardContent></Card>
+          {view.receipts_without_po.length > 40 ?<p className="mt-1 text-xs text-muted-foreground">Showing the newest 40 of {view.receipts_without_po.length}.</p> : null}
 
           {view.receipts_orphan_po.length ? (
             <>

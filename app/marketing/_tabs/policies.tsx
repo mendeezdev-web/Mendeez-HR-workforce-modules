@@ -1,7 +1,8 @@
 import { Info } from "@/components/info";
-import { CARD } from "@/lib/constants";
 import type { MarketingPolicy } from "@/lib/types";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Disclosure } from "@/components/disclosure";
 import { Textarea } from "@/components/ui/textarea";
 import { answerPolicyGapAction, proposePolicyChangeAction } from "@/lib/actions/marketing";
 import { marketingPolicies } from "@/lib/live/marketing-policies";
@@ -33,47 +34,52 @@ export async function PoliciesTab({ ok, error }: { ok?: string; error?: string }
 function PolicyCard({ p }: { p: MarketingPolicy }) {
   const unanswered = p.gaps.filter((g) => !g.answered);
   return (
-    <div className={CARD}>
-      <p className="font-medium">
-        {p.title} <span className="text-xs text-muted-foreground">{p.id} · {p.status} · v{p.version}{p.edited ? " · edited on the Policy page" : ""}</span>
-      </p>
-      <p className="mt-2 text-sm">{p.rule || "No rule written yet."}</p>
-      {p.detail.length ? (
-        <ul className="mt-2 list-disc pl-5 text-xs text-muted-foreground">
-          {p.detail.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      ) : null}
+    <Card className="text-base">
+      <CardContent>
+        <p className="font-medium">
+          {p.title} <span className="text-xs text-muted-foreground">{p.id} · {p.status} · v{p.version}{p.edited ? " · edited on the Policy page" : ""}</span>
+        </p>
+        <p className="mt-2 text-sm">{p.rule || "No rule written yet."}</p>
+        {p.detail.length ? (
+          <ul className="mt-2 list-disc pl-5 text-xs text-muted-foreground">
+            {p.detail.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        ) : null}
 
-      {unanswered.map((g) => (
-        <form key={g.index} action={answerPolicyGapAction} className="mt-3 grid gap-2 rounded-lg border border-amber-500/40 p-3">
-          <input type="hidden" name="policy_id" value={p.id} />
-          <input type="hidden" name="index" value={g.index} />
-          <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Waiting on marketing</p>
-          <p className="text-sm font-medium">{g.field}</p>
-          <p className="text-xs text-muted-foreground">{g.prompt}</p>
-          <Textarea name="answer" rows={2} placeholder="Answer in a sentence. It is sent for approval, not published." />
-          <div>
-            <Button type="submit" size="sm">
-              Send answer for approval
-            </Button>
-          </div>
-        </form>
-      ))}
+        {unanswered.map((g) => (
+          <form key={g.index} action={answerPolicyGapAction} className="mt-3">
+            <input type="hidden" name="policy_id" value={p.id} />
+            <input type="hidden" name="index" value={g.index} />
+            <Card size="sm" className="rounded-lg ring-amber-500/40">
+              <CardContent className="grid gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Waiting on marketing</p>
+                <p className="text-sm font-medium">{g.field}</p>
+                <p className="text-xs text-muted-foreground">{g.prompt}</p>
+                <Textarea name="answer" rows={2} placeholder="Answer in a sentence. It is sent for approval, not published." />
+                <div>
+                  <Button type="submit" size="sm">
+                    Send answer for approval
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </form>
+        ))}
 
-      <details className="mt-3">
-        <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">Propose a change</summary>
-        <form action={proposePolicyChangeAction} className="mt-2 grid gap-2">
-          <input type="hidden" name="policy_id" value={p.id} />
-          <Textarea name="change" rows={3} placeholder="Describe what should change and why. Nothing changes until it is approved." />
-          <div>
-            <Button type="submit" size="sm" variant="outline">
-              Send proposal
-            </Button>
-          </div>
-        </form>
-      </details>
-    </div>
+        <Disclosure summary="Propose a change" className="mt-3" triggerClassName="py-0 text-xs font-medium text-muted-foreground hover:text-foreground hover:no-underline" contentClassName="px-1 pt-2 pb-1">
+          <form action={proposePolicyChangeAction} className="grid gap-2">
+            <input type="hidden" name="policy_id" value={p.id} />
+            <Textarea name="change" rows={3} placeholder="Describe what should change and why. Nothing changes until it is approved." />
+            <div>
+              <Button type="submit" size="sm" variant="outline">
+                Send proposal
+              </Button>
+            </div>
+          </form>
+        </Disclosure>
+      </CardContent>
+    </Card>
   );
 }

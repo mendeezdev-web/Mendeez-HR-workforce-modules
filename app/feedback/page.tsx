@@ -4,11 +4,13 @@ import Link from "next/link";
 import { Bug, CircleHelp, Lightbulb, MessageSquare, Mic, Send, Workflow, type LucideIcon } from "lucide-react";
 import { Shell } from "@/components/shell";
 import { LinkTabs } from "@/components/link-tabs";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { answerFeedbackAction, sendFeedbackAction } from "@/lib/actions/feedback";
 import { requireUser } from "@/lib/session";
@@ -82,7 +84,9 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
   return (
     <Shell title="Feedback" email={email} info={<>Tell the team about any problem with the app or how it works, what you need, or ask a question. Type it, or record a voice note in any language and it is written out in English. Add screenshots to show what you see. {admin ? "You see everyone's feedback and answer it here." : "You see your own feedback here, with the answer when it comes."}</>}>
       {message ? (
-        <p className={cn("rounded-lg px-4 py-3 text-sm font-medium", message[0] ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-red-500/15 text-red-700 dark:text-red-300")}>{message[1]}</p>
+        <Alert variant={message[0] ? "success" : "error"} className="px-4 py-3">
+          <AlertDescription className="font-medium text-inherit">{message[1]}</AlertDescription>
+        </Alert>
       ) : null}
 
       {admin && !readError ? (
@@ -104,21 +108,21 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
             <form action={sendFeedbackAction} className="grid gap-5">
               <fieldset className="grid gap-2">
                 <legend className="mb-2 text-sm font-medium">What is it?</legend>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <RadioGroup name="kind" required className="grid-cols-1 sm:grid-cols-2">
                   {FEEDBACK_KINDS.map((k) => {
                     const Icon = ICON[k.key];
                     return (
-                      <label
+                      <Label
                         key={k.key}
-                        className="flex cursor-pointer items-center gap-3 sm:last:odd:col-span-2 rounded-lg border bg-background px-3 py-3 text-sm transition-colors hover:bg-muted has-checked:border-primary has-checked:bg-primary/10 has-focus-visible:ring-2 has-focus-visible:ring-ring/50"
+                        className="cursor-pointer gap-3 sm:last:odd:col-span-2 rounded-lg border bg-background px-3 py-3 leading-normal font-normal transition-colors hover:bg-muted has-checked:border-primary has-checked:bg-primary/10 has-focus-visible:ring-2 has-focus-visible:ring-ring/50"
                       >
-                        <input type="radio" name="kind" value={k.key} required className="sr-only" />
+                        <RadioGroupItem value={k.key} className="sr-only absolute" />
                         <span className={cn("grid size-8 flex-none place-items-center rounded-md", TINT[k.key])}><Icon className="size-4" /></span>
                         <span className="font-medium">{k.label}</span>
-                      </label>
+                      </Label>
                     );
                   })}
-                </div>
+                </RadioGroup>
               </fieldset>
 
               <div className="grid gap-2">
@@ -158,7 +162,11 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
             <h2 className="text-lg font-semibold">Your feedback</h2>
           )}
 
-          {readError ? <p className="mt-4 rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-700 dark:text-red-300">Feedback could not be read. Nothing is lost; reload in a minute. ({readError.slice(0, 160)})</p> : null}
+          {readError ? (
+            <Alert variant="error" className="mt-4 px-4 py-3">
+              <AlertDescription className="text-inherit">Feedback could not be read. Nothing is lost; reload in a minute. ({readError.slice(0, 160)})</AlertDescription>
+            </Alert>
+          ) : null}
           {!readError && listed.length === 0 ? (
             <Card className="mt-4">
               <CardContent className="grid place-items-center gap-2 py-12 text-center">
@@ -210,10 +218,12 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
                       ) : null}
 
                       {f.reply && !everyone ? (
-                        <div className="rounded-lg border-l-4 border-primary bg-muted/60 px-4 py-3">
-                          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Reply from the team{f.reply_at ? ` · ${when(f.reply_at)}` : ""}</p>
-                          <p className="mt-1 text-[15px] leading-relaxed whitespace-pre-wrap">{f.reply}</p>
-                        </div>
+                        <Alert className="border-0 border-l-4 border-primary bg-muted/60 px-4 py-3">
+                          <AlertDescription className="text-inherit">
+                            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Reply from the team{f.reply_at ? ` · ${when(f.reply_at)}` : ""}</p>
+                            <p className="mt-1 text-[15px] leading-relaxed whitespace-pre-wrap">{f.reply}</p>
+                          </AlertDescription>
+                        </Alert>
                       ) : null}
 
                       {everyone ? (

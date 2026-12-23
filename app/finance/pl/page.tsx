@@ -24,6 +24,10 @@ import { inputsFor } from "@/lib/records/finance-inputs";
 import { saveFinanceInputs } from "@/lib/actions/finance";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { LinkTabs } from "@/components/link-tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +42,7 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
   if (!glConfigured()) {
     return (
       <Shell title="Profit and loss" email={email}>
-        <p className="rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">The ledger key is not set. Add GTECH_API_KEY to .env.local, then restart.</p>
+        <Card><CardContent>The ledger key is not set. Add GTECH_API_KEY to .env.local, then restart.</CardContent></Card>
       </Shell>
     );
   }
@@ -60,7 +64,7 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
   if (!gl) {
     return (
       <Shell title="Profit and loss" email={email}>
-        <p className="rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{error}</p>
+        <Card><CardContent>{error}</CardContent></Card>
       </Shell>
     );
   }
@@ -86,35 +90,46 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
         text={`${gl.from} to ${gl.to}, as the ledger records it. Pre-close: the year-end entries are not in yet. The first figure is the ledger's revenue line, which is not the audited net sales (see the bridge below). Margins are on that revenue. The typed adjustment is entered below and is shown here on its own line.`}
       />
 
-      <nav className="mt-3 flex flex-wrap gap-2 text-sm">
-        {monthChoices.map((m) => (
-          <Link key={m} href={m === current ? "/finance/pl" : `/finance/pl?m=${m}`} className={m === month ? "rounded-md bg-foreground px-2 py-1 text-background" : "rounded-md px-2 py-1 underline"}>{m}</Link>
-        ))}
-        <Link href={`/finance/pl?fy=${fyOf(current)}`} className="rounded-md px-2 py-1 font-medium underline">Year {fyOf(current)} so far</Link>
-      </nav>
+      {/* many months wrap on to more lines, so the tab strip must grow with them */}
+      <LinkTabs
+        label="Profit and loss months"
+        className="mt-3"
+        items={[
+          ...monthChoices.map((m) => ({ href: m === current ? "/finance/pl" : `/finance/pl?m=${m}`, label: m, current: m === month })),
+          { href: `/finance/pl?fy=${fyOf(current)}`, label: `Year ${fyOf(current)} so far`, current: false },
+        ]}
+      />
 
       {caveat.text ? (
-        <p className={`mt-3 rounded-xl p-3 text-sm ring-1 ${caveat.level === "warn" ? "bg-amber-50 text-amber-900 ring-amber-300" : "bg-card ring-foreground/10"}`}>{caveat.text}</p>
+        caveat.level === "warn" ? (
+          <Alert variant="warning" className="mt-3"><AlertDescription className="text-inherit">{caveat.text}</AlertDescription></Alert>
+        ) : (
+          <Card size="sm" className="mt-3"><CardContent>{caveat.text}</CardContent></Card>
+        )
       ) : null}
 
-      <form action={saveFinanceInputs} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 flex flex-wrap gap-3 items-end">
-        <input type="hidden" name="month" value={month} />
-        <input type="hidden" name="back" value="pl" />
-        <label className="text-sm">
-          <span className="block text-muted-foreground mb-1">Input GST for {month}</span>
-          <Input name="inputGst" defaultValue={typed.inputGst ?? ""} className="w-40" />
-        </label>
-        <label className="text-sm">
-          <span className="block text-muted-foreground mb-1">P&L adjustment</span>
-          <Input name="adjustment" defaultValue={typed.adjustment ?? ""} className="w-40" />
-        </label>
-        <label className="text-sm">
-          <span className="block text-muted-foreground mb-1">Note</span>
-          <Input name="note" defaultValue={typed.note} className="w-64" />
-        </label>
-        <Button type="submit">Save</Button>
-        {q.saved ? <p className="w-full text-sm text-emerald-700">Saved for {month}.</p> : null}
-        {q.e ? <p className="w-full text-sm text-red-700">{PL_ERRORS}</p> : null}
+      <form action={saveFinanceInputs} className="mt-4">
+        <Card>
+          <CardContent className="flex flex-wrap gap-3 items-end">
+            <input type="hidden" name="month" value={month} />
+            <input type="hidden" name="back" value="pl" />
+            <Label className="grid justify-items-start gap-1 leading-normal font-normal">
+              <span className="text-muted-foreground">Input GST for {month}</span>
+              <Input name="inputGst" defaultValue={typed.inputGst ?? ""} className="w-40" />
+            </Label>
+            <Label className="grid justify-items-start gap-1 leading-normal font-normal">
+              <span className="text-muted-foreground">P&L adjustment</span>
+              <Input name="adjustment" defaultValue={typed.adjustment ?? ""} className="w-40" />
+            </Label>
+            <Label className="grid justify-items-start gap-1 leading-normal font-normal">
+              <span className="text-muted-foreground">Note</span>
+              <Input name="note" defaultValue={typed.note} className="w-64" />
+            </Label>
+            <Button type="submit">Save</Button>
+            {q.saved ? <p className="w-full text-sm text-emerald-700">Saved for {month}.</p> : null}
+            {q.e ? <p className="w-full text-sm text-red-700">{PL_ERRORS}</p> : null}
+          </CardContent>
+        </Card>
       </form>
 
       <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -124,7 +139,8 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
         <Stat label="Net" value={money(pl.net)} sub={pl.netAfterAdjustment == null ? "no adjustment typed" : `after adjustment ${money(pl.netAfterAdjustment)}`} />
       </section>
 
-      <div className="mt-4 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <Card className="mt-4 py-0">
+        <CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -150,11 +166,16 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
             ) : null}
           </TableBody>
         </Table>
-      </div>
+        </CardContent>
+      </Card>
 
-      <section className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-        <p>Sales {money(pl.revenue)} + other income {money(pl.otherIncome)} − cost of sales {money(pl.costOfSales)} − overheads {money(pl.opex)} = operating profit {money(pl.operatingProfit)}.</p>
-        <p className="mt-1">Less financial cost {money(pl.financialCost)} and taxation {money(pl.taxation)} gives net {money(pl.net)}.</p>
+      <section className="mt-4">
+        <Card>
+          <CardContent>
+            <p>Sales {money(pl.revenue)} + other income {money(pl.otherIncome)} − cost of sales {money(pl.costOfSales)} − overheads {money(pl.opex)} = operating profit {money(pl.operatingProfit)}.</p>
+            <p className="mt-1">Less financial cost {money(pl.financialCost)} and taxation {money(pl.taxation)} gives net {money(pl.net)}.</p>
+          </CardContent>
+        </Card>
       </section>
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Audited, by month{" "}<Info>From Shoaib&apos;s management accounts, not the ledger. A blank cell means the accounts do not give that line for the month.</Info></h2>
@@ -162,7 +183,8 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
         <p className="mt-2 text-sm">The management accounts do not have {month} yet{lastAudited ? `; the latest month they cover is ${lastAudited}` : ""}.</p>
       )}
       {recent.length ? (
-        <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+        <Card className="mt-2 py-0">
+          <CardContent className="px-0">
           <Table>
             <TableHeader>
               <TableRow>
@@ -193,7 +215,8 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
               ))}
             </TableBody>
           </Table>
-        </div>
+          </CardContent>
+        </Card>
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">No audited months are stored yet. Upload the audited P&amp;L on the import page.</p>
       )}
@@ -201,7 +224,8 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
       {years.length ? (
         <>
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Audited, by financial year (July to June)</h2>
-          <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+          <Card className="mt-2 py-0">
+            <CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -225,12 +249,14 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
                 ))}
               </TableBody>
             </Table>
-          </div>
+            </CardContent>
+          </Card>
         </>
       ) : null}
 
       <h2 id="bridge" className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">From sale including GST to net sales{" "}<Info>Audited net sales = sale including GST − output GST + input GST. Finance types the two GST figures for each month. The last two columns show how far the ledger&apos;s revenue is from the audited net sales; the last two columns test the idea that the ledger leaves out GST and the audited figure has it in: for May 2026 the ledger plus 18% GST is within 0.4% of the audited net sales. Confirm with Shoaib before relying on it.</Info></h2>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <Card className="mt-2 py-0">
+        <CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -263,24 +289,29 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
             ))}
           </TableBody>
         </Table>
-      </div>
+        </CardContent>
+      </Card>
       <p className="mt-2 text-xs text-muted-foreground">The ledger column is filled only for the month on show. A check that is not close to zero means the typed GST or the audited figures need a second look.</p>
-      <form action={saveGstBridge} className="mt-3 flex flex-wrap items-end gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-        <label className="text-sm">
-          <span className="mb-1 block text-muted-foreground">Month</span>
-          <Input name="month" defaultValue={month} className="w-32" />
-        </label>
-        <label className="text-sm">
-          <span className="mb-1 block text-muted-foreground">Output GST</span>
-          <Input name="output" defaultValue={bridge?.doc.months[month]?.output ?? ""} className="w-40" />
-        </label>
-        <label className="text-sm">
-          <span className="mb-1 block text-muted-foreground">Input GST</span>
-          <Input name="input" defaultValue={bridge?.doc.months[month]?.input ?? ""} className="w-40" />
-        </label>
-        <Button type="submit">Save GST</Button>
-        <Button type="submit" formAction={importOldGstBridge} variant="outline">Bring across from the old dashboard</Button>
-        {gstMsg ? <p className="w-full text-sm">{gstMsg}</p> : null}
+      <form action={saveGstBridge} className="mt-3">
+        <Card>
+          <CardContent className="flex flex-wrap items-end gap-3">
+            <Label className="grid justify-items-start gap-1 leading-normal font-normal">
+              <span className="text-muted-foreground">Month</span>
+              <Input name="month" defaultValue={month} className="w-32" />
+            </Label>
+            <Label className="grid justify-items-start gap-1 leading-normal font-normal">
+              <span className="text-muted-foreground">Output GST</span>
+              <Input name="output" defaultValue={bridge?.doc.months[month]?.output ?? ""} className="w-40" />
+            </Label>
+            <Label className="grid justify-items-start gap-1 leading-normal font-normal">
+              <span className="text-muted-foreground">Input GST</span>
+              <Input name="input" defaultValue={bridge?.doc.months[month]?.input ?? ""} className="w-40" />
+            </Label>
+            <Button type="submit">Save GST</Button>
+            <Button type="submit" formAction={importOldGstBridge} variant="outline">Bring across from the old dashboard</Button>
+            {gstMsg ? <p className="w-full text-sm">{gstMsg}</p> : null}
+          </CardContent>
+        </Card>
       </form>
 
       <p className="mt-6 flex flex-wrap gap-4 text-sm">
@@ -294,11 +325,13 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
-      {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+        {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -315,14 +348,16 @@ async function FyView({ email, fy, current }: { email: string; fy: string; curre
   return (
     <Shell title="Profit and loss" email={email}>
       <p className="text-sm text-muted-foreground">Financial year {fy} (July to June): the closed months only, added up from the ledger. The month still open is left out. The ledger posts most cost of sales at month end, so closed months before the accounts are audited can still be overstated.</p>
-      <nav className="mt-3 flex flex-wrap gap-2 text-sm">
-        <Link href="/finance/pl" className="rounded-md px-2 py-1 underline">Back to this month</Link>
-        {[fyOf(current), previousFy(fyOf(current))].map((f) => (
-          <Link key={f} href={`/finance/pl?fy=${f}`} className={f === fy ? "rounded-md bg-foreground px-2 py-1 text-background" : "rounded-md px-2 py-1 underline"}>Year {f}</Link>
-        ))}
-      </nav>
-      {!months.length ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">No month of {fy} has closed yet.</p> : null}
-      {missing.length ? <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-300">Not read from the ledger yet: {missing.join(", ")}. Each month takes about 20 seconds the first time. Reload in a minute; the totals below leave these months out until then.</p> : null}
+      <LinkTabs
+        label="Financial years"
+        className="mt-3"
+        items={[
+          { href: "/finance/pl", label: "Back to this month", current: false },
+          ...[fyOf(current), previousFy(fyOf(current))].map((f) => ({ href: `/finance/pl?fy=${f}`, label: `Year ${f}`, current: f === fy })),
+        ]}
+      />
+      {!months.length ? <Card className="mt-4"><CardContent>No month of {fy} has closed yet.</CardContent></Card> : null}
+      {missing.length ? <Alert variant="warning" className="mt-3"><AlertDescription className="text-inherit">Not read from the ledger yet: {missing.join(", ")}. Each month takes about 20 seconds the first time. Reload in a minute; the totals below leave these months out until then.</AlertDescription></Alert> : null}
       {ready.length ? (
         <>
           <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -331,7 +366,8 @@ async function FyView({ email, fy, current }: { email: string; fy: string; curre
             <Stat label="Operating profit" value={money(total.operatingProfit)} />
             <Stat label="Net" value={money(total.net)} sub={`${inAudit} of these months have audited accounts`} />
           </section>
-          <div className="mt-4 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+          <Card className="mt-4 py-0">
+            <CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -356,7 +392,8 @@ async function FyView({ email, fy, current }: { email: string; fy: string; curre
                 ))}
               </TableBody>
             </Table>
-          </div>
+            </CardContent>
+          </Card>
         </>
       ) : null}
     </Shell>

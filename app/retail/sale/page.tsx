@@ -4,6 +4,7 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { SaleBoard } from "@/components/sale-board";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
 import { getRetailSale } from "@/lib/live/retail-sale";
@@ -55,7 +56,11 @@ export default async function RetailSalePage({
 
   return (
     <Shell title={data?.name || "Red November"} email={email}>
-      {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">{error}</p> : null}
+      {error ? (
+        <Card className="mt-4">
+          <CardContent>{error}</CardContent>
+        </Card>
+      ) : null}
       {data ? <SaleBoard data={data} area={area} href={href} /> : null}
       {data ? <More data={data} area={area} areaParam={area || (own ? "all" : "")} dayPage={readPage(q.day)} /> : null}
     </Shell>
@@ -70,7 +75,7 @@ function More({ data, area, areaParam, dayPage }: { data: RetailSale; area: stri
     <>
       <Morning shops={shops} preview={data.preview} />
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">All shops, day by day in figures</h2>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-2 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -94,13 +99,13 @@ function More({ data, area, areaParam, dayPage }: { data: RetailSale; area: stri
             })}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <Pager {...days} href={(n) => pageHref("/retail/sale", { area: areaParam || undefined }, n, "day")} />
       {data.visits.length ? (
         <>
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">This week’s visits</h2>
           <ReadMore text={`Every shop at least once. The shops furthest behind their pace get a second visit${data.preview ? ", and before launch the biggest targets do" : ""}. A second visit is not the next day.`} lines={2} className="mt-1 text-sm text-muted-foreground" />
-          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Card className="mt-2 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -118,7 +123,7 @@ function More({ data, area, areaParam, dayPage }: { data: RetailSale; area: stri
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
         </>
       ) : null}
       <ReadMore text="Online is orders typed into the till system. Sunday’s orders are usually entered on Monday, so one online day can look empty while the month total holds. The online page is the Shopify total." lines={3} className="mt-4 text-sm text-muted-foreground" />

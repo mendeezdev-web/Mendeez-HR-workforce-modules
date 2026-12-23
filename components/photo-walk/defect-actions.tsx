@@ -5,6 +5,7 @@ import type { DefectActionsResult } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
 // The buttons on one defect. A shop can say it is fixed; the next picture decides. Head office closes, reopens and
 // sets the category. The server checks all of this again; the buttons only show what the user may do.
@@ -51,16 +52,16 @@ export function DefectActions({
       {canClose ? <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => go("close")}>Close</Button> : null}
       {canReopen ? <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => go("reopen")}>Reopen</Button> : null}
       {canCategorise ? (
-        <select
+        <NativeSelect
+          size="sm"
           aria-label="Defect category"
-          className="rounded-md border bg-background px-2 py-1 text-sm"
           value={category}
           disabled={pending}
           onChange={(e) => go("category", e.target.value)}
         >
-          {!DEFECT_ACTIONS_CATEGORIES.some(([v]) => v === category) ? <option value={category}>{category || "No category"}</option> : null}
-          {DEFECT_ACTIONS_CATEGORIES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-        </select>
+          {!DEFECT_ACTIONS_CATEGORIES.some(([v]) => v === category) ? <NativeSelectOption value={category}>{category || "No category"}</NativeSelectOption> : null}
+          {DEFECT_ACTIONS_CATEGORIES.map(([v, t]) => <NativeSelectOption key={v} value={v}>{t}</NativeSelectOption>)}
+        </NativeSelect>
       ) : null}
       {message ? <span className="text-sm text-muted-foreground">{message}</span> : null}
     </div>

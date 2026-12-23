@@ -1,13 +1,19 @@
 import { Info } from "@/components/info";
-import { AD_SIGNALS, CARD, CREATIVE_FORMATS, CREATIVE_STATUSES, FIELD, PLAN_STATUS_LABEL, PLAN_TABS, SIGNAL_LABEL } from "@/lib/constants";
+import { AD_SIGNALS, CREATIVE_FORMATS, CREATIVE_STATUSES, PLAN_STATUS_LABEL, PLAN_TABS, SIGNAL_LABEL } from "@/lib/constants";
 import type { CreativePlan, PlanTab, WeekJob, WeekView } from "@/lib/types";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { FallbackNote } from "@/components/fallback-note";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import { addFreestyleJob, addFromEngineJob, addRequestJob, editJobAction, markShootDoneAction, saveSettingsAction, setJobStatus } from "@/lib/actions/creative-plan";
 import { getCreativeWeek } from "@/lib/live/creative-jobs";
 import { fallbackFor } from "@/lib/live/fallback-state";
@@ -55,11 +61,11 @@ function Mark({ job, tab }: { job: WeekJob; tab: PlanTab }) {
     <form action={setJobStatus} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="id" value={job.id} />
       <TabField tab={tab} />
-      <select name="status" defaultValue={job.status} className={FIELD}>
+      <NativeSelect name="status" defaultValue={job.status} className="[&>select]:h-9">
         {CREATIVE_STATUSES.map((s) => (
-          <option key={s} value={s}>{PLAN_STATUS_LABEL[s]}</option>
+          <NativeSelectOption key={s} value={s}>{PLAN_STATUS_LABEL[s]}</NativeSelectOption>
         ))}
-      </select>
+      </NativeSelect>
       <Input name="link" placeholder="Link once posted" className="h-9 w-48" />
       <Input name="note" placeholder="Note" className="h-9 w-40" />
       <Button type="submit" size="sm">Save</Button>
@@ -74,9 +80,9 @@ function Edit({ job, tab }: { job: WeekJob; tab: PlanTab }) {
       <TabField tab={tab} />
       <Input name="order" type="number" min={1} max={200} defaultValue={job.order} className="h-9 w-20" />
       <Input name="due" type="date" defaultValue={job.due ?? ""} className="h-9 w-40" />
-      <label className="flex items-center gap-1 text-xs text-muted-foreground">
-        <input type="checkbox" name="drop" /> Drop
-      </label>
+      <Label className="gap-1 text-xs leading-normal font-normal text-muted-foreground">
+        <Checkbox name="drop" /> Drop
+      </Label>
       <Button type="submit" size="sm" variant="outline">Update</Button>
     </form>
   );
@@ -131,46 +137,56 @@ function TodayTab({ week }: { week: WeekView }) {
   return (
     <>
       <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Jobs this week</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(week.jobs.length)}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{num.format(week.openCount)} still open</p>
-        </div>
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Designs in stock</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(t.designs ?? 0)}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{num.format(t.with_image ?? 0)} with image · {num.format(t.without_image ?? 0)} without</p>
-        </div>
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">On offer</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(t.on_offer ?? 0)}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{num.format(t.new_arrivals ?? 0)} new arrivals</p>
-        </div>
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Shoot list</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(week.feed.shoot_list.length)}</p>
-          <p className="mt-1 text-sm text-muted-foreground">designs that need a shoot</p>
-        </div>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Jobs this week</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(week.jobs.length)}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{num.format(week.openCount)} still open</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Designs in stock</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(t.designs ?? 0)}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{num.format(t.with_image ?? 0)} with image · {num.format(t.without_image ?? 0)} without</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">On offer</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(t.on_offer ?? 0)}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{num.format(t.new_arrivals ?? 0)} new arrivals</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Shoot list</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(week.feed.shoot_list.length)}</p>
+            <p className="mt-1 text-sm text-muted-foreground">designs that need a shoot</p>
+          </CardContent>
+        </Card>
       </section>
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Today&apos;s top three</h2>
       {week.todayTop.length ? (
         <section className="mt-2 grid gap-3 md:grid-cols-3">
           {week.todayTop.map((j) => (
-            <div key={j.id} className={CARD}>
-              <div className="flex gap-3">
-                <Thumb job={j} big />
-                <div className="min-w-0">
-                  <p className="text-xs uppercase tracking-wide text-muted-foreground">{SIGNAL_LABEL[j.signal] ?? j.signal} · due {j.due ?? "—"}</p>
-                  <p className="mt-1 font-medium">{j.desc}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">{j.format} · {j.channel}</p>
+            <Card key={j.id} className="text-base">
+              <CardContent>
+                <div className="flex gap-3">
+                  <Thumb job={j} big />
+                  <div className="min-w-0">
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">{SIGNAL_LABEL[j.signal] ?? j.signal} · due {j.due ?? "—"}</p>
+                    <p className="mt-1 font-medium">{j.desc}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{j.format} · {j.channel}</p>
+                  </div>
                 </div>
-              </div>
-              {j.message ? <ReadMore text={j.message} lines={2} className="mt-2 text-sm" /> : null}
-              <LiveLine live={j.live} />
-              <p className="mt-2"><Pill status={j.status} ad={isAdJob(j)} /></p>
-              <QuickMarks job={j} tab="today" className="mt-2" />
-            </div>
+                {j.message ? <ReadMore text={j.message} lines={2} className="mt-2 text-sm" /> : null}
+                <LiveLine live={j.live} />
+                <p className="mt-2"><Pill status={j.status} ad={isAdJob(j)} /></p>
+                <QuickMarks job={j} tab="today" className="mt-2" />
+              </CardContent>
+            </Card>
           ))}
         </section>
       ) : (
@@ -184,129 +200,147 @@ function WeekTab({ week, editor }: { week: WeekView; editor: boolean }) {
   return (
     <>
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">This week&apos;s jobs</h2>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>#</TableHead>
-              <TableHead>Due</TableHead>
-              <TableHead>Signal</TableHead>
-              <TableHead>Picture</TableHead>
-              <TableHead>Job</TableHead>
-              <TableHead>Format</TableHead>
-              <TableHead>Channel</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Mark</TableHead>
-              {editor ? <TableHead>Edit</TableHead> : null}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {week.jobs.map((j) => (
-              <TableRow key={j.id} className={j.dropped ? "opacity-50" : undefined}>
-                <TableCell className="tabular-nums">{j.order}</TableCell>
-                <TableCell className="whitespace-nowrap">{j.due ?? "—"}</TableCell>
-                <TableCell>{SIGNAL_LABEL[j.signal] ?? j.signal}</TableCell>
-                <TableCell><Thumb job={j} /></TableCell>
-                <TableCell>
-                  <div>{j.desc}</div>
-                  {j.message ? <ReadMore text={j.message} lines={2} className="mt-1 text-xs text-muted-foreground" /> : null}
-                  {j.adset?.name ? <div className="text-xs">For ad set {j.adset.name}</div> : null}
-                  {j.why ? <div className="text-xs text-muted-foreground">{j.why}</div> : null}
-                  {j.notes.length ? <ReadMore text={`Note: ${j.notes[j.notes.length - 1].text}`} lines={2} className="mt-1 text-xs" /> : null}
-                  <LiveLine live={j.live} />
-                  {j.went_live?.length ? (
-                    <div className="mt-1 text-xs text-emerald-700">
-                      Went live: {j.went_live.map((a) => `${a.name} (Rs ${rs.format(a.spend_7d)} in 7 days${a.roas != null ? `, ROAS ${a.roas}` : ""})`).join(" · ")}
-                    </div>
-                  ) : isAdJob(j) && j.status === "made" ? (
-                    <div className="mt-1 text-xs text-muted-foreground">{j.adset?.id ? "Not live in the ad set yet. " : ""}It is with Usman.</div>
-                  ) : j.adset && (j.status === "made" || j.status === "posted") ? (
-                    <div className="mt-1 text-xs text-muted-foreground">No new ad in this ad set yet.</div>
-                  ) : null}
-                  {j.offer_text ? <div className="text-xs">Offer: {j.offer_text}</div> : null}
-                  {j.links.length ? (
-                    <div className="text-xs">{j.links.map((l) => <a key={l} href={l} className="mr-2 underline" target="_blank" rel="noreferrer">link</a>)}</div>
-                  ) : null}
-                </TableCell>
-                <TableCell>{j.format}</TableCell>
-                <TableCell className="text-muted-foreground">{j.channel}</TableCell>
-                <TableCell><Pill status={j.status} ad={isAdJob(j)} /></TableCell>
-                <TableCell><QuickMarks job={j} tab="week" className="mb-2" /><Mark job={j} tab="week" /></TableCell>
-                {editor ? <TableCell><Edit job={j} tab="week" /></TableCell> : null}
+      <Card className="mt-2 py-0">
+        <CardContent className="px-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>#</TableHead>
+                <TableHead>Due</TableHead>
+                <TableHead>Signal</TableHead>
+                <TableHead>Picture</TableHead>
+                <TableHead>Job</TableHead>
+                <TableHead>Format</TableHead>
+                <TableHead>Channel</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Mark</TableHead>
+                {editor ? <TableHead>Edit</TableHead> : null}
               </TableRow>
-            ))}
-            {week.jobs.length === 0 ? (
-              <TableRow><TableCell colSpan={editor ? 10 : 9} className="text-muted-foreground">No jobs yet this week.</TableCell></TableRow>
-            ) : null}
-          </TableBody>
-        </Table>
-      </div>
+            </TableHeader>
+            <TableBody>
+              {week.jobs.map((j) => (
+                <TableRow key={j.id} className={j.dropped ? "opacity-50" : undefined}>
+                  <TableCell className="tabular-nums">{j.order}</TableCell>
+                  <TableCell className="whitespace-nowrap">{j.due ?? "—"}</TableCell>
+                  <TableCell>{SIGNAL_LABEL[j.signal] ?? j.signal}</TableCell>
+                  <TableCell><Thumb job={j} /></TableCell>
+                  <TableCell>
+                    <div>{j.desc}</div>
+                    {j.message ? <ReadMore text={j.message} lines={2} className="mt-1 text-xs text-muted-foreground" /> : null}
+                    {j.adset?.name ? <div className="text-xs">For ad set {j.adset.name}</div> : null}
+                    {j.why ? <div className="text-xs text-muted-foreground">{j.why}</div> : null}
+                    {j.notes.length ? <ReadMore text={`Note: ${j.notes[j.notes.length - 1].text}`} lines={2} className="mt-1 text-xs" /> : null}
+                    <LiveLine live={j.live} />
+                    {j.went_live?.length ? (
+                      <div className="mt-1 text-xs text-emerald-700">
+                        Went live: {j.went_live.map((a) => `${a.name} (Rs ${rs.format(a.spend_7d)} in 7 days${a.roas != null ? `, ROAS ${a.roas}` : ""})`).join(" · ")}
+                      </div>
+                    ) : isAdJob(j) && j.status === "made" ? (
+                      <div className="mt-1 text-xs text-muted-foreground">{j.adset?.id ? "Not live in the ad set yet. " : ""}It is with Usman.</div>
+                    ) : j.adset && (j.status === "made" || j.status === "posted") ? (
+                      <div className="mt-1 text-xs text-muted-foreground">No new ad in this ad set yet.</div>
+                    ) : null}
+                    {j.offer_text ? <div className="text-xs">Offer: {j.offer_text}</div> : null}
+                    {j.links.length ? (
+                      <div className="text-xs">{j.links.map((l) => <a key={l} href={l} className="mr-2 underline" target="_blank" rel="noreferrer">link</a>)}</div>
+                    ) : null}
+                  </TableCell>
+                  <TableCell>{j.format}</TableCell>
+                  <TableCell className="text-muted-foreground">{j.channel}</TableCell>
+                  <TableCell><Pill status={j.status} ad={isAdJob(j)} /></TableCell>
+                  <TableCell><QuickMarks job={j} tab="week" className="mb-2" /><Mark job={j} tab="week" /></TableCell>
+                  {editor ? <TableCell><Edit job={j} tab="week" /></TableCell> : null}
+                </TableRow>
+              ))}
+              {week.jobs.length === 0 ? (
+                <TableRow><TableCell colSpan={editor ? 10 : 9} className="text-muted-foreground">No jobs yet this week.</TableCell></TableRow>
+              ) : null}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       {editor ? (
         <div className="mt-6 grid gap-3 lg:grid-cols-2">
-          <form action={addFromEngineJob} className={`${CARD} grid gap-2`}>
-            <TabField tab="week" />
-            <p className="text-sm font-medium">Add a job from the engine list</p>
-            <select name="candidate_id" required className={FIELD} defaultValue="">
-              <option value="" disabled>Pick a design</option>
-              {week.candidates.map((c) => (
-                <option key={c.id} value={c.id}>{c.desc} · {SIGNAL_LABEL[c.signal] ?? c.signal}</option>
-              ))}
-            </select>
-            <div className="flex flex-wrap gap-2">
-              <select name="format" defaultValue="grid post" className={FIELD}>
-                {CREATIVE_FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
-              </select>
-              <Input name="due" type="date" className="h-9 w-44" />
-            </div>
-            <Input name="channel" placeholder="Channel (optional)" />
-            <Input name="message" placeholder="Caption or angle (optional)" />
-            <div><Button type="submit" size="sm">Add job</Button></div>
+          <form action={addFromEngineJob}>
+            <Card className="h-full">
+              <CardContent className="grid gap-2">
+                <TabField tab="week" />
+                <p className="text-sm font-medium">Add a job from the engine list</p>
+                <NativeSelect name="candidate_id" required className="w-full [&>select]:h-9" defaultValue="">
+                  <NativeSelectOption value="" disabled>Pick a design</NativeSelectOption>
+                  {week.candidates.map((c) => (
+                    <NativeSelectOption key={c.id} value={c.id}>{c.desc} · {SIGNAL_LABEL[c.signal] ?? c.signal}</NativeSelectOption>
+                  ))}
+                </NativeSelect>
+                <div className="flex flex-wrap gap-2">
+                  <NativeSelect name="format" defaultValue="grid post" className="[&>select]:h-9">
+                    {CREATIVE_FORMATS.map((f) => <NativeSelectOption key={f} value={f}>{f}</NativeSelectOption>)}
+                  </NativeSelect>
+                  <Input name="due" type="date" className="h-9 w-44" />
+                </div>
+                <Input name="channel" placeholder="Channel (optional)" />
+                <Input name="message" placeholder="Caption or angle (optional)" />
+                <div><Button type="submit" size="sm">Add job</Button></div>
+              </CardContent>
+            </Card>
           </form>
 
-          <form action={saveSettingsAction} className={`${CARD} grid gap-2`}>
-            <TabField tab="week" />
-            <p className="text-sm font-medium">Plan settings</p>
-            <label className="text-xs text-muted-foreground">Jobs a week (3 to 40)</label>
-            <Input name="week_jobs" type="number" min={3} max={40} defaultValue={week.settings.week_jobs} className="h-9 w-28" />
-            <label className="text-xs text-muted-foreground">Brand notes for the creative</label>
-            <textarea name="brand_notes" rows={4} defaultValue={week.settings.brand_notes} className="rounded-md border bg-background p-2 text-sm" />
-            <div><Button type="submit" size="sm">Save settings</Button></div>
-            <p className="text-xs text-muted-foreground"><Info label="How this works">A new week size applies to next week&apos;s plan. This week is only edited, never rebuilt.</Info></p>
+          <form action={saveSettingsAction}>
+            <Card className="h-full">
+              <CardContent className="grid gap-2">
+                <TabField tab="week" />
+                <p className="text-sm font-medium">Plan settings</p>
+                <Label className="text-xs leading-normal font-normal text-muted-foreground">Jobs a week (3 to 40)</Label>
+                <Input name="week_jobs" type="number" min={3} max={40} defaultValue={week.settings.week_jobs} className="h-9 w-28" />
+                <Label className="text-xs leading-normal font-normal text-muted-foreground">Brand notes for the creative</Label>
+                <Textarea name="brand_notes" rows={4} defaultValue={week.settings.brand_notes} className="field-sizing-fixed" />
+                <div><Button type="submit" size="sm">Save settings</Button></div>
+                <p className="text-xs text-muted-foreground"><Info label="How this works">A new week size applies to next week&apos;s plan. This week is only edited, never rebuilt.</Info></p>
+              </CardContent>
+            </Card>
           </form>
         </div>
       ) : null}
 
       <div className="mt-6 grid gap-3 lg:grid-cols-2">
-        <form action={addFreestyleJob} className={`${CARD} grid gap-2`}>
-          <TabField tab="week" />
-          <p className="text-sm font-medium">Add your own idea</p>
-          <Input name="title" required placeholder="What is it?" />
-          <div className="flex flex-wrap gap-2">
-            <select name="format" defaultValue="grid post" className={FIELD}>
-              {CREATIVE_FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
-            </select>
-            <Input name="due" type="date" className="h-9 w-44" />
-          </div>
-          <Input name="message" placeholder="Caption or angle (optional)" />
-          <div><Button type="submit" size="sm">Add idea</Button></div>
+        <form action={addFreestyleJob}>
+          <Card className="h-full">
+            <CardContent className="grid gap-2">
+              <TabField tab="week" />
+              <p className="text-sm font-medium">Add your own idea</p>
+              <Input name="title" required placeholder="What is it?" />
+              <div className="flex flex-wrap gap-2">
+                <NativeSelect name="format" defaultValue="grid post" className="[&>select]:h-9">
+                  {CREATIVE_FORMATS.map((f) => <NativeSelectOption key={f} value={f}>{f}</NativeSelectOption>)}
+                </NativeSelect>
+                <Input name="due" type="date" className="h-9 w-44" />
+              </div>
+              <Input name="message" placeholder="Caption or angle (optional)" />
+              <div><Button type="submit" size="sm">Add idea</Button></div>
+            </CardContent>
+          </Card>
         </form>
 
-        <form action={addRequestJob} className={`${CARD} grid gap-2`}>
-          <TabField tab="week" />
-          <p className="text-sm font-medium">Ask for an ad</p>
-          <p className="text-xs text-muted-foreground">Goes to the top of the list for the team.</p>
-          <Input name="title" required placeholder="Ad needed" />
-          <Input name="adset" placeholder="Ad set it is for (optional)" />
-          <Input name="offer" placeholder="Offer, if any (optional)" />
-          <div className="flex flex-wrap gap-2">
-            <select name="format" defaultValue="static ad" className={FIELD}>
-              {CREATIVE_FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
-            </select>
-            <Input name="due" type="date" className="h-9 w-44" />
-          </div>
-          <Input name="message" placeholder="Notes (optional)" />
-          <div><Button type="submit" size="sm">Send ask</Button></div>
+        <form action={addRequestJob}>
+          <Card className="h-full">
+            <CardContent className="grid gap-2">
+              <TabField tab="week" />
+              <p className="text-sm font-medium">Ask for an ad</p>
+              <p className="text-xs text-muted-foreground">Goes to the top of the list for the team.</p>
+              <Input name="title" required placeholder="Ad needed" />
+              <Input name="adset" placeholder="Ad set it is for (optional)" />
+              <Input name="offer" placeholder="Offer, if any (optional)" />
+              <div className="flex flex-wrap gap-2">
+                <NativeSelect name="format" defaultValue="static ad" className="[&>select]:h-9">
+                  {CREATIVE_FORMATS.map((f) => <NativeSelectOption key={f} value={f}>{f}</NativeSelectOption>)}
+                </NativeSelect>
+                <Input name="due" type="date" className="h-9 w-44" />
+              </div>
+              <Input name="message" placeholder="Notes (optional)" />
+              <div><Button type="submit" size="sm">Send ask</Button></div>
+            </CardContent>
+          </Card>
         </form>
       </div>
     </>
@@ -318,46 +352,48 @@ function ShootTab({ plan, shotSet, page }: { plan: CreativePlan; shotSet: Set<st
   return (
     <>
       <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Sellable designs with <b>no product photo anywhere</b>, biggest piles first. Shoot these; once the photos are on Shopify the engine can use them.</Info></p>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Design</TableHead>
-              <TableHead>Category</TableHead>
-              <TableHead className="text-right">Units</TableHead>
-              <TableHead className="text-right">Online</TableHead>
-              <TableHead>Offer</TableHead>
-              <TableHead className="text-right">Colours</TableHead>
-              <TableHead className="text-right">Score</TableHead>
-              <TableHead>Shot</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shoots.rows.map((s) => (
-              <TableRow key={s.design}>
-                <TableCell>{s.desc || s.design}</TableCell>
-                <TableCell className="text-muted-foreground">{s.cat}</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(s.units)}</TableCell>
-                <TableCell className="text-right tabular-nums">{num.format(s.online)}</TableCell>
-                <TableCell>{s.offer ?? "—"}</TableCell>
-                <TableCell className="text-right tabular-nums">{s.colours}</TableCell>
-                <TableCell className="text-right tabular-nums">{s.score}</TableCell>
-                <TableCell>
-                  {shotSet.has(s.design) ? (
-                    <Pill status="shot" />
-                  ) : (
-                    <form action={markShootDoneAction}>
-                      <input type="hidden" name="design" value={s.design} />
-                      <TabField tab="shoot" />
-                      <Button type="submit" size="sm" variant="outline">Mark shot</Button>
-                    </form>
-                  )}
-                </TableCell>
+      <Card className="mt-2 py-0">
+        <CardContent className="px-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Design</TableHead>
+                <TableHead>Category</TableHead>
+                <TableHead className="text-right">Units</TableHead>
+                <TableHead className="text-right">Online</TableHead>
+                <TableHead>Offer</TableHead>
+                <TableHead className="text-right">Colours</TableHead>
+                <TableHead className="text-right">Score</TableHead>
+                <TableHead>Shot</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+            </TableHeader>
+            <TableBody>
+              {shoots.rows.map((s) => (
+                <TableRow key={s.design}>
+                  <TableCell>{s.desc || s.design}</TableCell>
+                  <TableCell className="text-muted-foreground">{s.cat}</TableCell>
+                  <TableCell className="text-right tabular-nums">{num.format(s.units)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{num.format(s.online)}</TableCell>
+                  <TableCell>{s.offer ?? "—"}</TableCell>
+                  <TableCell className="text-right tabular-nums">{s.colours}</TableCell>
+                  <TableCell className="text-right tabular-nums">{s.score}</TableCell>
+                  <TableCell>
+                    {shotSet.has(s.design) ? (
+                      <Pill status="shot" />
+                    ) : (
+                      <form action={markShootDoneAction}>
+                        <input type="hidden" name="design" value={s.design} />
+                        <TabField tab="shoot" />
+                        <Button type="submit" size="sm" variant="outline">Mark shot</Button>
+                      </form>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
       <Pager {...shoots} href={(n) => pageHref("/creative/plan", { tab: "shoot" }, n)} />
     </>
   );
@@ -383,24 +419,28 @@ function RulesTab({ plan }: { plan: CreativePlan }) {
   ];
   const cats = plan.categories || [];
   return (
-    <section className={`mt-4 ${CARD}`}>
-      <h2 className="text-sm font-medium">How the engine picks</h2>
-      <p className="mt-2 text-sm">
-        Every Monday it builds {R.week_jobs ?? "—"} jobs: {mix || "—"}. No more than {Math.round((R.max_share_one_category || 0) * 100)}% of a week from one category. A design is not featured again within {R.no_repeat_days ?? "—"} days. Two jobs a day Monday to Saturday, shoots first so the photos exist before the post. Stock on every card is live: a sold-out design is flagged, not hidden.
-      </p>
-      <div className="mt-4 grid gap-3">
-        {reasons.filter(([k]) => F[k]).map(([k, label]) => (
-          <p key={k} className="text-sm"><b>{label}:</b> <span className="text-muted-foreground">{F[k]}</span></p>
-        ))}
-      </div>
-      <p className="mt-4 text-xs text-muted-foreground">
-        Feed built {plan.generated} · stock as of {plan.stock_as_of} · product photos synced {String(plan.images_synced || "").slice(0, 10) || "—"}.
-      </p>
-      {cats.length ? (
-        <p className="mt-2 text-xs text-muted-foreground">
-          Categories: {cats.slice(0, 8).map((c) => `${c.cat} ${num.format(c.units)}u${c.cover_months ? ` (${c.cover_months} mo)` : ""}`).join(" · ")}
-        </p>
-      ) : null}
+    <section className="mt-4">
+      <Card>
+        <CardContent>
+          <h2 className="text-sm font-medium">How the engine picks</h2>
+          <p className="mt-2 text-sm">
+            Every Monday it builds {R.week_jobs ?? "—"} jobs: {mix || "—"}. No more than {Math.round((R.max_share_one_category || 0) * 100)}% of a week from one category. A design is not featured again within {R.no_repeat_days ?? "—"} days. Two jobs a day Monday to Saturday, shoots first so the photos exist before the post. Stock on every card is live: a sold-out design is flagged, not hidden.
+          </p>
+          <div className="mt-4 grid gap-3">
+            {reasons.filter(([k]) => F[k]).map(([k, label]) => (
+              <p key={k} className="text-sm"><b>{label}:</b> <span className="text-muted-foreground">{F[k]}</span></p>
+            ))}
+          </div>
+          <p className="mt-4 text-xs text-muted-foreground">
+            Feed built {plan.generated} · stock as of {plan.stock_as_of} · product photos synced {String(plan.images_synced || "").slice(0, 10) || "—"}.
+          </p>
+          {cats.length ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Categories: {cats.slice(0, 8).map((c) => `${c.cat} ${num.format(c.units)}u${c.cover_months ? ` (${c.cover_months} mo)` : ""}`).join(" · ")}
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
     </section>
   );
 }
@@ -411,43 +451,45 @@ function DoneTab({ jobs }: { jobs: WeekJob[] }) {
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Done</h2>
       <p className="mt-2 text-sm text-muted-foreground">What went out, newest first. Posted jobs only, with their links.</p>
       {jobs.length ? (
-        <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Job</TableHead>
-                <TableHead>Week</TableHead>
-                <TableHead>Posted</TableHead>
-                <TableHead>By</TableHead>
-                <TableHead>Link</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {jobs.map((j) => (
-                <TableRow key={j.id}>
-                  <TableCell>
-                    <div className="flex gap-3">
-                      <Thumb job={j} />
-                      <div>
-                        <div>{j.desc}</div>
-                        {isAdJob(j) ? <div className="text-xs text-muted-foreground">Live in the ads</div> : null}
-                        {j.notes.length ? <ReadMore text={`Note: ${j.notes[j.notes.length - 1].text}`} lines={2} className="mt-1 text-xs text-muted-foreground" /> : null}
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">{j.week}</TableCell>
-                  <TableCell className="whitespace-nowrap">{j.posted_at ?? j.status_at ?? "—"}</TableCell>
-                  <TableCell className="text-muted-foreground">{j.status_by ?? "—"}</TableCell>
-                  <TableCell>
-                    {j.links.length ? (
-                      <div className="text-xs">{j.links.map((l) => <a key={l} href={l} className="mr-2 underline" target="_blank" rel="noreferrer">{isAdJob(j) ? "open file" : "open post"}</a>)}</div>
-                    ) : <span className="text-muted-foreground">—</span>}
-                  </TableCell>
+        <Card className="mt-2 py-0">
+          <CardContent className="px-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Job</TableHead>
+                  <TableHead>Week</TableHead>
+                  <TableHead>Posted</TableHead>
+                  <TableHead>By</TableHead>
+                  <TableHead>Link</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {jobs.map((j) => (
+                  <TableRow key={j.id}>
+                    <TableCell>
+                      <div className="flex gap-3">
+                        <Thumb job={j} />
+                        <div>
+                          <div>{j.desc}</div>
+                          {isAdJob(j) ? <div className="text-xs text-muted-foreground">Live in the ads</div> : null}
+                          {j.notes.length ? <ReadMore text={`Note: ${j.notes[j.notes.length - 1].text}`} lines={2} className="mt-1 text-xs text-muted-foreground" /> : null}
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{j.week}</TableCell>
+                    <TableCell className="whitespace-nowrap">{j.posted_at ?? j.status_at ?? "—"}</TableCell>
+                    <TableCell className="text-muted-foreground">{j.status_by ?? "—"}</TableCell>
+                    <TableCell>
+                      {j.links.length ? (
+                        <div className="text-xs">{j.links.map((l) => <a key={l} href={l} className="mr-2 underline" target="_blank" rel="noreferrer">{isAdJob(j) ? "open file" : "open post"}</a>)}</div>
+                      ) : <span className="text-muted-foreground">—</span>}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">Nothing posted yet.</p>
       )}
@@ -481,7 +523,11 @@ export default async function CreativePlanPage({ searchParams }: { searchParams:
         Week of {week.week} · feed generated {plan.generated} · stock as of {plan.stock_as_of}
       </p>
       {plan.note ? <ReadMore text={plan.note} lines={2} className="mt-2 text-xs text-amber-700" /> : null}
-      {q.e ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm text-red-700">{q.e}</p> : null}
+      {q.e ? (
+        <Alert variant="error" className="mt-4">
+          <AlertDescription className="text-inherit">{q.e}</AlertDescription>
+        </Alert>
+      ) : null}
 
       <TabBar active={tab} />
 

@@ -3,6 +3,7 @@ import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
@@ -57,7 +58,7 @@ export default async function OutletTransfersPage({
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
-      {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
+      {data.error ? <Card className="mt-4"><CardContent><ReadMore text={data.error} lines={2} /></CardContent></Card> : null}
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <NavMenu label="Direction" items={TRANSFER_DIRS.map((dir) => ({ href: transferHref(shop.code, { dir, period: data.period }), label: DIR_LABEL[dir], current: data.dir === dir }))} />
@@ -67,17 +68,19 @@ export default async function OutletTransfersPage({
       <p className="mt-1 text-sm text-muted-foreground">{data.air.length} transfers · {num.format(data.airPieces)} pieces · {data.stuck} stuck · {data.watch} to watch.</p>
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
         {data.air.map((row) => (
-          <div key={row.issue + row.dir} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="font-medium">{row.issue} · {num.format(row.units)} pieces</p>
-                <p className="text-sm text-muted-foreground">{row.dir === "in" ? `From ${row.from}` : `To ${row.to}`} · issued {when(row.date)}</p>
+          <Card key={row.issue + row.dir}>
+            <CardContent>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-medium">{row.issue} · {num.format(row.units)} pieces</p>
+                  <p className="text-sm text-muted-foreground">{row.dir === "in" ? `From ${row.from}` : `To ${row.to}`} · issued {when(row.date)}</p>
+                </div>
+                <p className={`text-right text-sm font-medium ${row.flag === "stuck" ? "text-red-700" : row.flag === "watch" ? "text-amber-700" : "text-muted-foreground"}`}>{row.age} days<br />{flagLabel(row.flag)}</p>
               </div>
-              <p className={`text-right text-sm font-medium ${row.flag === "stuck" ? "text-red-700" : row.flag === "watch" ? "text-amber-700" : "text-muted-foreground"}`}>{row.age} days<br />{flagLabel(row.flag)}</p>
-            </div>
-          </div>
+            </CardContent>
+          </Card>
         ))}
-        {!data.air.length ? <p className="rounded-xl bg-card p-4 text-sm text-muted-foreground ring-1 ring-foreground/10">Nothing is in transit for this shop in this direction.</p> : null}
+        {!data.air.length ? <Card><CardContent className="text-muted-foreground">Nothing is in transit for this shop in this direction.</CardContent></Card> : null}
       </div>
 
       <h2 className="mt-8 text-base font-medium">Closed</h2>
@@ -86,10 +89,10 @@ export default async function OutletTransfersPage({
       </div>
       <ReadMore text={`${when(data.from)} – ${when(data.to)}. Received minus issued is the difference. A short delivery should be raised with the sender.`} lines={2} className="mt-3 text-sm text-muted-foreground" />
       <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Closed</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.closed.length)}</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Issued</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.issued)}</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Received</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.received)}</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Difference</p><p className={`mt-1 text-2xl font-semibold tabular-nums ${diff < 0 ? "text-red-700" : ""}`}>{diff > 0 ? "+" : ""}{num.format(diff)}</p><p className="mt-1 text-sm text-muted-foreground">{data.short} short · {data.over} over · {data.avgDays} days average</p></div>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Closed</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.closed.length)}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Issued</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.issued)}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Received</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.received)}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Difference</p><p className={`mt-1 text-2xl font-semibold tabular-nums ${diff < 0 ? "text-red-700" : ""}`}>{diff > 0 ? "+" : ""}{num.format(diff)}</p><p className="mt-1 text-sm text-muted-foreground">{data.short} short · {data.over} over · {data.avgDays} days average</p></CardContent></Card>
       </div>
 
       <div className="mt-4 overflow-x-auto">

@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
 import { requireModule } from "@/lib/access";
 import { addCostRow, saveCostRows } from "@/lib/actions/cost-overrides";
 import { costErrorText, normaliseBarcode } from "@/lib/cost-overrides-form";
@@ -48,16 +50,20 @@ export default async function CostOverridesPage({ searchParams }: { searchParams
       </p>
       <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">The cost of each barcode, and its retail price where known. Search by the start of a barcode. Cost is required. Retail may be left blank.</Info></p>
 
-      <form method="get" action="/finance/cost-overrides" className="mt-4 flex flex-wrap items-end gap-3 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-        <div className="grid gap-2">
-          <Label htmlFor="q">Barcode (start of it)</Label>
-          <Input id="q" name="q" inputMode="numeric" maxLength={MAX_SEARCH_LENGTH} defaultValue={prefix ?? ""} className="w-56" />
-        </div>
-        <Button type="submit">Search</Button>
+      <form method="get" action="/finance/cost-overrides" className="mt-4">
+        <Card>
+          <CardContent className="flex flex-wrap items-end gap-3">
+            <div className="grid gap-2">
+              <Label htmlFor="q">Barcode (start of it)</Label>
+              <Input id="q" name="q" inputMode="numeric" maxLength={MAX_SEARCH_LENGTH} defaultValue={prefix ?? ""} className="w-56" />
+            </div>
+            <Button type="submit">Search</Button>
+          </CardContent>
+        </Card>
       </form>
 
-      {message ? <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm">{message}</p> : null}
-      {loadError ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{loadError}</p> : null}
+      {message ? <Alert className="mt-3 bg-muted"><AlertDescription className="text-inherit">{message}</AlertDescription></Alert> : null}
+      {loadError ? <Alert variant="error" className="mt-3"><AlertDescription className="text-inherit">{loadError}</AlertDescription></Alert> : null}
 
       {prefix && !loadError ? (
         rows.length === 0 ? (
@@ -68,7 +74,8 @@ export default async function CostOverridesPage({ searchParams }: { searchParams
             <p className="text-sm text-muted-foreground">
               {rows.length} shown{capped ? `, the first ${MAX_RESULTS}. There may be more: type more of the barcode to narrow it` : ""}. Only rows you change are saved.
             </p>
-            <div className="overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+            <Card className="py-0">
+              <CardContent className="px-0">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -95,7 +102,8 @@ export default async function CostOverridesPage({ searchParams }: { searchParams
                   ))}
                 </TableBody>
               </Table>
-            </div>
+              </CardContent>
+            </Card>
             <div>
               <Button type="submit">Save changes</Button>
             </div>
@@ -103,23 +111,27 @@ export default async function CostOverridesPage({ searchParams }: { searchParams
         )
       ) : null}
 
-      <form action={addCostRow} className="mt-6 grid gap-3 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10 sm:grid-cols-4">
-        <p className="text-sm font-medium sm:col-span-4">Add a barcode</p>
-        <div className="grid gap-2">
-          <Label htmlFor="new-barcode">Barcode</Label>
-          <Input id="new-barcode" name="barcode" inputMode="numeric" required maxLength={MAX_SEARCH_LENGTH} />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="new-cost">Cost (PKR) *</Label>
-          <Input id="new-cost" name="cost" inputMode="numeric" required />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="new-retail">Retail (PKR)</Label>
-          <Input id="new-retail" name="retail" inputMode="numeric" />
-        </div>
-        <div className="flex items-end">
-          <Button type="submit">Add barcode</Button>
-        </div>
+      <form action={addCostRow} className="mt-6">
+        <Card>
+          <CardContent className="grid gap-3 sm:grid-cols-4">
+            <p className="text-sm font-medium sm:col-span-4">Add a barcode</p>
+            <div className="grid gap-2">
+              <Label htmlFor="new-barcode">Barcode</Label>
+              <Input id="new-barcode" name="barcode" inputMode="numeric" required maxLength={MAX_SEARCH_LENGTH} />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="new-cost">Cost (PKR) *</Label>
+              <Input id="new-cost" name="cost" inputMode="numeric" required />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="new-retail">Retail (PKR)</Label>
+              <Input id="new-retail" name="retail" inputMode="numeric" />
+            </div>
+            <div className="flex items-end">
+              <Button type="submit">Add barcode</Button>
+            </div>
+          </CardContent>
+        </Card>
       </form>
     </Shell>
   );

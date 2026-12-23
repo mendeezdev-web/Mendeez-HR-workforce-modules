@@ -2,6 +2,7 @@ import type { Segment } from "@/lib/types";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { getCustomers } from "@/lib/live/customers";
 import { dbConfigured } from "@/lib/api/gtech";
@@ -18,23 +19,25 @@ function table(rows: Segment[], page: number, param: string, keep: Record<string
   const list = slicePage(rows, page);
   return (
     <div className="mt-2">
-    <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
-      <Table>
-        <TableHeader>
-          <TableRow><TableHead>Segment</TableHead><TableHead className="text-right">People</TableHead><TableHead className="text-right">Average spend</TableHead><TableHead className="text-right">VIP flag</TableHead></TableRow>
-        </TableHeader>
-        <TableBody>
-          {list.rows.map((r) => (
-            <TableRow key={r.key}>
-              <TableCell>{r.label}</TableCell>
-              <TableCell className="text-right">{num.format(r.size)}</TableCell>
-              <TableCell className="text-right">{money(r.avg)}</TableCell>
-              <TableCell className="text-right">{num.format(r.vip)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+    <Card className="py-0">
+      <CardContent className="px-0">
+        <Table>
+          <TableHeader>
+            <TableRow><TableHead>Segment</TableHead><TableHead className="text-right">People</TableHead><TableHead className="text-right">Average spend</TableHead><TableHead className="text-right">VIP flag</TableHead></TableRow>
+          </TableHeader>
+          <TableBody>
+            {list.rows.map((r) => (
+              <TableRow key={r.key}>
+                <TableCell>{r.label}</TableCell>
+                <TableCell className="text-right">{num.format(r.size)}</TableCell>
+                <TableCell className="text-right">{money(r.avg)}</TableCell>
+                <TableCell className="text-right">{num.format(r.vip)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
     <Pager {...list} href={(n) => pageHref("/customers", keep, n, param)} />
     </div>
   );
@@ -61,13 +64,13 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         lines={3}
         className="text-sm text-muted-foreground"
       />
-      {error ? <ReadMore text={error} lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" /> : null}
+      {error ? <Card className="mt-4"><CardContent><ReadMore text={error} lines={2} /></CardContent></Card> : null}
       {data ? (
         <>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"><p className="text-xs uppercase tracking-wide text-muted-foreground">Shop customers with a phone</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.customers)}</p></div>
-            <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"><p className="text-xs uppercase tracking-wide text-muted-foreground">Bought more than once</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.repeat)}</p></div>
-            <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"><p className="text-xs uppercase tracking-wide text-muted-foreground">Spend on those bills</p><p className="mt-1 text-2xl font-semibold tabular-nums">{money(data.captured)}</p></div>
+            <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Shop customers with a phone</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.customers)}</p></CardContent></Card>
+            <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Bought more than once</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.repeat)}</p></CardContent></Card>
+            <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Spend on those bills</p><p className="mt-1 text-2xl font-semibold tabular-nums">{money(data.captured)}</p></CardContent></Card>
           </div>
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Shops</h2>
           <ReadMore text="Factory, e-commerce, inventory, defect, exhibition, photoshoot, and sampling are left out. A VIP flag is lifetime spend of Rs 25,000 or more, or four or more bills." lines={2} className="mt-1 text-sm text-muted-foreground" />
@@ -75,14 +78,14 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Lifetime spend</h2>
           <ul className="mt-2 grid gap-2 sm:grid-cols-2">
             {slicePage(data.bands, readPage(q.band)).rows.map((b) => (
-              <li key={b.label} className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 px-4 py-3 text-sm flex justify-between"><span>{b.label}</span><span className="tabular-nums">{num.format(b.size)}</span></li>
+              <li key={b.label}><Card className="py-0"><CardContent className="flex justify-between px-4 py-3"><span>{b.label}</span><span className="tabular-nums">{num.format(b.size)}</span></CardContent></Card></li>
             ))}
           </ul>
           <Pager {...slicePage(data.bands, readPage(q.band))} href={(n) => pageHref("/customers", q, n, "band")} />
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Home shop</h2>
           <ul className="mt-2 grid gap-2">
             {slicePage(data.stores, readPage(q.store)).rows.map((s) => (
-              <li key={s.name} className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 px-4 py-3 text-sm flex justify-between"><span>{s.name}</span><span className="tabular-nums">{num.format(s.customers)}</span></li>
+              <li key={s.name}><Card className="py-0"><CardContent className="flex justify-between px-4 py-3"><span>{s.name}</span><span className="tabular-nums">{num.format(s.customers)}</span></CardContent></Card></li>
             ))}
           </ul>
           <Pager {...slicePage(data.stores, readPage(q.store))} href={(n) => pageHref("/customers", q, n, "store")} />

@@ -6,6 +6,8 @@ import { FEEDBACK_SHOTS_MAX } from "@/lib/constants";
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { LoadingStatus } from "@/components/loading/loading-status";
 
 type Shot = { key: string; preview: string; path: string };
 
@@ -115,7 +117,7 @@ export function FeedbackShots({ name }: { name: string }) {
   return (
     <div ref={box} className="grid gap-2">
       <input type="hidden" name={name} value={shots.map((s) => s.path).join(",")} readOnly />
-      <input
+      <Input
         ref={picker}
         type="file"
         accept="image/*"
@@ -131,9 +133,11 @@ export function FeedbackShots({ name }: { name: string }) {
         <Button type="button" variant="outline" disabled={full} onClick={() => picker.current?.click()}>
           <ImagePlus /> Add screenshot
         </Button>
-        <span className="text-sm text-muted-foreground">
-          {busy ? "Adding…" : `Up to ${FEEDBACK_SHOTS_MAX}. You can also paste one (Ctrl+V).`}
-        </span>
+        {busy ? (
+          <LoadingStatus kind="work" text="Adding…" />
+        ) : (
+          <span className="text-sm text-muted-foreground">Up to {FEEDBACK_SHOTS_MAX}. You can also paste one (Ctrl+V).</span>
+        )}
       </div>
       {shots.length ? (
         <ul className="flex flex-wrap gap-2">
@@ -141,14 +145,15 @@ export function FeedbackShots({ name }: { name: string }) {
             <li key={s.key} className="relative">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={s.preview} alt="Screenshot to send" className="h-24 w-auto rounded-lg border object-cover" />
-              <button
+              <Button
                 type="button"
+                size="icon-xs"
                 onClick={() => remove(s.key)}
                 aria-label="Remove screenshot"
-                className="absolute -top-2 -right-2 grid size-5 place-items-center rounded-full bg-foreground text-background"
+                className="absolute -top-2 -right-2 size-5 rounded-full border-0 bg-foreground text-background hover:bg-foreground/80 hover:text-background"
               >
                 <X className="size-3" />
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

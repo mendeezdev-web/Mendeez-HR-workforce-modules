@@ -4,7 +4,10 @@ import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { CeoTabs } from "../_tabs";
 import { ReadMore } from "@/components/read-more";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -67,28 +70,36 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
         lines={3}
         text="The projection's tiers for next month, for every shop and e-com. Pick a number for each shop, or keep the recommendation. Approving writes the month into the targets the managers see, and records your number beside the one suggested. A future month waits as proposed until the 1st."
       />
-      {flag ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${q.ok || q.w ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{flag}</p> : null}
+      {flag ? (
+        <Alert variant={q.ok || q.w ? "success" : "error"} className="mt-4">
+          <AlertDescription className="text-inherit">{flag}</AlertDescription>
+        </Alert>
+      ) : null}
       {waiting.length ? (
         <div className="mt-4 grid gap-2">
           {waiting.map(({ month, row }) => (
-            <form key={month} action={approveSetMonth} className="flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
+            <form key={month} action={approveSetMonth}>
               <input type="hidden" name="period" value={month} />
               <input type="hidden" name="total" value={Number(row?.retail?.total) || 0} />
-              <p className="min-w-0 flex-1">
-                <span className="font-medium">{monthLabel(month)} is set but not approved.</span> Retail {fmtM(Number(row?.retail?.total) || 0)}
-                {Number(row?.ecom?.target) > 0 ? `, e-com ${fmtM(Number(row?.ecom?.target))}` : ""}, set by {row?.set_by}
-                {row?.set_at ? ` on ${row.set_at}` : ""}
-                {row?.source ? ` (${row.source})` : ""}.
-                {row?.approval_withdrawn ? ` It was approved before${row.approval_withdrawn.approved_by ? ` by ${row.approval_withdrawn.approved_by}` : ""}; a number changed after that.` : ""} The shops already see these numbers.
-              </p>
-              <Link href={`/retail/targets?month=${month}`} className="underline">See each shop</Link>
-              <Button type="submit" size="sm">Approve {monthLabel(month)} as set</Button>
+              <Alert variant="warning" className="rounded-xl p-4">
+                <AlertDescription className="flex flex-wrap items-center gap-3 text-inherit">
+                  <p className="min-w-0 flex-1">
+                    <span className="font-medium">{monthLabel(month)} is set but not approved.</span> Retail {fmtM(Number(row?.retail?.total) || 0)}
+                    {Number(row?.ecom?.target) > 0 ? `, e-com ${fmtM(Number(row?.ecom?.target))}` : ""}, set by {row?.set_by}
+                    {row?.set_at ? ` on ${row.set_at}` : ""}
+                    {row?.source ? ` (${row.source})` : ""}.
+                    {row?.approval_withdrawn ? ` It was approved before${row.approval_withdrawn.approved_by ? ` by ${row.approval_withdrawn.approved_by}` : ""}; a number changed after that.` : ""} The shops already see these numbers.
+                  </p>
+                  <Link href={`/retail/targets?month=${month}`} className="underline">See each shop</Link>
+                  <Button type="submit" size="sm">Approve {monthLabel(month)} as set</Button>
+                </AlertDescription>
+              </Alert>
             </form>
           ))}
         </div>
       ) : null}
-      {!projection ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">The projection could not be computed: the sales feed did not answer. Reload in a minute.</p> : null}
-      {projection && !proposal ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">The projection has no proposal for next month yet.</p> : null}
+      {!projection ? <Card className="mt-4"><CardContent>The projection could not be computed: the sales feed did not answer. Reload in a minute.</CardContent></Card> : null}
+      {projection && !proposal ? <Card className="mt-4"><CardContent>The projection has no proposal for next month yet.</CardContent></Card> : null}
 
       {proposal ? (
         <>
@@ -97,79 +108,87 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
             <span className="text-muted-foreground"> · {proposal.frozen ? `frozen on ${proposal.taken_on}` : `live numbers as of ${projection?.value.as_of}`}</span>
           </p>
           {alreadyMonth?.approved ? (
-            <p className="mt-2 rounded-md bg-muted px-3 py-2 text-sm">
-              Already in the targets: {alreadyMonth.status ?? "unset"}, retail {fmtM(Number(alreadyMonth.retail?.total ?? 0))}{alreadyMonth.approved_by ? `, approved by ${alreadyMonth.approved_by}` : ""}. Approving again replaces it.
-            </p>
+            <Alert className="mt-2 border-0 bg-muted px-3">
+              <AlertDescription className="text-inherit">
+                Already in the targets: {alreadyMonth.status ?? "unset"}, retail {fmtM(Number(alreadyMonth.retail?.total ?? 0))}{alreadyMonth.approved_by ? `, approved by ${alreadyMonth.approved_by}` : ""}. Approving again replaces it.
+              </AlertDescription>
+            </Alert>
           ) : null}
 
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             {(["low", "rec", "high"] as const).map((t) => (
-              <div key={t} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-                <p className="text-xs uppercase tracking-wide text-muted-foreground">{t === "rec" ? "Recommended" : t === "low" ? "Low" : "High"}</p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums">{fmtM(proposal.tiers[t].network)}</p>
-                {proposal.tiers[t].ecom != null ? <p className="text-xs text-muted-foreground">E-com {fmtM(proposal.tiers[t].ecom!)}</p> : null}
-              </div>
+              <Card key={t}>
+                <CardContent>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">{t === "rec" ? "Recommended" : t === "low" ? "Low" : "High"}</p>
+                  <p className="mt-1 text-2xl font-semibold tabular-nums">{fmtM(proposal.tiers[t].network)}</p>
+                  {proposal.tiers[t].ecom != null ? <p className="text-xs text-muted-foreground">E-com {fmtM(proposal.tiers[t].ecom!)}</p> : null}
+                </CardContent>
+              </Card>
             ))}
           </div>
 
           <form action={approvePlan} className="mt-6 grid gap-4">
             <input type="hidden" name="period" value={proposal.month} />
-            <div className="grid gap-2 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-3">
-              <div className="grid gap-2">
-                <Label htmlFor="tier">Tier you are approving</Label>
-                <NativeSelect id="tier" name="tier" defaultValue="rec">
-                  <NativeSelectOption value="low">Low</NativeSelectOption>
-                  <NativeSelectOption value="rec">Recommended</NativeSelectOption>
-                  <NativeSelectOption value="high">High</NativeSelectOption>
-                  <NativeSelectOption value="custom">Custom (my own numbers)</NativeSelectOption>
-                </NativeSelect>
-              </div>
-              <div className="grid gap-2 sm:col-span-2">
-                <Label htmlFor="note">Note (optional, why you changed anything)</Label>
-                <Textarea id="note" name="note" rows={2} maxLength={1000} />
-              </div>
-            </div>
+            <Card>
+              <CardContent className="grid gap-2 sm:grid-cols-3">
+                <div className="grid gap-2">
+                  <Label htmlFor="tier">Tier you are approving</Label>
+                  <NativeSelect id="tier" name="tier" defaultValue="rec">
+                    <NativeSelectOption value="low">Low</NativeSelectOption>
+                    <NativeSelectOption value="rec">Recommended</NativeSelectOption>
+                    <NativeSelectOption value="high">High</NativeSelectOption>
+                    <NativeSelectOption value="custom">Custom (my own numbers)</NativeSelectOption>
+                  </NativeSelect>
+                </div>
+                <div className="grid gap-2 sm:col-span-2">
+                  <Label htmlFor="note">Note (optional, why you changed anything)</Label>
+                  <Textarea id="note" name="note" rows={2} maxLength={1000} className="field-sizing-fixed" />
+                </div>
+              </CardContent>
+            </Card>
 
-            <div className="overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Shop</TableHead>
-                    <TableHead className="text-right">Low</TableHead>
-                    <TableHead className="text-right">Recommended</TableHead>
-                    <TableHead className="text-right">High</TableHead>
-                    <TableHead>Target (PKR)</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {shops.map((s) => {
-                    const rec = proposal.tiers.rec.stores[s.code];
-                    return (
-                      <TableRow key={s.code}>
-                        <TableCell>{s.name}</TableCell>
-                        <TableCell className="text-right tabular-nums">{num.format(Math.round(proposal.tiers.low.stores[s.code] ?? 0))}</TableCell>
-                        <TableCell className="text-right tabular-nums">{num.format(Math.round(rec ?? 0))}</TableCell>
-                        <TableCell className="text-right tabular-nums">{num.format(Math.round(proposal.tiers.high.stores[s.code] ?? 0))}</TableCell>
+            <Card className="py-0">
+              <CardContent className="px-0">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Shop</TableHead>
+                      <TableHead className="text-right">Low</TableHead>
+                      <TableHead className="text-right">Recommended</TableHead>
+                      <TableHead className="text-right">High</TableHead>
+                      <TableHead>Target (PKR)</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {shops.map((s) => {
+                      const rec = proposal.tiers.rec.stores[s.code];
+                      return (
+                        <TableRow key={s.code}>
+                          <TableCell>{s.name}</TableCell>
+                          <TableCell className="text-right tabular-nums">{num.format(Math.round(proposal.tiers.low.stores[s.code] ?? 0))}</TableCell>
+                          <TableCell className="text-right tabular-nums">{num.format(Math.round(rec ?? 0))}</TableCell>
+                          <TableCell className="text-right tabular-nums">{num.format(Math.round(proposal.tiers.high.stores[s.code] ?? 0))}</TableCell>
+                          <TableCell>
+                            <Input name={`store.${s.code}`} inputMode="numeric" defaultValue={rec == null ? "" : String(Math.round(rec))} aria-label={`Target for ${s.name}`} className="w-36" required />
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                    {proposal.tiers.rec.ecom != null ? (
+                      <TableRow>
+                        <TableCell>E-com</TableCell>
+                        <TableCell className="text-right tabular-nums">{num.format(Math.round(proposal.tiers.low.ecom ?? 0))}</TableCell>
+                        <TableCell className="text-right tabular-nums">{num.format(Math.round(proposal.tiers.rec.ecom))}</TableCell>
+                        <TableCell className="text-right tabular-nums">{num.format(Math.round(proposal.tiers.high.ecom ?? 0))}</TableCell>
                         <TableCell>
-                          <Input name={`store.${s.code}`} inputMode="numeric" defaultValue={rec == null ? "" : String(Math.round(rec))} aria-label={`Target for ${s.name}`} className="w-36" required />
+                          <Input name="ecom" inputMode="numeric" defaultValue={String(Math.round(proposal.tiers.rec.ecom))} aria-label="E-com target" className="w-36" />
                         </TableCell>
                       </TableRow>
-                    );
-                  })}
-                  {proposal.tiers.rec.ecom != null ? (
-                    <TableRow>
-                      <TableCell>E-com</TableCell>
-                      <TableCell className="text-right tabular-nums">{num.format(Math.round(proposal.tiers.low.ecom ?? 0))}</TableCell>
-                      <TableCell className="text-right tabular-nums">{num.format(Math.round(proposal.tiers.rec.ecom))}</TableCell>
-                      <TableCell className="text-right tabular-nums">{num.format(Math.round(proposal.tiers.high.ecom ?? 0))}</TableCell>
-                      <TableCell>
-                        <Input name="ecom" inputMode="numeric" defaultValue={String(Math.round(proposal.tiers.rec.ecom))} aria-label="E-com target" className="w-36" />
-                      </TableCell>
-                    </TableRow>
-                  ) : null}
-                </TableBody>
-              </Table>
-            </div>
+                    ) : null}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
             <div>
               <Button type="submit">Approve {proposal.label}</Button>
             </div>
@@ -181,26 +200,30 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
       {recent.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">No decisions recorded yet.</p> : null}
       <ul className="mt-2 grid gap-2">
         {recent.map((d) => (
-          <li key={`${d.id}-${d.at}`} className="rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-            {d.kind === "plan" ? (
-              <span className="font-medium">{monthLabel(d.period)} plan{d.tier ? ` · ${d.tier} tier` : ""}</span>
-            ) : (
-              <span className="font-medium">{d.subject} · {monthLabel(d.period)} target</span>
-            )}
-            {d.decided != null ? ` · chose ${fmtM(d.decided)}` : ""}
-            {d.recommended != null ? ` against ${fmtM(d.recommended)} suggested` : ""}
-            {(d as { status?: string }).status === "set" ? <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900">set, not approved</span> : null}
-            {d.withdrawn_at ? <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">withdrawn</span> : null}
-            <span className="text-muted-foreground"> · {d.by} · {d.at}</span>
-            {d.note ? <p className="mt-1 text-muted-foreground">{d.note}</p> : null}
-            {d.kind === "plan" && !d.withdrawn_at ? (
-              <form action={withdrawPlan} className="mt-3 flex flex-wrap items-center gap-2">
-                <input type="hidden" name="period" value={d.period} />
-                <Input name="note" maxLength={1000} placeholder="Why withdrawn (optional)" aria-label={`Why ${monthLabel(d.period)} is withdrawn`} className="w-72" />
-                <Button type="submit" variant="outline" size="sm">Withdraw {monthLabel(d.period)} plan</Button>
-                <span className="text-xs text-muted-foreground">Marks the decision only. The month&apos;s targets stay as approved.</span>
-              </form>
-            ) : null}
+          <li key={`${d.id}-${d.at}`}>
+            <Card>
+              <CardContent>
+                {d.kind === "plan" ? (
+                  <span className="font-medium">{monthLabel(d.period)} plan{d.tier ? ` · ${d.tier} tier` : ""}</span>
+                ) : (
+                  <span className="font-medium">{d.subject} · {monthLabel(d.period)} target</span>
+                )}
+                {d.decided != null ? ` · chose ${fmtM(d.decided)}` : ""}
+                {d.recommended != null ? ` against ${fmtM(d.recommended)} suggested` : ""}
+                {(d as { status?: string }).status === "set" ? <Badge className="ml-2 rounded bg-amber-100 px-1.5 font-normal text-amber-900">set, not approved</Badge> : null}
+                {d.withdrawn_at ? <Badge variant="secondary" className="ml-2 rounded px-1.5 font-normal">withdrawn</Badge> : null}
+                <span className="text-muted-foreground"> · {d.by} · {d.at}</span>
+                {d.note ? <p className="mt-1 text-muted-foreground">{d.note}</p> : null}
+                {d.kind === "plan" && !d.withdrawn_at ? (
+                  <form action={withdrawPlan} className="mt-3 flex flex-wrap items-center gap-2">
+                    <input type="hidden" name="period" value={d.period} />
+                    <Input name="note" maxLength={1000} placeholder="Why withdrawn (optional)" aria-label={`Why ${monthLabel(d.period)} is withdrawn`} className="w-72" />
+                    <Button type="submit" variant="outline" size="sm">Withdraw {monthLabel(d.period)} plan</Button>
+                    <span className="text-xs text-muted-foreground">Marks the decision only. The month&apos;s targets stay as approved.</span>
+                  </form>
+                ) : null}
+              </CardContent>
+            </Card>
           </li>
         ))}
       </ul>

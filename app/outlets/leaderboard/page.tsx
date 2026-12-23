@@ -1,5 +1,7 @@
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
 import { scopeFor } from "@/lib/access-shops";
@@ -26,15 +28,15 @@ function medal(rank: number) {
 function DsrCell({ row }: { row: LeaderRow }) {
   const dsr = row.dsr;
   if (!dsr) return <span className="text-muted-foreground">—</span>;
-  if (dsr.neverFiled) return <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800" title="This shop has never filed a Daily Sales Report in GTech">never filed</span>;
+  if (dsr.neverFiled) return <Badge className="bg-red-100 text-red-800" title="This shop has never filed a Daily Sales Report in GTech">never filed</Badge>;
   if (dsr.missing.length) {
     return (
-      <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800" title={`Sales days without a Daily Sales Report this month: ${dsr.missing.map(when).join(", ")}`}>
+      <Badge className="bg-red-100 text-red-800" title={`Sales days without a Daily Sales Report this month: ${dsr.missing.map(when).join(", ")}`}>
         not filed {dsr.missing.length} {dsr.missing.length === 1 ? "day" : "days"}
-      </span>
+      </Badge>
     );
   }
-  return <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">filed daily</span>;
+  return <Badge className="bg-emerald-100 text-emerald-800">filed daily</Badge>;
 }
 
 export default async function OutletLeaderboardPage() {
@@ -56,54 +58,58 @@ export default async function OutletLeaderboardPage() {
         lines={3}
         className="mt-2 text-sm text-muted-foreground"
       />
-      {data.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p> : null}
+      {data.error ? <Card className="mt-4"><CardContent>{data.error}</CardContent></Card> : null}
       {data.dsrError ? <p className="mt-2 text-sm text-amber-700">{data.dsrError}</p> : null}
 
       {mine ? (
-        <div className="mt-4 rounded-xl bg-card p-6 text-center ring-1 ring-foreground/10">
-          <p className="text-sm text-muted-foreground">Your shop this month — on target achievement</p>
-          <p className="my-1 text-4xl font-extrabold">
-            {mine.rank <= 3 ? medal(mine.rank) : "🏆"} #{mine.rank} <span className="text-xl font-semibold text-muted-foreground">of {data.rows.length}</span>
-          </p>
-          <p className="text-sm">{mine.pct == null ? "No target set" : `${mine.pct}% of your monthly target reached`}</p>
-        </div>
+        <Card className="mt-4 py-0">
+          <CardContent className="p-6 text-center">
+            <p className="text-sm text-muted-foreground">Your shop this month — on target achievement</p>
+            <p className="my-1 text-4xl font-extrabold">
+              {mine.rank <= 3 ? medal(mine.rank) : "🏆"} #{mine.rank} <span className="text-xl font-semibold text-muted-foreground">of {data.rows.length}</span>
+            </p>
+            <p className="text-sm">{mine.pct == null ? "No target set" : `${mine.pct}% of your monthly target reached`}</p>
+          </CardContent>
+        </Card>
       ) : null}
 
       {data.rows.length ? (
-        <div className="mt-4 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>#</TableHead>
-                <TableHead>Outlet</TableHead>
-                <TableHead className="text-right">Achieved</TableHead>
-                <TableHead>Daily Sales Report</TableHead>
-                {anyMoney ? <TableHead className="text-right">Sold</TableHead> : null}
-                {anyMoney ? <TableHead className="text-right">Target</TableHead> : null}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.rows.map((row) => {
-                const me = row.code === locked;
-                return (
-                  <TableRow key={row.code} className={me ? "bg-amber-50 dark:bg-amber-950/30" : undefined}>
-                    <TableCell>{medal(row.rank)}</TableCell>
-                    <TableCell className={me ? "font-semibold" : undefined}>
-                      {row.name}
-                      {me ? " (you)" : ""}
-                    </TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums">{row.pct == null ? "—" : `${row.pct}%`}</TableCell>
-                    <TableCell>
-                      <DsrCell row={row} />
-                    </TableCell>
-                    {anyMoney ? <TableCell className="text-right tabular-nums">{showsMoney(row.code) ? money(row.sold) : "—"}</TableCell> : null}
-                    {anyMoney ? <TableCell className="text-right tabular-nums">{showsMoney(row.code) ? money(row.target) : "—"}</TableCell> : null}
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+        <Card className="mt-4 py-0">
+          <CardContent className="px-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>#</TableHead>
+                  <TableHead>Outlet</TableHead>
+                  <TableHead className="text-right">Achieved</TableHead>
+                  <TableHead>Daily Sales Report</TableHead>
+                  {anyMoney ? <TableHead className="text-right">Sold</TableHead> : null}
+                  {anyMoney ? <TableHead className="text-right">Target</TableHead> : null}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.rows.map((row) => {
+                  const me = row.code === locked;
+                  return (
+                    <TableRow key={row.code} className={me ? "bg-amber-50 dark:bg-amber-950/30" : undefined}>
+                      <TableCell>{medal(row.rank)}</TableCell>
+                      <TableCell className={me ? "font-semibold" : undefined}>
+                        {row.name}
+                        {me ? " (you)" : ""}
+                      </TableCell>
+                      <TableCell className="text-right font-semibold tabular-nums">{row.pct == null ? "—" : `${row.pct}%`}</TableCell>
+                      <TableCell>
+                        <DsrCell row={row} />
+                      </TableCell>
+                      {anyMoney ? <TableCell className="text-right tabular-nums">{showsMoney(row.code) ? money(row.sold) : "—"}</TableCell> : null}
+                      {anyMoney ? <TableCell className="text-right tabular-nums">{showsMoney(row.code) ? money(row.target) : "—"}</TableCell> : null}
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       ) : !data.error ? (
         <p className="mt-4 text-sm text-muted-foreground">Standings aren’t available yet — check back after the next sales sync.</p>
       ) : null}

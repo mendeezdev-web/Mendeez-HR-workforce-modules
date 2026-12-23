@@ -1,5 +1,6 @@
-import { FormBusy } from "@/components/form-busy";
-import { CARD } from "@/lib/constants";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Shell } from "@/components/shell";
 import { CardUpload } from "@/components/card-upload";
 import { CardEntriesPanel } from "@/components/card-entries-panel";
@@ -30,9 +31,9 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
   return (
     <Shell title="Card balances" email={email} info={<>The dollar card that pays ad platforms and subscriptions. The e-commerce team enters the top-ups and spends on E-com &gt; Card Balances; finance reviews them below. Rupee costs use what the last top-up really cost per dollar.</>}>
       
-      {waiting ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-amber-700 ring-1 ring-foreground/10">{waiting} card {waiting === 1 ? "entry is" : "entries are"} waiting for your review. <a href="#card-entries" className="underline">Review them</a>.</p> : null}
-      {q.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-red-700 ring-1 ring-foreground/10">{q.error}</p> : null}
-      {q.done === "uploaded" ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-emerald-700 ring-1 ring-foreground/10">Card ledger saved.</p> : null}
+      {waiting ? <Alert variant="warning" className="mt-4"><AlertDescription className="text-inherit">{waiting} card {waiting === 1 ? "entry is" : "entries are"} waiting for your review. <a href="#card-entries" className="underline">Review them</a>.</AlertDescription></Alert> : null}
+      {q.error ? <Alert variant="error" className="mt-4"><AlertDescription className="text-inherit">{q.error}</AlertDescription></Alert> : null}
+      {q.done === "uploaded" ? <Alert variant="success" className="mt-4"><AlertDescription className="text-inherit">Card ledger saved.</AlertDescription></Alert> : null}
 
       <PayCardPicker
         balances={cardBalances(whole)}
@@ -45,21 +46,27 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
       />
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">{picked ? `Balance · ${cardLabel(picked)}` : "Card balance"}</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{s.balance_usd == null ? "—" : usd(s.balance_usd)}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{store.balance_note}</p>
-        </div>
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Latest month charges</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{latest ? usd(latest.usd) : "—"}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{latest ? `${latest.month} · about ${pkr(latest.pkr)}` : "No charges yet"}</p>
-        </div>
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Last upload</p>
-          <p className="mt-1 text-sm">{s.last_upload ? `${s.last_upload.rows} rows, to ${s.last_upload.last_date}` : "Nothing uploaded yet"}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{s.last_upload ? `by ${s.last_upload.by} at ${s.last_upload.at.slice(0, 16).replace("T", " ")}` : ""}</p>
-        </div>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">{picked ? `Balance · ${cardLabel(picked)}` : "Card balance"}</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{s.balance_usd == null ? "—" : usd(s.balance_usd)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{store.balance_note}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Latest month charges</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{latest ? usd(latest.usd) : "—"}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{latest ? `${latest.month} · about ${pkr(latest.pkr)}` : "No charges yet"}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Last upload</p>
+            <p className="mt-1 text-sm">{s.last_upload ? `${s.last_upload.rows} rows, to ${s.last_upload.last_date}` : "Nothing uploaded yet"}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{s.last_upload ? `by ${s.last_upload.by} at ${s.last_upload.at.slice(0, 16).replace("T", " ")}` : ""}</p>
+          </CardContent>
+        </Card>
       </div>
 
       <CardEntriesPanel
@@ -82,7 +89,8 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
       {s.unknown.length ? (
         <>
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Unknown merchants: is this business?</h2>
-          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Card className="mt-2 py-0">
+            <CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -105,12 +113,12 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
                         <form action={answerMerchantAction}>
                           <input type="hidden" name="raw" value={u.raw} />
                           <input type="hidden" name="verdict" value="business" />
-                          <button type="submit" className="rounded-md border px-2 py-1 text-xs">Business<FormBusy /></button>
+                          <Button type="submit" variant="outline" size="xs">Business</Button>
                         </form>
                         <form action={answerMerchantAction}>
                           <input type="hidden" name="raw" value={u.raw} />
                           <input type="hidden" name="verdict" value="not_business" />
-                          <button type="submit" className="rounded-md border px-2 py-1 text-xs">Not business (drop)<FormBusy /></button>
+                          <Button type="submit" variant="outline" size="xs">Not business (drop)</Button>
                         </form>
                       </div>
                     </TableCell>
@@ -118,7 +126,8 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
                 ))}
               </TableBody>
             </Table>
-          </div>
+            </CardContent>
+          </Card>
         </>
       ) : null}
 
@@ -131,7 +140,7 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
                 <span>{d.label}: {usd(d.usd)} on {d.first} and again on {d.second}</span>
                 <form action={markSeenAction}>
                   <input type="hidden" name="id" value={d.id} />
-                  <button type="submit" className="rounded-md border px-2 py-1 text-xs">Mark as seen<FormBusy /></button>
+                  <Button type="submit" variant="outline" size="xs">Mark as seen</Button>
                 </form>
               </li>
             ))}
@@ -141,7 +150,8 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Months</h2>
       {s.months.length ? (
-        <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+        <Card className="mt-2 py-0">
+          <CardContent className="px-0">
           <Table>
             <TableHeader>
               <TableRow>
@@ -164,7 +174,8 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
               ))}
             </TableBody>
           </Table>
-        </div>
+          </CardContent>
+        </Card>
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">No card rows yet. Upload the sheet above.</p>
       )}
@@ -172,7 +183,8 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
       {latest ? (
         <>
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Where the money went · {latest.month}</h2>
-          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Card className="mt-2 py-0">
+            <CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -195,7 +207,8 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
                 ))}
               </TableBody>
             </Table>
-          </div>
+            </CardContent>
+          </Card>
         </>
       ) : null}
     </Shell>

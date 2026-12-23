@@ -1,4 +1,3 @@
-import { FormBusy } from "@/components/form-busy";
 import { BOUNTY_FILTERS, BOUNTY_STATUS_LABEL, CLASS_LABEL } from "@/lib/constants";
 import type { BountyFilter } from "@/lib/types";
 import Link from "next/link";
@@ -7,6 +6,10 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule } from "@/lib/access";
 import { saveBountyPlan } from "@/lib/actions/bounty";
@@ -53,8 +56,8 @@ export default async function BountyPage({
         )}
       </p>
 
-      {params.saved ? <p className="mt-3 rounded-xl bg-card p-3 text-sm ring-1 ring-foreground/10">Saved {num.format(Number(params.saved) || 0)} change{Number(params.saved) === 1 ? "" : "s"}.</p> : null}
-      {params.e ? <p className="mt-3 rounded-xl bg-card p-3 text-sm ring-1 ring-foreground/10">{params.e}</p> : null}
+      {params.saved ? <Card size="sm" className="mt-3"><CardContent>Saved {num.format(Number(params.saved) || 0)} change{Number(params.saved) === 1 ? "" : "s"}.</CardContent></Card> : null}
+      {params.e ? <Card size="sm" className="mt-3"><CardContent>{params.e}</CardContent></Card> : null}
 
       {!view.error ? (
         <>
@@ -78,16 +81,16 @@ export default async function BountyPage({
 
           <form className="mt-3 flex flex-wrap items-end gap-2">
             <input type="hidden" name="f" value={filter} />
-            <label className="text-sm">
-              Design or category <input name="q" defaultValue={search} className="ml-1 rounded-md border bg-background px-2 py-1" />
-            </label>
-            <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
+            <Label className="leading-normal font-normal">
+              Design or category <Input name="q" defaultValue={search} className="w-auto" />
+            </Label>
+            <Button type="submit" variant="outline">Search</Button>
           </form>
 
           <p className="mt-3 text-sm text-muted-foreground">{num.format(matches.length)} designs. Sorted by retail value held.</p>
 
           <form action={saveBountyPlan} className="mt-3">
-            <div className="overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+            <Card className="py-0"><CardContent className="px-0">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -111,12 +114,12 @@ export default async function BountyPage({
                         <span className="block text-muted-foreground">{row.desc}{row.cat ? ` · ${row.cat}` : ""}</span>
                       </TableCell>
                       <TableCell>
-                        <select name={`cls:${row.design}`} defaultValue={row.cls} disabled={!view.canEdit} className="rounded-md border bg-background px-1 py-1 text-sm">
-                          <option value="">— unclassified</option>
+                        <NativeSelect name={`cls:${row.design}`} defaultValue={row.cls} disabled={!view.canEdit} size="sm">
+                          <NativeSelectOption value="">— unclassified</NativeSelectOption>
                           {view.rules.classes_allowed.map((c) => (
-                            <option key={c} value={c}>{CLASS_LABEL[c] || c}</option>
+                            <NativeSelectOption key={c} value={c}>{CLASS_LABEL[c] || c}</NativeSelectOption>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {num.format(row.held)}
@@ -131,12 +134,12 @@ export default async function BountyPage({
                       <TableCell>{BOUNTY_STATUS_LABEL[row.status]}</TableCell>
                       <TableCell className="text-right tabular-nums">{row.reco ? `${row.reco}%` : "0%"}</TableCell>
                       <TableCell>
-                        <select name={`pct:${row.design}`} defaultValue={row.livePct == null ? "" : String(row.livePct)} disabled={!view.canEdit} className="rounded-md border bg-background px-1 py-1 text-sm">
-                          <option value="">— not on list</option>
+                        <NativeSelect name={`pct:${row.design}`} defaultValue={row.livePct == null ? "" : String(row.livePct)} disabled={!view.canEdit} size="sm">
+                          <NativeSelectOption value="">— not on list</NativeSelectOption>
                           {[0, 3, 5].map((v) => (
-                            <option key={v} value={v}>{v}%</option>
+                            <NativeSelectOption key={v} value={v}>{v}%</NativeSelectOption>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </TableCell>
                       <TableCell className="text-sm">{row.why}</TableCell>
                     </TableRow>
@@ -148,7 +151,7 @@ export default async function BountyPage({
                   ) : null}
                 </TableBody>
               </Table>
-            </div>
+            </CardContent></Card>
             {view.canEdit && rows.total ? (
               <div className="mt-3 flex items-center gap-3">
                 <Button type="submit">Save this page</Button>
@@ -170,10 +173,12 @@ export default async function BountyPage({
 
 function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{sub}</p>
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{sub}</p>
+      </CardContent>
+    </Card>
   );
 }

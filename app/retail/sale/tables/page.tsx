@@ -5,6 +5,7 @@ import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
 import { getRetailShelf } from "@/lib/live/retail-shelf";
@@ -71,7 +72,11 @@ export default async function SaleTablesPage({
           </>
         ) : null}
       </div>
-      {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">{error}</p> : null}
+      {error ? (
+        <Card className="mt-4">
+          <CardContent>{error}</CardContent>
+        </Card>
+      ) : null}
       {data ? <Board data={data} area={area} shop={shop} band={band} href={href} page={readPage(q.page)} probPage={readPage(q.prob)} /> : null}
     </Shell>
   );
@@ -119,7 +124,7 @@ function Board({
         </ul>
       ) : null}
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Ready, shop by shop</h2>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-2 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -132,7 +137,7 @@ function Board({
             {shops.map((row) => <ShopRow key={row.code} row={row} />)}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       {shop ? (
         <>
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">{SHOPS.find((row) => row.code === shop)?.name} · on the tables</h2>
@@ -149,7 +154,7 @@ function Board({
               ]}
             />
           </div>
-          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Card className="mt-2 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -172,7 +177,7 @@ function Board({
                 )}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           <Pager {...slice} href={(n) => pageHref("/retail/sale/tables", { ...keep, prob: probPage > 1 ? String(probPage) : undefined }, n)} />
         </>
       ) : <p className="mt-3 text-sm text-muted-foreground">Pick a shop to see the designs on each table.</p>}
@@ -183,7 +188,7 @@ function Board({
           {num.format(promo.designs)} designs are still on promotion {promo.entry}{promo.name ? ` “${promo.name}”` : ""}{promo.type ? ` (${promo.type}` : ""}{promo.ends ? `, ends ${promo.ends}` : ""}{promo.type ? ")" : ""}. End it, or take these designs off it.
         </p>
       ))}
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-2 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -206,7 +211,7 @@ function Board({
             )}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <Pager {...problems} href={(n) => pageHref("/retail/sale/tables", { ...keep, page: page > 1 ? String(page) : undefined }, n, "prob")} />
     </>
   );
@@ -229,10 +234,12 @@ function ShopRow({ row }: { row: ShelfShop }) {
 
 function Stat({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className="mt-1 text-lg font-medium">{value}</div>
-      <div className="mt-1 text-sm text-muted-foreground">{detail}</div>
-    </div>
+    <Card>
+      <CardContent>
+        <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
+        <div className="mt-1 text-lg font-medium">{value}</div>
+        <div className="mt-1 text-sm text-muted-foreground">{detail}</div>
+      </CardContent>
+    </Card>
   );
 }

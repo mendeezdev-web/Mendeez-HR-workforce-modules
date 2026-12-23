@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Info } from "@/components/info";
 import { Shell } from "@/components/shell";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -67,11 +68,13 @@ export default async function VendorAgingPage({ searchParams }: { searchParams: 
         <Button variant="outline" nativeButton={false} render={<a href={`/finance/vendor-aging/export?${query({ format: "csv" })}`} />}>CSV</Button>
       </form>
 
-      {!report ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">GTech could not be read, so no figures are shown. Try again in a minute.</p> : null}
+      {!report ? <Alert variant="error" className="mt-3"><AlertDescription className="text-inherit">GTech could not be read, so no figures are shown. Try again in a minute.</AlertDescription></Alert> : null}
       {future.length ? (
-        <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Left out because they are dated in the future: {future.map((b) => `${b.no} (Rs ${pkr.format(b.amount)}, ${b.posted})`).join(", ")}. Correct the date in GTech.
-        </p>
+        <Alert variant="warning" className="mt-3">
+          <AlertDescription className="text-inherit">
+            Left out because they are dated in the future: {future.map((b) => `${b.no} (Rs ${pkr.format(b.amount)}, ${b.posted})`).join(", ")}. Correct the date in GTech.
+          </AlertDescription>
+        </Alert>
       ) : null}
 
       {report ? (

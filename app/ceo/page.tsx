@@ -9,7 +9,10 @@ import { readAppConfig } from "@/lib/live/app-config";
 import { ADMIN_EXPENSE_HEADS, ADMIN_EXPENSE_MESSAGES } from "@/lib/constants";
 import { approveAllExpensesAction, decideExpenseAction } from "@/lib/actions/admin-expenses";
 import { approvesExpenses, waitingEntries } from "@/lib/services/admin-expenses";
+import { approvesPettySheets, listPettySheets } from "@/lib/services/petty-sheets";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableRow, TableCell } from "@/components/ui/table";
 import { ReadMore } from "@/components/read-more";
@@ -58,6 +61,8 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
   // Admin expenses the team sent for approval (Admin > Expenses): decided here or on the sheet
   const expenses = approvesExpenses(email) ? await waitingEntries().catch(() => null) : null;
   const expenseMsg = ADMIN_EXPENSE_MESSAGES[q.ok || q.e || ""];
+  // Petty cash sheets uploaded on Admin > Petty Cash: opened and decided on their own page
+  const pettySheets = approvesPettySheets(email) ? await listPettySheets().then((l) => l.filter((s) => s.status === "waiting")).catch(() => []) : [];
   const notes = slicePage(await ceoNotes(), readPage(q.note));
   const banks = slicePage(snap?.banks || [], readPage(q.page));
   const specials = await logSummary(pktToday().slice(0, 7));
@@ -89,12 +94,22 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
       <Suspense fallback={null}>
         <TargetBanner />
       </Suspense>
-      {q.e === "key" ? <ReadMore text="Add GEMINI_API_KEY to mendeez-live/.env.local, then restart. The numbers above stay. The strategist does not answer without that key." lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" /> : null}
-      {q.e === "1" ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">The strategist did not answer. The ledger above is unchanged.</p> : null}
-      {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
-      {expenseMsg && (q.ok || q.e) && expenseMsg[1] ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-3 text-sm">{expenseMsg[1]}</p> : null}
+      {q.e === "key" ? <Card className="mt-4"><CardContent><ReadMore text="Add GEMINI_API_KEY to mendeez-live/.env.local, then restart. The numbers above stay. The strategist does not answer without that key." lines={2} /></CardContent></Card> : null}
+      {q.e === "1" ? <Card className="mt-4"><CardContent><p>The strategist did not answer. The ledger above is unchanged.</p></CardContent></Card> : null}
+      {error ? <Card className="mt-4"><CardContent><p>{error}</p></CardContent></Card> : null}
+      {expenseMsg && (q.ok || q.e) && expenseMsg[1] ? <Card size="sm" className="mt-4"><CardContent><p>{expenseMsg[1]}</p></CardContent></Card> : null}
+      {pettySheets.length ? (
+        <Card size="sm" className="mt-4">
+          <CardContent>
+            {pettySheets.length} petty cash {pettySheets.length === 1 ? "sheet is" : "sheets are"} waiting for your approval (Rs {Math.round(pettySheets.reduce((a, s) => a + s.total, 0)).toLocaleString("en-PK")}).{" "}
+            <Link href="/admin-desk/petty-cash" className="underline">Open petty cash sheets</Link>
+          </CardContent>
+        </Card>
+      ) : null}
       {expenses?.length ? (
-        <section className="mt-6 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
+        <section className="mt-6">
+          <Card>
+          <CardContent>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-sm font-medium">Admin expenses for your approval ({expenses.length}, Rs {money(expenses.reduce((s, e) => s + e.amount, 0)).replace(/^Rs\s*/, "")})</h2>
             <Link href="/admin-desk/expenses" className="text-xs underline">Open the sheet</Link>
@@ -128,15 +143,19 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
               <Button type="submit" size="sm" variant="outline">Approve all of {m}</Button>
             </form>
           ))}
+          </CardContent>
+          </Card>
         </section>
       ) : null}
       {specials ? (
-        <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 px-4 py-3 text-sm">
-          <Link href="/outlets/special-discount" className="font-medium underline underline-offset-4">Special 25% discount</Link>
-          {specials.count
-            ? `: ${specials.count} use${specials.count === 1 ? "" : "s"} this month, Rs ${pkr.format(specials.amount)} given. ${specials.waiting} waiting for your review${specials.disputed ? `, ${specials.disputed} disputed` : ""}${specials.offRate ? `, ${specials.offRate} not at 25%` : ""}.`
-            : ": none recorded this month."}
-        </p>
+        <Card className="mt-4 py-0">
+          <CardContent className="px-4 py-3">
+            <Link href="/outlets/special-discount" className="font-medium underline underline-offset-4">Special 25% discount</Link>
+            {specials.count
+              ? `: ${specials.count} use${specials.count === 1 ? "" : "s"} this month, Rs ${pkr.format(specials.amount)} given. ${specials.waiting} waiting for your review${specials.disputed ? `, ${specials.disputed} disputed` : ""}${specials.offRate ? `, ${specials.offRate} not at 25%` : ""}.`
+              : ": none recorded this month."}
+          </CardContent>
+        </Card>
       ) : null}
       {dbConfigured() ? (
         <Suspense fallback={null}>
@@ -149,9 +168,13 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
           {escalations.items.length ? (
             <ul className="mt-2 grid gap-2">
               {escalations.items.map((it) => (
-                <li key={it.key} className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 px-4 py-3 text-sm">
-                  <Link href={it.href} className="font-medium underline underline-offset-4">{it.title}</Link>
-                  <p className="mt-1 text-muted-foreground">{it.detail}</p>
+                <li key={it.key}>
+                  <Card className="py-0">
+                    <CardContent className="px-4 py-3">
+                      <Link href={it.href} className="font-medium underline underline-offset-4">{it.title}</Link>
+                      <p className="mt-1 text-muted-foreground">{it.detail}</p>
+                    </CardContent>
+                  </Card>
                 </li>
               ))}
             </ul>
@@ -165,17 +188,18 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
         <p className="mt-2 text-sm text-muted-foreground">The escalation list could not be built just now. Reload in a minute.</p>
       )}
       {snap?.gl && caveat?.text ? (
-        <p className={`mt-4 rounded-xl p-3 text-sm ring-1 ${caveat.level === "warn" ? "bg-amber-50 text-amber-900 ring-amber-300" : "bg-card ring-foreground/10"}`}>Before you read the net figure: {caveat.text}</p>
+        <Alert variant={caveat.level === "warn" ? "warning" : "default"} className="mt-4"><AlertDescription className="text-inherit">Before you read the net figure: {caveat.text}</AlertDescription></Alert>
       ) : null}
       {snap?.gl ? (
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"><p className="text-xs uppercase tracking-wide text-muted-foreground">Net after typed adjustment</p><p className="mt-1 text-2xl font-semibold tabular-nums">{snap.net == null ? "—" : money(snap.net)}</p></div>
-          <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"><p className="text-xs uppercase tracking-wide text-muted-foreground">Gap to Rs 1 crore</p><p className="mt-1 text-2xl font-semibold tabular-nums">{snap.gap == null ? "—" : money(snap.gap)}</p></div>
-          <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"><p className="text-xs uppercase tracking-wide text-muted-foreground">Shop sales this month</p><p className="mt-1 text-2xl font-semibold tabular-nums">{snap.shopNet == null ? "SQL login not set" : money(snap.shopNet)}</p></div>
+          <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Net after typed adjustment</p><p className="mt-1 text-2xl font-semibold tabular-nums">{snap.net == null ? "—" : money(snap.net)}</p></CardContent></Card>
+          <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Gap to Rs 1 crore</p><p className="mt-1 text-2xl font-semibold tabular-nums">{snap.gap == null ? "—" : money(snap.gap)}</p></CardContent></Card>
+          <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Shop sales this month</p><p className="mt-1 text-2xl font-semibold tabular-nums">{snap.shopNet == null ? "SQL login not set" : money(snap.shopNet)}</p></CardContent></Card>
         </div>
       ) : null}
       {snap?.gl ? (
-        <div className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-hidden">
+        <Card className="mt-4 py-0">
+          <CardContent className="px-0">
           <Table>
             <TableBody>
               <TableRow><TableCell>Income</TableCell><TableCell className="text-right">{money(snap.gl.income)}</TableCell></TableRow>
@@ -187,26 +211,29 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
               <TableRow><TableCell>Equity</TableCell><TableCell className="text-right">{money(snap.gl.equity)}</TableCell></TableRow>
             </TableBody>
           </Table>
-        </div>
+          </CardContent>
+        </Card>
       ) : null}
       {snap ? (
         <>
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Pasted bank movement</h2>
           <ul className="mt-2 grid gap-2">
             {banks.total === 0 ? <li className="text-sm text-muted-foreground">No statement has been pasted. This is not a live bank balance.</li> : banks.rows.map((b) => (
-              <li key={b.label} className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 px-4 py-3 text-sm">{b.label} · {b.lines} lines · movement {money(b.movement)}</li>
+              <li key={b.label}><Card className="py-0"><CardContent className="px-4 py-3">{b.label} · {b.lines} lines · movement {money(b.movement)}</CardContent></Card></li>
             ))}
           </ul>
           <Pager {...banks} href={(n) => pageHref("/ceo", { e: q.e, note: q.note }, n)} />
         </>
       ) : null}
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Morning brief</h2>
-      {q.brief && BRIEF_FLAGS[q.brief] ? <p className={`mt-2 rounded-md px-3 py-2 text-sm ${q.brief === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{BRIEF_FLAGS[q.brief]}</p> : null}
+      {q.brief && BRIEF_FLAGS[q.brief] ? <Alert variant={q.brief === "ok" ? "success" : "error"} className="mt-2"><AlertDescription className="text-inherit">{BRIEF_FLAGS[q.brief]}</AlertDescription></Alert> : null}
       {brief ? (
-        <div className="mt-2 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-          <p className="text-xs text-muted-foreground">Written {pktTime(brief.generated)}{brief.degraded ? " · numbers only, the AI summary was unavailable" : ""}</p>
-          <ReadMore text={brief.brief} lines={6} className="mt-2 whitespace-pre-line" />
-        </div>
+        <Card className="mt-2">
+          <CardContent>
+            <p className="text-xs text-muted-foreground">Written {pktTime(brief.generated)}{brief.degraded ? " · numbers only, the AI summary was unavailable" : ""}</p>
+            <ReadMore text={brief.brief} lines={6} className="mt-2 whitespace-pre-line" />
+          </CardContent>
+        </Card>
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">No brief has been written yet.</p>
       )}
@@ -221,9 +248,13 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
       </form>
       <ul className="mt-4 grid gap-3">
         {notes.rows.map((n) => (
-          <li key={n.at} className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
-            <p className="text-muted-foreground">{n.question}</p>
-            <ReadMore text={n.answer ?? ""} lines={3} className="mt-2" />
+          <li key={n.at}>
+            <Card>
+              <CardContent>
+                <p className="text-muted-foreground">{n.question}</p>
+                <ReadMore text={n.answer ?? ""} lines={3} className="mt-2" />
+              </CardContent>
+            </Card>
           </li>
         ))}
       </ul>
@@ -241,11 +272,13 @@ async function SpecialCheckLine() {
   const off = problemRows(check.logged).length;
   const bad = unlogged > 0 || off > 0;
   return (
-    <p className={`mt-2 rounded-xl px-4 py-3 text-sm ring-1 ${bad ? "bg-red-50 text-red-900 ring-red-300" : "bg-card text-card-foreground ring-foreground/10"}`}>
-      <Link href="/outlets/special-discount" className="font-medium underline underline-offset-4">GTech cross-check</Link>
-      {bad
-        ? `: ${unlogged} bill${unlogged === 1 ? "" : "s"} in GTech with a special-type discount and no log entry, ${off} log entr${off === 1 ? "y" : "ies"} GTech does not back up (last 35 days).`
-        : ": no unlogged special-type discounts in GTech, and every logged entry agrees (last 35 days)."}
-    </p>
+    <Alert variant={bad ? "error" : "default"} className="mt-2">
+      <AlertDescription className="text-inherit">
+        <Link href="/outlets/special-discount" className="font-medium underline underline-offset-4">GTech cross-check</Link>
+        {bad
+          ? `: ${unlogged} bill${unlogged === 1 ? "" : "s"} in GTech with a special-type discount and no log entry, ${off} log entr${off === 1 ? "y" : "ies"} GTech does not back up (last 35 days).`
+          : ": no unlogged special-type discounts in GTech, and every logged entry agrees (last 35 days)."}
+      </AlertDescription>
+    </Alert>
   );
 }

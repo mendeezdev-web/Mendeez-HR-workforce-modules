@@ -1,6 +1,7 @@
 import { Info } from "@/components/info";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Table, TableBody, TableRow, TableCell } from "@/components/ui/table";
+import { Card, CardContent } from "@/components/ui/card";
 import { Shell } from "@/components/shell";
 import { getBillSales } from "@/lib/api/bill-sales";
 import { inputsFor } from "@/lib/records/finance-inputs";
@@ -40,11 +41,12 @@ export default async function FinanceReportsPage({ searchParams }: { searchParam
   return (
     <Shell title="Finance reports" email={email}>
       <p className="text-sm text-muted-foreground">{" "}{data ? <a className="underline" href="/finance/reports/export">Download CSV</a> : null} <Info>This month’s ledger, read when the page opens. The download is that same statement, not an old file.</Info></p>
-      {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      {error ? <Card className="mt-4"><CardContent>{error}</CardContent></Card> : null}
       {data ? (
         <>
           <p className="mt-4 text-sm text-muted-foreground">{data.from} to {data.to} · ledger, pre-close.</p>
-          <div className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-hidden">
+          <Card className="mt-4 py-0">
+            <CardContent className="px-0">
             <Table>
               <TableBody>
                 {pl.rows.map((line) => (
@@ -64,7 +66,8 @@ export default async function FinanceReportsPage({ searchParams }: { searchParam
                 {sales ? <TableRow><TableCell>Bill sales, GiftKarte included</TableCell><TableCell className="text-right">{money(sales.total)}</TableCell></TableRow> : null}
               </TableBody>
             </Table>
-          </div>
+            </CardContent>
+          </Card>
           <Pager {...pl} href={(n) => pageHref("/finance/reports", {}, n)} />
         </>
       ) : null}

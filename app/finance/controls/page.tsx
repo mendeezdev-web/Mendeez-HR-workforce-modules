@@ -5,6 +5,9 @@ import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
+import { Disclosure } from "@/components/disclosure";
 import { directory, requireModule } from "@/lib/access";
 import { assignCard, escalateCard, reviewCard } from "@/lib/actions/finance-controls";
 import { pktToday } from "@/lib/finance/periods";
@@ -39,7 +42,7 @@ export default async function ControlsPage({ searchParams }: { searchParams: Pro
         from the <Link href="/config" className="underline">finance_controls</Link> setting
         {source === "defaults" ? " (not saved yet, so the old screen's thresholds are used)" : ""}. A review counts as fresh for 7 days.
       </p>
-      {!reviewsRead.ok ? <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">The reviews could not be read, so the review notes are not shown.</p> : null}
+      {!reviewsRead.ok ? <Alert variant="error" className="mt-2"><AlertDescription className="text-inherit">The reviews could not be read, so the review notes are not shown.</AlertDescription></Alert> : null}
 
       <div className="mt-4 grid gap-3">
         {cards.map((c) => {
@@ -48,65 +51,68 @@ export default async function ControlsPage({ searchParams }: { searchParams: Pro
           const days = r ? (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${r.reviewed_at.slice(0, 10)}T00:00:00Z`)) / 864e5 : null;
           const mine = q.c === c.key && result;
           return (
-            <section key={c.key} id={`card-${c.key}`} className={`rounded-xl border-l-4 bg-card p-4 text-card-foreground ring-1 ring-foreground/10 ${st.ring}`}>
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="font-medium">
-                  <span className={`mr-2 text-xs uppercase tracking-wide ${st.text}`}>{st.label}</span>
-                  {c.title}
-                </h2>
-                <Link href={c.href} className="text-xs underline">Open the source</Link>
-              </div>
-              <p className="mt-1 text-sm">{c.value}</p>
-              <p className="mt-1 text-xs text-muted-foreground">Rule: {c.rule}. Owner: {c.owner}.</p>
-              {r ? (
-                <p className="mt-2 text-xs">
-                  <span className={days != null && days <= 7 ? "text-emerald-700" : "text-muted-foreground"}>
-                    Reviewed by {r.reviewed_by_name || r.reviewed_by} on {r.reviewed_at.slice(0, 10)}
-                    {days != null && days > 7 ? " (older than 7 days)" : ""}
-                  </span>
-                  {r.note ? `: ${r.note}` : ""}
-                </p>
-              ) : null}
-              {mine ? <p className={`mt-2 rounded-md px-3 py-2 text-sm ${result.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{result.text}</p> : null}
-
-              {c.status !== "grey" ? (
-                <details className="mt-3 text-sm">
-                  <summary className="cursor-pointer text-muted-foreground">Review, escalate or assign</summary>
-                  <div className="mt-3 grid gap-3 md:grid-cols-3">
-                    <form action={reviewCard} className="grid gap-2">
-                      <input type="hidden" name="card" value={c.key} />
-                      <Input name="note" placeholder="What you checked, what happens next" maxLength={500} required aria-label={`${c.title}: review note`} />
-                      <Button type="submit" variant="outline">Mark reviewed</Button>
-                    </form>
-                    <form action={escalateCard} className="grid gap-2">
-                      <input type="hidden" name="card" value={c.key} />
-                      <input type="hidden" name="title" value={c.title} />
-                      <input type="hidden" name="value" value={c.value.slice(0, 400)} />
-                      <Input name="note" placeholder="Note for Ata (optional)" maxLength={500} aria-label={`${c.title}: escalation note`} />
-                      <Button type="submit" variant="outline">Escalate to Ata</Button>
-                    </form>
-                    <form action={assignCard} className="grid gap-2">
-                      <input type="hidden" name="card" value={c.key} />
-                      <input type="hidden" name="title" value={c.title} />
-                      <input type="hidden" name="status" value={c.status} />
-                      <NativeSelect name="to" required defaultValue="" aria-label={`${c.title}: assign to`}>
-                        <NativeSelectOption value="">Assign to</NativeSelectOption>
-                        {people.map((p) => (
-                          <NativeSelectOption key={p.email} value={p.email}>{p.name || p.email}</NativeSelectOption>
-                        ))}
-                      </NativeSelect>
-                      <NativeSelect name="team" defaultValue="finance" aria-label={`${c.title}: team`}>
-                        {TEAMS.map((t) => (
-                          <NativeSelectOption key={t} value={t}>{t}</NativeSelectOption>
-                        ))}
-                      </NativeSelect>
-                      <Input name="what" placeholder="What should be done (one line)" maxLength={120} required aria-label={`${c.title}: task`} />
-                      <Input name="due" type="date" aria-label={`${c.title}: due date`} />
-                      <Button type="submit" variant="outline">Assign task</Button>
-                    </form>
+            <section key={c.key} id={`card-${c.key}`}>
+              <Card className={`border-l-4 text-base ${st.ring}`}>
+                <CardContent>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 className="font-medium">
+                      <span className={`mr-2 text-xs uppercase tracking-wide ${st.text}`}>{st.label}</span>
+                      {c.title}
+                    </h2>
+                    <Link href={c.href} className="text-xs underline">Open the source</Link>
                   </div>
-                </details>
-              ) : null}
+                  <p className="mt-1 text-sm">{c.value}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Rule: {c.rule}. Owner: {c.owner}.</p>
+                  {r ? (
+                    <p className="mt-2 text-xs">
+                      <span className={days != null && days <= 7 ? "text-emerald-700" : "text-muted-foreground"}>
+                        Reviewed by {r.reviewed_by_name || r.reviewed_by} on {r.reviewed_at.slice(0, 10)}
+                        {days != null && days > 7 ? " (older than 7 days)" : ""}
+                      </span>
+                      {r.note ? `: ${r.note}` : ""}
+                    </p>
+                  ) : null}
+                  {mine ? <Alert variant={result.ok ? "success" : "error"} className="mt-2"><AlertDescription className="text-inherit">{result.text}</AlertDescription></Alert> : null}
+
+                  {c.status !== "grey" ? (
+                    <Disclosure summary="Review, escalate or assign" className="mt-3" triggerClassName="py-0 font-normal text-muted-foreground" contentClassName="px-1 pt-3 pb-1">
+                      <div className="grid gap-3 md:grid-cols-3">
+                        <form action={reviewCard} className="grid gap-2">
+                          <input type="hidden" name="card" value={c.key} />
+                          <Input name="note" placeholder="What you checked, what happens next" maxLength={500} required aria-label={`${c.title}: review note`} />
+                          <Button type="submit" variant="outline">Mark reviewed</Button>
+                        </form>
+                        <form action={escalateCard} className="grid gap-2">
+                          <input type="hidden" name="card" value={c.key} />
+                          <input type="hidden" name="title" value={c.title} />
+                          <input type="hidden" name="value" value={c.value.slice(0, 400)} />
+                          <Input name="note" placeholder="Note for Ata (optional)" maxLength={500} aria-label={`${c.title}: escalation note`} />
+                          <Button type="submit" variant="outline">Escalate to Ata</Button>
+                        </form>
+                        <form action={assignCard} className="grid gap-2">
+                          <input type="hidden" name="card" value={c.key} />
+                          <input type="hidden" name="title" value={c.title} />
+                          <input type="hidden" name="status" value={c.status} />
+                          <NativeSelect name="to" required defaultValue="" aria-label={`${c.title}: assign to`}>
+                            <NativeSelectOption value="">Assign to</NativeSelectOption>
+                            {people.map((p) => (
+                              <NativeSelectOption key={p.email} value={p.email}>{p.name || p.email}</NativeSelectOption>
+                            ))}
+                          </NativeSelect>
+                          <NativeSelect name="team" defaultValue="finance" aria-label={`${c.title}: team`}>
+                            {TEAMS.map((t) => (
+                              <NativeSelectOption key={t} value={t}>{t}</NativeSelectOption>
+                            ))}
+                          </NativeSelect>
+                          <Input name="what" placeholder="What should be done (one line)" maxLength={120} required aria-label={`${c.title}: task`} />
+                          <Input name="due" type="date" aria-label={`${c.title}: due date`} />
+                          <Button type="submit" variant="outline">Assign task</Button>
+                        </form>
+                      </div>
+                    </Disclosure>
+                  ) : null}
+                </CardContent>
+              </Card>
             </section>
           );
         })}

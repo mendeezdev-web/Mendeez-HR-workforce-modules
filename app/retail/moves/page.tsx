@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
+import { LinkTabs } from "@/components/link-tabs";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getRetailMoves, scopedMoves } from "@/lib/live/retail-moves";
 import { shopByCode } from "@/lib/shops";
@@ -82,27 +84,45 @@ export default async function RetailMovesPage({
       {data.airSaved ? (
         <ReadMore text={`Saved ${savedLabel(data.airSaved)}. A transfer received after that can still appear here.`} lines={2} className="mt-2 text-sm text-muted-foreground" />
       ) : null}
-      {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
+      {data.error ? (
+        <Card className="mt-4">
+          <CardContent>
+            <ReadMore text={data.error} lines={2} />
+          </CardContent>
+        </Card>
+      ) : null}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        <Link href={href({ flag: "" })} className={flag ? "rounded-xl bg-card p-4 ring-1 ring-foreground/10" : "rounded-xl bg-primary p-4 text-primary-foreground"}>
-          <p className="text-xs uppercase tracking-wide opacity-70">In the air</p>
-          <p className="mt-1 text-2xl font-semibold">{num.format(data.counts.stis)}</p>
+        <Link href={href({ flag: "" })} className="rounded-xl">
+          <Card className={flag ? "h-full" : "h-full bg-primary text-primary-foreground ring-0"}>
+            <CardContent>
+              <p className="text-xs uppercase tracking-wide opacity-70">In the air</p>
+              <p className="mt-1 text-2xl font-semibold">{num.format(data.counts.stis)}</p>
+            </CardContent>
+          </Card>
         </Link>
         {MOVES_FLAGS.map((item) => (
-          <Link key={item.id} href={href({ flag: flag === item.id ? "" : item.id })} className={flag === item.id ? "rounded-xl bg-primary p-4 text-primary-foreground" : "rounded-xl bg-card p-4 ring-1 ring-foreground/10"}>
-            <p className="text-xs uppercase tracking-wide opacity-70">{item.label}</p>
-            <p className="mt-1 text-2xl font-semibold">{num.format(data.counts[item.id])}</p>
+          <Link key={item.id} href={href({ flag: flag === item.id ? "" : item.id })} className="rounded-xl">
+            <Card className={flag === item.id ? "h-full bg-primary text-primary-foreground ring-0" : "h-full"}>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide opacity-70">{item.label}</p>
+                <p className="mt-1 text-2xl font-semibold">{num.format(data.counts[item.id])}</p>
+              </CardContent>
+            </Card>
           </Link>
         ))}
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Pieces</p>
-          <p className="mt-1 text-2xl font-semibold">{num.format(data.counts.units)}</p>
-        </div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Oldest</p>
-          <p className="mt-1 text-2xl font-semibold">{data.counts.oldest ? `${num.format(data.counts.oldest)} days` : "—"}</p>
-        </div>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Pieces</p>
+            <p className="mt-1 text-2xl font-semibold">{num.format(data.counts.units)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Oldest</p>
+            <p className="mt-1 text-2xl font-semibold">{data.counts.oldest ? `${num.format(data.counts.oldest)} days` : "—"}</p>
+          </CardContent>
+        </Card>
       </div>
 
       <div className="mt-6 overflow-x-auto">
@@ -146,28 +166,34 @@ export default async function RetailMovesPage({
         lines={2}
         className="mt-2 text-sm text-muted-foreground"
       />
-      <div className="mt-3 flex flex-wrap gap-2">
-        {data.shops.map((item) => (
-          <Link key={item.code} href={href({ shop: item.code })} className={item.code === shop ? "rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-md bg-card px-3 py-1.5 text-sm ring-1 ring-foreground/10"}>
-            {item.name}
-          </Link>
-        ))}
-      </div>
+      {data.shops.length ? (
+        <LinkTabs
+          label="Shop"
+          className="mt-3"
+          items={data.shops.map((item) => ({ href: href({ shop: item.code }), label: item.name, current: item.code === shop }))}
+        />
+      ) : null}
       {shopRow ? (
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Received</p>
-            <p className="mt-1 text-2xl font-semibold">{num.format(shopRow.received)}</p>
-          </div>
-          <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Issued</p>
-            <p className="mt-1 text-2xl font-semibold">{num.format(shopRow.issued)}</p>
-          </div>
-          <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Net</p>
-            <p className="mt-1 text-2xl font-semibold">{(shopRow.received - shopRow.issued >= 0 ? "+" : "") + num.format(shopRow.received - shopRow.issued)}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{num.format(shopRow.transfers)} transfers</p>
-          </div>
+          <Card>
+            <CardContent>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Received</p>
+              <p className="mt-1 text-2xl font-semibold">{num.format(shopRow.received)}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Issued</p>
+              <p className="mt-1 text-2xl font-semibold">{num.format(shopRow.issued)}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Net</p>
+              <p className="mt-1 text-2xl font-semibold">{(shopRow.received - shopRow.issued >= 0 ? "+" : "") + num.format(shopRow.received - shopRow.issued)}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{num.format(shopRow.transfers)} transfers</p>
+            </CardContent>
+          </Card>
         </div>
       ) : null}
       <div className="mt-4 overflow-x-auto">

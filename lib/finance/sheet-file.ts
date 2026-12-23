@@ -69,8 +69,7 @@ export function dateStyles(xml: string): boolean[] {
     if (BUILTIN_DATE.has(id)) return true;
     const code = custom.get(id);
     if (!code) return false;
-    const bare = code.replace(/"[^"]*"/g, "").replace(/\[[^\]]*\]/g, "").replace(/\\./g, "");
-    return /[dy]/i.test(bare) || /m{3,}/i.test(bare) || /(^|[^h:])m+[/\-. ]/i.test(bare);
+    return isDateCode(code);
   });
 }
 
@@ -88,11 +87,17 @@ const colIndex = (ref: string) => {
   return n - 1;
 };
 
-/** One worksheet's XML to rows of text. Empty rows are dropped. */
-export function sheetRows(xml: string, strings: string[], isDate: boolean[], date1904 = false): string[][] {
+/** Does this number-format code show a date? */
+export function isDateCode(code: string): boolean {
+  const bare = code.replace(/"[^"]*"/g, "").replace(/\[[^\]]*\]/g, "").replace(/\\./g, "");
+  return /[dy]/i.test(bare) || /m{3,}/i.test(bare) || /(^|[^h:])m+[/\-. ]/i.test(bare);
+}
+
+/** One worksheet's XML to rows of text. Empty rows are dropped, unless `keepBlank` (then row i is Excel row i + 1). */
+export function sheetRows(xml: string, strings: string[], isDate: boolean[], date1904 = false, keepBlank = false): string[][] {
   const rows: string[][] = [];
-  for (const rm of xml.matchAll(/<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)) {
-    const body = rm[1] ?? "";
+  for (const rm of xml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+    const body = rm[2] ?? "";
     const row: string[] = [];
     let next = 0;
     for (const cm of body.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
@@ -117,13 +122,18 @@ export function sheetRows(xml: string, strings: string[], isDate: boolean[], dat
       while (row.length < at) row.push("");
       row[at] = out;
     }
-    if (row.some((x) => x.trim() !== "")) rows.push(row);
+    if (keepBlank) {
+      const at = Number(attr(rm[1], "r")) - 1;
+      // a row number far past the data would only pad memory: ignore it
+      while (at >= 0 && at < 20_000 && rows.length < at) rows.push([]);
+      rows.push(row);
+    } else if (row.some((x) => x.trim() !== "")) rows.push(row);
   }
   return rows;
 }
 
 /** The first worksheet of an .xlsx as rows of text. */
-export async function readXlsx(bytes: Uint8Array): Promise<string[][]> {
+export async function readXlsx(bytes: Uint8Array, keepBlank = false): Promise<string[][]> {
   const files = await unzip(bytes, (n) => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets\/[^/]+\.xml)$/i.test(n));
   const dec = new TextDecoder();
   const text = (n: string) => { const f = files.get(n); return f ? dec.decode(f) : ""; };
@@ -137,7 +147,7 @@ export async function readXlsx(bytes: Uint8Array): Promise<string[][]> {
   const sheetName = target ? "xl/" + target : [...files.keys()].filter((n) => /^xl\/worksheets\//i.test(n)).sort()[0];
   if (!sheetName) throw new SheetError("The workbook has no worksheet.");
   const date1904 = /date1904="(1|true)"/.test(wb);
-  return sheetRows(text(sheetName), sharedStrings(text("xl/sharedStrings.xml")), dateStyles(text("xl/styles.xml")), date1904);
+  return sheetRows(text(sheetName), sharedStrings(text("xl/sharedStrings.xml")), dateStyles(text("xl/styles.xml")), date1904, keepBlank);
 }
 
 /** An HTML table (the ".xls" many portals export) to rows of text. */

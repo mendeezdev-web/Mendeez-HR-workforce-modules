@@ -1,13 +1,22 @@
 "use client";
 
 import { Info } from "@/components/info";
-import { CASH_FORMS_MAX_BYTES, CASH_FORMS_MAX_SIDE, CASH_TYPES, EXPENSE_CATEGORIES, REWARD_CATEGORY, SELECT_SM, SLIP_TYPES } from "@/lib/constants";
+import { CASH_FORMS_MAX_BYTES, CASH_FORMS_MAX_SIDE, CASH_TYPES, EXPENSE_CATEGORIES, REWARD_CATEGORY, SLIP_TYPES } from "@/lib/constants";
 import type { CashFormsAction, CashType } from "@/lib/types";
 import { useState, type ChangeEvent } from "react";
 import { useFormStatus } from "react-dom";
+import { LoaderCircle } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+
+/** A label with its control underneath. */
+const FIELD = "flex-col items-stretch gap-1 leading-normal font-normal";
 
 /** Shrinks a picture to MAX_SIDE on its longer side and encodes it as JPEG, lowering the quality until it fits. */
 async function shrink(file: File): Promise<File> {
@@ -50,13 +59,18 @@ export function SlipField({ label, required = false }: { label: string; required
     }
   }
   return (
-    <label className="flex flex-col gap-1 text-sm">
+    <Label className={FIELD}>
       {label}
       <Input name="slip" type="file" accept="image/*" required={required} onChange={pick} />
-      {state === "busy" ? <span className="text-xs text-muted-foreground">Preparing the photo…</span> : null}
+      {state === "busy" ? (
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+          Preparing the photo…
+        </span>
+      ) : null}
       {state === "failed" ? <span className="text-xs text-red-700">That photo could not be read. Take it again{required ? "" : ", or save without it"}.</span> : null}
       {required && state !== "ready" ? <span className="text-xs text-muted-foreground">A photo is required. The entry is not saved without it.</span> : null}
-    </label>
+    </Label>
   );
 }
 
@@ -120,7 +134,11 @@ export function CashNotice({ flag }: { flag: string | undefined }) {
   const hit = messages[flag];
   if (!hit) return null;
   const [tone, text] = hit;
-  return <p className={`mt-3 rounded-md px-3 py-2 text-sm ${tone === "red" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"}`}>{text}</p>;
+  return (
+    <Alert variant={tone === "red" ? "error" : "success"} className="mt-3">
+      <AlertDescription className="text-inherit">{text}</AlertDescription>
+    </Alert>
+  );
 }
 
 /**
@@ -163,194 +181,198 @@ export function CashEntryForm({
   const reward = type === "expense" && category === REWARD_CATEGORY.code;
   const amountShown = type !== "count" && !reward;
   return (
-    <form action={action} className="mt-4 grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2 xl:grid-cols-3">
-      <p className="text-sm font-medium sm:col-span-2 xl:col-span-3">New cash entry</p>
-      {lockedCode ? (
-        <input type="hidden" name="store" value={lockedCode} />
-      ) : (
-        <label className="flex flex-col gap-1 text-sm">
-          Shop
-          <select name="store" required className={SELECT_SM} value={store} onChange={(e) => setStore(e.target.value)}>
-            {shops.map((shop) => (
-              <option key={shop.code} value={shop.code}>{shop.name}</option>
-            ))}
-          </select>
-        </label>
-      )}
-      <label className="flex flex-col gap-1 text-sm">
-        What is it
-        {/* "Staff till reward" is an expense of the reward kind: offered here by name so the shop does not have to find it under Category */}
-        <input type="hidden" name="type" value={type} />
-        <select
-          required
-          className={SELECT_SM}
-          value={reward ? "reward" : type}
-          onChange={(e) => {
-            const v = e.target.value;
-            if (v === "reward") {
-              setType("expense");
-              setCategory(REWARD_CATEGORY.code);
-            } else {
-              setType(v as CashType);
-              if (category === REWARD_CATEGORY.code) setCategory("");
-            }
-          }}
-        >
-          {CASH_TYPES.map((t) => [
-            <option key={t.id} value={t.id}>{t.label}</option>,
-            t.id === "expense" ? <option key="reward" value="reward">Staff till reward</option> : null,
-          ])}
-        </select>
-      </label>
-      {type === "deposit" ? (
-        <DepositDay
-          today={today}
-          openDays={days}
-          latestDay={latest}
-          day={depositDay}
-          other={typedDay}
-          onPick={(day, other) => {
-            setDepositDay(day);
-            setOtherDay(other);
-          }}
-        />
-      ) : (
-        <label className="flex flex-col gap-1 text-sm">
-          Day it is for
-          <Input name="date" type="date" required max={today} defaultValue={today} />
-        </label>
-      )}
-
-      {amountShown ? (
-        <label className="flex flex-col gap-1 text-sm">
-          Amount in Rs
-          <Input name="amount" inputMode="numeric" required placeholder="e.g. 150000" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
-        </label>
-      ) : null}
-
-      {type === "deposit" ? <DepositCheck day={depositDay} amount={amountText} openDays={days} latestDay={latest} known={store === defaultCode} /> : null}
-
-      {type === "deposit" ? (
-        <>
-          <label className="flex flex-col gap-1 text-sm">
-            Bank reference
-            <Input name="bank_ref" required maxLength={30} placeholder="From the deposit slip" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            Bank (optional)
-            <Input name="bank" maxLength={40} placeholder="e.g. HBL" />
-          </label>
-        </>
-      ) : null}
-
-      {type === "petty_deposit" ? (
-        <>
-          <label className="flex flex-col gap-1 text-sm">
-            Deposit slip no. (optional)
-            <Input name="bank_ref" maxLength={40} placeholder="From the deposit slip" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            Bank (optional)
-            <Input name="bank" maxLength={60} placeholder="e.g. HBL" />
-          </label>
-          <p className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-1"><Info label="How this works">This is last month’s leftover petty cash going to the bank. The amount cannot be more than the “Pending petty cash deposit” figure on this page.</Info></p>
-        </>
-      ) : null}
-
-      {type === "petty_topup" ? (
-        <label className="flex flex-col gap-1 text-sm">
-          Came from
-          <Input name="source" required maxLength={40} placeholder="e.g. sales cash, owner" />
-        </label>
-      ) : null}
-
-      {type === "expense" ? (
-        <>
-          <ExpenseCategory value={category} onChange={setCategory} />
-          {reward ? (
-            <>
-              <label className="flex flex-col gap-1 text-sm">
-                Bill no. of the purchase
-                <Input name="bill" required maxLength={40} placeholder="e.g. SMDT-051226-0007" />
-              </label>
-              <p className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-1"><Info label="How this works">The amount is the reward the till says this purchase earned, less anything already paid on its bills.</Info></p>
-              {finance ? (
-                <>
-                  <label className="flex flex-col gap-1 text-sm">
-                    Different amount (finance only, Rs)
-                    <Input name="override_amount" inputMode="numeric" placeholder="leave empty for the slab amount" />
-                  </label>
-                  <label className="flex flex-col gap-1 text-sm sm:col-span-2">
-                    Why the amount differs
-                    <Input name="override_reason" maxLength={200} />
-                  </label>
-                </>
-              ) : null}
-            </>
+    <form action={action} className="mt-4">
+      <Card>
+        <CardContent className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <p className="text-sm font-medium sm:col-span-2 xl:col-span-3">New cash entry</p>
+          {lockedCode ? (
+            <input type="hidden" name="store" value={lockedCode} />
           ) : (
-            <>
-              <label className="flex flex-col gap-1 text-sm">
-                What for
-                <Input name="what" required maxLength={80} placeholder="e.g. Rickshaw to bank" />
-              </label>
-              <label className="flex flex-col gap-1 text-sm">
-                Invoice (optional)
-                <Input name="invoice" maxLength={40} />
-              </label>
-              <label className="flex flex-col gap-1 text-sm">
-                Bill no. (optional)
-                <Input name="bill" maxLength={40} />
-              </label>
-            </>
+            <Label className={FIELD}>
+              Shop
+              <NativeSelect name="store" required className="w-full" value={store} onChange={(e) => setStore(e.target.value)}>
+                {shops.map((shop) => (
+                  <NativeSelectOption key={shop.code} value={shop.code}>{shop.name}</NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Label>
           )}
-        </>
-      ) : null}
+          <Label className={FIELD}>
+            What is it
+            {/* "Staff till reward" is an expense of the reward kind: offered here by name so the shop does not have to find it under Category */}
+            <input type="hidden" name="type" value={type} />
+            <NativeSelect
+              required
+              className="w-full"
+              value={reward ? "reward" : type}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === "reward") {
+                  setType("expense");
+                  setCategory(REWARD_CATEGORY.code);
+                } else {
+                  setType(v as CashType);
+                  if (category === REWARD_CATEGORY.code) setCategory("");
+                }
+              }}
+            >
+              {CASH_TYPES.map((t) => [
+                <NativeSelectOption key={t.id} value={t.id}>{t.label}</NativeSelectOption>,
+                t.id === "expense" ? <NativeSelectOption key="reward" value="reward">Staff till reward</NativeSelectOption> : null,
+              ])}
+            </NativeSelect>
+          </Label>
+          {type === "deposit" ? (
+            <DepositDay
+              today={today}
+              openDays={days}
+              latestDay={latest}
+              day={depositDay}
+              other={typedDay}
+              onPick={(day, other) => {
+                setDepositDay(day);
+                setOtherDay(other);
+              }}
+            />
+          ) : (
+            <Label className={FIELD}>
+              Day it is for
+              <Input name="date" type="date" required max={today} defaultValue={today} />
+            </Label>
+          )}
 
-      {type === "card_settlement" ? (
-        <>
-          <label className="flex flex-col gap-1 text-sm">
-            Batch no.
-            <Input name="batch" required maxLength={20} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            Terminal
-            <Input name="terminal" required maxLength={10} />
-          </label>
-        </>
-      ) : null}
+          {amountShown ? (
+            <Label className={FIELD}>
+              Amount in Rs
+              <Input name="amount" inputMode="numeric" required placeholder="e.g. 150000" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
+            </Label>
+          ) : null}
 
-      {type === "count" ? (
-        <>
-          <label className="flex flex-col gap-1 text-sm">
-            Cash in the drawer (Rs)
-            <Input name="drawer" inputMode="numeric" required placeholder="0" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            Cash in the petty box (Rs)
-            <Input name="petty" inputMode="numeric" required placeholder="0" />
-          </label>
-        </>
-      ) : null}
+          {type === "deposit" ? <DepositCheck day={depositDay} amount={amountText} openDays={days} latestDay={latest} known={store === defaultCode} /> : null}
 
-      {SLIP_TYPES.has(type) ? (
-        reward ? (
-          <SlipField key="reward" required label="Photo of the bill (required)" />
-        ) : (
-          <SlipField key={type} required={type === "petty_deposit"} label={type === "deposit" ? "Photo of the deposit slip (optional)" : type === "petty_deposit" ? "Photo of the bank deposit slip (required)" : type === "expense" ? "Photo of the receipt (optional)" : "Photo of the batch slip (optional)"} />
-        )
-      ) : null}
+          {type === "deposit" ? (
+            <>
+              <Label className={FIELD}>
+                Bank reference
+                <Input name="bank_ref" required maxLength={30} placeholder="From the deposit slip" />
+              </Label>
+              <Label className={FIELD}>
+                Bank (optional)
+                <Input name="bank" maxLength={40} placeholder="e.g. HBL" />
+              </Label>
+            </>
+          ) : null}
 
-      <label className="flex flex-col gap-1 text-sm sm:col-span-2 xl:col-span-3">
-        Note (optional)
-        <Textarea name="note" rows={2} maxLength={200} />
-      </label>
-      <label className="flex items-center gap-2 text-sm text-muted-foreground sm:col-span-2 xl:col-span-3">
-        <input type="checkbox" name="ack" value="1" className="size-4" />
-        Save anyway (only after a warning: I checked the slip and the entries list)
-      </label>
-      <div className="sm:col-span-2 xl:col-span-3">
-        <SaveButton>Save entry</SaveButton>
-      </div>
+          {type === "petty_deposit" ? (
+            <>
+              <Label className={FIELD}>
+                Deposit slip no. (optional)
+                <Input name="bank_ref" maxLength={40} placeholder="From the deposit slip" />
+              </Label>
+              <Label className={FIELD}>
+                Bank (optional)
+                <Input name="bank" maxLength={60} placeholder="e.g. HBL" />
+              </Label>
+              <p className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-1"><Info label="How this works">This is last month’s leftover petty cash going to the bank. The amount cannot be more than the “Pending petty cash deposit” figure on this page.</Info></p>
+            </>
+          ) : null}
+
+          {type === "petty_topup" ? (
+            <Label className={FIELD}>
+              Came from
+              <Input name="source" required maxLength={40} placeholder="e.g. sales cash, owner" />
+            </Label>
+          ) : null}
+
+          {type === "expense" ? (
+            <>
+              <ExpenseCategory value={category} onChange={setCategory} />
+              {reward ? (
+                <>
+                  <Label className={FIELD}>
+                    Bill no. of the purchase
+                    <Input name="bill" required maxLength={40} placeholder="e.g. SMDT-051226-0007" />
+                  </Label>
+                  <p className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-1"><Info label="How this works">The amount is the reward the till says this purchase earned, less anything already paid on its bills.</Info></p>
+                  {finance ? (
+                    <>
+                      <Label className={FIELD}>
+                        Different amount (finance only, Rs)
+                        <Input name="override_amount" inputMode="numeric" placeholder="leave empty for the slab amount" />
+                      </Label>
+                      <Label className={`${FIELD} sm:col-span-2`}>
+                        Why the amount differs
+                        <Input name="override_reason" maxLength={200} />
+                      </Label>
+                    </>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <Label className={FIELD}>
+                    What for
+                    <Input name="what" required maxLength={80} placeholder="e.g. Rickshaw to bank" />
+                  </Label>
+                  <Label className={FIELD}>
+                    Invoice (optional)
+                    <Input name="invoice" maxLength={40} />
+                  </Label>
+                  <Label className={FIELD}>
+                    Bill no. (optional)
+                    <Input name="bill" maxLength={40} />
+                  </Label>
+                </>
+              )}
+            </>
+          ) : null}
+
+          {type === "card_settlement" ? (
+            <>
+              <Label className={FIELD}>
+                Batch no.
+                <Input name="batch" required maxLength={20} />
+              </Label>
+              <Label className={FIELD}>
+                Terminal
+                <Input name="terminal" required maxLength={10} />
+              </Label>
+            </>
+          ) : null}
+
+          {type === "count" ? (
+            <>
+              <Label className={FIELD}>
+                Cash in the drawer (Rs)
+                <Input name="drawer" inputMode="numeric" required placeholder="0" />
+              </Label>
+              <Label className={FIELD}>
+                Cash in the petty box (Rs)
+                <Input name="petty" inputMode="numeric" required placeholder="0" />
+              </Label>
+            </>
+          ) : null}
+
+          {SLIP_TYPES.has(type) ? (
+            reward ? (
+              <SlipField key="reward" required label="Photo of the bill (required)" />
+            ) : (
+              <SlipField key={type} required={type === "petty_deposit"} label={type === "deposit" ? "Photo of the deposit slip (optional)" : type === "petty_deposit" ? "Photo of the bank deposit slip (required)" : type === "expense" ? "Photo of the receipt (optional)" : "Photo of the batch slip (optional)"} />
+            )
+          ) : null}
+
+          <Label className={`${FIELD} sm:col-span-2 xl:col-span-3`}>
+            Note (optional)
+            <Textarea name="note" rows={2} maxLength={200} className="field-sizing-fixed" />
+          </Label>
+          <Label className="leading-normal font-normal text-muted-foreground sm:col-span-2 xl:col-span-3">
+            <Checkbox name="ack" value="1" />
+            Save anyway (only after a warning: I checked the slip and the entries list)
+          </Label>
+          <div className="sm:col-span-2 xl:col-span-3">
+            <SaveButton>Save entry</SaveButton>
+          </div>
+        </CardContent>
+      </Card>
     </form>
   );
 }
@@ -385,23 +407,23 @@ function DepositDay({
   const choices = [...openDays];
   if (latestDay && !choices.some((c) => c.date === latestDay)) choices.unshift({ date: latestDay, still: 0 });
   return (
-    <label className="flex flex-col gap-1 text-sm">
+    <Label className={FIELD}>
       Sales day this cash is from
       <input type="hidden" name="date" value={day} />
-      <select
-        className={SELECT_SM}
+      <NativeSelect
+        className="w-full"
         value={other ? "__other" : day}
         onChange={(e) => (e.target.value === "__other" ? onPick(day, true) : onPick(e.target.value, false))}
       >
         {choices.map((c) => (
-          <option key={c.date} value={c.date}>
+          <NativeSelectOption key={c.date} value={c.date}>
             {shortDay(c.date)} — {c.still > 0 ? `Rs ${pkr.format(c.still)} still to deposit` : "nothing left to deposit"}
-          </option>
+          </NativeSelectOption>
         ))}
-        <option value="__other">Another day…</option>
-      </select>
+        <NativeSelectOption value="__other">Another day…</NativeSelectOption>
+      </NativeSelect>
       {other ? <Input type="date" required max={today} value={day} onChange={(e) => onPick(e.target.value, true)} /> : null}
-    </label>
+    </Label>
   );
 }
 
@@ -433,35 +455,39 @@ function DepositCheck({ day, amount, openDays, latestDay, known }: { day: string
 /** The expense category, with the staff till reward first. Choosing the reward changes the fields the form asks for. */
 export function ExpenseCategory({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
-    <label className="flex flex-col gap-1 text-sm">
+    <Label className={FIELD}>
       Category
-      <select name="category" required className={SELECT_SM} value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="" disabled>Choose</option>
-        <option value={REWARD_CATEGORY.code}>Staff till-cash reward</option>
+      <NativeSelect name="category" required className="w-full" value={value} onChange={(e) => onChange(e.target.value)}>
+        <NativeSelectOption value="" disabled>Choose</NativeSelectOption>
+        <NativeSelectOption value={REWARD_CATEGORY.code}>Staff till-cash reward</NativeSelectOption>
         {EXPENSE_CATEGORIES.map((c) => (
-          <option key={c.code} value={c.code}>{c.name}</option>
+          <NativeSelectOption key={c.code} value={c.code}>{c.name}</NativeSelectOption>
         ))}
-      </select>
-    </label>
+      </NativeSelect>
+    </Label>
   );
 }
 
 /** Voids an entry the shop recorded in error. The original stays visible, marked void, with the reason. */
 export function VoidEntryForm({ action }: { action: CashFormsAction }) {
   return (
-    <form action={action} className="mt-4 grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2">
-      <p className="text-sm font-medium sm:col-span-2">Void an entry</p>
-      <label className="flex flex-col gap-1 text-sm">
-        Entry number
-        <Input name="id" required maxLength={20} placeholder="e.g. 017-00042" />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Why it is void
-        <Input name="reason" required maxLength={200} />
-      </label>
-      <div className="sm:col-span-2">
-        <SaveButton variant="outline">Void it</SaveButton>
-      </div>
+    <form action={action} className="mt-4">
+      <Card>
+        <CardContent className="grid gap-3 sm:grid-cols-2">
+          <p className="text-sm font-medium sm:col-span-2">Void an entry</p>
+          <Label className={FIELD}>
+            Entry number
+            <Input name="id" required maxLength={20} placeholder="e.g. 017-00042" />
+          </Label>
+          <Label className={FIELD}>
+            Why it is void
+            <Input name="reason" required maxLength={200} />
+          </Label>
+          <div className="sm:col-span-2">
+            <SaveButton variant="outline">Void it</SaveButton>
+          </div>
+        </CardContent>
+      </Card>
     </form>
   );
 }

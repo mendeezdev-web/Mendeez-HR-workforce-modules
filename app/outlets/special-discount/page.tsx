@@ -3,7 +3,9 @@ import { Suspense } from "react";
 import { Shell } from "@/components/shell";
 import { NavMenu } from "@/components/nav-menu";
 import { ReadMore } from "@/components/read-more";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -49,108 +51,114 @@ export default async function SpecialDiscountPage({ searchParams }: { searchPara
         </div>
       ) : null}
 
-      {problem ? <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-900 ring-1 ring-red-300">{problem}</p> : null}
-      {q.saved ? <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-300">Recorded as {q.saved}.</p> : null}
-      {q.reviewed ? <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-300">Review saved.</p> : null}
+      {problem ? <Alert variant="error" role="alert" className="mt-4"><AlertDescription className="text-inherit">{problem}</AlertDescription></Alert> : null}
+      {q.saved ? <Alert variant="success" className="mt-4"><AlertDescription className="text-inherit">Recorded as {q.saved}.</AlertDescription></Alert> : null}
+      {q.reviewed ? <Alert variant="success" className="mt-4"><AlertDescription className="text-inherit">Review saved.</AlertDescription></Alert> : null}
 
-      <form action={recordSpecialDiscount} className="mt-4 grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2 xl:grid-cols-4">
-        <h2 className="text-sm font-medium sm:col-span-2 xl:col-span-4">Record a use</h2>
-        {shops.length > 1 ? (
-          <div className="grid gap-1.5">
-            <Label htmlFor="sd-shop">Shop</Label>
-            <NativeSelect id="sd-shop" name="shop" defaultValue={shop.code}>
-              {shops.map((s) => <NativeSelectOption key={s.code} value={s.code}>{s.name}</NativeSelectOption>)}
-            </NativeSelect>
-          </div>
-        ) : <input type="hidden" name="shop" value={shop.code} />}
-        <div className="grid gap-1.5"><Label htmlFor="sd-customer">Customer name</Label><Input id="sd-customer" name="customer" required maxLength={80} /></div>
-        <div className="grid gap-1.5"><Label htmlFor="sd-phone">Customer phone</Label><Input id="sd-phone" name="phone" required inputMode="tel" placeholder="03xx-xxxxxxx" /></div>
-        <div className="grid gap-1.5"><Label htmlFor="sd-bill">Manual bill number</Label><Input id="sd-bill" name="bill" required maxLength={30} /></div>
-        <div className="grid gap-1.5"><Label htmlFor="sd-pct">Percent</Label><Input id="sd-pct" name="pct" required inputMode="decimal" defaultValue={String(STANDARD_PCT)} /></div>
-        <div className="grid gap-1.5"><Label htmlFor="sd-amount">Discount amount (Rs)</Label><Input id="sd-amount" name="amount" required inputMode="numeric" pattern="[0-9,]+" placeholder="0" /></div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="sd-category">For</Label>
-          <NativeSelect id="sd-category" name="category" required defaultValue="">
-            <NativeSelectOption value="" disabled>Pick one</NativeSelectOption>
-            {SD_CATEGORIES.map((c) => <NativeSelectOption key={c} value={c}>{SD_CATEGORY_LABEL[c]}</NativeSelectOption>)}
-          </NativeSelect>
-        </div>
-        <div className="grid gap-1.5 sm:col-span-2"><Label htmlFor="sd-reason">Reason</Label><Input id="sd-reason" name="reason" required maxLength={200} placeholder="Who the customer is and why" /></div>
-        <div className="grid gap-1.5 sm:col-span-2">
-          <Label htmlFor="sd-approval">CEO&apos;s approval, typed (copy his message)</Label>
-          <Textarea id="sd-approval" name="approval_text" rows={2} maxLength={600} placeholder="Or attach the screenshot instead" />
-        </div>
-        <div className="grid gap-1.5 sm:col-span-2">
-          <Label htmlFor="sd-photo">CEO&apos;s approval, screenshot (JPEG or PNG)</Label>
-          <Input id="sd-photo" name="approval_photo" type="file" accept="image/jpeg,image/png" />
-        </div>
-        <Button type="submit" className="w-fit">Record</Button>
+      <form action={recordSpecialDiscount} className="mt-4">
+        <Card>
+          <CardContent className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <h2 className="text-sm font-medium sm:col-span-2 xl:col-span-4">Record a use</h2>
+            {shops.length > 1 ? (
+              <div className="grid gap-1.5">
+                <Label htmlFor="sd-shop">Shop</Label>
+                <NativeSelect id="sd-shop" name="shop" defaultValue={shop.code}>
+                  {shops.map((s) => <NativeSelectOption key={s.code} value={s.code}>{s.name}</NativeSelectOption>)}
+                </NativeSelect>
+              </div>
+            ) : <input type="hidden" name="shop" value={shop.code} />}
+            <div className="grid gap-1.5"><Label htmlFor="sd-customer">Customer name</Label><Input id="sd-customer" name="customer" required maxLength={80} /></div>
+            <div className="grid gap-1.5"><Label htmlFor="sd-phone">Customer phone</Label><Input id="sd-phone" name="phone" required inputMode="tel" placeholder="03xx-xxxxxxx" /></div>
+            <div className="grid gap-1.5"><Label htmlFor="sd-bill">Manual bill number</Label><Input id="sd-bill" name="bill" required maxLength={30} /></div>
+            <div className="grid gap-1.5"><Label htmlFor="sd-pct">Percent</Label><Input id="sd-pct" name="pct" required inputMode="decimal" defaultValue={String(STANDARD_PCT)} /></div>
+            <div className="grid gap-1.5"><Label htmlFor="sd-amount">Discount amount (Rs)</Label><Input id="sd-amount" name="amount" required inputMode="numeric" pattern="[0-9,]+" placeholder="0" /></div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="sd-category">For</Label>
+              <NativeSelect id="sd-category" name="category" required defaultValue="">
+                <NativeSelectOption value="" disabled>Pick one</NativeSelectOption>
+                {SD_CATEGORIES.map((c) => <NativeSelectOption key={c} value={c}>{SD_CATEGORY_LABEL[c]}</NativeSelectOption>)}
+              </NativeSelect>
+            </div>
+            <div className="grid gap-1.5 sm:col-span-2"><Label htmlFor="sd-reason">Reason</Label><Input id="sd-reason" name="reason" required maxLength={200} placeholder="Who the customer is and why" /></div>
+            <div className="grid gap-1.5 sm:col-span-2">
+              <Label htmlFor="sd-approval">CEO&apos;s approval, typed (copy his message)</Label>
+              <Textarea id="sd-approval" name="approval_text" rows={2} maxLength={600} placeholder="Or attach the screenshot instead" />
+            </div>
+            <div className="grid gap-1.5 sm:col-span-2">
+              <Label htmlFor="sd-photo">CEO&apos;s approval, screenshot (JPEG or PNG)</Label>
+              <Input id="sd-photo" name="approval_photo" type="file" accept="image/jpeg,image/png" />
+            </div>
+            <Button type="submit" className="w-fit">Record</Button>
+          </CardContent>
+        </Card>
       </form>
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">{shops.length > 1 && codes === undefined ? "Every shop" : "Your shops"}, newest first</h2>
       {entries === null ? (
         <p className="mt-2 text-sm text-muted-foreground">The log could not be read just now. Reload in a minute.</p>
       ) : (
-        <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>No.</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead>Shop</TableHead>
-                <TableHead>Customer</TableHead>
-                <TableHead>Bill</TableHead>
-                <TableHead className="text-right">%</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-                <TableHead>For and why</TableHead>
-                <TableHead>CEO approval</TableHead>
-                <TableHead>Recorded by</TableHead>
-                <TableHead>CEO review</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {entries.map((e) => (
-                <TableRow key={e.id}>
-                  <TableCell className="font-medium">{e.id}</TableCell>
-                  <TableCell className="whitespace-nowrap">{e.date}</TableCell>
-                  <TableCell>{shopByCode(e.shop)?.name || e.shop}</TableCell>
-                  <TableCell>{e.customer}<span className="block text-xs text-muted-foreground">{isCeo ? e.phone : `…${e.phone.slice(-4)}`}</span></TableCell>
-                  <TableCell>{e.bill}</TableCell>
-                  <TableCell className={`text-right tabular-nums ${e.pct !== STANDARD_PCT ? "font-medium text-red-700" : ""}`}>{e.pct}{e.pct !== STANDARD_PCT ? <span className="block text-xs">not {STANDARD_PCT}</span> : null}</TableCell>
-                  <TableCell className="text-right tabular-nums">Rs {pkr.format(e.amount)}</TableCell>
-                  <TableCell>{SD_CATEGORY_LABEL[e.category]}<span className="block text-xs text-muted-foreground">{e.reason}</span></TableCell>
-                  <TableCell className="max-w-56">
-                    {e.approval_slip ? <a href={`/api/cash/slip?id=${encodeURIComponent(e.approval_slip)}`} target="_blank" rel="noreferrer" className="underline">Screenshot</a> : null}
-                    {e.approval_text ? <span className="block text-xs text-muted-foreground">{e.approval_text}</span> : null}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">{e.by}<span className="block text-xs text-muted-foreground">{e.at}</span></TableCell>
-                  <TableCell className="min-w-48">
-                    {e.review ? (
-                      <span className={e.review.status === "confirmed" ? "text-emerald-700" : "font-medium text-red-700"}>
-                        {e.review.status === "confirmed" ? "Confirmed" : "Disputed"}
-                        <span className="block text-xs text-muted-foreground">{e.review.by} · {e.review.at}{e.review.note ? ` · ${e.review.note}` : ""}</span>
-                      </span>
-                    ) : <span className="text-amber-700">Waiting</span>}
-                    {isCeo ? (
-                      <form action={reviewSpecialDiscount} className="mt-2 flex flex-wrap items-center gap-2">
-                        <input type="hidden" name="id" value={e.id} />
-                        <input type="hidden" name="shop" value={shop.code} />
-                        <Input name="note" placeholder="Note (needed to dispute)" className="h-8 w-44" maxLength={200} />
-                        <Button type="submit" name="status" value="confirmed" size="sm">Confirm</Button>
-                        <Button type="submit" name="status" value="disputed" size="sm" variant="outline">Dispute</Button>
-                      </form>
-                    ) : null}
-                  </TableCell>
+        <Card className="mt-2 py-0">
+          <CardContent className="px-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>No.</TableHead>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Shop</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>Bill</TableHead>
+                  <TableHead className="text-right">%</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead>For and why</TableHead>
+                  <TableHead>CEO approval</TableHead>
+                  <TableHead>Recorded by</TableHead>
+                  <TableHead>CEO review</TableHead>
                 </TableRow>
-              ))}
-              {!entries.length ? <TableRow><TableCell colSpan={11} className="text-muted-foreground">No special discount has been recorded yet.</TableCell></TableRow> : null}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {entries.map((e) => (
+                  <TableRow key={e.id}>
+                    <TableCell className="font-medium">{e.id}</TableCell>
+                    <TableCell className="whitespace-nowrap">{e.date}</TableCell>
+                    <TableCell>{shopByCode(e.shop)?.name || e.shop}</TableCell>
+                    <TableCell>{e.customer}<span className="block text-xs text-muted-foreground">{isCeo ? e.phone : `…${e.phone.slice(-4)}`}</span></TableCell>
+                    <TableCell>{e.bill}</TableCell>
+                    <TableCell className={`text-right tabular-nums ${e.pct !== STANDARD_PCT ? "font-medium text-red-700" : ""}`}>{e.pct}{e.pct !== STANDARD_PCT ? <span className="block text-xs">not {STANDARD_PCT}</span> : null}</TableCell>
+                    <TableCell className="text-right tabular-nums">Rs {pkr.format(e.amount)}</TableCell>
+                    <TableCell>{SD_CATEGORY_LABEL[e.category]}<span className="block text-xs text-muted-foreground">{e.reason}</span></TableCell>
+                    <TableCell className="max-w-56">
+                      {e.approval_slip ? <a href={`/api/cash/slip?id=${encodeURIComponent(e.approval_slip)}`} target="_blank" rel="noreferrer" className="underline">Screenshot</a> : null}
+                      {e.approval_text ? <span className="block text-xs text-muted-foreground">{e.approval_text}</span> : null}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{e.by}<span className="block text-xs text-muted-foreground">{e.at}</span></TableCell>
+                    <TableCell className="min-w-48">
+                      {e.review ? (
+                        <span className={e.review.status === "confirmed" ? "text-emerald-700" : "font-medium text-red-700"}>
+                          {e.review.status === "confirmed" ? "Confirmed" : "Disputed"}
+                          <span className="block text-xs text-muted-foreground">{e.review.by} · {e.review.at}{e.review.note ? ` · ${e.review.note}` : ""}</span>
+                        </span>
+                      ) : <span className="text-amber-700">Waiting</span>}
+                      {isCeo ? (
+                        <form action={reviewSpecialDiscount} className="mt-2 flex flex-wrap items-center gap-2">
+                          <input type="hidden" name="id" value={e.id} />
+                          <input type="hidden" name="shop" value={shop.code} />
+                          <Input name="note" placeholder="Note (needed to dispute)" className="h-8 w-44" maxLength={200} />
+                          <Button type="submit" name="status" value="confirmed" size="sm">Confirm</Button>
+                          <Button type="submit" name="status" value="disputed" size="sm" variant="outline">Dispute</Button>
+                        </form>
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {!entries.length ? <TableRow><TableCell colSpan={11} className="text-muted-foreground">No special discount has been recorded yet.</TableCell></TableRow> : null}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       )}
 
       {dbConfigured() ? (
-        <Suspense fallback={<BlockLoading label="GTech cross-check" />}>
+        <Suspense fallback={<BlockLoading label="GTech cross-check" kind="table" />}>
           <CheckBlock codes={codes} isCeo={isCeo} />
         </Suspense>
       ) : null}
@@ -172,41 +180,43 @@ async function CheckBlock({ codes, isCeo }: { codes: string[] | undefined; isCeo
         text="The log is filled in after the bill, so it cannot show a discount nobody logged. This checks it against GTech. First, bills GTech holds with an unusual discount type (anything but the usual offers, vouchers and card discounts) that have no log entry. Second, log entries GTech does not back up: the bill is missing, sits at another shop, or shows a different percent or amount. It does not stop a discount; it shows what to ask the shop about."
       />
       {!result ? (
-        <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-300">GTech did not answer, so the cross-check is not shown. Reload in a minute.</p>
+        <Alert variant="warning" className="mt-3"><AlertDescription className="text-inherit">GTech did not answer, so the cross-check is not shown. Reload in a minute.</AlertDescription></Alert>
       ) : (
         <>
           <h3 className="mt-4 text-sm font-medium">In GTech with a special-type discount, not in the log ({result.unlogged.length})</h3>
           {result.unlogged.length ? (
-            <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-red-300">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Shop</TableHead>
-                    <TableHead>Bill</TableHead>
-                    <TableHead>GTech discount type</TableHead>
-                    <TableHead className="text-right">Off</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead>Customer</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {result.unlogged.map((b) => (
-                    <TableRow key={b.bill}>
-                      <TableCell className="whitespace-nowrap">{b.date}</TableCell>
-                      <TableCell>{shopByCode(b.shop)?.name || b.shop}</TableCell>
-                      <TableCell>{b.bill}</TableCell>
-                      <TableCell className="font-medium text-red-700">{b.dtype}{b.manual > 0 ? <span className="block text-xs">manual {b.manual}%</span> : null}</TableCell>
-                      <TableCell className="text-right tabular-nums">{effectivePct(b)}%</TableCell>
-                      <TableCell className="text-right tabular-nums">Rs {pkr.format(b.disc)}</TableCell>
-                      <TableCell>{b.customer}<span className="block text-xs text-muted-foreground">{phone(b.phone)}</span></TableCell>
+            <Card className="mt-2 py-0 ring-red-300">
+              <CardContent className="px-0">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Shop</TableHead>
+                      <TableHead>Bill</TableHead>
+                      <TableHead>GTech discount type</TableHead>
+                      <TableHead className="text-right">Off</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead>Customer</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {result.unlogged.map((b) => (
+                      <TableRow key={b.bill}>
+                        <TableCell className="whitespace-nowrap">{b.date}</TableCell>
+                        <TableCell>{shopByCode(b.shop)?.name || b.shop}</TableCell>
+                        <TableCell>{b.bill}</TableCell>
+                        <TableCell className="font-medium text-red-700">{b.dtype}{b.manual > 0 ? <span className="block text-xs">manual {b.manual}%</span> : null}</TableCell>
+                        <TableCell className="text-right tabular-nums">{effectivePct(b)}%</TableCell>
+                        <TableCell className="text-right tabular-nums">Rs {pkr.format(b.disc)}</TableCell>
+                        <TableCell>{b.customer}<span className="block text-xs text-muted-foreground">{phone(b.phone)}</span></TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
           ) : (
-            <p className="mt-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-300">None. Every bill with an unusual discount type has a log entry.</p>
+            <Alert variant="success" className="mt-2"><AlertDescription className="text-inherit">None. Every bill with an unusual discount type has a log entry.</AlertDescription></Alert>
           )}
 
           {(() => {
@@ -216,35 +226,39 @@ async function CheckBlock({ codes, isCeo }: { codes: string[] | undefined; isCeo
               <>
                 <h3 className="mt-4 text-sm font-medium">In the log, but GTech disagrees ({bad.length})</h3>
                 {bad.length ? (
-                  <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-red-300">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Entry</TableHead>
-                          <TableHead>Date</TableHead>
-                          <TableHead>Shop</TableHead>
-                          <TableHead>Bill</TableHead>
-                          <TableHead>Problem</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {bad.map((r) => (
-                          <TableRow key={r.entry.id}>
-                            <TableCell className="font-medium">{r.entry.id}</TableCell>
-                            <TableCell className="whitespace-nowrap">{r.entry.date}</TableCell>
-                            <TableCell>{shopByCode(r.entry.shop)?.name || r.entry.shop}</TableCell>
-                            <TableCell>{r.entry.bill}</TableCell>
-                            <TableCell className="text-red-700">{CHECK_STATUS_TEXT[r.status]}<span className="block text-xs">{r.note}</span></TableCell>
+                  <Card className="mt-2 py-0 ring-red-300">
+                    <CardContent className="px-0">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Entry</TableHead>
+                            <TableHead>Date</TableHead>
+                            <TableHead>Shop</TableHead>
+                            <TableHead>Bill</TableHead>
+                            <TableHead>Problem</TableHead>
                           </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
+                        </TableHeader>
+                        <TableBody>
+                          {bad.map((r) => (
+                            <TableRow key={r.entry.id}>
+                              <TableCell className="font-medium">{r.entry.id}</TableCell>
+                              <TableCell className="whitespace-nowrap">{r.entry.date}</TableCell>
+                              <TableCell>{shopByCode(r.entry.shop)?.name || r.entry.shop}</TableCell>
+                              <TableCell>{r.entry.bill}</TableCell>
+                              <TableCell className="text-red-700">{CHECK_STATUS_TEXT[r.status]}<span className="block text-xs">{r.note}</span></TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </CardContent>
+                  </Card>
                 ) : (
-                  <p className="mt-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-300">
-                    {result.logged.length ? "Every entry that is in GTech agrees with it." : "No entries in this window."}
-                    {waiting ? ` ${waiting} recent ${waiting === 1 ? "entry is" : "entries are"} not in GTech yet.` : ""}
-                  </p>
+                  <Alert variant="success" className="mt-2">
+                    <AlertDescription className="text-inherit">
+                      {result.logged.length ? "Every entry that is in GTech agrees with it." : "No entries in this window."}
+                      {waiting ? ` ${waiting} recent ${waiting === 1 ? "entry is" : "entries are"} not in GTech yet.` : ""}
+                    </AlertDescription>
+                  </Alert>
                 )}
               </>
             );

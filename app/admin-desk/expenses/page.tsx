@@ -3,9 +3,11 @@ import type { AdminExpense } from "@/lib/types";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Shell } from "@/components/shell";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -74,10 +76,14 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
       </p>
 
       {message ? (
-        <p className={cn("mt-3 rounded-md px-3 py-2 text-sm", message[0] ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700")}>{message[1]}</p>
+        <Alert variant={message[0] ? "success" : "error"} className="mt-3">
+          <AlertDescription className="text-inherit">{message[1]}</AlertDescription>
+        </Alert>
       ) : null}
       {readError ? (
-        <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">The sheet could not be read, so it is not shown. Nothing has been lost. Reload in a minute. ({readError.slice(0, 200)})</p>
+        <Alert variant="error" className="mt-3">
+          <AlertDescription className="text-inherit">The sheet could not be read, so it is not shown. Nothing has been lost. Reload in a minute. ({readError.slice(0, 200)})</AlertDescription>
+        </Alert>
       ) : null}
 
       <Card className="mt-4">
@@ -224,7 +230,7 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
                       <TableRow key={r.id}>
                         <TableCell>
                           {/* belongs to the Send form below (form=), so the Remove forms in this table stay separate */}
-                          <input type="checkbox" name="ids" value={r.id} form="send-drafts" defaultChecked aria-label={`Send ${r.title}`} className="size-4 accent-primary" />
+                          <Checkbox name="ids" value={r.id} form="send-drafts" defaultChecked aria-label={`Send ${r.title}`} />
                         </TableCell>
                         <TableCell className="whitespace-nowrap">{dayText(r.date)} {r.date.slice(0, 4)}</TableCell>
                         <TableCell className="whitespace-normal">{r.title}</TableCell>

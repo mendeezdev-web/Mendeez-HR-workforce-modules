@@ -1,3 +1,5 @@
+import { PageLoading } from "@/components/page-loading";
+
 export default function Loading() {
-  return <p className="p-6 text-sm text-muted-foreground">Loading the special discount log…</p>;
+  return <PageLoading title="Special discount" kind="table" />;
 }

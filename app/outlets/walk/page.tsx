@@ -4,7 +4,12 @@ import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
-import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { person, requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave, scopeFor } from "@/lib/access-shops";
@@ -81,9 +86,11 @@ export default async function OutletWalkPage({
         <div className="flex flex-wrap items-center gap-3">
           {shops.length > 1 ? <NavMenu label="Shop" items={shops.map((item) => ({ href: `/outlets/walk?shop=${item.code}`, label: item.name, current: item.code === shop.code }))} /> : null}
         </div>
-        <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-          {read.error} <Link href={`/outlets/walk?shop=${shop.code}`} className="underline">Try again</Link>
-        </p>
+        <Card className="mt-4">
+          <CardContent>
+            {read.error} <Link href={`/outlets/walk?shop=${shop.code}`} className="underline">Try again</Link>
+          </CardContent>
+        </Card>
       </Shell>
     );
   }
@@ -111,18 +118,18 @@ export default async function OutletWalkPage({
         className="mt-4 text-sm text-muted-foreground"
       />
       {shops.length > 1 ? <AllShopsWalk codes={shops.map((item) => item.code)} current={shop.code} date={data.date} today={data.today} /> : null}
-      {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
+      {data.error ? <Card className="mt-4"><CardContent><ReadMore text={data.error} lines={2} /></CardContent></Card> : null}
 
       <form action="/outlets/walk" className="mt-3 flex flex-wrap items-end gap-2">
         <input type="hidden" name="shop" value={shop.code} />
-        <label className="text-sm">Day <input type="date" name="date" defaultValue={data.date} max={data.today} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
+        <Label className="leading-normal font-normal">Day <Input type="date" name="date" defaultValue={data.date} max={data.today} className="w-auto" /></Label>
         <Button type="submit" variant="outline">Show</Button>
         {data.date !== data.today ? <Link href={`/outlets/walk?shop=${shop.code}`} className="text-sm underline">Today</Link> : null}
       </form>
 
       <div className="mt-4 flex flex-wrap gap-2">
         {data.week.map((day) => (
-          <Link key={day.date} href={day.date === data.today ? `/outlets/walk?shop=${shop.code}` : `/outlets/walk?shop=${shop.code}&date=${day.date}`} className={`rounded-lg px-3 py-2 text-center text-sm ring-1 ring-foreground/10 ${day.date === data.date ? "bg-primary text-primary-foreground" : "bg-card"}`}>
+          <Link key={day.date} href={day.date === data.today ? `/outlets/walk?shop=${shop.code}` : `/outlets/walk?shop=${shop.code}&date=${day.date}`} className={cn(buttonVariants({ variant: day.date === data.date ? "default" : "outline" }), "h-auto flex-col gap-0 px-3 py-2 text-center font-normal whitespace-normal")}>
             <span className="block">{dayLabel(day.date)}</span>
             <span className="block">{day.status === "done" ? (day.condition == null ? "Done" : day.condition + "%") : day.status === "open" ? `${day.done}/${day.of || "—"}` : "—"}</span>
           </Link>
@@ -387,18 +394,22 @@ function VisitStatus({ left, formSaved }: { left: number; formSaved: boolean }) 
     "press Finish visit",
   ].filter(Boolean);
   return (
-    <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-      Pending: this visit is not finished yet{formSaved ? " (the form is saved)" : ""}. To finish it, {steps.join(", then ")}. Until then it shows as started, not done, on Store visits.
-    </p>
+    <Alert variant="warning" className="mt-3">
+      <AlertDescription className="text-inherit">
+        Pending: this visit is not finished yet{formSaved ? " (the form is saved)" : ""}. To finish it, {steps.join(", then ")}. Until then it shows as started, not done, on Store visits.
+      </AlertDescription>
+    </Alert>
   );
 }
 
 function Tile({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-      {detail ? <p className="mt-1 text-sm text-muted-foreground">{detail}</p> : null}
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+        {detail ? <p className="mt-1 text-sm text-muted-foreground">{detail}</p> : null}
+      </CardContent>
+    </Card>
   );
 }

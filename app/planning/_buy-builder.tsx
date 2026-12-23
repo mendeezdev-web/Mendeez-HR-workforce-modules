@@ -1,8 +1,11 @@
 import { BUY_ERRORS } from "@/lib/constants";
 import type { PlanningBuyRow, PoDraft } from "@/lib/types";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { addBuyLine, removeBuyLine, setBuyStatus, setOpenToBuy } from "@/lib/actions/buy";
@@ -37,22 +40,22 @@ export function BuyBuilder({ row, keep, canWrite }: { row: PlanningBuyRow; keep:
   const pcs = moq?.rounded ? moq.minOrder : toOrder;
   const sizes = splitSizes(row.curve, pcs);
   return (
-    <div className="mt-4 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
+    <Card className="mt-4"><CardContent>
       <p className="text-sm font-medium">Order builder · {row.category}</p>
       <form action="/planning" className="mt-3 flex flex-wrap items-end gap-3 text-sm">
         <input type="hidden" name="view" value="buy" />
         <input type="hidden" name="cat" value={row.category} />
         {keep.rank ? <input type="hidden" name="rank" value={keep.rank} /> : null}
         {keep.q ? <input type="hidden" name="q" value={keep.q} /> : null}
-        <label className="grid gap-1">
+        <Label className="grid justify-items-start gap-1 leading-normal font-normal">
           <span className="text-muted-foreground">Lead time (months)</span>
           <Input name="lead" inputMode="decimal" defaultValue={String(lead)} className="w-28" />
-        </label>
+        </Label>
         {row.cls === "winter" ? null : (
-          <label className="grid gap-1">
+          <Label className="grid justify-items-start gap-1 leading-normal font-normal">
             <span className="text-muted-foreground">Cover (months)</span>
             <Input name="cover" inputMode="decimal" defaultValue={String(cover)} className="w-28" />
-          </label>
+          </Label>
         )}
         <Button type="submit" variant="outline">Work it out</Button>
       </form>
@@ -77,7 +80,7 @@ export function BuyBuilder({ row, keep, canWrite }: { row: PlanningBuyRow; keep:
           <input type="hidden" name="cat" value={row.category} />
           <input type="hidden" name="lead" value={String(lead)} />
           <input type="hidden" name="cover" value={String(cover)} />
-          <label className="grid gap-1">
+          <Label className="grid justify-items-start gap-1 leading-normal font-normal">
             <span className="text-muted-foreground">Supplier</span>
             <NativeSelect name="supplier" defaultValue={row.supplierChoices[0] ?? "other"}>
               {row.supplierChoices.map((s, i) => (
@@ -85,26 +88,26 @@ export function BuyBuilder({ row, keep, canWrite }: { row: PlanningBuyRow; keep:
               ))}
               <NativeSelectOption value="other">Other</NativeSelectOption>
             </NativeSelect>
-          </label>
-          <label className="grid gap-1">
+          </Label>
+          <Label className="grid justify-items-start gap-1 leading-normal font-normal">
             <span className="text-muted-foreground">If other</span>
             <Input name="supplier_other" maxLength={80} className="w-44" />
-          </label>
-          <label className="grid gap-1">
+          </Label>
+          <Label className="grid justify-items-start gap-1 leading-normal font-normal">
             <span className="text-muted-foreground">Pieces</span>
             <Input name="pcs" inputMode="numeric" defaultValue={pcs > 0 ? String(pcs) : ""} className="w-28" />
-          </label>
-          <label className="grid gap-1">
+          </Label>
+          <Label className="grid justify-items-start gap-1 leading-normal font-normal">
             <span className="text-muted-foreground">Note for the draft</span>
             <Input name="note" maxLength={300} className="w-56" />
-          </label>
+          </Label>
           <Button type="submit">Add to draft</Button>
         </form>
       ) : null}
       <p className="mt-2 text-xs text-muted-foreground">
         Cost each {row.costEach ? money(row.costEach) : "not known"}, from the average stock cost. Adding a category that is already in that supplier&apos;s draft replaces it.
       </p>
-    </div>
+    </CardContent></Card>
   );
 }
 
@@ -127,32 +130,34 @@ export function BuyDrafts({ drafts, otb, otbMonth, keep, canWrite, canSetCeiling
       <p className="mt-1 text-sm text-muted-foreground">
         What planning decided to order, by supplier. A draft is entered in GTech by hand; the next open-orders list then shows it as a real order. Nothing here writes to GTech. Drafted and sent orders count against the open-to-buy until they are received.
       </p>
-      {done ? <p className="mt-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{done}</p> : null}
-      {err ? <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p> : null}
+      {done ? <Alert variant="success" className="mt-2"><AlertDescription className="text-inherit">{done}</AlertDescription></Alert> : null}
+      {err ? <Alert variant="error" className="mt-2"><AlertDescription className="text-inherit">{err}</AlertDescription></Alert> : null}
       <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
         {[
           ["Open-to-buy (at cost)", pos.ceiling == null ? "Not set" : money(pos.ceiling), pos.ceiling == null ? "" : `set for ${otbMonth || "an earlier month"}`],
           ["Drafted and sent", money(pos.committed), `${pos.open} order${pos.open === 1 ? "" : "s"}`],
           ["Left to spend", pos.left == null ? "—" : money(pos.left), pos.left != null && pos.left < 0 ? "over the ceiling" : ""],
         ].map(([label, value, sub]) => (
-          <div key={label} className="rounded-xl bg-card p-3 text-card-foreground ring-1 ring-foreground/10">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-            <p className={`mt-1 text-xl font-semibold tabular-nums ${label === "Left to spend" && pos.left != null && pos.left < 0 ? "text-red-700" : ""}`}>{value}</p>
-            <p className="text-xs text-muted-foreground">{sub}</p>
-          </div>
+          <Card key={label} size="sm">
+            <CardContent>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+              <p className={`mt-1 text-xl font-semibold tabular-nums ${label === "Left to spend" && pos.left != null && pos.left < 0 ? "text-red-700" : ""}`}>{value}</p>
+              <p className="text-xs text-muted-foreground">{sub}</p>
+            </CardContent>
+          </Card>
         ))}
       </div>
       {canSetCeiling ? (
         <form action={setOpenToBuy} className="mt-3 flex flex-wrap items-end gap-2 text-sm">
           <Keep keep={keep} />
-          <label className="grid gap-1">
+          <Label className="grid justify-items-start gap-1 leading-normal font-normal">
             <span className="text-muted-foreground">Open-to-buy for this month, at cost (blank clears it)</span>
             <Input name="amount" inputMode="numeric" defaultValue={pos.ceiling == null ? "" : String(pos.ceiling)} className="w-48" />
-          </label>
+          </Label>
           <Button type="submit" variant="outline">Set</Button>
         </form>
       ) : null}
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-3 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -184,7 +189,7 @@ export function BuyDrafts({ drafts, otb, otbMonth, keep, canWrite, canSetCeiling
                           <Keep keep={keep} />
                           <input type="hidden" name="id" value={d.id} />
                           <input type="hidden" name="cat_line" value={l.cat} />
-                          <button type="submit" className="underline" aria-label={`Take ${l.cat} out of ${d.id}`}>remove</button>
+                          <Button type="submit" variant="link" className="h-auto p-0 text-xs font-normal text-inherit underline" aria-label={`Take ${l.cat} out of ${d.id}`}>remove</Button>
                         </form>
                       ) : null}
                     </div>
@@ -215,7 +220,7 @@ export function BuyDrafts({ drafts, otb, otbMonth, keep, canWrite, canSetCeiling
             {!shown.length ? <TableRow><TableCell colSpan={canWrite ? 7 : 6} className="text-muted-foreground">No drafts yet. Open a category above and add it.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
     </section>
   );
 }

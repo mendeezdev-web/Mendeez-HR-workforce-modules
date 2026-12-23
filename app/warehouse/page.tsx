@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
@@ -47,8 +48,16 @@ export default async function WarehousePage({ searchParams }: { searchParams: Pr
       <p className="text-sm text-muted-foreground">
         Units only. Nothing on this page writes to GTech.{" "}
       </p>
-      {notice ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{notice}</p> : null}
-      {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      {notice ? (
+        <Card className="mt-4">
+          <CardContent>{notice}</CardContent>
+        </Card>
+      ) : null}
+      {error ? (
+        <Card className="mt-4">
+          <CardContent>{error}</CardContent>
+        </Card>
+      ) : null}
 
       {data ? (
         <>
@@ -68,7 +77,7 @@ export default async function WarehousePage({ searchParams }: { searchParams: Pr
             lines={2}
             text={`${num.format(data.airCount)} transfers issued in the last year and not received. Oldest first.${data.airCount > data.air.length ? ` Showing ${data.air.length}.` : ""} Receiving them is still done in GTech.`}
           />
-          <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+          <Card className="mt-2 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -95,11 +104,11 @@ export default async function WarehousePage({ searchParams }: { searchParams: Pr
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           <Pager {...air} href={(n) => pageHref("/warehouse", { e: q.e, page: q.page }, n, "air")} />
 
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Where stock sits</h2>
-          <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+          <Card className="mt-2 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -120,7 +129,7 @@ export default async function WarehousePage({ searchParams }: { searchParams: Pr
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           <Pager {...places} href={(n) => pageHref("/warehouse", { e: q.e, page: q.page, air: q.air }, n, "loc")} />
         </>
       ) : null}
@@ -130,9 +139,11 @@ export default async function WarehousePage({ searchParams }: { searchParams: Pr
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="text-xl font-semibold mt-1 tabular-nums">{value}</p>
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="text-xl font-semibold mt-1 tabular-nums">{value}</p>
+      </CardContent>
+    </Card>
   );
 }

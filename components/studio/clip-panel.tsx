@@ -4,6 +4,7 @@ import { STUDIO_CAMERAS, STUDIO_FREE_VIDEO_URL, STUDIO_MOVES, STUDIO_VIDEO_MODEL
 import type { StudioClip, StudioClipStatus } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { LoaderCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Chips, Field } from "@/components/studio/ui";
@@ -128,6 +129,7 @@ export function ClipPanel({ frameId, frameNo, title, clips, settings, blocked, p
           <Input id={`${frameId}-clip-note`} value={note} maxLength={400} placeholder="Wind in the fabric, people passing behind" onChange={(e) => setNote(e.target.value)} />
         </Field>
         <Button disabled={busy || !!blocked} onClick={() => void make()}>
+          {busy ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
           {busy ? "Starting…" : `Make clip${price && !blocked ? ` (about $${price.toFixed(2)})` : ""}`}
         </Button>
       </div>
@@ -159,7 +161,10 @@ export function ClipPanel({ frameId, frameNo, title, clips, settings, blocked, p
                   <div className="relative">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={fileUrl(c.take_path)} alt="" loading="lazy" className="w-full rounded-md bg-muted opacity-50" />
-                    <p className={`absolute inset-x-2 bottom-2 rounded-md bg-background/90 p-2 ${status === "failed" ? "text-destructive" : ""}`} role="status">
+                    {/* a light passes over the picture while the clip is on its way */}
+                    {status !== "failed" ? <div className="skeleton absolute inset-0 rounded-md" aria-hidden /> : null}
+                    <p className={`absolute inset-x-2 bottom-2 flex items-start gap-1.5 rounded-md bg-background/90 p-2 ${status === "failed" ? "text-destructive" : ""}`} role="status">
+                      {status !== "failed" ? <LoaderCircle className="mt-0.5 size-3 shrink-0 animate-spin" aria-hidden /> : null}
                       {status === "failed" ? c.error || "The clip could not be made." : status === "done" ? "Saving the finished clip…" : WAITING[status]}
                     </p>
                   </div>

@@ -5,6 +5,9 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
@@ -51,27 +54,35 @@ export default async function OutletBonusPage({
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
-      {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
-      {data.locked ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">This shop’s own quantity is hidden until today’s stock count is closed. The warehouse and the other locations stay visible. <Link href={`/outlets/audit?shop=${shop.code}`} className="underline">Open the count</Link>.</p> : null}
+      {data.error ? <Card className="mt-4"><CardContent><ReadMore text={data.error} lines={2} /></CardContent></Card> : null}
+      {data.locked ? <Card className="mt-4"><CardContent>This shop’s own quantity is hidden until today’s stock count is closed. The warehouse and the other locations stay visible. <Link href={`/outlets/audit?shop=${shop.code}`} className="underline">Open the count</Link>.</CardContent></Card> : null}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Products</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{data.withStock == null ? "—" : num.format(data.withStock)}</p>
-        </div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">In this shop</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{data.locked ? "Hidden" : num.format(data.mine)}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{data.locked ? "Until today’s count is closed" : "Already on the floor"}</p>
-        </div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">At the warehouse</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.warehouse)}</p>
-        </div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">At e-commerce</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.ecom)}</p>
-        </div>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Products</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{data.withStock == null ? "—" : num.format(data.withStock)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">In this shop</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{data.locked ? "Hidden" : num.format(data.mine)}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{data.locked ? "Until today’s count is closed" : "Already on the floor"}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">At the warehouse</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.warehouse)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">At e-commerce</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.ecom)}</p>
+          </CardContent>
+        </Card>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -80,7 +91,7 @@ export default async function OutletBonusPage({
       <form action="/outlets/bonus" className="mt-3 flex flex-wrap items-end gap-2">
         <input type="hidden" name="shop" value={shop.code} />
         {data.view !== "all" ? <input type="hidden" name="view" value={data.view} /> : null}
-        <label className="text-sm">Search <input name="q" defaultValue={data.q} placeholder="Design, name, category" className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
+        <Label className="leading-normal font-normal">Search <Input name="q" defaultValue={data.q} placeholder="Design, name, category" className="w-auto" /></Label>
         <Button type="submit" variant="outline">Search</Button>
       </form>
       <ReadMore text={`${rows.total} of ${data.withStock == null ? "—" : num.format(data.withStock)} products. Stock moves during the day. Confirm with the holding location before promising a customer.`} lines={2} className="mt-3 text-sm text-muted-foreground" />

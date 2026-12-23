@@ -1,5 +1,8 @@
-import { CARD, COCKPIT_FALLBACK_KEYS, MOVE_LABEL } from "@/lib/constants";
+import { COCKPIT_FALLBACK_KEYS, MOVE_LABEL } from "@/lib/constants";
 import type { CockpitMove } from "@/lib/types";
+import { Disclosure } from "@/components/disclosure";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import { metaConfigured } from "@/lib/api/meta";
 import { loadCockpit } from "@/lib/live/ecom-cockpit";
 import { fallbackFor } from "@/lib/live/fallback-state";
@@ -76,10 +79,14 @@ export async function CockpitView() {
         </div>
       ) : (
         <>
-          <section className={`${CARD} mt-4`}>
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Mode · {c.month}</p>
-            <p className="mt-1 text-lg font-semibold">{c.mode}</p>
-            <ReadMore text={c.mode_why ?? ""} lines={2} className="mt-1 text-sm text-muted-foreground" />
+          <section className="mt-4">
+            <Card>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Mode · {c.month}</p>
+                <p className="mt-1 text-lg font-semibold">{c.mode}</p>
+                <ReadMore text={c.mode_why ?? ""} lines={2} className="mt-1 text-sm text-muted-foreground" />
+              </CardContent>
+            </Card>
           </section>
 
           <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -94,27 +101,31 @@ export async function CockpitView() {
             <Kpi label="Delivered sales if target hit" value={rsC(c.pace.delivered_sales_if_hit)} sub={`after ${pct(100 - c.pace.delivered_factor * 100, 0)} courier RTO`} />
           </section>
 
-          <section className={`${CARD} mt-4 border-amber-300`}>
-            <h3 className="text-sm font-medium">Profit guardrail</h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Delivered profit after the {Math.round((1 - c.pace.delivered_factor) * 100)}% courier RTO
-            </p>
-            <section className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              <Kpi
-                label="Profit per Rs 1 of ads · delivered"
-                value={x(c.profit.delivered_poas)}
-                sub={`target ≥ ${x(c.profit.target_delivered_poas)} · floor ${x(c.profit.breakeven_roas)}`}
-                tone={c.profit.delivered_poas >= c.profit.target_delivered_poas ? "good" : "bad"}
-              />
-              <Kpi
-                label="Booked revenue per Rs 1 of ads"
-                value={x(c.spend.booked_mer_actual)}
-                sub={`target ${x(c.spend.booked_mer_target, 1)}`}
-                tone={c.spend.booked_mer_actual >= c.spend.booked_mer_target ? "good" : "warn"}
-              />
-              <Kpi label="Spend · 30 day rate" value={rsC(c.spend.spend_30d_rate)} sub={`of ${rsC(c.spend.spend_target)} target · ${pct(c.spend.spend_pace_pct, 0)} pace`} />
-            </section>
-            {c.note ? <ReadMore text={c.note} lines={2} className="mt-3 text-xs text-muted-foreground" /> : null}
+          <section className="mt-4">
+            <Card className="border-amber-300">
+              <CardContent>
+                <h3 className="text-sm font-medium">Profit guardrail</h3>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Delivered profit after the {Math.round((1 - c.pace.delivered_factor) * 100)}% courier RTO
+                </p>
+                <section className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <Kpi
+                    label="Profit per Rs 1 of ads · delivered"
+                    value={x(c.profit.delivered_poas)}
+                    sub={`target ≥ ${x(c.profit.target_delivered_poas)} · floor ${x(c.profit.breakeven_roas)}`}
+                    tone={c.profit.delivered_poas >= c.profit.target_delivered_poas ? "good" : "bad"}
+                  />
+                  <Kpi
+                    label="Booked revenue per Rs 1 of ads"
+                    value={x(c.spend.booked_mer_actual)}
+                    sub={`target ${x(c.spend.booked_mer_target, 1)}`}
+                    tone={c.spend.booked_mer_actual >= c.spend.booked_mer_target ? "good" : "warn"}
+                  />
+                  <Kpi label="Spend · 30 day rate" value={rsC(c.spend.spend_30d_rate)} sub={`of ${rsC(c.spend.spend_target)} target · ${pct(c.spend.spend_pace_pct, 0)} pace`} />
+                </section>
+                {c.note ? <ReadMore text={c.note} lines={2} className="mt-3 text-xs text-muted-foreground" /> : null}
+              </CardContent>
+            </Card>
           </section>
 
           <Panel title="Today's moves" sub="profit-safe, ranked · each names its source">
@@ -126,7 +137,7 @@ export async function CockpitView() {
                     <li key={i} className="flex gap-2">
                       <span aria-hidden>→</span>
                       <div className="flex min-w-0 flex-1 items-start">
-                        {label ? <span className="mr-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800">{label}</span> : null}
+                        {label ? <Badge className="mr-2 bg-sky-100 text-sky-800">{label}</Badge> : null}
                         <ReadMore text={text ?? ""} lines={2} className="min-w-0 flex-1" />
                       </div>
                     </li>
@@ -319,24 +330,21 @@ export async function CockpitView() {
           ) : null}
           <PoasTrendChart series={trendSeries} floor={trend.target_floor_poas} breakeven={trend.breakeven_roas} />
           <ReadMore text={trend.note ?? ""} lines={2} className="mt-2 text-xs text-muted-foreground" />
-          <details className="mt-3">
-            <summary className="cursor-pointer text-xs text-muted-foreground">Daily numbers</summary>
-            <div className="mt-2">
-              <DataTable
-                cols={[
-                  { label: "Day" },
-                  { label: "Ad spend", right: true },
-                  { label: "Shopify net", right: true },
-                  { label: "Delivered per Rs 1", right: true },
-                  { label: "7-day rolling", right: true },
-                ]}
-                rows={trendSeries
-                  .slice()
-                  .reverse()
-                  .map((r) => [r.date, money(r.spend), money(r.shop_net), x(r.delivered_poas), x(r.delivered_poas_7d)])}
-              />
-            </div>
-          </details>
+          <Disclosure summary="Daily numbers" className="mt-3" triggerClassName="py-1 text-xs font-normal text-muted-foreground" contentClassName="flow-root pb-px">
+            <DataTable
+              cols={[
+                { label: "Day" },
+                { label: "Ad spend", right: true },
+                { label: "Shopify net", right: true },
+                { label: "Delivered per Rs 1", right: true },
+                { label: "7-day rolling", right: true },
+              ]}
+              rows={trendSeries
+                .slice()
+                .reverse()
+                .map((r) => [r.date, money(r.spend), money(r.shop_net), x(r.delivered_poas), x(r.delivered_poas_7d)])}
+            />
+          </Disclosure>
         </Panel>
       ) : (
         <Panel title="Profit per Rs 1 of ads · last 14 days">

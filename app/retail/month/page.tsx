@@ -5,6 +5,8 @@ import { PeopleCombobox } from "@/components/people-combobox";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
 import { branchMonth, getSalesMonth, scopedSalesMonth } from "@/lib/live/retail-month-person";
 import { readTerritories } from "@/lib/live/targets-config";
 import { SHOPS } from "@/lib/constants";
@@ -161,7 +163,13 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
       {data.staleHours != null && data.staleHours > 6 ? (
         <p className="mt-2 text-sm text-amber-700">These numbers are {Math.round(data.staleHours)} hours old, saved {savedLabel(data.generated)}.</p>
       ) : null}
-      {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
+      {data.error ? (
+        <Card className="mt-4">
+          <CardContent>
+            <ReadMore text={data.error} lines={2} />
+          </CardContent>
+        </Card>
+      ) : null}
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <NavMenu label="View" items={[{ href: hrefFor({ view: "" }), label: "Salesperson", current: !shopView }, { href: hrefFor({ view: "shop" }), label: "Region/Shop", current: shopView }]} />
@@ -180,7 +188,7 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
             {data.from && data.to ? ` · ${dayLabel(data.from)} through ${dayLabel(data.to)} (full days, today not included)` : ""}
           </p>
           {rows.length ? (
-            <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+            <Card className="mt-3 py-0"><CardContent className="px-0">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -243,7 +251,7 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
                   </TableRow>
                 </TableBody>
               </Table>
-            </div>
+            </CardContent></Card>
           ) : (
             <p className="mt-6 text-sm text-muted-foreground">No shop is in this region.</p>
           )}
@@ -285,20 +293,20 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
             <p className="text-sm font-medium">{data.label}</p>
           </div>
 
-          <div className="mt-4 rounded-xl bg-card p-6 text-center ring-1 ring-foreground/10">
-            <p className="text-sm text-muted-foreground">Reached</p>
-            <p className="mt-1 text-5xl font-semibold tabular-nums">{person.achievement == null ? "—" : `${one.format(person.achievement)}%`}</p>
-            <p className="mt-2 text-sm text-muted-foreground">{money(person.net)} of the {money(person.target)} target</p>
-            <div className="mt-4 h-3 overflow-hidden rounded-full bg-muted">
-              <div className="h-full rounded-full bg-foreground" style={{ width: `${width}%` }} />
-            </div>
-            {data.rungs.length ? (
-              <div className="mt-2 flex justify-between text-xs text-muted-foreground">
-                {data.rungs.map((pct) => <span key={pct}>{pct}%</span>)}
-              </div>
-            ) : null}
-            <p className="mt-4 text-sm">{nextGoal(person, data.rungs)}</p>
-          </div>
+          <Card className="mt-4 py-0 text-center">
+            <CardContent className="p-6">
+              <p className="text-sm text-muted-foreground">Reached</p>
+              <p className="mt-1 text-5xl font-semibold tabular-nums">{person.achievement == null ? "—" : `${one.format(person.achievement)}%`}</p>
+              <p className="mt-2 text-sm text-muted-foreground">{money(person.net)} of the {money(person.target)} target</p>
+              <Progress value={width} aria-label="Reached" className="mt-4" trackClassName="h-3" indicatorClassName="chart-grow-x rounded-full bg-foreground" />
+              {data.rungs.length ? (
+                <div className="mt-2 flex justify-between text-xs text-muted-foreground">
+                  {data.rungs.map((pct) => <span key={pct}>{pct}%</span>)}
+                </div>
+              ) : null}
+              <p className="mt-4 text-sm">{nextGoal(person, data.rungs)}</p>
+            </CardContent>
+          </Card>
 
           <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {[
@@ -311,18 +319,20 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
               ["At this pace", money(person.projNet), person.projAchievement == null ? "A few more days are needed" : `${one.format(person.projAchievement)}% by month end`],
               ["Bills", pkr.format(person.bills), person.units ? `${pkr.format(person.units)} pieces` : ""],
             ].map(([label, value, sub]) => (
-              <div key={label} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-                <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-                {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
-              </div>
+              <Card key={label}>
+                <CardContent>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+                  <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+                  {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
+                </CardContent>
+              </Card>
             ))}
           </div>
 
           {isShopCard ? (
             <>
               <h3 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Salespeople{pickedShop ? ` at ${pickedShop.name}` : ""}</h3>
-              <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+              <Card className="mt-2 py-0"><CardContent className="px-0">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -360,7 +370,7 @@ export default async function RetailMonthPersonPage({ searchParams }: { searchPa
                     ) : null}
                   </TableBody>
                 </Table>
-              </div>
+              </CardContent></Card>
               <p className="mt-2 text-xs text-muted-foreground">Highest sales first. Open a name for that person&apos;s card.</p>
             </>
           ) : null}

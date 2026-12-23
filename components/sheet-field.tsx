@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 // The product sheet, either pasted into the box or loaded from a CSV file. The file is read in the browser and its
 // text goes into the same textarea the form submits, so the server check is the same for both. The server still
@@ -22,14 +25,14 @@ export function SheetField({ defaultValue }: { defaultValue: string }) {
 
   return (
     <>
-      <label className="text-sm font-medium" htmlFor="sheet">Sheet (CSV with the header row, up to 40 rows)</label>
-      <input type="file" accept=".csv,text/csv" className="text-sm" onChange={(e) => onPick(e.target.files?.[0])} />
+      <Label htmlFor="sheet" className="leading-normal">Sheet (CSV with the header row, up to 40 rows)</Label>
+      <Input type="file" accept=".csv,text/csv" className="w-auto text-sm" onChange={(e) => onPick(e.target.files?.[0])} />
       {fileName ? <p className="text-xs text-muted-foreground">{note}</p> : null}
-      <textarea
+      <Textarea
         id="sheet"
         name="sheet"
         rows={8}
-        className="rounded-md border bg-background px-3 py-2 font-mono text-xs"
+        className="field-sizing-fixed bg-background px-3 py-2 font-mono text-xs md:text-xs"
         value={text}
         onChange={(e) => {
           setText(e.target.value);

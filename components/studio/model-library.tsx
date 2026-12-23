@@ -8,6 +8,7 @@ import { LoaderCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Field } from "@/components/studio/ui";
 import { modelAction } from "@/lib/actions/studio";
@@ -110,8 +111,8 @@ function ModelCard({ model, quality }: { model: StudioModel; quality: StudioQual
               ))}
               {adding ? (
                 <li className="grid content-start gap-1" role="status">
-                  <div className="grid aspect-[3/4] w-full animate-pulse place-items-center rounded-md bg-muted">
-                    <LoaderCircle className="size-5 animate-spin text-muted-foreground" aria-hidden />
+                  <div className="skeleton grid aspect-[3/4] w-full place-items-center rounded-md">
+                    <LoaderCircle className="relative z-10 size-5 animate-spin text-muted-foreground" aria-hidden />
                   </div>
                   <p className="text-xs text-muted-foreground">{busy}</p>
                 </li>
@@ -133,8 +134,14 @@ function ModelCard({ model, quality }: { model: StudioModel; quality: StudioQual
           <Button size="sm" variant="outline" disabled={!!busy || full} onClick={() => picker.current?.click()}>
             Upload photos
           </Button>
-          <input ref={picker} type="file" accept="image/*" multiple hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
-          {busy ? <span className="text-muted-foreground" role="status">{busy}</span> : null}
+          <Input ref={picker} type="file" accept="image/*" multiple hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
+          {busy ? (
+            <span className="flex items-center gap-1.5 text-muted-foreground" role="status">
+              {/* a picture being added has its own spinner in the tile above */}
+              {adding ? null : <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+              {busy}
+            </span>
+          ) : null}
         </CardFooter>
       </Card>
     </li>

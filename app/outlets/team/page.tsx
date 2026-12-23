@@ -8,7 +8,9 @@ import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { getOutletTeam, teamFirstDay, teamHref } from "@/lib/live/outlet-team";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
@@ -64,7 +66,7 @@ export default async function OutletTeamPage({
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
-      {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
+      {data.error ? <Card className="mt-4"><CardContent><ReadMore text={data.error} lines={2} /></CardContent></Card> : null}
       <div className="mt-4">
         <NavMenu label="Dates" items={TEAM_RANGES.map((range) => ({ href: teamHref(shop.code, range, { from: data.from, to: data.to }), label: TEAM_RANGE_LABEL[range], current: data.range === range }))} />
       </div>
@@ -72,14 +74,14 @@ export default async function OutletTeamPage({
         <form action="/outlets/team" className="mt-3 flex flex-wrap items-end gap-2">
           <input type="hidden" name="shop" value={shop.code} />
           <input type="hidden" name="range" value="custom" />
-          <label className="grid gap-1 text-sm">
+          <Label className="grid justify-items-start gap-1 leading-normal font-normal">
             From
             <Input type="date" name="from" defaultValue={data.from} min={teamFirstDay()} max={data.through || undefined} className="h-9 w-40" />
-          </label>
-          <label className="grid gap-1 text-sm">
+          </Label>
+          <Label className="grid justify-items-start gap-1 leading-normal font-normal">
             To
             <Input type="date" name="to" defaultValue={data.to} min={teamFirstDay()} max={data.through || undefined} className="h-9 w-40" />
-          </label>
+          </Label>
           <Button type="submit" size="sm">Show</Button>
         </form>
       ) : null}

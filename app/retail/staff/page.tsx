@@ -5,6 +5,7 @@ import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
 import { getRetailCompare, getRetailPeriod, readPeriod } from "@/lib/live/retail-period";
@@ -86,7 +87,11 @@ export default async function RetailStaffPage({
           </>
         ) : null}
       </div>
-      {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">{error}</p> : null}
+      {error ? (
+        <Card className="mt-4">
+          <CardContent>{error}</CardContent>
+        </Card>
+      ) : null}
       {view === "rank" && periodData ? <Ranking data={periodData} shop={shop} within={seesAll ? null : visibleShops.map((row) => row.code)} page={readPage(q.page)} period={period} /> : null}
       {view === "compare" && compare ? <Compare data={compare} /> : null}
     </Shell>
@@ -130,7 +135,7 @@ function Ranking({
         <Stat label="Highest UPT" value={topUpt ? topUpt.name : "—"} detail={topUpt ? `${(topUpt.bills ? topUpt.units / topUpt.bills : 0).toFixed(2)} · ${num.format(topUpt.bills)} bills` : "Needs 5 bills"} />
       </section>
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Sales per person</h2>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-2 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -152,10 +157,10 @@ function Ranking({
             ))}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <ReadMore text="People are those who rang at least one sale at that shop in this period. Average ATV and UPT are the average of each person’s own rate." lines={2} className="mt-2 text-sm text-muted-foreground" />
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Ranking</h2>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-2 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -170,7 +175,7 @@ function Ranking({
             ))}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <Pager {...slice} href={(n) => pageHref("/retail/staff", { period: period === "mtd" ? undefined : period, shop: shop || undefined }, n)} />
     </>
   );
@@ -214,11 +219,13 @@ function PersonRow({ row, shopNet }: { row: PeriodStaff; shopNet: number }) {
 
 function Stat({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className="mt-1 text-lg font-medium">{value}</div>
-      <div className="mt-1 text-sm text-muted-foreground">{detail}</div>
-    </div>
+    <Card>
+      <CardContent>
+        <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
+        <div className="mt-1 text-lg font-medium">{value}</div>
+        <div className="mt-1 text-sm text-muted-foreground">{detail}</div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -249,7 +256,7 @@ function Compare({ data }: { data: Awaited<ReturnType<typeof getRetailCompare>> 
   return (
     <>
       <ReadMore text="This month to date against the same number of days last month and last year. This week is the last 7 days against the 7 days before them. Growth on a shop counts only when that shop sold in both periods. The like-for-like row counts only shops that sold in every period being compared. Sales include GST. GiftKarte is out." lines={3} className="mt-4 text-sm text-muted-foreground" />
-      <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-4 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -299,7 +306,7 @@ function Compare({ data }: { data: Awaited<ReturnType<typeof getRetailCompare>> 
             </TableRow>
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       {leftOut.length ? (
         <ReadMore
           text={`Not in the like-for-like month: ${leftOut.map((row) => `${row.name}${!row.month ? " (no sales this month)" : !row.lastYear ? " (not trading last year)" : " (no sales last month)"}`).join(", ")}.`}

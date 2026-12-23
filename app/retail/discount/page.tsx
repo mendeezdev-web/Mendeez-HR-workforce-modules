@@ -6,6 +6,9 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
 import { discountWindow, focusDiscount, getRetailDiscount, readDiscountPeriod } from "@/lib/live/retail-discount";
@@ -77,16 +80,20 @@ export default async function RetailDiscountPage({
         <form action="/retail/discount" className="mt-3 flex flex-wrap items-end gap-2">
           <input type="hidden" name="period" value="custom" />
           {shop ? <input type="hidden" name="shop" value={shop} /> : null}
-          <label className="text-sm">
-            From <input type="date" name="from" defaultValue={q.from} className="ml-1 rounded-md border bg-background px-2 py-1" />
-          </label>
-          <label className="text-sm">
-            To <input type="date" name="to" defaultValue={q.to} className="ml-1 rounded-md border bg-background px-2 py-1" />
-          </label>
+          <Label className="leading-normal font-normal">
+            From <Input type="date" name="from" defaultValue={q.from} className="w-auto" />
+          </Label>
+          <Label className="leading-normal font-normal">
+            To <Input type="date" name="to" defaultValue={q.to} className="w-auto" />
+          </Label>
           <Button type="submit" variant="outline">Apply</Button>
         </form>
       ) : null}
-      {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">{error}</p> : null}
+      {error ? (
+        <Card className="mt-4">
+          <CardContent>{error}</CardContent>
+        </Card>
+      ) : null}
       {data && "from" in window ? <Board data={data} label={window.label ?? ""} page={readPage(q.page)} period={period} shop={shop} from={q.from} to={q.to} /> : null}
     </Shell>
   );
@@ -140,7 +147,7 @@ function Board({
         />
       </section>
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">By coupon</h2>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-2 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -157,9 +164,9 @@ function Board({
             )}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">By shop</h2>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-2 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -176,7 +183,7 @@ function Board({
             )}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <Pager {...shops} href={(n) => pageHref("/retail/discount", { period: period === "30d" ? undefined : period, shop: shop || undefined, from: period === "custom" ? from : undefined, to: period === "custom" ? to : undefined }, n)} />
       <ReadMore
         text={`Total discount is the price-tag markdown plus what was applied at the till. Only Buy 2 Get 1 Free is an approved till scheme. The voucher code itself is not stored, only the coupon type.${flagged.length ? ` Other till schemes in this range: ${flagged.map((row) => `${row.label} (${money(row.discount)}, ${num.format(row.bills)} bills)`).join("; ")}.` : " No till scheme other than Buy 2 Get 1 Free in this range."}${data.giftBills ? ` Gift-card redemptions in this range: ${num.format(data.giftBills)} ${data.giftBills === 1 ? "bill" : "bills"}, ${money(data.giftNet)}. That is other-channel revenue and is already left out of the figures above.` : ""}`}
@@ -224,20 +231,24 @@ function ShopRow({ row }: { row: DiscountShop }) {
 
 function Stat({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className="mt-1 text-lg font-medium">{value}</div>
-      <div className="mt-1 text-sm text-muted-foreground">{detail}</div>
-    </div>
+    <Card>
+      <CardContent>
+        <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
+        <div className="mt-1 text-lg font-medium">{value}</div>
+        <div className="mt-1 text-sm text-muted-foreground">{detail}</div>
+      </CardContent>
+    </Card>
   );
 }
 
 function Split({ title, value, detail }: { title: string; value: string; detail: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-      <div className="text-xs uppercase tracking-wide text-muted-foreground">{title}</div>
-      <div className="mt-1 text-lg font-medium">{value}</div>
-      <ReadMore text={detail} lines={2} className="mt-1 text-sm text-muted-foreground" />
-    </div>
+    <Card>
+      <CardContent>
+        <div className="text-xs uppercase tracking-wide text-muted-foreground">{title}</div>
+        <div className="mt-1 text-lg font-medium">{value}</div>
+        <ReadMore text={detail} lines={2} className="mt-1 text-sm text-muted-foreground" />
+      </CardContent>
+    </Card>
   );
 }

@@ -4,6 +4,9 @@ import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getWarehouseTransport, transportHref } from "@/lib/live/warehouse-transport";
 import { BillActions, BillForm, RateCardForm, RemoveTripForm, TransportNotice, TripForm } from "@/components/transport-forms";
@@ -50,16 +53,20 @@ export default async function WarehouseTransportPage({
   return (
     <Shell title="Transport" email={email}>
       <p className="mt-4 text-sm text-muted-foreground">{data.generated ? ` Saved ${when(data.generated.slice(0, 10))}. Open trips are counted to today.` : ""} <Info>Gate passes that are not courier parcels, the transfers they carried, and whether the shop has received them. A trip is one date and one destination. Freight charged for the trip is on this page. Product cost is not. Logging and removing trips is done below. Vendor bills and the rate card are entered on the bill check.</Info></p>
-      {data.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p> : null}
+      {data.error ? (
+        <Card className="mt-4">
+          <CardContent>{data.error}</CardContent>
+        </Card>
+      ) : null}
       <TransportNotice flag={raw.saved ? "saved" : raw.e} message={raw.m} />
       <TripForm />
       <RemoveTripForm />
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Gate passes, 30 days</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.passes30)}</p><p className="text-sm text-muted-foreground">{num.format(data.trips30)} trips · {num.format(data.shops30)} to shops · {num.format(data.units30)} CMT · {num.format(data.pieces30)} pieces</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Not fully received</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.transit)}</p><p className="text-sm text-muted-foreground">{num.format(data.transitPieces)} pieces still on the way</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Open more than 7 days</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.late)}</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Received, 30 days</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.received30)}</p><p className="text-sm text-muted-foreground">{data.avgDays ? `Average ${data.avgDays} days` : "No average yet"}</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Bill · {data.month}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{data.bills.length ? rs.format(data.bills[data.bills.length - 1].payable) : "—"}</p><p className="text-sm text-muted-foreground">{data.bills.length ? `${data.bills[data.bills.length - 1].issues} issues` : `${num.format(data.trips.length)} trips, no bill`}</p></div>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Gate passes, 30 days</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.passes30)}</p><p className="text-sm text-muted-foreground">{num.format(data.trips30)} trips · {num.format(data.shops30)} to shops · {num.format(data.units30)} CMT · {num.format(data.pieces30)} pieces</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Not fully received</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.transit)}</p><p className="text-sm text-muted-foreground">{num.format(data.transitPieces)} pieces still on the way</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Open more than 7 days</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.late)}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Received, 30 days</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.received30)}</p><p className="text-sm text-muted-foreground">{data.avgDays ? `Average ${data.avgDays} days` : "No average yet"}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Bill · {data.month}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{data.bills.length ? rs.format(data.bills[data.bills.length - 1].payable) : "—"}</p><p className="text-sm text-muted-foreground">{data.bills.length ? `${data.bills[data.bills.length - 1].issues} issues` : `${num.format(data.trips.length)} trips, no bill`}</p></CardContent></Card>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <NavMenu label="Month" items={data.months.map((month) => ({ href: transportHref({ month, view: data.view, status: data.status, kind: data.kind, q: data.q }), label: month, current: data.month === month }))} />
@@ -73,11 +80,11 @@ export default async function WarehouseTransportPage({
             <input type="hidden" name="month" value={data.month} />
             {data.status ? <input type="hidden" name="status" value={data.status} /> : null}
             {data.kind ? <input type="hidden" name="kind" value={data.kind} /> : null}
-            <label className="text-sm">Search <input name="q" defaultValue={data.q} placeholder="Gate pass, shop, transfer, driver" className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
+            <Label className="leading-normal font-normal">Search <Input name="q" defaultValue={data.q} placeholder="Gate pass, shop, transfer, driver" className="w-auto" /></Label>
             <Button type="submit" variant="outline">Search</Button>
           </form>
           <p className="mt-3 text-sm text-muted-foreground">{num.format(moves.total)} of {num.format(data.monthPasses)} gate passes in {data.month} · {num.format(open)} not fully received · {num.format(data.monthPieces)} pieces.</p>
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+          <Card className="mt-3 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -114,10 +121,10 @@ export default async function WarehouseTransportPage({
                 {!moves.total ? <TableRow><TableCell colSpan={9} className="text-muted-foreground">No gate passes in this view.</TableCell></TableRow> : null}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           <Pager {...moves} href={(n) => pageHref("/warehouse/transport", query, n)} />
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Transfers with no gate pass{" "}<Info>Shops do not raise a gate pass, so a shop-to-shop or shop-to-factory move shows up here. A factory or warehouse origin here means the stock left without the gate pass naming the transfer.</Info></h2>
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+          <Card className="mt-3 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -145,14 +152,14 @@ export default async function WarehouseTransportPage({
                 {!loose.total ? <TableRow><TableCell colSpan={7} className="text-muted-foreground">Every transfer this month sits on a gate pass.</TableCell></TableRow> : null}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           <Pager {...loose} href={(n) => pageHref("/warehouse/transport", query, n, "gap")} />
         </>
       ) : null}
       {data.view === "logged" ? (
         <>
           <p className="mt-3 text-sm text-muted-foreground">{num.format(data.entries.length)} logged in {data.month} · charges {rs.format(data.loggedCharges)}. A new trip is still entered on the current dashboard.</p>
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+          <Card className="mt-3 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -180,14 +187,14 @@ export default async function WarehouseTransportPage({
                 {!logged.total ? <TableRow><TableCell colSpan={7} className="text-muted-foreground">No trips logged this month.</TableCell></TableRow> : null}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           <Pager {...logged} href={(n) => pageHref("/warehouse/transport", query, n, "log")} />
         </>
       ) : null}
       {data.view === "bill" ? (
         <>
           <p className="mt-3 text-sm text-muted-foreground">{num.format(trips.total)} trips in {data.month} · charges logged {rs.format(data.trips.reduce((sum, row) => sum + row.charges, 0))} · {num.format(data.trips.filter((row) => !row.billed.length).length)} not on a bill. <Info>Bills are saved as drafts. Finance verifies and marks them paid here. The warehouse can dispute or edit a bill until it is paid.</Info></p>
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+          <Card className="mt-3 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -217,10 +224,10 @@ export default async function WarehouseTransportPage({
                 {!trips.total ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">No trips this month.</TableCell></TableRow> : null}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           <Pager {...trips} href={(n) => pageHref("/warehouse/transport", query, n, "trip")} />
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Bills recorded</h2>
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+          <Card className="mt-3 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -250,7 +257,7 @@ export default async function WarehouseTransportPage({
                 {!data.bills.length ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">No bill recorded for {data.month}.</TableCell></TableRow> : null}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           {editing ? (
             <>
               <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Edit a bill</h2>

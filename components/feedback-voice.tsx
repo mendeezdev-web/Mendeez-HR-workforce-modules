@@ -4,7 +4,7 @@
 // mp4), so the recording is decoded here and sent as 16 kHz mono WAV, which Gemini always reads. The audio is not kept.
 import { FEEDBACK_VOICE_MAX_S } from "@/lib/constants";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Mic, Square } from "lucide-react";
+import { LoaderCircle, Mic, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 type Phase = "idle" | "recording" | "working";
@@ -137,7 +137,7 @@ export function FeedbackVoice({ target, languageField }: { target: string; langu
           </Button>
         ) : (
           <Button type="button" variant="outline" onClick={start} disabled={phase === "working"}>
-            <Mic /> {phase === "working" ? "Writing it out…" : "Record a voice note"}
+            {phase === "working" ? <LoaderCircle className="animate-spin" aria-hidden /> : <Mic />} {phase === "working" ? "Writing it out…" : "Record a voice note"}
           </Button>
         )}
         <span className="text-sm text-muted-foreground">Speak in any language; it is written out in English.</span>

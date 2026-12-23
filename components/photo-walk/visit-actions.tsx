@@ -3,8 +3,10 @@
 import type { WalkResult } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
 // Head office's OK / not OK on one accepted picture of the visit.
 export function ReviewPicture({
@@ -40,6 +42,7 @@ export function ReviewPicture({
       <Button type="button" size="sm" variant={review?.ok === true ? "default" : "outline"} disabled={pending} onClick={() => go(true)}>OK</Button>
       <Button type="button" size="sm" variant={review?.ok === false ? "default" : "outline"} disabled={pending} onClick={() => go(false)}>Not OK</Button>
       <Input aria-label={`Review note for ${label}`} placeholder="Note" value={note} onChange={(e) => setNote(e.target.value)} className="w-64" />
+      {pending ? <LoaderCircle className="size-4 animate-spin text-muted-foreground" role="status" aria-label="Saving" /> : null}
       {message ? <span className="text-sm text-muted-foreground">{message}</span> : null}
     </div>
   );
@@ -71,21 +74,23 @@ export function FinishVisit({
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <select
+      <NativeSelect
         aria-label="Visit category"
-        className="rounded-md border bg-background px-2 py-1.5"
         value={category}
         onChange={(e) => setCategory(e.target.value)}
       >
-        <option value="nothing">Nothing to report</option>
-        <option value="maintenance">Maintenance</option>
-        <option value="it_pos">POS / internet</option>
-        <option value="stock">Stock</option>
-        <option value="staff">Staff</option>
-        <option value="other">Other</option>
-      </select>
+        <NativeSelectOption value="nothing">Nothing to report</NativeSelectOption>
+        <NativeSelectOption value="maintenance">Maintenance</NativeSelectOption>
+        <NativeSelectOption value="it_pos">POS / internet</NativeSelectOption>
+        <NativeSelectOption value="stock">Stock</NativeSelectOption>
+        <NativeSelectOption value="staff">Staff</NativeSelectOption>
+        <NativeSelectOption value="other">Other</NativeSelectOption>
+      </NativeSelect>
       <Input aria-label="Visit note" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} className="w-72" />
-      <Button type="button" onClick={go} disabled={pending}>{pending ? "Finishing…" : "Finish visit"}</Button>
+      <Button type="button" onClick={go} disabled={pending}>
+        {pending ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
+        {pending ? "Finishing…" : "Finish visit"}
+      </Button>
       {message ? <span className="text-muted-foreground">{message}</span> : null}
     </div>
   );

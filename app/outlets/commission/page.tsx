@@ -12,7 +12,9 @@ import { getClosedMonth, listClosedMonths } from "@/lib/records/commission-histo
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { pktToday } from "@/lib/services/dates";
 import { Button } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/native-select";
+import { Card, CardContent } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { pickShop, scopedShopsOrLeave, scopeFor } from "@/lib/access-shops";
 import { getCommissionV2 } from "@/lib/live/commission-feed";
 import { shopByCode } from "@/lib/shops";
@@ -138,28 +140,34 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
           />
         </div>
       ) : null}
-      {raw.e && CLOSE_NOTES[raw.e] ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-red-700 ring-1 ring-foreground/10">{CLOSE_NOTES[raw.e]}</p> : null}
-      {raw.closed && stored ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{stored.month} is closed. This is its final statement.</p> : null}
+      {raw.e && CLOSE_NOTES[raw.e] ? <Card className="mt-4 text-red-700"><CardContent>{CLOSE_NOTES[raw.e]}</CardContent></Card> : null}
+      {raw.closed && stored ? <Card className="mt-4"><CardContent>{stored.month} is closed. This is its final statement.</CardContent></Card> : null}
       {stored ? (
-        <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-          <span className="font-medium">Final statement of {stored.month}.</span> Closed {String(stored.closed_at).slice(0, 10)} by {stored.closed_by}, on {stored.rates_from === "archive" ? "the rates kept for that month" : "the rates in force at the close"}. Ladder {money(stored.summary.ladder)}, old-stock bounty {money(stored.summary.bounty)}, managers {money(stored.summary.manager_pay)}, till cash {money(stored.summary.till_cash)}. These figures do not change.
-        </p>
+        <Card className="mt-4">
+          <CardContent>
+            <span className="font-medium">Final statement of {stored.month}.</span> Closed {String(stored.closed_at).slice(0, 10)} by {stored.closed_by}, on {stored.rates_from === "archive" ? "the rates kept for that month" : "the rates in force at the close"}. Ladder {money(stored.summary.ladder)}, old-stock bounty {money(stored.summary.bounty)}, managers {money(stored.summary.manager_pay)}, till cash {money(stored.summary.till_cash)}. These figures do not change.
+          </CardContent>
+        </Card>
       ) : null}
       {toClose.length ? (
-        <form action={closeCommissionMonth} className="mt-4 flex flex-wrap items-end gap-3 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-          <label className="flex flex-col gap-1">
-            Close a finished month
-            <NativeSelect name="month" defaultValue={toClose[0]}>
-              {toClose.map((month) => (
-                <option key={month} value={month}>{month}</option>
-              ))}
-            </NativeSelect>
-          </label>
-          <Button type="submit" variant="outline">Close month</Button>
-          <p className="basis-full text-muted-foreground">Closing works the month out one last time and stores it as the final statement. It cannot be closed again or changed afterwards, so check the roster and the targets of that month first.</p>
+        <form action={closeCommissionMonth} className="mt-4">
+          <Card>
+            <CardContent className="flex flex-wrap items-end gap-3">
+              <Label className="grid justify-items-start gap-1 leading-normal font-normal">
+                Close a finished month
+                <NativeSelect name="month" defaultValue={toClose[0]}>
+                  {toClose.map((month) => (
+                    <NativeSelectOption key={month} value={month}>{month}</NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Label>
+              <Button type="submit" variant="outline">Close month</Button>
+              <p className="basis-full text-muted-foreground">Closing works the month out one last time and stores it as the final statement. It cannot be closed again or changed afterwards, so check the roster and the targets of that month first.</p>
+            </CardContent>
+          </Card>
         </form>
       ) : null}
-      {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{error}</p> : null}
+      {error ? <Card className="mt-4"><CardContent>{error}</CardContent></Card> : null}
       {feed ? (
         <>
           <ReadMore
@@ -183,49 +191,53 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
           </section>
 
           {warnings.length ? (
-            <div className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-              <p className="mb-2 font-medium">Roster to check before pay</p>
-              <ul className="grid gap-1">
-                {warnings.map((warning, index) => (
-                  <li key={`${warning.shop_code}-${index}`} className="text-muted-foreground">
-                    <span className="text-foreground">{warning.shop}:</span> {warning.note}
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <Card className="mt-4">
+              <CardContent>
+                <p className="mb-2 font-medium">Roster to check before pay</p>
+                <ul className="grid gap-1">
+                  {warnings.map((warning, index) => (
+                    <li key={`${warning.shop_code}-${index}`} className="text-muted-foreground">
+                      <span className="text-foreground">{warning.shop}:</span> {warning.note}
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
           ) : null}
 
           {managers.length ? (
             <>
               <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Manager reward <span className="normal-case tracking-normal">· highest shop sales first</span></h2>
-              <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Manager</TableHead>
-                      <TableHead>Shop</TableHead>
-                      <TableHead className="text-right">Shop target</TableHead>
-                      <TableHead className="text-right">Shop sales</TableHead>
-                      <TableHead className="text-right">Achieved</TableHead>
-                      <TableHead>Band</TableHead>
-                      <TableHead className="text-right">Manager reward</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {managers.map((row) => (
-                      <TableRow key={`${row.store_code}-${row.code}`}>
-                        <TableCell className="font-medium">{row.name}</TableCell>
-                        <TableCell>{row.store}</TableCell>
-                        <TableCell className="text-right">{money(row.shop_target)}</TableCell>
-                        <TableCell className="text-right">{money(row.shop_net)}</TableCell>
-                        <TableCell className={`text-right ${paceTone(row.shop_achievement)}`}>{pct(row.shop_achievement)}</TableCell>
-                        <TableCell>{row.band || "—"}</TableCell>
-                        <TableCell className="text-right font-medium">{money(row.manager_pay)}</TableCell>
+              <Card className="mt-2 py-0">
+                <CardContent className="px-0">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Manager</TableHead>
+                        <TableHead>Shop</TableHead>
+                        <TableHead className="text-right">Shop target</TableHead>
+                        <TableHead className="text-right">Shop sales</TableHead>
+                        <TableHead className="text-right">Achieved</TableHead>
+                        <TableHead>Band</TableHead>
+                        <TableHead className="text-right">Manager reward</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+                    </TableHeader>
+                    <TableBody>
+                      {managers.map((row) => (
+                        <TableRow key={`${row.store_code}-${row.code}`}>
+                          <TableCell className="font-medium">{row.name}</TableCell>
+                          <TableCell>{row.store}</TableCell>
+                          <TableCell className="text-right">{money(row.shop_target)}</TableCell>
+                          <TableCell className="text-right">{money(row.shop_net)}</TableCell>
+                          <TableCell className={`text-right ${paceTone(row.shop_achievement)}`}>{pct(row.shop_achievement)}</TableCell>
+                          <TableCell>{row.band || "—"}</TableCell>
+                          <TableCell className="text-right font-medium">{money(row.manager_pay)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
             </>
           ) : null}
 
@@ -239,77 +251,81 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
               current: s.id === sort,
             }))}
           />
-          <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Salesperson</TableHead>
-                  {chosen ? null : <TableHead>Shop</TableHead>}
-                  <TableHead className="text-right">Target</TableHead>
-                  <TableHead className="text-right">Sales</TableHead>
-                  <TableHead className="text-right">Achieved</TableHead>
-                  <TableHead className="text-right">Projected sales</TableHead>
-                  <TableHead className="text-right">Month-end pace</TableHead>
-                  <TableHead className="text-right">Base reward</TableHead>
-                  <TableHead className="text-right">Old-stock bounty</TableHead>
-                  <TableHead className="text-right">Head-office reward</TableHead>
-                  <TableHead className="text-right">Till cash</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {staff.map((row) => (
-                  <TableRow key={`${row.store_code}-${row.code}`}>
-                    <TableCell className="font-medium">{row.name}</TableCell>
-                    {chosen ? null : <TableCell className={row.off_roster ? "text-muted-foreground" : ""}>{row.store}</TableCell>}
-                    <TableCell className="text-right">{row.target ? money(row.target) : "—"}</TableCell>
-                    <TableCell className="text-right">{money(row.net)}</TableCell>
-                    <TableCell className="text-right">{pct(row.achievement)}</TableCell>
-                    <TableCell className="text-right">{money(row.proj_net)}</TableCell>
-                    <TableCell className={`text-right font-medium ${paceTone(row.proj_achievement)}`}>{pct(row.proj_achievement)}</TableCell>
-                    <TableCell className="text-right">{money(row.base)}</TableCell>
-                    <TableCell className="text-right">{money(row.bounty)}</TableCell>
-                    <TableCell className="text-right font-medium">{money(row.head_office)}</TableCell>
-                    <TableCell className="text-right">{money(row.till_cash)}</TableCell>
-                  </TableRow>
-                ))}
-                {!staff.length ? (
+          <Card className="mt-2 py-0">
+            <CardContent className="px-0">
+              <Table>
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={chosen ? 10 : 11} className="text-muted-foreground">No salespeople in this shop this month.</TableCell>
+                    <TableHead>Salesperson</TableHead>
+                    {chosen ? null : <TableHead>Shop</TableHead>}
+                    <TableHead className="text-right">Target</TableHead>
+                    <TableHead className="text-right">Sales</TableHead>
+                    <TableHead className="text-right">Achieved</TableHead>
+                    <TableHead className="text-right">Projected sales</TableHead>
+                    <TableHead className="text-right">Month-end pace</TableHead>
+                    <TableHead className="text-right">Base reward</TableHead>
+                    <TableHead className="text-right">Old-stock bounty</TableHead>
+                    <TableHead className="text-right">Head-office reward</TableHead>
+                    <TableHead className="text-right">Till cash</TableHead>
                   </TableRow>
-                ) : (
-                  <TableRow className="font-medium">
-                    <TableCell>Total</TableCell>
-                    {chosen ? null : <TableCell />}
-                    <TableCell className="text-right">{money(sum(staff.map((row) => row.target)))}</TableCell>
-                    <TableCell className="text-right">{money(sum(staff.map((row) => row.net)))}</TableCell>
-                    <TableCell />
-                    <TableCell className="text-right">{money(sum(staff.map((row) => row.proj_net || 0)))}</TableCell>
-                    <TableCell />
-                    <TableCell className="text-right">{money(sum(staff.map((row) => row.base)))}</TableCell>
-                    <TableCell className="text-right">{money(bounty)}</TableCell>
-                    <TableCell className="text-right">{money(headOffice)}</TableCell>
-                    <TableCell className="text-right">{money(tillCash)}</TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {staff.map((row) => (
+                    <TableRow key={`${row.store_code}-${row.code}`}>
+                      <TableCell className="font-medium">{row.name}</TableCell>
+                      {chosen ? null : <TableCell className={row.off_roster ? "text-muted-foreground" : ""}>{row.store}</TableCell>}
+                      <TableCell className="text-right">{row.target ? money(row.target) : "—"}</TableCell>
+                      <TableCell className="text-right">{money(row.net)}</TableCell>
+                      <TableCell className="text-right">{pct(row.achievement)}</TableCell>
+                      <TableCell className="text-right">{money(row.proj_net)}</TableCell>
+                      <TableCell className={`text-right font-medium ${paceTone(row.proj_achievement)}`}>{pct(row.proj_achievement)}</TableCell>
+                      <TableCell className="text-right">{money(row.base)}</TableCell>
+                      <TableCell className="text-right">{money(row.bounty)}</TableCell>
+                      <TableCell className="text-right font-medium">{money(row.head_office)}</TableCell>
+                      <TableCell className="text-right">{money(row.till_cash)}</TableCell>
+                    </TableRow>
+                  ))}
+                  {!staff.length ? (
+                    <TableRow>
+                      <TableCell colSpan={chosen ? 10 : 11} className="text-muted-foreground">No salespeople in this shop this month.</TableCell>
+                    </TableRow>
+                  ) : (
+                    <TableRow className="font-medium">
+                      <TableCell>Total</TableCell>
+                      {chosen ? null : <TableCell />}
+                      <TableCell className="text-right">{money(sum(staff.map((row) => row.target)))}</TableCell>
+                      <TableCell className="text-right">{money(sum(staff.map((row) => row.net)))}</TableCell>
+                      <TableCell />
+                      <TableCell className="text-right">{money(sum(staff.map((row) => row.proj_net || 0)))}</TableCell>
+                      <TableCell />
+                      <TableCell className="text-right">{money(sum(staff.map((row) => row.base)))}</TableCell>
+                      <TableCell className="text-right">{money(bounty)}</TableCell>
+                      <TableCell className="text-right">{money(headOffice)}</TableCell>
+                      <TableCell className="text-right">{money(tillCash)}</TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
 
           {territories.length ? (
             <>
               <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Regional sales managers</h2>
               <div className="mt-2 grid gap-3 md:grid-cols-2">
                 {territories.map(([key, territory]) => (
-                  <div key={key} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-                    <p className="text-sm font-medium">{territory.label || key}</p>
-                    <p className="text-xs text-muted-foreground">{territory.manager || "No manager named"}</p>
-                    <p className="mt-2 text-sm">
-                      {money(territory.net)} of {money(territory.target)} · {pct(territory.achievement)}
-                    </p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Shops at the gate: {territory.shops_at_gate} of {territory.shops_needed} needed. {territory.pays ? `Pays at ${territory.tier_reached}%.` : "Does not pay yet."}
-                    </p>
-                  </div>
+                  <Card key={key}>
+                    <CardContent>
+                      <p className="text-sm font-medium">{territory.label || key}</p>
+                      <p className="text-xs text-muted-foreground">{territory.manager || "No manager named"}</p>
+                      <p className="mt-2 text-sm">
+                        {money(territory.net)} of {money(territory.target)} · {pct(territory.achievement)}
+                      </p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Shops at the gate: {territory.shops_at_gate} of {territory.shops_needed} needed. {territory.pays ? `Pays at ${territory.tier_reached}%.` : "Does not pay yet."}
+                      </p>
+                    </CardContent>
+                  </Card>
                 ))}
               </div>
             </>
@@ -317,48 +333,58 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
 
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">How the reward works</h2>
           <div className="mt-2 grid gap-3 md:grid-cols-2">
-            <div className="rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-              <p className="font-medium">Target</p>
-              <ReadMore text="Each shop’s monthly target is split equally among its salespeople, so each person has a personal target. Managers have no personal target. A shop with no manager pays no manager reward." lines={2} className="mt-1 text-muted-foreground" />
-            </div>
-            <div className="rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-              <p className="font-medium">Salesperson base reward</p>
-              <ul className="mt-1 grid gap-0.5 text-muted-foreground">
-                {(rewards.base_tiers || []).map((tier) => (
-                  <li key={tier.min_achievement_pct}>From {tier.min_achievement_pct}% of personal target: {money(tier.amount)}</li>
-                ))}
-              </ul>
-              <p className="mt-1 text-xs text-muted-foreground">Nothing below the first rung. The accelerator is retired.</p>
-            </div>
-            <div className="rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-              <p className="font-medium">Till cash per bill</p>
-              <ul className="mt-1 grid gap-0.5 text-muted-foreground">
-                {(rewards.cash_slabs || []).map((slab) => (
-                  <li key={slab.min_bill}>Purchase from {money(slab.min_bill)}: {money(slab.bonus)}</li>
-                ))}
-              </ul>
-              {/* The bill-merge rule is for head office only: shown to shop staff it invites splitting bills. */}
-              {scope.all ? <p className="mt-1 text-xs text-muted-foreground">Several bills from one customer within 10 minutes count as one purchase.</p> : null}
-            </div>
-            <div className="rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-              <p className="font-medium">Manager reward by shop size</p>
-              <ul className="mt-1 grid gap-2 text-muted-foreground">
-                {(rewards.manager_bands || []).map((band) => (
-                  <li key={band.band}>
-                    <span className="text-foreground">{band.band}</span> (target from {money(band.min)}):{" "}
-                    {band.tiers.map((tier) => `${tier.min}% → ${money(tier.amount)}`).join(", ")}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10 md:col-span-2">
-              <p className="font-medium">Old-stock bounty</p>
-              <ReadMore
-                text={`${rewards.aged_bounty?.status || "Not live this month."}${rewards.aged_bounty?.tiers?.length ? ` Paid by design age: ${rewards.aged_bounty.tiers.map((tier) => `${tier.min_age_days}+ days ${tier.pct}%`).join(", ")}.` : ""}`}
-                lines={2}
-                className="mt-1 text-muted-foreground"
-              />
-            </div>
+            <Card>
+              <CardContent>
+                <p className="font-medium">Target</p>
+                <ReadMore text="Each shop’s monthly target is split equally among its salespeople, so each person has a personal target. Managers have no personal target. A shop with no manager pays no manager reward." lines={2} className="mt-1 text-muted-foreground" />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent>
+                <p className="font-medium">Salesperson base reward</p>
+                <ul className="mt-1 grid gap-0.5 text-muted-foreground">
+                  {(rewards.base_tiers || []).map((tier) => (
+                    <li key={tier.min_achievement_pct}>From {tier.min_achievement_pct}% of personal target: {money(tier.amount)}</li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-xs text-muted-foreground">Nothing below the first rung. The accelerator is retired.</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent>
+                <p className="font-medium">Till cash per bill</p>
+                <ul className="mt-1 grid gap-0.5 text-muted-foreground">
+                  {(rewards.cash_slabs || []).map((slab) => (
+                    <li key={slab.min_bill}>Purchase from {money(slab.min_bill)}: {money(slab.bonus)}</li>
+                  ))}
+                </ul>
+                {/* The bill-merge rule is for head office only: shown to shop staff it invites splitting bills. */}
+                {scope.all ? <p className="mt-1 text-xs text-muted-foreground">Several bills from one customer within 10 minutes count as one purchase.</p> : null}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent>
+                <p className="font-medium">Manager reward by shop size</p>
+                <ul className="mt-1 grid gap-2 text-muted-foreground">
+                  {(rewards.manager_bands || []).map((band) => (
+                    <li key={band.band}>
+                      <span className="text-foreground">{band.band}</span> (target from {money(band.min)}):{" "}
+                      {band.tiers.map((tier) => `${tier.min}% → ${money(tier.amount)}`).join(", ")}
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+            <Card className="md:col-span-2">
+              <CardContent>
+                <p className="font-medium">Old-stock bounty</p>
+                <ReadMore
+                  text={`${rewards.aged_bounty?.status || "Not live this month."}${rewards.aged_bounty?.tiers?.length ? ` Paid by design age: ${rewards.aged_bounty.tiers.map((tier) => `${tier.min_age_days}+ days ${tier.pct}%`).join(", ")}.` : ""}`}
+                  lines={2}
+                  className="mt-1 text-muted-foreground"
+                />
+              </CardContent>
+            </Card>
           </div>
         </>
       ) : null}
@@ -368,10 +394,12 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
 
 function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{sub}</p>
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{sub}</p>
+      </CardContent>
+    </Card>
   );
 }

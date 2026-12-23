@@ -1,8 +1,10 @@
 "use client";
 
-import { MapPin } from "lucide-react";
+import { LoaderCircle, MapPin } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+
+const READING = "Reading your location…";
 
 /** Fills the lat / lng inputs of its form from this device's GPS: stand inside the office and press it. */
 export function PinHere({ latId, lngId }: { latId: string; lngId: string }) {
@@ -10,7 +12,7 @@ export function PinHere({ latId, lngId }: { latId: string; lngId: string }) {
 
   function read() {
     if (!navigator.geolocation) return setNote("This browser cannot share its location.");
-    setNote("Reading your location…");
+    setNote(READING);
     navigator.geolocation.getCurrentPosition(
       (p) => {
         const lat = document.getElementById(latId) as HTMLInputElement | null;
@@ -27,7 +29,7 @@ export function PinHere({ latId, lngId }: { latId: string; lngId: string }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" variant="outline" size="sm" onClick={read}>
-        <MapPin className="size-4" aria-hidden />
+        {note === READING ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <MapPin className="size-4" aria-hidden />}
         Use where I am now
       </Button>
       {note ? <span className="text-xs text-muted-foreground">{note}</span> : null}

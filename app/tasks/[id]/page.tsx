@@ -2,7 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/shell";
 import { TaskFields } from "@/components/task-form";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { saveTask } from "@/lib/actions/tasks";
 import { directory, person, requireModule } from "@/lib/access";
@@ -30,20 +33,28 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   return (
     <Shell title={`Task: ${task.title.slice(0, 60)}`} email={email}>
       <Link href="/tasks" className="text-sm underline underline-offset-4">Back to tasks</Link>
-      {q.e ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-destructive ring-1 ring-foreground/10">That was not saved. It needs a title and a person it is assigned to.</p> : null}
-      <form action={saveTask} className="mt-4 grid gap-3 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-        <input type="hidden" name="id" value={task.id} />
-        <TaskFields people={people} task={task} me={email.toLowerCase()} />
-        {task.responseType === "short" ? (
-          <label className="grid gap-1 text-sm">
-            <span className="text-muted-foreground">Answer</span>
-            <Textarea name="answer" defaultValue={task.answer} rows={3} />
-          </label>
-        ) : task.answer ? (
-          <p className="text-sm"><span className="text-muted-foreground">Answer: </span>{task.answer}</p>
-        ) : null}
-        <div className="text-xs text-muted-foreground">{lines.map((l) => <p key={l}>{l}</p>)}</div>
-        <Button className="w-fit" type="submit">Save task</Button>
+      {q.e ? (
+        <Alert variant="destructive" className="mt-4 rounded-xl p-4">
+          <AlertDescription className="text-inherit">That was not saved. It needs a title and a person it is assigned to.</AlertDescription>
+        </Alert>
+      ) : null}
+      <form action={saveTask} className="mt-4">
+        <Card className="text-base">
+          <CardContent className="grid gap-3">
+            <input type="hidden" name="id" value={task.id} />
+            <TaskFields people={people} task={task} me={email.toLowerCase()} />
+            {task.responseType === "short" ? (
+              <Label className="grid gap-1 leading-normal font-normal">
+                <span className="text-muted-foreground">Answer</span>
+                <Textarea name="answer" defaultValue={task.answer} rows={3} className="field-sizing-fixed" />
+              </Label>
+            ) : task.answer ? (
+              <p className="text-sm"><span className="text-muted-foreground">Answer: </span>{task.answer}</p>
+            ) : null}
+            <div className="text-xs text-muted-foreground">{lines.map((l) => <p key={l}>{l}</p>)}</div>
+            <Button className="w-fit" type="submit">Save task</Button>
+          </CardContent>
+        </Card>
       </form>
     </Shell>
   );

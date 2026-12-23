@@ -4,6 +4,11 @@ import { QUALITY, STATION_PHOTO_MAX_SIDE } from "@/lib/constants";
 import type { SaveResult } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { LoaderCircle } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "cn";
 
 // Shrinks a picture to MAX_SIDE on its longer side and encodes it as JPEG.
 async function shrink(file: File): Promise<Blob> {
@@ -91,17 +96,20 @@ export function StationPhoto({ walkId, station, label }: { walkId: string; stati
   }
 
   return (
-    <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
-      <span className="rounded-md border px-3 py-1.5 hover:bg-muted">{busy ? "Checking…" : "Take photo"}</span>
-      <input
+    <Label className="inline-flex cursor-pointer leading-normal font-normal">
+      <span className={cn(buttonVariants({ variant: "outline" }), "px-3 font-normal")}>
+        {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : null}
+        {busy ? "Checking…" : "Take photo"}
+      </span>
+      <Input
         type="file"
         accept="image/*"
         capture="environment"
-        className="sr-only"
+        className="sr-only size-px border-0 p-0"
         disabled={busy}
         onChange={(e) => onPick(e.target.files?.[0])}
       />
       {message ? <span className={message.startsWith("Photo ") || message === "Checking…" ? "text-muted-foreground" : "font-medium text-red-700"}>{message}</span> : null}
-    </label>
+    </Label>
   );
 }

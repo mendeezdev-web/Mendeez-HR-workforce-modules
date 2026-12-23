@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
 import { requireModule } from "@/lib/access";
 import { saveGiftkarte } from "@/lib/actions/finance-giftkarte";
 import { getGlGroups, glConfigured } from "@/lib/api/gl";
@@ -71,28 +73,30 @@ export default async function WorkingCapitalPage({ searchParams }: { searchParam
           No audited balance sheet is stored yet. Upload Shoaib&apos;s file on <Link href="/finance/pl/import" className="underline">the P&amp;L import page</Link>.
         </p>
       ) : (
-        <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Line</TableHead>
-                {bs.dates.map((d) => (
-                  <TableHead key={d} className="text-right">{d}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {bs.lines.map((l) => (
-                <TableRow key={l.key}>
-                  <TableCell>{l.label}</TableCell>
-                  {l.values.map((v, i) => (
-                    <TableCell key={i} className="text-right tabular-nums">{money(v)}</TableCell>
+        <Card className="mt-2 py-0">
+          <CardContent className="px-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Line</TableHead>
+                  {bs.dates.map((d) => (
+                    <TableHead key={d} className="text-right">{d}</TableHead>
                   ))}
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {bs.lines.map((l) => (
+                  <TableRow key={l.key}>
+                    <TableCell>{l.label}</TableCell>
+                    {l.values.map((v, i) => (
+                      <TableCell key={i} className="text-right tabular-nums">{money(v)}</TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       )}
 
       <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Ledger control totals</h2>
@@ -101,26 +105,28 @@ export default async function WorkingCapitalPage({ searchParams }: { searchParam
       ) : (
         <>
           <p className="mt-1 text-xs text-muted-foreground">Closing balances to {gl.to}, read {gl.generated} PKT. <Info>Sign as the ledger carries it: assets positive, liabilities negative. Before month close and not reconciled.</Info></p>
-          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Group</TableHead>
-                  <TableHead className="text-right">Closing</TableHead>
-                  <TableHead>Largest accounts</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {gl.groups.map((g) => (
-                  <TableRow key={g.group}>
-                    <TableCell>{g.group}</TableCell>
-                    <TableCell className="text-right tabular-nums">{money(g.close)}</TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{g.top.map((t) => `${t.name} ${money(t.close)}`).join(" · ") || "—"}</TableCell>
+          <Card className="mt-2 py-0">
+            <CardContent className="px-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Group</TableHead>
+                    <TableHead className="text-right">Closing</TableHead>
+                    <TableHead>Largest accounts</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {gl.groups.map((g) => (
+                    <TableRow key={g.group}>
+                      <TableCell>{g.group}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(g.close)}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">{g.top.map((t) => `${t.name} ${money(t.close)}`).join(" · ") || "—"}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
         </>
       )}
 
@@ -138,8 +144,8 @@ export default async function WorkingCapitalPage({ searchParams }: { searchParam
 
       <h2 id="giftkarte" className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">GiftKarte receivable</h2>
       <p className="mt-1 text-xs text-muted-foreground">Open months turn amber{" "}{ctl.controls.giftkarte.amber_days_after_month} days after the month ends and red after {ctl.controls.giftkarte.red_days_after_month}. <Info>The part of GiftKarte redemption bills paid by the card, owed to us by GiftKarte, who pay monthly against a statement. Redemptions come from the till; the statement and the payment are what finance records below.</Info></p>
-      {q.gk === "ok" ? <p className="mt-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved {q.m}.</p> : null}
-      {gkError ? <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{gkError}</p> : null}
+      {q.gk === "ok" ? <Alert variant="success" className="mt-2"><AlertDescription className="text-inherit">Saved {q.m}.</AlertDescription></Alert> : null}
+      {gkError ? <Alert variant="error" className="mt-2"><AlertDescription className="text-inherit">{gkError}</AlertDescription></Alert> : null}
       {!gk ? <p className="mt-2 text-sm text-red-700">GTech did not answer, so the redemptions are not shown.</p> : null}
       {!settlements ? <p className="mt-2 text-sm text-red-700">The settlements could not be read, so the form is not shown.</p> : null}
       {gift && gk ? (
@@ -149,77 +155,83 @@ export default async function WorkingCapitalPage({ searchParams }: { searchParam
             <Stat label="Redemption bills" value={pkr.format(gk.bills)} sub={`since ${gk.since}`} />
             <Stat label="Months with an entry" value={String(gift.recorded)} sub={gift.recorded ? "statement or payment recorded" : "nothing recorded yet"} />
           </section>
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Month</TableHead>
-                  <TableHead className="text-right">Bills</TableHead>
-                  <TableHead className="text-right">Paid by card (owed)</TableHead>
-                  <TableHead className="text-right">Statement</TableHead>
-                  <TableHead className="text-right">Paid</TableHead>
-                  <TableHead>Paid on</TableHead>
-                  <TableHead>Reference</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {gift.rows.map((r) => (
-                  <TableRow key={r.month}>
-                    <TableCell>{r.month}</TableCell>
-                    <TableCell className="text-right tabular-nums">{r.bills}</TableCell>
-                    <TableCell className="text-right tabular-nums">{money(r.gift_pkr)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{money(r.settlement?.statement_pkr ?? null)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{money(r.settlement?.paid_pkr ?? null)}</TableCell>
-                    <TableCell>{r.settlement?.paid_date || "—"}</TableCell>
-                    <TableCell>{r.settlement?.reference || "—"}</TableCell>
-                    <TableCell className={LEVEL_CLASS[r.level]}>{r.status}</TableCell>
+          <Card className="mt-3 py-0">
+            <CardContent className="px-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Month</TableHead>
+                    <TableHead className="text-right">Bills</TableHead>
+                    <TableHead className="text-right">Paid by card (owed)</TableHead>
+                    <TableHead className="text-right">Statement</TableHead>
+                    <TableHead className="text-right">Paid</TableHead>
+                    <TableHead>Paid on</TableHead>
+                    <TableHead>Reference</TableHead>
+                    <TableHead>Status</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {gift.rows.map((r) => (
+                    <TableRow key={r.month}>
+                      <TableCell>{r.month}</TableCell>
+                      <TableCell className="text-right tabular-nums">{r.bills}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(r.gift_pkr)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(r.settlement?.statement_pkr ?? null)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(r.settlement?.paid_pkr ?? null)}</TableCell>
+                      <TableCell>{r.settlement?.paid_date || "—"}</TableCell>
+                      <TableCell>{r.settlement?.reference || "—"}</TableCell>
+                      <TableCell className={LEVEL_CLASS[r.level]}>{r.status}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
 
           {settlements ? (
-            <form action={saveGiftkarte} className="mt-3 grid gap-3 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10 sm:grid-cols-3">
-              <p className="text-sm font-medium sm:col-span-3">Record a statement or a payment</p>
-              {gift.rows.map((r) => (
-                <input key={r.month} type="hidden" name={`seen_${r.month}`} value={String(versions.get(r.month) ?? 0)} />
-              ))}
-              <div className="grid gap-1">
-                <Label htmlFor="gk-month">Month of redemptions</Label>
-                <NativeSelect id="gk-month" name="month" defaultValue={q.m ?? gift.rows.find((r) => r.age >= 0)?.month ?? ""} required>
+            <form action={saveGiftkarte} className="mt-3">
+              <Card>
+                <CardContent className="grid gap-3 sm:grid-cols-3">
+                  <p className="text-sm font-medium sm:col-span-3">Record a statement or a payment</p>
                   {gift.rows.map((r) => (
-                    <NativeSelectOption key={r.month} value={r.month}>
-                      {r.month} · {money(r.gift_pkr)}
-                    </NativeSelectOption>
+                    <input key={r.month} type="hidden" name={`seen_${r.month}`} value={String(versions.get(r.month) ?? 0)} />
                   ))}
-                </NativeSelect>
-              </div>
-              <div className="grid gap-1">
-                <Label htmlFor="gk-statement">Statement amount (Rs)</Label>
-                <Input id="gk-statement" name="statement_pkr" inputMode="numeric" />
-              </div>
-              <div className="grid gap-1">
-                <Label htmlFor="gk-paid">Amount paid (Rs)</Label>
-                <Input id="gk-paid" name="paid_pkr" inputMode="numeric" />
-              </div>
-              <div className="grid gap-1">
-                <Label htmlFor="gk-date">Paid on</Label>
-                <Input id="gk-date" name="paid_date" type="date" />
-              </div>
-              <div className="grid gap-1">
-                <Label htmlFor="gk-ref">Reference</Label>
-                <Input id="gk-ref" name="reference" maxLength={120} />
-              </div>
-              <div className="grid gap-1">
-                <Label htmlFor="gk-note">Note</Label>
-                <Input id="gk-note" name="note" maxLength={500} />
-              </div>
-              <p className="text-xs text-muted-foreground sm:col-span-3"><Info label="How this works">A blank box keeps what is already saved for that month. Whole rupees only. A payment needs its date.</Info></p>
-              <div className="sm:col-span-3">
-                <Button type="submit">Save month</Button>
-              </div>
+                  <div className="grid gap-1">
+                    <Label htmlFor="gk-month">Month of redemptions</Label>
+                    <NativeSelect id="gk-month" name="month" defaultValue={q.m ?? gift.rows.find((r) => r.age >= 0)?.month ?? ""} required>
+                      {gift.rows.map((r) => (
+                        <NativeSelectOption key={r.month} value={r.month}>
+                          {r.month} · {money(r.gift_pkr)}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                  <div className="grid gap-1">
+                    <Label htmlFor="gk-statement">Statement amount (Rs)</Label>
+                    <Input id="gk-statement" name="statement_pkr" inputMode="numeric" />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label htmlFor="gk-paid">Amount paid (Rs)</Label>
+                    <Input id="gk-paid" name="paid_pkr" inputMode="numeric" />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label htmlFor="gk-date">Paid on</Label>
+                    <Input id="gk-date" name="paid_date" type="date" />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label htmlFor="gk-ref">Reference</Label>
+                    <Input id="gk-ref" name="reference" maxLength={120} />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label htmlFor="gk-note">Note</Label>
+                    <Input id="gk-note" name="note" maxLength={500} />
+                  </div>
+                  <p className="text-xs text-muted-foreground sm:col-span-3"><Info label="How this works">A blank box keeps what is already saved for that month. Whole rupees only. A payment needs its date.</Info></p>
+                  <div className="sm:col-span-3">
+                    <Button type="submit">Save month</Button>
+                  </div>
+                </CardContent>
+              </Card>
             </form>
           ) : null}
         </>
@@ -230,10 +242,12 @@ export default async function WorkingCapitalPage({ searchParams }: { searchParam
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
-      {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+        {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
+      </CardContent>
+    </Card>
   );
 }

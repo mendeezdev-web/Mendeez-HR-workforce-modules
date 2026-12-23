@@ -1,8 +1,13 @@
 import { Info } from "@/components/info";
-import { FormBusy } from "@/components/form-busy";
-import { CARD_ENTRIES_PANEL_INPUT, CARD_ENTRIES_PANEL_LABEL, MAX_SHOWN, SMALL } from "@/lib/constants";
+import { MAX_SHOWN } from "@/lib/constants";
 import type { CardEntry, PayCard, Props } from "@/lib/types";
+import { Disclosure } from "@/components/disclosure";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { addCardEntryAction, deleteCardEntryAction, editCardEntryAction, reviewCardEntryAction } from "@/lib/actions/card-entries";
 import { pktToday } from "@/lib/services/dates";
@@ -13,6 +18,10 @@ import { pktToday } from "@/lib/services/dates";
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const rs = (n: number) => `Rs ${Math.round(n).toLocaleString("en-PK")}`;
 
+const LABEL = "grid justify-items-start gap-1 text-xs font-normal text-muted-foreground";
+// the small word that opens a form in a table cell (Edit, Delete, Query)
+const TOGGLE = "flex-none justify-start gap-1 py-0 text-xs font-normal underline";
+
 function EntryFields({ e, kind, cards = [], card }: { e?: CardEntry; kind: "charge" | "topup"; cards?: PayCard[]; card?: string }) {
   const inUse = cards.filter((c) => !c.deleted_at);
   const chosen = e ? (inUse.some((c) => c.id === e.card) ? e.card : "") : card ?? (inUse.length === 1 ? inUse[0].id : "");
@@ -20,38 +29,38 @@ function EntryFields({ e, kind, cards = [], card }: { e?: CardEntry; kind: "char
     <>
       <input type="hidden" name="kind" value={kind} />
       {inUse.length ? (
-        <label className={CARD_ENTRIES_PANEL_LABEL}>
+        <Label className={LABEL}>
           Card
-          <select name="card" required defaultValue={chosen} className={CARD_ENTRIES_PANEL_INPUT}>
-            <option value="">choose the card</option>
-            {inUse.map((c) => <option key={c.id} value={c.id}>{c.name} ••{c.card4}</option>)}
-          </select>
-        </label>
+          <NativeSelect name="card" required defaultValue={chosen} className="text-foreground">
+            <NativeSelectOption value="">choose the card</NativeSelectOption>
+            {inUse.map((c) => <NativeSelectOption key={c.id} value={c.id}>{c.name} ••{c.card4}</NativeSelectOption>)}
+          </NativeSelect>
+        </Label>
       ) : null}
-      <label className={CARD_ENTRIES_PANEL_LABEL}>
+      <Label className={LABEL}>
         Date
-        <input type="date" name="d" required defaultValue={e?.d ?? pktToday()} max={pktToday()} className={CARD_ENTRIES_PANEL_INPUT} />
-      </label>
+        <Input type="date" name="d" required defaultValue={e?.d ?? pktToday()} max={pktToday()} className="w-auto text-foreground" />
+      </Label>
       {kind === "charge" ? (
-        <label className={CARD_ENTRIES_PANEL_LABEL}>
+        <Label className={LABEL}>
           Spent on (merchant)
-          <input name="desc" required maxLength={80} defaultValue={e?.desc ?? ""} placeholder="e.g. Facebook ads, Shopify" className={`${CARD_ENTRIES_PANEL_INPUT} w-56`} />
-        </label>
+          <Input name="desc" required maxLength={80} defaultValue={e?.desc ?? ""} placeholder="e.g. Facebook ads, Shopify" className="w-56 text-foreground" />
+        </Label>
       ) : null}
-      <label className={CARD_ENTRIES_PANEL_LABEL}>
+      <Label className={LABEL}>
         {kind === "charge" ? "Dollars charged" : "Dollars received"}
-        <input name="usd" required inputMode="decimal" defaultValue={e ? String(e.usd) : ""} placeholder="0.00" className={`${CARD_ENTRIES_PANEL_INPUT} w-28`} />
-      </label>
+        <Input name="usd" required inputMode="decimal" defaultValue={e ? String(e.usd) : ""} placeholder="0.00" className="w-28 text-foreground" />
+      </Label>
       {kind === "topup" ? (
-        <label className={CARD_ENTRIES_PANEL_LABEL}>
+        <Label className={LABEL}>
           Rupees paid (with commission)
-          <input name="pkr" inputMode="numeric" defaultValue={e?.pkr != null ? String(e.pkr) : ""} placeholder="e.g. 500000" className={`${CARD_ENTRIES_PANEL_INPUT} w-36`} />
-        </label>
+          <Input name="pkr" inputMode="numeric" defaultValue={e?.pkr != null ? String(e.pkr) : ""} placeholder="e.g. 500000" className="w-36 text-foreground" />
+        </Label>
       ) : null}
-      <label className={CARD_ENTRIES_PANEL_LABEL}>
+      <Label className={LABEL}>
         Note
-        <input name="note" maxLength={200} defaultValue={e?.note ?? ""} placeholder="optional" className={`${CARD_ENTRIES_PANEL_INPUT} w-56`} />
-      </label>
+        <Input name="note" maxLength={200} defaultValue={e?.note ?? ""} placeholder="optional" className="w-56 text-foreground" />
+      </Label>
     </>
   );
 }
@@ -81,29 +90,35 @@ export function CardEntriesPanel({ entries, cards = [], card, sheetLast, canEnte
       <p className="mt-1 text-sm text-muted-foreground">{" "}{sheetLast
           ? `Finance's sheet upload covers the card to ${sheetLast}. Entries dated after it are added to the balance and the months; entries on or before it are already in the sheet and are not counted again.`
           : "No sheet is uploaded, so the balance is the top-ups less the spends entered here."}{anyCard ? " Each entry is on one card; an entry on a card always counts towards that card's balance." : ""} <Info>The e-commerce team enters every top-up and every spend on the card; finance reviews them. A reviewed entry is locked; finance can reopen it.</Info></p>
-      {error ? <p className="mt-3 rounded-xl bg-card p-3 text-sm text-red-700 ring-1 ring-foreground/10">{error}</p> : null}
-      {done ? <p className="mt-3 rounded-xl bg-card p-3 text-sm text-emerald-700 ring-1 ring-foreground/10">{done}</p> : null}
+      {error ? <Card size="sm" className="mt-3"><CardContent className="text-red-700">{error}</CardContent></Card> : null}
+      {done ? <Card size="sm" className="mt-3"><CardContent className="text-emerald-700">{done}</CardContent></Card> : null}
 
       {canEnter ? (
         <div className="mt-3 grid gap-2">
-          <details className="rounded-xl bg-card p-3 ring-1 ring-foreground/10">
-            <summary className="cursor-pointer text-sm font-medium">+ Add top-up</summary>
-            <form action={addCardEntryAction} className="mt-3 flex flex-wrap items-end gap-2">
-              <input type="hidden" name="back" value={back} />
-              <EntryFields kind="topup" cards={cards} card={card} />
-              <label className="flex items-center gap-1 text-xs text-muted-foreground"><input type="checkbox" name="confirm_double" value="yes" /> save anyway if it looks like a double</label>
-              <Button type="submit" size="sm">Save top-up</Button>
-            </form>
-          </details>
-          <details className="rounded-xl bg-card p-3 ring-1 ring-foreground/10">
-            <summary className="cursor-pointer text-sm font-medium">+ Spend</summary>
-            <form action={addCardEntryAction} className="mt-3 flex flex-wrap items-end gap-2">
-              <input type="hidden" name="back" value={back} />
-              <EntryFields kind="charge" cards={cards} card={card} />
-              <label className="flex items-center gap-1 text-xs text-muted-foreground"><input type="checkbox" name="confirm_double" value="yes" /> save anyway if it looks like a double</label>
-              <Button type="submit" size="sm">Save spend</Button>
-            </form>
-          </details>
+          <Card size="sm">
+            <CardContent>
+              <Disclosure summary="+ Add top-up" triggerClassName="py-0" contentClassName="px-1 pb-1">
+                <form action={addCardEntryAction} className="mt-3 flex flex-wrap items-end gap-2">
+                  <input type="hidden" name="back" value={back} />
+                  <EntryFields kind="topup" cards={cards} card={card} />
+                  <Label className="text-xs font-normal text-muted-foreground"><Checkbox name="confirm_double" value="yes" /> save anyway if it looks like a double</Label>
+                  <Button type="submit" size="sm">Save top-up</Button>
+                </form>
+              </Disclosure>
+            </CardContent>
+          </Card>
+          <Card size="sm">
+            <CardContent>
+              <Disclosure summary="+ Spend" triggerClassName="py-0" contentClassName="px-1 pb-1">
+                <form action={addCardEntryAction} className="mt-3 flex flex-wrap items-end gap-2">
+                  <input type="hidden" name="back" value={back} />
+                  <EntryFields kind="charge" cards={cards} card={card} />
+                  <Label className="text-xs font-normal text-muted-foreground"><Checkbox name="confirm_double" value="yes" /> save anyway if it looks like a double</Label>
+                  <Button type="submit" size="sm">Save spend</Button>
+                </form>
+              </Disclosure>
+            </CardContent>
+          </Card>
         </div>
       ) : null}
 
@@ -124,105 +139,104 @@ export function CardEntriesPanel({ entries, cards = [], card, sheetLast, canEnte
       ) : null}
 
       {shown.length ? (
-        <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                {anyCard ? <TableHead>Card</TableHead> : null}
-                <TableHead>Type</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead className="text-right">Spend</TableHead>
-                <TableHead className="text-right">Top-up</TableHead>
-                <TableHead className="text-right">Rs paid</TableHead>
-                <TableHead className="text-right">Rs per $</TableHead>
-                <TableHead>Entered</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shown.map((e) => {
-                const gone = Boolean(e.deleted_at);
-                const open = !gone && !e.reviewed_at;
-                return (
-                  <TableRow key={e.id} className={gone ? "opacity-50 line-through" : ""}>
-                    <TableCell className="whitespace-nowrap">{e.d}<div className="text-xs text-muted-foreground no-underline">{e.id}</div></TableCell>
-                    {anyCard ? (
-                      <TableCell className="whitespace-nowrap">
-                        {e.card && cardOf.get(e.card) ? <>{cardOf.get(e.card)!.name} <span className="text-xs text-muted-foreground">••{cardOf.get(e.card)!.card4}</span></> : <span className="text-amber-700">No card</span>}
+        <Card className="mt-3 py-0">
+          <CardContent className="px-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  {anyCard ? <TableHead>Card</TableHead> : null}
+                  <TableHead>Type</TableHead>
+                  <TableHead>Description</TableHead>
+                  <TableHead className="text-right">Spend</TableHead>
+                  <TableHead className="text-right">Top-up</TableHead>
+                  <TableHead className="text-right">Rs paid</TableHead>
+                  <TableHead className="text-right">Rs per $</TableHead>
+                  <TableHead>Entered</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map((e) => {
+                  const gone = Boolean(e.deleted_at);
+                  const open = !gone && !e.reviewed_at;
+                  return (
+                    <TableRow key={e.id} className={gone ? "opacity-50 line-through" : ""}>
+                      <TableCell className="whitespace-nowrap">{e.d}<div className="text-xs text-muted-foreground no-underline">{e.id}</div></TableCell>
+                      {anyCard ? (
+                        <TableCell className="whitespace-nowrap">
+                          {e.card && cardOf.get(e.card) ? <>{cardOf.get(e.card)!.name} <span className="text-xs text-muted-foreground">••{cardOf.get(e.card)!.card4}</span></> : <span className="text-amber-700">No card</span>}
+                        </TableCell>
+                      ) : null}
+                      <TableCell>{e.kind === "topup" ? "Top-up" : "Spend"}</TableCell>
+                      <TableCell className="max-w-64">{e.desc || "—"}{e.note ? <div className="text-xs text-muted-foreground">{e.note}</div> : null}</TableCell>
+                      <TableCell className="text-right tabular-nums">{e.kind === "charge" ? usd(e.usd) : "—"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{e.kind === "topup" ? usd(e.usd) : "—"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{e.pkr ? rs(e.pkr) : "—"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{e.kind === "topup" && e.pkr ? (e.pkr / e.usd).toFixed(2) : "—"}</TableCell>
+                      <TableCell className="text-xs">
+                        {e.by}<div className="text-muted-foreground">{e.at.slice(0, 16).replace("T", " ")}</div>
+                        {e.edited_at ? <div className="text-muted-foreground">edited by {e.edited_by}</div> : null}
                       </TableCell>
-                    ) : null}
-                    <TableCell>{e.kind === "topup" ? "Top-up" : "Spend"}</TableCell>
-                    <TableCell className="max-w-64">{e.desc || "—"}{e.note ? <div className="text-xs text-muted-foreground">{e.note}</div> : null}</TableCell>
-                    <TableCell className="text-right tabular-nums">{e.kind === "charge" ? usd(e.usd) : "—"}</TableCell>
-                    <TableCell className="text-right tabular-nums">{e.kind === "topup" ? usd(e.usd) : "—"}</TableCell>
-                    <TableCell className="text-right tabular-nums">{e.pkr ? rs(e.pkr) : "—"}</TableCell>
-                    <TableCell className="text-right tabular-nums">{e.kind === "topup" && e.pkr ? (e.pkr / e.usd).toFixed(2) : "—"}</TableCell>
-                    <TableCell className="text-xs">
-                      {e.by}<div className="text-muted-foreground">{e.at.slice(0, 16).replace("T", " ")}</div>
-                      {e.edited_at ? <div className="text-muted-foreground">edited by {e.edited_by}</div> : null}
-                    </TableCell>
-                    <TableCell className="text-xs">{status(e, sheetLast)}</TableCell>
-                    <TableCell className="text-xs">
-                      <div className="flex flex-col items-start gap-1 no-underline">
-                        {canEnter && open ? (
-                          <>
-                            <details>
-                              <summary className="cursor-pointer underline">Edit</summary>
-                              <form action={editCardEntryAction} className="mt-2 flex flex-wrap items-end gap-2">
+                      <TableCell className="text-xs">{status(e, sheetLast)}</TableCell>
+                      <TableCell className="text-xs">
+                        <div className="flex flex-col items-start gap-1 no-underline">
+                          {canEnter && open ? (
+                            <>
+                              <Disclosure summary="Edit" triggerClassName={TOGGLE} contentClassName="px-1 pb-1 text-xs">
+                                <form action={editCardEntryAction} className="mt-2 flex flex-wrap items-end gap-2">
+                                  <input type="hidden" name="back" value={back} />
+                                  <input type="hidden" name="id" value={e.id} />
+                                  <EntryFields e={e} kind={e.kind} cards={cards} />
+                                  <Button type="submit" size="sm">Save</Button>
+                                </form>
+                              </Disclosure>
+                              <Disclosure summary="Delete" triggerClassName={TOGGLE} contentClassName="px-1 pb-1 text-xs">
+                                <form action={deleteCardEntryAction} className="mt-2">
+                                  <input type="hidden" name="back" value={back} />
+                                  <input type="hidden" name="id" value={e.id} />
+                                  <Button type="submit" variant="outline" size="xs" className="text-red-700 hover:text-red-700">Yes, delete {e.id}</Button>
+                                </form>
+                              </Disclosure>
+                            </>
+                          ) : null}
+                          {canReview && open ? (
+                            <>
+                              <form action={reviewCardEntryAction}>
                                 <input type="hidden" name="back" value={back} />
+                                <input type="hidden" name="action" value="review" />
                                 <input type="hidden" name="id" value={e.id} />
-                                <EntryFields e={e} kind={e.kind} cards={cards} />
-                                <Button type="submit" size="sm">Save</Button>
+                                <Button type="submit" variant="outline" size="xs">Reviewed</Button>
                               </form>
-                            </details>
-                            <details>
-                              <summary className="cursor-pointer underline">Delete</summary>
-                              <form action={deleteCardEntryAction} className="mt-2">
-                                <input type="hidden" name="back" value={back} />
-                                <input type="hidden" name="id" value={e.id} />
-                                <button type="submit" className={`${SMALL} text-red-700`}>Yes, delete {e.id}<FormBusy /></button>
-                              </form>
-                            </details>
-                          </>
-                        ) : null}
-                        {canReview && open ? (
-                          <>
+                              <Disclosure summary="Query" triggerClassName={TOGGLE} contentClassName="px-1 pb-1 text-xs">
+                                <form action={reviewCardEntryAction} className="mt-2 flex gap-1">
+                                  <input type="hidden" name="back" value={back} />
+                                  <input type="hidden" name="action" value="query" />
+                                  <input type="hidden" name="id" value={e.id} />
+                                  <Input name="question" required maxLength={200} placeholder="What needs fixing?" className="w-48" />
+                                  <Button type="submit" variant="outline" size="xs" className="h-8">Send</Button>
+                                </form>
+                              </Disclosure>
+                            </>
+                          ) : null}
+                          {canReview && !gone && e.reviewed_at ? (
                             <form action={reviewCardEntryAction}>
                               <input type="hidden" name="back" value={back} />
-                              <input type="hidden" name="action" value="review" />
+                              <input type="hidden" name="action" value="reopen" />
                               <input type="hidden" name="id" value={e.id} />
-                              <button type="submit" className={SMALL}>Reviewed<FormBusy /></button>
+                              <Button type="submit" variant="outline" size="xs">Reopen</Button>
                             </form>
-                            <details>
-                              <summary className="cursor-pointer underline">Query</summary>
-                              <form action={reviewCardEntryAction} className="mt-2 flex gap-1">
-                                <input type="hidden" name="back" value={back} />
-                                <input type="hidden" name="action" value="query" />
-                                <input type="hidden" name="id" value={e.id} />
-                                <input name="question" required maxLength={200} placeholder="What needs fixing?" className={`${CARD_ENTRIES_PANEL_INPUT} w-48`} />
-                                <button type="submit" className={SMALL}>Send<FormBusy /></button>
-                              </form>
-                            </details>
-                          </>
-                        ) : null}
-                        {canReview && !gone && e.reviewed_at ? (
-                          <form action={reviewCardEntryAction}>
-                            <input type="hidden" name="back" value={back} />
-                            <input type="hidden" name="action" value="reopen" />
-                            <input type="hidden" name="id" value={e.id} />
-                            <button type="submit" className={SMALL}>Reopen<FormBusy /></button>
-                          </form>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+                          ) : null}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       ) : (
         <p className="mt-3 text-sm text-muted-foreground">{entries.length ? "No entries in these dates." : "Nothing entered yet."}</p>
       )}

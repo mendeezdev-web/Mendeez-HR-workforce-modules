@@ -3,6 +3,7 @@
 import { Info } from "@/components/info";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { parseCsv, parseDate } from "@/lib/live/card-sheet";
 
 type Line = { d: string; desc: string; ref: string; card4: string; debit: number; credit: number };
@@ -76,7 +77,7 @@ export function AedStatementUpload({ vendor, back, action }: { vendor: string; b
     <form action={action} className="grid gap-2 text-sm">
       <input type="hidden" name="vendor" value={vendor} />
       <input type="hidden" name="back" value={back} />
-      <input type="file" accept=".csv,text/csv" onChange={pick} className="text-sm" />
+      <Input type="file" accept=".csv,text/csv" onChange={pick} className="w-auto text-sm" />
       {read && "error" in read ? <p className="text-red-700">{read.error}</p> : null}
       {read && "lines" in read ? (
         <>

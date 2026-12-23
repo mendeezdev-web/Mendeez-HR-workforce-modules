@@ -1,4 +1,5 @@
 // Small shadcn-based pieces shared by the Creative Studio, Competitors and CEO Creative screens.
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { cn } from "cn";
@@ -25,11 +26,11 @@ export function Stat({ label, value, sub }: { label: string; value: string; sub?
   );
 }
 
-/** A labelled form control. `id` must be the id of the control inside. */
+/** A labelled form control. `id` must be the id of the control inside. The label's own id is `<id>-label`, for a control (a slider) that is named by `aria-labelledby`. */
 export function Field({ id, label, children, className }: { id: string; label: string; children: React.ReactNode; className?: string }) {
   return (
     <div className={cn("grid gap-1.5", className)}>
-      <Label htmlFor={id}>{label}</Label>
+      <Label id={`${id}-label`} htmlFor={id}>{label}</Label>
       {children}
     </div>
   );
@@ -47,19 +48,17 @@ export function Chips({ label, options, value, onPick, disabled, className }: { 
       {options.map((o) => {
         const on = value !== undefined && o.key === value;
         return (
-          <button
+          <Button
             key={o.key}
             type="button"
+            variant={on ? "default" : "outline"}
             disabled={disabled}
             aria-pressed={value === undefined ? undefined : on}
             onClick={() => onPick(o.key)}
-            className={cn(
-              "rounded-full border px-2.5 py-1 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-              on ? "border-foreground bg-foreground text-background" : "border-border bg-background hover:bg-accent hover:text-accent-foreground",
-            )}
+            className="h-auto min-h-6 rounded-full px-2.5 py-1 text-xs font-normal whitespace-normal"
           >
             {o.label}
-          </button>
+          </Button>
         );
       })}
     </div>

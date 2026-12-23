@@ -1,7 +1,13 @@
 import { Info } from "@/components/info";
-import { ROSTER_FORM_SELECT } from "@/lib/constants";
 import { saveRoster } from "@/lib/actions/roster";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+
+const HEAD = "h-auto py-1 pr-3 pl-0 text-sm font-normal tracking-normal";
 
 /** Messages after a roster save, from the ?saved / ?e flags the action redirects with. */
 export function RosterNotice({ flag }: { flag: string | undefined }) {
@@ -20,7 +26,11 @@ export function RosterNotice({ flag }: { flag: string | undefined }) {
   const hit = messages[flag];
   if (!hit) return null;
   const [tone, text] = hit;
-  return <p className={`mt-3 rounded-md px-3 py-2 text-sm ${tone === "red" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"}`}>{text}</p>;
+  return (
+    <Alert variant={tone === "red" ? "error" : "success"} className="mt-3 px-3">
+      <AlertDescription className="text-inherit">{text}</AlertDescription>
+    </Alert>
+  );
 }
 
 /**
@@ -38,42 +48,47 @@ export function RosterForm({
 }) {
   if (!people.length) return null;
   return (
-    <form action={saveRoster} className="mt-6 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-      <input type="hidden" name="month" value={month} />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-medium">Placements for {month}</p>
-        <Button type="submit" size="sm">Save placements</Button>
-      </div>
-      <p className="mt-1 text-xs text-muted-foreground"><Info label="How this works">Pick a shop for each person, or leave it on “Not placed”. Tick Manager for the shop manager. A shop can have one manager.</Info></p>
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-muted-foreground">
-              <th className="py-1 pr-3 font-normal">Person</th>
-              <th className="py-1 pr-3 font-normal">Shop</th>
-              <th className="py-1 font-normal">Manager</th>
-            </tr>
-          </thead>
-          <tbody>
-            {people.map((person) => (
-              <tr key={person.code} className="border-t">
-                <td className="py-1.5 pr-3">{person.name || person.code} <span className="text-xs text-muted-foreground">{person.code}</span></td>
-                <td className="py-1.5 pr-3">
-                  <select name={`place_${person.code}`} defaultValue={person.shop} className={ROSTER_FORM_SELECT}>
-                    <option value="">Not placed</option>
-                    {shops.map((shop) => (
-                      <option key={shop.code} value={shop.code}>{shop.name}</option>
-                    ))}
-                  </select>
-                </td>
-                <td className="py-1.5">
-                  <input type="checkbox" name={`mgr_${person.code}`} defaultChecked={person.manager} className="size-4" aria-label={`${person.name || person.code} is manager`} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <form action={saveRoster} className="mt-6">
+      <Card>
+        <CardContent>
+          <input type="hidden" name="month" value={month} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium">Placements for {month}</p>
+            <Button type="submit" size="sm">Save placements</Button>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground"><Info label="How this works">Pick a shop for each person, or leave it on “Not placed”. Tick Manager for the shop manager. A shop can have one manager.</Info></p>
+          <div className="mt-3">
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className={HEAD}>Person</TableHead>
+                  <TableHead className={HEAD}>Shop</TableHead>
+                  <TableHead className={`${HEAD} pr-0`}>Manager</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {people.map((person) => (
+                  <TableRow key={person.code}>
+                    <TableCell className="py-1.5 pr-3 pl-0">{person.name || person.code} <span className="text-xs text-muted-foreground">{person.code}</span></TableCell>
+                    <TableCell className="py-1.5 pr-3 pl-0">
+                      <NativeSelect size="sm" name={`place_${person.code}`} defaultValue={person.shop}>
+                        <NativeSelectOption value="">Not placed</NativeSelectOption>
+                        {shops.map((shop) => (
+                          <NativeSelectOption key={shop.code} value={shop.code}>{shop.name}</NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                    </TableCell>
+                    <TableCell className="px-0 py-1.5">
+                      {/* drawn again when the month or the saved tick changes */}
+                      <Checkbox key={`${month}-${person.manager}`} name={`mgr_${person.code}`} defaultChecked={person.manager} aria-label={`${person.name || person.code} is manager`} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
     </form>
   );
 }

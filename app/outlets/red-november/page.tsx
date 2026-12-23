@@ -4,6 +4,7 @@ import { FallbackNote } from "@/components/fallback-note";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { SaleByShop, SaleShopCard } from "@/components/sale-board";
+import { Card, CardContent } from "@/components/ui/card";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedCodes, scopedShopsOrLeave } from "@/lib/access-shops";
 import { dbConfigured } from "@/lib/api/gtech";
@@ -68,7 +69,7 @@ export default async function OutletRedNovemberPage({ searchParams }: { searchPa
           />
         </div>
       ) : null}
-      {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">{error}</p> : null}
+      {error ? <Card className="mt-4"><CardContent>{error}</CardContent></Card> : null}
       {data && data.preview ? (
         <p className="mt-4 text-sm text-muted-foreground">Preview. The sale starts {data.launch}. Targets begin {data.from}.</p>
       ) : null}
@@ -103,19 +104,21 @@ async function TablesSection({ shop }: { shop: string }) {
           <h3 className="text-sm font-medium">{g.label} <span className="font-normal text-muted-foreground">· {num.format(g.items.length)} designs{g.coming ? ` · +${num.format(g.coming)} coming` : ""}</span></h3>
           <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             {g.items.map((it) => (
-              <div key={it.design} className="overflow-hidden rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-                {it.img ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img loading="lazy" alt="" src={`${it.img}${it.img.includes("?") ? "&" : "?"}width=300`} className="aspect-square w-full object-cover" />
-                ) : (
-                  <div className="flex aspect-square w-full items-center justify-center p-2 text-center text-xs text-muted-foreground">{it.name}<br />no photo</div>
-                )}
-                <div className="p-2">
-                  <div className="text-sm font-medium leading-tight">{it.name}</div>
-                  <div className="mt-0.5 text-xs text-muted-foreground">{it.category} · {money(it.price)}</div>
-                  {it.coming ? <div className="mt-1 text-xs text-emerald-700">+{num.format(it.coming)} {it.coming_status === "on_the_way" ? "on the way" : "coming from warehouse"}</div> : null}
-                </div>
-              </div>
+              <Card key={it.design} className="py-0">
+                <CardContent className="px-0">
+                  {it.img ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img loading="lazy" alt="" src={`${it.img}${it.img.includes("?") ? "&" : "?"}width=300`} className="aspect-square w-full object-cover" />
+                  ) : (
+                    <div className="flex aspect-square w-full items-center justify-center p-2 text-center text-xs text-muted-foreground">{it.name}<br />no photo</div>
+                  )}
+                  <div className="p-2">
+                    <div className="text-sm font-medium leading-tight">{it.name}</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">{it.category} · {money(it.price)}</div>
+                    {it.coming ? <div className="mt-1 text-xs text-emerald-700">+{num.format(it.coming)} {it.coming_status === "on_the_way" ? "on the way" : "coming from warehouse"}</div> : null}
+                  </div>
+                </CardContent>
+              </Card>
             ))}
           </div>
         </div>

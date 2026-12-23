@@ -1,20 +1,24 @@
 "use client";
 
 import { Info } from "@/components/info";
-import { selectClass } from "@/lib/constants";
 import type { ComplaintCount, ShelfTarget, Visit, WalkResult, YesNo } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
 function YesNoSelect({ label, value, onChange }: { label: string; value: YesNo; onChange: (v: YesNo) => void }) {
   return (
-    <select aria-label={label} className={selectClass} value={value} onChange={(e) => onChange(e.target.value as YesNo)}>
-      <option value="">—</option>
-      <option value="yes">Yes</option>
-      <option value="no">No</option>
-    </select>
+    <NativeSelect aria-label={label} value={value} onChange={(e) => onChange(e.target.value as YesNo)}>
+      <NativeSelectOption value="">—</NativeSelectOption>
+      <NativeSelectOption value="yes">Yes</NativeSelectOption>
+      <NativeSelectOption value="no">No</NativeSelectOption>
+    </NativeSelect>
   );
 }
 
@@ -106,81 +110,86 @@ export function VisitForm({
   }
 
   return (
-    <div className="space-y-5 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-      <section className="space-y-2">
-        <h3 className="font-medium">Cash{" "}<Info>Count the drawer and the petty cash, and type the book figure beside each count.</Info></h3>
-        <div className="flex flex-wrap items-center gap-2">
-          <Input aria-label="Drawer counted" inputMode="numeric" placeholder="Drawer counted (Rs)" value={drawer} onChange={(e) => setDrawer(e.target.value)} className="w-44" />
-          <Input aria-label="Drawer book" inputMode="numeric" placeholder="Drawer book (Rs)" value={drawerBook} onChange={(e) => setDrawerBook(e.target.value)} className="w-40" />
-          <Input aria-label="Petty counted" inputMode="numeric" placeholder="Petty counted (Rs)" value={petty} onChange={(e) => setPetty(e.target.value)} className="w-40" />
-          <Input aria-label="Petty book" inputMode="numeric" placeholder="Petty book (Rs)" value={pettyBook} onChange={(e) => setPettyBook(e.target.value)} className="w-40" />
-          <Input aria-label="Cash note" placeholder="Note" value={cashNote} onChange={(e) => setCashNote(e.target.value)} className="w-56" />
-        </div>
-      </section>
-
-      <section className="space-y-2">
-        <h3 className="font-medium">What you saw</h3>
-        <div className="flex flex-wrap items-center gap-2">
-          <Input aria-label="Staff present" placeholder="Staff present (names, comma separated)" value={staff} onChange={(e) => setStaff(e.target.value)} className="w-72" />
-          <Input aria-label="Staff expected" inputMode="numeric" placeholder="Expected" value={staffExpected} onChange={(e) => setStaffExpected(e.target.value)} className="w-28" />
-          <select aria-label="Footfall" className={selectClass} value={footfall} onChange={(e) => setFootfall(e.target.value as "" | "quiet" | "normal" | "busy")}>
-            <option value="">Footfall</option>
-            <option value="quiet">Quiet</option>
-            <option value="normal">Normal</option>
-            <option value="busy">Busy</option>
-          </select>
-          <span className="flex items-center gap-2">Targets known to staff <YesNoSelect label="Targets known" value={targetsKnown} onChange={setTargetsKnown} /></span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Input aria-label="Blocker" placeholder="What is stopping the shop" value={blocker} onChange={(e) => setBlocker(e.target.value)} className="w-72" />
-          <Input aria-label="Customer" placeholder="What customers said" value={customer} onChange={(e) => setCustomer(e.target.value)} className="w-72" />
-        </div>
-      </section>
-
-      {shelfLines.length ? (
+    <Card>
+      <CardContent className="space-y-5">
         <section className="space-y-2">
-          <h3 className="font-medium">Shelf check{" "}<Info>These show no stock on the system but sold in the last 30 days. Is each one really empty?</Info></h3>
-          <ul className="space-y-1">
-            {shelfLines.map((t, i) => (
-              <li key={`${t.barcode}-${i}`} className="flex flex-wrap items-center gap-2">
-                <span className="w-80">{t.design} {t.name} <span className="text-muted-foreground">· sold {t.sold_30d} in 30 days</span></span>
-                <span className="flex items-center gap-2">Found on the shelf <YesNoSelect label={`Found on shelf ${t.name || t.design}`} value={found[i] ?? ""} onChange={(v) => setFound({ ...found, [i]: v })} /></span>
-              </li>
-            ))}
-          </ul>
+          <h3 className="font-medium">Cash{" "}<Info>Count the drawer and the petty cash, and type the book figure beside each count.</Info></h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input aria-label="Drawer counted" inputMode="numeric" placeholder="Drawer counted (Rs)" value={drawer} onChange={(e) => setDrawer(e.target.value)} className="w-44" />
+            <Input aria-label="Drawer book" inputMode="numeric" placeholder="Drawer book (Rs)" value={drawerBook} onChange={(e) => setDrawerBook(e.target.value)} className="w-40" />
+            <Input aria-label="Petty counted" inputMode="numeric" placeholder="Petty counted (Rs)" value={petty} onChange={(e) => setPetty(e.target.value)} className="w-40" />
+            <Input aria-label="Petty book" inputMode="numeric" placeholder="Petty book (Rs)" value={pettyBook} onChange={(e) => setPettyBook(e.target.value)} className="w-40" />
+            <Input aria-label="Cash note" placeholder="Note" value={cashNote} onChange={(e) => setCashNote(e.target.value)} className="w-56" />
+          </div>
         </section>
-      ) : null}
 
-      <section className="space-y-2">
-        <h3 className="font-medium">Rewards and attendance</h3>
-        <div className="flex flex-wrap items-center gap-2">
-          <Input aria-label="Rewards reviewed" inputMode="numeric" placeholder="Rewards reviewed" value={rewards} onChange={(e) => setRewards(e.target.value)} className="w-40" />
-          <span className="flex items-center gap-2">Attendance machine working <YesNoSelect label="Attendance machine working" value={attendanceWorking} onChange={setAttendanceWorking} /></span>
-          <span className="flex items-center gap-2">Attendance record kept <YesNoSelect label="Attendance record kept" value={attendanceRecords} onChange={setAttendanceRecords} /></span>
+        <section className="space-y-2">
+          <h3 className="font-medium">What you saw</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input aria-label="Staff present" placeholder="Staff present (names, comma separated)" value={staff} onChange={(e) => setStaff(e.target.value)} className="w-72" />
+            <Input aria-label="Staff expected" inputMode="numeric" placeholder="Expected" value={staffExpected} onChange={(e) => setStaffExpected(e.target.value)} className="w-28" />
+            <NativeSelect aria-label="Footfall" value={footfall} onChange={(e) => setFootfall(e.target.value as "" | "quiet" | "normal" | "busy")}>
+              <NativeSelectOption value="">Footfall</NativeSelectOption>
+              <NativeSelectOption value="quiet">Quiet</NativeSelectOption>
+              <NativeSelectOption value="normal">Normal</NativeSelectOption>
+              <NativeSelectOption value="busy">Busy</NativeSelectOption>
+            </NativeSelect>
+            <span className="flex items-center gap-2">Targets known to staff <YesNoSelect label="Targets known" value={targetsKnown} onChange={setTargetsKnown} /></span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input aria-label="Blocker" placeholder="What is stopping the shop" value={blocker} onChange={(e) => setBlocker(e.target.value)} className="w-72" />
+            <Input aria-label="Customer" placeholder="What customers said" value={customer} onChange={(e) => setCustomer(e.target.value)} className="w-72" />
+          </div>
+        </section>
+
+        {shelfLines.length ? (
+          <section className="space-y-2">
+            <h3 className="font-medium">Shelf check{" "}<Info>These show no stock on the system but sold in the last 30 days. Is each one really empty?</Info></h3>
+            <ul className="space-y-1">
+              {shelfLines.map((t, i) => (
+                <li key={`${t.barcode}-${i}`} className="flex flex-wrap items-center gap-2">
+                  <span className="w-80">{t.design} {t.name} <span className="text-muted-foreground">· sold {t.sold_30d} in 30 days</span></span>
+                  <span className="flex items-center gap-2">Found on the shelf <YesNoSelect label={`Found on shelf ${t.name || t.design}`} value={found[i] ?? ""} onChange={(v) => setFound({ ...found, [i]: v })} /></span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Rewards and attendance</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input aria-label="Rewards reviewed" inputMode="numeric" placeholder="Rewards reviewed" value={rewards} onChange={(e) => setRewards(e.target.value)} className="w-40" />
+            <span className="flex items-center gap-2">Attendance machine working <YesNoSelect label="Attendance machine working" value={attendanceWorking} onChange={setAttendanceWorking} /></span>
+            <span className="flex items-center gap-2">Attendance record kept <YesNoSelect label="Attendance record kept" value={attendanceRecords} onChange={setAttendanceRecords} /></span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input aria-label="Attendance note" placeholder="Attendance note" value={attendanceNote} onChange={(e) => setAttendanceNote(e.target.value)} className="w-64" />
+            <Input aria-label="Repairs" placeholder="Repairs needed" value={repairsNote} onChange={(e) => setRepairsNote(e.target.value)} className="w-64" />
+            <Input aria-label="Grooming" placeholder="Staff grooming" value={groomingNote} onChange={(e) => setGroomingNote(e.target.value)} className="w-56" />
+          </div>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-medium">Complaints register</h3>
+          <p className="text-muted-foreground">
+            {complaints.open} open at this shop{complaints.awaiting_verdict ? `, ${complaints.awaiting_verdict} waiting for a verdict` : ""}. Read them in the register, then tick below.
+          </p>
+          <Label className="leading-normal font-normal">
+            <Checkbox checked={reviewed} onCheckedChange={(v) => setReviewed(v)} />
+            I have read the open complaints
+          </Label>
+          <Input aria-label="Complaints note" placeholder="What you did about them" value={complaintsNote} onChange={(e) => setComplaintsNote(e.target.value)} className="w-96 max-w-full" />
+        </section>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" onClick={save} disabled={pending}>
+            {pending ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
+            {pending ? "Saving…" : "Save visit form"}
+          </Button>
+          {message ? <span className="text-muted-foreground">{message}</span> : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Input aria-label="Attendance note" placeholder="Attendance note" value={attendanceNote} onChange={(e) => setAttendanceNote(e.target.value)} className="w-64" />
-          <Input aria-label="Repairs" placeholder="Repairs needed" value={repairsNote} onChange={(e) => setRepairsNote(e.target.value)} className="w-64" />
-          <Input aria-label="Grooming" placeholder="Staff grooming" value={groomingNote} onChange={(e) => setGroomingNote(e.target.value)} className="w-56" />
-        </div>
-      </section>
-
-      <section className="space-y-2">
-        <h3 className="font-medium">Complaints register</h3>
-        <p className="text-muted-foreground">
-          {complaints.open} open at this shop{complaints.awaiting_verdict ? `, ${complaints.awaiting_verdict} waiting for a verdict` : ""}. Read them in the register, then tick below.
-        </p>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
-          I have read the open complaints
-        </label>
-        <Input aria-label="Complaints note" placeholder="What you did about them" value={complaintsNote} onChange={(e) => setComplaintsNote(e.target.value)} className="w-96" />
-      </section>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" onClick={save} disabled={pending}>{pending ? "Saving…" : "Save visit form"}</Button>
-        {message ? <span className="text-muted-foreground">{message}</span> : null}
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   );
 }

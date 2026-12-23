@@ -1,12 +1,19 @@
-/** The placeholder a block shows until its own numbers are in (inside a Suspense boundary). */
-export function BlockLoading({ label }: { label: string }) {
+import { LoadingStatus } from "@/components/loading/loading-status";
+import { ChartSkeleton, TableSkeleton, TilesSkeleton } from "@/components/loading/skeletons";
+
+/**
+ * The placeholder a block shows until its own numbers are in (inside a Suspense boundary). `kind` picks the shapes:
+ * "table", "tiles", "chart", or "dashboard" (figure tiles over a table).
+ */
+export function BlockLoading({ label, kind = "table" }: { label: string; kind?: "table" | "tiles" | "chart" | "dashboard" }) {
+  // "Today's sales" reads "today's sales" mid-sentence; "PO approval" and "GTech" keep their capitals.
+  const words = label.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase());
   return (
-    <div className="mt-6" role="status" aria-live="polite">
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
-        Loading {label.toLowerCase()}…
-      </p>
-      <div className="mt-2 h-28 animate-pulse rounded-xl bg-card ring-1 ring-foreground/10" />
+    <div className="mt-6 flex flex-col gap-3">
+      <LoadingStatus text={`Loading ${words}…`} />
+      {kind === "tiles" || kind === "dashboard" ? <TilesSkeleton /> : null}
+      {kind === "chart" ? <ChartSkeleton className="h-52" /> : null}
+      {kind === "table" || kind === "dashboard" ? <TableSkeleton rows={4} /> : null}
     </div>
   );
 }

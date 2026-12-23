@@ -1,7 +1,11 @@
 import { Info } from "@/components/info";
-import { CALL_ORDER, CALL_TONE, CAMPAIGNS_WINDOWS, CARD, CREATIVE_TONE, DEAD_SPEND, DIRECTIVE_TONE, FALLBACK_KEYS, FATIGUE, FLOOR, GATE, SALES_WINDOW, SCALE, TAG_CLS } from "@/lib/constants";
+import { Disclosure } from "@/components/disclosure";
+import { LinkTabs } from "@/components/link-tabs";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { CALL_ORDER, CALL_TONE, CAMPAIGNS_WINDOWS, CREATIVE_TONE, DEAD_SPEND, DIRECTIVE_TONE, FALLBACK_KEYS, FATIGUE, FLOOR, GATE, SALES_WINDOW, SCALE, TAG_CLS } from "@/lib/constants";
 import type { MetaCampaignSnap, OtherChannelFile, Tone } from "@/lib/types";
-import Link from "next/link";
+import { cn } from "cn";
 import type { ReactNode } from "react";
 import { metaConfigured } from "@/lib/api/meta";
 import { loadCampaigns } from "@/lib/live/ecom-campaigns";
@@ -39,7 +43,7 @@ function fmtDate(s: string | null | undefined) {
 }
 
 function Tag({ tone, children }: { tone: Tone; children: ReactNode }) {
-  return <span className={`mr-2 inline-block rounded px-1.5 py-0.5 text-xs ${TAG_CLS[tone]}`}>{children}</span>;
+  return <Badge className={cn("mr-2", TAG_CLS[tone])}>{children}</Badge>;
 }
 
 // One non-Meta channel's status line: its reason when it is not connected, its feed note when it is.
@@ -134,17 +138,10 @@ export async function CampaignsView({ period }: { period?: string }) {
         </Banner>
       ) : null}
 
-      <nav className="mt-4 flex flex-wrap gap-1" aria-label="Campaign windows">
-        {CAMPAIGNS_WINDOWS.map((w) => (
-          <Link
-            key={w.key}
-            href={`/ecom-report?view=campaigns&period=${w.key}`}
-            className={`rounded-full px-3 py-1 text-xs ring-1 ring-foreground/10 ${key === w.key ? "bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:text-foreground"}`}
-          >
-            {w.label}
-          </Link>
-        ))}
-      </nav>
+      <LinkTabs
+        label="Campaign windows"
+        items={CAMPAIGNS_WINDOWS.map((w) => ({ href: `/ecom-report?view=campaigns&period=${w.key}`, label: w.label, current: key === w.key }))}
+      />
 
       <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
@@ -406,28 +403,35 @@ export async function CampaignsView({ period }: { period?: string }) {
               {perf.note ? <ReadMore text={perf.note} lines={2} className="mb-3 text-xs text-muted-foreground" /> : null}
               <div className="space-y-2">
                 {perf.tree.map((node) => (
-                  <details key={node.campaign.id} className="rounded-lg ring-1 ring-foreground/10 px-3 py-2">
-                    <summary className="cursor-pointer text-sm">
-                      <span className="font-medium">{node.campaign.name}</span>{" "}
-                      <span className="text-xs text-muted-foreground">
-                        · {node.campaign.status} · {money(node.campaign.metrics.spend)} · ROAS {x(node.campaign.metrics.roas)} · {node.adsets.length} ad sets
-                      </span>
-                    </summary>
-                    <div className="mt-2">
-                      <DataTable
-                        cols={[
-                          { label: "Ad set" },
-                          { label: "Status" },
-                          { label: "Optimised for" },
-                          { label: "Spend", right: true },
-                          { label: "Purchases", right: true },
-                          { label: "ROAS", right: true },
-                        ]}
-                        rows={node.adsets.map((a) => [a.name, a.status, a.optimization, money(a.metrics.spend), int(a.metrics.purchases), x(a.metrics.roas)])}
-                        empty="No ad sets."
-                      />
-                    </div>
-                  </details>
+                  <Card key={node.campaign.id} size="sm" className="rounded-lg py-0">
+                    <CardContent>
+                      <Disclosure
+                        summary={
+                          <span>
+                            <span className="font-medium">{node.campaign.name}</span>{" "}
+                            <span className="text-xs text-muted-foreground">
+                              · {node.campaign.status} · {money(node.campaign.metrics.spend)} · ROAS {x(node.campaign.metrics.roas)} · {node.adsets.length} ad sets
+                            </span>
+                          </span>
+                        }
+                        triggerClassName="py-2 font-normal hover:no-underline"
+                        contentClassName="flow-root pb-2"
+                      >
+                        <DataTable
+                          cols={[
+                            { label: "Ad set" },
+                            { label: "Status" },
+                            { label: "Optimised for" },
+                            { label: "Spend", right: true },
+                            { label: "Purchases", right: true },
+                            { label: "ROAS", right: true },
+                          ]}
+                          rows={node.adsets.map((a) => [a.name, a.status, a.optimization, money(a.metrics.spend), int(a.metrics.purchases), x(a.metrics.roas)])}
+                          empty="No ad sets."
+                        />
+                      </Disclosure>
+                    </CardContent>
+                  </Card>
                 ))}
               </div>
             </Panel>
@@ -615,15 +619,19 @@ export async function CampaignsView({ period }: { period?: string }) {
         )}
       </Panel>
 
-      <ReadMore
-        text={
-          meta
-            ? `Meta read live at ${fmtDate(meta.refreshed_at)} from ${meta.ad_accounts.map((a) => a.name || a.id).join(", ")}. ${meta.data_source_note}`
-            : `Meta is not read: ${metaReason ?? "the live pull did not return data"}`
-        }
-        lines={2}
-        className={`${CARD} mt-6 text-xs text-muted-foreground`}
-      />
+      <Card className="mt-6">
+        <CardContent>
+          <ReadMore
+            text={
+              meta
+                ? `Meta read live at ${fmtDate(meta.refreshed_at)} from ${meta.ad_accounts.map((a) => a.name || a.id).join(", ")}. ${meta.data_source_note}`
+                : `Meta is not read: ${metaReason ?? "the live pull did not return data"}`
+            }
+            lines={2}
+            className="text-xs text-muted-foreground"
+          />
+        </CardContent>
+      </Card>
     </>
   );
 }

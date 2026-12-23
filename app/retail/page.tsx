@@ -6,6 +6,7 @@ import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
 import { getRetailCompare, getRetailDays, getRetailPeriod, readPeriod } from "@/lib/live/retail-period";
@@ -115,16 +116,16 @@ export default async function RetailPage({ searchParams }: { searchParams: Promi
       </div>
       <ShopChecks />
       {runsVisits ? (
-        <Suspense fallback={<BlockLoading label="Where to go today" />}>
+        <Suspense fallback={<BlockLoading label="Where to go today" kind="tiles" />}>
           <VisitsBlock got={visitsPromise} visibleShops={ownShops} />
         </Suspense>
       ) : null}
       {dbConfigured() ? (
-        <Suspense fallback={<BlockLoading label="Today's sales" />}>
+        <Suspense fallback={<BlockLoading label="Today's sales" kind="dashboard" />}>
           <SaleBlock got={salePromise} area={q.area} period={period} shop={shop} seesAll={seesAll} />
         </Suspense>
       ) : null}
-      <Suspense fallback={<BlockLoading label={PERIOD_LABEL[period]} />}>
+      <Suspense fallback={<BlockLoading label={PERIOD_LABEL[period]} kind="dashboard" />}>
         <PeriodBlock got={periodPromise} q={q} period={period} shop={shop} codes={codes} />
       </Suspense>
     </Shell>
@@ -206,7 +207,11 @@ async function PeriodBlock({ got, q, period, shop, codes }: { got: Promise<Retai
 
   return (
     <>
-      {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      {error ? (
+        <Card className="mt-4">
+          <CardContent>{error}</CardContent>
+        </Card>
+      ) : null}
       {data ? (
         <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">{PERIOD_LABEL[period]}</h2>
       ) : null}
@@ -248,7 +253,7 @@ async function PeriodBlock({ got, q, period, shop, codes }: { got: Promise<Retai
           ) : (
             <>
               <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Shops</h2>
-              <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+              <Card className="mt-2 py-0"><CardContent className="px-0">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -263,7 +268,7 @@ async function PeriodBlock({ got, q, period, shop, codes }: { got: Promise<Retai
                     ))}
                   </TableBody>
                 </Table>
-              </div>
+              </CardContent></Card>
               <Pager {...shops} href={(n) => pageHref("/retail", { ...keep, leak: q.leak, staff: q.staff }, n)} />
             </>
           )}
@@ -272,7 +277,7 @@ async function PeriodBlock({ got, q, period, shop, codes }: { got: Promise<Retai
             <>
               <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Like for like</h2>
               <ReadMore text="This month to date against the same days last month and last year. This week against the seven days before it. Growth counts only shops that sold in every period being compared." lines={2} className="mt-1 text-sm text-muted-foreground" />
-              <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+              <Card className="mt-2 py-0"><CardContent className="px-0">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -310,12 +315,12 @@ async function PeriodBlock({ got, q, period, shop, codes }: { got: Promise<Retai
                     </TableRow>
                   </TableBody>
                 </Table>
-              </div>
+              </CardContent></Card>
             </>
           ) : null}
 
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Discount and returns</h2>
-          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Card className="mt-2 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -338,11 +343,11 @@ async function PeriodBlock({ got, q, period, shop, codes }: { got: Promise<Retai
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           {focus ? null : <Pager {...leak} href={(n) => pageHref("/retail", { ...keep, page: q.page, staff: q.staff }, n, "leak")} />}
 
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Salespeople</h2>
-          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Card className="mt-2 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -357,7 +362,7 @@ async function PeriodBlock({ got, q, period, shop, codes }: { got: Promise<Retai
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           <Pager {...people} href={(n) => pageHref("/retail", { ...keep, page: q.page, leak: q.leak, day: q.day }, n, "staff")} />
         </>
       ) : null}
@@ -406,34 +411,38 @@ function StaffRow({ s }: { s: PeriodStaff }) {
 
 function Sheet({ heads, rows }: { heads: string[]; rows: string[][] }) {
   return (
-    <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            {heads.map((h, i) => (
-              <TableHead key={h} className={i ? "text-right" : undefined}>{h}</TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row[0]}>
-              {row.map((cell, i) => (
-                <TableCell key={i} className={i ? "text-right" : undefined}>{cell}</TableCell>
+    <Card className="mt-2 py-0">
+      <CardContent className="px-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              {heads.map((h, i) => (
+                <TableHead key={h} className={i ? "text-right" : undefined}>{h}</TableHead>
               ))}
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => (
+              <TableRow key={row[0]}>
+                {row.map((cell, i) => (
+                  <TableCell key={i} className={i ? "text-right" : undefined}>{cell}</TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
   );
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+      </CardContent>
+    </Card>
   );
 }

@@ -5,13 +5,15 @@
 import { Info } from "@/components/info";
 import { OPS_CHECKS, OPS_LABEL, OPS_MAX_DAYS, OPS_PERIODS } from "@/lib/constants";
 import type { OpsDay, OutletsQuery, RetailOpsMark } from "@/lib/types";
-import Link from "next/link";
+import { LinkTabs } from "@/components/link-tabs";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getRetailOps, readOpsRange } from "@/lib/live/retail-ops";
 import { addDays, pktToday } from "@/lib/services/dates";
-
-const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4";
 
 const dayLabel = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
@@ -76,63 +78,75 @@ export async function TasksScore({ code, q }: { code: string; q: OutletsQuery })
     <section id="tasks" className="mt-8 scroll-mt-4">
       <h2 className="text-lg font-semibold">Daily tasks score{" "}<Info>Your shop&apos;s dashboard tasks done on time: walk, stock count, sales report, deposit, card settlement, expenses, till rewards.</Info></h2>
 
-      <div className={`mt-3 ${CARD}`}>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-medium">Period</span>
-          {OPS_PERIODS.map((p) => (
-            <Link key={p.id} href={link(p.id === "14" ? {} : { tp: p.id })} className={current === p.id ? "rounded-lg bg-primary px-3 py-1.5 text-primary-foreground" : "rounded-lg px-3 py-1.5 ring-1 ring-foreground/15 hover:ring-foreground/40"}>{p.label}</Link>
-          ))}
-          <form action="/outlets#tasks" className="flex flex-wrap items-center gap-2">
-            {Object.entries(keep).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
-            <label className="flex items-center gap-2">From <input type="date" name="tfrom" defaultValue={range.from} max={today} className="rounded-lg border bg-background px-2 py-1" /></label>
-            <label className="flex items-center gap-2">to <input type="date" name="tto" defaultValue={range.to} max={today} className="rounded-lg border bg-background px-2 py-1" /></label>
-            <Button type="submit" variant="outline" size="sm">Show</Button>
-          </form>
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground">{error ? <span className="text-amber-700">{error}</span> : <>Showing {dayLabel(range.from)} – {dayLabel(range.to)} · up to {OPS_MAX_DAYS} days at a time.</>}</p>
-      </div>
+      <Card className="mt-3">
+        <CardContent>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium">Period</span>
+            <LinkTabs
+              label="Period"
+              className="mt-0"
+              items={OPS_PERIODS.map((p) => ({ href: link(p.id === "14" ? {} : { tp: p.id }), label: p.label, current: current === p.id }))}
+            />
+            <form action="/outlets#tasks" className="flex flex-wrap items-center gap-2">
+              {Object.entries(keep).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
+              <Label className="leading-normal font-normal">From <Input type="date" name="tfrom" defaultValue={range.from} max={today} className="w-auto" /></Label>
+              <Label className="leading-normal font-normal">to <Input type="date" name="tto" defaultValue={range.to} max={today} className="w-auto" /></Label>
+              <Button type="submit" variant="outline" size="sm">Show</Button>
+            </form>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">{error ? <span className="text-amber-700">{error}</span> : <>Showing {dayLabel(range.from)} – {dayLabel(range.to)} · up to {OPS_MAX_DAYS} days at a time.</>}</p>
+        </CardContent>
+      </Card>
 
       {shop ? (
         <>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            <div className={CARD}>
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">This week</p>
-              <p className={`mt-1 text-2xl font-semibold ${tone(week)}`}>{week == null ? "—" : `${week}%`}</p>
-              <p className="text-xs text-muted-foreground">since Monday</p>
-            </div>
-            <div className={CARD}>
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">This month</p>
-              <p className={`mt-1 text-2xl font-semibold ${tone(month)}`}>{month == null ? "—" : `${month}%`}</p>
-              <p className="text-xs text-muted-foreground">target 100%</p>
-            </div>
-            <div className={CARD}>
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">Still to do today</p>
-              <p className="mt-1 text-lg font-semibold">{toDo.length ? toDo.join(", ") : "Nothing left today"}</p>
-            </div>
+            <Card>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">This week</p>
+                <p className={`mt-1 text-2xl font-semibold ${tone(week)}`}>{week == null ? "—" : `${week}%`}</p>
+                <p className="text-xs text-muted-foreground">since Monday</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">This month</p>
+                <p className={`mt-1 text-2xl font-semibold ${tone(month)}`}>{month == null ? "—" : `${month}%`}</p>
+                <p className="text-xs text-muted-foreground">target 100%</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Still to do today</p>
+                <p className="mt-1 text-lg font-semibold">{toDo.length ? toDo.join(", ") : "Nothing left today"}</p>
+              </CardContent>
+            </Card>
           </div>
 
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Day</TableHead>
-                  {OPS_CHECKS.map((k) => <TableHead key={k} className="text-center">{OPS_LABEL[k]}</TableHead>)}
-                  <TableHead className="text-center">Score</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {days.map((d) => (
-                  <TableRow key={d.date}>
-                    <TableCell className="whitespace-nowrap">{dayLabel(d.date)}</TableCell>
-                    {OPS_CHECKS.map((k) => <TableCell key={k} className="text-center"><Mark m={d.checks[k]} /></TableCell>)}
-                    <TableCell className="text-center">
-                      {d.score.pct == null ? <span className="text-muted-foreground">—</span> : <span className={`rounded px-2 py-0.5 text-xs font-semibold ${badge(d.score.pct)}`}>{d.score.pct}%</span>}
-                    </TableCell>
+          <Card className="mt-3 py-0">
+            <CardContent className="px-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Day</TableHead>
+                    {OPS_CHECKS.map((k) => <TableHead key={k} className="text-center">{OPS_LABEL[k]}</TableHead>)}
+                    <TableHead className="text-center">Score</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {days.map((d) => (
+                    <TableRow key={d.date}>
+                      <TableCell className="whitespace-nowrap">{dayLabel(d.date)}</TableCell>
+                      {OPS_CHECKS.map((k) => <TableCell key={k} className="text-center"><Mark m={d.checks[k]} /></TableCell>)}
+                      <TableCell className="text-center">
+                        {d.score.pct == null ? <span className="text-muted-foreground">—</span> : <Badge className={`font-semibold ${badge(d.score.pct)}`}>{d.score.pct}%</Badge>}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
           <p className="mt-2 text-xs text-muted-foreground">
             ✓ on time · ◐ late (half) · ✗ missed · … not due yet · · not due that day. Walk by 13:00 (Fri 17:00); stock count by 16:00 Mon–Thu, 20:00 Fri; sales report, card settlement, expenses and rewards judged the next day; deposit two days on. Hover a mark for the time or the reason.
           </p>

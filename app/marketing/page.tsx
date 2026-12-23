@@ -1,7 +1,8 @@
 import { Info } from "@/components/info";
-import { CARD, MARKETING_VIEWS } from "@/lib/constants";
+import { MARKETING_VIEWS } from "@/lib/constants";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { getMeta, metaConfigured, metaProblem } from "@/lib/api/meta";
 import { adChannelViews } from "@/lib/live/ad-channels";
@@ -122,53 +123,73 @@ export default async function MarketingPage({
     <Shell title="Marketing" email={email}>
       {tabs}
       <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Meta spend is read when this page opens. TikTok, Snapchat and Google are read live once they are connected under Ad accounts; until then the last daily pull is shown with its date, or nothing. Snapchat is billed in dollars and shown in rupees.</Info></p>
-      {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      {error ? (
+        <Card className="mt-4">
+          <CardContent>
+            <p>{error}</p>
+          </CardContent>
+        </Card>
+      ) : null}
       {meta ? (
         <>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <div className={CARD}>
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">Meta this month</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">{money(meta.month.spend)}</p>
-              <p className="text-sm text-muted-foreground mt-1">{pkr.format(Math.round(meta.month.purchases))} purchases · ROAS {meta.month.roas.toFixed(2)} · revenue {money(meta.month.revenue)}</p>
-            </div>
-            <div className={CARD}>
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">Meta last 7 days</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">{money(meta.week.spend)}</p>
-              <p className="text-sm text-muted-foreground mt-1">{pkr.format(Math.round(meta.week.purchases))} purchases · ROAS {meta.week.roas.toFixed(2)}</p>
-            </div>
+            <Card>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Meta this month</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums">{money(meta.month.spend)}</p>
+                <p className="text-sm text-muted-foreground mt-1">{pkr.format(Math.round(meta.month.purchases))} purchases · ROAS {meta.month.roas.toFixed(2)} · revenue {money(meta.month.revenue)}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Meta last 7 days</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums">{money(meta.week.spend)}</p>
+                <p className="text-sm text-muted-foreground mt-1">{pkr.format(Math.round(meta.week.purchases))} purchases · ROAS {meta.week.roas.toFixed(2)}</p>
+              </CardContent>
+            </Card>
           </div>
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Campaigns this month</h2>
-          <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
-            <Table>
-              <TableHeader><TableRow><TableHead>Campaign</TableHead><TableHead className="text-right">Spend</TableHead><TableHead className="text-right">Purchases</TableHead><TableHead className="text-right">ROAS</TableHead></TableRow></TableHeader>
-              <TableBody>
-                {campaigns.total === 0 ? <TableRow><TableCell className="text-muted-foreground" colSpan={4}>No spend this month.</TableCell></TableRow> : campaigns.rows.map((c) => (
-                  <TableRow key={c.name}>
-                    <TableCell>{c.name}</TableCell>
-                    <TableCell className="text-right">{money(c.spend)}</TableCell>
-                    <TableCell className="text-right">{pkr.format(Math.round(c.purchases))}</TableCell>
-                    <TableCell className="text-right">{c.roas.toFixed(2)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <Card className="mt-2 py-0">
+            <CardContent className="px-0">
+              <Table>
+                <TableHeader><TableRow><TableHead>Campaign</TableHead><TableHead className="text-right">Spend</TableHead><TableHead className="text-right">Purchases</TableHead><TableHead className="text-right">ROAS</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {campaigns.total === 0 ? <TableRow><TableCell className="text-muted-foreground" colSpan={4}>No spend this month.</TableCell></TableRow> : campaigns.rows.map((c) => (
+                    <TableRow key={c.name}>
+                      <TableCell>{c.name}</TableCell>
+                      <TableCell className="text-right">{money(c.spend)}</TableCell>
+                      <TableCell className="text-right">{pkr.format(Math.round(c.purchases))}</TableCell>
+                      <TableCell className="text-right">{c.roas.toFixed(2)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
           <Pager {...campaigns} href={(n) => pageHref("/marketing", {}, n)} />
         </>
       ) : null}
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Other channels</h2>
       <ul className="mt-2 grid gap-2 text-sm">
         {channels.map((c) => c.asOf ? (
-          <li key={c.id} className={CARD + " px-4 py-3"}>
-            <p>{c.label} · {money(c.month.spend)} this month · {money(c.week.spend)} last 7 days</p>
-            <p className="mt-1 text-muted-foreground">
-              {pkr.format(Math.round(c.month.purchases))} purchases · ROAS {c.month.spend > 0 ? (c.month.revenue / c.month.spend).toFixed(2) : "0.00"} · {c.live ? (c.source === "supermetrics" ? "live via Supermetrics" : "live") : `pulled ${c.asOf}${c.old ? ", so these figures are old" : ""}`}
-            </p>
-            {c.liveError ? <p className="mt-1 text-red-700">The live read failed ({c.liveError}), so the last pulled figures are shown.</p> : null}
+          <li key={c.id}>
+            <Card className="py-3">
+              <CardContent>
+                <p>{c.label} · {money(c.month.spend)} this month · {money(c.week.spend)} last 7 days</p>
+                <p className="mt-1 text-muted-foreground">
+                  {pkr.format(Math.round(c.month.purchases))} purchases · ROAS {c.month.spend > 0 ? (c.month.revenue / c.month.spend).toFixed(2) : "0.00"} · {c.live ? (c.source === "supermetrics" ? "live via Supermetrics" : "live") : `pulled ${c.asOf}${c.old ? ", so these figures are old" : ""}`}
+                </p>
+                {c.liveError ? <p className="mt-1 text-red-700">The live read failed ({c.liveError}), so the last pulled figures are shown.</p> : null}
+              </CardContent>
+            </Card>
           </li>
         ) : (
-          <li key={c.id} className={CARD + " px-4 py-3"}>
-            {c.label} · {c.liveError ? `the live read failed: ${c.liveError}` : <>not connected · <Link href="/marketing?view=connect" className="underline">connect it</Link></>}
+          <li key={c.id}>
+            <Card className="py-3">
+              <CardContent>
+                {c.label} · {c.liveError ? `the live read failed: ${c.liveError}` : <>not connected · <Link href="/marketing?view=connect" className="underline">connect it</Link></>}
+              </CardContent>
+            </Card>
           </li>
         ))}
       </ul>

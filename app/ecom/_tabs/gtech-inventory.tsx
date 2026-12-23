@@ -1,7 +1,8 @@
 import { Info } from "@/components/info";
-import { CARD } from "@/lib/constants";
 import type { InventoryHit } from "@/lib/types";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -45,7 +46,11 @@ export async function GtechInventoryTab({ q, page }: { q?: string; page?: string
         </form>
       </div>
 
-      {error ? <p className={`mt-4 text-sm text-red-700 ${CARD}`}>{error}</p> : null}
+      {error ? (
+        <Card className="mt-4 text-red-700">
+          <CardContent>{error}</CardContent>
+        </Card>
+      ) : null}
 
       {!term && !error ? <Notice>Type a barcode or product name to search.</Notice> : null}
 
@@ -56,42 +61,44 @@ export async function GtechInventoryTab({ q, page }: { q?: string; page?: string
           <p className="mt-4 text-xs text-muted-foreground tabular-nums">
             {num.format(rows.length)} rows{truncated ? " (first 5,000 shown; narrow the search)" : ""}
           </p>
-          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Barcode</TableHead>
-                  <TableHead>Product</TableHead>
-                  <TableHead>Size</TableHead>
-                  <TableHead>Location</TableHead>
-                  <TableHead className="text-right">Balance qty</TableHead>
-                  <TableHead className="text-right">Price</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.rows.map((r, i) => {
-                  const inStock = r.balanceQty > 0;
-                  const outlet = outletOf(r.loc);
-                  return (
-                    <TableRow key={`${r.loc}-${r.barcode}-${i}`}>
-                      <TableCell className="font-mono text-xs text-muted-foreground">{r.barcode}</TableCell>
-                      <TableCell className="max-w-[260px] truncate">{r.name}</TableCell>
-                      <TableCell>{r.size}</TableCell>
-                      <TableCell>{outlet ? outlet.short : r.loc}</TableCell>
-                      <TableCell className={`text-right tabular-nums font-semibold ${inStock ? "text-emerald-700" : "text-red-700"}`}>{num.format(Math.round(r.balanceQty))}</TableCell>
-                      <TableCell className="text-right tabular-nums">{r.price > 0 ? `Rs ${num.format(Math.round(r.price))}` : "—"}</TableCell>
-                      <TableCell>
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${inStock ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}`}>
-                          {inStock ? "In stock" : "Out"}
-                        </span>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+          <Card className="mt-2 py-0">
+            <CardContent className="px-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Barcode</TableHead>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Size</TableHead>
+                    <TableHead>Location</TableHead>
+                    <TableHead className="text-right">Balance qty</TableHead>
+                    <TableHead className="text-right">Price</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {list.rows.map((r, i) => {
+                    const inStock = r.balanceQty > 0;
+                    const outlet = outletOf(r.loc);
+                    return (
+                      <TableRow key={`${r.loc}-${r.barcode}-${i}`}>
+                        <TableCell className="font-mono text-xs text-muted-foreground">{r.barcode}</TableCell>
+                        <TableCell className="max-w-[260px] truncate">{r.name}</TableCell>
+                        <TableCell>{r.size}</TableCell>
+                        <TableCell>{outlet ? outlet.short : r.loc}</TableCell>
+                        <TableCell className={`text-right tabular-nums font-semibold ${inStock ? "text-emerald-700" : "text-red-700"}`}>{num.format(Math.round(r.balanceQty))}</TableCell>
+                        <TableCell className="text-right tabular-nums">{r.price > 0 ? `Rs ${num.format(Math.round(r.price))}` : "—"}</TableCell>
+                        <TableCell>
+                          <Badge className={inStock ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}>
+                            {inStock ? "In stock" : "Out"}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
           <Pager {...list} href={(n) => pageHref("/ecom", keep, n, "page")} />
         </>
       ) : null}

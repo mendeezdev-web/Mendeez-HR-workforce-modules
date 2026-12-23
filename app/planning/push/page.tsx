@@ -1,10 +1,14 @@
-import { FormBusy } from "@/components/form-busy";
 import { DEFAULT_POOLS, POOLS, PUSH_STATUS_LABEL } from "@/lib/constants";
 import type { Pools, SP, StoredPlan } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule } from "@/lib/access";
 import { lockPushPlan, setPushPlanStatus } from "@/lib/actions/push";
@@ -32,7 +36,6 @@ export default async function PushPage({ searchParams }: { searchParams: Promise
     else built = runAllocator(view.model, view.redOverMax, checked.value);
   }
   const poolOn = (id: keyof Pools) => (hasParams ? input.pools[id] : DEFAULT_POOLS[id]);
-  const tolValue = String(Math.round(input.tol * 100));
   const notice = typeof q.locked === "string" ? q.locked : "";
   const warn = typeof q.w === "string" ? q.w : "";
   const err = typeof q.e === "string" ? q.e : "";
@@ -46,14 +49,14 @@ export default async function PushPage({ searchParams }: { searchParams: Promise
         text="Type the pieces each shop should get. The plan fills each number from the Factory pool in complete size runs, split by the shop's own category sales. Nothing here writes to GTech until a warehouse transfer is raised from the plan."
       />
       {view.errors.length ? <p className="mt-3 text-sm">Some feeds did not answer: {view.errors.join("; ")}.</p> : null}
-      {notice ? <p className="mt-3 rounded-xl bg-card p-3 text-sm ring-1 ring-foreground/10">Locked as {notice}.{warn ? ` Notes: ${warn}` : ""}</p> : null}
-      {updated ? <p className="mt-3 rounded-xl bg-card p-3 text-sm ring-1 ring-foreground/10">Updated {updated}.</p> : null}
-      {err ? <p className="mt-3 rounded-xl bg-card p-3 text-sm ring-1 ring-foreground/10">{err}</p> : null}
-      {buildError ? <p className="mt-3 rounded-xl bg-card p-3 text-sm ring-1 ring-foreground/10">{buildError}</p> : null}
+      {notice ? <Card size="sm" className="mt-3"><CardContent>Locked as {notice}.{warn ? ` Notes: ${warn}` : ""}</CardContent></Card> : null}
+      {updated ? <Card size="sm" className="mt-3"><CardContent>Updated {updated}.</CardContent></Card> : null}
+      {err ? <Card size="sm" className="mt-3"><CardContent>{err}</CardContent></Card> : null}
+      {buildError ? <Card size="sm" className="mt-3"><CardContent>{buildError}</CardContent></Card> : null}
 
       <form method="get" action="/planning/push" className="mt-4 space-y-3">
         <input type="hidden" name="build" value="1" />
-        <div className="overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+        <Card className="py-0"><CardContent className="px-0">
           <Table>
             <TableHeader>
               <TableRow>
@@ -76,7 +79,7 @@ export default async function PushPage({ searchParams }: { searchParams: Promise
                   <TableCell className="text-right tabular-nums">{s.pmax ? num.format(s.pmax) : "—"}</TableCell>
                   <TableCell className="text-right tabular-nums">{s.room == null ? "—" : num.format(s.room)}</TableCell>
                   <TableCell>
-                    <input
+                    <Input
                       name={`r_${s.code}`}
                       type="number"
                       min={0}
@@ -84,36 +87,38 @@ export default async function PushPage({ searchParams }: { searchParams: Promise
                       step={5}
                       defaultValue={input.requests[s.code] ?? ""}
                       placeholder="0"
-                      className="w-24 rounded-md border bg-background px-2 py-1 text-sm"
+                      className="w-24"
                     />
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-        </div>
+        </CardContent></Card>
 
-        <div className="flex flex-wrap items-center gap-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-          {POOLS.map((p) => (
-            <label key={p.id} className="flex items-center gap-1">
-              <input type="checkbox" name="pool" value={p.id} defaultChecked={poolOn(p.id)} />
-              {p.label} <span className="text-muted-foreground">({num.format(view.pools[p.key])} pcs)</span>
-            </label>
-          ))}
-          <label className="flex items-center gap-1">
-            Tolerance
-            <select name="tol" defaultValue={tolValue} className="rounded-md border bg-background px-1 py-1">
-              {[5, 10, 15, 20].map((t) => (
-                <option key={t} value={t / 100}>±{t}%</option>
-              ))}
-            </select>
-          </label>
-          <label className="flex items-center gap-1">
-            Note
-            <input name="note" defaultValue={input.note} maxLength={200} className="w-64 rounded-md border bg-background px-2 py-1" />
-          </label>
-          <Button type="submit">Build plan</Button>
-        </div>
+        <Card>
+          <CardContent className="flex flex-wrap items-center gap-4">
+            {POOLS.map((p) => (
+              <Label key={p.id} className="gap-1 leading-normal font-normal">
+                <Checkbox name="pool" value={p.id} defaultChecked={poolOn(p.id)} />
+                {p.label} <span className="text-muted-foreground">({num.format(view.pools[p.key])} pcs)</span>
+              </Label>
+            ))}
+            <Label className="gap-1 leading-normal font-normal">
+              Tolerance
+              <NativeSelect name="tol" defaultValue={input.tol} size="sm">
+                {[5, 10, 15, 20].map((t) => (
+                  <NativeSelectOption key={t} value={t / 100}>±{t}%</NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Label>
+            <Label className="gap-1 leading-normal font-normal">
+              Note
+              <Input name="note" defaultValue={input.note} maxLength={200} className="w-64" />
+            </Label>
+            <Button type="submit">Build plan</Button>
+          </CardContent>
+        </Card>
       </form>
       <p className="mt-2 text-sm text-muted-foreground">
         Factory pool: {num.format(view.pools.units)} pieces on discounted or bonus designs. Stock as of {view.stockAsOf ? view.stockAsOf.slice(0, 16) : "—"}.
@@ -130,19 +135,21 @@ export default async function PushPage({ searchParams }: { searchParams: Promise
           </p>
           <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3">
             {built.result.shops.map((s) => (
-              <div key={s.code} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-                <p className="text-xs uppercase tracking-wide text-muted-foreground">{s.name}</p>
-                <p className="mt-1 text-xl font-semibold tabular-nums">
-                  {num.format(s.allocated)} <span className="text-sm text-muted-foreground">/ {num.format(s.requested)}</span>
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {s.sets} sets · {s.colourways} colours · {PUSH_STATUS_LABEL[s.status]}
-                  {s.shortfall ? ` · short: ${s.shortfall}` : ""}
-                </p>
-              </div>
+              <Card key={s.code}>
+                <CardContent>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">{s.name}</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums">
+                    {num.format(s.allocated)} <span className="text-sm text-muted-foreground">/ {num.format(s.requested)}</span>
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {s.sets} sets · {s.colourways} colours · {PUSH_STATUS_LABEL[s.status]}
+                    {s.shortfall ? ` · short: ${s.shortfall}` : ""}
+                  </p>
+                </CardContent>
+              </Card>
             ))}
           </div>
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+          <Card className="mt-3 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -169,8 +176,8 @@ export default async function PushPage({ searchParams }: { searchParams: Promise
                 ))}
               </TableBody>
             </Table>
-          </div>
-          {built.result.lines.length > 300 ? <p className="mt-2 text-sm text-muted-foreground">Showing 300 of {num.format(built.result.lines.length)} lines. The locked plan keeps all of them.</p> : null}
+          </CardContent></Card>
+          {built.result.lines.length > 300 ?<p className="mt-2 text-sm text-muted-foreground">Showing 300 of {num.format(built.result.lines.length)} lines. The locked plan keeps all of them.</p> : null}
 
           {view.canEdit && built.result.lines.length ? (
             <form action={lockPushPlan} className="mt-4 flex flex-wrap items-end gap-3">
@@ -197,7 +204,7 @@ export default async function PushPage({ searchParams }: { searchParams: Promise
         {!view.plans.length ? (
           <p className="mt-2 text-sm text-muted-foreground">No plan has been locked yet.</p>
         ) : (
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+          <Card className="mt-3 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -214,7 +221,7 @@ export default async function PushPage({ searchParams }: { searchParams: Promise
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
         )}
       </section>
 
@@ -249,12 +256,12 @@ function PlanRow({ plan, canEdit }: { plan: StoredPlan; canEdit: boolean }) {
               <form action={setPushPlanStatus}>
                 <input type="hidden" name="id" value={plan.id} />
                 <input type="hidden" name="status" value="done" />
-                <button type="submit" className="rounded-md border px-2 py-1">Done, transfer raised<FormBusy /></button>
+                <Button type="submit" variant="outline" size="sm">Done, transfer raised</Button>
               </form>
               <form action={setPushPlanStatus}>
                 <input type="hidden" name="id" value={plan.id} />
                 <input type="hidden" name="status" value="cancelled" />
-                <button type="submit" className="rounded-md border px-2 py-1">Cancel<FormBusy /></button>
+                <Button type="submit" variant="outline" size="sm">Cancel</Button>
               </form>
             </>
           ) : null}

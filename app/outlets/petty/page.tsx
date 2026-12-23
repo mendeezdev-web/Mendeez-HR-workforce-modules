@@ -7,6 +7,8 @@ import { ExpenseForm, FloatForm, PettyNotice } from "@/components/petty-forms";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { canOpen, homeFor, person } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
@@ -57,11 +59,13 @@ export default async function PettyCashPage({
       </div>
       <p className="mt-4 text-sm text-muted-foreground">{shop.name}. <Info>The petty box is the cash kept for small expenses and staff till-cash rewards. It starts at the shop’s first count, rises with the cash taken from sales into it, and falls with each expense. Cash taken from sales is recorded on the{" "}<Link href={`/outlets/cash?shop=${shop.code}`} className="underline">Cash page</Link> as a petty cash top-up, so it comes off the cash to deposit. A mistake is fixed by voiding the entry there and recording it again.</Info></p>
       <PettyNotice flag={raw.e} />
-      {data.error ? <p className="mt-3 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error} This is not a zero balance.</p> : null}
+      {data.error ? <Card className="mt-3"><CardContent>{data.error} This is not a zero balance.</CardContent></Card> : null}
       {!data.error && !data.petty ? (
-        <p className="mt-3 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-          No count of the drawer and the petty box is saved for this shop, so there is no figure for what the box holds. Expenses are still recorded. Save a cash count on the Cash page to start the box.
-        </p>
+        <Card className="mt-3">
+          <CardContent>
+            No count of the drawer and the petty box is saved for this shop, so there is no figure for what the box holds. Expenses are still recorded. Save a cash count on the Cash page to start the box.
+          </CardContent>
+        </Card>
       ) : null}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -73,10 +77,12 @@ export default async function PettyCashPage({
       </div>
 
       {float <= 0 ? (
-        <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          No standard float is set for this shop. Expenses are still recorded, but there is no low-balance warning.{" "}
-          {setsFloat ? "Set the float below." : "Ask finance or the area manager to set it on this page."}
-        </p>
+        <Alert variant="warning" className="mt-3">
+          <AlertDescription className="text-inherit">
+            No standard float is set for this shop. Expenses are still recorded, but there is no low-balance warning.{" "}
+            {setsFloat ? "Set the float below." : "Ask finance or the area manager to set it on this page."}
+          </AlertDescription>
+        </Alert>
       ) : null}
 
       <h2 className="mt-6 text-sm font-medium">Record</h2>
@@ -133,10 +139,12 @@ export default async function PettyCashPage({
 
 function Tile({ label, value, detail, warn }: { label: string; value: string; detail?: string; warn?: boolean }) {
   return (
-    <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${warn ? "text-amber-700" : ""}`}>{value}</p>
-      {detail ? <p className="mt-1 text-sm text-muted-foreground">{detail}</p> : null}
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className={`mt-1 text-2xl font-semibold tabular-nums ${warn ? "text-amber-700" : ""}`}>{value}</p>
+        {detail ? <p className="mt-1 text-sm text-muted-foreground">{detail}</p> : null}
+      </CardContent>
+    </Card>
   );
 }

@@ -1,11 +1,14 @@
 "use client";
 
-import { ADMIN_DESK_CARD, OPEN_REQUEST_STATUSES } from "@/lib/constants";
+import { OPEN_REQUEST_STATUSES } from "@/lib/constants";
 import type { RequestRow } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { LoaderCircle } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -98,28 +101,32 @@ export function RequestCard({ row: r, canAct, from, as = "card" }: { row: Reques
       }}
     >
       {as === "link" ? (
-        <DialogTrigger render={<button type="button" className="cursor-pointer text-left font-medium underline outline-none focus-visible:ring-2 focus-visible:ring-ring" />}>{r.item}</DialogTrigger>
+        <DialogTrigger render={<Button variant="link" className="h-auto cursor-pointer justify-start p-0 text-left whitespace-normal text-inherit underline" />}>{r.item}</DialogTrigger>
       ) : (
-      <DialogTrigger
-        render={<button type="button" className={`${ADMIN_DESK_CARD} w-full cursor-pointer text-left text-sm outline-none hover:ring-foreground/25 focus-visible:ring-2 focus-visible:ring-ring ${live ? "p-4" : "px-4 py-3"}`} />}
-      >
-        {live ? (
-          <>
-            <span className="block font-medium">{r.item}</span>
-            {r.description ? <span className="mt-1 block">{r.description}</span> : null}
-            <span className="mt-1 block text-muted-foreground">
-              {r.id} · {r.categoryLabel} · {r.shop}{r.qty != null ? ` · qty ${pkr.format(r.qty)}` : ""} · {r.priority} · opened {r.opened}{r.raisedBy ? ` by ${r.raisedBy}` : ""}
-            </span>
-            <span className={`mt-1 block ${tone(r)}`}>
-              {r.statusLabel}{r.assignee ? ` · ${r.assignee}` : ""}{r.vendor ? ` · ${r.vendor}` : ""}{r.due ? ` · due ${r.due}` : ""}{r.overdue ? " · overdue" : ""}{r.backlog ? " · backlog" : ""}{r.looksFixed ? " · looks fixed on the walk" : ""}{money(r.estimate)}{r.approval ? ` · cost ${r.approval}` : ""}
-            </span>
-          </>
-        ) : (
-          <>
-            {r.item} <span className="text-muted-foreground">· {r.id} · {r.statusLabel} · {r.shop}{r.assignee ? ` · ${r.assignee}` : ""}{r.closed ? ` · ${r.closed}` : ""}{money(r.cost)}{r.reject ? ` · ${r.reject}` : ""}</span>
-          </>
-        )}
-      </DialogTrigger>
+      <Card className="py-0 hover:ring-foreground/25 has-focus-visible:ring-2 has-focus-visible:ring-ring">
+        <CardContent className="px-0">
+          <DialogTrigger
+            render={<Button variant="ghost" className={`block h-auto w-full cursor-pointer rounded-xl text-left font-normal whitespace-normal hover:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent ${live ? "p-4" : "px-4 py-3"}`} />}
+          >
+            {live ? (
+              <>
+                <span className="block font-medium">{r.item}</span>
+                {r.description ? <span className="mt-1 block">{r.description}</span> : null}
+                <span className="mt-1 block text-muted-foreground">
+                  {r.id} · {r.categoryLabel} · {r.shop}{r.qty != null ? ` · qty ${pkr.format(r.qty)}` : ""} · {r.priority} · opened {r.opened}{r.raisedBy ? ` by ${r.raisedBy}` : ""}
+                </span>
+                <span className={`mt-1 block ${tone(r)}`}>
+                  {r.statusLabel}{r.assignee ? ` · ${r.assignee}` : ""}{r.vendor ? ` · ${r.vendor}` : ""}{r.due ? ` · due ${r.due}` : ""}{r.overdue ? " · overdue" : ""}{r.backlog ? " · backlog" : ""}{r.looksFixed ? " · looks fixed on the walk" : ""}{money(r.estimate)}{r.approval ? ` · cost ${r.approval}` : ""}
+                </span>
+              </>
+            ) : (
+              <>
+                {r.item} <span className="text-muted-foreground">· {r.id} · {r.statusLabel} · {r.shop}{r.assignee ? ` · ${r.assignee}` : ""}{r.closed ? ` · ${r.closed}` : ""}{money(r.cost)}{r.reject ? ` · ${r.reject}` : ""}</span>
+              </>
+            )}
+          </DialogTrigger>
+        </CardContent>
+      </Card>
       )}
 
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
@@ -215,10 +222,13 @@ export function RequestCard({ row: r, canAct, from, as = "card" }: { row: Reques
                     <Textarea id={`${r.id}-note`} name="note" required={mode === "reject"} maxLength={300} placeholder={mode === "reopen" ? "Why it is open again" : "Why it is declined or cancelled"} />
                   </div>
                 ) : null}
-                {error ? <p className="rounded-md bg-red-50 px-3 py-2 text-red-700 sm:col-span-2">{error}</p> : null}
+                {error ? <Alert variant="error" className="sm:col-span-2"><AlertDescription className="text-inherit">{error}</AlertDescription></Alert> : null}
                 <DialogFooter className="sm:col-span-2">
                   <Button type="button" variant="outline" onClick={() => setMode("")} disabled={pending}>Back</Button>
-                  <Button type="submit" disabled={pending}>{pending ? "Saving…" : MODES[mode].save}</Button>
+                  <Button type="submit" disabled={pending}>
+                    {pending ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
+                    {pending ? "Saving…" : MODES[mode].save}
+                  </Button>
                 </DialogFooter>
               </form>
             ) : null}

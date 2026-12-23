@@ -5,6 +5,10 @@ import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { BillActions, TransportNotice } from "@/components/transport-forms";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Disclosure } from "@/components/disclosure";
 import { canOpen, requireModule } from "@/lib/access";
 import { getFinanceTransport } from "@/lib/live/finance-transport";
 import { pktToday } from "@/lib/services/dates";
@@ -56,9 +60,9 @@ export default async function FinanceTransportPage({ searchParams }: { searchPar
       <FinanceNav active="transport" />
       <p className="mt-3 text-sm text-muted-foreground">A paid bill is looked for in the pasted bank statements: the same amount,{` ${BANK_WINDOW.before} days before to ${BANK_WINDOW.after} days after`} the payment date. {data?.generated ? ` Gate passes read at ${data.generated} PKT.` : ""} <Info>Vendor transport bills as the warehouse entered them, each checked line by line against that month&apos;s gate passes and logged trips. Payable is what the check accepts: matched lines, and lines above the logged charge only up to that charge. Owed is the payable on verified bills not yet paid.</Info></p>
       <TransportNotice flag={q.saved ? "saved" : q.e} message={q.m} />
-      {!data ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">The transport list could not be read, so no figures are shown. Try again in a minute.</p> : null}
-      {data?.error ? <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{data.error}</p> : null}
-      {data?.bankError ? <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{data.bankError}</p> : null}
+      {!data ? <Alert variant="error" className="mt-3"><AlertDescription className="text-inherit">The transport list could not be read, so no figures are shown. Try again in a minute.</AlertDescription></Alert> : null}
+      {data?.error ? <Alert variant="warning" className="mt-3"><AlertDescription className="text-inherit">{data.error}</AlertDescription></Alert> : null}
+      {data?.bankError ? <Alert variant="warning" className="mt-3"><AlertDescription className="text-inherit">{data.bankError}</AlertDescription></Alert> : null}
 
       {data && all ? (
         <>
@@ -180,7 +184,7 @@ export default async function FinanceTransportPage({ searchParams }: { searchPar
                         {b.statusNote ? <span className="block max-w-56 text-xs text-muted-foreground">“{b.statusNote}”</span> : null}
                       </TableCell>
                       <TableCell>
-                        <span className={`rounded px-1.5 py-0.5 text-xs ${TRANSPORT_STATUS_TONE[b.status] ?? "bg-muted"}`}>{TRANSPORT_BILL_LABEL[b.status] ?? b.status}</span>
+                        <Badge variant="secondary" className={TRANSPORT_STATUS_TONE[b.status] ?? "bg-muted"}>{TRANSPORT_BILL_LABEL[b.status] ?? b.status}</Badge>
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {money(b.total)}
@@ -191,10 +195,11 @@ export default async function FinanceTransportPage({ searchParams }: { searchPar
                         {b.total !== b.payable ? <span className="block text-xs text-amber-800">{money(b.total - b.payable)} not accepted</span> : null}
                       </TableCell>
                       <TableCell className="text-xs">
-                        <details>
-                          <summary className="cursor-pointer">
-                            {b.matched} of {b.lines} lines matched{b.issues ? `, ${b.issues} to look at` : ""}
-                          </summary>
+                        <Disclosure
+                          summary={<>{b.matched} of {b.lines} lines matched{b.issues ? `, ${b.issues} to look at` : ""}</>}
+                          triggerClassName="py-0 text-xs font-normal"
+                          contentClassName="pb-0 text-xs"
+                        >
                           <ul className="mt-1 space-y-0.5">
                             {b.results.map((l) => (
                               <li key={l.n} className={l.status === "matched" ? "" : "text-red-700"}>
@@ -204,7 +209,7 @@ export default async function FinanceTransportPage({ searchParams }: { searchPar
                             ))}
                           </ul>
                           {b.pending ? <p className="mt-1 text-muted-foreground">{b.pending} trips of the month are on no bill.</p> : null}
-                        </details>
+                        </Disclosure>
                       </TableCell>
                       <TableCell className="text-xs">
                         {b.status === "paid" ? (
@@ -239,10 +244,12 @@ export default async function FinanceTransportPage({ searchParams }: { searchPar
 
 function Kpi({ label, value, sub, cls = "" }: { label: string; value: string; sub?: string; cls?: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${cls}`}>{value}</p>
-      {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className={`mt-1 text-2xl font-semibold tabular-nums ${cls}`}>{value}</p>
+        {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
+      </CardContent>
+    </Card>
   );
 }

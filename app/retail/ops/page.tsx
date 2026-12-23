@@ -5,6 +5,9 @@ import { NavMenu } from "@/components/nav-menu";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getRetailOps, quickOps, readOpsRange } from "@/lib/live/retail-ops";
 import { pktToday } from "@/lib/services/dates";
@@ -92,8 +95,8 @@ export default async function RetailOpsPage({
           items={OPS_PERIODS.map((item) => ({ href: item.id === "14" ? "/retail/ops" : `/retail/ops?period=${item.id}`, label: item.label, current: item.id === (currentPeriod || "14") && !q.from }))}
         />
         <form action="/retail/ops" className="flex flex-wrap items-center gap-2 text-sm">
-          <label className="flex items-center gap-2">From <input type="date" name="from" defaultValue={range.from} max={today} className="rounded-lg border bg-background px-2 py-1" /></label>
-          <label className="flex items-center gap-2">to <input type="date" name="to" defaultValue={range.to} max={today} className="rounded-lg border bg-background px-2 py-1" /></label>
+          <Label className="leading-normal font-normal">From <Input type="date" name="from" defaultValue={range.from} max={today} className="w-auto" /></Label>
+          <Label className="leading-normal font-normal">to <Input type="date" name="to" defaultValue={range.to} max={today} className="w-auto" /></Label>
           <Button type="submit" variant="outline" size="sm">Show</Button>
         </form>
       </div>
@@ -109,38 +112,48 @@ export default async function RetailOpsPage({
         <>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {data.custom ? (
-              <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-                <p className="text-xs uppercase tracking-wide text-muted-foreground">All shops · selected period</p>
-                <p className={`mt-1 text-2xl font-semibold ${tone(data.network.range)}`}>{pct(data.network.range)}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{dayLabel(data.from)} – {dayLabel(data.to)}</p>
-              </div>
+              <Card>
+                <CardContent>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">All shops · selected period</p>
+                  <p className={`mt-1 text-2xl font-semibold ${tone(data.network.range)}`}>{pct(data.network.range)}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{dayLabel(data.from)} – {dayLabel(data.to)}</p>
+                </CardContent>
+              </Card>
             ) : (
               <>
-                <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-                  <p className="text-xs uppercase tracking-wide text-muted-foreground">All shops · this week</p>
-                  <p className={`mt-1 text-2xl font-semibold ${tone(data.network.week)}`}>{pct(data.network.week)}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Since Monday {dayLabel(data.weekStart)}</p>
-                </div>
-                <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-                  <p className="text-xs uppercase tracking-wide text-muted-foreground">All shops · this month</p>
-                  <p className={`mt-1 text-2xl font-semibold ${tone(data.network.month)}`}>{pct(data.network.month)}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Tasks done on time</p>
-                </div>
+                <Card>
+                  <CardContent>
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">All shops · this week</p>
+                    <p className={`mt-1 text-2xl font-semibold ${tone(data.network.week)}`}>{pct(data.network.week)}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Since Monday {dayLabel(data.weekStart)}</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent>
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">All shops · this month</p>
+                    <p className={`mt-1 text-2xl font-semibold ${tone(data.network.month)}`}>{pct(data.network.month)}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Tasks done on time</p>
+                  </CardContent>
+                </Card>
               </>
             )}
             {best ? (
-              <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-                <p className="text-xs uppercase tracking-wide text-muted-foreground">Best {data.custom ? "in the period" : "this week"}</p>
-                <p className="mt-1 text-lg font-semibold">{best.name}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{pct(best[metric])}</p>
-              </div>
+              <Card>
+                <CardContent>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Best {data.custom ? "in the period" : "this week"}</p>
+                  <p className="mt-1 text-lg font-semibold">{best.name}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{pct(best[metric])}</p>
+                </CardContent>
+              </Card>
             ) : null}
             {worst && worst.code !== best?.code ? (
-              <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-                <p className="text-xs uppercase tracking-wide text-muted-foreground">Needs a call</p>
-                <p className="mt-1 text-lg font-semibold">{worst.name}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{pct(worst[metric])} {data.custom ? "in the period" : "this week"}</p>
-              </div>
+              <Card>
+                <CardContent>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Needs a call</p>
+                  <p className="mt-1 text-lg font-semibold">{worst.name}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{pct(worst[metric])} {data.custom ? "in the period" : "this week"}</p>
+                </CardContent>
+              </Card>
             ) : null}
           </div>
 
@@ -212,25 +225,27 @@ function DayDetail({ shop, date }: { shop: OpsShop; date: string }) {
   const day = shop.days.find((row) => row.date === date);
   if (!day) return null;
   return (
-    <div className="mt-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-      <p className="font-medium">{shop.name} · {dayLabel(date)}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{pct(day.score.pct)} ({day.score.got} of {day.score.due})</p>
-      <div className="mt-3 overflow-x-auto">
-        <Table>
-          <TableBody>
-            {OPS_CHECKS.map((key: OpsCheck) => {
-              const check = day.checks[key];
-              return (
-                <TableRow key={key}>
-                  <TableCell>{OPS_LABEL[key]}</TableCell>
-                  <TableCell>{mark(check.st)}</TableCell>
-                  <TableCell className="text-muted-foreground">{words(check.st, check.at || "", check.note || "")}</TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
-    </div>
+    <Card className="mt-4">
+      <CardContent className="text-base">
+        <p className="font-medium">{shop.name} · {dayLabel(date)}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{pct(day.score.pct)} ({day.score.got} of {day.score.due})</p>
+        <div className="mt-3 overflow-x-auto">
+          <Table>
+            <TableBody>
+              {OPS_CHECKS.map((key: OpsCheck) => {
+                const check = day.checks[key];
+                return (
+                  <TableRow key={key}>
+                    <TableCell>{OPS_LABEL[key]}</TableCell>
+                    <TableCell>{mark(check.st)}</TableCell>
+                    <TableCell className="text-muted-foreground">{words(check.st, check.at || "", check.note || "")}</TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

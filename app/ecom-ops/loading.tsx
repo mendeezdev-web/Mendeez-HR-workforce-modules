@@ -1,5 +1,5 @@
 import { PageLoading } from "@/components/page-loading";
 
 export default function Loading() {
-  return <PageLoading title="E-com Ops" />;
+  return <PageLoading title="E-com Ops" kind="table" />;
 }

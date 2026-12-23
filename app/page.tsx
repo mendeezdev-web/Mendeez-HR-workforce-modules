@@ -1,5 +1,6 @@
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
 import { getRetailToday } from "@/lib/live/retail-today";
@@ -37,7 +38,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
   return (
     <Shell title="Retail today" email={email}>
         {error ? (
-          <p className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p>
+          <Card>
+            <CardContent>{error}</CardContent>
+          </Card>
         ) : null}
         {data ? (
           <>
@@ -50,28 +53,30 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
               <Stat label="Units" value={num.format(data.units)} />
               <Stat label="Returns" value={money(data.returns)} />
             </section>
-            <div className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Shop</TableHead>
-                    <TableHead className="text-right">Bills</TableHead>
-                    <TableHead className="text-right">Units</TableHead>
-                    <TableHead className="text-right">Net sales</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {shops.rows.map((s) => (
-                    <TableRow key={s.loc}>
-                      <TableCell>{s.name}</TableCell>
-                      <TableCell className="text-right">{num.format(s.bills)}</TableCell>
-                      <TableCell className="text-right">{num.format(s.units)}</TableCell>
-                      <TableCell className="text-right">{money(s.net)}</TableCell>
+            <Card className="mt-4 py-0">
+              <CardContent className="px-0">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Shop</TableHead>
+                      <TableHead className="text-right">Bills</TableHead>
+                      <TableHead className="text-right">Units</TableHead>
+                      <TableHead className="text-right">Net sales</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {shops.rows.map((s) => (
+                      <TableRow key={s.loc}>
+                        <TableCell>{s.name}</TableCell>
+                        <TableCell className="text-right">{num.format(s.bills)}</TableCell>
+                        <TableCell className="text-right">{num.format(s.units)}</TableCell>
+                        <TableCell className="text-right">{money(s.net)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
             <Pager {...shops} href={(n) => pageHref("/", {}, n)} />
           </>
         ) : null}
@@ -81,9 +86,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="text-xl font-semibold mt-1 tabular-nums">{value}</p>
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="text-xl font-semibold mt-1 tabular-nums">{value}</p>
+      </CardContent>
+    </Card>
   );
 }

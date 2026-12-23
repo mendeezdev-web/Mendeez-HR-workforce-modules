@@ -3,6 +3,7 @@
 import type { WalkResult } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 // Reads the phone's position, then runs the action with it. Without GPS the action still runs, and the server records
@@ -52,7 +53,10 @@ export function GpsButton({
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <Button type="button" onClick={go} disabled={pending}>{label}</Button>
+      <Button type="button" onClick={go} disabled={pending}>
+        {pending ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
+        {label}
+      </Button>
       {message ? <span className="text-sm text-muted-foreground">{message}</span> : null}
     </div>
   );

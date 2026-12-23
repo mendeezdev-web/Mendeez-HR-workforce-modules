@@ -4,6 +4,8 @@ import type { Board } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
 import { requireModule } from "@/lib/access";
 import { boardConfigured, getBoard } from "@/lib/live/ecom-board";
 import { getBookingGap } from "@/lib/live/finance-booking-gap";
@@ -63,7 +65,7 @@ export default async function ReconPage() {
       <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">The same money from two independent sources. A gap is a mistake to chase or a leak to plug. It is not proof of loss until it has been checked against the bank statements.</Info></p>
 
       <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Cash banking: collected against banked</h2>
-      {error ? <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
+      {error ? <Alert variant="error" className="mt-2"><AlertDescription className="text-inherit">{error}</AlertDescription></Alert> : null}
       {data && t ? (
         <>
           <p className="mt-1 text-xs text-muted-foreground">Last {data.window_days} days from each shop&apos;s daily sales report, read {data.generated} PKT. <Info>Banked = deposited in the bank + sent to head office + sent to the agency. Not banked = collected − banked − shop expenses. Shop flags: investigate under 50% banked, watch under 80%, low volume under Rs 50,000 collected.</Info></p>
@@ -73,7 +75,8 @@ export default async function ReconPage() {
             <Stat label="Not yet banked" value={money(t.unbanked)} sub={`${t.stores_investigate} shops to investigate`} />
             <Stat label="Cash sitting in shops" value={money(t.float_now)} sub="latest closing float per shop" />
           </section>
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Card className="mt-3 py-0">
+            <CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -111,7 +114,8 @@ export default async function ReconPage() {
               </TableBody>
             </Table>
             {data.shops.length === 0 ? <p className="p-4 text-sm text-muted-foreground">No daily sales reports in this window.</p> : null}
-          </div>
+            </CardContent>
+          </Card>
         </>
       ) : null}
 
@@ -126,7 +130,8 @@ export default async function ReconPage() {
             <Stat label="Not paid, booked over 7 days ago" value={money(px.unsettled.over7_net)} sub={`${pkr.format(px.unsettled.over7)} parcels to chase`} cls={px.unsettled.over7 > 0 ? "text-red-700" : "text-emerald-700"} />
           </section>
           {px.unknown > 0 ? <p className="mt-2 text-xs text-amber-700">{pkr.format(px.unknown)} delivered parcels are in none of these figures: their payment state is still being read from PostEx. Reload in a minute.</p> : null}
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Card className="mt-3 py-0">
+            <CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -148,15 +153,17 @@ export default async function ReconPage() {
               </TableBody>
             </Table>
             {px.receipts.length === 0 ? <p className="p-4 text-sm text-muted-foreground">No PostEx payment in this window yet.</p> : null}
-          </div>
+            </CardContent>
+          </Card>
           <p className="mt-2 text-xs text-muted-foreground">The latest 20 receipts, counting only parcels booked in this window. The parcels not paid yet: <Link href="/ecom-ops?card=cod_owed" className="underline">E-com Ops</Link>.</p>
         </>
       ) : (
-        <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">{boardNote || `PostEx was not read (${board?.sources.postex ?? "no answer"}), so what PostEx has paid is not shown.`}</p>
+        <Alert variant="warning" className="mt-2"><AlertDescription className="text-inherit">{boardNote || `PostEx was not read (${board?.sources.postex ?? "no answer"}), so what PostEx has paid is not shown.`}</AlertDescription></Alert>
       )}
       {others.length ? (
         <>
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Card className="mt-3 py-0">
+            <CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -177,7 +184,8 @@ export default async function ReconPage() {
                 ))}
               </TableBody>
             </Table>
-          </div>
+            </CardContent>
+          </Card>
           <p className="mt-2 text-xs text-muted-foreground">Dispatched side only, from GTech: COD orders marked Dispatched. Check these against the courier&apos;s own statement in <Link href="/finance/courier" className="underline">Courier</Link>.</p>
         </>
       ) : null}
@@ -192,7 +200,8 @@ export default async function ReconPage() {
             <Stat label="Booking gap" value={money(g.gap)} sub={`${pct(g.gap_pct)} against what was charged`} cls={gapRed(g) ? "text-red-700" : "text-emerald-700"} />
             <Stat label="Online discount given" value={money(g.discount)} sub="not recorded in the daily entry" />
           </section>
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Card className="mt-3 py-0">
+            <CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -221,10 +230,11 @@ export default async function ReconPage() {
                 ))}
               </TableBody>
             </Table>
-          </div>
+            </CardContent>
+          </Card>
         </>
       ) : (
-        <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">GTech did not answer, so the booking gap is not shown. Try again in a minute.</p>
+        <Alert variant="error" className="mt-2"><AlertDescription className="text-inherit">GTech did not answer, so the booking gap is not shown. Try again in a minute.</AlertDescription></Alert>
       )}
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Other checks</h2>
@@ -245,10 +255,12 @@ export default async function ReconPage() {
 
 function Stat({ label, value, sub, cls }: { label: string; value: string; sub?: string; cls?: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={`mt-1 text-xl font-semibold tabular-nums ${cls ?? ""}`}>{value}</p>
-      {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className={`mt-1 text-xl font-semibold tabular-nums ${cls ?? ""}`}>{value}</p>
+        {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
+      </CardContent>
+    </Card>
   );
 }

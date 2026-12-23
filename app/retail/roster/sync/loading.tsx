@@ -1,5 +1,5 @@
 import { PageLoading } from "@/components/page-loading";
 
 export default function Loading() {
-  return <PageLoading title="Sync roster from the old app" />;
+  return <PageLoading title="Sync roster from the old app" kind="form" />;
 }

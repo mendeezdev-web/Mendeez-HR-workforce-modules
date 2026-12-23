@@ -1,5 +1,5 @@
 import { PageLoading } from "@/components/page-loading";
 
 export default function Loading() {
-  return <PageLoading title="Finance: vendor aging" />;
+  return <PageLoading title="Finance: vendor aging" kind="table" />;
 }

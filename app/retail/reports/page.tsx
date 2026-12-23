@@ -6,6 +6,9 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
 import { getRetailReport, readReportQuery } from "@/lib/live/retail-reports";
@@ -133,12 +136,12 @@ export default async function RetailReportsPage({
           <input type="hidden" name="cmp" value={q.cmp} />
           <input type="hidden" name="period" value="custom" />
           {q.shop ? <input type="hidden" name="shop" value={q.shop} /> : null}
-          <label className="text-sm">
-            From <input type="date" name="from" defaultValue={q.from} className="ml-1 rounded-md border bg-background px-2 py-1" />
-          </label>
-          <label className="text-sm">
-            To <input type="date" name="to" defaultValue={q.to} className="ml-1 rounded-md border bg-background px-2 py-1" />
-          </label>
+          <Label className="leading-normal font-normal">
+            From <Input type="date" name="from" defaultValue={q.from} className="w-auto" />
+          </Label>
+          <Label className="leading-normal font-normal">
+            To <Input type="date" name="to" defaultValue={q.to} className="w-auto" />
+          </Label>
           <Button type="submit" variant="outline">
             Apply
           </Button>
@@ -149,7 +152,11 @@ export default async function RetailReportsPage({
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
-      {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">{error}</p> : null}
+      {error ? (
+        <Card className="mt-4">
+          <CardContent>{error}</CardContent>
+        </Card>
+      ) : null}
       {data && "score" in data ? <Score data={data.score} many={data.score.many} period={q.period} clabel={q.clabel} /> : null}
       {data && "hourly" in data ? <Hourly hourly={data.hourly} /> : null}
       {data && "days" in data ? <Days rows={data.days} total={data.dayTotal} clabel={q.clabel} today={data.includesToday} fullMonth={q.cmp === "lym"} /> : null}
@@ -192,7 +199,7 @@ function Score({
         ) : null}
         {many && data.unnamed ? <span className="text-red-700"> · {data.unnamed} shop{data.unnamed === 1 ? "" : "s"} with no manager named</span> : null}
       </p>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-2 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -212,7 +219,7 @@ function Score({
             ))}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <ReadMore
         text={`${many ? "Ranked by target achievement. " : ""}Month target is the branch's whole target for ${period === "mtd" ? "this month" : "every month in this period"}, and Of month % is the sales so far against it. Target to date is each month's target for the days in this period, weighted by the shop's usual weekday. Achievement and over / short use the sales and the target for those same days. Discount is the discount given divided by sales before discount. 30% or more is marked. Qty, UPT, and ASP use paid units.${data.partial ? " Some days in this period have no target, so they are left out of the target and the achievement." : ""}${period === "ytd" ? ` Financial year runs from 1 July. Year target set so far: ${money(data.fySet)}${data.fyMonths.length ? ` (${data.fyMonths.join(", ")})` : ""}. The other months have no target yet.` : ""}${data.includesToday ? " Today is still trading, so its sales are part of a day against a full-day target." : ""}`}
         lines={3}
@@ -259,7 +266,7 @@ function Hourly({ hourly }: { hourly: { date: string; single: boolean; rows: Hou
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-2 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -296,7 +303,7 @@ function Hourly({ hourly }: { hourly: { date: string; single: boolean; rows: Hou
             ))}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
     </>
   );
 }
@@ -348,7 +355,7 @@ function Days({ rows, total, clabel, today, fullMonth }: { rows: DayShop[]; tota
   const groups = ["Sales", "Invoices", "Units sold (paid)", "ATV", "UPT", "UPT incl. free pieces"];
   return (
     <>
-      <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-4 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -374,7 +381,7 @@ function Days({ rows, total, clabel, today, fullMonth }: { rows: DayShop[]; tota
             ))}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <ReadMore
         text={`Compared is ${clabel}. UPT is shown on paid units, and again with the free pieces added. Paper bags and hangers are not counted.${fullMonth ? " Full month last year is a whole month against the days so far, so read it as the size of last year's month." : ""}${today ? " Today is still trading, so it is part of a day against a full day." : ""}`}
         lines={3}
@@ -422,7 +429,7 @@ function Categories({
 }) {
   return (
     <>
-      <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-4 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -467,7 +474,7 @@ function Categories({
             </TableRow>
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <Pager {...page} href={(n) => pageHref("/retail/reports", { ...keep(q), page: rawPage }, n)} />
       <p className="mt-2 text-sm text-muted-foreground">Qty is paid units. Value is sales net of returns, including GST.</p>
     </>
@@ -499,7 +506,7 @@ function Months({ months }: { months: { year: number; rows: KpiRow[]; flagged: b
 
 function KpiTable({ rows, first }: { rows: KpiRow[]; first: string }) {
   return (
-    <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+    <Card className="mt-2 py-0"><CardContent className="px-0">
       <Table>
         <TableHeader>
           <TableRow>
@@ -544,14 +551,14 @@ function KpiTable({ rows, first }: { rows: KpiRow[]; first: string }) {
           ))}
         </TableBody>
       </Table>
-    </div>
+    </CardContent></Card>
   );
 }
 
 function Targets({ targets }: { targets: { year: number; rows: TargetRow[] } }) {
   return (
     <>
-      <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-4 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -587,7 +594,7 @@ function Targets({ targets }: { targets: { year: number; rows: TargetRow[] } }) 
             ))}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <ReadMore text="The month-to-date target is the month target times the share of the month that is complete, weighted by each shop's usual weekday. Per day required is what is left divided by the days left, including today. Per day going is sales divided by the days with sales. Targets start in June 2026." lines={3} className="mt-2 text-sm text-muted-foreground" />
     </>
   );
@@ -597,7 +604,7 @@ function Space({ space }: { space: { rows: SpaceRow[]; total: SpaceRow | null; f
   const rows = space.total ? [...space.rows, space.total] : space.rows;
   return (
     <>
-      <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-4 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -627,7 +634,7 @@ function Space({ space }: { space: { rows: SpaceRow[]; total: SpaceRow | null; f
             ))}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <ReadMore
         text={`Sales and target per sq ft follow the period above. Frontage is blank. Staff is the shop roster${space.flagged ? "; a shop without a roster this month counts the people who made a sale" : ""}. Rent plus mall charges as a percent of sales is the rent for the days in the period divided by sales in those days.${space.longEnough ? "" : " Choose 7 days or more to see that percent."}`}
         lines={3}

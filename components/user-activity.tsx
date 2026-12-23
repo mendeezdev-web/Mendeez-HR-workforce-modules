@@ -1,9 +1,15 @@
 // Pieces shared by the Users screens (/users, /users/[email]) and My profile (/profile). Server components only:
-// the forms post to server actions, and a session's pages open with <details>, so nothing here needs the browser.
+// the forms post to server actions, and a session's pages open in a Disclosure, so nothing here is browser code.
 import { MODULES, ONLINE_MS, PROFILE_FIELDS, ROLES, SESSION_MS, TZ, USERS_RANGES, USERS_TONE } from "@/lib/constants";
 import type { LinkTab, LoginRow, Person, SessionView, UserEvent, UserProfile, UsersStatus } from "@/lib/types";
 import Link from "next/link";
+import type { CSSProperties } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Disclosure } from "@/components/disclosure";
 import { LinkTabs } from "@/components/link-tabs";
 import { deviceOf, deviceText, pageLabel, sessionEnd, topPages } from "@/lib/services/user-activity";
 import { shopByCode } from "@/lib/shops";
@@ -113,20 +119,29 @@ export function Tiles({ items }: { items: { label: string; value: string | numbe
             {t.note ? <p className="mt-0.5 text-xs text-muted-foreground">{t.note}</p> : null}
           </>
         );
-        if (!t.href) return <div key={t.label} className={cn(card, "px-4 py-3")}>{body}</div>;
+        if (!t.href) {
+          return (
+            <Card key={t.label} className="py-0">
+              <CardContent className="px-4 py-3">{body}</CardContent>
+            </Card>
+          );
+        }
         return (
           <Link
             key={t.label}
             href={t.href}
             aria-current={t.current ? "true" : undefined}
             title={t.current ? "Showing these people. Click to show everyone again." : "Click to show these people"}
-            className={cn(
-              card,
-              "block px-4 py-3 transition hover:bg-foreground/[0.04] hover:ring-foreground/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              t.current && "ring-2 ring-foreground/60 bg-foreground/[0.04]",
-            )}
+            className="group block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {body}
+            <Card
+              className={cn(
+                "h-full py-0 transition group-hover:bg-foreground/[0.04] group-hover:ring-foreground/25",
+                t.current && "ring-2 ring-foreground/60 bg-foreground/[0.04]",
+              )}
+            >
+              <CardContent className="px-4 py-3">{body}</CardContent>
+            </Card>
           </Link>
         );
       })}
@@ -155,54 +170,58 @@ export function PersonCard({ p, profile, status, latest, now }: { p: Person; pro
   const cur = currentSession(latest, now);
   const facts = PROFILE_FIELDS.filter((f) => f.key !== "about" && profile[f.key]).map((f) => ({ label: f.label, value: profile[f.key] as string }));
   return (
-    <section className={cn(card, "p-4")}>
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-foreground text-lg font-semibold text-background" aria-hidden>
-          {initials(p)}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-lg font-semibold">{p.name || p.email}</p>
-          <p className="text-sm text-muted-foreground">{p.email}</p>
-          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <Status status={status} />
-            <span className="text-muted-foreground">{roleLabel(p.role)}</span>
-            <span className="text-muted-foreground">{placeOf(p)}</span>
-            {p.active ? null : <span className="font-medium text-destructive">Access off</span>}
-          </p>
-          {cur ? (
-            <p className="mt-1 text-sm text-muted-foreground">
-              Signed in at {clock(cur.since)} · <span className="font-medium text-foreground">{span(cur.ms)} so far</span> · signs out at {clock(cur.endsAt)}
-            </p>
-          ) : latest ? (
-            <p className="mt-1 text-sm text-muted-foreground">Last signed in {when(latest.signed_in_at)}</p>
-          ) : null}
-        </div>
-      </div>
-      {facts.length ? (
-        <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
-          {facts.map((f) => (
-            <div key={f.label}>
-              <dt className="text-xs text-muted-foreground">{f.label}</dt>
-              <dd>{f.value}</dd>
+    <section>
+      <Card>
+        <CardContent>
+          <div className="flex flex-wrap items-start gap-4">
+            <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-foreground text-lg font-semibold text-background" aria-hidden>
+              {initials(p)}
             </div>
-          ))}
-        </dl>
-      ) : null}
-      {profile.about ? <p className="mt-3 whitespace-pre-line text-sm">{profile.about}</p> : null}
-      <div className="mt-4">
-        <p className="text-xs text-muted-foreground">Screens this role opens</p>
-        <p className="mt-1 flex flex-wrap gap-1.5">
-          {p.modules.length ? (
-            p.modules.map((m) => (
-              <span key={m} className="rounded-md bg-muted px-2 py-0.5 text-xs">
-                {pageLabel(MODULE_HREF[m] || `/${m}`)}
-              </span>
-            ))
-          ) : (
-            <span className="text-sm text-muted-foreground">None</span>
-          )}
-        </p>
-      </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-lg font-semibold">{p.name || p.email}</p>
+              <p className="text-sm text-muted-foreground">{p.email}</p>
+              <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                <Status status={status} />
+                <span className="text-muted-foreground">{roleLabel(p.role)}</span>
+                <span className="text-muted-foreground">{placeOf(p)}</span>
+                {p.active ? null : <span className="font-medium text-destructive">Access off</span>}
+              </p>
+              {cur ? (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Signed in at {clock(cur.since)} · <span className="font-medium text-foreground">{span(cur.ms)} so far</span> · signs out at {clock(cur.endsAt)}
+                </p>
+              ) : latest ? (
+                <p className="mt-1 text-sm text-muted-foreground">Last signed in {when(latest.signed_in_at)}</p>
+              ) : null}
+            </div>
+          </div>
+          {facts.length ? (
+            <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+              {facts.map((f) => (
+                <div key={f.label}>
+                  <dt className="text-xs text-muted-foreground">{f.label}</dt>
+                  <dd>{f.value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+          {profile.about ? <p className="mt-3 whitespace-pre-line text-sm">{profile.about}</p> : null}
+          <div className="mt-4">
+            <p className="text-xs text-muted-foreground">Screens this role opens</p>
+            <p className="mt-1 flex flex-wrap gap-1.5">
+              {p.modules.length ? (
+                p.modules.map((m) => (
+                  <Badge key={m} variant="secondary" className="rounded-md font-normal">
+                    {pageLabel(MODULE_HREF[m] || `/${m}`)}
+                  </Badge>
+                ))
+              ) : (
+                <span className="text-sm text-muted-foreground">None</span>
+              )}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
     </section>
   );
 }
@@ -221,67 +240,75 @@ export function SessionsTable({
   /** The form that ends one session; left out where ending is not allowed. Gets `sid` added. */
   end?: { action: (fd: FormData) => Promise<void>; hidden: Record<string, string> };
 }) {
-  if (!sessions.length) return <p className={cn(card, "mt-3 p-4 text-sm text-muted-foreground")}>No sign-ins in this range.</p>;
+  if (!sessions.length) {
+    return (
+      <Card className="mt-3">
+        <CardContent className="text-muted-foreground">No sign-ins in this range.</CardContent>
+      </Card>
+    );
+  }
   return (
-    <div className={cn(card, "mt-3 overflow-x-auto")}>
-      <table className="w-full text-left text-sm">
-        <thead className="text-xs text-muted-foreground">
-          <tr className="border-b border-foreground/10">
-            <th className="px-3 py-2 font-medium">Signed in</th>
-            <th className="px-3 py-2 font-medium">Ended</th>
-            <th className="px-3 py-2 font-medium">Signed in for</th>
-            <th className="px-3 py-2 font-medium">Time in app</th>
-            <th className="px-3 py-2 font-medium">Pages</th>
-            <th className="px-3 py-2 font-medium">Device</th>
-            <th className="px-3 py-2 font-medium">From (IP)</th>
-            <th className="px-3 py-2 font-medium">Method</th>
-            <th className="px-3 py-2 font-medium"></th>
-          </tr>
-        </thead>
-        <tbody>
-          {sessions.map((s) => {
-            const mine = !!mySid && s.id === mySid;
-            return (
-              <tr key={s.id || s.signedIn} className="border-b border-foreground/5 last:border-0 align-top">
-                <td className="px-3 py-2 whitespace-nowrap">
-                  {when(s.signedIn)}
-                  {mine ? <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">This device</p> : null}
-                </td>
-                <td className="px-3 py-2 whitespace-nowrap">
-                  {s.signedOut ? (
-                    when(s.signedOut)
-                  ) : s.open ? (
-                    <span className="text-amber-700 dark:text-amber-400">
-                      Still open · seen {clock(s.lastSeen)}
-                      <span className="block text-xs text-muted-foreground">signs out at {clock(new Date(new Date(s.signedIn).getTime() + SESSION_MS).toISOString())}</span>
-                    </span>
-                  ) : (
-                    <span className="text-muted-foreground">Expired · last seen {when(s.lastSeen)}</span>
-                  )}
-                </td>
-                <td className="px-3 py-2 tabular-nums">{span(s.ms)}</td>
-                <td className="px-3 py-2 tabular-nums">{s.steps.length ? span(s.steps.reduce((a, st) => a + (st.ms || 0), 0)) : ""}</td>
-                <td className="px-3 py-2 tabular-nums">{s.steps.length || ""}</td>
-                <td className="px-3 py-2">{deviceText(s.device)}</td>
-                <td className="px-3 py-2 font-mono text-xs">{s.ip || ""}</td>
-                <td className="px-3 py-2 text-muted-foreground">{s.method === "password" ? "Password" : "Email code"}</td>
-                <td className="px-3 py-2 text-right">
-                  {end && s.open && s.id && !mine ? (
-                    <form action={end.action}>
-                      {Object.entries(end.hidden).map(([k, v]) => (
-                        <input key={k} type="hidden" name={k} value={v} />
-                      ))}
-                      <input type="hidden" name="sid" value={s.id} />
-                      <Button type="submit" variant="outline" size="sm">End</Button>
-                    </form>
-                  ) : null}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <Card className="mt-3 py-0">
+      <CardContent className="px-0">
+        <Table>
+          <TableHeader>
+            <TableRow className="border-foreground/10">
+              <TableHead className="h-auto py-2">Signed in</TableHead>
+              <TableHead className="h-auto py-2">Ended</TableHead>
+              <TableHead className="h-auto py-2">Signed in for</TableHead>
+              <TableHead className="h-auto py-2">Time in app</TableHead>
+              <TableHead className="h-auto py-2">Pages</TableHead>
+              <TableHead className="h-auto py-2">Device</TableHead>
+              <TableHead className="h-auto py-2">From (IP)</TableHead>
+              <TableHead className="h-auto py-2">Method</TableHead>
+              <TableHead className="h-auto py-2"></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {sessions.map((s) => {
+              const mine = !!mySid && s.id === mySid;
+              return (
+                <TableRow key={s.id || s.signedIn} className="border-foreground/5 [&>td]:align-top">
+                  <TableCell className="py-2 whitespace-nowrap">
+                    {when(s.signedIn)}
+                    {mine ? <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">This device</p> : null}
+                  </TableCell>
+                  <TableCell className="py-2 whitespace-nowrap">
+                    {s.signedOut ? (
+                      when(s.signedOut)
+                    ) : s.open ? (
+                      <span className="text-amber-700 dark:text-amber-400">
+                        Still open · seen {clock(s.lastSeen)}
+                        <span className="block text-xs text-muted-foreground">signs out at {clock(new Date(new Date(s.signedIn).getTime() + SESSION_MS).toISOString())}</span>
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">Expired · last seen {when(s.lastSeen)}</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="py-2 tabular-nums">{span(s.ms)}</TableCell>
+                  <TableCell className="py-2 tabular-nums">{s.steps.length ? span(s.steps.reduce((a, st) => a + (st.ms || 0), 0)) : ""}</TableCell>
+                  <TableCell className="py-2 tabular-nums">{s.steps.length || ""}</TableCell>
+                  <TableCell className="py-2">{deviceText(s.device)}</TableCell>
+                  <TableCell className="py-2 font-mono text-xs">{s.ip || ""}</TableCell>
+                  <TableCell className="py-2 text-muted-foreground">{s.method === "password" ? "Password" : "Email code"}</TableCell>
+                  <TableCell className="py-2 text-right">
+                    {end && s.open && s.id && !mine ? (
+                      <form action={end.action}>
+                        {Object.entries(end.hidden).map(([k, v]) => (
+                          <input key={k} type="hidden" name={k} value={v} />
+                        ))}
+                        <input type="hidden" name="sid" value={s.id} />
+                        <Button type="submit" variant="outline" size="sm">End</Button>
+                      </form>
+                    ) : null}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -292,14 +319,22 @@ export function SessionsTable({
 export function Journey({ sessions, ready, linkPages }: { sessions: SessionView[]; ready: boolean; linkPages: boolean }) {
   if (!ready) {
     return (
-      <p className={cn(card, "mt-3 p-4 text-sm text-muted-foreground")}>
-        Page visits are not being recorded yet: the activity table has not been created in the database. Run
-        scripts/sql/user-events.sql once in the Supabase SQL editor; visits are recorded from then on.
-      </p>
+      <Card className="mt-3">
+        <CardContent className="text-muted-foreground">
+          Page visits are not being recorded yet: the activity table has not been created in the database. Run
+          scripts/sql/user-events.sql once in the Supabase SQL editor; visits are recorded from then on.
+        </CardContent>
+      </Card>
     );
   }
   const withSteps = sessions.filter((s) => s.steps.length);
-  if (!withSteps.length) return <p className={cn(card, "mt-3 p-4 text-sm text-muted-foreground")}>No pages recorded in this range.</p>;
+  if (!withSteps.length) {
+    return (
+      <Card className="mt-3">
+        <CardContent className="text-muted-foreground">No pages recorded in this range.</CardContent>
+      </Card>
+    );
+  }
   const days = withSteps.map((s) => dayOf(s.signedIn));
   return (
     <div className="mt-3 grid gap-2">
@@ -310,34 +345,45 @@ export function Journey({ sessions, ready, linkPages }: { sessions: SessionView[
         return (
           <div key={s.id}>
             {head ? <p className="mt-2 mb-1 text-xs font-medium text-muted-foreground">{head}</p> : null}
-            <details open={i === 0} className={cn(card, "group")}>
-              <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
-                <span className="font-medium tabular-nums">
-                  {clock(s.signedIn)}–{s.signedOut ? clock(s.signedOut) : s.open ? "now" : clock(s.lastSeen)}
-                </span>
-                <span className="text-muted-foreground">{s.steps.length} pages · {span(total)} in app</span>
-                <span className="text-muted-foreground">{deviceText(s.device)}</span>
-                <span className="ml-auto text-xs text-muted-foreground group-open:hidden">Show</span>
-                <span className="ml-auto hidden text-xs text-muted-foreground group-open:inline">Hide</span>
-              </summary>
-              <ol className="border-t border-foreground/10 px-4 py-2">
-                {s.steps.map((st, n) => (
-                  <li key={`${st.at}-${n}`} className="relative flex gap-3 py-1.5 pl-5 text-sm">
-                    <span aria-hidden className="absolute top-3 left-1 size-2 rounded-full bg-foreground/40" />
-                    {n < s.steps.length - 1 ? <span aria-hidden className="absolute top-5 bottom-[-6px] left-[7px] w-px bg-foreground/15" /> : null}
-                    <span className="w-16 shrink-0 tabular-nums text-muted-foreground">{clock(st.at)}</span>
-                    <span className="min-w-0 flex-1">
-                      {linkPages ? (
-                        <Link href={st.path} className="hover:underline">{st.label}</Link>
-                      ) : (
-                        st.label
-                      )}
-                    </span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">{st.ms == null ? "" : span(st.ms)}</span>
-                  </li>
-                ))}
-              </ol>
-            </details>
+            <Card className="py-0">
+              <CardContent className="px-0">
+                <Disclosure
+                  key={String(i === 0)}
+                  defaultOpen={i === 0}
+                  triggerClassName="flex-wrap items-center justify-start gap-x-3 gap-y-1 px-4 py-3 font-normal hover:no-underline **:data-[slot=accordion-trigger-icon]:ml-0"
+                  contentClassName="pb-0"
+                  summary={
+                    <>
+                      <span className="font-medium tabular-nums">
+                        {clock(s.signedIn)}–{s.signedOut ? clock(s.signedOut) : s.open ? "now" : clock(s.lastSeen)}
+                      </span>
+                      <span className="text-muted-foreground">{s.steps.length} pages · {span(total)} in app</span>
+                      <span className="text-muted-foreground">{deviceText(s.device)}</span>
+                      <span className="ml-auto text-xs text-muted-foreground group-aria-expanded/accordion-trigger:hidden">Show</span>
+                      <span className="ml-auto hidden text-xs text-muted-foreground group-aria-expanded/accordion-trigger:inline">Hide</span>
+                    </>
+                  }
+                >
+                  <ol className="border-t border-foreground/10 px-4 py-2">
+                    {s.steps.map((st, n) => (
+                      <li key={`${st.at}-${n}`} className="relative flex gap-3 py-1.5 pl-5 text-sm">
+                        <span aria-hidden className="absolute top-3 left-1 size-2 rounded-full bg-foreground/40" />
+                        {n < s.steps.length - 1 ? <span aria-hidden className="absolute top-5 bottom-[-6px] left-[7px] w-px bg-foreground/15" /> : null}
+                        <span className="w-16 shrink-0 tabular-nums text-muted-foreground">{clock(st.at)}</span>
+                        <span className="min-w-0 flex-1">
+                          {linkPages ? (
+                            <Link href={st.path} className="hover:underline">{st.label}</Link>
+                          ) : (
+                            st.label
+                          )}
+                        </span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">{st.ms == null ? "" : span(st.ms)}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </Disclosure>
+              </CardContent>
+            </Card>
           </div>
         );
       })}
@@ -350,21 +396,23 @@ export function TopPages({ sessions }: { sessions: SessionView[] }) {
   if (!top.length) return null;
   const max = top[0].count;
   return (
-    <section className={cn(card, "p-4")}>
-      <h3 className="text-sm font-medium">Most used screens</h3>
-      <ul className="mt-3 grid gap-2">
-        {top.map((t) => (
-          <li key={t.label} className="text-sm">
-            <div className="flex justify-between gap-3">
-              <span className="truncate">{t.label}</span>
-              <span className="shrink-0 tabular-nums text-muted-foreground">{t.count}× · {span(t.ms)}</span>
-            </div>
-            <div className="mt-1 h-1.5 rounded-full bg-muted">
-              <div className="h-1.5 rounded-full bg-foreground/70" style={{ width: `${Math.max(4, (t.count / max) * 100)}%` }} />
-            </div>
-          </li>
-        ))}
-      </ul>
+    <section>
+      <Card className="h-full">
+        <CardContent>
+          <h3 className="text-sm font-medium">Most used screens</h3>
+          <ul className="mt-3 grid gap-2">
+            {top.map((t, i) => (
+              <li key={t.label} className="text-sm">
+                <div className="flex justify-between gap-3">
+                  <span className="truncate">{t.label}</span>
+                  <span className="shrink-0 tabular-nums text-muted-foreground">{t.count}× · {span(t.ms)}</span>
+                </div>
+                <Progress value={Math.max(4, (t.count / max) * 100)} aria-hidden className="mt-1" trackClassName="h-1.5" indicatorClassName="chart-grow-x rounded-full bg-foreground/70" style={{ "--i": i } as CSSProperties} />
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
     </section>
   );
 }
@@ -383,18 +431,22 @@ export function Devices({ logins }: { logins: LoginRow[] }) {
   const rows = [...by.values()].sort((a, b) => b.last.localeCompare(a.last));
   if (!rows.length) return null;
   return (
-    <section className={cn(card, "p-4")}>
-      <h3 className="text-sm font-medium">Devices</h3>
-      <ul className="mt-3 grid gap-2 text-sm">
-        {rows.map((d) => (
-          <li key={d.text}>
-            <p>{d.text}</p>
-            <p className="text-xs text-muted-foreground">
-              {d.count} sign-in{d.count === 1 ? "" : "s"} · last {when(d.last)} · {d.ips.size} address{d.ips.size === 1 ? "" : "es"}
-            </p>
-          </li>
-        ))}
-      </ul>
+    <section>
+      <Card className="h-full">
+        <CardContent>
+          <h3 className="text-sm font-medium">Devices</h3>
+          <ul className="mt-3 grid gap-2 text-sm">
+            {rows.map((d) => (
+              <li key={d.text}>
+                <p>{d.text}</p>
+                <p className="text-xs text-muted-foreground">
+                  {d.count} sign-in{d.count === 1 ? "" : "s"} · last {when(d.last)} · {d.ips.size} address{d.ips.size === 1 ? "" : "es"}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
     </section>
   );
 }
@@ -403,33 +455,41 @@ export function Devices({ logins }: { logins: LoginRow[] }) {
 export function SecurityList({ events, ready }: { events: UserEvent[]; ready: boolean }) {
   if (!ready) return null;
   const rows = events.filter((e) => e.kind === "signin_failed" || e.kind === "session_ended").reverse();
-  if (!rows.length) return <p className={cn(card, "mt-3 p-4 text-sm text-muted-foreground")}>No failed sign-ins or ended sessions in this range.</p>;
+  if (!rows.length) {
+    return (
+      <Card className="mt-3">
+        <CardContent className="text-muted-foreground">No failed sign-ins or ended sessions in this range.</CardContent>
+      </Card>
+    );
+  }
   return (
-    <div className={cn(card, "mt-3 overflow-x-auto")}>
-      <table className="w-full text-left text-sm">
-        <thead className="text-xs text-muted-foreground">
-          <tr className="border-b border-foreground/10">
-            <th className="px-3 py-2 font-medium">When</th>
-            <th className="px-3 py-2 font-medium">What</th>
-            <th className="px-3 py-2 font-medium">Device</th>
-            <th className="px-3 py-2 font-medium">From (IP)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((e, i) => (
-            <tr key={`${e.at}-${i}`} className="border-b border-foreground/5 last:border-0">
-              <td className="px-3 py-2 whitespace-nowrap">{when(e.at)}</td>
-              <td className={cn("px-3 py-2", e.kind === "signin_failed" && "text-destructive")}>
-                {e.kind === "signin_failed" ? "Failed sign-in" : "Session ended"}
-                {e.detail ? <span className="text-muted-foreground"> · {e.detail}</span> : null}
-              </td>
-              <td className="px-3 py-2">{e.kind === "signin_failed" ? deviceText(deviceOf(e.user_agent)) : ""}</td>
-              <td className="px-3 py-2 font-mono text-xs">{e.ip || ""}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Card className="mt-3 py-0">
+      <CardContent className="px-0">
+        <Table>
+          <TableHeader>
+            <TableRow className="border-foreground/10">
+              <TableHead className="h-auto py-2">When</TableHead>
+              <TableHead className="h-auto py-2">What</TableHead>
+              <TableHead className="h-auto py-2">Device</TableHead>
+              <TableHead className="h-auto py-2">From (IP)</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((e, i) => (
+              <TableRow key={`${e.at}-${i}`} className="border-foreground/5">
+                <TableCell className="py-2 whitespace-nowrap">{when(e.at)}</TableCell>
+                <TableCell className={cn("py-2", e.kind === "signin_failed" && "text-destructive")}>
+                  {e.kind === "signin_failed" ? "Failed sign-in" : "Session ended"}
+                  {e.detail ? <span className="text-muted-foreground"> · {e.detail}</span> : null}
+                </TableCell>
+                <TableCell className="py-2">{e.kind === "signin_failed" ? deviceText(deviceOf(e.user_agent)) : ""}</TableCell>
+                <TableCell className="py-2 font-mono text-xs">{e.ip || ""}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
   );
 }
 

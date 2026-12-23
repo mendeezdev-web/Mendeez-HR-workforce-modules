@@ -1,5 +1,5 @@
 import { PageLoading } from "@/components/page-loading";
 
 export default function Loading() {
-  return <PageLoading title="Catalog sorter" />;
+  return <PageLoading title="Catalog sorter" kind="table" />;
 }

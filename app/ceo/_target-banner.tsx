@@ -1,5 +1,6 @@
 import type { TargetBannerTargetsDoc } from "@/lib/types";
 import Link from "next/link";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { pakistanNow } from "@/lib/cron/promote-month";
 import { readAppConfig } from "@/lib/live/app-config";
 import { getLiveProjection } from "@/lib/live/projection-live";
@@ -29,10 +30,12 @@ export async function TargetBanner() {
   }
   if (!msg) return null;
   return (
-    <div className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
-      <p className="font-medium">{msg.title}</p>
-      <p className="mt-1 whitespace-pre-line">{msg.body}</p>
-      <Link href="/ceo/targets" className="mt-2 inline-block underline">Open sales targets</Link>
-    </div>
+    <Alert variant="warning" className="mt-4 rounded-xl p-4">
+      <AlertDescription className="text-inherit">
+        <p className="font-medium">{msg.title}</p>
+        <p className="mt-1 whitespace-pre-line">{msg.body}</p>
+        <Link href="/ceo/targets" className="mt-2 inline-block underline">Open sales targets</Link>
+      </AlertDescription>
+    </Alert>
   );
 }

@@ -2,10 +2,15 @@
 // lib/actions/self-audit.ts. The book quantities are never sent here: the rows only carry names and sizes.
 import { ArticleThumb } from "@/components/article-thumb";
 import { Info } from "@/components/info";
+import { Disclosure } from "@/components/disclosure";
 import { REASON_ERROR_TEXT, SELF_AUDIT_FORMS_MESSAGES } from "@/lib/constants";
 import type { CountView } from "@/lib/types";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { SlipField } from "@/components/cash-forms";
 import { CountDraftForm } from "@/components/count-draft-form";
@@ -18,9 +23,9 @@ export function CountNotice({ flag, left }: { flag: string | undefined; left: st
   if (!hit) return null;
   const [tone, text] = hit;
   return (
-    <p className={`mt-3 rounded-md px-3 py-2 text-sm ${tone === "red" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"}`}>
-      {text.replace("{left}", left || "0")}
-    </p>
+    <Alert variant={tone === "red" ? "error" : "success"} className="mt-3 px-3">
+      <AlertDescription className="text-inherit">{text.replace("{left}", left || "0")}</AlertDescription>
+    </Alert>
   );
 }
 
@@ -28,33 +33,35 @@ function SizeInputs({ id, sizes }: { id: string; sizes: { bc: string; size: stri
   return (
     <div className="flex w-full flex-wrap gap-2">
       {sizes.map((s) => (
-        <label key={s.bc} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Label key={s.bc} className="gap-1.5 text-xs leading-normal font-normal text-muted-foreground">
           <span className="min-w-6 text-right font-medium">{s.size}</span>
-          <input name={`s|${id}|${s.bc}`} type="number" inputMode="numeric" min={0} step={1} className={SIZE_INPUT} />
-        </label>
+          <Input name={`s|${id}|${s.bc}`} type="number" inputMode="numeric" min={0} step={1} className={SIZE_INPUT} />
+        </Label>
       ))}
     </div>
   );
 }
 
 // Big enough to hit with a thumb, and the number is typed at 16px so a phone does not zoom in on focus.
-const COUNT_INPUT = "h-10 w-24 shrink-0 rounded-lg border bg-background px-3 text-right text-base tabular-nums outline-none placeholder:text-sm placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
-const SIZE_INPUT = "h-10 w-16 rounded-lg border bg-background px-2 text-right text-base tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
+const COUNT_INPUT = "h-10 w-24 shrink-0 bg-background px-3 text-right text-base tabular-nums placeholder:text-sm placeholder:text-muted-foreground/70 md:text-base";
+const SIZE_INPUT = "h-10 w-16 bg-background px-2 text-right text-base tabular-nums md:text-base";
 const COUNT_GRID = "mt-3 grid items-start gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4";
 
 /** One card to count: the design and colour on the left, the box (or the size boxes underneath) on the right. */
 function CountCard({ row, children }: { row: { design: string; desc?: string | null; colour?: string | null; img?: string | null }; children: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl bg-card px-3 py-2.5 ring-1 ring-foreground/10 focus-within:ring-2 focus-within:ring-ring/60">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <ArticleThumb src={row.img} size={48} />
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium">{row.design}{row.colour ? <span className="font-normal text-muted-foreground"> · {row.colour}</span> : null}</p>
-          {row.desc ? <p className="truncate text-xs text-muted-foreground">{row.desc}</p> : null}
+    <Card className="py-0 focus-within:ring-2 focus-within:ring-ring/60">
+      <CardContent className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <ArticleThumb src={row.img} size={48} />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium">{row.design}{row.colour ? <span className="font-normal text-muted-foreground"> · {row.colour}</span> : null}</p>
+            {row.desc ? <p className="truncate text-xs text-muted-foreground">{row.desc}</p> : null}
+          </div>
         </div>
-      </div>
-      {children}
-    </div>
+        {children}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -83,8 +90,8 @@ export function CountForm({ view, shop }: { view: CountView; shop: string }) {
       <h2 className="text-base font-semibold">Today&apos;s count</h2>
       <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         {view.area ? <span>{area.replace(/\. $/, "")}</span> : null}
-        {view.code ? <span className="rounded-full bg-muted px-2 py-0.5 tabular-nums">Code {view.code}</span> : null}
-        <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800">Due by {view.deadline}</span>
+        {view.code ? <Badge variant="secondary" className="bg-muted font-normal text-muted-foreground tabular-nums">Code {view.code}</Badge> : null}
+        <Badge variant="secondary" className="bg-amber-100 text-amber-800">Due by {view.deadline}</Badge>
       </p>
     </div>
   );
@@ -108,7 +115,7 @@ export function CountForm({ view, shop }: { view: CountView; shop: string }) {
               {row.sizesRequired ? (
                 <SizeInputs id={row.id} sizes={row.sizes} />
               ) : (
-                <input name={`n|${row.id}`} type="number" inputMode="numeric" min={0} step={1} placeholder="Pieces" aria-label={`Pieces of ${row.design}${row.colour ? " " + row.colour : ""}`} className={COUNT_INPUT} />
+                <Input name={`n|${row.id}`} type="number" inputMode="numeric" min={0} step={1} placeholder="Pieces" aria-label={`Pieces of ${row.design}${row.colour ? " " + row.colour : ""}`} className={COUNT_INPUT} />
               )}
             </CountCard>
           ))}
@@ -144,35 +151,41 @@ export function CountForm({ view, shop }: { view: CountView; shop: string }) {
           {view.unexplained} {view.unexplained === 1 ? "card is" : "cards are"} still off after the recount. Give each one a reason and one photo of the counted pieces{view.code ? <> with the code <span className="font-semibold tabular-nums">{view.code}</span> written on paper</> : null}. Today&apos;s count closes when every card has its reason.
         </p>
         {!view.reasons.length ? (
-          <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">No reasons are set up for the stock count yet, so a reason cannot be saved. Ask head office to add them to the stock count settings.</p>
+          <Alert variant="error" className="mt-3 px-3">
+            <AlertDescription className="text-inherit">No reasons are set up for the stock count yet, so a reason cannot be saved. Ask head office to add them to the stock count settings.</AlertDescription>
+          </Alert>
         ) : (
           <div className="mt-3 grid items-start gap-3 lg:grid-cols-2">
             {view.explain.map((row) => (
-              <form key={row.id} action={explainCount} className="flex flex-col gap-3 rounded-xl bg-card p-3 ring-1 ring-foreground/10">
-                {shopField}
-                <input type="hidden" name="id" value={row.id} />
-                <div className="flex min-w-0 items-center gap-3">
-                  <ArticleThumb src={row.img} size={48} />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{row.design}{row.colour ? <span className="font-normal text-muted-foreground"> · {row.colour}</span> : null}</p>
-                    {row.desc ? <p className="truncate text-xs text-muted-foreground">{row.desc}</p> : null}
-                  </div>
-                </div>
-                <label className="flex flex-col gap-1 text-sm">
-                  Reason
-                  <NativeSelect name="reason" required defaultValue="">
-                    <NativeSelectOption value="" disabled>Pick a reason</NativeSelectOption>
-                    {view.reasons.map((reason) => <NativeSelectOption key={reason.key} value={reason.key}>{reason.label}{reason.ur ? ` · ${reason.ur}` : ""}</NativeSelectOption>)}
-                  </NativeSelect>
-                </label>
-                <label className="flex flex-col gap-1 text-sm">
-                  A few words (optional)
-                  <Input name="note" maxLength={200} placeholder="What happened" />
-                </label>
-                <SlipField label="Photo of the counted pieces" required />
-                <div>
-                  <Button type="submit" size="sm">Save the reason</Button>
-                </div>
+              <form key={row.id} action={explainCount}>
+                <Card size="sm">
+                  <CardContent className="flex flex-col gap-3">
+                    {shopField}
+                    <input type="hidden" name="id" value={row.id} />
+                    <div className="flex min-w-0 items-center gap-3">
+                      <ArticleThumb src={row.img} size={48} />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{row.design}{row.colour ? <span className="font-normal text-muted-foreground"> · {row.colour}</span> : null}</p>
+                        {row.desc ? <p className="truncate text-xs text-muted-foreground">{row.desc}</p> : null}
+                      </div>
+                    </div>
+                    <Label className="flex-col items-stretch gap-1 leading-normal font-normal">
+                      Reason
+                      <NativeSelect name="reason" required defaultValue="">
+                        <NativeSelectOption value="" disabled>Pick a reason</NativeSelectOption>
+                        {view.reasons.map((reason) => <NativeSelectOption key={reason.key} value={reason.key}>{reason.label}{reason.ur ? ` · ${reason.ur}` : ""}</NativeSelectOption>)}
+                      </NativeSelect>
+                    </Label>
+                    <Label className="flex-col items-stretch gap-1 leading-normal font-normal">
+                      A few words (optional)
+                      <Input name="note" maxLength={200} placeholder="What happened" />
+                    </Label>
+                    <SlipField label="Photo of the counted pieces" required />
+                    <div>
+                      <Button type="submit" size="sm">Save the reason</Button>
+                    </div>
+                  </CardContent>
+                </Card>
               </form>
             ))}
           </div>
@@ -219,7 +232,11 @@ function ReasonRow({ shop, date, status, reasons }: { shop: string; date: string
 export function ReasonNotice({ flag }: { flag: string | undefined }) {
   const text = flag ? REASON_ERROR_TEXT[flag] : "";
   if (!text) return null;
-  return <p className={`mt-3 rounded-md px-3 py-2 text-sm ${flag === "reason-saved" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{text}</p>;
+  return (
+    <Alert variant={flag === "reason-saved" ? "success" : "error"} className="mt-3 px-3">
+      <AlertDescription className="text-inherit">{text}</AlertDescription>
+    </Alert>
+  );
 }
 
 /**
@@ -232,21 +249,28 @@ export function ReasonBox({ shop, need, reasons, today, todayOpen, todayRemark }
   return (
     <>
       {need.length ? (
-        <section className="mt-4 rounded-xl bg-red-50/40 p-4 ring-1 ring-red-200">
-          <h2 className="mb-1 text-sm font-medium">Tell us why · وجہ بتائیں{" "}<Info>These days were missed, finished late or not finished. Pick the reason and add a few words, so the area manager, finance and audit can see what happened.</Info></h2>
-          {need.map((x) => <ReasonRow key={x.date} shop={shop} date={x.date} status={x.status} reasons={reasons} />)}
+        <section className="mt-4">
+          <Card className="bg-red-50/40 ring-red-200">
+            <CardContent>
+              <h2 className="mb-1 text-sm font-medium">Tell us why · وجہ بتائیں{" "}<Info>These days were missed, finished late or not finished. Pick the reason and add a few words, so the area manager, finance and audit can see what happened.</Info></h2>
+              {need.map((x) => <ReasonRow key={x.date} shop={shop} date={x.date} status={x.status} reasons={reasons} />)}
+            </CardContent>
+          </Card>
         </section>
       ) : null}
       {todayOpen ? (
-        <section className="mt-4 rounded-xl bg-card px-4 py-3 text-sm ring-1 ring-foreground/10">
-          {todayRemark ? (
-            <p>Today: <span className="font-medium">{todayRemark.reason}</span>{todayRemark.note ? ` · ${todayRemark.note}` : ""} <span className="text-muted-foreground">({todayRemark.by})</span></p>
-          ) : (
-            <details>
-              <summary className="cursor-pointer">Can&apos;t count today? Tell us now · آج گنتی نہیں ہو سکتی؟</summary>
-              <ReasonRow shop={shop} date={today} status="pending" reasons={reasons} />
-            </details>
-          )}
+        <section className="mt-4">
+          <Card className="py-0">
+            <CardContent className="px-4 py-3">
+              {todayRemark ? (
+                <p>Today: <span className="font-medium">{todayRemark.reason}</span>{todayRemark.note ? ` · ${todayRemark.note}` : ""} <span className="text-muted-foreground">({todayRemark.by})</span></p>
+              ) : (
+                <Disclosure summary={<>Can&apos;t count today? Tell us now · آج گنتی نہیں ہو سکتی؟</>} triggerClassName="py-0 font-normal" contentClassName="px-1 pb-0">
+                  <ReasonRow shop={shop} date={today} status="pending" reasons={reasons} />
+                </Disclosure>
+              )}
+            </CardContent>
+          </Card>
         </section>
       ) : null}
     </>

@@ -1,5 +1,6 @@
 import { requireModule } from "@/lib/access";
 import { Shell } from "@/components/shell";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { supabaseConfigured } from "@/lib/api/supabase";
 import { getIntake } from "@/lib/live/ecom-intake";
@@ -38,23 +39,33 @@ export default async function EcomIntakePage() {
   return (
     <Shell title="Order intake" email={email} info={<>Orders as they arrive in Supabase, last 14 days, Pakistan time. Today is partial. Status changes (confirmed, dispatched, delivered) are not recorded there yet, so this shows intake only.</>}>
       
-      {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{error}</p> : null}
+      {error ? (
+        <Card className="mt-4">
+          <CardContent>{error}</CardContent>
+        </Card>
+      ) : null}
 
       {data ? (
         <>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">Orders</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">{data.orders.toLocaleString("en-US")}</p>
-            </div>
-            <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">Order value</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">{money(data.value)}</p>
-            </div>
-            <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">Cash on delivery</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">{pct(data.codShare)}</p>
-            </div>
+            <Card>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Orders</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums">{data.orders.toLocaleString("en-US")}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Order value</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums">{money(data.value)}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Cash on delivery</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums">{pct(data.codShare)}</p>
+              </CardContent>
+            </Card>
           </div>
 
           <div className="mt-6 overflow-x-auto">

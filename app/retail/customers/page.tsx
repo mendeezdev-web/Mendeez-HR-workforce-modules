@@ -8,6 +8,9 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
 import { customerWindow, getRetailCustomers, readCustomerPeriod } from "@/lib/live/retail-customers";
@@ -97,16 +100,20 @@ export default async function RetailCustomersPage({
         <form action="/retail/customers" className="mt-3 flex flex-wrap items-end gap-2">
           <input type="hidden" name="period" value="custom" />
           {shop ? <input type="hidden" name="shop" value={shop} /> : null}
-          <label className="text-sm">
-            From <input type="date" name="from" defaultValue={q.from} className="ml-1 rounded-md border bg-background px-2 py-1" />
-          </label>
-          <label className="text-sm">
-            To <input type="date" name="to" defaultValue={q.to} className="ml-1 rounded-md border bg-background px-2 py-1" />
-          </label>
+          <Label className="leading-normal font-normal">
+            From <Input type="date" name="from" defaultValue={q.from} className="w-auto" />
+          </Label>
+          <Label className="leading-normal font-normal">
+            To <Input type="date" name="to" defaultValue={q.to} className="w-auto" />
+          </Label>
           <Button type="submit" variant="outline">Apply</Button>
         </form>
       ) : null}
-      {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">{error}</p> : null}
+      {error ? (
+        <Card className="mt-4">
+          <CardContent>{error}</CardContent>
+        </Card>
+      ) : null}
       {view && "from" in window ? (
         <Board data={view} members={data?.members || 0} label={window.label ?? ""} period={period} shop={shop} from={q.from} to={q.to} staffPage={readPage(q.staff)} redeemPage={readPage(q.redeem)} />
       ) : null}
@@ -286,28 +293,32 @@ function RedeemPerson({ row, total }: { row: CustomerPerson; total: number }) {
 
 function Stat({ label, value, detail, tone }: { label: string; value: string; detail: string; tone?: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className={`mt-1 text-lg font-medium ${tone || ""}`}>{value}</div>
-      <div className="mt-1 text-sm text-muted-foreground">{detail}</div>
-    </div>
+    <Card>
+      <CardContent>
+        <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
+        <div className={`mt-1 text-lg font-medium ${tone || ""}`}>{value}</div>
+        <div className="mt-1 text-sm text-muted-foreground">{detail}</div>
+      </CardContent>
+    </Card>
   );
 }
 
 function Sheet({ heads, children }: { heads: string[]; children: ReactNode }) {
   return (
-    <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            {heads.map((head, index) => (
-              <TableHead key={head + index} className={index ? "text-right" : undefined}>{head}</TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>{children}</TableBody>
-      </Table>
-    </div>
+    <Card className="mt-2 py-0">
+      <CardContent className="px-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              {heads.map((head, index) => (
+                <TableHead key={head + index} className={index ? "text-right" : undefined}>{head}</TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>{children}</TableBody>
+        </Table>
+      </CardContent>
+    </Card>
   );
 }
 

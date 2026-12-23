@@ -2,6 +2,7 @@ import { Info } from "@/components/info";
 import { PAYROLL_COLUMNS } from "@/lib/constants";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PayrollUpload } from "@/components/hr/payroll-upload";
 import { hrFullAccess, listHrCycles } from "@/lib/live/hr";
 import { hrBankAccess } from "@/lib/live/hr-bank";
@@ -50,7 +51,9 @@ export default async function HrUploadPage() {
     <Shell title="Upload payroll" email={email} info={<><Link href="/hr" className="underline">HR</Link> shows the latest payroll month saved here. Choose the month&apos;s payroll file below: the Excel file itself (.xlsx, its first sheet is read) or a CSV saved from it. Nothing is saved until you press Save.</>}>
       
       {readError ? (
-        <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">The saved months could not be read ({readError}). You can still check a file; saving may fail until this clears.</p>
+        <Alert variant="error" className="mt-3">
+          <AlertDescription className="text-inherit">The saved months could not be read ({readError}). You can still check a file; saving may fail until this clears.</AlertDescription>
+        </Alert>
       ) : null}
 
       <PayrollUpload defaultPeriod={suggested} />

@@ -5,6 +5,10 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
@@ -82,7 +86,7 @@ export default async function OutletStockPage({
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
-      {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
+      {data.error ? <Card className="mt-4"><CardContent><ReadMore text={data.error} lines={2} /></CardContent></Card> : null}
 
       {data.stock ? <StockTable row={data.stock} /> : null}
       {data.designs ? <DesignTable rows={data.designs.rows} counts={data.designs.counts} categories={data.designs.categories} q={q} query={query} page={readPage(raw.page)} /> : null}
@@ -137,22 +141,22 @@ function FilterForm({ q, categories, statusCounts }: { q: { shop: string; view: 
       {q.view === "size" && q.by === "art" ? <input type="hidden" name="by" value="art" /> : null}
       {q.view === "top" && q.n !== 10 ? <input type="hidden" name="n" value={String(q.n)} /> : null}
       {categories.length ? (
-        <label className="text-sm">Category
-          <select name="cat" defaultValue={q.cat} className="ml-1 rounded-md border bg-background px-2 py-1">
-            <option value="">All</option>
-            {categories.map((cat) => <option key={cat}>{cat}</option>)}
-          </select>
-        </label>
+        <Label className="leading-normal font-normal">Category
+          <NativeSelect name="cat" defaultValue={q.cat}>
+            <NativeSelectOption value="">All</NativeSelectOption>
+            {categories.map((cat) => <NativeSelectOption key={cat}>{cat}</NativeSelectOption>)}
+          </NativeSelect>
+        </Label>
       ) : null}
       {statusCounts ? (
-        <label className="text-sm">Status
-          <select name="status" defaultValue={q.status} className="ml-1 rounded-md border bg-background px-2 py-1">
-            <option value="">All</option>
-            {["Fast", "Normal", "Slow", "Dead", "New", "Sold out"].map((status) => <option key={status} value={status}>{status} ({statusCounts[status] || 0})</option>)}
-          </select>
-        </label>
+        <Label className="leading-normal font-normal">Status
+          <NativeSelect name="status" defaultValue={q.status}>
+            <NativeSelectOption value="">All</NativeSelectOption>
+            {["Fast", "Normal", "Slow", "Dead", "New", "Sold out"].map((status) => <NativeSelectOption key={status} value={status}>{status} ({statusCounts[status] || 0})</NativeSelectOption>)}
+          </NativeSelect>
+        </Label>
       ) : null}
-      {q.view === "design" || q.view === "ageing" ? <label className="text-sm">Search <input name="q" defaultValue={q.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label> : null}
+      {q.view === "design" || q.view === "ageing" ? <Label className="leading-normal font-normal">Search <Input name="q" defaultValue={q.q} className="w-auto" /></Label> : null}
       <Button type="submit" variant="outline">Apply</Button>
     </form>
   );
@@ -215,17 +219,17 @@ function TopTables({ top, bottom, totalSales, categories, q }: { top: DesignLine
         <input type="hidden" name="shop" value={q.shop} />
         <input type="hidden" name="view" value="top" />
         {q.win !== "d28" ? <input type="hidden" name="win" value={q.win} /> : null}
-        <label className="text-sm">Show
-          <select name="n" defaultValue={String(q.n)} className="ml-1 rounded-md border bg-background px-2 py-1">
-            {[10, 20, 50].map((n) => <option key={n}>{n}</option>)}
-          </select>
-        </label>
-        <label className="text-sm">Category
-          <select name="cat" defaultValue={q.cat} className="ml-1 rounded-md border bg-background px-2 py-1">
-            <option value="">All</option>
-            {categories.map((cat) => <option key={cat}>{cat}</option>)}
-          </select>
-        </label>
+        <Label className="leading-normal font-normal">Show
+          <NativeSelect name="n" defaultValue={String(q.n)}>
+            {[10, 20, 50].map((n) => <NativeSelectOption key={n}>{n}</NativeSelectOption>)}
+          </NativeSelect>
+        </Label>
+        <Label className="leading-normal font-normal">Category
+          <NativeSelect name="cat" defaultValue={q.cat}>
+            <NativeSelectOption value="">All</NativeSelectOption>
+            {categories.map((cat) => <NativeSelectOption key={cat}>{cat}</NativeSelectOption>)}
+          </NativeSelect>
+        </Label>
         <Button type="submit" variant="outline">Apply</Button>
       </form>
       <h2 className="mt-4 text-sm font-medium">Top {top.length} by sales</h2>
@@ -317,18 +321,18 @@ function SizeTables({
         <input type="hidden" name="shop" value={q.shop} />
         <input type="hidden" name="view" value="size" />
         {q.win !== "d28" ? <input type="hidden" name="win" value={q.win} /> : null}
-        <label className="text-sm">Rows
-          <select name="by" defaultValue={q.by} className="ml-1 rounded-md border bg-background px-2 py-1">
-            <option value="cat">Category</option>
-            <option value="art">Article</option>
-          </select>
-        </label>
-        <label className="text-sm">Category
-          <select name="cat" defaultValue={q.cat} className="ml-1 rounded-md border bg-background px-2 py-1">
-            <option value="">All</option>
-            {categories.map((cat) => <option key={cat}>{cat}</option>)}
-          </select>
-        </label>
+        <Label className="leading-normal font-normal">Rows
+          <NativeSelect name="by" defaultValue={q.by}>
+            <NativeSelectOption value="cat">Category</NativeSelectOption>
+            <NativeSelectOption value="art">Article</NativeSelectOption>
+          </NativeSelect>
+        </Label>
+        <Label className="leading-normal font-normal">Category
+          <NativeSelect name="cat" defaultValue={q.cat}>
+            <NativeSelectOption value="">All</NativeSelectOption>
+            {categories.map((cat) => <NativeSelectOption key={cat}>{cat}</NativeSelectOption>)}
+          </NativeSelect>
+        </Label>
         <Button type="submit" variant="outline">Apply</Button>
       </form>
       {families.map((family) => {
@@ -645,9 +649,11 @@ function CoverTable({ on, sold28 }: { on: number; sold28: number }) {
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+      </CardContent>
+    </Card>
   );
 }

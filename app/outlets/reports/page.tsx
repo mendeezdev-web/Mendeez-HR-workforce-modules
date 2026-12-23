@@ -6,6 +6,9 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { shopLock, requireModule } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
@@ -89,8 +92,8 @@ export default async function OutletReportsPage({
           <input type="hidden" name="view" value={view} />
           <input type="hidden" name="cmp" value={q.cmp} />
           <input type="hidden" name="period" value="custom" />
-          <label className="text-sm">From <input type="date" name="from" defaultValue={q.from} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-          <label className="text-sm">To <input type="date" name="to" defaultValue={q.to} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
+          <Label className="leading-normal font-normal">From <Input type="date" name="from" defaultValue={q.from} className="w-auto" /></Label>
+          <Label className="leading-normal font-normal">To <Input type="date" name="to" defaultValue={q.to} className="w-auto" /></Label>
           <Button type="submit" variant="outline">Apply</Button>
         </form>
       ) : null}
@@ -99,7 +102,7 @@ export default async function OutletReportsPage({
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
-      {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
+      {data.error ? <Card className="mt-4"><CardContent><ReadMore text={data.error} lines={2} /></CardContent></Card> : null}
 
       {data.score ? (
         <>
@@ -293,10 +296,12 @@ export default async function OutletReportsPage({
 
 function Tile({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${tone || ""}`}>{value}</p>
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className={`mt-1 text-2xl font-semibold tabular-nums ${tone || ""}`}>{value}</p>
+      </CardContent>
+    </Card>
   );
 }
 

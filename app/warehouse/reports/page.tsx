@@ -1,4 +1,5 @@
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { Shell } from "@/components/shell";
 import { dbConfigured } from "@/lib/api/gtech";
@@ -32,14 +33,18 @@ export default async function WarehouseReportsPage({ searchParams }: { searchPar
       <p className="text-sm text-muted-foreground">
         Units only, same live read as the desk.
       </p>
-      {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      {error ? (
+        <Card className="mt-4">
+          <CardContent>{error}</CardContent>
+        </Card>
+      ) : null}
       {data ? (
         <>
           <p className="mt-4 text-sm text-muted-foreground">
             {data.through} · {num.format(data.in14)} in and {num.format(data.out14)} out over 14 days.
           </p>
           <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Last 14 days</h2>
-          <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+          <Card className="mt-2 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -60,10 +65,10 @@ export default async function WarehouseReportsPage({ searchParams }: { searchPar
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           <Pager {...slicePage(data.days, readPage(q.page))} href={(n) => pageHref("/warehouse/reports", { loc: q.loc }, n)} />
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">On hand</h2>
-          <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+          <Card className="mt-2 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -85,7 +90,7 @@ export default async function WarehouseReportsPage({ searchParams }: { searchPar
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           <Pager {...slicePage(data.locations, readPage(q.loc))} href={(n) => pageHref("/warehouse/reports", { page: q.page }, n, "loc")} />
         </>
       ) : null}

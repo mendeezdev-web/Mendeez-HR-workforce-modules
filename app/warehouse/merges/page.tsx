@@ -5,6 +5,9 @@ import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getWarehouseMerges, mergeHref } from "@/lib/live/warehouse-merges";
 
@@ -33,12 +36,16 @@ export default async function WarehouseMergesPage({
   return (
     <Shell title="Merges to execute" email={email}>
       <p className="mt-4 text-sm text-muted-foreground">{data.refreshed ? ` Saved ${when(data.refreshed)}.` : ""} <Info>Stock to move from a central location to a shop. A fill is a shop running short of something it sells. A clear sends stuck central stock to a shop that sells that product. Pieces only. Download the list and a person uploads it into GTech. This page does not create the transfer.</Info></p>
-      {data.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p> : null}
+      {data.error ? (
+        <Card className="mt-4">
+          <CardContent>{data.error}</CardContent>
+        </Card>
+      ) : null}
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Moves</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.moves)}</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Pieces</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.pieces)}</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Fill a short shop</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.fill)}</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Clear stuck stock</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.clear)}</p></div>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Moves</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.moves)}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Pieces</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.pieces)}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Fill a short shop</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.fill)}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Clear stuck stock</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.clear)}</p></CardContent></Card>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <NavMenu label="Why" items={MERGE_KINDS.map((kind) => ({ href: mergeHref({ kind, from: data.from, to: data.to, q: data.q }), label: MERGE_KIND_LABEL[kind], current: data.kind === kind }))} />
@@ -50,11 +57,11 @@ export default async function WarehouseMergesPage({
         {data.kind !== "all" ? <input type="hidden" name="kind" value={data.kind} /> : null}
         {data.from ? <input type="hidden" name="from" value={data.from} /> : null}
         {data.to ? <input type="hidden" name="to" value={data.to} /> : null}
-        <label className="text-sm">Search <input name="q" defaultValue={data.q} placeholder="Design, barcode, shop" className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
+        <Label className="leading-normal font-normal">Search <Input name="q" defaultValue={data.q} placeholder="Design, barcode, shop" className="w-auto" /></Label>
         <Button type="submit" variant="outline">Search</Button>
       </form>
       <p className="mt-3 text-sm text-muted-foreground">{num.format(rows.total)} in this view · {num.format(data.rows.reduce((sum, row) => sum + row.units, 0))} pieces.</p>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <Card className="mt-3 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -93,7 +100,7 @@ export default async function WarehouseMergesPage({
             ) : null}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <Pager {...rows} href={(n) => pageHref("/warehouse/merges", query, n)} />
     </Shell>
   );

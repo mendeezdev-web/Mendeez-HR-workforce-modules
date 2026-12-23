@@ -1,9 +1,10 @@
 "use client";
 
-import { CARD } from "@/lib/constants";
 import type { DemandLine } from "@/lib/types";
 import { useState, useTransition } from "react";
+import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { addDemandLine } from "./actions";
@@ -81,80 +82,87 @@ export function DemandPanel() {
       </p>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
-        <div className={`${CARD} grid gap-3`}>
-          <p className="text-sm font-medium">Enter a barcode</p>
-          <form onSubmit={add} className="flex flex-wrap items-center gap-2">
-            <Input
-              name="barcode"
-              value={barcode}
-              onChange={(e) => setBarcode(e.target.value)}
-              placeholder="Barcode"
-              className="h-9 w-48"
-              autoComplete="off"
-            />
-            <Input
-              name="pieces"
-              type="number"
-              min={1}
-              value={pieces}
-              onChange={(e) => setPieces(e.target.value)}
-              placeholder="Pieces"
-              className="h-9 w-24"
-            />
-            <Button type="submit" size="sm" disabled={pending}>{pending ? "Reading stock…" : "Add"}</Button>
-          </form>
-          <p className="text-xs text-muted-foreground">Demand list ({num.format(list.length)} lines)</p>
-          <div className="grid max-h-80 gap-2 overflow-y-auto">
-            {groups.size === 0 ? <p className="text-sm text-muted-foreground">No items added yet.</p> : null}
-            {[...groups.entries()].map(([bc, lines]) => (
-              <div key={bc} className="rounded-lg bg-muted/40 p-3 text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs">{bc}</span>
-                  <button type="button" onClick={() => removeBarcode(bc)} className="px-1 text-xs text-muted-foreground underline">Remove</button>
-                </div>
-                {lines.map((line, i) => (
-                  <div key={i} className="mt-1 flex justify-between text-xs text-muted-foreground">
-                    <span>{line.locationShort}</span>
-                    <span>Demand {num.format(line.demandQty)} of stock {num.format(line.balanceQty)}</span>
+        <Card>
+          <CardContent className="grid gap-3">
+            <p className="text-sm font-medium">Enter a barcode</p>
+            <form onSubmit={add} className="flex flex-wrap items-center gap-2">
+              <Input
+                name="barcode"
+                value={barcode}
+                onChange={(e) => setBarcode(e.target.value)}
+                placeholder="Barcode"
+                className="h-9 w-48"
+                autoComplete="off"
+              />
+              <Input
+                name="pieces"
+                type="number"
+                min={1}
+                value={pieces}
+                onChange={(e) => setPieces(e.target.value)}
+                placeholder="Pieces"
+                className="h-9 w-24"
+              />
+              <Button type="submit" size="sm" disabled={pending}>
+                {pending ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
+                {pending ? "Reading stock…" : "Add"}
+              </Button>
+            </form>
+            <p className="text-xs text-muted-foreground">Demand list ({num.format(list.length)} lines)</p>
+            <div className="grid max-h-80 gap-2 overflow-y-auto">
+              {groups.size === 0 ? <p className="text-sm text-muted-foreground">No items added yet.</p> : null}
+              {[...groups.entries()].map(([bc, lines]) => (
+                <div key={bc} className="rounded-lg bg-muted/40 p-3 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs">{bc}</span>
+                    <Button variant="link" size="xs" onClick={() => removeBarcode(bc)} className="h-auto px-1 font-normal text-muted-foreground underline">Remove</Button>
                   </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
+                  {lines.map((line, i) => (
+                    <div key={i} className="mt-1 flex justify-between text-xs text-muted-foreground">
+                      <span>{line.locationShort}</span>
+                      <span>Demand {num.format(line.demandQty)} of stock {num.format(line.balanceQty)}</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
 
-        <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-hidden">
-          <p className="px-4 py-3 text-sm font-medium">Demand preview</p>
-          <div className="max-h-96 overflow-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Barcode</TableHead>
-                  <TableHead>Product</TableHead>
-                  <TableHead>Size</TableHead>
-                  <TableHead>Location</TableHead>
-                  <TableHead className="text-right">Demand</TableHead>
-                  <TableHead className="text-right">Stock</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {preview.map((line, i) => (
-                  <TableRow key={i}>
-                    <TableCell className="font-mono text-xs">{line.barcode}</TableCell>
-                    <TableCell className="max-w-[180px] truncate">{line.productName}</TableCell>
-                    <TableCell>{line.size}</TableCell>
-                    <TableCell>{line.locationName}</TableCell>
-                    <TableCell className="text-right tabular-nums font-medium">{num.format(line.demandQty)}</TableCell>
-                    <TableCell className="text-right tabular-nums text-muted-foreground">{num.format(line.balanceQty)}</TableCell>
+        <Card className="py-0">
+          <CardContent className="px-0">
+            <p className="px-4 py-3 text-sm font-medium">Demand preview</p>
+            <div className="max-h-96 overflow-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Barcode</TableHead>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Size</TableHead>
+                    <TableHead>Location</TableHead>
+                    <TableHead className="text-right">Demand</TableHead>
+                    <TableHead className="text-right">Stock</TableHead>
                   </TableRow>
-                ))}
-                {preview.length === 0 ? (
-                  <TableRow><TableCell colSpan={6} className="text-muted-foreground">No items yet.</TableCell></TableRow>
-                ) : null}
-              </TableBody>
-            </Table>
-          </div>
-        </div>
+                </TableHeader>
+                <TableBody>
+                  {preview.map((line, i) => (
+                    <TableRow key={i}>
+                      <TableCell className="font-mono text-xs">{line.barcode}</TableCell>
+                      <TableCell className="max-w-[180px] truncate">{line.productName}</TableCell>
+                      <TableCell>{line.size}</TableCell>
+                      <TableCell>{line.locationName}</TableCell>
+                      <TableCell className="text-right tabular-nums font-medium">{num.format(line.demandQty)}</TableCell>
+                      <TableCell className="text-right tabular-nums text-muted-foreground">{num.format(line.balanceQty)}</TableCell>
+                    </TableRow>
+                  ))}
+                  {preview.length === 0 ? (
+                    <TableRow><TableCell colSpan={6} className="text-muted-foreground">No items yet.</TableCell></TableRow>
+                  ) : null}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">

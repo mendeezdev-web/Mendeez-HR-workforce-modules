@@ -3,6 +3,7 @@ import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
@@ -45,10 +46,10 @@ export default async function OutletComplaintsPage({
       </div>
       <ReadMore text={`${shop.name}. Complaints this shop has raised, and where each one stands. A complaint stays open until it has a verdict and the customer has been called. The phone number is not on this page. Raising a new complaint still happens on the current dashboard.`} lines={2} className="mt-4 text-sm text-muted-foreground" />
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Raised</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.counts.all)}</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Open</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.counts.open)}</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Waiting for a verdict</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.counts.verdict)}</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Waiting for a call</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.counts.call)}</p></div>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Raised</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.counts.all)}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Open</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.counts.open)}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Waiting for a verdict</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.counts.verdict)}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Waiting for a call</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.counts.call)}</p></CardContent></Card>
       </div>
       <div className="mt-4">
         <NavMenu label="Show" items={COMPLAINT_VIEWS.map((view) => ({ href: complaintHref(shop.code, view), label: COMPLAINT_LABEL[view], current: data.view === view }))} />

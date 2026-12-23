@@ -1,9 +1,15 @@
 import { AUDIT_STATUS } from "@/lib/constants";
 import Link from "next/link";
+import { Disclosure } from "@/components/disclosure";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
+import { Card, CardContent } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CountForm, CountNotice, ReasonBox, ReasonNotice } from "@/components/self-audit-forms";
 import { person, requireModule, shopLock } from "@/lib/access";
@@ -79,9 +85,11 @@ export default async function OutletAuditPage({
         </div>
         {count ? <CountNotice flag={raw.e || (raw.saved ? "saved" : undefined)} left={raw.left} /> : null}
         {count ? <CountForm view={count} shop={shop.code} /> : null}
-        <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
-          {countError || "The saved counts could not be read just now, so this month's summary is not shown. Reload the page in a minute."}
-        </p>
+        <Card className="mt-4">
+          <CardContent>
+            {countError || "The saved counts could not be read just now, so this month's summary is not shown. Reload the page in a minute."}
+          </CardContent>
+        </Card>
       </Shell>
     );
   }
@@ -115,8 +123,8 @@ export default async function OutletAuditPage({
       </div>
       {data.explain ? <p className="mt-3 text-sm text-amber-700">{data.explain} {data.explain === 1 ? "day still needs" : "days still need"} a recount or a reason.</p> : null}
 
-      {data.error ? <ReadMore text={data.error} lines={2} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
-      {countError ? <p className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{countError}</p> : null}
+      {data.error ? <Card className="mt-4"><CardContent><ReadMore text={data.error} lines={2} /></CardContent></Card> : null}
+      {countError ? <Alert variant="error" className="mt-4"><AlertDescription className="text-inherit">{countError}</AlertDescription></Alert> : null}
       <ReasonNotice flag={raw.e} />
       <ReasonBox shop={shop.code} need={data.needsReason} reasons={data.missedReasons} today={data.today} todayOpen={data.todayOpen} todayRemark={data.todayRemark} />
       {count ? <CountNotice flag={flag} left={raw.left} /> : null}
@@ -133,7 +141,7 @@ export default async function OutletAuditPage({
         {data.monthDays.map((day) => {
           const on = day.date === data.date;
           return (
-            <Link key={day.date} href={`/outlets/audit?shop=${shop.code}&date=${day.date}`} aria-current={on ? "date" : undefined} className={`min-w-24 shrink-0 rounded-lg px-3 py-2 text-sm ring-1 transition-colors ${on ? "bg-primary text-primary-foreground ring-primary" : "bg-card ring-foreground/10 hover:bg-muted"}`}>
+            <Link key={day.date} href={`/outlets/audit?shop=${shop.code}&date=${day.date}`} aria-current={on ? "date" : undefined} className={cn(buttonVariants({ variant: on ? "default" : "outline" }), "h-auto min-w-24 flex-col items-start justify-start gap-0 px-3 py-2 text-left font-normal whitespace-normal")}>
               <span className={`block text-xs ${on ? "opacity-80" : "text-muted-foreground"}`}>{dayLabel(day.date)}</span>
               <span className={`block font-medium ${on ? "" : STATUS_TONE[day.status] || ""}`}>{label(day.status)}</span>
               {day.remark ? <span className="block max-w-40 truncate text-xs opacity-80" title={`${day.remark.reason}${day.remark.note ? ": " + day.remark.note : ""} (${day.remark.by})`}>✎ {day.remark.reason}</span> : day.needsReason ? <span className={`block text-xs ${on ? "" : "text-red-700"}`}>no reason yet</span> : null}
@@ -176,10 +184,9 @@ export default async function OutletAuditPage({
         </>
       )}
       {shops.length > 1 ? (
-        <details className="group mt-8" open={!typing}>
-          <summary className="cursor-pointer text-base font-semibold">{asksToday ? "All shops today" : "All shops"}</summary>
+        <Disclosure key={String(!typing)} defaultOpen={!typing} className="mt-8" triggerClassName="text-base font-semibold" summary={asksToday ? "All shops today" : "All shops"}>
           <AllShopsAudit codes={shops.map((item) => item.code)} current={shop.code} date={raw.date || ""} />
-        </details>
+        </Disclosure>
       ) : null}
       </div>
     </Shell>
@@ -200,15 +207,15 @@ const STATUS_TONE: Record<string, string> = {
 function Tile({ label: name, value, detail, tone, bar }: { label: string; value: string; detail?: string; tone?: string; bar?: number | null }) {
   const fill = bar == null ? "" : bar >= 80 ? "bg-emerald-600" : bar >= 50 ? "bg-amber-500" : "bg-red-600";
   return (
-    <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{name}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${tone || ""}`}>{value}</p>
-      {bar == null ? null : (
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-          <div className={`h-full rounded-full ${fill}`} style={{ width: `${Math.max(0, Math.min(100, bar))}%` }} />
-        </div>
-      )}
-      {detail ? <p className="mt-2 text-xs text-muted-foreground sm:text-sm">{detail}</p> : null}
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{name}</p>
+        <p className={`mt-1 text-2xl font-semibold tabular-nums ${tone || ""}`}>{value}</p>
+        {bar == null ? null : (
+          <Progress value={Math.max(0, Math.min(100, bar))} className="mt-2" trackClassName="h-1.5" indicatorClassName={`chart-grow-x rounded-full ${fill}`} aria-hidden />
+        )}
+        {detail ? <p className="mt-2 text-xs text-muted-foreground sm:text-sm">{detail}</p> : null}
+      </CardContent>
+    </Card>
   );
 }

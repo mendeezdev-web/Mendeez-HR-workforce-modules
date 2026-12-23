@@ -4,6 +4,9 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { airHref, getWarehouseAir } from "@/lib/live/warehouse-air";
 import { requireModule } from "@/lib/access";
@@ -42,12 +45,16 @@ export default async function WarehouseAirPage({
         lines={2}
         text={`Transfers issued in the last ${num.format(data.lookback)} days and not marked received. The sender’s count has already dropped. The receiver still shows the old quantity until someone receives the transfer in GTech. Oldest first. In transit is 3 days or less, watch is 4 to 14, and stuck is 15 or more. Pieces only.${data.refreshed ? ` Saved ${when(data.refreshed)}. Age is counted to today.` : ""}`}
       />
-      {data.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p> : null}
+      {data.error ? (
+        <Card className="mt-4">
+          <CardContent>{data.error}</CardContent>
+        </Card>
+      ) : null}
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">In the air</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.count)}</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Stuck</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.stuck)}</p><p className="mt-1 text-xs text-muted-foreground">Rs {num.format(data.stuckCost)} at cost</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Pieces</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.pieces)}</p><p className="mt-1 text-xs text-muted-foreground">Rs {num.format(data.cost)} at cost</p></div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"><p className="text-xs uppercase tracking-wide text-muted-foreground">Oldest</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.oldest)}<span className="ml-1 text-base font-normal text-muted-foreground">days</span></p></div>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">In the air</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.count)}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Stuck</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.stuck)}</p><p className="mt-1 text-xs text-muted-foreground">Rs {num.format(data.stuckCost)} at cost</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Pieces</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.pieces)}</p><p className="mt-1 text-xs text-muted-foreground">Rs {num.format(data.cost)} at cost</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Oldest</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.oldest)}<span className="ml-1 text-base font-normal text-muted-foreground">days</span></p></CardContent></Card>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <NavMenu label="Flag" items={AIR_FLAGS.map((flag) => ({ href: airHref({ flag, from: data.from, to: data.to, q: data.q }), label: AIR_FLAG_LABEL[flag], current: data.flag === flag }))} />
@@ -58,11 +65,11 @@ export default async function WarehouseAirPage({
         {data.flag !== "all" ? <input type="hidden" name="flag" value={data.flag} /> : null}
         {data.from ? <input type="hidden" name="from" value={data.from} /> : null}
         {data.to ? <input type="hidden" name="to" value={data.to} /> : null}
-        <label className="text-sm">Search <input name="q" defaultValue={data.q} placeholder="Issue number or location" className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
+        <Label className="leading-normal font-normal">Search <Input name="q" defaultValue={data.q} placeholder="Issue number or location" className="w-auto" /></Label>
         <Button type="submit" variant="outline">Search</Button>
       </form>
       <p className="mt-3 text-sm text-muted-foreground">{num.format(rows.total)} in this view · {num.format(data.rows.reduce((sum, row) => sum + row.units, 0))} pieces. Watch {num.format(data.watch)}, in transit {num.format(data.transit)}.</p>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <Card className="mt-3 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -99,7 +106,7 @@ export default async function WarehouseAirPage({
             ) : null}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <Pager {...rows} href={(n) => pageHref("/warehouse/air", query, n)} />
     </Shell>
   );

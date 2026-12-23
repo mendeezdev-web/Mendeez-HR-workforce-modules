@@ -8,6 +8,9 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { NavMenu } from "@/components/nav-menu";
 import { SubmitMenu } from "@/components/submit-menu";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { decidePo } from "@/lib/actions/production";
 import { Shell } from "@/components/shell";
@@ -38,6 +41,24 @@ function dbError(e: unknown) {
     : "GTech did not answer. The login is saved, but the SQL port may be blocked from this PC.";
 }
 
+/** A boxed message: what could not be read or saved. */
+function Problem({ children }: { children: React.ReactNode }) {
+  return (
+    <Card className="mt-4">
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
+}
+
+/** A table that fills its own box. */
+function TableBox({ children, className = "mt-3" }: { children: React.ReactNode; className?: string }) {
+  return (
+    <Card className={`py-0 ${className}`}>
+      <CardContent className="px-0">{children}</CardContent>
+    </Card>
+  );
+}
+
 export default async function ProductionPage({ searchParams }: { searchParams: Promise<{ view?: string; e?: string; page?: string; in?: string; status?: string; vendor?: string; q?: string; group?: string; show?: string; shop?: string; stage?: string; receipt?: string; supplier?: string; state?: string; decision?: string; line?: string; loc?: string; section?: string; grp?: string }> }) {
   const email = await requireModule("production");
   const q = await searchParams;
@@ -62,10 +83,10 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
           }))}
         />
       </div>
-      {q.e ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">That could not be saved. Check the shop, the item, or the purchase order number.</p> : null}
-      {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      {q.e ? <Problem>That could not be saved. Check the shop, the item, or the purchase order number.</Problem> : null}
+      {error ? <Problem>{error}</Problem> : null}
       {/* keyed on the view: the header and the view menu show at once, and a new view shows its own loading block */}
-      <Suspense key={view} fallback={<BlockLoading label={PRODUCTION_VIEWS.find((v) => v[0] === view)?.[1] || "this view"} />}>
+      <Suspense key={view} fallback={<BlockLoading label={PRODUCTION_VIEWS.find((v) => v[0] === view)?.[1] || "this view"} kind="dashboard" />}>
       {view === "open" ? <Open page={page} status={q.status} vendor={q.vendor} q={q.q} /> : null}
       {view === "summary" ? <Summary page={page} incoming={readPage(q.in)} /> : null}
       {view === "stock" ? <Stock page={page} group={q.group} q={q.q} /> : null}
@@ -100,7 +121,7 @@ async function Open({ page, status, vendor, q }: { page: number; status?: string
         lines={2}
         text={`Purchase orders that are not cancelled, not closed, and not received in full. Pieces only. Sorted by the delivery date. Overdue is counted to today.${data.generated ? ` Read from GTech ${data.generated.slice(0, 10)}.` : ""}`}
       />
-      {data.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p> : null}
+      {data.error ? <Problem>{data.error}</Problem> : null}
       <section className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
         <Stat label="Open POs" value={num.format(data.open)} />
         <Stat label="Pieces to come" value={num.format(data.left)} />
@@ -114,11 +135,11 @@ async function Open({ page, status, vendor, q }: { page: number; status?: string
       <form action="/production" className="mt-3 flex flex-wrap items-end gap-2">
         {data.status ? <input type="hidden" name="status" value={data.status} /> : null}
         {data.vendor ? <input type="hidden" name="vendor" value={data.vendor} /> : null}
-        <label className="text-sm">Search <input name="q" defaultValue={data.q} placeholder="PO, design, article" className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
+        <Label className="leading-normal font-normal">Search <Input name="q" defaultValue={data.q} placeholder="PO, design, article" className="w-auto" /></Label>
         <Button type="submit" variant="outline">Search</Button>
       </form>
       <p className="mt-3 text-sm text-muted-foreground">{num.format(list.total)} in this view · {num.format(data.rows.reduce((sum, row) => sum + row.left, 0))} pieces still to come.{data.overduePieces ? ` ${num.format(data.overduePieces)} pieces are past the delivery date.` : ""}</p>
-      <div className="mt-3 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -156,7 +177,7 @@ async function Open({ page, status, vendor, q }: { page: number; status?: string
             {!list.total ? <TableRow><TableCell colSpan={9} className="text-muted-foreground">No purchase orders in this view.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...list} href={(n) => pageHref("/production", query, n)} />
     </>
   );
@@ -173,7 +194,7 @@ async function Summary({ page, incoming }: { page: number; incoming: number }) {
         lines={2}
         text={`Delivered is finished goods received. Own production is the part made at the CMT units. A card stays on this list while pieces of that design and colour are still to come. Oldest card first. Pieces only.${data.generated ? ` Read from GTech ${data.generated.slice(0, 10)}.` : ""}`}
       />
-      {data.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p> : null}
+      {data.error ? <Problem>{data.error}</Problem> : null}
       <section className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
         <Stat label="Delivered this month" value={num.format(data.delivered)} />
         <Stat label="Receipts" value={num.format(data.receipts)} />
@@ -181,7 +202,7 @@ async function Summary({ page, incoming }: { page: number; incoming: number }) {
         <Stat label="Delivered last month" value={num.format(data.lastMonth)} />
       </section>
       <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Delivered this month, by vendor</h2>
-      <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+      <TableBox className="mt-2">
         <Table>
           <TableHeader><TableRow><TableHead>Vendor</TableHead><TableHead className="text-right">Pieces</TableHead><TableHead className="text-right">Receipts</TableHead></TableRow></TableHeader>
           <TableBody>
@@ -195,11 +216,11 @@ async function Summary({ page, incoming }: { page: number; incoming: number }) {
             {!vendors.total ? <TableRow><TableCell colSpan={3} className="text-muted-foreground">Nothing received yet this month.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...vendors} href={(n) => pageHref("/production", { view: "summary", page: page > 1 ? String(page) : undefined }, n, "in")} />
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Open production cards</h2>
       <p className="mt-1 text-sm text-muted-foreground">{num.format(data.cardCount)} open cards · {num.format(data.cardPieces)} pieces to come.</p>
-      <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+      <TableBox className="mt-2">
         <Table>
           <TableHeader>
             <TableRow>
@@ -233,7 +254,7 @@ async function Summary({ page, incoming }: { page: number; incoming: number }) {
             {!cards.total ? <TableRow><TableCell colSpan={10} className="text-muted-foreground">No open production cards.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...cards} href={(n) => pageHref("/production", { view: "summary", in: incoming > 1 ? String(incoming) : undefined }, n)} />
     </>
   );
@@ -251,7 +272,7 @@ async function Stock({ page, group, q }: { page: number; group?: string; q?: str
         lines={2}
         text={`Sellable pieces by category. Central is the warehouse and the factory. On order and in production are pieces still coming. New is the first 45 days. No sale is nothing sold in 90 days. Pieces only.${data.generated ? ` Saved ${data.generated.slice(0, 10)}.` : ""}`}
       />
-      {data.error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p> : null}
+      {data.error ? <Problem>{data.error}</Problem> : null}
       <section className="grid grid-cols-2 md:grid-cols-5 gap-3 mt-4">
         <Stat label="Apparel" value={num.format(data.apparel)} />
         <Stat label="Accessories" value={num.format(data.accessories)} />
@@ -266,10 +287,10 @@ async function Stock({ page, group, q }: { page: number; group?: string; q?: str
       <form action="/production" className="mt-3 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="stock" />
         {data.group !== "all" ? <input type="hidden" name="group" value={data.group} /> : null}
-        <label className="text-sm">Search <input name="q" defaultValue={data.q} placeholder="Category" className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
+        <Label className="leading-normal font-normal">Search <Input name="q" defaultValue={data.q} placeholder="Category" className="w-auto" /></Label>
         <Button type="submit" variant="outline">Search</Button>
       </form>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -303,7 +324,7 @@ async function Stock({ page, group, q }: { page: number; group?: string; q?: str
             {!rows.total ? <TableRow><TableCell colSpan={10} className="text-muted-foreground">No category matches.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/production", query, n)} />
     </>
   );
@@ -330,7 +351,7 @@ async function Complaints({ page, show, shop }: { page: number; show?: string; s
         <NavMenu label="Show" items={COMPLAINT_SHOWS.map((item) => ({ href: complaintShowHref({ show: item, shop: data.shop }), label: COMPLAINT_SHOW_LABEL[item], current: data.show === item }))} />
         <NavMenu label="Shop" items={[{ href: complaintShowHref({ show: data.show }), label: "All shops", current: !data.shop }, ...data.shops.map((place) => ({ href: complaintShowHref({ show: data.show, shop: place.code }), label: place.name, current: data.shop === place.code }))]} />
       </div>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -360,7 +381,7 @@ async function Complaints({ page, show, shop }: { page: number; show?: string; s
             {!rows.total ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">No complaints on record.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/production", query, n)} />
     </>
   );
@@ -373,7 +394,7 @@ function stampCell(stamp: { done: boolean; date: string; who: string }) {
 
 async function Approvals({ page, stage }: { page: number; stage?: string }) {
   const data = await getProductionApproval({ stage });
-  if (data.error) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
   const query = { view: "approval", stage: data.stage || undefined };
   return (
@@ -391,7 +412,7 @@ async function Approvals({ page, stage }: { page: number; stage?: string }) {
       <div className="mt-4">
         <NavMenu label="Stage" items={APPROVAL_STAGES.map((item) => ({ href: approvalHref(item), label: APPROVAL_STAGE_LABEL[item], current: data.stage === item }))} />
       </div>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -425,7 +446,7 @@ async function Approvals({ page, stage }: { page: number; stage?: string }) {
             {!rows.total ? <TableRow><TableCell colSpan={10} className="text-muted-foreground">Nothing at this stage.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/production", query, n)} />
     </>
   );
@@ -433,7 +454,7 @@ async function Approvals({ page, stage }: { page: number; stage?: string }) {
 
 async function Approved({ page, receipt }: { page: number; receipt?: string }) {
   const data = await getApprovedOrders({ receipt });
-  if (data.error) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
   const query = { view: "approved", receipt: data.receipt || undefined };
   return (
@@ -451,7 +472,7 @@ async function Approved({ page, receipt }: { page: number; receipt?: string }) {
       <div className="mt-4">
         <NavMenu label="Receipt" items={APPROVED_RECEIPTS.map((item) => ({ href: approvedHref(item), label: APPROVED_RECEIPT_LABEL[item], current: data.receipt === item }))} />
       </div>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -483,7 +504,7 @@ async function Approved({ page, receipt }: { page: number; receipt?: string }) {
             {!rows.total ? <TableRow><TableCell colSpan={9} className="text-muted-foreground">No approved purchase orders in this window.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/production", query, n)} />
     </>
   );
@@ -495,7 +516,7 @@ function cloth(n: number) {
 
 async function Purchase({ kind, page, supplier, state, decision, q, line }: { kind: PurchaseKind; page: number; supplier?: string; state?: string; decision?: string; q?: string; line?: string }) {
   const data = await getPurchaseOrders(kind, { supplier, state, decision, q, line });
-  if (data.error) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
   const filters = { supplier: data.supplier, state: data.state, decision: data.decision, q: data.q };
   const query = { view: kind, ...filters };
@@ -524,10 +545,10 @@ async function Purchase({ kind, page, supplier, state, decision, q, line }: { ki
         {data.supplier ? <input type="hidden" name="supplier" value={data.supplier} /> : null}
         {data.state ? <input type="hidden" name="state" value={data.state} /> : null}
         {data.decision ? <input type="hidden" name="decision" value={data.decision} /> : null}
-        <label className="text-sm">Search <input name="q" defaultValue={data.q} placeholder={fabric ? "PO, supplier, fabric, colour" : "PO, supplier, item, size"} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
+        <Label className="leading-normal font-normal">Search <Input name="q" defaultValue={data.q} placeholder={fabric ? "PO, supplier, fabric, colour" : "PO, supplier, item, size"} className="w-auto" /></Label>
         <Button type="submit" variant="outline">Search</Button>
       </form>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -572,7 +593,7 @@ async function Purchase({ kind, page, supplier, state, decision, q, line }: { ki
                       <form id={`po-${kind}-${row.po}`} action={decidePo} className="mt-2 flex flex-wrap items-center gap-2">
                         <input type="hidden" name="kind" value={kind} />
                         <input type="hidden" name="po" value={row.po} />
-                        <input name="note" placeholder="Reason, if holding or rejecting" className="w-44 rounded-md border bg-background px-2 py-1 text-sm" />
+                        <Input name="note" placeholder="Reason, if holding or rejecting" className="w-44" />
                         <SubmitMenu form={`po-${kind}-${row.po}`} label="Decision" name="status" items={[{ value: "approved", label: "Approve" }, { value: "on_hold", label: "Hold" }, { value: "rejected", label: "Reject", destructive: true }]} />
                       </form>
                     ) : null}
@@ -620,7 +641,7 @@ async function Purchase({ kind, page, supplier, state, decision, q, line }: { ki
             {!rows.total ? <TableRow><TableCell colSpan={11} className="text-muted-foreground">{fabric ? "No fabric order matches." : "No trims order matches."}</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/production", query, n)} />
     </>
   );
@@ -628,7 +649,7 @@ async function Purchase({ kind, page, supplier, state, decision, q, line }: { ki
 
 async function FabricStock({ page, loc, show, q, line }: { page: number; loc?: string; show?: string; q?: string; line?: string }) {
   const data = await getFabricStock({ loc, show, q, line });
-  if (data.error) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
   const filters = { loc: data.loc, show: data.show, q: data.q };
   const place = data.place;
@@ -654,11 +675,11 @@ async function FabricStock({ page, loc, show, q, line }: { page: number; loc?: s
         <input type="hidden" name="view" value="fabricstock" />
         {data.loc ? <input type="hidden" name="loc" value={data.loc} /> : null}
         {data.show !== "stock" ? <input type="hidden" name="show" value={data.show} /> : null}
-        <label className="text-sm">Search <input name="q" defaultValue={data.q} placeholder="Fabric, colour, lot, receipt, supplier" className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
+        <Label className="leading-normal font-normal">Search <Input name="q" defaultValue={data.q} placeholder="Fabric, colour, lot, receipt, supplier" className="w-auto" /></Label>
         <Button type="submit" variant="outline">Search</Button>
       </form>
       <p className="mt-3 text-sm text-muted-foreground">{num.format(rows.total)} fabric lines at {place?.name || "this location"}.</p>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -758,7 +779,7 @@ async function FabricStock({ page, loc, show, q, line }: { page: number; loc?: s
             {!rows.total ? <TableRow><TableCell colSpan={11} className="text-muted-foreground">No fabric line matches.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/production", { view: "fabricstock", loc: data.loc, show: data.show === "stock" ? undefined : data.show, q: data.q || undefined }, n)} />
     </>
   );
@@ -766,7 +787,7 @@ async function FabricStock({ page, loc, show, q, line }: { page: number; loc?: s
 
 async function TrimsStock({ page, section, grp, show, q, line }: { page: number; section?: string; grp?: string; show?: string; q?: string; line?: string }) {
   const data = await getTrimsStock({ section, grp, show, q, line });
-  if (data.error) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
   const filters = { section: data.section, grp: data.grp, show: data.show, q: data.q };
   return (
@@ -793,10 +814,10 @@ async function TrimsStock({ page, section, grp, show, q, line }: { page: number;
         {data.section ? <input type="hidden" name="section" value={data.section} /> : null}
         {data.grp ? <input type="hidden" name="grp" value={data.grp} /> : null}
         {data.show !== "stock" ? <input type="hidden" name="show" value={data.show} /> : null}
-        <label className="text-sm">Search <input name="q" defaultValue={data.q} placeholder="Item, code, article, card" className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
+        <Label className="leading-normal font-normal">Search <Input name="q" defaultValue={data.q} placeholder="Item, code, article, card" className="w-auto" /></Label>
         <Button type="submit" variant="outline">Search</Button>
       </form>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -870,7 +891,7 @@ async function TrimsStock({ page, section, grp, show, q, line }: { page: number;
             {!rows.total ? <TableRow><TableCell colSpan={10} className="text-muted-foreground">No item matches.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/production", { view: "trimsstock", section: data.section || undefined, grp: data.grp || undefined, show: data.show === "stock" ? undefined : data.show, q: data.q || undefined }, n)} />
     </>
   );
@@ -878,9 +899,11 @@ async function TrimsStock({ page, section, grp, show, q, line }: { page: number;
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="text-xl font-semibold mt-1 tabular-nums">{value}</p>
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="text-xl font-semibold mt-1 tabular-nums">{value}</p>
+      </CardContent>
+    </Card>
   );
 }

@@ -1,11 +1,14 @@
 "use client";
 
 import { Info } from "@/components/info";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { HR_ENTRY } from "@/lib/constants";
 import type { HrEntryField, HrEntryRow, HrEntryTab } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
+import { LoaderCircle } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -23,12 +26,14 @@ type FileRead = { name: string; rows: HrEntryRow[]; found: string[]; ignored: st
 function Problems({ list }: { list: string[] }) {
   if (!list.length) return null;
   return (
-    <div className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-      <p className="font-medium">Not saved:</p>
-      <ul className="mt-1 list-disc pl-5">
-        {list.map((p, i) => <li key={i}>{p}</li>)}
-      </ul>
-    </div>
+    <Alert variant="error" className="px-3">
+      <AlertDescription className="text-inherit">
+        <p className="font-medium">Not saved:</p>
+        <ul className="mt-1 list-disc pl-5">
+          {list.map((p, i) => <li key={i}>{p}</li>)}
+        </ul>
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -154,7 +159,10 @@ export function TabEntry({ tab, period, periodLabel }: { tab: HrEntryTab; period
             <form key={formKey} onSubmit={onForm} className="mt-2 grid gap-3 sm:grid-cols-2">
               {spec.fields.map((f) => <FieldBox key={f.key} tab={tab} f={f} />)}
               <div className="sm:col-span-2">
-                <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
+                <Button type="submit" disabled={pending}>
+                  {pending ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
+                  {pending ? "Saving…" : "Save"}
+                </Button>
               </div>
             </form>
           </TabsContent>
@@ -172,19 +180,22 @@ export function TabEntry({ tab, period, periodLabel }: { tab: HrEntryTab; period
                 </Label>
               ) : null}
               {file ? (
-                <div className="rounded-lg border p-3">
-                  <p className="font-medium">Read: {file.name}, {file.rows.length} row{file.rows.length === 1 ? "" : "s"}</p>
-                  <ul className="mt-1 list-disc pl-5 text-muted-foreground">
-                    <li>Columns read: {file.found.join(", ")}</li>
-                    {file.ignored.length ? <li>Columns not used: {file.ignored.join(", ")}</li> : null}
-                    {file.dropped.length ? <li>Left on this computer, never sent: {file.dropped.join(", ")}</li> : null}
-                    {file.notes.map((n, i) => <li key={i}>{n}</li>)}
-                    {spec.list && replace ? <li className="text-amber-700">Saving removes what is on the list now and keeps only these rows.</li> : null}
-                  </ul>
-                  <Button className="mt-3" disabled={pending} onClick={() => send(file.rows, replace, () => setFile(null))}>
-                    {pending ? "Saving…" : spec.list && replace ? "Save and replace" : "Save"}
-                  </Button>
-                </div>
+                <Card size="sm">
+                  <CardContent>
+                    <p className="font-medium">Read: {file.name}, {file.rows.length} row{file.rows.length === 1 ? "" : "s"}</p>
+                    <ul className="mt-1 list-disc pl-5 text-muted-foreground">
+                      <li>Columns read: {file.found.join(", ")}</li>
+                      {file.ignored.length ? <li>Columns not used: {file.ignored.join(", ")}</li> : null}
+                      {file.dropped.length ? <li>Left on this computer, never sent: {file.dropped.join(", ")}</li> : null}
+                      {file.notes.map((n, i) => <li key={i}>{n}</li>)}
+                      {spec.list && replace ? <li className="text-amber-700">Saving removes what is on the list now and keeps only these rows.</li> : null}
+                    </ul>
+                    <Button className="mt-3" disabled={pending} onClick={() => send(file.rows, replace, () => setFile(null))}>
+                      {pending ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
+                      {pending ? "Saving…" : spec.list && replace ? "Save and replace" : "Save"}
+                    </Button>
+                  </CardContent>
+                </Card>
               ) : null}
 
               <div>
@@ -195,34 +206,40 @@ export function TabEntry({ tab, period, periodLabel }: { tab: HrEntryTab; period
                   </a>
                 </div>
                 <p className="mt-1 text-muted-foreground"><Info label="How this works">One row each, headings in one row near the top. Headings with * are needed; leave out any other column you do not want to change. The names below are made up.</Info></p>
-                <div className="mt-2 overflow-x-auto rounded-lg border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        {spec.fields.map((f) => (
-                          <TableHead key={f.key} className="whitespace-nowrap">
-                            {f.label}
-                            {f.required ? <span className="text-red-700"> *</span> : null}
-                          </TableHead>
-                        ))}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {spec.example.map((r, i) => (
-                        <TableRow key={i}>
-                          {r.map((c, j) => <TableCell key={j} className="text-xs">{c || <span className="text-muted-foreground">blank</span>}</TableCell>)}
+                <Card className="mt-2 py-0">
+                  <CardContent className="px-0">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          {spec.fields.map((f) => (
+                            <TableHead key={f.key} className="whitespace-nowrap">
+                              {f.label}
+                              {f.required ? <span className="text-red-700"> *</span> : null}
+                            </TableHead>
+                          ))}
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
+                      </TableHeader>
+                      <TableBody>
+                        {spec.example.map((r, i) => (
+                          <TableRow key={i}>
+                            {r.map((c, j) => <TableCell key={j} className="text-xs">{c || <span className="text-muted-foreground">blank</span>}</TableCell>)}
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </CardContent>
+                </Card>
               </div>
             </div>
           </TabsContent>
         </Tabs>
 
         <Problems list={problems} />
-        {done ? <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{done}</p> : null}
+        {done ? (
+          <Alert variant="success" className="px-3">
+            <AlertDescription className="text-inherit">{done}</AlertDescription>
+          </Alert>
+        ) : null}
       </DialogContent>
     </Dialog>
   );

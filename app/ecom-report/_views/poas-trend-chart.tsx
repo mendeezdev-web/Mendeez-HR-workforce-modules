@@ -2,6 +2,7 @@
 // needs no chart library and renders on the server. Lines: 7-day rolling delivered POAS, daily delivered POAS,
 // the target floor and break-even. Bars: ad spend on the right axis.
 
+import type { CSSProperties } from "react";
 import { B, H, L, R, T, W } from "@/lib/constants";
 import type { PoasPoint } from "@/lib/types";
 
@@ -61,18 +62,22 @@ export function PoasTrendChart({ series, floor, breakeven }: { series: PoasPoint
             y={T + ph - barH(r.spend)}
             width={band * 0.7}
             height={Math.max(0, barH(r.spend))}
-            className="fill-sky-300"
+            className="chart-grow-y fill-sky-300"
+            style={{ "--i": i } as CSSProperties}
             fillOpacity={0.45}
           >
             <title>{`${r.date} · spend Rs ${Math.round(r.spend).toLocaleString("en-PK")}`}</title>
           </rect>
         ))}
-        {floor != null ? <line x1={L} x2={W - R} y1={yAt(floor)} y2={yAt(floor)} stroke="#dc2626" strokeOpacity={0.7} strokeDasharray="6 4" /> : null}
-        {breakeven != null ? <line x1={L} x2={W - R} y1={yAt(breakeven)} y2={yAt(breakeven)} stroke="#64748b" strokeDasharray="2 3" /> : null}
-        <path d={path((r) => r.delivered_poas)} fill="none" stroke="#94a3b8" strokeDasharray="3 3" strokeWidth={1.25} />
-        <path d={path((r) => r.delivered_poas_7d)} fill="none" className="stroke-amber-700" strokeWidth={2.25} />
+        {/* one group, so the four lines are uncovered together across the plot */}
+        <g className="chart-wipe">
+          {floor != null ? <line x1={L} x2={W - R} y1={yAt(floor)} y2={yAt(floor)} stroke="#dc2626" strokeOpacity={0.7} strokeDasharray="6 4" /> : null}
+          {breakeven != null ? <line x1={L} x2={W - R} y1={yAt(breakeven)} y2={yAt(breakeven)} stroke="#64748b" strokeDasharray="2 3" /> : null}
+          <path d={path((r) => r.delivered_poas)} fill="none" stroke="#94a3b8" strokeDasharray="3 3" strokeWidth={1.25} />
+          <path d={path((r) => r.delivered_poas_7d)} fill="none" className="stroke-amber-700" strokeWidth={2.25} />
+        </g>
         {series.map((r, i) =>
-          r.delivered_poas_7d == null ? null : <circle key={`p${r.date}`} cx={xAt(i)} cy={yAt(r.delivered_poas_7d)} r={2.5} className="fill-amber-700" />,
+          r.delivered_poas_7d == null ? null : <circle key={`p${r.date}`} cx={xAt(i)} cy={yAt(r.delivered_poas_7d)} r={2.5} className="chart-fade fill-amber-700" />,
         )}
         {series.map((r, i) =>
           i % every === 0 || i === n - 1 ? (

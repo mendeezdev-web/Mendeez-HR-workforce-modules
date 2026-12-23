@@ -33,7 +33,9 @@ export function Shell({
         {info ? <Info>{info}</Info> : null}
         {feeds.keys.length > 0 && <RefreshButton keys={feeds.keys} builtAt={feeds.oldest == null ? null : pktClock(feeds.oldest)} />}
       </header>
-      <div className="w-full flex-1 p-6">{children}</div>
+      {/* page-enter: the parts of a new page slide in one after another; data-page-content: dimmed while the next
+          page is on its way (both in globals.css) */}
+      <div data-page-content="" className="page-enter w-full flex-1 p-6">{children}</div>
     </>
   );
 }

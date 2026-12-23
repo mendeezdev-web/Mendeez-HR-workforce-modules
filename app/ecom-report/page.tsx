@@ -1,10 +1,12 @@
 import { Info } from "@/components/info";
-import { CARD, ECOM_REPORT_VIEWS, NOTICE_TEXT } from "@/lib/constants";
+import { ECOM_REPORT_VIEWS, NOTICE_TEXT } from "@/lib/constants";
 import type { EcomReportQuery } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
 import { FallbackNote } from "@/components/fallback-note";
 import { Shell } from "@/components/shell";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ReadMore } from "@/components/read-more";
 import { canOpen, requireModule } from "@/lib/access";
@@ -51,11 +53,15 @@ function KvTable({ rows }: { rows: [string, string][] }) {
 
 function Panel({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   return (
-    <section className={`${CARD} mt-4`}>
-      <h3 className="text-sm font-medium">{title}</h3>
-      {sub ? <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div> : null}
-      <div className="mt-3">{children}</div>
-    </section>
+    <Card className="mt-4 text-base">
+      <CardContent>
+        <section>
+          <h3 className="text-sm font-medium">{title}</h3>
+          {sub ? <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div> : null}
+          <div className="mt-3">{children}</div>
+        </section>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -78,36 +84,48 @@ async function HealthView({ email }: { email: string }) {
       {isAdmin ? <FallbackNote text={fallbackFor("omni-sync")} /> : null}
       <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">How the site itself is doing: coverage, the reconcile, the lookbook, SEO, and sync. Each panel reads its live source.</Info></p>
       <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Live products</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{catalog ? num.format(catalog.published) : "—"}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{catalog ? `of ${num.format(catalog.active)} active` : "not available"}</p>
-        </div>
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Unpublished backlog</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{catalog ? num.format(catalog.unpublished) : "—"}</p>
-          <p className="mt-1 text-sm text-muted-foreground">not on the site yet</p>
-        </div>
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">The Edit · orders 30d</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{theEdit ? num.format(theEdit.orders) : "—"}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{theEdit ? `${money(theEdit.revenue)} revenue` : "not available"}</p>
-        </div>
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Reconcile gap</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{recon ? pct(recon.diff_pct) : "—"}</p>
-          <p className="mt-1 text-sm text-muted-foreground">Shopify vs GTech, 30 days</p>
-        </div>
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Pages up</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{site ? `${site.up}/${site.total}` : "—"}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{site ? `avg ${site.avg_ms}ms` : "not available"}</p>
-        </div>
-        <div className={CARD}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">SEO clicks · 28 days</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{seo ? num.format(seo.totals.clicks) : "—"}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{seo ? `${num.format(seo.totals.impressions)} impressions` : "not available"}</p>
-        </div>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Live products</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{catalog ? num.format(catalog.published) : "—"}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{catalog ? `of ${num.format(catalog.active)} active` : "not available"}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Unpublished backlog</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{catalog ? num.format(catalog.unpublished) : "—"}</p>
+            <p className="mt-1 text-sm text-muted-foreground">not on the site yet</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">The Edit · orders 30d</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{theEdit ? num.format(theEdit.orders) : "—"}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{theEdit ? `${money(theEdit.revenue)} revenue` : "not available"}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Reconcile gap</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{recon ? pct(recon.diff_pct) : "—"}</p>
+            <p className="mt-1 text-sm text-muted-foreground">Shopify vs GTech, 30 days</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Pages up</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{site ? `${site.up}/${site.total}` : "—"}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{site ? `avg ${site.avg_ms}ms` : "not available"}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">SEO clicks · 28 days</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{seo ? num.format(seo.totals.clicks) : "—"}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{seo ? `${num.format(seo.totals.impressions)} impressions` : "not available"}</p>
+          </CardContent>
+        </Card>
       </section>
 
       <div className="grid gap-3 lg:grid-cols-2">
@@ -305,9 +323,13 @@ export default async function EcomReportPage({ searchParams }: { searchParams: P
 
   // Result of the last save on this page (set by the server actions through the redirect).
   const notice = q.e ? (
-    <div className="mt-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{q.e}</div>
+    <Alert variant="error" className="mt-4 rounded-xl px-4 py-3">
+      <AlertDescription className="text-inherit">{q.e}</AlertDescription>
+    </Alert>
   ) : q.ok && NOTICE_TEXT[q.ok] ? (
-    <div className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{NOTICE_TEXT[q.ok]}</div>
+    <Alert variant="success" className="mt-4 rounded-xl px-4 py-3">
+      <AlertDescription className="text-inherit">{NOTICE_TEXT[q.ok]}</AlertDescription>
+    </Alert>
   ) : null;
 
   let body: ReactNode;
@@ -325,7 +347,7 @@ export default async function EcomReportPage({ searchParams }: { searchParams: P
       {tabs}
       {notice}
       {/* keyed on the view: the tabs show at once, and a new view shows its own loading block */}
-      <Suspense key={view} fallback={<BlockLoading label={ECOM_REPORT_VIEWS.find((v) => v.id === view)?.label || "this view"} />}>
+      <Suspense key={view} fallback={<BlockLoading label={ECOM_REPORT_VIEWS.find((v) => v.id === view)?.label || "this view"} kind="dashboard" />}>
         {body}
       </Suspense>
     </Shell>

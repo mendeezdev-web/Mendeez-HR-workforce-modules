@@ -7,6 +7,10 @@ import type { AreaLink, RetailSale, SaleShop, VisitShop } from "@/lib/types";
 import Link from "next/link";
 import { ReadMore } from "@/components/read-more";
 import { DayChart } from "@/components/retail-day-chart";
+import { LinkTabs } from "@/components/link-tabs";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
@@ -42,9 +46,11 @@ export function RetailTodayBoard({ sale, error, areas = [] }: { sale: RetailSale
     return (
       <section className="mt-4">
         <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Today</h2>
-        <p className="mt-2 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">
-          {error || "Today's sales board is not available."} <Link href="/retail/sale" className="underline">Open the sale board</Link>
-        </p>
+        <Card className="mt-2">
+          <CardContent>
+            {error || "Today's sales board is not available."} <Link href="/retail/sale" className="underline">Open the sale board</Link>
+          </CardContent>
+        </Card>
       </section>
     );
   }
@@ -58,15 +64,7 @@ export function RetailTodayBoard({ sale, error, areas = [] }: { sale: RetailSale
         <Link href="/retail/sale" className="text-sm underline">Full sale board</Link>
       </div>
       <ReadMore text="Sales are after returns and include GST. Gift-card redemptions are out. Pace is the month so far against the target up to yesterday." lines={2} className="mt-1 text-sm text-muted-foreground" />
-      {areas.length ? (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {areas.map((item) => (
-            <Link key={item.href} href={item.href} className={`rounded-full px-3 py-1.5 text-sm ring-1 ring-foreground/10 ${item.current ? "bg-primary text-primary-foreground" : "bg-card"}`}>
-              {item.label}
-            </Link>
-          ))}
-        </div>
-      ) : null}
+      {areas.length ? <LinkTabs label="Area" items={areas} className="mt-3" /> : null}
       <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-3">
         <Tile label="All shops · today" value={money(network.todayNet)} detail={network.todayTarget == null ? "No target yet" : `of ${money(network.todayTarget)} · ${rate(network.todayPct)}`} tone={tone(network.todayPct)} />
         <Tile label="Bills today" value={num.format(network.bills)} detail={`Average bill ${money(network.atv)} · ${network.upt == null ? "—" : network.upt} items a bill`} />
@@ -85,90 +83,96 @@ export function RetailTodayBoard({ sale, error, areas = [] }: { sale: RetailSale
 
       <h3 className="mt-6 text-sm font-medium">Each shop today</h3>
       <ReadMore text="Today's sales against the shop's day target. The zone split is the share of the shop's sales from the red tables, Buy 2 Get 1 and full price." lines={2} className="mt-1 text-sm text-muted-foreground" />
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              {["Shop", "Today", "Target", "Of target", "Bills", "Month", "Pace", "Zone split"].map((head, index) => (
-                <TableHead key={head} className={index ? "text-right" : undefined}>{head}</TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {sale.shops.map((shop) => (
-              <TableRow key={shop.code}>
-                <TableCell>{shop.name}</TableCell>
-                <TableCell className="text-right">{money(shop.today.net)}</TableCell>
-                <TableCell className="text-right">{money(shop.today.target)}</TableCell>
-                <TableCell className={`text-right ${tone(shop.today.pct)}`}>{rate(shop.today.pct)}</TableCell>
-                <TableCell className="text-right">{num.format(shop.today.bills)}</TableCell>
-                <TableCell className="text-right">{money(shop.month.net)}</TableCell>
-                <TableCell className={`text-right ${tone(shop.month.pace)}`}>{rate(shop.month.pace)}</TableCell>
-                <TableCell className="text-right">{zoneText(shop)}</TableCell>
+      <Card className="mt-2 py-0">
+        <CardContent className="px-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {["Shop", "Today", "Target", "Of target", "Bills", "Month", "Pace", "Zone split"].map((head, index) => (
+                  <TableHead key={head} className={index ? "text-right" : undefined}>{head}</TableHead>
+                ))}
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+            </TableHeader>
+            <TableBody>
+              {sale.shops.map((shop) => (
+                <TableRow key={shop.code}>
+                  <TableCell>{shop.name}</TableCell>
+                  <TableCell className="text-right">{money(shop.today.net)}</TableCell>
+                  <TableCell className="text-right">{money(shop.today.target)}</TableCell>
+                  <TableCell className={`text-right ${tone(shop.today.pct)}`}>{rate(shop.today.pct)}</TableCell>
+                  <TableCell className="text-right">{num.format(shop.today.bills)}</TableCell>
+                  <TableCell className="text-right">{money(shop.month.net)}</TableCell>
+                  <TableCell className={`text-right ${tone(shop.month.pace)}`}>{rate(shop.month.pace)}</TableCell>
+                  <TableCell className="text-right">{zoneText(shop)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <div>
           <h3 className="text-sm font-medium">{sale.scoped && areas.some((item) => item.current && item.label !== "All shops") ? `${areas.find((item) => item.current)?.label}, day by day` : "All shops, day by day"}</h3>
           <ReadMore text={`Sales after returns, incl. GST, each day of the ${span}. The line on a bar is that day's target. The table is the last seven days: green is on target, amber within 15%, red below.`} lines={2} className="mt-1 text-sm text-muted-foreground" />
           <DayChart days={sale.days} />
-          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {["Day", "Sales", "Target", "Of target", "Bills"].map((head, index) => (
-                    <TableHead key={head} className={index ? "text-right" : undefined}>{head}</TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {lastDays.map((row) => {
-                  const hit = pctOf(row.net, row.target);
-                  return (
-                    <TableRow key={row.day}>
-                      <TableCell>{row.day}</TableCell>
-                      <TableCell className="text-right">{money(row.net)}</TableCell>
-                      <TableCell className="text-right">{money(row.target)}</TableCell>
-                      <TableCell className={`text-right ${tone(hit)}`}>{rate(hit)}</TableCell>
-                      <TableCell className="text-right">{num.format(row.bills)}</TableCell>
-                    </TableRow>
-                  );
-                })}
-                {!lastDays.length ? <TableRow><TableCell colSpan={5} className="text-muted-foreground">No days yet.</TableCell></TableRow> : null}
-              </TableBody>
-            </Table>
-          </div>
+          <Card className="mt-2 py-0">
+            <CardContent className="px-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    {["Day", "Sales", "Target", "Of target", "Bills"].map((head, index) => (
+                      <TableHead key={head} className={index ? "text-right" : undefined}>{head}</TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {lastDays.map((row) => {
+                    const hit = pctOf(row.net, row.target);
+                    return (
+                      <TableRow key={row.day}>
+                        <TableCell>{row.day}</TableCell>
+                        <TableCell className="text-right">{money(row.net)}</TableCell>
+                        <TableCell className="text-right">{money(row.target)}</TableCell>
+                        <TableCell className={`text-right ${tone(hit)}`}>{rate(hit)}</TableCell>
+                        <TableCell className="text-right">{num.format(row.bills)}</TableCell>
+                      </TableRow>
+                    );
+                  })}
+                  {!lastDays.length ? <TableRow><TableCell colSpan={5} className="text-muted-foreground">No days yet.</TableCell></TableRow> : null}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
         </div>
         <div>
           <h3 className="text-sm font-medium">Red tables · best sellers</h3>
           <ReadMore text={`Units sold since launch.${sale.scoped ? "" : ` Red stock at the central warehouse ${num.format(sale.redCentral)}, online ${num.format(sale.redEcom)}.`}`} lines={2} className="mt-1 text-sm text-muted-foreground" />
-          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {["Design", "Product", "Table price", "Sold", "Left"].map((head, index) => (
-                    <TableHead key={head} className={index > 1 ? "text-right" : undefined}>{head}</TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {sale.top.slice(0, 10).map((row) => (
-                  <TableRow key={row.design}>
-                    <TableCell>{row.design}</TableCell>
-                    <TableCell>{row.name || "—"}</TableCell>
-                    <TableCell className="text-right">{row.price ? money(row.price) : "—"}</TableCell>
-                    <TableCell className="text-right">{num.format(row.sold)}</TableCell>
-                    <TableCell className="text-right">{num.format(row.onhand)}</TableCell>
+          <Card className="mt-2 py-0">
+            <CardContent className="px-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    {["Design", "Product", "Table price", "Sold", "Left"].map((head, index) => (
+                      <TableHead key={head} className={index > 1 ? "text-right" : undefined}>{head}</TableHead>
+                    ))}
                   </TableRow>
-                ))}
-                {!sale.top.length ? <TableRow><TableCell colSpan={5} className="text-muted-foreground">Nothing yet.</TableCell></TableRow> : null}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {sale.top.slice(0, 10).map((row) => (
+                    <TableRow key={row.design}>
+                      <TableCell>{row.design}</TableCell>
+                      <TableCell>{row.name || "—"}</TableCell>
+                      <TableCell className="text-right">{row.price ? money(row.price) : "—"}</TableCell>
+                      <TableCell className="text-right">{num.format(row.sold)}</TableCell>
+                      <TableCell className="text-right">{num.format(row.onhand)}</TableCell>
+                    </TableRow>
+                  ))}
+                  {!sale.top.length ? <TableRow><TableCell colSpan={5} className="text-muted-foreground">Nothing yet.</TableCell></TableRow> : null}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
         </div>
       </div>
     </section>
@@ -188,7 +192,7 @@ export function ShopChecks() {
     <nav aria-label="Shop checks" className="mt-4 flex flex-wrap items-center gap-2">
       <span className="text-sm text-muted-foreground">Shop checks:</span>
       {links.map((item) => (
-        <Link key={item.href} href={item.href} className="rounded-full bg-card px-3 py-1.5 text-sm ring-1 ring-foreground/10">
+        <Link key={item.href} href={item.href} className={cn(buttonVariants({ variant: "outline" }), "rounded-full px-3 font-normal")}>
           {item.label}
         </Link>
       ))}
@@ -206,9 +210,11 @@ export function WhereToGo({ shops, today, error, fallback }: { shops: VisitShop[
     return (
       <section className="mt-6">
         <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Where to go today</h2>
-        <p className="mt-2 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">
-          {error || "The store visits are not available just now."} Start a visit from the shop&apos;s walk page:
-        </p>
+        <Card className="mt-2">
+          <CardContent>
+            {error || "The store visits are not available just now."} Start a visit from the shop&apos;s walk page:
+          </CardContent>
+        </Card>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm">
           {fallback.map((item) => (
             <Link key={item.code} href={`/outlets/walk?shop=${item.code}#asm-visit`} className="underline">{item.name}</Link>
@@ -230,22 +236,24 @@ export function WhereToGo({ shops, today, error, fallback }: { shops: VisitShop[
         {shops.map((row) => {
           const state = row.week.find((cell) => cell.date === today)?.state || "none";
           return (
-            <div key={row.code} className={`rounded-xl bg-card p-4 text-card-foreground ring-1 ${row.due ? "ring-red-300" : "ring-foreground/10"}`}>
-              <div className="flex items-start justify-between gap-3">
-                <p className="font-medium">{row.name}</p>
-                <span className={row.due ? "text-sm text-red-700" : "text-sm text-emerald-700"}>{row.due ? "Due" : "Visited this week"}</span>
-              </div>
-              <ReadMore text={row.why} lines={2} className="mt-2 text-sm text-muted-foreground" />
-              <div className="mt-3">
-                {state === "done" ? (
-                  <p className="text-sm font-medium text-emerald-700">Visited today ✓</p>
-                ) : (
-                  <Link href={`/outlets/walk?shop=${row.code}#asm-visit`} className="inline-flex rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">
-                    {state === "started" ? "Continue the visit" : "Start the visit here"}
-                  </Link>
-                )}
-              </div>
-            </div>
+            <Card key={row.code} className={row.due ? "ring-red-300" : undefined}>
+              <CardContent>
+                <div className="flex items-start justify-between gap-3">
+                  <p className="text-base font-medium">{row.name}</p>
+                  <span className={row.due ? "text-sm text-red-700" : "text-sm text-emerald-700"}>{row.due ? "Due" : "Visited this week"}</span>
+                </div>
+                <ReadMore text={row.why} lines={2} className="mt-2 text-sm text-muted-foreground" />
+                <div className="mt-3">
+                  {state === "done" ? (
+                    <p className="text-sm font-medium text-emerald-700">Visited today ✓</p>
+                  ) : (
+                    <Link href={`/outlets/walk?shop=${row.code}#asm-visit`} className={cn(buttonVariants({ size: "lg" }), "px-3")}>
+                      {state === "started" ? "Continue the visit" : "Start the visit here"}
+                    </Link>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
           );
         })}
       </div>
@@ -255,10 +263,12 @@ export function WhereToGo({ shops, today, error, fallback }: { shops: VisitShop[
 
 function Tile({ label, value, detail, tone: toneClass }: { label: string; value: string; detail: string; tone?: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className="mt-1 text-lg font-medium tabular-nums">{value}</div>
-      <div className={`mt-1 text-sm text-muted-foreground ${toneClass || ""}`}>{detail}</div>
-    </div>
+    <Card>
+      <CardContent>
+        <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
+        <div className="mt-1 text-lg font-medium tabular-nums">{value}</div>
+        <div className={`mt-1 text-sm text-muted-foreground ${toneClass || ""}`}>{detail}</div>
+      </CardContent>
+    </Card>
   );
 }

@@ -1,4 +1,6 @@
-
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Label } from "@/components/ui/label";
+import { cn } from "cn";
 
 export const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 
@@ -10,21 +12,17 @@ export function money(n: number) {
 export function Notice({ ok, error }: { ok?: string; error?: string }) {
   if (!ok && !error) return null;
   return (
-    <p
-      className={`mt-4 rounded-xl p-3 text-sm ring-1 ${
-        error ? "bg-red-50 text-red-800 ring-red-300" : "bg-emerald-50 text-emerald-800 ring-emerald-300"
-      }`}
-    >
-      {error || ok}
-    </p>
+    <Alert variant={error ? "error" : "success"} className="mt-4 rounded-xl p-3">
+      <AlertDescription className="text-inherit">{error || ok}</AlertDescription>
+    </Alert>
   );
 }
 
 export function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
   return (
-    <label className={`grid gap-1 text-xs text-muted-foreground ${className ?? ""}`}>
+    <Label className={cn("grid items-stretch gap-1 text-xs leading-normal font-normal text-muted-foreground", className)}>
       <span>{label}</span>
       {children}
-    </label>
+    </Label>
   );
 }

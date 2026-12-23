@@ -7,6 +7,8 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
 import { designCover, designStatus, getRetailStock, optionRows, readStockQuery, segmentTable, sizeTables } from "@/lib/live/retail-stock";
@@ -118,7 +120,11 @@ export default async function RetailStockPage({
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
-      {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">{error}</p> : null}
+      {error ? (
+        <Card className="mt-4">
+          <CardContent>{error}</CardContent>
+        </Card>
+      ) : null}
       {data && q.view === "stock" && "stores" in data ? <StockTable rows={data.stores} bands={data.ageBands} /> : null}
       {data && q.view === "design" && "designs" in data ? <DesignTable data={data} q={q} page={readPage(raw.page)} /> : null}
       {data && q.view === "top" && "designs" in data ? <TopTable data={data} q={q} /> : null}
@@ -153,7 +159,7 @@ function StockTable({
   const all = rows.length > 1 ? [...rows, total] : rows;
   return (
     <>
-      <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-4 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -180,7 +186,7 @@ function StockTable({
             })}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <ReadMore text="The age columns are value at selling price, by how long ago the pieces arrived at that location. The newest deliveries are treated as what is still on the shelf. Older than 120 days is the share of pieces. It is marked when more than half the pieces are that old." lines={3} className="mt-2 text-sm text-muted-foreground" />
     </>
   );
@@ -226,7 +232,7 @@ function Filters({ q, categories, statusCounts }: { q: RetailStockQuery; categor
           {q.cat ? <input type="hidden" name="cat" value={q.cat} /> : null}
           {q.status ? <input type="hidden" name="status" value={q.status} /> : null}
           {q.n !== 10 ? <input type="hidden" name="n" value={q.n} /> : null}
-          <input name="q" defaultValue={q.q} placeholder="Design or name" className="rounded-md border bg-background px-2 py-1 text-sm" />
+          <Input name="q" defaultValue={q.q} placeholder="Design or name" className="w-auto" />
           <Button type="submit" variant="outline">Search</Button>
         </form>
       ) : null}
@@ -246,7 +252,7 @@ function DesignTable({ data, q, page }: { data: { designs: Design[]; today: stri
   return (
     <>
       <Filters q={q} categories={data.categories} statusCounts={counts} />
-      <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-4 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -278,7 +284,7 @@ function DesignTable({ data, q, page }: { data: { designs: Design[]; today: stri
             })}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <Pager {...slice} href={(n) => pageHref("/retail/stock", keep(q), n)} />
       <ReadMore text={`Sell-through is units sold divided by units sold plus units still in stock, since the design arrived. Weeks of cover is stock divided by the weekly rate of the last 4 weeks. Fast is under 4 weeks of cover. Slow is over 26 weeks, or nothing sold in 4 weeks. Dead is in stock with nothing sold in 60 days. New arrived in the last 28 days. Sold out has none left. Sold in period follows ${data.winLabel.toLowerCase()}.`} lines={3} className="mt-2 text-sm text-muted-foreground" />
     </>
@@ -295,7 +301,7 @@ function TopTable({ data, q }: { data: { designs: Design[]; all: Design[]; today
     <>
       <Filters q={q} categories={data.categories} />
       <h2 className="mt-4 text-sm font-medium">Top {top.length} designs · {data.winLabel.toLowerCase()}</h2>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-2 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -319,9 +325,9 @@ function TopTable({ data, q }: { data: { designs: Design[]; all: Design[]; today
             ))}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <h2 className="mt-6 text-sm font-medium">Bottom {bottom.length} designs in stock · the most stock with the least sale in the last 4 weeks</h2>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-2 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -345,7 +351,7 @@ function TopTable({ data, q }: { data: { designs: Design[]; all: Design[]; today
             ))}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <ReadMore text="A top design with nothing in stock is marked, because it is a reorder question. The bottom list leaves out designs that arrived in the last 28 days. Share is of all sales in the selection, not only the category filter." lines={3} className="mt-2 text-sm text-muted-foreground" />
     </>
   );
@@ -363,7 +369,7 @@ function SizeTable({ data, q }: { data: { sizes: { loc: string; cat: string; art
       {families.map((family) => (
         <section key={family.name}>
           <h2 className="mt-6 text-sm font-medium">{family.name}</h2>
-          <div className="mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+          <Card className="mt-2 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -395,7 +401,7 @@ function SizeTable({ data, q }: { data: { sizes: { loc: string; cat: string; art
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           {family.groups.length > 80 ? <p className="mt-2 text-sm text-muted-foreground">Showing 80 of {family.groups.length}.</p> : null}
         </section>
       ))}
@@ -415,7 +421,7 @@ function OptionsTable({
   const total = rows.reduce((sum, row) => ({ cat: "Total", group: "", options: sum.options + row.options, inStock: sum.inStock + row.inStock, sold: sum.sold + row.sold, zero: sum.zero + row.zero }), { cat: "Total", group: "", options: 0, inStock: 0, sold: 0, zero: 0 });
   return (
     <>
-      <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-4 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -438,7 +444,7 @@ function OptionsTable({
             ))}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <ReadMore text={`An option is one design in one colour that is in stock now or sold in ${data.winLabel.toLowerCase()}. Zero-sale is in stock with no sale in that period. It is marked when more than half of the options did not sell.`} lines={3} className="mt-2 text-sm text-muted-foreground" />
     </>
   );
@@ -451,7 +457,7 @@ function AgeTable({ data, q, page }: { data: { designs: Design[]; categories: st
   return (
     <>
       <Filters q={q} categories={data.categories} />
-      <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-4 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -481,7 +487,7 @@ function AgeTable({ data, q, page }: { data: { designs: Design[]; categories: st
             </TableRow>
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <Pager {...slice} href={(n) => pageHref("/retail/stock", keep(q), n)} />
       <ReadMore text="Pieces by how long ago they arrived at the location. The list is ordered by the pieces older than 120 days. The total is the whole filtered list, not only this page." lines={3} className="mt-2 text-sm text-muted-foreground" />
     </>
@@ -493,7 +499,7 @@ async function SegmentTable({ data, q }: { data: Parameters<typeof segmentTable>
   const total = table.rows.reduce((sum, row) => ({ segment: "Total", sold: sum.sold + row.sold, sales: sum.sales + row.sales, on: sum.on + row.on, value: sum.value + row.value, ly: sum.ly + row.ly, share: null as number | null, target: (sum.target || 0) + (row.target || 0) }), { segment: "Total", sold: 0, sales: 0, on: 0, value: 0, ly: 0, share: null, target: 0 });
   return (
     <>
-      <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-4 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -522,7 +528,7 @@ async function SegmentTable({ data, q }: { data: Parameters<typeof segmentTable>
             })}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <ReadMore
         text={`${table.hasTarget ? `The segment target is this month's shop targets (${table.withTarget} of ${table.shops} shops) split by each segment's share of those shops' sales in ${table.lastYear}, then scaled to the days of the month so far.` : "Segment targets are for month to date, because the shop targets are monthly."} Fashion is tops, bottoms, shirts and winter wear. Basic is underwear, socks, loungewear and vests. Accessories are bags, caps, belts, jewellery, wallets and glasses. Footwear and personal care is shoes, slides and perfume. A segment whose share of stock is far above its share of sales is over-stocked.`}
         lines={3}
@@ -561,7 +567,7 @@ function NewTable({
   const groups = [["new", "New arrivals"], ["clr", "Discounted"], ["reg", "Regular"]] as const;
   return (
     <>
-      <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-4 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -591,7 +597,7 @@ function NewTable({
             ))}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <ReadMore
         text={`New arrivals are designs that first arrived anywhere in the company in the last 45 days. Discounted is the designs on ${clearanceName || "the clearance list"}${clearanceCount ? ` (${clearanceCount} designs)` : ""}. ${clearanceCount ? "A new design on that list counts as discounted." : "No clearance list is running, so the discounted group is empty."} Regular is everything else. Every piece is in one group. Sold and sales are ${win.toLowerCase()} from ${from}.`}
         lines={3}
@@ -635,7 +641,7 @@ function SeasonTable({ rows }: { rows: Design[] }) {
   const total = list.reduce((sum, row) => ({ season: "Total", designs: sum.designs + row.designs, sold: sum.sold + row.sold, on: sum.on + row.on, sales: sum.sales + row.sales }), { season: "Total", designs: 0, sold: 0, on: 0, sales: 0 });
   return (
     <>
-      <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-4 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -657,7 +663,7 @@ function SeasonTable({ rows }: { rows: Design[] }) {
             ))}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <ReadMore text="The season is an estimate. There is no season on the product record, so a fashion or winter design is placed by the month it first arrived: March to August is spring / summer, and September to February is autumn / winter. Basics, accessories, footwear and perfume are all-year lines. Only designs in stock or sold this financial year are counted, so an older season shows what is left of it. Online sales from October 2025 through March 2026 are missing, so sold for those seasons is low." lines={3} className="mt-2 text-sm text-muted-foreground" />
     </>
   );
@@ -680,7 +686,7 @@ function CoverTable({ rows }: { rows: { name: string; on: number; u28: number }[
   const all = rows.length > 1 ? [...rows, total] : rows;
   return (
     <>
-      <div className="mt-4 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+      <Card className="mt-4 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -705,7 +711,7 @@ function CoverTable({ rows }: { rows: { name: string; on: number; u28: number }[
             })}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
       <ReadMore text="Weeks of supply is stock divided by the weekly sales of the last 4 weeks. More than 26 weeks is marked in red. Under 4 weeks is marked in amber." lines={2} className="mt-2 text-sm text-muted-foreground" />
     </>
   );

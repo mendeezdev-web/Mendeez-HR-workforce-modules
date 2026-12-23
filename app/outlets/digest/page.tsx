@@ -1,8 +1,11 @@
 import { DAYS_LISTED } from "@/lib/constants";
 import type { Digest } from "@/lib/types";
 import Link from "next/link";
+import { LinkTabs } from "@/components/link-tabs";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModule } from "@/lib/access";
 import { scopeFor } from "@/lib/access-shops";
@@ -49,12 +52,16 @@ export default async function WalkDigestPage({ searchParams }: { searchParams: P
       <Link href="/outlets/walk" className="text-sm underline">Daily walk</Link>
 
       {!digest ? (
-        <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">The digest could not be built: the walks or the defect book could not be read. Reload in a minute.</p>
+        <Alert variant="error" className="mt-4"><AlertDescription className="text-inherit">The digest could not be built: the walks or the defect book could not be read. Reload in a minute.</AlertDescription></Alert>
       ) : (
         <>
           <p className="mt-4 text-sm font-medium">{dayLabel(digest.date)} · as of {digest.at}{digest.date === today ? " (so far today)" : ""}</p>
           {digest.date !== today ? <p className="mt-1 text-xs text-muted-foreground">Defect counts are today&apos;s defect book measured against this day: the book keeps no history.</p> : null}
-          <ReadMore text={digest.line} lines={4} className={`mt-2 rounded-xl p-4 text-sm ring-1 ring-foreground/10 ${digest.summary.ai_unread ? "bg-red-50 text-red-800" : "bg-card"}`} />
+          <Alert variant={digest.summary.ai_unread ? "error" : "default"} role="note" className="mt-2 p-4">
+            <AlertDescription className="text-inherit">
+              <ReadMore text={digest.line} lines={4} />
+            </AlertDescription>
+          </Alert>
 
           <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Tile label="Walked" value={`${digest.summary.walked} of ${digest.shops.length}`} detail={`${digest.summary.in_progress} in progress · ${digest.summary.not_walked} not started`} />
@@ -104,17 +111,11 @@ export default async function WalkDigestPage({ searchParams }: { searchParams: P
 
       <>
           <h2 className="mt-8 text-sm font-medium">Other days</h2>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {history.map((h) => (
-              <Link
-                key={h.date}
-                href={`/outlets/digest?date=${h.date}`}
-                className={`rounded-lg px-3 py-2 text-sm ring-1 ring-foreground/10 ${h.date === date ? "bg-primary text-primary-foreground" : "bg-card"}`}
-              >
-                {dayLabel(h.date)}
-              </Link>
-            ))}
-          </div>
+          <LinkTabs
+            label="Other days"
+            className="mt-3"
+            items={history.map((h) => ({ href: `/outlets/digest?date=${h.date}`, label: dayLabel(h.date), current: h.date === date }))}
+          />
       </>
     </Shell>
   );
@@ -122,10 +123,12 @@ export default async function WalkDigestPage({ searchParams }: { searchParams: P
 
 function Tile({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-      {detail ? <p className="mt-1 text-sm text-muted-foreground">{detail}</p> : null}
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+        {detail ? <p className="mt-1 text-sm text-muted-foreground">{detail}</p> : null}
+      </CardContent>
+    </Card>
   );
 }

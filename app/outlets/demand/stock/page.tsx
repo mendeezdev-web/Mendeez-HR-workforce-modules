@@ -4,7 +4,9 @@ import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -62,14 +64,14 @@ export default async function OutletStockRequestPage({
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
-      {flag ? <p className={`mt-4 rounded-md px-3 py-2 text-sm ${raw.e === "raised" || raw.e === "raised-cut" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{flag}</p> : null}
-      {loadError ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{loadError}</p> : null}
+      {flag ? <Alert variant={raw.e === "raised" || raw.e === "raised-cut" ? "success" : "error"} className="mt-4"><AlertDescription className="text-inherit">{flag}</AlertDescription></Alert> : null}
+      {loadError ? <Card className="mt-4"><CardContent>{loadError}</CardContent></Card> : null}
 
       <form action="/outlets/demand/stock" className="mt-4 flex flex-wrap items-end gap-2">
         <input type="hidden" name="shop" value={shop.code} />
         <div className="grid gap-2">
           <Label htmlFor="q">Find a design</Label>
-          <Input id="q" name="q" defaultValue={q} maxLength={60} placeholder="LW-1, lawn, blue, 0011" className="w-72" />
+          <Input id="q" name="q" defaultValue={q} maxLength={60} placeholder="LW-1, lawn, blue, 0011" className="w-72 max-w-full" />
         </div>
         <Button type="submit" variant="outline">Search</Button>
       </form>
@@ -86,51 +88,57 @@ export default async function OutletStockRequestPage({
             {found.rows.map((v, i) => {
               const here = v.loc[shop.code];
               return (
-                <fieldset key={v.key} className="grid gap-2 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-                  <legend className="px-1 text-sm font-medium">
-                    {v.d} · {v.col} · {v.nm}
-                    <span className="ml-2 font-normal text-muted-foreground">{v.cat}{v.bcs[0] ? ` · ${v.bcs[0]}` : ""}</span>
-                  </legend>
-                  <input type="hidden" name={`key:${i}`} value={v.key} />
-                  <div className="flex flex-wrap gap-4">
-                    {sizesOf(v).map((size) => {
-                      const heldHere = here?.sz?.[size] ?? 0;
-                      const avail = warehouseHolds(v, size, CENTRAL_WAREHOUSE);
-                      const most = Math.min(avail, MAX_STOCK_QTY);
-                      const id = `q-${i}-${size}`;
-                      return (
-                        <div key={size} className="grid gap-1">
-                          <Label htmlFor={id}>
-                            {size} <span className="font-normal text-muted-foreground">(here {heldHere} · warehouse {avail})</span>
-                          </Label>
-                          {avail > 0 ? (
-                            <Input id={id} name={`q:${i}:${size}`} type="number" min={0} max={most} step={1} inputMode="numeric" defaultValue="" placeholder="0" title={`Only ${avail} piece${avail === 1 ? " is" : "s are"} available. You can request a maximum of ${most}.`} className="w-24" />
-                          ) : (
-                            <Input id={id} disabled placeholder="none" title="The warehouse holds none of this size, so it cannot be asked for." className="w-24" />
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </fieldset>
+                <Card key={v.key}>
+                  <CardContent>
+                    <fieldset className="grid gap-2">
+                      <legend className="px-1 pb-2 text-sm font-medium">
+                        {v.d} · {v.col} · {v.nm}
+                        <span className="ml-2 font-normal text-muted-foreground">{v.cat}{v.bcs[0] ? ` · ${v.bcs[0]}` : ""}</span>
+                      </legend>
+                      <input type="hidden" name={`key:${i}`} value={v.key} />
+                      <div className="flex flex-wrap gap-4">
+                        {sizesOf(v).map((size) => {
+                          const heldHere = here?.sz?.[size] ?? 0;
+                          const avail = warehouseHolds(v, size, CENTRAL_WAREHOUSE);
+                          const most = Math.min(avail, MAX_STOCK_QTY);
+                          const id = `q-${i}-${size}`;
+                          return (
+                            <div key={size} className="grid gap-1">
+                              <Label htmlFor={id}>
+                                {size} <span className="font-normal text-muted-foreground">(here {heldHere} · warehouse {avail})</span>
+                              </Label>
+                              {avail > 0 ? (
+                                <Input id={id} name={`q:${i}:${size}`} type="number" min={0} max={most} step={1} inputMode="numeric" defaultValue="" placeholder="0" title={`Only ${avail} piece${avail === 1 ? " is" : "s are"} available. You can request a maximum of ${most}.`} className="w-24" />
+                              ) : (
+                                <Input id={id} disabled placeholder="none" title="The warehouse holds none of this size, so it cannot be asked for." className="w-24" />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </fieldset>
+                  </CardContent>
+                </Card>
               );
             })}
-            <div className="grid gap-3 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10 sm:grid-cols-2">
-              <div className="grid gap-2">
-                <Label htmlFor="priority">Priority</Label>
-                <NativeSelect id="priority" name="priority" defaultValue="normal">
-                  <NativeSelectOption value="normal">Normal</NativeSelectOption>
-                  <NativeSelectOption value="urgent">Urgent</NativeSelectOption>
-                </NativeSelect>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="note">Note (optional)</Label>
-                <Textarea id="note" name="note" rows={2} maxLength={240} />
-              </div>
-              <div className="sm:col-span-2">
-                <Button type="submit">Send stock request</Button>
-              </div>
-            </div>
+            <Card>
+              <CardContent className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="priority">Priority</Label>
+                  <NativeSelect id="priority" name="priority" defaultValue="normal">
+                    <NativeSelectOption value="normal">Normal</NativeSelectOption>
+                    <NativeSelectOption value="urgent">Urgent</NativeSelectOption>
+                  </NativeSelect>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="note">Note (optional)</Label>
+                  <Textarea id="note" name="note" rows={2} maxLength={240} />
+                </div>
+                <div className="sm:col-span-2">
+                  <Button type="submit">Send stock request</Button>
+                </div>
+              </CardContent>
+            </Card>
           </form>
         )
       ) : null}

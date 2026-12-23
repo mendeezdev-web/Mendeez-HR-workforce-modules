@@ -5,6 +5,7 @@ import type { StudioAd, StudioFrame, StudioFrameSettings, StudioModel, StudioPro
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Check, ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
+import { LoadingStatus } from "@/components/loading/loading-status";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,6 +26,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 const TEXT_LINK = "h-auto p-0";
 /** One step of the frame buttons under the video, in seconds (a frame of a 30 fps video). */
 const STEP_S = 1 / 30;
+/** The small tags over a storyboard picture. */
+const TAG = "h-auto rounded border-0 px-1 py-0 text-[10px] font-normal";
 
 function fromFrame(f: StudioFrame): StudioFrameSettings {
   return { model_id: f.model_id, outfit_url: f.outfit_url, outfit_title: f.outfit_title, direction: f.direction, background: f.background };
@@ -112,7 +115,7 @@ function Grabber({ projectId, full, onAdded }: { projectId: string; full: boolea
         <Button size="sm" variant="outline" disabled={busy || full} onClick={() => picturePicker.current?.click()}>
           Add pictures instead
         </Button>
-        <input
+        <Input
           ref={videoPicker}
           type="file"
           accept="video/*"
@@ -126,7 +129,7 @@ function Grabber({ projectId, full, onAdded }: { projectId: string; full: boolea
             e.target.value = "";
           }}
         />
-        <input ref={picturePicker} type="file" accept="image/*" multiple hidden onChange={(e) => { addPictures(e.target.files); e.target.value = ""; }} />
+        <Input ref={picturePicker} type="file" accept="image/*" multiple hidden onChange={(e) => { addPictures(e.target.files); e.target.value = ""; }} />
         <span className="flex items-center gap-1.5 rounded-lg border p-1">
           <NativeSelect size="sm" aria-label="Shape of the picture made without a reference" value={shape} onChange={(e) => setShape(e.target.value)}>
             {STUDIO_BLANK_SHAPES.map((s) => (
@@ -155,7 +158,12 @@ function Grabber({ projectId, full, onAdded }: { projectId: string; full: boolea
           </div>
         </div>
       ) : null}
-      {message ? <p className="text-muted-foreground" role="status">{message}</p> : null}
+      {message ? (
+        <p className="flex items-center gap-1.5 text-muted-foreground" role="status">
+          {busy ? <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden /> : null}
+          {message}
+        </p>
+      ) : null}
       </CardContent>
     </Card>
   );
@@ -196,6 +204,7 @@ function ProductPicker({ open, onClose, onPick }: { open: boolean; onClose: () =
           <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Product name or code" autoFocus />
           <Button type="submit" disabled={busy}>{busy ? "Searching…" : "Search"}</Button>
         </form>
+        {busy ? <LoadingStatus kind="work" text="Searching the website products…" /> : null}
         {note ? <p className="text-muted-foreground" role="status">{note}</p> : null}
         <ul className="grid gap-4">
           {products.map((p) => (
@@ -203,10 +212,10 @@ function ProductPicker({ open, onClose, onPick }: { open: boolean; onClose: () =
               <p className="font-medium">{p.title}</p>
               <div className="mt-1 flex flex-wrap gap-2">
                 {p.images.map((url) => (
-                  <button key={url} type="button" onClick={() => onPick(url, p.title)} className="rounded-md ring-1 ring-foreground/10 hover:ring-2 hover:ring-foreground/40" aria-label={`Use this picture of ${p.title}`}>
+                  <Button key={url} type="button" variant="ghost" onClick={() => onPick(url, p.title)} className="h-auto rounded-md border-0 p-0 ring-1 ring-foreground/10 hover:bg-transparent hover:ring-2 hover:ring-foreground/40" aria-label={`Use this picture of ${p.title}`}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={`${url}${url.includes("?") ? "&" : "?"}width=240`} alt="" loading="lazy" className="h-32 w-24 rounded-md bg-muted object-cover" />
-                  </button>
+                  </Button>
                 ))}
               </div>
             </li>
@@ -481,28 +490,29 @@ export function FrameStudio({ projectId, title, frames, models, usage, video, ad
                 const on = f.id === selectedId;
                 return (
                   <li key={f.id} className="shrink-0">
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
                       aria-current={on ? "true" : undefined}
                       aria-label={`Frame ${i + 1}${take ? ", has a picture" : ", no picture yet"}${hasClip(f) ? ", has a clip" : ""}`}
                       onClick={() => setSel(f.id)}
-                      className={`relative block w-20 overflow-hidden rounded-lg outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring ${on ? "ring-2 ring-foreground" : "ring-1 ring-foreground/10 hover:ring-foreground/40"}`}
+                      className={`relative block h-auto w-20 overflow-hidden rounded-lg border-0 p-0 font-normal whitespace-normal transition-shadow hover:bg-transparent focus-visible:ring-2 focus-visible:ring-ring ${on ? "ring-2 ring-foreground" : "ring-1 ring-foreground/10 hover:ring-foreground/40"}`}
                     >
                       {take || f.ref_path ? (
                         <Picture key={take ? take.path : f.ref_path} src={fileUrl(take ? take.path : f.ref_path)} alt="" lazy frameClassName="h-28 w-20" className={`h-28 w-20 bg-muted object-cover ${take ? "" : "opacity-60 grayscale"}`} />
                       ) : (
                         <span className="grid h-28 w-20 place-items-center bg-muted text-[10px] text-muted-foreground">No reference</span>
                       )}
-                      <span className="absolute top-1 left-1 rounded bg-background/90 px-1 text-[10px] font-medium tabular-nums">{i + 1}</span>
+                      <Badge variant="secondary" className={`${TAG} absolute top-1 left-1 bg-background/90 font-medium text-foreground tabular-nums`}>{i + 1}</Badge>
                       {busy[f.id] || (refreshing && waitFor === f.id) ? (
                         <span className="absolute inset-0 grid place-items-center bg-background/60"><LoaderCircle className="size-5 animate-spin" aria-hidden /></span>
                       ) : null}
                       <span className="absolute inset-x-1 bottom-1 flex gap-1">
-                        {errors[f.id] ? <span className="rounded bg-destructive px-1 text-[10px] text-white">Problem</span> : null}
-                        {take ? <span className="rounded bg-background/90 px-1 text-[10px]">Picture</span> : null}
-                        {hasClip(f) ? <span className="rounded bg-foreground px-1 text-[10px] text-background">Clip</span> : null}
+                        {errors[f.id] ? <Badge variant="secondary" className={`${TAG} bg-destructive text-white`}>Problem</Badge> : null}
+                        {take ? <Badge variant="secondary" className={`${TAG} bg-background/90 text-foreground`}>Picture</Badge> : null}
+                        {hasClip(f) ? <Badge variant="secondary" className={`${TAG} bg-foreground text-background`}>Clip</Badge> : null}
                       </span>
-                    </button>
+                    </Button>
                   </li>
                 );
               })}
@@ -556,8 +566,8 @@ export function FrameStudio({ projectId, title, frames, models, usage, video, ad
                           <figure className="grid content-start gap-1">
                             <figcaption className="text-xs text-muted-foreground">New picture</figcaption>
                             {making ? (
-                              <div className="grid min-h-48 place-items-center rounded-lg bg-muted p-4 text-center" role="status">
-                                <div className="grid justify-items-center gap-2">
+                              <div className="skeleton grid min-h-48 place-items-center rounded-lg p-4 text-center" role="status">
+                                <div className="relative z-10 grid justify-items-center gap-2">
                                   <LoaderCircle className="size-6 animate-spin" aria-hidden />
                                   <p>{working.startsWith("Making") ? "Making the picture…" : "Picture made. Loading it…"}</p>
                                   {working.startsWith("Making") ? <Elapsed since={started[f.id]} /> : null}
@@ -596,9 +606,9 @@ export function FrameStudio({ projectId, title, frames, models, usage, video, ad
                                 <p className="text-xs text-muted-foreground">All {f.takes.length} tries. Press one to use it.</p>
                                 <div className="mt-1 flex flex-wrap gap-2">
                                   {f.takes.map((t, n) => (
-                                    <button key={t.id} type="button" disabled={!!working} aria-pressed={t.id === chosen.id} aria-label={`Use picture ${n + 1}`} onClick={() => void act(f, "Saving…", "choose", t.id)} className={`rounded-md ${t.id === chosen.id ? "ring-2 ring-foreground" : "ring-1 ring-foreground/10 hover:ring-foreground/40"}`}>
+                                    <Button key={t.id} type="button" variant="ghost" disabled={!!working} aria-pressed={t.id === chosen.id} aria-label={`Use picture ${n + 1}`} onClick={() => void act(f, "Saving…", "choose", t.id)} className={`h-auto rounded-md border-0 p-0 hover:bg-transparent disabled:opacity-100 ${t.id === chosen.id ? "ring-2 ring-foreground" : "ring-1 ring-foreground/10 hover:ring-foreground/40"}`}>
                                       <Picture key={t.path} src={fileUrl(t.path)} alt="" lazy frameClassName="h-20 w-14" className="h-20 w-14 rounded-md bg-muted object-cover" />
-                                    </button>
+                                    </Button>
                                   ))}
                                 </div>
                               </div>
@@ -614,21 +624,24 @@ export function FrameStudio({ projectId, title, frames, models, usage, video, ad
                             {[{ id: "", name: "Keep the person", image: "", usable: true }, ...models.map((m) => ({ id: m.id, name: m.name, image: m.images[0] ?? "", usable: m.images.length > 0 }))].map((m) => {
                               const on = (s.model_id || "") === m.id;
                               return (
-                                <button
+                                <Button
                                   key={m.id || "keep"}
                                   type="button"
+                                  variant={on ? "default" : "outline"}
+                                  size="xs"
                                   disabled={!m.usable}
                                   aria-pressed={on}
                                   title={m.usable ? undefined : "This model has no picture yet. Add one under Creative, Models."}
                                   onClick={() => change(f, { model_id: m.id || null }, true)}
-                                  className={`flex items-center gap-1.5 rounded-full border py-1 pr-3 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${m.image ? "pl-1" : "pl-3"} ${on ? "border-foreground bg-foreground text-background" : "hover:bg-accent"}`}
+                                  // a model with no picture stays hoverable, so the reason in its title can still be read
+                                  className={`h-auto shrink gap-1.5 rounded-full py-1 pr-3 font-normal whitespace-normal disabled:pointer-events-auto ${m.image ? "pl-1" : "pl-3"}`}
                                 >
                                   {m.image ? (
                                     // eslint-disable-next-line @next/next/no-img-element
                                     <img src={fileUrl(m.image)} alt="" className="size-7 rounded-full bg-muted object-cover" />
                                   ) : null}
                                   {m.name}{m.usable ? "" : " (no picture yet)"}
-                                </button>
+                                </Button>
                               );
                             })}
                           </div>
@@ -669,7 +682,11 @@ export function FrameStudio({ projectId, title, frames, models, usage, video, ad
                         </Field>
 
                         <div className="grid gap-2">
-                          <Button size="lg" disabled={!!working || !ready(s, f)} onClick={() => void make(f)}>{working ? working : f.takes.length ? "Make again" : "Make picture"}</Button>
+                          <Button size="lg" disabled={!!working || !ready(s, f)} onClick={() => void make(f)}>
+                            {/* while a picture is being made the tile above already spins */}
+                            {working && !making ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
+                            {working ? working : f.takes.length ? "Make again" : "Make picture"}
+                          </Button>
                           {frames.length > 1 ? (
                             <Button variant="outline" disabled={!!working || !ready(s, f)} onClick={() => void giveToAll(f)}>Use this model and outfit for all frames</Button>
                           ) : null}
@@ -694,7 +711,8 @@ export function FrameStudio({ projectId, title, frames, models, usage, video, ad
                         </TabsContent>
                         <TabsContent value="video" className="grid gap-3">
                         {video && videoModels.length ? (
-                          <div className="flex flex-wrap items-end gap-x-4 gap-y-3 rounded-lg bg-muted/60 p-3">
+                          <Card size="sm" className="bg-muted/60 ring-0">
+                          <CardContent className="flex flex-wrap items-end gap-x-4 gap-y-3">
                             <p className="self-center font-heading font-medium">Clip settings</p>
                             <Field id="clip-model" label="Video model">
                               <NativeSelect id="clip-model" value={clip.model} onChange={(e) => setClip((c) => ({ ...c, model: e.target.value }))}>
@@ -718,7 +736,8 @@ export function FrameStudio({ projectId, title, frames, models, usage, video, ad
                               </NativeSelect>
                             </Field>
                             <Badge variant="secondary" className="self-center">Video this month: ${video.spentUsd.toFixed(2)} of ${video.limitUsd}</Badge>
-                          </div>
+                          </CardContent>
+                          </Card>
                         ) : null}
                         <ClipPanel key={f.id} frameId={f.id} frameNo={i + 1} title={title} clips={(video?.clips ?? []).filter((c) => c.frame_id === f.id)} settings={clip} blocked={clipBlocked} pictureHref={fileUrl(chosen.path, fileName(title, i + 1, chosen.path))} />
                         </TabsContent>
@@ -732,7 +751,7 @@ export function FrameStudio({ projectId, title, frames, models, usage, video, ad
         )}
       </section>
 
-      <input ref={outfitPicker} type="file" accept="image/*" hidden onChange={(e) => { void uploadOutfit(e.target.files); e.target.value = ""; }} />
+      <Input ref={outfitPicker} type="file" accept="image/*" hidden onChange={(e) => { void uploadOutfit(e.target.files); e.target.value = ""; }} />
       <ProductPicker
         open={!!pickFrame}
         onClose={() => setPickFor("")}

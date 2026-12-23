@@ -4,7 +4,12 @@ import type { PersonChange } from "@/lib/types";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Shell } from "@/components/shell";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { ReadMore } from "@/components/read-more";
 import { syncRosterFromOldApp } from "@/lib/actions/roster";
 import { canOpen, person as personOf, requireModule } from "@/lib/access";
@@ -63,44 +68,64 @@ export default async function RosterSyncPage({ searchParams }: { searchParams: P
         className="mt-3 text-sm text-muted-foreground"
       />
 
-      {done.length ? <p className="mt-4 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Synced {done.map(monthLabel).join(", ")}. Commission uses the new placements from now on.</p> : null}
-      {notice ? <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{notice}</p> : null}
+      {done.length ? (
+        <Alert variant="success" className="mt-4">
+          <AlertDescription className="text-inherit">Synced {done.map(monthLabel).join(", ")}. Commission uses the new placements from now on.</AlertDescription>
+        </Alert>
+      ) : null}
+      {notice ? (
+        <Alert variant="error" className="mt-4">
+          <AlertDescription className="text-inherit">{notice}</AlertDescription>
+        </Alert>
+      ) : null}
 
       {!sync.ok ? (
-        <ReadMore text={sync.error} lines={3} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" />
+        <Card className="mt-4">
+          <CardContent>
+            <ReadMore text={sync.error} lines={3} />
+          </CardContent>
+        </Card>
       ) : (
         <form action={syncRosterFromOldApp} className="mt-4">
-          {!pending.length ? <p className="rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">Every month in the old app&apos;s roster is already the same in mendeez-live. Nothing to sync.</p> : null}
+          {!pending.length ? (
+            <Card>
+              <CardContent>Every month in the old app&apos;s roster is already the same in mendeez-live. Nothing to sync.</CardContent>
+            </Card>
+          ) : null}
           {sync.months.map((d) => {
             const actionable = d.status === "new" || d.status === "changed";
             return (
-              <section key={d.month} className="mt-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="flex items-center gap-2 text-sm font-medium">
-                    {actionable ? <input type="checkbox" name={`m_${d.month}`} value={d.stamp} defaultChecked={!d.editedHere} className="size-4" /> : null}
-                    {monthLabel(d.month)}
-                  </label>
-                  <span className={actionable ? "rounded-md bg-amber-50 px-2 py-0.5 text-xs text-amber-800" : "rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"}>{SYNC_STATUS[d.status]}</span>
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {d.status !== "only_here" ? `Old app saved ${stampLabel(d.oldAt)}${d.oldBy ? ` by ${d.oldBy}` : ""}` : "Not in the old app's roster"}
-                  {d.liveAt ? ` · mendeez-live saved ${stampLabel(d.liveAt)}` : ""}
-                </p>
-                {d.editedHere ? (
-                  <p className="mt-2 text-sm text-amber-700">This month was saved in mendeez-live after the old app last saved it. Syncing would replace that edit, so it is not ticked. Tick it only if the old app&apos;s version is the right one.</p>
-                ) : null}
-                {actionable && (d.people.length || d.flags.length) ? (
-                  <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm">
-                    {d.people.map((p) => (
-                      <li key={p.code}>{describe(p)}</li>
-                    ))}
-                    {d.flags.map((f) => (
-                      <li key={f.shop + f.text}>
-                        {shop(f.shop)}: {f.text}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
+              <section key={d.month} className="mt-4">
+                <Card>
+                  <CardContent>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Label className="leading-normal">
+                        {actionable ? <Checkbox name={`m_${d.month}`} value={d.stamp} defaultChecked={!d.editedHere} /> : null}
+                        {monthLabel(d.month)}
+                      </Label>
+                      <Badge className={actionable ? "bg-amber-50 text-amber-800" : "bg-muted text-muted-foreground"}>{SYNC_STATUS[d.status]}</Badge>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {d.status !== "only_here" ? `Old app saved ${stampLabel(d.oldAt)}${d.oldBy ? ` by ${d.oldBy}` : ""}` : "Not in the old app's roster"}
+                      {d.liveAt ? ` · mendeez-live saved ${stampLabel(d.liveAt)}` : ""}
+                    </p>
+                    {d.editedHere ? (
+                      <p className="mt-2 text-sm text-amber-700">This month was saved in mendeez-live after the old app last saved it. Syncing would replace that edit, so it is not ticked. Tick it only if the old app&apos;s version is the right one.</p>
+                    ) : null}
+                    {actionable && (d.people.length || d.flags.length) ? (
+                      <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm">
+                        {d.people.map((p) => (
+                          <li key={p.code}>{describe(p)}</li>
+                        ))}
+                        {d.flags.map((f) => (
+                          <li key={f.shop + f.text}>
+                            {shop(f.shop)}: {f.text}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </CardContent>
+                </Card>
               </section>
             );
           })}

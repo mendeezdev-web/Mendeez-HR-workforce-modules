@@ -5,6 +5,7 @@ import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { auditMonths, getRetailAudit, getRetailAuditShop, monthLabel } from "@/lib/live/retail-audit";
 import { shopByCode } from "@/lib/shops";
@@ -55,7 +56,7 @@ function ReasonsTable({ days, shop }: { days: AuditDay[]; shop: string }) {
         . The shop writes the reason on its Stock count page; area managers and head office can{" "}
         {shop ? <Link href={`/outlets/audit?shop=${shop}`} className="underline">add one there</Link> : "add one there"}.
       </p>
-      <div className="mt-2 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <Card className="mt-2 py-0"><CardContent className="px-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -78,7 +79,7 @@ function ReasonsTable({ days, shop }: { days: AuditDay[]; shop: string }) {
             ))}
           </TableBody>
         </Table>
-      </div>
+      </CardContent></Card>
     </>
   );
 }
@@ -132,31 +133,41 @@ export default async function RetailAuditPage({
       />
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Submitted on time</p>
-          <p className={`mt-1 text-2xl font-semibold ${rate != null && rate < 80 ? "text-amber-700" : ""}`}>{rate == null ? "—" : `${rate}%`}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{onTime} of {due} shop-days due</p>
-        </div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Cards counted</p>
-          <p className="mt-1 text-2xl font-semibold">{pkr.format(counted)}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{monthLabel(data.month)}</p>
-        </div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Open variances</p>
-          <p className={`mt-1 text-2xl font-semibold ${old ? "text-red-700" : ""}`}>{open}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{old} older than {data.config.unresolved} days</p>
-        </div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Short / over</p>
-          <p className={`mt-1 text-2xl font-semibold ${short ? "text-amber-700" : ""}`}>{short} / {over}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Pieces still open or adjusted</p>
-        </div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">At tag price</p>
-          <p className={`mt-1 text-2xl font-semibold ${anyPrice && priced < 0 ? "text-red-700" : ""}`}>{anyPrice ? money(priced) : "—"}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Shortage minus, excess plus</p>
-        </div>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Submitted on time</p>
+            <p className={`mt-1 text-2xl font-semibold ${rate != null && rate < 80 ? "text-amber-700" : ""}`}>{rate == null ? "—" : `${rate}%`}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{onTime} of {due} shop-days due</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Cards counted</p>
+            <p className="mt-1 text-2xl font-semibold">{pkr.format(counted)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{monthLabel(data.month)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Open variances</p>
+            <p className={`mt-1 text-2xl font-semibold ${old ? "text-red-700" : ""}`}>{open}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{old} older than {data.config.unresolved} days</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Short / over</p>
+            <p className={`mt-1 text-2xl font-semibold ${short ? "text-amber-700" : ""}`}>{short} / {over}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Pieces still open or adjusted</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">At tag price</p>
+            <p className={`mt-1 text-2xl font-semibold ${anyPrice && priced < 0 ? "text-red-700" : ""}`}>{anyPrice ? money(priced) : "—"}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Shortage minus, excess plus</p>
+          </CardContent>
+        </Card>
       </div>
 
       <h2 className="mt-8 text-sm font-medium">Shops · {monthLabel(data.month)}</h2>
@@ -207,40 +218,50 @@ export default async function RetailAuditPage({
             {" "}
             <Link href={href({ shop: "" })} className="underline">Close</Link>
             {" · "}
-            <Link href={shop ? `/retail/audit/variances?month=${data.month}&shop=${shop}` : "/retail/audit/variances"} className="underline">Download CSV</Link>
+            <a href={shop ? `/retail/audit/variances?month=${data.month}&shop=${shop}` : "/retail/audit/variances"} className="underline">Download CSV</a>
           </p>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">On time</p>
-              <p className="mt-1 text-2xl font-semibold">{detail.compliance == null ? "—" : `${detail.compliance}%`}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{detail.onTime} on time · {detail.late} late · {detail.missed} missed{detail.incomplete ? ` · ${detail.incomplete} incomplete` : ""}</p>
-            </div>
-            <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">First-count accuracy</p>
-              <p className="mt-1 text-2xl font-semibold">{detail.accuracy == null ? "—" : `${detail.accuracy}%`}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{detail.cardsCounted} cards counted · {detail.minutes == null ? "—" : `${detail.minutes} min`} median</p>
-            </div>
-            <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">Round</p>
-              <p className="mt-1 text-2xl font-semibold">{detail.round ? `${detail.round.pct}%` : "—"}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{detail.round ? `Round ${detail.round.no} · ${detail.round.areas != null ? `${detail.round.areasDone} of ${detail.round.areas} areas · ` : ""}${detail.round.counted} of ${detail.round.of} cards` : "Not started"}</p>
-            </div>
-            <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">At tag price</p>
-              <p className={`mt-1 text-2xl font-semibold ${detail.tag != null && detail.tag < 0 ? "text-red-700" : ""}`}>{money(detail.tag)}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{detail.short} short · {detail.over} over{detail.unpriced ? ` · ${detail.unpriced} without a price` : ""}</p>
-            </div>
+            <Card>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">On time</p>
+                <p className="mt-1 text-2xl font-semibold">{detail.compliance == null ? "—" : `${detail.compliance}%`}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{detail.onTime} on time · {detail.late} late · {detail.missed} missed{detail.incomplete ? ` · ${detail.incomplete} incomplete` : ""}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">First-count accuracy</p>
+                <p className="mt-1 text-2xl font-semibold">{detail.accuracy == null ? "—" : `${detail.accuracy}%`}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{detail.cardsCounted} cards counted · {detail.minutes == null ? "—" : `${detail.minutes} min`} median</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Round</p>
+                <p className="mt-1 text-2xl font-semibold">{detail.round ? `${detail.round.pct}%` : "—"}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{detail.round ? `Round ${detail.round.no} · ${detail.round.areas != null ? `${detail.round.areasDone} of ${detail.round.areas} areas · ` : ""}${detail.round.counted} of ${detail.round.of} cards` : "Not started"}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">At tag price</p>
+                <p className={`mt-1 text-2xl font-semibold ${detail.tag != null && detail.tag < 0 ? "text-red-700" : ""}`}>{money(detail.tag)}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{detail.short} short · {detail.over} over{detail.unpriced ? ` · ${detail.unpriced} without a price` : ""}</p>
+              </CardContent>
+            </Card>
           </div>
 
           <h3 className="mt-6 text-sm font-medium">Working days</h3>
           <div className="mt-2 flex flex-wrap gap-2">
             {detail.days.map((day) => (
-              <div key={day.date} className="min-w-16 rounded-lg px-2 py-1 text-center ring-1 ring-foreground/10">
-                <div className="text-xs text-muted-foreground">{dayLabel(day.date)}</div>
-                <div className={`text-xs ${AUDIT_AUDIT_STATUS[day.status]?.tone || ""}`}>{day.submitted || statusText(day.status)}</div>
-                {day.planned ? <div className="text-xs text-muted-foreground">{day.matched}/{day.planned}{day.variances ? ` · ${day.variances}` : ""}</div> : null}
-                {day.reason ? <div className="max-w-40 truncate text-xs text-muted-foreground" title={day.reason}>✎ {day.reason}</div> : day.needsReason ? <div className="text-xs text-red-700">no reason</div> : null}
-              </div>
+              <Card key={day.date} className="min-w-16 rounded-lg py-0 text-center">
+                <CardContent className="px-2 py-1">
+                  <div className="text-xs text-muted-foreground">{dayLabel(day.date)}</div>
+                  <div className={`text-xs ${AUDIT_AUDIT_STATUS[day.status]?.tone || ""}`}>{day.submitted || statusText(day.status)}</div>
+                  {day.planned ? <div className="text-xs text-muted-foreground">{day.matched}/{day.planned}{day.variances ? ` · ${day.variances}` : ""}</div> : null}
+                  {day.reason ? <div className="max-w-40 truncate text-xs text-muted-foreground" title={day.reason}>✎ {day.reason}</div> : day.needsReason ? <div className="text-xs text-red-700">no reason</div> : null}
+                </CardContent>
+              </Card>
             ))}
             {!detail.days.length ? <p className="text-sm text-muted-foreground">No working days in this month.</p> : null}
           </div>

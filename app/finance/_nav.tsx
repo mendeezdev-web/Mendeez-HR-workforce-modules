@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { cn } from "cn";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 
 // The finance screens, Today first, in groups (Overview, Sales, Profit, Cash and bank, Controls, Reference). One card of
 // links on every finance screen; the screen you are on is a filled pill.
@@ -54,33 +57,35 @@ type ScreenId = (typeof FINANCE_GROUPS)[number]["screens"][number]["id"];
 
 export function FinanceNav({ active }: { active: ScreenId }) {
   return (
-    <nav
-      aria-label="Finance screens"
-      className="mt-3 flex flex-wrap gap-x-6 gap-y-3 rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10"
-    >
-      {FINANCE_GROUPS.map((g) => (
-        <div key={g.title} className="grid content-start gap-1.5">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{g.title}</p>
-          <div className="flex flex-wrap gap-1">
-            {g.screens.map((s) => {
-              const on = s.id === active;
-              return (
-                <Link
-                  key={s.id}
-                  href={s.href}
-                  aria-current={on ? "page" : undefined}
-                  className={
-                    "rounded-md px-2.5 py-1 text-sm transition-colors " +
-                    (on ? "bg-foreground font-medium text-background" : "bg-muted/60 text-foreground/80 hover:bg-muted hover:text-foreground")
-                  }
-                >
-                  {s.label}
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-      ))}
+    <nav aria-label="Finance screens" className="mt-3">
+      <Card size="sm">
+        <CardContent className="flex flex-wrap gap-x-6 gap-y-3 px-4">
+          {FINANCE_GROUPS.map((g) => (
+            <div key={g.title} className="grid content-start gap-1.5">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{g.title}</p>
+              <div className="flex flex-wrap gap-1">
+                {g.screens.map((s) => {
+                  const on = s.id === active;
+                  return (
+                    <Link
+                      key={s.id}
+                      href={s.href}
+                      aria-current={on ? "page" : undefined}
+                      className={cn(
+                        buttonVariants({ variant: on ? "default" : "ghost", size: "sm" }),
+                        "text-sm",
+                        on ? "bg-foreground text-background hover:bg-foreground/90" : "bg-muted/60 font-normal text-foreground/80",
+                      )}
+                    >
+                      {s.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
     </nav>
   );
 }

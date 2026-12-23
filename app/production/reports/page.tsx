@@ -1,4 +1,5 @@
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { Shell } from "@/components/shell";
 import { dbConfigured } from "@/lib/api/gtech";
@@ -30,11 +31,11 @@ export default async function ProductionReportsPage({ searchParams }: { searchPa
       <p className="text-sm text-muted-foreground">
         Pieces still to come, and sellable stock by category.
       </p>
-      {error ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p> : null}
+      {error ? <Card className="mt-4"><CardContent>{error}</CardContent></Card> : null}
       {data ? (
         <>
           <p className="mt-4 text-sm text-muted-foreground">{num.format(data.toCome)} pieces still to come on {num.format(data.openCount)} open orders.</p>
-          <div className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+          <Card className="mt-4 py-0"><CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -55,7 +56,7 @@ export default async function ProductionReportsPage({ searchParams }: { searchPa
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </CardContent></Card>
           <Pager {...slicePage(data.orders, readPage(q.page))} href={(n) => pageHref("/production/reports", {}, n)} />
         </>
       ) : null}

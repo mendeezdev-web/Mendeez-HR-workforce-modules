@@ -65,14 +65,16 @@ export function ResendButton({ sent }: { sent: string }) {
 
   const waiting = left > 0;
   return (
-    <button
+    <Button
       type="submit"
+      variant="link"
+      busy={false}
       disabled={pending || waiting}
       onClick={submitOnce}
-      className="inline-flex items-center gap-1.5 font-medium text-foreground tabular-nums underline underline-offset-4 hover:text-foreground/80 disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
+      className="h-auto gap-1.5 border-0 p-0 font-medium text-foreground tabular-nums underline underline-offset-4 hover:text-foreground/80 disabled:pointer-events-auto disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline disabled:opacity-100"
     >
       {pending ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> : null}
       {pending ? "Sending" : waiting ? `Resend code in ${left}s` : "Resend code"}
-    </button>
+    </Button>
   );
 }

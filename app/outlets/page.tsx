@@ -5,11 +5,16 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { saveOutletTarget } from "@/lib/actions/outlets";
 import { canSetMonthTargets } from "@/lib/month-targets";
+import { LoadingStatus } from "@/components/loading/loading-status";
+import { TableSkeleton, TilesSkeleton } from "@/components/loading/skeletons";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { dbConfigured } from "@/lib/api/gtech";
@@ -81,17 +86,19 @@ export default async function OutletsPage({ searchParams }: { searchParams: Prom
         </p>
       ) : null}
 
-      {!shop ? <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">Pick a shop.</p> : null}
+      {!shop ? <Card className="mt-4"><CardContent>Pick a shop.</CardContent></Card> : null}
       {q.e ? (
-        <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">
-          {q.e === "1"
-            ? "Enter the shop target as a whole number of rupees."
-            : q.e === "changed"
-              ? "The targets changed while this page was open. Nothing was saved: reload and type it again."
-              : q.e === "month"
-                ? "Targets can be set for this month and the next two only. Nothing was saved."
-                : "The target could not be saved. Nothing was changed: try again."}
-        </p>
+        <Card className="mt-4">
+          <CardContent>
+            {q.e === "1"
+              ? "Enter the shop target as a whole number of rupees."
+              : q.e === "changed"
+                ? "The targets changed while this page was open. Nothing was saved: reload and type it again."
+                : q.e === "month"
+                  ? "Targets can be set for this month and the next two only. Nothing was saved."
+                  : "The target could not be saved. Nothing was changed: try again."}
+          </CardContent>
+        </Card>
       ) : null}
       {shop ? (
         <Suspense key={shop.code} fallback={<OutletSkeleton />}>
@@ -125,7 +132,7 @@ async function OutletBody({ code, canSetTargets, q }: { code: string; canSetTarg
   const { data, error } = await view;
   return (
     <>
-      {error ? <ReadMore text={error} lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" /> : null}
+      {error ? <Card className="mt-4"><CardContent><ReadMore text={error} lines={2} /></CardContent></Card> : null}
       {data ? (
         <>
           <FallbackView data={data} q={q} canSetTargets={canSetTargets} />
@@ -142,7 +149,7 @@ async function OutletBody({ code, canSetTargets, q }: { code: string; canSetTarg
 async function StockSection({ view, q }: { view: Promise<OutletsView>; q: OutletsQuery }) {
   const { data, error } = await view;
   if (!data) {
-    return <ReadMore text={`Live stock and today's till are waiting. ${error}`} lines={2} className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm" />;
+    return <Card className="mt-4"><CardContent><ReadMore text={`Live stock and today's till are waiting. ${error}`} lines={2} /></CardContent></Card>;
   }
   return <StockBlock data={data} q={q} />;
 }
@@ -164,56 +171,61 @@ function FallbackView({ data, q, canSetTargets }: { data: OutletView; q: Outlets
         <Stat label="Month target" value={data.target ? money(data.target) : "—"} />
         <Stat label="Pace" value={pace != null ? money(pace) : "—"} />
       </section>
-      <ReadMore
-        text={`${data.target ? `${pct(data.monthNet, data.target)} of the month target. Pace is the target times ${elapsed} of ${dim} days. Target source: ${data.targetSource}.` : `${data.targetSource}.`} ${num.format(data.monthBills)} bills · ${num.format(data.monthUnits)} units · returns ${money(data.monthReturns)}.`}
-        lines={2}
-        className="mt-4 text-sm rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4"
-      />
+      <Card className="mt-4">
+        <CardContent>
+          <ReadMore
+            text={`${data.target ? `${pct(data.monthNet, data.target)} of the month target. Pace is the target times ${elapsed} of ${dim} days. Target source: ${data.targetSource}.` : `${data.targetSource}.`} ${num.format(data.monthBills)} bills · ${num.format(data.monthUnits)} units · returns ${money(data.monthReturns)}.`}
+            lines={2}
+          />
+        </CardContent>
+      </Card>
       {canSetTargets ? (
         <form action={saveOutletTarget} className="mt-3 flex flex-wrap items-end gap-3">
           <input type="hidden" name="shop" value={data.code} />
           <input type="hidden" name="month" value={data.month} />
-          <label className="text-sm">
-            <span className="block text-muted-foreground mb-1">Shop target for {data.month}</span>
+          <Label className="grid justify-items-start gap-1 leading-normal font-normal">
+            <span className="text-muted-foreground">Shop target for {data.month}</span>
             <Input name="target" inputMode="numeric" defaultValue={data.target || ""} className="w-48" />
-          </label>
+          </Label>
           <Button type="submit">Save target</Button>
         </form>
       ) : null}
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Team</h2>
       <ReadMore text="Ranked by net sales at this shop. A personal target appears only when that person is on the roster. A missing roster row is left blank." lines={2} className="mt-1 text-sm text-muted-foreground" />
-      <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Rank</TableHead>
-              <TableHead>Person</TableHead>
-              <TableHead className="text-right">Bills</TableHead>
-              <TableHead className="text-right">Returns</TableHead>
-              <TableHead className="text-right">Net sales</TableHead>
-              <TableHead className="text-right">Target</TableHead>
-              <TableHead className="text-right">Of target</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {team.rows.map((p, i) => (
-              <TableRow key={p.code}>
-                <TableCell>{team.from + i}</TableCell>
-                <TableCell>
-                  {p.name}
-                  {p.name !== p.code ? <span className="text-neutral-400"> · {p.code}</span> : null}
-                </TableCell>
-                <TableCell className="text-right">{num.format(p.bills)}</TableCell>
-                <TableCell className="text-right">{money(p.returns)}</TableCell>
-                <TableCell className="text-right">{money(p.net)}</TableCell>
-                <TableCell className="text-right">{p.target ? money(p.target) : "—"}</TableCell>
-                <TableCell className="text-right">{p.target ? pct(p.net, p.target) : "—"}</TableCell>
+      <Card className="mt-2 py-0">
+        <CardContent className="px-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Rank</TableHead>
+                <TableHead>Person</TableHead>
+                <TableHead className="text-right">Bills</TableHead>
+                <TableHead className="text-right">Returns</TableHead>
+                <TableHead className="text-right">Net sales</TableHead>
+                <TableHead className="text-right">Target</TableHead>
+                <TableHead className="text-right">Of target</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+            </TableHeader>
+            <TableBody>
+              {team.rows.map((p, i) => (
+                <TableRow key={p.code}>
+                  <TableCell>{team.from + i}</TableCell>
+                  <TableCell>
+                    {p.name}
+                    {p.name !== p.code ? <span className="text-neutral-400"> · {p.code}</span> : null}
+                  </TableCell>
+                  <TableCell className="text-right">{num.format(p.bills)}</TableCell>
+                  <TableCell className="text-right">{money(p.returns)}</TableCell>
+                  <TableCell className="text-right">{money(p.net)}</TableCell>
+                  <TableCell className="text-right">{p.target ? money(p.target) : "—"}</TableCell>
+                  <TableCell className="text-right">{p.target ? pct(p.net, p.target) : "—"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
       <Pager {...team} href={(n) => pageHref("/outlets", { shop: data.code, e: q.e, stock: q.stock, tp: q.tp, tfrom: q.tfrom, tto: q.tto }, n)} />
     </>
   );
@@ -229,40 +241,42 @@ function StockBlock({ data, q }: { data: OutletView; q: OutletsQuery }) {
         lines={2}
         className="mt-1 text-sm text-muted-foreground"
       />
-      <div className="mt-2 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Photo</TableHead>
-              <TableHead>Design</TableHead>
-              <TableHead>Category</TableHead>
-              <TableHead className="text-right">On hand</TableHead>
-              <TableHead className="text-right">Price</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {stock.rows.map((s) => (
-              <TableRow key={s.design}>
-                <TableCell>
-                  {s.image ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={s.image} alt="" className="h-12 w-12 object-cover rounded-md bg-muted" />
-                  ) : (
-                    <span className="text-neutral-300">—</span>
-                  )}
-                </TableCell>
-                <TableCell>
-                  {s.name || s.design}
-                  <span className="block text-neutral-400">{s.design}</span>
-                </TableCell>
-                <TableCell>{s.category}</TableCell>
-                <TableCell className="text-right">{num.format(s.units)}</TableCell>
-                <TableCell className="text-right">{s.price ? money(s.price) : "—"}</TableCell>
+      <Card className="mt-2 py-0">
+        <CardContent className="px-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Photo</TableHead>
+                <TableHead>Design</TableHead>
+                <TableHead>Category</TableHead>
+                <TableHead className="text-right">On hand</TableHead>
+                <TableHead className="text-right">Price</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+            </TableHeader>
+            <TableBody>
+              {stock.rows.map((s) => (
+                <TableRow key={s.design}>
+                  <TableCell>
+                    {s.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={s.image} alt="" className="h-12 w-12 object-cover rounded-md bg-muted" />
+                    ) : (
+                      <span className="text-neutral-300">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {s.name || s.design}
+                    <span className="block text-neutral-400">{s.design}</span>
+                  </TableCell>
+                  <TableCell>{s.category}</TableCell>
+                  <TableCell className="text-right">{num.format(s.units)}</TableCell>
+                  <TableCell className="text-right">{s.price ? money(s.price) : "—"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
       <Pager {...stock} href={(n) => pageHref("/outlets", { shop: data.code, e: q.e, page: q.page, tp: q.tp, tfrom: q.tfrom, tto: q.tto }, n, "stock")} />
     </>
   );
@@ -270,43 +284,30 @@ function StockBlock({ data, q }: { data: OutletView; q: OutletsQuery }) {
 
 function OutletSkeleton() {
   return (
-    <div className="mt-6 flex flex-col gap-4" role="status" aria-live="polite">
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
-        Loading this shop…
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="h-24 animate-pulse rounded-xl bg-card ring-1 ring-foreground/10" />
-        ))}
-      </div>
-      <div className="h-64 animate-pulse rounded-xl bg-card ring-1 ring-foreground/10" />
+    <div className="mt-6 flex flex-col gap-4">
+      <LoadingStatus text="Loading this shop…" />
+      <TilesSkeleton />
+      <TableSkeleton />
     </div>
   );
 }
 
 function TasksSkeleton() {
   return (
-    <div className="mt-8 flex flex-col gap-3" role="status" aria-live="polite">
+    <div className="mt-8 flex flex-col gap-3">
       <h2 className="text-lg font-semibold">Daily tasks score</h2>
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
-        Reading the walk, stock count and cash records…
-      </div>
-      <div className="h-48 animate-pulse rounded-xl bg-card ring-1 ring-foreground/10" />
+      <LoadingStatus text="Reading the walk, stock count and cash records…" />
+      <TableSkeleton rows={4} />
     </div>
   );
 }
 
 function StockSkeleton() {
   return (
-    <div className="mt-8 flex flex-col gap-3" role="status" aria-live="polite">
+    <div className="mt-8 flex flex-col gap-3">
       <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Stock</h2>
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
-        Loading stock…
-      </div>
-      <div className="h-64 animate-pulse rounded-xl bg-card ring-1 ring-foreground/10" />
+      <LoadingStatus text="Loading stock…" />
+      <TableSkeleton />
     </div>
   );
 }
@@ -348,16 +349,18 @@ function ShopBoard({ board, canSetTargets }: { board: NonNullable<Awaited<Return
       <h2 className="text-lg font-semibold">{board.name}</h2>
       <ReadMore text={`${board.label}. The target, the sales, and the pace use full days through ${savedLabel(board.through)}. Today is not in that pace. Sales include GST. Gift-card bills are out. A return stays with the person who rang it. Saved ${savedLabel(board.saved)}.`} lines={3} className="mt-2 text-sm text-muted-foreground" />
       {board.staleMonth ? (
-        <p className="mt-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
-          This month&apos;s targets are not set yet, so this board still shows {board.label || board.staleMonth}.{" "}
-          {canSetTargets ? (
-            <Link href="/retail/targets" className="underline underline-offset-2">Set this month&apos;s targets</Link>
-          ) : (
-            "Head office sets the month's targets."
-          )}
-        </p>
+        <Alert variant="warning" className="mt-3">
+          <AlertDescription className="text-inherit">
+            This month&apos;s targets are not set yet, so this board still shows {board.label || board.staleMonth}.{" "}
+            {canSetTargets ? (
+              <Link href="/retail/targets" className="underline underline-offset-2">Set this month&apos;s targets</Link>
+            ) : (
+              "Head office sets the month's targets."
+            )}
+          </AlertDescription>
+        </Alert>
       ) : null}
-      <p className="mt-3 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{headline}</p>
+      <Card className="mt-3"><CardContent>{headline}</CardContent></Card>
       {board.target > 0 && !done ? (
         <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Stat label="Still to sell" value={money(board.gap)} />
@@ -471,9 +474,11 @@ function pktDay() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="text-xl font-semibold mt-1 tabular-nums">{value}</p>
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="text-xl font-semibold mt-1 tabular-nums">{value}</p>
+      </CardContent>
+    </Card>
   );
 }

@@ -1,5 +1,11 @@
 import { Info } from "@/components/info";
-import { FormBusy } from "@/components/form-busy";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "cn";
 import { BUY_RANKS, BUY_RANK_LABEL, DAILY_WINDOWS, DAILY_WINDOW_LABEL, EX_GROUPS, EX_GROUP_LABEL, MOVE_OFFERS, MOVE_OFFER_LABEL, MOVE_OFFER_LONG, MOVE_SORTS, MOVE_SORT_LABEL, MOVE_STAGES, MOVE_STAGE_GUIDE, PLANNING_VIEWS, PRICE_OFFER_LABEL, PRICE_SHOWS, PRICE_SHOW_LABEL, THROUGH_BANDS, THROUGH_BAND_LABEL } from "@/lib/constants";
 import type { PlanningPlanningView, PlanningView } from "@/lib/types";
 import { Suspense } from "react";
@@ -46,6 +52,24 @@ function dbError(e: unknown) {
     : "GTech did not answer. The login is saved, but the SQL port may be blocked from this PC.";
 }
 
+/** A boxed message in place of the numbers: what could not be read. */
+function Problem({ children }: { children: React.ReactNode }) {
+  return (
+    <Card className="mt-4">
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
+}
+
+/** A table that fills its own box. */
+function TableBox({ children, className = "mt-3" }: { children: React.ReactNode; className?: string }) {
+  return (
+    <Card className={cn("py-0", className)}>
+      <CardContent className="px-0">{children}</CardContent>
+    </Card>
+  );
+}
+
 export default async function PlanningPage({ searchParams }: { searchParams: Promise<{ view?: string; page?: string; q?: string; stage?: string; shop?: string; sort?: string; dir?: string; offer?: string; gap?: string; rank?: string; cat?: string; sup?: string; show?: string; group?: string; cut?: string; sku?: string; when?: string; under?: string; band?: string; win?: string; lead?: string; cover?: string; e?: string; ok?: string }> }) {
   const email = await requireUser();
   const q = await searchParams;
@@ -78,7 +102,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
         <Link href="/planning/push" className="underline">Push to shops</Link>
       </p>
       {/* keyed on the view: the header and the view menu show at once, and a new view shows its own loading block */}
-      <Suspense key={view} fallback={<BlockLoading label={PLANNING_VIEWS.find((v) => v[0] === view)?.[1] || "this view"} />}>
+      <Suspense key={view} fallback={<BlockLoading label={PLANNING_VIEWS.find((v) => v[0] === view)?.[1] || "this view"} kind={view === "sizes" || view === "sourcing" ? "table" : "dashboard"} />}>
       {view === "command" ? <Command page={readPage(q.page)} q={q.q} /> : null}
       {view === "moves" ? <Movement page={readPage(q.page)} gapPage={readPage(q.gap)} stage={q.stage} shop={q.shop} q={q.q} sort={q.sort} dir={q.dir} offer={q.offer} cost={canOpen(email, "finance") || canOpen(email, "ceo")} /> : null}
       {view === "transfers" ? <Transfers page={readPage(q.page)} q={q.q} /> : null}
@@ -92,7 +116,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
       {view === "daily" ? <Daily page={readPage(q.page)} win={q.win} /> : null}
       {view === "prices" ? <Prices page={readPage(q.page)} show={q.show} q={q.q} email={email} flag={{ e: q.e, ok: q.ok }} /> : null}
       {view === "exhausted" ? <Exhausted page={readPage(q.page)} group={q.group} q={q.q} /> : null}
-      {error ? <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{error}</p> : null}
+      {error ? <Problem>{error}</Problem> : null}
       {!error && view === "sourcing" ? <Sourcing page={readPage(q.page)} /> : null}
       {!error && view !== "command" && view !== "moves" && view !== "transfers" && view !== "buy" && view !== "cutting" && view !== "po" && view !== "accuracy" && view !== "restock" && view !== "slow" && view !== "through" && view !== "daily" && view !== "prices" && view !== "exhausted" && view !== "sourcing" ? <Board view={view} page={readPage(q.page)} /> : null}
       </Suspense>
@@ -105,7 +129,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
 
 async function Command({ page, q }: { page: number; q?: string }) {
   const data = await getStockCommand({ q });
-  if (data.error || !("sellable" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error || !("sellable" in data)) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
   const never = data.classes.packaging + data.classes.bGrade + data.classes.defect + data.classes.samples + data.classes.consignment;
   return (
@@ -136,30 +160,32 @@ async function Command({ page, q }: { page: number; q?: string }) {
         lines={2}
         text={`Never for sale is packaging ${num.format(data.classes.packaging)}, B-grade ${num.format(data.classes.bGrade)}, the defect bin ${num.format(data.classes.defect)}, samples ${num.format(data.classes.samples)}, and consignment ${num.format(data.classes.consignment)}.${data.classes.waiting ? ` ${num.format(data.classes.waitingDesigns)} designs, ${num.format(data.classes.waiting)} pieces, are proposed as exhausted and not decided yet.` : ""}${data.unsold ? ` ${num.format(data.unsold)} sellable pieces have had no sale in 90 days.` : ""}`}
       />
-      <div className="mt-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-        <p className="text-sm font-medium">This week</p>
-        <ReadMore
-          className="mt-2 text-sm"
-          lines={2}
-          text={`${num.format(data.buy)} categories are below the cover they need before an order can land.${data.buyNames.length ? ` Including ${data.buyNames.join(", ")}${data.buy > data.buyNames.length ? ` and ${num.format(data.buy - data.buyNames.length)} more` : ""}.` : ""}`}
-        />
-        <ReadMore
-          className="mt-1 text-sm"
-          lines={2}
-          text={`${num.format(data.over)} categories are over policy even before new orders arrive.${data.overNames.length ? ` Including ${data.overNames.join(", ")}${data.over > data.overNames.length ? ` and ${num.format(data.over - data.overNames.length)} more` : ""}.` : ""}`}
-        />
-        <ReadMore
-          className="mt-1 text-sm"
-          lines={2}
-          text={`${num.format(data.hold)} categories are inside the policy. The movement list, the buy list, and this week’s prices are the next planning pages.`}
-        />
-      </div>
+      <Card className="mt-4">
+        <CardContent>
+          <p className="text-sm font-medium">This week</p>
+          <ReadMore
+            className="mt-2 text-sm"
+            lines={2}
+            text={`${num.format(data.buy)} categories are below the cover they need before an order can land.${data.buyNames.length ? ` Including ${data.buyNames.join(", ")}${data.buy > data.buyNames.length ? ` and ${num.format(data.buy - data.buyNames.length)} more` : ""}.` : ""}`}
+          />
+          <ReadMore
+            className="mt-1 text-sm"
+            lines={2}
+            text={`${num.format(data.over)} categories are over policy even before new orders arrive.${data.overNames.length ? ` Including ${data.overNames.join(", ")}${data.over > data.overNames.length ? ` and ${num.format(data.over - data.overNames.length)} more` : ""}.` : ""}`}
+          />
+          <ReadMore
+            className="mt-1 text-sm"
+            lines={2}
+            text={`${num.format(data.hold)} categories are inside the policy. The movement list, the buy list, and this week’s prices are the next planning pages.`}
+          />
+        </CardContent>
+      </Card>
       {data.gapNote ? <ReadMore className="mt-3 text-sm text-muted-foreground" lines={2} text={`Online sales in GTech are missing for ${data.gapNote}. Those months are flagged, not estimated.`} /> : null}
       <form action="/planning" className="mt-4 flex flex-wrap items-end gap-2">
-        <label className="text-sm">Category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
+        <Label className="leading-normal font-normal">Category <Input name="q" defaultValue={data.q} className="w-auto" /></Label>
+        <Button type="submit" variant="outline">Search</Button>
       </form>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -195,13 +221,13 @@ async function Command({ page, q }: { page: number; q?: string }) {
             {!rows.total ? <TableRow><TableCell colSpan={11} className="text-muted-foreground">No category matches.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/planning", { q: data.q || undefined }, n)} />
       {data.months.length ? (
         <>
           <h2 className="mt-8 text-sm font-medium">Stock flow</h2>
           <ReadMore className="mt-1 text-sm text-muted-foreground" lines={2} text="Received from suppliers, sold, and the closing stock. A month marked online-gap is missing the GTech online table." />
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+          <TableBox>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -228,14 +254,14 @@ async function Command({ page, q }: { page: number; q?: string }) {
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableBox>
         </>
       ) : null}
       {data.places.length ? (
         <>
           <h2 className="mt-8 text-sm font-medium">What the closed shops sent back</h2>
           <ReadMore className="mt-1 text-sm text-muted-foreground" lines={2} text={`${num.format(data.closed.returned)} pieces were sent out. ${num.format(data.closed.still)} are still here, and ${num.format(data.closed.dead)} of those have had no sale in 90 days.`} />
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+          <TableBox>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -260,7 +286,7 @@ async function Command({ page, q }: { page: number; q?: string }) {
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableBox>
         </>
       ) : null}
     </>
@@ -269,10 +295,12 @@ async function Command({ page, q }: { page: number; q?: string }) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
-    </div>
+    <Card>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -286,7 +314,7 @@ async function load() {
 
 async function Board({ view, page }: { view: Exclude<PlanningPlanningView, "sourcing" | "command" | "moves" | "transfers" | "buy" | "cutting" | "po" | "accuracy" | "restock" | "slow" | "through" | "daily" | "prices" | "exhausted">; page: number }) {
   const { data, error } = await load();
-  if (error || !data) return <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{error}</p>;
+  if (error || !data) return <Problem>{error}</Problem>;
   return (
     <>
       <p className="mt-4 text-sm text-muted-foreground">Pieces only.</p>
@@ -297,7 +325,7 @@ async function Board({ view, page }: { view: Exclude<PlanningPlanningView, "sour
 
 async function Exhausted({ page, group, q }: { page: number; group?: string; q?: string }) {
   const data = await getExhausted({ group, q });
-  if (data.error || !("rows" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error || !("rows" in data)) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
   const rule = data.rule;
   return (
@@ -324,10 +352,10 @@ async function Exhausted({ page, group, q }: { page: number; group?: string; q?:
       <form action="/planning" className="mt-3 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="exhausted" />
         {data.group !== "firm" ? <input type="hidden" name="group" value={data.group} /> : null}
-        <label className="text-sm">Design or category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
+        <Label className="leading-normal font-normal">Design or category <Input name="q" defaultValue={data.q} className="w-auto" /></Label>
+        <Button type="submit" variant="outline">Search</Button>
       </form>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -358,7 +386,7 @@ async function Exhausted({ page, group, q }: { page: number; group?: string; q?:
             {!rows.total ? <TableRow><TableCell colSpan={7} className="text-muted-foreground">Nothing in this list.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/planning", { view: "exhausted", group: data.group === "firm" ? undefined : data.group, q: data.q || undefined }, n)} />
       {data.comeback.length ? (
         <>
@@ -383,20 +411,20 @@ function cover(value: number | null) {
 
 async function Prices({ page, show, q, email, flag }: { page: number; show?: string; q?: string; email: string; flag: { e?: string; ok?: string } }) {
   const data = await getPriceList({ show, q });
-  if (data.error || !("rows" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error || !("rows" in data)) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
   const loop = data.loop;
   const canSave = !shopLock(email) && !READ_ONLY_ROLES.has(person(email)?.role || "");
   const flagText = flag.ok === "saved" ? "The rules' suggestions are saved as the plan." : flag.ok === "applied" ? "The plan is marked as applied." : flag.e === "changed" ? "Someone else changed the plan a moment ago. Look again and retry." : flag.e === "legacy" ? "The saved plan is the old hand-locked list. Save the rules' suggestions first." : flag.e === "no-plan" ? "There is no saved plan to mark." : flag.e === "already" ? "The plan is already marked as applied." : flag.e ? "That could not be saved." : "";
   return (
     <>
-      {flagText ? <p className={`mt-4 rounded-xl p-3 text-sm ring-1 ring-foreground/10 ${flag.e ? "bg-red-50 text-red-900" : "bg-card"}`}>{flagText}</p> : null}
+      {flagText ? <Alert variant={flag.e ? "error" : "default"} className="mt-4"><AlertDescription className="text-inherit">{flagText}</AlertDescription></Alert> : null}
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <a href="/planning/prices/csv" className="rounded-md border px-3 py-1 text-sm">Download what the rules would change (CSV)</a>
+        <a href="/planning/prices/csv" className={cn(buttonVariants({ variant: "outline" }), "h-auto min-h-8 whitespace-normal py-1")}>Download what the rules would change (CSV)</a>
         {canSave ? (
           <>
-            <form action={savePricePlan}><button type="submit" className="rounded-md border px-3 py-1 text-sm">Save the rules&apos; suggestions as the plan<FormBusy /></button></form>
-            <form action={markPricePlanApplied}><button type="submit" disabled={loop.applied || loop.legacy} className="rounded-md border px-3 py-1 text-sm disabled:opacity-50">Mark the plan as applied<FormBusy /></button></form>
+            <form action={savePricePlan}><Button type="submit" variant="outline" className="h-auto min-h-8 whitespace-normal py-1">Save the rules&apos; suggestions as the plan</Button></form>
+            <form action={markPricePlanApplied}><Button type="submit" variant="outline" disabled={loop.applied || loop.legacy}>Mark the plan as applied</Button></form>
           </>
         ) : null}
       </div>
@@ -428,7 +456,7 @@ async function Prices({ page, show, q, email, flag }: { page: number; show?: str
         text={`${loop.applied ? "Applied, then checked against the till. Did not take means it was decided and the till is still at full price. Wrong offer means the till is discounting it, but not at the planned offer." : "Still to enter means the plan discounts it and the till is at full price. No record means the till is discounting something the plan did not ask for."}${loop.ghosts ? ` ${num.format(loop.ghosts)} designs are still on a promo with no sellable stock left.` : ""}`}
       />
       {data.promos.length ? (
-        <div className="mt-4 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+        <TableBox className="mt-4">
           <Table>
             <TableHeader>
               <TableRow>
@@ -457,14 +485,14 @@ async function Prices({ page, show, q, email, flag }: { page: number; show?: str
               ))}
             </TableBody>
           </Table>
-        </div>
+        </TableBox>
       ) : <p className="mt-4 text-sm text-muted-foreground">No promo is live, so every design is at full price.</p>}
       {data.quietStores.map((line) => <ReadMore key={line} className="mt-2 text-sm text-muted-foreground" lines={2} text={line} />)}
       {data.actions.length ? (
         <>
           <h2 className="mt-8 text-sm font-medium">What the rules would enter</h2>
           <ReadMore className="mt-1 text-sm text-muted-foreground" lines={2} text="A design moving from one offer to another is listed twice: once off the old promo, once onto the new one. Entering it still happens on the current dashboard." />
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+          <TableBox>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -489,7 +517,7 @@ async function Prices({ page, show, q, email, flag }: { page: number; show?: str
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableBox>
         </>
       ) : null}
       <div className="mt-6">
@@ -498,10 +526,10 @@ async function Prices({ page, show, q, email, flag }: { page: number; show?: str
       <form action="/planning" className="mt-3 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="prices" />
         {data.show !== "act" ? <input type="hidden" name="show" value={data.show} /> : null}
-        <label className="text-sm">Design or category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
+        <Label className="leading-normal font-normal">Design or category <Input name="q" defaultValue={data.q} className="w-auto" /></Label>
+        <Button type="submit" variant="outline">Search</Button>
       </form>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -540,7 +568,7 @@ async function Prices({ page, show, q, email, flag }: { page: number; show?: str
             {!rows.total ? <TableRow><TableCell colSpan={11} className="text-muted-foreground">Nothing matches.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/planning", { view: "prices", show: data.show === "act" ? undefined : data.show, q: data.q || undefined }, n)} />
       {data.rejects ? <ReadMore className="mt-3 text-sm text-muted-foreground" lines={2} text={`${num.format(data.rejects)} B-grade lines hold ${num.format(data.rejectUnits)} pieces and are not a price decision. The oldest is ${num.format(data.rejectOldest)} days. ${num.format(data.rejectDead)} of them had no sale in 30 days.`} /> : null}
     </>
@@ -549,7 +577,7 @@ async function Prices({ page, show, q, email, flag }: { page: number; show?: str
 
 async function Accuracy({ page, underPage, q }: { page: number; underPage: number; q?: string }) {
   const data = await getPoAccuracy({ q });
-  if (data.error || !("bands" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error || !("bands" in data)) return <Problem>{data.error}</Problem>;
   const over = slicePage(data.over, page);
   const under = slicePage(data.under, underPage);
   return (
@@ -560,9 +588,11 @@ async function Accuracy({ page, underPage, q }: { page: number; underPage: numbe
         text={`How the orders turned out, saved ${data.generated || "earlier"}. Every design ordered since January 2025 whose first receipt is at least six months old, scored by what sold in the 180 days after it arrived. Under 25% sold is a severe over-order, 25 to 60% is over, 60 to 115% is about right, and above 115% means the buy was too small. Pieces only. Nothing here writes to GTech.`}
       />
       {data.gapDesigns > 0 ? (
-        <p className="mt-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
-          {num.format(data.gapDesigns)} of the {num.format(data.judged)} designs had part of their 180 days in {data.gapLabel || "the months"} when GTech is missing online orders. Their sold figures leave out those online sales, so they look more over-ordered than they were. The missing sales are not estimated. These designs are marked &ldquo;online gap&rdquo; below.
-        </p>
+        <Alert variant="warning" className="mt-3 p-4">
+          <AlertDescription className="text-inherit">
+            {num.format(data.gapDesigns)} of the {num.format(data.judged)} designs had part of their 180 days in {data.gapLabel || "the months"} when GTech is missing online orders. Their sold figures leave out those online sales, so they look more over-ordered than they were. The missing sales are not estimated. These designs are marked &ldquo;online gap&rdquo; below.
+          </AlertDescription>
+        </Alert>
       ) : null}
       <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Designs judged" value={num.format(data.judged)} />
@@ -575,7 +605,7 @@ async function Accuracy({ page, underPage, q }: { page: number; underPage: numbe
         lines={2}
         text={`${num.format(data.received)} pieces were received and ${num.format(data.sold)} sold in the 180 days after arrival. ${num.format(data.here)} pieces from these buys are still on hand. ${data.underPct}% of the designs were under-ordered: demand ran ahead of the buy, and some of those sales came from older stock.`}
       />
-      <div className="mt-4 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox className="mt-4">
         <Table>
           <TableHeader>
             <TableRow>
@@ -598,15 +628,15 @@ async function Accuracy({ page, underPage, q }: { page: number; underPage: numbe
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <form action="/planning" className="mt-4 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="accuracy" />
-        <label className="text-sm">Design or category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
+        <Label className="leading-normal font-normal">Design or category <Input name="q" defaultValue={data.q} className="w-auto" /></Label>
+        <Button type="submit" variant="outline">Search</Button>
       </form>
       <h2 className="mt-6 text-sm font-medium">Largest over-orders</h2>
       <p className="mt-1 text-sm text-muted-foreground">The saved file kept 25 of these. Shown by pieces still here.</p>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -630,11 +660,11 @@ async function Accuracy({ page, underPage, q }: { page: number; underPage: numbe
             {!over.total ? <TableRow><TableCell colSpan={5} className="text-muted-foreground">None.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...over} href={(n) => pageHref("/planning", { view: "accuracy", q: data.q || undefined }, n)} />
       <h2 className="mt-8 text-sm font-medium">Largest under-orders</h2>
       <ReadMore className="mt-1 text-sm text-muted-foreground" lines={2} text="Sold more in 180 days than the receipt. The saved file kept 25, the ones furthest ahead of what arrived." />
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -658,7 +688,7 @@ async function Accuracy({ page, underPage, q }: { page: number; underPage: numbe
             {!under.total ? <TableRow><TableCell colSpan={5} className="text-muted-foreground">None.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...under} href={(n) => pageHref("/planning", { view: "accuracy", q: data.q || undefined }, n, "under")} />
     </>
   );
@@ -666,7 +696,7 @@ async function Accuracy({ page, underPage, q }: { page: number; underPage: numbe
 
 async function Purchase({ page, q, when }: { page: number; q?: string; when?: string }) {
   const data = await getPoPlan({ q, when });
-  if (data.error || !("rows" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error || !("rows" in data)) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
   return (
     <>
@@ -694,10 +724,10 @@ async function Purchase({ page, q, when }: { page: number; q?: string; when?: st
       <form action="/planning" className="mt-3 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="po" />
         {data.when ? <input type="hidden" name="when" value={data.when} /> : null}
-        <label className="text-sm">Product or category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
+        <Label className="leading-normal font-normal">Product or category <Input name="q" defaultValue={data.q} className="w-auto" /></Label>
+        <Button type="submit" variant="outline">Search</Button>
       </form>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -727,7 +757,7 @@ async function Purchase({ page, q, when }: { page: number; q?: string; when?: st
             {!rows.total ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">Nothing to order in this month.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/planning", { view: "po", when: data.when || undefined, q: data.q || undefined }, n)} />
     </>
   );
@@ -735,7 +765,7 @@ async function Purchase({ page, q, when }: { page: number; q?: string; when?: st
 
 async function Cutting({ page, skuPage, q, cut }: { page: number; skuPage: number; q?: string; cut?: string }) {
   const data = await getCuttingSheet({ q, cut });
-  if (data.error || !("designs" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error || !("designs" in data)) return <Problem>{data.error}</Problem>;
   const designs = slicePage(data.designs, page);
   const picked = data.picked;
   const lines = picked ? slicePage(picked.lines, skuPage) : null;
@@ -754,10 +784,10 @@ async function Cutting({ page, skuPage, q, cut }: { page: number; skuPage: numbe
       </section>
       <form action="/planning" className="mt-4 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="cutting" />
-        <label className="text-sm">Product or category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
+        <Label className="leading-normal font-normal">Product or category <Input name="q" defaultValue={data.q} className="w-auto" /></Label>
+        <Button type="submit" variant="outline">Search</Button>
       </form>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -782,7 +812,7 @@ async function Cutting({ page, skuPage, q, cut }: { page: number; skuPage: numbe
             {!designs.total ? <TableRow><TableCell colSpan={4} className="text-muted-foreground">No product matches.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...designs} href={(n) => pageHref("/planning", { view: "cutting", q: data.q || undefined, cut: picked?.id }, n)} />
       {picked && lines ? (
         <>
@@ -792,7 +822,7 @@ async function Cutting({ page, skuPage, q, cut }: { page: number; skuPage: numbe
             lines={2}
             text={`Make ${num.format(picked.produce)}. Sells ${picked.demand} a month.${picked.merged > 1 ? ` ${num.format(picked.merged)} design codes are merged into this one.` : ""}${data.sized !== picked.produce ? ` The size lines add to ${num.format(data.sized)} because each line is rounded.` : ""}`}
           />
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+          <TableBox>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -816,7 +846,7 @@ async function Cutting({ page, skuPage, q, cut }: { page: number; skuPage: numbe
                 {!lines.total ? <TableRow><TableCell colSpan={5} className="text-muted-foreground">No colour and size history for this product.</TableCell></TableRow> : null}
               </TableBody>
             </Table>
-          </div>
+          </TableBox>
           <Pager {...lines} href={(n) => pageHref("/planning", { view: "cutting", q: data.q || undefined, cut: picked.id }, n, "sku")} />
         </>
       ) : null}
@@ -826,7 +856,7 @@ async function Cutting({ page, skuPage, q, cut }: { page: number; skuPage: numbe
 
 async function Buy({ page, supPage, rank, cat, q, lead, cover, flag, email }: { page: number; supPage: number; rank?: string; cat?: string; q?: string; lead?: string; cover?: string; flag: { e?: string; ok?: string }; email: string }) {
   const data = await getBuyList({ rank, cat, q });
-  if (data.error || !("rows" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error || !("rows" in data)) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
   const baskets = slicePage(data.baskets, supPage);
   const filters = { rank: data.rank, q: data.q };
@@ -862,10 +892,10 @@ async function Buy({ page, supPage, rank, cat, q, lead, cover, flag, email }: { 
       <form action="/planning" className="mt-3 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="buy" />
         {data.rank ? <input type="hidden" name="rank" value={data.rank} /> : null}
-        <label className="text-sm">Category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
+        <Label className="leading-normal font-normal">Category <Input name="q" defaultValue={data.q} className="w-auto" /></Label>
+        <Button type="submit" variant="outline">Search</Button>
       </form>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -900,29 +930,31 @@ async function Buy({ page, supPage, rank, cat, q, lead, cover, flag, email }: { 
             {!rows.total ? <TableRow><TableCell colSpan={9} className="text-muted-foreground">No category matches.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/planning", { view: "buy", rank: data.rank || undefined, q: data.q || undefined, cat: picked?.category }, n)} />
       {picked ? (
-        <div className="mt-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="text-sm font-medium">{picked.category}</p>
-          <ReadMore
-            className="mt-2 text-sm text-muted-foreground"
-            lines={2}
-            text={`Sells ${num.format(picked.perMonth)} a month (last 30 days ${num.format(picked.recent)}, last 12 months ${num.format(picked.year)}, online ${num.format(picked.online)}). Lead time ${picked.lead} months. In stock ${num.format(picked.pieces)}: warehouse ${num.format(picked.central)}, shops ${num.format(picked.shops)}, online ${num.format(picked.ecom)}. On order ${num.format(picked.onOrder)}. No sale in 90 days: ${num.format(picked.unsold)}.${picked.suppliers ? ` Usually from ${picked.suppliers}.` : ""}`}
-          />
-          <ReadMore
-            className="mt-2 text-sm"
-            lines={2}
-            text={`${picked.cls === "winter" ? `Need is one season's sales, ${num.format(need)} pieces.` : `Need is ${num.format(picked.perMonth)} × (${picked.lead} lead + ${picked.policy} cover) = ${num.format(need)} pieces.`} To order is ${num.format(need)} − ${num.format(picked.pieces)} in stock − ${num.format(picked.onOrder)} on order = ${num.format(picked.toOrder)} pieces.`}
-          />
-          {picked.sizes.length ? <p className="mt-2 text-sm">By the last 12 months of sizes: {picked.sizes.map((item) => `${item.size} ${num.format(item.pieces)}`).join(" · ")}.</p> : null}
-        </div>
+        <Card className="mt-4">
+          <CardContent>
+            <p className="text-sm font-medium">{picked.category}</p>
+            <ReadMore
+              className="mt-2 text-sm text-muted-foreground"
+              lines={2}
+              text={`Sells ${num.format(picked.perMonth)} a month (last 30 days ${num.format(picked.recent)}, last 12 months ${num.format(picked.year)}, online ${num.format(picked.online)}). Lead time ${picked.lead} months. In stock ${num.format(picked.pieces)}: warehouse ${num.format(picked.central)}, shops ${num.format(picked.shops)}, online ${num.format(picked.ecom)}. On order ${num.format(picked.onOrder)}. No sale in 90 days: ${num.format(picked.unsold)}.${picked.suppliers ? ` Usually from ${picked.suppliers}.` : ""}`}
+            />
+            <ReadMore
+              className="mt-2 text-sm"
+              lines={2}
+              text={`${picked.cls === "winter" ? `Need is one season's sales, ${num.format(need)} pieces.` : `Need is ${num.format(picked.perMonth)} × (${picked.lead} lead + ${picked.policy} cover) = ${num.format(need)} pieces.`} To order is ${num.format(need)} − ${num.format(picked.pieces)} in stock − ${num.format(picked.onOrder)} on order = ${num.format(picked.toOrder)} pieces.`}
+            />
+            {picked.sizes.length ? <p className="mt-2 text-sm">By the last 12 months of sizes: {picked.sizes.map((item) => `${item.size} ${num.format(item.pieces)}`).join(" · ")}.</p> : null}
+          </CardContent>
+        </Card>
       ) : <p className="mt-4 text-sm text-muted-foreground">Open a category to see the working.</p>}
       {picked ? <BuyBuilder row={picked} keep={keep} canWrite={canDraft} /> : null}
       <BuyDrafts drafts={drafts.drafts} otb={otb} otbMonth={otbMonth} keep={keep} canWrite={canDraft} canSetCeiling={canDraft && BUY_POLICY_ROLES.has(person(email)?.role || "")} flag={flag} />
       <h2 className="mt-8 text-sm font-medium">Who makes it</h2>
       <ReadMore className="mt-1 text-sm text-muted-foreground" lines={2} text="From recent receipts and the open orders. A star is the main source for that category. The buy lines are categories below lead-time cover whose main source is this supplier." />
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -948,7 +980,7 @@ async function Buy({ page, supPage, rank, cat, q, lead, cover, flag, email }: { 
             {!baskets.total ? <TableRow><TableCell colSpan={6} className="text-muted-foreground">No supplier history on this picture.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...baskets} href={(n) => pageHref("/planning", { view: "buy", rank: data.rank || undefined, q: data.q || undefined, cat: picked?.category }, n, "sup")} />
       {data.unnamed ? <ReadMore className="mt-3 text-sm text-muted-foreground" lines={2} text={`${num.format(data.unnamed)} pieces were received with no supplier on the receipt, so they are not in a basket above.`} /> : null}
     </>
@@ -957,7 +989,7 @@ async function Buy({ page, supPage, rank, cat, q, lead, cover, flag, email }: { 
 
 async function Transfers({ page, q }: { page: number; q?: string }) {
   const data = await getRecentTransfers({ q });
-  if (data.error || !("rows" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error || !("rows" in data)) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
   return (
     <>
@@ -974,10 +1006,10 @@ async function Transfers({ page, q }: { page: number; q?: string }) {
       </section>
       <form action="/planning" className="mt-4 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="transfers" />
-        <label className="text-sm">Design, shop, or issue <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
+        <Label className="leading-normal font-normal">Design, shop, or issue <Input name="q" defaultValue={data.q} className="w-auto" /></Label>
+        <Button type="submit" variant="outline">Search</Button>
       </form>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -1005,7 +1037,7 @@ async function Transfers({ page, q }: { page: number; q?: string }) {
             {!rows.total ? <TableRow><TableCell colSpan={7} className="text-muted-foreground">No transfer matches.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/planning", { view: "transfers", q: data.q || undefined }, n)} />
     </>
   );
@@ -1029,7 +1061,7 @@ const STAGE_TONE: Record<string, string> = { warn: "bg-amber-100 text-amber-900"
 
 function StagePill({ stage }: { stage: string }) {
   const guide = MOVE_STAGE_GUIDE[stage as keyof typeof MOVE_STAGE_GUIDE];
-  return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${STAGE_TONE[guide?.tone || ""]}`} title={guide?.d || ""}>{guide?.n || stage}</span>;
+  return <Badge className={STAGE_TONE[guide?.tone || ""]} title={guide?.d || ""}>{guide?.n || stage}</Badge>;
 }
 
 /** The change from before to after, coloured by whether it is the good direction (down is good for all of these). */
@@ -1039,13 +1071,15 @@ function Delta({ before, after }: { before: number; after: number }) {
   return <span className={d < 0 ? "text-emerald-700" : "text-red-700"}>{d > 0 ? "+" : ""}{num.format(d)}</span>;
 }
 
-function Card({ label, value, sub, bad }: { label: string; value: string; sub?: React.ReactNode; bad?: boolean }) {
+function MoveCard({ label, value, sub, bad }: { label: string; value: string; sub?: React.ReactNode; bad?: boolean }) {
   return (
-    <div className={`rounded-xl bg-card p-4 text-card-foreground ring-1 ${bad ? "ring-red-300" : "ring-foreground/10"}`}>
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
-      {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
-    </div>
+    <Card className={bad ? "ring-red-300" : undefined}>
+      <CardContent>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+        {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -1056,7 +1090,7 @@ function Card({ label, value, sub, bad }: { label: string; value: string; sub?: 
 async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost }: { page: number; gapPage: number; stage?: string; shop?: string; q?: string; sort?: string; dir?: string; offer?: string; cost: boolean }) {
   // sorting by value at cost is only for people who may see cost
   const data = await getMovementPlan({ stage, shop, q, offer, sort: !cost && sort === "value" ? undefined : sort, dir });
-  if (data.error || !("rows" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error || !("rows" in data)) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
   const gaps = slicePage(data.gaps, gapPage);
   const filters = { stage: data.stage, shop: data.shop, q: data.q, sort: data.sort, dir: data.dir, offer: data.offer };
@@ -1094,7 +1128,8 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost 
     return `/planning/moves/csv${text ? `?${text}` : ""}`;
   };
   const fileTitle = scope.partial ? "You have filters on. This writes only the lines in view, not the full work order." : "Writes the complete work order.";
-  const fileClass = `rounded-md px-3 py-1.5 text-xs font-semibold ${scope.partial ? "bg-amber-500 text-black" : "bg-primary text-primary-foreground"}`;
+  // a filtered download is amber, the full work order is the normal primary button
+  const fileClass = cn("h-auto min-h-7 whitespace-normal py-1 text-xs font-semibold", scope.partial && "bg-amber-500 text-black hover:bg-amber-500/80");
   return (
     <>
       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -1103,17 +1138,21 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost 
       <h2 className="mt-4 flex flex-wrap items-center gap-2 text-base font-semibold">
         Movement Plan — every physical move, one list
         {data.audit ? (
-          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-900" title="Checked after generation: no duplicate lines, nothing promised twice, no size taken out of a live colour, nothing shipped that is not on the shelf, no packaging or rejects sent to a shop, no shop sent over its ceiling.">✓ audited, {data.auditChecks} checks — safe to action</span>
+          <Badge className="h-auto shrink whitespace-normal bg-emerald-100 text-emerald-900" title="Checked after generation: no duplicate lines, nothing promised twice, no size taken out of a live colour, nothing shipped that is not on the shelf, no packaging or rejects sent to a shop, no shop sent over its ceiling.">✓ audited, {data.auditChecks} checks — safe to action</Badge>
         ) : (
-          <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">⚠ the check found issues — DO NOT ACTION</span>
+          <Badge className="h-auto shrink whitespace-normal bg-red-100 text-red-800">⚠ the check found issues — DO NOT ACTION</Badge>
         )}
       </h2>
       {data.auditIssues.length ? (
-        <ul className="mt-2 grid gap-1 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
-          {data.auditIssues.map((issue) => (
-            <li key={issue}>{issue}</li>
-          ))}
-        </ul>
+        <Alert variant="error" className="mt-2">
+          <AlertDescription className="text-inherit">
+            <ul className="grid gap-1">
+              {data.auditIssues.map((issue) => (
+                <li key={issue}>{issue}</li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
       ) : null}
       {data.auditNotes.length ? (
         <ul className="mt-2 grid gap-1 text-sm text-muted-foreground">
@@ -1128,7 +1167,7 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost 
         text={`Every movement engine merged into a single work order, drawn against one shared stock ledger so no unit is ever promised twice. Every line is a real barcode with a size, so it can be picked without anyone guessing. Work the stages in order: pull-backs free the floor space the inbound stages then use. Size sets are built into this list: nothing to action on the Size sets view. Saved ${data.refreshed || "earlier"}. Nothing here writes stock into GTech.${data.dropped ? ` ${num.format(data.dropped)} lines to e-commerce were left out.` : ""}`}
       />
 
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -1147,26 +1186,26 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost 
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
 
       <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
-        <Card label="Total moves" value={num.format(data.units)} sub={`${num.format(data.lines)} pick lines${cost ? ` · ${pkrShort(data.value)} at cost` : ""}`} />
-        {MOVE_STAGES.map((item) => <Card key={item} label={MOVE_STAGE_GUIDE[item].n} value={num.format(data.byStage[item] || 0)} sub="units" />)}
-        <Card label="Sizes rebuilt" value={num.format(data.emptySize)} sub="units landing on a size the shop sells but had NONE of" />
-        <Card label="Basics to buy" value={num.format(data.basicsUnmet)} sub={`colour/size units the shops need that central holds none of · ${num.format(data.basicsKept)}u kept on shelves`} />
+        <MoveCard label="Total moves" value={num.format(data.units)} sub={`${num.format(data.lines)} pick lines${cost ? ` · ${pkrShort(data.value)} at cost` : ""}`} />
+        {MOVE_STAGES.map((item) => <MoveCard key={item} label={MOVE_STAGE_GUIDE[item].n} value={num.format(data.byStage[item] || 0)} sub="units" />)}
+        <MoveCard label="Sizes rebuilt" value={num.format(data.emptySize)} sub="units landing on a size the shop sells but had NONE of" />
+        <MoveCard label="Basics to buy" value={num.format(data.basicsUnmet)} sub={`colour/size units the shops need that central holds none of · ${num.format(data.basicsKept)}u kept on shelves`} />
       </section>
 
       <h3 className="mt-6 text-sm font-medium">Before → after, if the whole plan is executed{" "}<Info>Run the movement and this is where the floors land. Size figures count only colourways the shop is still selling: a dead colour leaving is a cleared rail, not a broken run.</Info></h3>
       <section className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Card label="Units on shop floors" value={`${num.format(t.before)} → ${num.format(t.after)}`} sub={<Delta before={t.before} after={t.after} />} />
-        {cost && t.valueBefore ? <Card label="Stock value on floors" value={`${pkrShort(t.valueBefore)} → ${pkrShort(t.valueAfter)}`} sub={`${pkrShort(Math.abs(t.valueBefore - t.valueAfter))} ${t.valueAfter <= t.valueBefore ? "freed" : "added"} at cost`} /> : null}
-        <Card label="Dead stock (0 sold in 90d)" value={`${num.format(t.deadBefore)} → ${num.format(t.deadAfter)}`} sub={<><Delta before={t.deadBefore} after={t.deadAfter} /> units off the floor</>} />
-        {t.test ? <Card label="New designs on test" value={num.format(t.test)} sub="units seeded · 82% historically sell" /> : null}
-        <Card label="Broken sizes (sells it, holds none)" value={`${num.format(t.gapsBefore)} → ${num.format(t.gapsAfter)}`} sub={<Delta before={t.gapsBefore} after={t.gapsAfter} />} />
-        <Card label="Complete size runs" value={`${beforePct}% → ${afterPct}%`} sub={`${num.format(t.completeBefore)} → ${num.format(t.completeAfter)} of ${num.format(t.colours)} live colours`} />
-        <Card label="Shops over ceiling" value={`${t.overBefore} → ${t.overAfter}`} sub={`of ${data.floors.length} shops`} bad={t.overAfter > 0} />
+        <MoveCard label="Units on shop floors" value={`${num.format(t.before)} → ${num.format(t.after)}`} sub={<Delta before={t.before} after={t.after} />} />
+        {cost && t.valueBefore ? <MoveCard label="Stock value on floors" value={`${pkrShort(t.valueBefore)} → ${pkrShort(t.valueAfter)}`} sub={`${pkrShort(Math.abs(t.valueBefore - t.valueAfter))} ${t.valueAfter <= t.valueBefore ? "freed" : "added"} at cost`} /> : null}
+        <MoveCard label="Dead stock (0 sold in 90d)" value={`${num.format(t.deadBefore)} → ${num.format(t.deadAfter)}`} sub={<><Delta before={t.deadBefore} after={t.deadAfter} /> units off the floor</>} />
+        {t.test ? <MoveCard label="New designs on test" value={num.format(t.test)} sub="units seeded · 82% historically sell" /> : null}
+        <MoveCard label="Broken sizes (sells it, holds none)" value={`${num.format(t.gapsBefore)} → ${num.format(t.gapsAfter)}`} sub={<Delta before={t.gapsBefore} after={t.gapsAfter} />} />
+        <MoveCard label="Complete size runs" value={`${beforePct}% → ${afterPct}%`} sub={`${num.format(t.completeBefore)} → ${num.format(t.completeAfter)} of ${num.format(t.colours)} live colours`} />
+        <MoveCard label="Shops over ceiling" value={`${t.overBefore} → ${t.overAfter}`} sub={`of ${data.floors.length} shops`} bad={t.overAfter > 0} />
       </section>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -1195,13 +1234,13 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost 
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
 
       {data.gaps.length ? (
         <>
           <h3 className="mt-6 text-sm font-medium">⚠ What this movement cannot fix — {num.format(data.gaps.length)} sizes shops sell but will not get</h3>
           <p className="mt-1 text-sm text-muted-foreground"><b>{num.format(data.gapBuy)}</b> central holds none of at all → buy or produce. <b>{num.format(data.gapShort)}</b> central had some but it ran out across the other shops → under-supplied. <Info>No substitute size is ever sent; that would just move the problem onto a shop floor.</Info></p>
-          <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+          <TableBox>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -1225,13 +1264,13 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost 
                       <TableCell className="text-right font-medium tabular-nums">{num.format(row.shops)}</TableCell>
                       <TableCell className="text-right tabular-nums text-emerald-700">{num.format(row.demand)}</TableCell>
                       <TableCell className={`text-right tabular-nums ${buy ? "text-red-700" : "text-muted-foreground"}`}>{num.format(row.central)}</TableCell>
-                      <TableCell><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${buy ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`}>{buy ? "BUY / PRODUCE" : "under-supplied"}</span></TableCell>
+                      <TableCell><Badge className={buy ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}>{buy ? "BUY / PRODUCE" : "under-supplied"}</Badge></TableCell>
                     </TableRow>
                   );
                 })}
               </TableBody>
             </Table>
-          </div>
+          </TableBox>
           <Pager {...gaps} href={(n) => pageHref("/planning", { ...keep, page: page > 1 ? String(page) : undefined }, n, "gap")} />
         </>
       ) : null}
@@ -1247,14 +1286,14 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost 
           {data.shop ? <input type="hidden" name="shop" value={data.shop} /> : null}
           {data.sort !== "seq" ? <input type="hidden" name="sort" value={data.sort} /> : null}
           {data.dir === "desc" ? <input type="hidden" name="dir" value="desc" /> : null}
-          <input name="q" defaultValue={data.q} placeholder="design / barcode / colour…" aria-label="Find a design, barcode or colour" className="min-w-52 rounded-md border bg-background px-2 py-1 text-sm" />
-          <button type="submit" className="rounded-md border px-3 py-1 text-sm">Find<FormBusy /></button>
+          <Input name="q" defaultValue={data.q} placeholder="design / barcode / colour…" aria-label="Find a design, barcode or colour" className="w-auto min-w-52" />
+          <Button type="submit" variant="outline">Find</Button>
         </form>
         <span className="text-sm text-muted-foreground">{num.format(data.rows.length)} of {num.format(data.lines)} lines · {num.format(data.viewUnits)} units{cost ? ` · ${pkrShort(data.viewValue)} at cost` : ""}</span>
         {data.rows.length ? (
           <>
-            <a href={fileHref()} title={fileTitle} className={fileClass}>{scope.partial ? `⬇ CSV — ${num.format(data.rows.length)} of ${num.format(data.lines)} lines (PARTIAL)` : `⬇ Work order CSV — all ${num.format(data.lines)} lines`}</a>
-            <a href={fileHref("xlsx")} title={fileTitle} className={fileClass}>{scope.partial ? "⬇ Excel (PARTIAL)" : "⬇ Excel"}</a>
+            <a title={fileTitle} href={fileHref()} className={cn(buttonVariants({ size: "sm" }), fileClass)}>{scope.partial ? `⬇ CSV — ${num.format(data.rows.length)} of ${num.format(data.lines)} lines (PARTIAL)` : `⬇ Work order CSV — all ${num.format(data.lines)} lines`}</a>
+            <a title={fileTitle} href={fileHref("xlsx")} className={cn(buttonVariants({ size: "sm" }), fileClass)}>{scope.partial ? "⬇ Excel (PARTIAL)" : "⬇ Excel"}</a>
           </>
         ) : null}
       </div>
@@ -1269,7 +1308,7 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost 
       </div>
       <p className="mt-2 text-xs text-muted-foreground">The plan covers every offer, Red Table included: {num.format(data.redLines)} Red Table lines ({num.format(data.redUnits)} units) move like any other design. Use Offer to narrow the view.</p>
       {scope.partial ? <p className="mt-2 text-xs text-amber-700">Filters are on: a download now holds only these lines and is named PARTIAL. The other {num.format(data.lines - data.rows.length)} lines of the plan are not in it and will not move.</p> : null}
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -1300,14 +1339,14 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost 
                 <TableCell className="text-xs text-muted-foreground">{row.barcode || "—"}</TableCell>
                 <TableCell className="text-right font-medium tabular-nums">{num.format(row.units)}</TableCell>
                 {cost ? <TableCell className="text-right tabular-nums">{pkrShort(row.value)}</TableCell> : null}
-                <TableCell><span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${row.offer === "red" ? "bg-red-100 text-red-800" : row.offer === "b2g1" ? "bg-amber-100 text-amber-900" : "bg-muted text-muted-foreground"}`}>{MOVE_OFFER_LABEL[row.offer] || row.offer}</span></TableCell>
+                <TableCell><Badge className={row.offer === "red" ? "bg-red-100 text-red-800" : row.offer === "b2g1" ? "bg-amber-100 text-amber-900" : "bg-muted text-muted-foreground"}>{MOVE_OFFER_LABEL[row.offer] || row.offer}</Badge></TableCell>
                 <TableCell className="whitespace-normal text-xs text-muted-foreground">{row.why || "—"}{row.note ? <span className="block text-foreground/70">{row.note}</span> : null}</TableCell>
               </TableRow>
             ))}
             {!rows.total ? <TableRow><TableCell colSpan={cost ? 12 : 11} className="text-center text-muted-foreground">Nothing matches.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/planning", { ...keep, gap: gapPage > 1 ? String(gapPage) : undefined }, n)} />
     </>
   );
@@ -1315,7 +1354,7 @@ async function Movement({ page, gapPage, stage, shop, q, sort, dir, offer, cost 
 
 async function Restock({ page, q }: { page: number; q?: string }) {
   const data = await getNetworkRestock({ q });
-  if (data.error || !("rows" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error || !("rows" in data)) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
   return (
     <>
@@ -1332,10 +1371,10 @@ async function Restock({ page, q }: { page: number; q?: string }) {
       </section>
       <form action="/planning" className="mt-4 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="restock" />
-        <label className="text-sm">Design or category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
+        <Label className="leading-normal font-normal">Design or category <Input name="q" defaultValue={data.q} className="w-auto" /></Label>
+        <Button type="submit" variant="outline">Search</Button>
       </form>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -1361,7 +1400,7 @@ async function Restock({ page, q }: { page: number; q?: string }) {
             {!rows.total ? <TableRow><TableCell colSpan={6} className="text-muted-foreground">Nothing is under 30 days of supply.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/planning", { view: "restock", q: data.q || undefined }, n)} />
     </>
   );
@@ -1369,7 +1408,7 @@ async function Restock({ page, q }: { page: number; q?: string }) {
 
 async function Daily({ page, win }: { page: number; win?: string }) {
   const data = await getDailySales({ win });
-  if (data.error || !("rows" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error || !("rows" in data)) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
   return (
     <>
@@ -1387,7 +1426,7 @@ async function Daily({ page, win }: { page: number; win?: string }) {
       <div className="mt-4">
         <NavMenu label="Window" items={DAILY_WINDOWS.map((item) => ({ href: dailyHref({ win: item }), label: DAILY_WINDOW_LABEL[item], current: data.win === item }))} />
       </div>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -1408,7 +1447,7 @@ async function Daily({ page, win }: { page: number; win?: string }) {
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/planning", { view: "daily", win: data.win }, n)} />
       <ReadMore
         className="mt-3 text-sm text-muted-foreground"
@@ -1421,7 +1460,7 @@ async function Daily({ page, win }: { page: number; win?: string }) {
 
 async function SellThrough({ page, q, band }: { page: number; q?: string; band?: string }) {
   const data = await getSellThrough({ q, band });
-  if (data.error || !("rows" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error || !("rows" in data)) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
   return (
     <>
@@ -1442,10 +1481,10 @@ async function SellThrough({ page, q, band }: { page: number; q?: string; band?:
       <form action="/planning" className="mt-3 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="through" />
         {data.band ? <input type="hidden" name="band" value={data.band} /> : null}
-        <label className="text-sm">Brand or category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
+        <Label className="leading-normal font-normal">Brand or category <Input name="q" defaultValue={data.q} className="w-auto" /></Label>
+        <Button type="submit" variant="outline">Search</Button>
       </form>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -1469,7 +1508,7 @@ async function SellThrough({ page, q, band }: { page: number; q?: string; band?:
             {!rows.total ? <TableRow><TableCell colSpan={5} className="text-muted-foreground">No category matches.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/planning", { view: "through", band: data.band || undefined, q: data.q || undefined }, n)} />
     </>
   );
@@ -1477,7 +1516,7 @@ async function SellThrough({ page, q, band }: { page: number; q?: string; band?:
 
 async function Slow({ page, q }: { page: number; q?: string }) {
   const data = await getSlowMovers({ q });
-  if (data.error || !("rows" in data)) return <p className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{data.error}</p>;
+  if (data.error || !("rows" in data)) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
   return (
     <>
@@ -1493,10 +1532,10 @@ async function Slow({ page, q }: { page: number; q?: string }) {
       </section>
       <form action="/planning" className="mt-4 flex flex-wrap items-end gap-2">
         <input type="hidden" name="view" value="slow" />
-        <label className="text-sm">Design or category <input name="q" defaultValue={data.q} className="ml-1 rounded-md border bg-background px-2 py-1" /></label>
-        <button type="submit" className="rounded-md border px-3 py-1 text-sm">Search<FormBusy /></button>
+        <Label className="leading-normal font-normal">Design or category <Input name="q" defaultValue={data.q} className="w-auto" /></Label>
+        <Button type="submit" variant="outline">Search</Button>
       </form>
-      <div className="mt-3 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <TableBox>
         <Table>
           <TableHeader>
             <TableRow>
@@ -1520,7 +1559,7 @@ async function Slow({ page, q }: { page: number; q?: string }) {
             {!rows.total ? <TableRow><TableCell colSpan={5} className="text-muted-foreground">No slow barcode matches.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
       <Pager {...rows} href={(n) => pageHref("/planning", { view: "slow", q: data.q || undefined }, n)} />
     </>
   );
@@ -1541,7 +1580,7 @@ async function Sourcing({ page }: { page: number }) {
   try {
     prod = await getProduction();
   } catch (e) {
-    return <p className="mt-4 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 p-4 text-sm">{dbError(e)}</p>;
+    return <Problem>{dbError(e)}</Problem>;
   }
   return (
     <>
@@ -1555,7 +1594,7 @@ function SheetTable({ head, rows, page, view }: { head: string[]; rows: string[]
   const list = slicePage(rows, page);
   return (
     <div className="mt-2">
-    <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 overflow-x-auto">
+    <TableBox className="">
       <Table>
         <TableHeader>
           <TableRow>{head.map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow>
@@ -1570,7 +1609,7 @@ function SheetTable({ head, rows, page, view }: { head: string[]; rows: string[]
           ))}
         </TableBody>
       </Table>
-    </div>
+    </TableBox>
     <Pager {...list} href={(n) => pageHref("/planning", { view: view === "moves" ? undefined : view }, n)} />
     </div>
   );

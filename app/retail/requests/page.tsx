@@ -5,6 +5,8 @@ import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { canActOnRequests } from "@/lib/live/admin-desk";
 import { readAppConfig } from "@/lib/live/app-config";
@@ -84,7 +86,7 @@ export default async function RetailRequestsPage({
   return (
     <Shell title="Shop requests" email={email}>
       <div className="flex flex-wrap items-center gap-3">
-        <Link href={csv} className="text-sm underline">Download CSV</Link>
+        <a href={csv} className="text-sm underline">Download CSV</a>
       </div>
       <ReadMore text="Repairs, IT faults, and shop supplies, plus maintenance findings from the daily walk. Shops send requests from their own Requests page. Click a request to see all of it; the desk owners assign, close or reopen it there. Finished rows here are the last 60 days." lines={3} className="mt-3 text-sm text-muted-foreground" />
       <RequestMessage flag={query.saved ? "saved" : query.e} />
@@ -104,9 +106,13 @@ export default async function RetailRequestsPage({
           ["overdue", "Overdue", data.counts.overdue],
           ["urgent", "Urgent", data.counts.urgent],
         ].map(([id, label, value]) => (
-          <Link key={String(id)} href={href({ status: status === id ? "" : String(id) })} className={status === id ? "rounded-xl bg-primary p-4 text-primary-foreground" : "rounded-xl bg-card p-4 ring-1 ring-foreground/10"}>
-            <p className="text-xs uppercase tracking-wide opacity-70">{label}</p>
-            <p className="mt-1 text-2xl font-semibold">{value}</p>
+          <Link key={String(id)} href={href({ status: status === id ? "" : String(id) })} className="rounded-xl">
+            <Card className={status === id ? "h-full bg-primary text-primary-foreground ring-0" : "h-full"}>
+              <CardContent>
+                <p className="text-xs uppercase tracking-wide opacity-70">{label}</p>
+                <p className="mt-1 text-2xl font-semibold">{value}</p>
+              </CardContent>
+            </Card>
           </Link>
         ))}
       </div>
@@ -161,7 +167,7 @@ export default async function RetailRequestsPage({
             { href: href({ src: "walk" }), label: "Walk findings only", current: src === "walk" },
           ]}
         />
-        <input name="q" defaultValue={q} placeholder="Search" className="rounded-lg border bg-background px-3 py-1.5 text-sm" />
+        <Input name="q" defaultValue={q} placeholder="Search" className="w-auto" />
         <Button type="submit" variant="outline" size="sm">Search</Button>
       </form>
       {status === "backlog" ? <ReadMore text="Found by the daily walk before this inbox started. They are not overdue until someone is put on them." lines={2} className="mt-3 text-sm text-muted-foreground" /> : null}

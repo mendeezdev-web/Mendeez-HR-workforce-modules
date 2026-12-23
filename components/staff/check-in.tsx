@@ -5,9 +5,9 @@ import { browserSupportsWebAuthn, platformAuthenticatorIsAvailable, startAuthent
 import { Fingerprint, LoaderCircle, MapPin } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { attendanceMarkAction, attendanceOptionsAction, passkeyAddOptionsAction, passkeyAddSaveAction } from "@/lib/actions/staff";
-import { cn } from "@/lib/utils";
 
 type Fix = { lat: number; lng: number; acc: number; at: number };
 
@@ -172,12 +172,15 @@ export function CheckIn({
   }
 
   const fresh = fix && now() - fix.at < FIX_MAX_AGE_MS;
+  const noGps = typeof navigator !== "undefined" && !navigator.geolocation;
+  // still waiting for a reading: the icon spins until one arrives or the location is refused
+  const locating = !noGps && (gpsError ? gpsError.startsWith("Waiting") : !fresh);
 
   return (
     <div className="grid gap-4">
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <MapPin className="size-4 shrink-0" aria-hidden />
-        {typeof navigator !== "undefined" && !navigator.geolocation ? "This browser cannot share your location." : gpsError ? gpsError : fresh ? `Location ready (accurate to about ${Math.round(fix.acc)} m)` : "Getting your location…"}
+        {locating ? <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden /> : <MapPin className="size-4 shrink-0" aria-hidden />}
+        {noGps ? "This browser cannot share your location." : gpsError ? gpsError : fresh ? `Location ready (accurate to about ${Math.round(fix.acc)} m)` : "Getting your location…"}
       </p>
 
       {keys === 0 ? (
@@ -221,9 +224,9 @@ export function CheckIn({
       ) : null}
 
       {message ? (
-        <p role="status" className={cn("rounded-lg p-3 text-sm", message.ok ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" : "bg-destructive/5 text-destructive")}>
-          {message.text}
-        </p>
+        <Alert variant={message.ok ? "success" : "error"} role="status" className="p-3">
+          <AlertDescription className="text-inherit">{message.text}</AlertDescription>
+        </Alert>
       ) : null}
     </div>
   );

@@ -3,6 +3,8 @@ import type { RosterPerson } from "@/lib/types";
 import Link from "next/link";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
+import { LinkTabs } from "@/components/link-tabs";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { RosterForm, RosterNotice } from "@/components/roster-form";
 import { getRetailRoster, monthLabel, scopedRoster } from "@/lib/live/retail-roster";
@@ -83,34 +85,47 @@ export default async function RetailRosterPage({ searchParams }: { searchParams:
           <span className="text-muted-foreground"> · copies roster changes made in the old app, after showing you what changes</span>
         </p>
       ) : null}
-      {data.error ? <ReadMore text={data.error} lines={3} className="mt-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10" /> : null}
+      {data.error ? (
+        <Card className="mt-4">
+          <CardContent>
+            <ReadMore text={data.error} lines={3} />
+          </CardContent>
+        </Card>
+      ) : null}
 
-      <div className="mt-4 flex flex-wrap gap-2">
-        {data.months.map((month) => (
-          <Link key={month} href={month === data.months[data.months.length - 1] ? "/retail/roster" : `/retail/roster?month=${month}`} className={month === data.month ? "rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground" : "rounded-md bg-card px-3 py-1.5 text-sm ring-1 ring-foreground/10"}>
-            {monthLabel(month)}
-          </Link>
-        ))}
-      </div>
+      {data.months.length ? (
+        <LinkTabs
+          label="Month"
+          items={data.months.map((month) => ({ href: month === data.months[data.months.length - 1] ? "/retail/roster" : `/retail/roster?month=${month}`, label: monthLabel(month), current: month === data.month }))}
+        />
+      ) : null}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">{data.label}</p>
-          <p className="mt-1 text-2xl font-semibold">{data.shops.length} shops</p>
-        </div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Sellers</p>
-          <p className="mt-1 text-2xl font-semibold">{pkr.format(sellers)}</p>
-        </div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Managers</p>
-          <p className="mt-1 text-2xl font-semibold">{pkr.format(managers)}</p>
-          {suggested ? <p className="mt-1 text-xs text-muted-foreground">{pkr.format(suggested)} suggested, not saved</p> : null}
-        </div>
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Not assigned</p>
-          <p className="mt-1 text-2xl font-semibold">{pkr.format(data.unassigned.length)}</p>
-        </div>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">{data.label}</p>
+            <p className="mt-1 text-2xl font-semibold">{data.shops.length} shops</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Sellers</p>
+            <p className="mt-1 text-2xl font-semibold">{pkr.format(sellers)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Managers</p>
+            <p className="mt-1 text-2xl font-semibold">{pkr.format(managers)}</p>
+            {suggested ? <p className="mt-1 text-xs text-muted-foreground">{pkr.format(suggested)} suggested, not saved</p> : null}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Not assigned</p>
+            <p className="mt-1 text-2xl font-semibold">{pkr.format(data.unassigned.length)}</p>
+          </CardContent>
+        </Card>
       </div>
 
       {data.shops.map((shop) => (
@@ -160,8 +175,16 @@ export default async function RetailRosterPage({ searchParams }: { searchParams:
       ))}
 
       <RosterNotice flag={query.saved ? "saved" : query.e} />
-      {data.month && !data.error && !powers.canEdit ? <p className="mt-6 rounded-xl bg-card p-4 text-sm text-muted-foreground ring-1 ring-foreground/10">Only Asher can edit the roster. Ask him to move or add someone.</p> : null}
-      {data.month && !data.error && powers.canEdit && lock.locked ? <p className="mt-6 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">{lock.why}</p> : null}
+      {data.month && !data.error && !powers.canEdit ? (
+        <Card className="mt-6">
+          <CardContent className="text-muted-foreground">Only Asher can edit the roster. Ask him to move or add someone.</CardContent>
+        </Card>
+      ) : null}
+      {data.month && !data.error && powers.canEdit && lock.locked ? (
+        <Card className="mt-6">
+          <CardContent>{lock.why}</CardContent>
+        </Card>
+      ) : null}
       {data.month && !data.error && powers.canEdit && !lock.locked ? (
         <RosterForm month={data.month} shops={SHOPS.filter((s) => !within || within.includes(s.code)).map((s) => ({ code: s.code, name: s.name }))} people={people} />
       ) : null}

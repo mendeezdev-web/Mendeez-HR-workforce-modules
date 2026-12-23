@@ -1,10 +1,13 @@
 "use client";
 
 import { Info } from "@/components/info";
+import { LoadingStatus } from "@/components/loading/loading-status";
 import { BARCODE_EXAMPLE_CSV, MAX_BARCODE_DESIGNS } from "@/lib/constants";
 import type { BarcodeCheck, BarcodeLeft, BarcodeLine } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { LoaderCircle } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -132,7 +135,7 @@ export function BarcodeDemand({ shop, shopName }: { shop: string; shopName: stri
             <Textarea
               id="barcode-text"
               rows={5}
-              className="max-h-48 font-mono"
+              className="field-sizing-fixed max-h-48 font-mono"
               value={text}
               onChange={(e) => {
                 setText(e.target.value);
@@ -145,28 +148,33 @@ export function BarcodeDemand({ shop, shopName }: { shop: string; shopName: stri
                 {pending && !checked ? "Checking…" : "Check the list"}
               </Button>
             </div>
+            {pending && !checked ? <LoadingStatus kind="work" text="Checking the list against the warehouse stock…" /> : null}
           </div>
 
           {problems.length ? (
-            <div className="rounded-md bg-red-50 px-3 py-2 text-red-700">
-              <p className="font-medium">Nothing was sent{fileName ? ` from ${fileName}` : ""}:</p>
-              <ul className="mt-1 list-disc pl-5">
-                {problems.map((p, i) => <li key={i}>{p}</li>)}
-              </ul>
-            </div>
+            <Alert variant="error">
+              <AlertDescription className="text-inherit">
+                <p className="font-medium">Nothing was sent{fileName ? ` from ${fileName}` : ""}:</p>
+                <ul className="mt-1 list-disc pl-5">
+                  {problems.map((p, i) => <li key={i}>{p}</li>)}
+                </ul>
+              </AlertDescription>
+            </Alert>
           ) : null}
 
           {left.length ? (
-            <div className="rounded-md bg-amber-50 px-3 py-2 text-amber-900">
-              <p className="font-medium">{num.format(left.length)} barcode{left.length === 1 ? " is" : "s are"} not available and {left.length === 1 ? "is" : "are"} left out of the request:</p>
-              <ul className="mt-1 max-h-32 list-disc overflow-auto pl-5">
-                {left.map((l) => (
-                  <li key={l.bc}>
-                    <span className="font-mono text-xs">{l.bc}</span>{l.name ? ` · ${l.name}` : ""}: {l.why === "none" ? "the warehouse holds none" : "not in the stock list (no stock anywhere, or a wrong barcode)"}
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <Alert variant="warning">
+              <AlertDescription className="text-inherit">
+                <p className="font-medium">{num.format(left.length)} barcode{left.length === 1 ? " is" : "s are"} not available and {left.length === 1 ? "is" : "are"} left out of the request:</p>
+                <ul className="mt-1 max-h-32 list-disc overflow-auto pl-5">
+                  {left.map((l) => (
+                    <li key={l.bc}>
+                      <span className="font-mono text-xs">{l.bc}</span>{l.name ? ` · ${l.name}` : ""}: {l.why === "none" ? "the warehouse holds none" : "not in the stock list (no stock anywhere, or a wrong barcode)"}
+                    </li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
           ) : null}
 
           {checked ? (
@@ -219,7 +227,10 @@ export function BarcodeDemand({ shop, shopName }: { shop: string; shopName: stri
                 </div>
               </div>
               <DialogFooter>
-                <Button type="button" onClick={send} disabled={pending}>{pending ? "Sending…" : "Send request"}</Button>
+                <Button type="button" onClick={send} disabled={pending}>
+                  {pending ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
+                  {pending ? "Sending…" : "Send request"}
+                </Button>
               </DialogFooter>
             </>
           ) : null}

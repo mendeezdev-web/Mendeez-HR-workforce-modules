@@ -1,15 +1,17 @@
 import { AD_CONNECT_MESSAGES } from "@/lib/constants";
 import { headers } from "next/headers";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Disclosure } from "@/components/disclosure";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { disconnectAdAction, removeSupermetricsKeyAction, saveSupermetricsKeyAction, saveSupermetricsSourceAction } from "@/lib/actions/ad-connect";
 import { supermetricsState } from "@/lib/live/supermetrics";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { adConnections, callbackUrl } from "@/lib/live/ad-connect";
 import { adChannelViews } from "@/lib/live/ad-channels";
-import { cn } from "@/lib/utils";
 import { money, pkr } from "./ui";
 
 const HOW: Record<string, { where: string; steps: string }> = {
@@ -36,7 +38,11 @@ export async function ConnectTab({ ok, error }: { ok?: string; error?: string })
   const message = AD_CONNECT_MESSAGES[ok || error || ""];
   return (
     <>
-      {message ? <p className={cn("mt-4 rounded-md px-3 py-2 text-sm", message[0] ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700")}>{message[1]}</p> : null}
+      {message ? (
+        <Alert variant={message[0] ? "success" : "error"} className="mt-4">
+          <AlertDescription className="text-inherit">{message[1]}</AlertDescription>
+        </Alert>
+      ) : null}
       <p className="mt-4 text-sm text-muted-foreground">
         Connect each ad account once, directly below or through Supermetrics further down. After that its spend, purchases and ROAS are read live whenever Marketing opens, next to Meta. Keys are stored encrypted and never shown.
       </p>
@@ -79,10 +85,12 @@ export async function ConnectTab({ ok, error }: { ok?: string; error?: string })
                   ) : null}
                 </div>
                 {!c.appReady || !c.connected ? (
-                  <div className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
-                    <p><span className="font-medium text-foreground">Set up once:</span> {HOW[c.id].where}. {HOW[c.id].steps}</p>
-                    <p className="mt-1.5">Redirect address: <code className="break-all rounded bg-background px-1 py-0.5 text-foreground">{callbackUrl(origin, c.id)}</code></p>
-                  </div>
+                  <Alert className="border-0 bg-muted/50 p-3 text-muted-foreground">
+                    <AlertDescription className="text-xs text-inherit">
+                      <p><span className="font-medium text-foreground">Set up once:</span> {HOW[c.id].where}. {HOW[c.id].steps}</p>
+                      <p className="mt-1.5">Redirect address: <code className="break-all rounded bg-background px-1 py-0.5 text-foreground">{callbackUrl(origin, c.id)}</code></p>
+                    </AlertDescription>
+                  </Alert>
                 ) : null}
               </CardContent>
             </Card>
@@ -106,7 +114,7 @@ export async function ConnectTab({ ok, error }: { ok?: string; error?: string })
             <form action={saveSupermetricsKeyAction} className="flex flex-wrap items-end gap-2">
               <div className="grid gap-1.5">
                 <Label htmlFor="sm-key">{sm.connected ? "Replace the API key" : "API key"}</Label>
-                <Input id="sm-key" name="key" type="password" autoComplete="off" required minLength={20} maxLength={400} placeholder="Paste the key" className="w-80 max-w-full" />
+                <Input id="sm-key" name="key" type="password" autoComplete="off" required minLength={20} maxLength={400} placeholder="Paste the key" className="max-w-full w-80 max-w-full" />
               </div>
               <Button type="submit" size="sm">Save key</Button>
             </form>
@@ -116,40 +124,44 @@ export async function ConnectTab({ ok, error }: { ok?: string; error?: string })
               </form>
             ) : null}
           </div>
-          <details className="rounded-lg bg-muted/40 p-3">
-            <summary className="cursor-pointer font-medium">Query per channel (data source and field IDs)</summary>
-            <p className="mt-2 text-xs text-muted-foreground">
-              Copy the IDs from Supermetrics&apos; Query Manager if a channel shows an error. Leave a channel off to skip it. A channel connected directly above always uses its direct connection.
-            </p>
-            <div className="mt-3 grid gap-3">
-              {connections.map((c) => {
-                const src = sm.sources[c.id];
-                return (
-                  <form key={c.id} action={saveSupermetricsSourceAction} className="grid gap-2 rounded-md bg-background p-3 sm:grid-cols-[7rem_repeat(5,minmax(0,1fr))_auto] sm:items-end">
-                    <input type="hidden" name="channel" value={c.id} />
-                    <label className="flex items-center gap-2 text-sm font-medium">
-                      <input type="checkbox" name="on" defaultChecked={src.on} className="size-4" /> {c.label}
-                    </label>
-                    {(
-                      [
-                        ["ds_id", "Data source"],
-                        ["spend", "Spend field"],
-                        ["purchases", "Purchases field"],
-                        ["revenue", "Value field"],
-                        ["ds_user", "Login (optional)"],
-                      ] as const
-                    ).map(([k, label]) => (
-                      <div key={k} className="grid gap-1">
-                        <Label htmlFor={`${c.id}-${k}`} className="text-xs text-muted-foreground">{label}</Label>
-                        <Input id={`${c.id}-${k}`} name={k} defaultValue={src[k]} required={k !== "ds_user"} maxLength={k === "ds_user" ? 120 : 80} className="h-8" />
-                      </div>
-                    ))}
-                    <Button type="submit" size="sm" variant="outline">Save</Button>
-                  </form>
-                );
-              })}
-            </div>
-          </details>
+          <Card className="rounded-lg bg-muted/40 py-0 ring-0">
+            <CardContent className="px-3">
+              <Disclosure summary="Query per channel (data source and field IDs)" triggerClassName="py-3" contentClassName="flow-root pb-3">
+                <p className="text-xs text-muted-foreground">
+                  Copy the IDs from Supermetrics&apos; Query Manager if a channel shows an error. Leave a channel off to skip it. A channel connected directly above always uses its direct connection.
+                </p>
+                <div className="mt-3 grid gap-3">
+                  {connections.map((c) => {
+                    const src = sm.sources[c.id];
+                    return (
+                      <form key={c.id} action={saveSupermetricsSourceAction} className="grid gap-2 rounded-md bg-background p-3 sm:grid-cols-[7rem_repeat(5,minmax(0,1fr))_auto] sm:items-end">
+                        <input type="hidden" name="channel" value={c.id} />
+                        <Label className="leading-normal">
+                          {/* key: the box keeps its own state, so it is drawn again when the saved value changes */}
+                          <Checkbox key={String(src.on)} name="on" defaultChecked={src.on} /> {c.label}
+                        </Label>
+                        {(
+                          [
+                            ["ds_id", "Data source"],
+                            ["spend", "Spend field"],
+                            ["purchases", "Purchases field"],
+                            ["revenue", "Value field"],
+                            ["ds_user", "Login (optional)"],
+                          ] as const
+                        ).map(([k, label]) => (
+                          <div key={k} className="grid gap-1">
+                            <Label htmlFor={`${c.id}-${k}`} className="text-xs text-muted-foreground">{label}</Label>
+                            <Input id={`${c.id}-${k}`} name={k} defaultValue={src[k]} required={k !== "ds_user"} maxLength={k === "ds_user" ? 120 : 80} className="h-8" />
+                          </div>
+                        ))}
+                        <Button type="submit" size="sm" variant="outline">Save</Button>
+                      </form>
+                    );
+                  })}
+                </div>
+              </Disclosure>
+            </CardContent>
+          </Card>
         </CardContent>
       </Card>
     </>

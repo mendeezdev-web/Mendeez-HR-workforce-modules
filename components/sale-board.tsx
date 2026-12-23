@@ -1,9 +1,14 @@
 // The sale scoreboard laid out as the old app's Red November / Winter Sale board (finance-dashboard lib/rednov.js):
 // a red banner, compact tiles with coloured percentage pills, South / Central chips with their own tiles, the day-by-day
 // bar chart, the By shop table with a zone-split bar, the red-table best and slowest sellers, and the build line.
-// SaleShopCard is the old My Outlet card for one shop. Server components only: the chips are plain links.
-import Link from "next/link";
+// SaleShopCard is the old My Outlet card for one shop. Server components only: the chips are link tabs.
+import type { CSSProperties } from "react";
 import type { RetailSale, SaleShop } from "@/lib/types";
+import { LinkTabs } from "@/components/link-tabs";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -34,31 +39,37 @@ function pc(value: number | null | undefined) {
 export function Pill({ value }: { value: number | null | undefined }) {
   const tone =
     value == null
-      ? "text-muted-foreground"
+      ? "bg-transparent text-muted-foreground"
       : value >= 100
         ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
         : value >= 85
           ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
           : "bg-red-500/15 text-red-700 dark:text-red-400";
-  return <span className={`inline-block min-w-10 rounded-md px-1.5 py-0.5 text-center text-xs font-bold tabular-nums ${tone}`}>{pc(value)}</span>;
+  return <Badge variant="secondary" className={`min-w-10 rounded-md px-1.5 font-bold tabular-nums ${tone}`}>{pc(value)}</Badge>;
 }
 
 function Tile({ label, value, children }: { label: string; value: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div className="rounded-xl bg-card px-3 py-2.5 text-card-foreground ring-1 ring-foreground/10">
-      <div className="text-[10.5px] uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className="mt-0.5 text-xl font-extrabold tabular-nums">{value}</div>
-      {children ? <div className="mt-0.5 text-xs text-muted-foreground">{children}</div> : null}
-    </div>
+    <Card className="py-0">
+      <CardContent className="px-3 py-2.5">
+        <div className="text-[10.5px] uppercase tracking-wider text-muted-foreground">{label}</div>
+        <div className="mt-0.5 text-xl font-extrabold tabular-nums">{value}</div>
+        {children ? <div className="mt-0.5 text-xs text-muted-foreground">{children}</div> : null}
+      </CardContent>
+    </Card>
   );
 }
 
 function Panel({ title, sub, children }: { title: string; sub?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="mt-3 rounded-xl bg-card px-4 py-3.5 text-card-foreground ring-1 ring-foreground/10">
-      <div className="text-sm font-bold">{title}</div>
-      {sub ? <div className="mb-2.5 mt-0.5 text-xs text-muted-foreground">{sub}</div> : null}
-      {children}
+    <section className="mt-3">
+      <Card className="h-full py-0">
+        <CardContent className="px-4 py-3.5">
+          <div className="text-sm font-bold">{title}</div>
+          {sub ? <div className="mb-2.5 mt-0.5 text-xs text-muted-foreground">{sub}</div> : null}
+          {children}
+        </CardContent>
+      </Card>
     </section>
   );
 }
@@ -85,7 +96,7 @@ function ZoneKey({ zones }: { zones?: SaleShop["zones"] }) {
 export function ZoneBar({ zones }: { zones: SaleShop["zones"] }) {
   if (!zones) return <span className="text-muted-foreground">—</span>;
   return (
-    <div className="flex h-2 min-w-[90px] overflow-hidden rounded bg-muted" title={`red ${zones.red}% · Buy 2 Get 1 ${zones.b2g1}% · full price ${zones.full}%`}>
+    <div className="chart-wipe flex h-2 min-w-[90px] overflow-hidden rounded bg-muted" title={`red ${zones.red}% · Buy 2 Get 1 ${zones.b2g1}% · full price ${zones.full}%`}>
       <i className="block h-full" style={{ width: `${zones.red || 0}%`, background: ZONE.red }} />
       <i className="block h-full" style={{ width: `${zones.b2g1 || 0}%`, background: ZONE.b2g1 }} />
       <i className="block h-full" style={{ width: `${zones.full || 0}%`, background: ZONE.full }} />
@@ -121,7 +132,11 @@ export function SaleBanner({ data }: { data: RetailSale }) {
       </>
     );
   }
-  return <div className="mb-3 rounded-lg border border-red-500/35 bg-red-500/10 px-3 py-2 text-[13px]">{body}</div>;
+  return (
+    <Alert className="mb-3 border-red-500/35 bg-red-500/10 px-3">
+      <AlertDescription className="text-[13px] text-inherit">{body}</AlertDescription>
+    </Alert>
+  );
 }
 
 export function SaleNetworkTiles({ data }: { data: RetailSale }) {
@@ -183,17 +198,7 @@ export function SaleTerritories({ data, current, href }: { data: RetailSale; cur
   const chips = [{ key: "", label: "All shops" }, ...data.territories.map((row) => ({ key: row.key, label: row.label }))];
   return (
     <>
-      <div className="mb-2.5 flex flex-wrap gap-1.5">
-        {chips.map((chip) => (
-          <Link
-            key={chip.key || "all"}
-            href={href(chip.key)}
-            className={`rounded-full border px-3 py-1 text-xs ${current === chip.key ? "border-red-500 bg-red-500/15 font-bold" : "border-foreground/15 bg-card"}`}
-          >
-            {chip.label}
-          </Link>
-        ))}
-      </div>
+      <LinkTabs label="Territory" className="mt-0 mb-2.5" items={chips.map((chip) => ({ href: href(chip.key), label: chip.label, current: current === chip.key }))} />
       <div className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-2.5">
         {data.territories.map((row) => (
           <Tile key={row.key} label={`${row.label} · ${data.preview ? "last 14 days" : "month so far"}`} value={k(row.monthNet)}>
@@ -232,10 +237,10 @@ export function SaleChart({ series }: { series: { day: string; net: number; targ
           const top = y(Math.max(0, s.net || 0));
           return (
             <g key={s.day}>
-              <rect x={x.toFixed(1)} y={top.toFixed(1)} width={bw} height={Math.max(0, H - 18 - top).toFixed(1)} rx="2" fill={color} opacity=".85">
+              <rect x={x.toFixed(1)} y={top.toFixed(1)} width={bw} height={Math.max(0, H - 18 - top).toFixed(1)} rx="2" fill={color} opacity=".85" className="chart-grow-y" style={{ "--i": i } as CSSProperties}>
                 <title>{`${dayLabel(s.day)}: ${rs(s.net)}${s.target ? ` of ${rs(s.target)}` : ""}`}</title>
               </rect>
-              {s.target ? <line x1={x.toFixed(1)} x2={(x + bw).toFixed(1)} y1={y(s.target).toFixed(1)} y2={y(s.target).toFixed(1)} stroke="currentColor" className="text-foreground" strokeWidth="2" /> : null}
+              {s.target ? <line x1={x.toFixed(1)} x2={(x + bw).toFixed(1)} y1={y(s.target).toFixed(1)} y2={y(s.target).toFixed(1)} stroke="currentColor" className="chart-fade text-foreground" strokeWidth="2" /> : null}
               {i % every === 0 ? (
                 <text x={(x + bw / 2).toFixed(1)} y={H - 4} textAnchor="middle" fill="currentColor" fontSize="10">
                   {Number(s.day.slice(8, 10))}
@@ -258,7 +263,7 @@ export function SaleDayPanel({ data }: { data: RetailSale }) {
   );
 }
 
-const TH = "whitespace-nowrap border-b border-foreground/10 px-1.5 py-1.5 text-right text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground";
+const TH = "h-auto whitespace-nowrap border-b border-foreground/10 px-1.5 py-1.5 text-right text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground";
 const TD = "whitespace-nowrap border-b border-foreground/10 px-1.5 py-1 text-right tabular-nums";
 
 export function SaleByShop({ shops, highlight }: { shops: SaleShop[]; highlight?: string }) {
@@ -272,58 +277,56 @@ export function SaleByShop({ shops, highlight }: { shops: SaleShop[]; highlight?
         </>
       }
     >
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-[12.5px]">
-          <thead>
-            <tr>
-              <th className={`${TH} text-left`}>Shop</th>
-              <th className={TH}>Today</th>
-              <th className={TH}>Target</th>
-              <th className={TH} />
-              <th className={TH}>Bills</th>
-              <th className={TH}>Avg bill</th>
-              <th className={TH}>Items</th>
-              <th className={TH}>Month</th>
-              <th className={TH} title="Average sale a full day this month, today left out">Avg/day</th>
-              <th className={TH}>Pace</th>
-              <th className={TH}>Need/day</th>
-              <th className={`${TH} text-left`}>Zone split</th>
-              <th className={TH}>Red sold</th>
-              <th className={TH}>Red left</th>
-              <th className={TH}>Red sold %</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shops.map((s) => (
-              <tr key={s.code} className={s.code === highlight ? "bg-amber-500/10" : undefined}>
-                <td className={`${TD} text-left`}>
-                  <b>{s.name}</b>
-                </td>
-                <td className={TD}>{k(s.today.net)}</td>
-                <td className={TD}>{k(s.today.target)}</td>
-                <td className={TD}>
-                  <Pill value={s.today.pct} />
-                </td>
-                <td className={TD}>{s.today.bills}</td>
-                <td className={TD}>{s.today.atv ? k(s.today.atv) : "—"}</td>
-                <td className={TD}>{s.today.upt == null ? "—" : s.today.upt}</td>
-                <td className={TD}>{k(s.month.net)}</td>
-                <td className={TD}>{s.month.perDay == null ? "—" : k(s.month.perDay)}</td>
-                <td className={TD}>
-                  <Pill value={s.month.pace} />
-                </td>
-                <td className={TD}>{k(s.month.need)}</td>
-                <td className={`${TD} text-left`}>
-                  <ZoneBar zones={s.zones} />
-                </td>
-                <td className={TD}>{s.redSold}</td>
-                <td className={TD}>{s.redLeft}</td>
-                <td className={TD}>{pc(s.sellThrough)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table className="border-collapse text-[12.5px]">
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className={`${TH} text-left`}>Shop</TableHead>
+            <TableHead className={TH}>Today</TableHead>
+            <TableHead className={TH}>Target</TableHead>
+            <TableHead className={TH} />
+            <TableHead className={TH}>Bills</TableHead>
+            <TableHead className={TH}>Avg bill</TableHead>
+            <TableHead className={TH}>Items</TableHead>
+            <TableHead className={TH}>Month</TableHead>
+            <TableHead className={TH} title="Average sale a full day this month, today left out">Avg/day</TableHead>
+            <TableHead className={TH}>Pace</TableHead>
+            <TableHead className={TH}>Need/day</TableHead>
+            <TableHead className={`${TH} text-left`}>Zone split</TableHead>
+            <TableHead className={TH}>Red sold</TableHead>
+            <TableHead className={TH}>Red left</TableHead>
+            <TableHead className={TH}>Red sold %</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {shops.map((s) => (
+            <TableRow key={s.code} className={s.code === highlight ? "bg-amber-500/10 hover:bg-amber-500/10" : undefined}>
+              <TableCell className={`${TD} text-left`}>
+                <b>{s.name}</b>
+              </TableCell>
+              <TableCell className={TD}>{k(s.today.net)}</TableCell>
+              <TableCell className={TD}>{k(s.today.target)}</TableCell>
+              <TableCell className={TD}>
+                <Pill value={s.today.pct} />
+              </TableCell>
+              <TableCell className={TD}>{s.today.bills}</TableCell>
+              <TableCell className={TD}>{s.today.atv ? k(s.today.atv) : "—"}</TableCell>
+              <TableCell className={TD}>{s.today.upt == null ? "—" : s.today.upt}</TableCell>
+              <TableCell className={TD}>{k(s.month.net)}</TableCell>
+              <TableCell className={TD}>{s.month.perDay == null ? "—" : k(s.month.perDay)}</TableCell>
+              <TableCell className={TD}>
+                <Pill value={s.month.pace} />
+              </TableCell>
+              <TableCell className={TD}>{k(s.month.need)}</TableCell>
+              <TableCell className={`${TD} text-left`}>
+                <ZoneBar zones={s.zones} />
+              </TableCell>
+              <TableCell className={TD}>{s.redSold}</TableCell>
+              <TableCell className={TD}>{s.redLeft}</TableCell>
+              <TableCell className={TD}>{pc(s.sellThrough)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </Panel>
   );
 }
@@ -331,30 +334,28 @@ export function SaleByShop({ shops, highlight }: { shops: SaleShop[]; highlight?
 function DesignTable({ rows }: { rows: RetailSale["top"] }) {
   if (!rows.length) return <div className="text-sm text-muted-foreground">Nothing yet.</div>;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-[12.5px]">
-        <thead>
-          <tr>
-            <th className={`${TH} text-left`}>Design</th>
-            <th className={`${TH} text-left`}>Product</th>
-            <th className={TH}>Table price</th>
-            <th className={TH}>Sold</th>
-            <th className={TH}>Left</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.design}>
-              <td className={`${TD} text-left`}>{r.design}</td>
-              <td className={`${TD} text-left`}>{r.name || ""}</td>
-              <td className={TD}>{r.price ? rs(r.price) : "—"}</td>
-              <td className={TD}>{r.sold}</td>
-              <td className={TD}>{r.onhand}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Table className="border-collapse text-[12.5px]">
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <TableHead className={`${TH} text-left`}>Design</TableHead>
+          <TableHead className={`${TH} text-left`}>Product</TableHead>
+          <TableHead className={TH}>Table price</TableHead>
+          <TableHead className={TH}>Sold</TableHead>
+          <TableHead className={TH}>Left</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow key={r.design}>
+            <TableCell className={`${TD} text-left`}>{r.design}</TableCell>
+            <TableCell className={`${TD} text-left`}>{r.name || ""}</TableCell>
+            <TableCell className={TD}>{r.price ? rs(r.price) : "—"}</TableCell>
+            <TableCell className={TD}>{r.sold}</TableCell>
+            <TableCell className={TD}>{r.onhand}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 
@@ -399,68 +400,72 @@ export function SaleBoard({ data, area, href }: { data: RetailSale; area: string
 export function SaleShopCard({ data, shop, ranked }: { data: RetailSale; shop: SaleShop; ranked: number }) {
   return (
     <div className="text-[13px]">
-      <section className="mt-3 rounded-xl bg-card px-4 py-3.5 text-card-foreground ring-1 ring-foreground/10">
-        <div className="mb-2 text-sm font-bold">
-          🔴 {data.name} · {shop.name}
-        </div>
-        <SaleBanner data={data} />
-        <div className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-2.5">
-          <Tile label="Today" value={k(shop.today.net)}>
-            {shop.today.target ? (
-              <>
-                target {k(shop.today.target)} <Pill value={shop.today.pct} />
-              </>
-            ) : (
-              "no target yet"
-            )}
-          </Tile>
-          <Tile label="Bills today" value={shop.today.bills}>
-            avg bill {rs(shop.today.atv)} · {shop.today.upt == null ? "—" : shop.today.upt} items
-          </Tile>
-          <Tile label="Yesterday" value={k(shop.yesterday.net)}>
-            {shop.yesterday.target ? (
-              <>
-                target {k(shop.yesterday.target)} <Pill value={shop.yesterday.pct} />
-              </>
-            ) : (
-              `${shop.yesterday.bills} bills`
-            )}
-          </Tile>
-          <Tile label="Month so far" value={k(shop.month.net)}>
-            {shop.month.target ? (
-              <>
-                of {k(shop.month.target)} · pace <Pill value={shop.month.pace} />
-              </>
-            ) : (
-              `${shop.month.bills} bills`
-            )}
-          </Tile>
-          {shop.rank ? (
-            <Tile
-              label="Rank"
-              value={
-                <>
-                  #{shop.rank} <span className="text-[13px] font-semibold">of {ranked}</span>
-                </>
-              }
-            >
-              by pace
-            </Tile>
-          ) : null}
-          {shop.month.need != null ? (
-            <Tile label="Need a day" value={k(shop.month.need)}>
-              to finish the month on target
-            </Tile>
-          ) : null}
-        </div>
-        <div className="mb-1.5 text-xs text-muted-foreground">
-          What sold this month: <ZoneKey zones={shop.zones} />
-        </div>
-        <ZoneBar zones={shop.zones} />
-        <div className="mb-2.5 mt-2.5 text-xs text-muted-foreground">
-          Red tables: {shop.redSold} sold since launch, {shop.redLeft} left in the shop. Refill the tables at opening and at 4 pm; ask for sizes through Demand before 6 pm.
-        </div>
-        <SaleChart series={shop.series || []} />
+      <section className="mt-3">
+        <Card className="py-0">
+          <CardContent className="px-4 py-3.5">
+            <div className="mb-2 text-sm font-bold">
+              🔴 {data.name} · {shop.name}
+            </div>
+            <SaleBanner data={data} />
+            <div className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-2.5">
+              <Tile label="Today" value={k(shop.today.net)}>
+                {shop.today.target ? (
+                  <>
+                    target {k(shop.today.target)} <Pill value={shop.today.pct} />
+                  </>
+                ) : (
+                  "no target yet"
+                )}
+              </Tile>
+              <Tile label="Bills today" value={shop.today.bills}>
+                avg bill {rs(shop.today.atv)} · {shop.today.upt == null ? "—" : shop.today.upt} items
+              </Tile>
+              <Tile label="Yesterday" value={k(shop.yesterday.net)}>
+                {shop.yesterday.target ? (
+                  <>
+                    target {k(shop.yesterday.target)} <Pill value={shop.yesterday.pct} />
+                  </>
+                ) : (
+                  `${shop.yesterday.bills} bills`
+                )}
+              </Tile>
+              <Tile label="Month so far" value={k(shop.month.net)}>
+                {shop.month.target ? (
+                  <>
+                    of {k(shop.month.target)} · pace <Pill value={shop.month.pace} />
+                  </>
+                ) : (
+                  `${shop.month.bills} bills`
+                )}
+              </Tile>
+              {shop.rank ? (
+                <Tile
+                  label="Rank"
+                  value={
+                    <>
+                      #{shop.rank} <span className="text-[13px] font-semibold">of {ranked}</span>
+                    </>
+                  }
+                >
+                  by pace
+                </Tile>
+              ) : null}
+              {shop.month.need != null ? (
+                <Tile label="Need a day" value={k(shop.month.need)}>
+                  to finish the month on target
+                </Tile>
+              ) : null}
+            </div>
+            <div className="mb-1.5 text-xs text-muted-foreground">
+              What sold this month: <ZoneKey zones={shop.zones} />
+            </div>
+            <ZoneBar zones={shop.zones} />
+            <div className="mb-2.5 mt-2.5 text-xs text-muted-foreground">
+              Red tables: {shop.redSold} sold since launch, {shop.redLeft} left in the shop. Refill the tables at opening and at 4 pm; ask for sizes through Demand before 6 pm.
+            </div>
+            <SaleChart series={shop.series || []} />
+          </CardContent>
+        </Card>
       </section>
     </div>
   );
