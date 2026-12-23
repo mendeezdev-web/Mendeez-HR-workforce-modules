@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { answerFeedbackAction, sendFeedbackAction } from "@/lib/actions/feedback";
 import { requireUser } from "@/lib/session";
@@ -18,6 +17,7 @@ import { userMessage } from "@/lib/services/errors";
 import { cn } from "@/lib/utils";
 import { FeedbackVoice } from "@/components/feedback-voice";
 import { FeedbackShots } from "@/components/feedback-shots";
+import { FeedbackAnswer } from "@/components/feedback-answer";
 
 export const dynamic = "force-dynamic";
 
@@ -221,11 +221,7 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
                           <input type="hidden" name="month" value={monthOf(f)} />
                           <input type="hidden" name="id" value={f.id} />
                           <input type="hidden" name="back" value={show === "open" ? "" : show} />
-                          <NativeSelect name="status" defaultValue={f.status} aria-label="Status" className="h-10 w-full">
-                            {FEEDBACK_STATUSES.map((s) => <NativeSelectOption key={s.key} value={s.key}>{s.label}</NativeSelectOption>)}
-                          </NativeSelect>
-                          <Textarea name="reply" defaultValue={f.reply || ""} maxLength={1000} rows={2} placeholder="Reply (the sender sees it)" className="bg-background" />
-                          <Button type="submit" className="h-10 px-5">Save</Button>
+                          <FeedbackAnswer key={`${f.status}|${f.reply || ""}`} statuses={FEEDBACK_STATUSES} status={f.status} reply={f.reply || ""} answered={f.status !== "new" || !!f.reply} />
                         </form>
                       ) : null}
                     </CardContent>
