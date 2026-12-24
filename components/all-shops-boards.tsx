@@ -69,7 +69,7 @@ export async function AllShopsWalk({ codes, current, date, today }: { codes: str
                       <TableHead className="text-right">Compliance</TableHead>
                       <TableHead className="text-right">Issues</TableHead>
                       <TableHead className="text-right">Open defects</TableHead>
-                      <TableHead>ASM</TableHead>
+                      <TableHead>ASM visit</TableHead>
                       <TableHead>Pin</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -92,7 +92,12 @@ export async function AllShopsWalk({ codes, current, date, today }: { codes: str
                         <TableCell className="text-right tabular-nums">{s.compliance ?? "—"}</TableCell>
                         <TableCell className="text-right tabular-nums">{s.status === "none" ? "—" : s.issues}</TableCell>
                         <TableCell className="text-right tabular-nums">{pill(s.open_defects, s.red_defects ? "red" : "amber")}</TableCell>
-                        <TableCell>{s.asm_walk === "done" ? "visited" : s.asm_walk === "open" ? "pending" : s.visit_due ? <span className="text-red-700">due</span> : "—"}</TableCell>
+                        <TableCell>{s.asm_walk === "done" ? "visited" : s.asm_walk === "open" ? "pending" : s.visit_due ? (
+                            <>
+                              <span className="text-red-700">weekly visit due</span>
+                              <span className="block text-xs text-muted-foreground">{s.last_visit ? `last visit ${dayText(s.last_visit, "")}` : "no visit in 90 days"}</span>
+                            </>
+                          ) : "—"}</TableCell>
                         <TableCell>{!pins ? "—" : !pins[s.code] ? <span className="text-red-700">not pinned</span> : pins[s.code].provisional ? <span className="text-amber-700">provisional</span> : <span className="text-emerald-700">✓</span>}</TableCell>
                       </TableRow>
                     ))}
