@@ -3,7 +3,7 @@ import type { CashDay, OutletCashFeedDay, OutletCashPack, ShopPack, SlimEntry } 
 import { canOpen, person, shopLock } from "@/lib/access";
 import { getShopCash, getShopCashEarly } from "@/lib/live/shop-cash-feed";
 import { listCashStores } from "@/lib/records/shop-cash";
-import { depositFigure, openDeposits, rewardTotals } from "@/lib/shop-cash-rules";
+import { cardSettled, depositFigure, openDeposits, rewardTotals } from "@/lib/shop-cash-rules";
 import { pettyRun } from "@/lib/petty-box";
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
@@ -226,7 +226,7 @@ export async function getOutletCash(code: string) {
       deposited,
       still,
       card: day.card,
-      settled: settledHere > 0 ? settledHere : day.settledGtech,
+      settled: cardSettled(day.d, settledHere, day.settledGtech),
       settledHere: settledHere > 0,
       filed: day.filed,
       dsrDeposit: day.dsrDep,

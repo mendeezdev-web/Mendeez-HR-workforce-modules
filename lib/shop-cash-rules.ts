@@ -1,7 +1,7 @@
 // What a shop can record in its cash book, and which fields each kind of entry needs. Plain data, no server imports,
 // so the client form and the server action read the same list.
 
-import { CASH_ADD_TYPES_NEED_COUNT, CASH_FIX_DAYS, CASH_FIX_TYPES, CASH_PETTY_TYPES, PETTY_GRACE_DAYS } from "@/lib/constants";
+import { CARD_SLIP_ONLY_FROM, CASH_ADD_TYPES_NEED_COUNT, CASH_FIX_DAYS, CASH_FIX_TYPES, CASH_PETTY_TYPES, PETTY_GRACE_DAYS } from "@/lib/constants";
 import type { CashDoc, CashRuleEntry, DupEntry, RewardEntry } from "@/lib/types";
 
 /**
@@ -85,6 +85,13 @@ export function isDuplicateEntry(book: DupEntry[], entry: { type: string; date: 
 }
 
 // ---- Card settlement against the till ----
+
+/** What a sales day settled on card: the slips the shop recorded; before CARD_SLIP_ONLY_FROM, GTech's figure when there are none. */
+export function cardSettled(date: string, here: number, gtech: number) {
+  if (here > 0) return here;
+  return date < CARD_SLIP_ONLY_FROM ? gtech : 0;
+}
+
 // Ported from the live dashboard (finance-dashboard api/cash/record.js: tillCard and the card_settlement case).
 // Card sales are never typed: the figure a slip is judged against comes from the till feed on the server.
 

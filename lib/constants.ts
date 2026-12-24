@@ -5836,6 +5836,12 @@ export const EXPENSE_PHOTO_REQUIRED = new Set<string>(["0008"]);
 
 export const MAX_CASH_AMOUNT = 10_000_000;
 
+/**
+ * From this sales day a card settlement counts only when the shop records its slip here. Earlier days with no slip keep
+ * the terminal rows of GTech's Daily Sales Report, so days already closed do not turn into "not settled".
+ */
+export const CARD_SLIP_ONLY_FROM = "2026-12-24";
+
 /** Entries that may carry a photo: the deposit slip, the expense receipt, the card batch slip. */
 export const SLIP_TYPES = new Set<string>(["deposit", "petty_deposit", "expense", "card_settlement"]);
 

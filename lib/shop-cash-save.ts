@@ -153,7 +153,7 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
     details.variance_ack = far;
   }
 
-  // The slip picture is optional, except on a staff till reward. A picture that cannot be read is refused rather than dropped, so nobody believes it was kept.
+  // The slip picture is optional, except on a card settlement, a staff till reward, an alteration and a petty cash deposit. A picture that cannot be read is refused rather than dropped, so nobody believes it was kept.
   const file = formData.get("slip");
   let slip: Buffer | null = null;
   let slipType = "";
@@ -166,6 +166,7 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
   if (reward && !slip) return "rewardphoto";
   if (type === "expense" && !reward && EXPENSE_PHOTO_REQUIRED.has(String(details.category || "")) && !slip) return "receiptphoto";
   if (type === "petty_deposit" && !slip) return "pettyslip";
+  if (type === "card_settlement" && !slip) return "cardslip";
 
   const at = pktStamp();
   try {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CashRuleEntry } from "@/lib/types";
-import { addRefusal, depositFigure, duplicateKind, isDuplicateEntry, pettyMonthClosed, rewardDue, rewardTotals, slipFarFromTill, tillCard, voidRefusal } from "@/lib/shop-cash-rules";
+import { addRefusal, cardSettled, depositFigure, duplicateKind, isDuplicateEntry, pettyMonthClosed, rewardDue, rewardTotals, slipFarFromTill, tillCard, voidRefusal } from "@/lib/shop-cash-rules";
 
 describe("depositFigure", () => {
   it("takes the petty top-up off the cash to deposit (DMTR, 4 Dec 2026: 58,065 cash, 3,987 to the box)", () => {
@@ -227,5 +227,16 @@ describe("shopCashWindowStart", () => {
     expect(shopCashWindowStart("2026-12-01")).toBe("2026-10-01");
     expect(shopCashWindowStart("2027-01-31")).toBe("2026-11-01");
     expect(shopCashWindowStart("2027-02-01")).toBe("2026-12-01");
+  });
+});
+
+describe("cardSettled", () => {
+  it("counts only the shop's own slip from 24 Dec 2026", () => {
+    expect(cardSettled("2026-12-24", 0, 50000)).toBe(0);
+    expect(cardSettled("2026-12-24", 48000, 50000)).toBe(48000);
+  });
+  it("keeps GTech's figure for earlier days with no slip", () => {
+    expect(cardSettled("2026-12-23", 0, 50000)).toBe(50000);
+    expect(cardSettled("2026-12-23", 48000, 50000)).toBe(48000);
   });
 });

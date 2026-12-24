@@ -112,14 +112,15 @@ export function CashNotice({ flag }: { flag: string | undefined }) {
     dup: ["red", "That deposit is already in the book (same day, amount and bank reference). It was not saved again. Check the entries list below."],
     dupask: ["red", "An entry of the same kind, day and amount is already in the book. Nothing was saved. Check the entries list below; if this one is a separate entry, tick \"Save anyway\" and save again."],
     cardgap: ["red", "That slip amount is far from what the till took on card that day. Nothing was saved. Check the day and the amount; if the slip is right, tick \"Save anyway\" and save again."],
+    cardslip: ["red", "A card settlement needs the photo of the settlement slip. Attach it, then save again. Nothing was saved."],
     cardtext: ["red", "Batch number and terminal: letters, digits, - and / only."],
     pettyslip: ["red", "A pending petty cash deposit needs the photo of the bank deposit slip. Attach it, then save again. Nothing was saved."],
     overpending: ["red", "That is more than last month's petty cash still waiting to be deposited (see \"Pending petty cash deposit\" on this page). Check the amount; finance records anything else. Nothing was saved."],
     pettyshort: ["red", "The petty box does not hold enough of this month's cash for that expense, on its day or since. Take cash from sales into the box first (a petty cash top-up), then record the expense. Nothing was saved."],
     countearly: ["red", "This shop's first count is the baseline for every balance. A count cannot be dated before it. Ask finance."],
     voidshort: ["red", "Without that entry the petty box would be below zero. Record the correct entry first, then void this one, or ask finance."],
-    photo: ["red", "The photo must be a JPEG picture under 900 KB. Take it again, or save without it."],
-    slip: ["red", "The photo could not be stored, so nothing was saved. Try again, or save without the photo."],
+    photo: ["red", "The photo must be a JPEG picture under 900 KB. Take it again, or save without it if it is optional."],
+    slip: ["red", "The photo could not be stored, so nothing was saved. Try again in a minute."],
     bill: ["red", "A staff till reward needs the bill number."],
     nobill: ["red", "That bill is not in this shop's till figures since the 1st of last month. Check the number, or try after the next refresh."],
     override: ["red", "A different reward amount needs both the amount and the reason (at least 8 letters). Nothing was saved."],
@@ -243,7 +244,7 @@ export function CashEntryForm({
 
           {amountShown ? (
             <Label className={FIELD}>
-              Amount in Rs
+              {type === "card_settlement" ? "Amount on the settlement slip (Rs)" : "Amount in Rs"}
               <Input name="amount" inputMode="numeric" required placeholder="e.g. 150000" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
             </Label>
           ) : null}
@@ -356,7 +357,7 @@ export function CashEntryForm({
             reward ? (
               <SlipField key="reward" required label="Photo of the bill (required)" />
             ) : (
-              <SlipField key={type} required={type === "petty_deposit"} label={type === "deposit" ? "Photo of the deposit slip (optional)" : type === "petty_deposit" ? "Photo of the bank deposit slip (required)" : type === "expense" ? "Photo of the receipt (optional)" : "Photo of the batch slip (optional)"} />
+              <SlipField key={type} required={type === "petty_deposit" || type === "card_settlement"} label={type === "deposit" ? "Photo of the deposit slip (optional)" : type === "petty_deposit" ? "Photo of the bank deposit slip (required)" : type === "expense" ? "Photo of the receipt (optional)" : "Photo of the settlement slip (required)"} />
             )
           ) : null}
 

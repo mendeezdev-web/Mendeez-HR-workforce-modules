@@ -1,5 +1,5 @@
 import { Info } from "@/components/info";
-import { CASH_FINANCE_ROLES, MONTH_NAMES, PRESETS } from "@/lib/constants";
+import { CARD_SLIP_ONLY_FROM, CASH_FINANCE_ROLES, MONTH_NAMES, PRESETS } from "@/lib/constants";
 import Link from "next/link";
 import { LinkTabs } from "@/components/link-tabs";
 import { NavMenu } from "@/components/nav-menu";
@@ -101,7 +101,7 @@ export default async function OutletCashPage({
         <Link href={`/outlets/petty?shop=${shop.code}`} className="underline">open petty cash</Link>.
       </p>
       <ReadMore
-        text={`${shop.name}. Cash to deposit is till cash, minus cash refunds, minus cash moved into the petty box, minus deposits already recorded. Card sales never go into the drawer. The drawer and the petty box start at the shop’s first saved count; days before that count are not treated as cash still in hand. Expenses and staff till-cash rewards leave the petty box, not the drawer; the cash for them is the petty top-up taken from sales, and that top-up is deducted from the deposit. Card settled is the batch slip recorded for that day, or the terminal rows on the Daily Sales Report when no slip is recorded here.${data.feedTo ? ` Full days run through ${dayLabel(data.feedTo)}.` : ""}${data.saved ? ` Saved ${dayLabel(data.saved)}.` : ""} Deposits, petty top-ups, expenses, card batches and counts are entered below, and listed at the foot of the page. Punch the deposit and the Daily Sales Report in GTech as before.`}
+        text={`${shop.name}. Cash to deposit is till cash, minus cash refunds, minus cash moved into the petty box, minus deposits already recorded. Card sales never go into the drawer. The drawer and the petty box start at the shop’s first saved count; days before that count are not treated as cash still in hand. Expenses and staff till-cash rewards leave the petty box, not the drawer; the cash for them is the petty top-up taken from sales, and that top-up is deducted from the deposit. Card settled is the settlement slip the shop records for that day, with its photo. Days before ${dayLabel(CARD_SLIP_ONLY_FROM)} with no slip show the Daily Sales Report figure.${data.feedTo ? ` Full days run through ${dayLabel(data.feedTo)}.` : ""}${data.saved ? ` Saved ${dayLabel(data.saved)}.` : ""} Deposits, petty top-ups, expenses, card batches and counts are entered below, and listed at the foot of the page. Punch the deposit and the Daily Sales Report in GTech as before.`}
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
@@ -312,7 +312,7 @@ export default async function OutletCashPage({
         <h3 className="mt-8 text-sm font-medium">Card reconciliation</h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Tile label="Card sales (till)" value={money(card.tot.sales)} />
-          <Tile label="Settled" value={money(card.tot.settled)} detail="batch slips here, else the DSR terminal rows" />
+          <Tile label="Settled" value={money(card.tot.settled)} detail={period.from < CARD_SLIP_ONLY_FROM ? `slips recorded here; before ${dayLabel(CARD_SLIP_ONLY_FROM)}, else GTech DSR` : "slips recorded here"} />
           <Tile label="Difference" value={signed(card.tot.diff)} tone={Math.abs(card.tot.diff) > 9 ? "text-amber-700" : "text-emerald-700"} />
           <Tile label="Days not settled" value={String(card.tot.unsettled)} tone={card.tot.unsettled ? "text-amber-700" : ""} />
         </div>

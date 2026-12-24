@@ -4,6 +4,7 @@ import { getShopCash } from "@/lib/live/shop-cash-feed";
 import { listCashStores } from "@/lib/records/shop-cash";
 import { walksBetween } from "@/lib/records/photo-walks";
 import { keysFor, monthKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
+import { cardSettled } from "@/lib/shop-cash-rules";
 import { addDays } from "@/lib/services/dates";
 
 function pktNow() {
@@ -165,7 +166,7 @@ function cashDays(records: Record<string, unknown> | null, feedFile: ShopCashFee
     const deposits = sum("deposit");
     const expected = row.cash - row.refund - topups;
     const settledHere = sum("card_settlement") + sum("correction", "card");
-    const settled = settledHere > 0 ? settledHere : row.settled;
+    const settled = cardSettled(date, settledHere, row.settled);
     const expTotal = sum("expense");
     days[date] = {
       sales: row.sales,

@@ -71,7 +71,7 @@ export function cashRecon(days: CashDay[], from: string, to: string) {
   return { rows, tot };
 }
 
-/** B) card: card sales on the till against the batches settled (the slip here, else the DSR terminal rows). */
+/** B) card: card sales on the till against the batches settled (the slip here; for days before CARD_SLIP_ONLY_FROM, else the DSR terminal rows). */
 export function cardRecon(days: CashDay[], from: string, to: string) {
   const rows: CardRow[] = [];
   const tot = { sales: 0, settled: 0, diff: 0, unsettled: 0 };
