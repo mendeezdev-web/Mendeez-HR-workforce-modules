@@ -1,5 +1,5 @@
 import { CMP_LABEL, REPORT_CMPS, REPORT_PERIODS, REPORT_PERIOD_LABEL, REPORT_VIEWS, SHOPS, SLOT_LABEL, VIEW_LABEL } from "@/lib/constants";
-import type { CatRow, DayMetrics, DayShop, HourlyRow, KpiRow, ReportCmp, ReportPeriod, ReportQuery, ReportView, ScoreRow, SpaceRow, TargetRow } from "@/lib/types";
+import type { CatRow, DayMetrics, DayShop, HourlyRow, KpiRow, ReportCmp, ReportPeriod, ReportView, RetailReportsQuery, ScoreRow, SpaceRow, TargetRow } from "@/lib/types";
 import Link from "next/link";
 import { NavMenu } from "@/components/nav-menu";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
 import { getRetailReport, readReportQuery } from "@/lib/live/retail-reports";
+import { readTerritories } from "@/lib/live/targets-config";
 import { scopedCodes } from "@/lib/access-shops";
 import { requireModule } from "@/lib/access";
 
@@ -40,15 +41,17 @@ function pct(value: number | null, digits = 1) {
   return value.toFixed(digits) + "%";
 }
 
-function link(q: ReportQuery, next: { view?: ReportView; period?: ReportPeriod; cmp?: ReportCmp; shop?: string }) {
+function link(q: RetailReportsQuery, next: { view?: ReportView; period?: ReportPeriod; cmp?: ReportCmp; region?: string; shop?: string }) {
   const view = next.view || q.view;
   const period = next.period || q.period;
   const cmp = next.cmp || q.cmp;
-  const shop = next.shop !== undefined ? next.shop : q.shop;
+  const region = next.region ?? q.region;
+  const shop = next.shop ?? q.shop;
   const params = new URLSearchParams();
   if (view !== "score") params.set("view", view);
   if (period !== "mtd") params.set("period", period);
   if (cmp !== "wday") params.set("cmp", cmp);
+  if (region) params.set("region", region);
   if (shop) params.set("shop", shop);
   if (period === "custom") {
     params.set("period", "custom");
@@ -59,11 +62,12 @@ function link(q: ReportQuery, next: { view?: ReportView; period?: ReportPeriod; 
   return text ? `/retail/reports?${text}` : "/retail/reports";
 }
 
-function keep(q: ReportQuery) {
+function keep(q: RetailReportsQuery) {
   return {
     view: q.view === "score" ? undefined : q.view,
     period: q.period === "mtd" ? undefined : q.period,
     cmp: q.cmp === "wday" ? undefined : q.cmp,
+    region: q.region || undefined,
     shop: q.shop || undefined,
     from: q.period === "custom" ? q.from : undefined,
     to: q.period === "custom" ? q.to : undefined,
@@ -97,13 +101,19 @@ function Trio({ now, then, text }: { now: number | null; then: number | null; te
 export default async function RetailReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; period?: string; cmp?: string; shop?: string; from?: string; to?: string; page?: string }>;
+  searchParams: Promise<{ view?: string; period?: string; cmp?: string; region?: string; shop?: string; from?: string; to?: string; page?: string }>;
 }) {
   const email = await requireModule("retail");
   const raw = await searchParams;
   // sales figures: a regional manager sees both territories (South and Central), as in the old app
   const within = await scopedCodes(email, true);
-  const q = readReportQuery(raw, within ?? null);
+  const territories = await readTerritories().catch(() => null);
+  // Each region holds only the shops this person may see, so picking one can narrow the report but never widen it.
+  const regions = Object.entries(territories ?? {})
+    .map(([key, area]) => ({ key, label: area.label || key, codes: SHOPS.map((shop) => shop.code).filter((code) => area.shops?.includes(code) && (!within || within.includes(code))) }))
+    .filter((area) => area.codes.length);
+  const region = regions.find((area) => area.key === raw.region);
+  const q: RetailReportsQuery = { ...readReportQuery(raw, region?.codes ?? within ?? null), region: region?.key ?? "" };
   let error = "";
   let data: Awaited<ReturnType<typeof getRetailReport>> | null = null;
   if (!dbConfigured()) error = "The database login is not set.";
@@ -122,6 +132,15 @@ export default async function RetailReportsPage({
         <NavMenu label="Report" items={REPORT_VIEWS.map((id) => ({ href: link(q, { view: id }), label: VIEW_LABEL[id], current: id === q.view }))} />
         <NavMenu label="Period" items={REPORT_PERIODS.map((id) => ({ href: link(q, { period: id }), label: REPORT_PERIOD_LABEL[id], current: id === q.period }))} />
         <NavMenu label="Compare" items={REPORT_CMPS.map((id) => ({ href: link(q, { cmp: id }), label: CMP_LABEL[id], current: id === q.cmp }))} />
+        {regions.length > 1 ? (
+          <NavMenu
+            label="Region"
+            items={[
+              { href: link(q, { region: "", shop: "" }), label: "All regions", current: !region },
+              ...regions.map((area) => ({ href: link(q, { region: area.key, shop: "" }), label: area.label, current: area.key === q.region })),
+            ]}
+          />
+        ) : null}
         <NavMenu
           label="Shop"
           items={[
@@ -135,6 +154,7 @@ export default async function RetailReportsPage({
           <input type="hidden" name="view" value={q.view} />
           <input type="hidden" name="cmp" value={q.cmp} />
           <input type="hidden" name="period" value="custom" />
+          {q.region ? <input type="hidden" name="region" value={q.region} /> : null}
           {q.shop ? <input type="hidden" name="shop" value={q.shop} /> : null}
           <Label className="leading-normal font-normal">
             From <Input type="date" name="from" defaultValue={q.from} className="w-auto" />
@@ -424,7 +444,7 @@ function Categories({
   rows: CatRow[];
   total: { nowQty: number; nowSales: number; thenQty: number; thenSales: number };
   page: { page: number; pages: number; total: number; from: number; to: number };
-  q: ReportQuery;
+  q: RetailReportsQuery;
   rawPage?: string;
 }) {
   return (

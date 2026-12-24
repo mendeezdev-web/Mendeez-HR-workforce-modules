@@ -6761,6 +6761,9 @@ export type ReportQuery = {
   beforeData: boolean;
 };
 
+/** The retail reports page also carries the picked region key; its shops are already in `within`. "" means all regions. */
+export type RetailReportsQuery = ReportQuery & { region: string };
+
 export type RetailReportsFeed = {
   index: Map<string, Map<string, RetailReportsCell>>;
   billing: Record<string, Record<string, number>>;
