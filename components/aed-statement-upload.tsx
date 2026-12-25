@@ -2,9 +2,12 @@
 
 import { Info } from "@/components/info";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AED_EXAMPLE_MARK, AED_STATEMENT_EXAMPLE_CSV } from "@/lib/constants";
 import { parseCsv, parseDate } from "@/lib/live/card-sheet";
+
+const EXAMPLE = "data:text/csv;charset=utf-8," + encodeURIComponent(AED_STATEMENT_EXAMPLE_CSV);
 
 type Line = { d: string; desc: string; ref: string; card4: string; debit: number; credit: number };
 type Read = { lines: Line[]; refused: number; first: string; last: string; debit: number; credit: number } | { error: string };
@@ -29,14 +32,14 @@ function day(s: string | undefined): string | null {
   return dt.getUTCDate() === +m[1] && dt.getUTCMonth() === +m[2] - 1 ? dt.toISOString().slice(0, 10) : null;
 }
 
-function readStatement(text: string): Read {
+export function readStatement(text: string): Read {
   const all = parseCsv(text);
   let hi = -1;
   for (let i = 0; i < Math.min(all.length, 20); i++) {
     const hs = all[i].map(norm);
     if (hs.includes("date") && hs.some((h) => h === "debit" || h === "dr") && hs.some((h) => h === "credit" || h === "cr")) { hi = i; break; }
   }
-  if (hi < 0) return { error: "No heading row with Date, Debit and Credit was found. Save the statement as CSV with those headings." };
+  if (hi < 0) return { error: "No heading row with Date, Debit and Credit was found. Download the example CSV above and use the same headings." };
   const H = all[hi].map(norm);
   const col = (...names: string[]) => H.findIndex((h) => names.includes(h));
   const cDate = col("date");
@@ -47,8 +50,10 @@ function readStatement(text: string): Read {
   const cCr = col("credit", "cr");
   const lines: Line[] = [];
   let refused = 0;
+  let examples = 0;
   for (const r of all.slice(hi + 1)) {
     if (!r.some((c) => String(c).trim())) continue;
+    if (cDesc >= 0 && String(r[cDesc] ?? "").trim().startsWith(AED_EXAMPLE_MARK + " ")) { examples++; continue; }
     const d = day(r[cDate]);
     const debit = money(r[cDr]);
     const credit = money(r[cCr]);
@@ -57,6 +62,7 @@ function readStatement(text: string): Read {
     const card4 = cCard >= 0 ? String(r[cCard] ?? "").replace(/\D/g, "").slice(-4) : "";
     lines.push({ d, desc: cDesc >= 0 ? String(r[cDesc] ?? "").trim().slice(0, 80) : "", ref: cRef >= 0 ? String(r[cRef] ?? "").trim().slice(0, 40) : "", card4, debit, credit });
   }
+  if (!lines.length && examples && !refused) return { error: "This file has only the example lines. Replace them with the lines from the vendor's statement." };
   if (!lines.length) return { error: `No line could be read${refused ? ` (${refused} refused: no date, or no amount)` : ""}.` };
   const ds = lines.map((l) => l.d).sort();
   return { lines, refused, first: ds[0], last: ds[ds.length - 1], debit: lines.reduce((a, l) => a + l.debit, 0), credit: lines.reduce((a, l) => a + l.credit, 0) };
@@ -77,6 +83,7 @@ export function AedStatementUpload({ vendor, back, action }: { vendor: string; b
     <form action={action} className="grid gap-2 text-sm">
       <input type="hidden" name="vendor" value={vendor} />
       <input type="hidden" name="back" value={back} />
+      <div><a href={EXAMPLE} download="vendor-statement-example.csv" className={buttonVariants({ variant: "outline", size: "sm" })}>Download example CSV</a></div>
       <Input type="file" accept=".csv,text/csv" onChange={pick} className="w-auto text-sm" />
       {read && "error" in read ? <p className="text-red-700">{read.error}</p> : null}
       {read && "lines" in read ? (

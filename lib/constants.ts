@@ -5890,6 +5890,15 @@ export const MAX_BARCODE_LINES = 1000;
 /** The example file the barcode upload offers. The barcodes are made up. */
 export const BARCODE_EXAMPLE_CSV = "Barcode,Quantity\r\n1000000000011,2\r\n1000000000028,1\r\n1000000000035,6\r\n";
 
+/** The example file the AED vendor statement upload offers. Dates have the month in letters so Excel cannot swap day and
+ *  month. A line whose description starts with AED_EXAMPLE_MARK is never added to a ledger. */
+export const AED_EXAMPLE_MARK = "EXAMPLE";
+export const AED_STATEMENT_EXAMPLE_CSV =
+  "Date,Description,Tracking ID,Card #,Debit,Credit\r\n" +
+  "1 Dec 2026,EXAMPLE top-up received,TOPUP-0001,0000,,5000.00\r\n" +
+  "2 Dec 2026,EXAMPLE Facebook ads,TRX-0001,0000,350.00,\r\n" +
+  "3 Dec 2026,EXAMPLE Google ads,TRX-0002,0000,1250.50,\r\n";
+
 // ---- lib/transport-rules ----
 
 export const TRIP_KINDS = [
