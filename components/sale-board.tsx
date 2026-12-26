@@ -48,6 +48,13 @@ export function Pill({ value }: { value: number | null | undefined }) {
   return <Badge variant="secondary" className={`min-w-10 rounded-md px-1.5 font-bold tabular-nums ${tone}`}>{pc(value)}</Badge>;
 }
 
+/** What is still to sell this month to reach the target, and its share of the target. Null when there is no target. */
+function remaining(net: number, target: number | null | undefined) {
+  if (!target) return null;
+  const left = Math.max(0, target - net);
+  return { left, pct: ((100 * left) / target).toFixed(1) + "%" };
+}
+
 function Tile({ label, value, children }: { label: string; value: React.ReactNode; children?: React.ReactNode }) {
   return (
     <Card className="py-0">
@@ -144,6 +151,7 @@ export function SaleNetworkTiles({ data }: { data: RetailSale }) {
   const span = data.preview ? "last 14 days" : "month so far";
   const bills = data.shops.reduce((sum, shop) => sum + shop.month.bills, 0);
   const perDay = data.days.length ? Math.round(bills / data.days.length) : 0;
+  const togo = remaining(N.monthNet, N.monthTarget);
   return (
     <div className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-2.5">
       <Tile label="All shops · today" value={k(N.todayNet)}>
@@ -167,6 +175,17 @@ export function SaleNetworkTiles({ data }: { data: RetailSale }) {
           `${perDay} bills a day`
         )}
       </Tile>
+      {togo ? (
+        <Tile label="Shops · remaining target" value={k(togo.left)}>
+          {togo.left ? (
+            <>
+              <b className="text-foreground tabular-nums">{togo.pct}</b> of {k(N.monthTarget)} still to sell
+            </>
+          ) : (
+            "month target reached"
+          )}
+        </Tile>
+      ) : null}
       {data.scoped ? null : (
         <Tile label={`Online · ${span}`} value={k(N.onlineNet)}>
           {N.onlineTarget ? (
@@ -200,7 +219,9 @@ export function SaleTerritories({ data, current, href }: { data: RetailSale; cur
     <>
       <LinkTabs label="Territory" className="mt-0 mb-2.5" items={chips.map((chip) => ({ href: href(chip.key), label: chip.label, current: current === chip.key }))} />
       <div className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-2.5">
-        {data.territories.map((row) => (
+        {data.territories.map((row) => {
+          const togo = remaining(row.monthNet, row.monthTarget);
+          return (
           <Tile key={row.key} label={`${row.label} · ${data.preview ? "last 14 days" : "month so far"}`} value={k(row.monthNet)}>
             {row.monthTarget ? (
               <>
@@ -209,13 +230,19 @@ export function SaleTerritories({ data, current, href }: { data: RetailSale; cur
             ) : (
               `${row.shops} shops`
             )}
+            {togo ? (
+              <div className="mt-0.5">
+                {togo.left ? <>Remaining <b className="text-foreground tabular-nums">{k(togo.left)} · {togo.pct}</b></> : "Month target reached"}
+              </div>
+            ) : null}
             {data.territories.length > 1 && data.network.monthNet > 0 ? (
               <div className="mt-0.5">
                 <b className="text-foreground tabular-nums">{((100 * row.monthNet) / data.network.monthNet).toFixed(1)}%</b> of all shops&apos; sales
               </div>
             ) : null}
           </Tile>
-        ))}
+          );
+        })}
       </div>
     </>
   );
@@ -277,7 +304,7 @@ export function SaleByShop({ shops, highlight }: { shops: SaleShop[]; highlight?
       title="By shop"
       sub={
         <>
-          Sorted by pace (month so far against the target up to yesterday). Month includes today; My month counts full days only. Avg/day is the month&apos;s average sale a full day, today left out. Zone split = share of the shop&apos;s sales:
+          Sorted by pace (month so far against the target up to yesterday). Month includes today; My month counts full days only. Avg/day is the month&apos;s average sale a full day, today left out. Remaining is what is left of the month target, and its share of that target. Zone split = share of the shop&apos;s sales:
           <ZoneKey />
         </>
       }
@@ -289,6 +316,7 @@ export function SaleByShop({ shops, highlight }: { shops: SaleShop[]; highlight?
             <TableHead className={TH}>Today</TableHead>
             <TableHead className={TH}>Target</TableHead>
             <TableHead className={TH} />
+            <TableHead className={TH} title="Left of the month target, and its share of that target">Remaining</TableHead>
             <TableHead className={TH}>Bills</TableHead>
             <TableHead className={TH}>Avg bill</TableHead>
             <TableHead className={TH}>Items</TableHead>
@@ -303,7 +331,9 @@ export function SaleByShop({ shops, highlight }: { shops: SaleShop[]; highlight?
           </TableRow>
         </TableHeader>
         <TableBody>
-          {shops.map((s) => (
+          {shops.map((s) => {
+            const togo = remaining(s.month.net, s.month.target);
+            return (
             <TableRow key={s.code} className={s.code === highlight ? "bg-amber-500/10 hover:bg-amber-500/10" : undefined}>
               <TableCell className={`${TD} text-left`}>
                 <b>{s.name}</b>
@@ -313,6 +343,7 @@ export function SaleByShop({ shops, highlight }: { shops: SaleShop[]; highlight?
               <TableCell className={TD}>
                 <Pill value={s.today.pct} />
               </TableCell>
+              <TableCell className={TD}>{togo ? <><b>{k(togo.left)}</b> <span className="text-muted-foreground">{togo.pct}</span></> : "—"}</TableCell>
               <TableCell className={TD}>{s.today.bills}</TableCell>
               <TableCell className={TD}>{s.today.atv ? k(s.today.atv) : "—"}</TableCell>
               <TableCell className={TD}>{s.today.upt == null ? "—" : s.today.upt}</TableCell>
@@ -329,7 +360,8 @@ export function SaleByShop({ shops, highlight }: { shops: SaleShop[]; highlight?
               <TableCell className={TD}>{s.redLeft}</TableCell>
               <TableCell className={TD}>{pc(s.sellThrough)}</TableCell>
             </TableRow>
-          ))}
+          );
+          })}
         </TableBody>
       </Table>
     </Panel>
