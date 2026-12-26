@@ -13,7 +13,7 @@ import type { ChequeRead } from "@/lib/types";
 
 type Result = { error?: string };
 
-const FORBIDDEN = "Only Waqar can add or change cheques.";
+const FORBIDDEN = "Your login can only view cheques.";
 const NOT_SAVED = "The cheque could not be saved. Try again in a minute.";
 
 /** The picture in the form, null when there is none. Throws when it is not a small JPEG. */

@@ -41,6 +41,6 @@ it("totals the two states", () => {
   expect(chequeTotals([{ amount: 10, cleared: false }, { amount: 5, cleared: true }, { amount: 7, cleared: false }])).toEqual({ open: { count: 2, amount: 17 }, cleared: { count: 1, amount: 5 } });
 });
 
-it("only Waqar's login may change a cheque", () => {
-  expect([...CHEQUE_EDITORS]).toEqual(["waqar.ansari@mendeez.com"]);
+it("only Waqar's and Salar's logins may change a cheque", () => {
+  expect([...CHEQUE_EDITORS]).toEqual(["waqar.ansari@mendeez.com", "techmaster@mendeez.com"]);
 });

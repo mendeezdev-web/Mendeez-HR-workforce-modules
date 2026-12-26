@@ -33,7 +33,7 @@ export default async function ChequesPage({ searchParams }: { searchParams: Prom
   }
 
   return (
-    <Shell title="Cheques" email={email} info={<>Cheques issued to vendors and whether the bank has cleared them. Only Waqar adds and changes them; Production sees the date, vendor, amount and status.</>}>
+    <Shell title="Cheques" email={email} info={<>Cheques issued to vendors and whether the bank has cleared them. Waqar adds and updates them; Production sees the date, vendor, amount and status.</>}>
       {canOpen(email, "finance") ? <FinanceNav active="cheques" /> : null}
       {edits ? (
         <Card className="mt-4">

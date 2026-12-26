@@ -6475,8 +6475,8 @@ export const CHEQUES_KEY = "cheque:";
 export const CHEQUE_PHOTO_KEY = "cheque_photo:";
 export const CHEQUES_PAGE = "/cheques";
 
-/** The only login that may add, edit or clear a cheque: Waqar Ansar. Everyone else looks, the tech masters included. */
-export const CHEQUE_EDITORS = new Set(["waqar.ansari@mendeez.com"]);
+/** The only logins that may add, edit or clear a cheque: Waqar Ansar and Salar. Everyone else looks, the other tech masters included. */
+export const CHEQUE_EDITORS = new Set(["waqar.ansari@mendeez.com", "techmaster@mendeez.com"]);
 
 export const CHEQUE_SHOWS = [
   ["", "All cheques"],

@@ -18,15 +18,15 @@ function form(mode = "add") {
 beforeEach(() => vi.clearAllMocks());
 
 describe("cheque actions", () => {
-  it.each(["techmaster@mendeez.com", "finance1@mendeez.com", "production@mendeez.com"])("refuses %s everywhere", async (email) => {
+  it.each(["ata@mendeez.com", "finance1@mendeez.com", "production@mendeez.com"])("refuses %s everywhere", async (email) => {
     who.email = email;
     const answers = [await saveChequeAction(form()), await saveChequeAction(form("edit")), await setChequeClearedAction(ID, true), await readChequeAction(form())];
-    for (const a of answers) expect(a).toHaveProperty("error", "Only Waqar can add or change cheques.");
+    for (const a of answers) expect(a).toHaveProperty("error", "Your login can only view cheques.");
     for (const fn of Object.values(svc)) expect(fn).not.toHaveBeenCalled();
   });
 
-  it("lets Waqar add, edit and clear", async () => {
-    who.email = "waqar.ansari@mendeez.com";
+  it.each(["waqar.ansari@mendeez.com", "techmaster@mendeez.com"])("lets %s add, edit and clear", async (email) => {
+    who.email = email;
     const fields = { issue_date: "2026-12-20", vendor: "Fabric Co", amount: 5000 };
     expect(await saveChequeAction(form())).toEqual({});
     expect(svc.addCheque).toHaveBeenCalledWith(ID, fields, expect.any(Buffer), who.email);
