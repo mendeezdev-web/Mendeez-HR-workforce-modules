@@ -19,7 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 const FIELD = "flex-col items-stretch gap-1 leading-normal font-normal";
 
 /** Shrinks a picture to MAX_SIDE on its longer side and encodes it as JPEG, lowering the quality until it fits. */
-async function shrink(file: File): Promise<File> {
+export async function shrink(file: File): Promise<File> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, CASH_FORMS_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");

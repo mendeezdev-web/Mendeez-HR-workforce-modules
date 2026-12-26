@@ -1,8 +1,10 @@
-// The treasury form: cheques, payables and receivables, plus the cash collection assumption and the notes.
+// The treasury form: payables and receivables, plus the cash collection assumption and the notes.
 // Stored in app_treasury (id 'treasury'). Plain data and pure functions.
 //
 // Item fields are a proposal: the old treasury document has no records yet, so these fields are the ones the treasury
 // team tracks. Confirm them before the first real entries.
+//
+// Cheques have their own screen (/cheques, lib/services/cheques.ts).
 //
 // Only the fields on this form change. Other keys in the document (the weekly operating-cost figures, the schema
 // version, the audit stamps) are kept exactly as they are.
@@ -17,7 +19,7 @@ function validDate(s: string) {
 /**
  * Reads the submitted register into a new document. `get(name)` returns the repeated values of a form field, one per
  * row. A row with every box blank is dropped. Errors name the list, the row number and the field, for example
- * "cheques:2:amount_pkr", or "cheques:max", "cash_collection_pct", "drive_folder_url".
+ * "payables:2:amount_pkr", or "payables:max", "cash_collection_pct", "drive_folder_url".
  */
 export function readTreasuryForm(
   input: { get: (name: string) => string[]; cash_collection_pct: string; notes: string; drive_folder_url: string },

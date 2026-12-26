@@ -9133,7 +9133,6 @@ export type CleanPayment = { paid_on: string; amount: number; ref: string };
 export type TreasuryItem = Record<string, string | number>;
 
 export type TreasuryDoc = Record<string, unknown> & {
-  cheques?: TreasuryItem[];
   payables?: TreasuryItem[];
   receivables?: TreasuryItem[];
   notes?: string;
@@ -9805,3 +9804,21 @@ export type PettySheet = {
 };
 
 export type PettySheetCheck = { ok: boolean; problems: string[]; lines: PettySheetLine[]; total: number };
+
+// ---- cheques (Cheques, Production > Cheques) ----
+
+export type ChequeFields = { issue_date: string; vendor: string; amount: number };
+
+export type ChequeEvent = { at: string; by: string; by_name: string; action: "added" | "edited" | "cleared" | "not_cleared"; before?: ChequeFields };
+
+export type Cheque = ChequeFields & {
+  id: string;
+  cleared: boolean;
+  /** id of the picture, when one was taken */
+  photo?: string;
+  /** who did what and when, oldest first; only ever added to */
+  history: ChequeEvent[];
+};
+
+/** What the picture reader found. A box it could not read is empty. */
+export type ChequeRead = { issue_date: string; vendor: string; amount: string };

@@ -1,4 +1,5 @@
 import {
+  Banknote,
   Briefcase,
   CalendarRange,
   Camera,
@@ -47,6 +48,7 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   ecom: ShoppingBag,
   "ecom-ops": Truck,
   finance: Landmark,
+  cheques: Banknote,
   access: KeyRound,
   users: UserCog,
   aisha: MessageCircle,

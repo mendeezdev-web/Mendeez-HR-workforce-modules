@@ -23,7 +23,7 @@ vi.mock("@/lib/access-store", () => ({
 }));
 
 const { canOpen, homeFor, shopLock, shopScopeOf } = await import("@/lib/access");
-const { ROLES, SHOPS } = await import("@/lib/constants");
+const { MODULES, ROLES, SHOPS } = await import("@/lib/constants");
 
 const OUTLET_SHOP = "00100010001";
 const ALL = SHOPS.map((s) => s.code);
@@ -168,6 +168,14 @@ describe("role table", () => {
       .map(([id]) => id)
       .sort();
     expect(withAisha).toEqual(["aisha", "techmaster"]);
+  });
+});
+
+describe("cheques only role", () => {
+  it("opens the cheques and no other screen, and lands there", () => {
+    rows.push({ email: "cheques@example.com", full_name: "Cheques", role: "cheques", shop_code: null, active: true });
+    expect(MODULES.filter((m) => canOpen("cheques@example.com", m.id)).map((m) => m.id)).toEqual(["cheques"]);
+    expect(homeFor("cheques@example.com")).toBe("/cheques");
   });
 });
 

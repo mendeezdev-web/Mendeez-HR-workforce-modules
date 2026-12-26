@@ -6,7 +6,6 @@ const CURRENT: TreasuryDoc = {
   schema_version: 1,
   drive_folder_url: "",
   assumptions: { cash_collection_pct: 80, weekly_opex_pkr: { "2026-12-01": 500000 }, notes: "kept" },
-  cheques: [],
   payables: [],
   receivables: [],
   notes: "",
@@ -28,7 +27,7 @@ function form(rows: Record<string, Record<string, string>[]> = {}, over: Partial
   };
 }
 
-const CHEQUE = { no: "000123", bank: "HBL", party: "Textile supplier", date: "2026-12-10", amount_pkr: "250000", status: "issued", note: "" };
+const PAYABLE = { supplier: "Textile supplier", invoice_no: "INV-1", due_date: "2026-12-10", amount_pkr: "250000", status: "open", note: "" };
 
 describe("readTreasuryForm", () => {
   it("keeps the weekly operating-cost figures and the schema version", () => {
@@ -39,28 +38,28 @@ describe("readTreasuryForm", () => {
     expect(r.value.assumptions?.notes).toBe("kept");
   });
 
-  it("saves a cheque row with its numbers and dates", () => {
-    const r = readTreasuryForm(form({ cheques: [CHEQUE] }), CURRENT);
+  it("saves a payable row with its numbers and dates", () => {
+    const r = readTreasuryForm(form({ payables: [PAYABLE] }), CURRENT);
     if (!r.ok) throw new Error(r.error);
-    expect(r.value.cheques).toEqual([{ no: "000123", bank: "HBL", party: "Textile supplier", date: "2026-12-10", amount_pkr: 250000, status: "issued" }]);
+    expect(r.value.payables).toEqual([{ supplier: "Textile supplier", invoice_no: "INV-1", due_date: "2026-12-10", amount_pkr: 250000, status: "open" }]);
   });
 
   it("drops a row where every box is blank", () => {
-    const blank = { no: "", bank: "", party: "", date: "", amount_pkr: "", status: "", note: "" };
-    const r = readTreasuryForm(form({ cheques: [CHEQUE, blank] }), CURRENT);
+    const blank = { supplier: "", invoice_no: "", due_date: "", amount_pkr: "", status: "", note: "" };
+    const r = readTreasuryForm(form({ payables: [PAYABLE, blank] }), CURRENT);
     if (!r.ok) throw new Error(r.error);
-    expect(r.value.cheques).toHaveLength(1);
+    expect(r.value.payables).toHaveLength(1);
   });
 
   it("names the row and field when a required box is empty", () => {
-    const r = readTreasuryForm(form({ cheques: [{ ...CHEQUE, party: "" }] }), CURRENT);
-    expect(r).toEqual({ ok: false, error: "cheques:1:party" });
+    const r = readTreasuryForm(form({ payables: [{ ...PAYABLE, supplier: "" }] }), CURRENT);
+    expect(r).toEqual({ ok: false, error: "payables:1:supplier" });
   });
 
   it("refuses a bad date, a bad amount, or an unknown status", () => {
-    expect(readTreasuryForm(form({ cheques: [{ ...CHEQUE, date: "10 Dec" }] }), CURRENT)).toEqual({ ok: false, error: "cheques:1:date" });
-    expect(readTreasuryForm(form({ cheques: [{ ...CHEQUE, amount_pkr: "2.5k" }] }), CURRENT)).toEqual({ ok: false, error: "cheques:1:amount_pkr" });
-    expect(readTreasuryForm(form({ cheques: [{ ...CHEQUE, status: "maybe" }] }), CURRENT)).toEqual({ ok: false, error: "cheques:1:status" });
+    expect(readTreasuryForm(form({ payables: [{ ...PAYABLE, due_date: "10 Dec" }] }), CURRENT)).toEqual({ ok: false, error: "payables:1:due_date" });
+    expect(readTreasuryForm(form({ payables: [{ ...PAYABLE, amount_pkr: "2.5k" }] }), CURRENT)).toEqual({ ok: false, error: "payables:1:amount_pkr" });
+    expect(readTreasuryForm(form({ payables: [{ ...PAYABLE, status: "maybe" }] }), CURRENT)).toEqual({ ok: false, error: "payables:1:status" });
   });
 
   it("accepts payables and receivables with their own statuses", () => {
@@ -89,7 +88,7 @@ describe("readTreasuryForm", () => {
 
   it("does not change the document it was given", () => {
     const before = JSON.stringify(CURRENT);
-    readTreasuryForm(form({ cheques: [CHEQUE] }, { pct: "10" }), CURRENT);
+    readTreasuryForm(form({ payables: [PAYABLE] }, { pct: "10" }), CURRENT);
     expect(JSON.stringify(CURRENT)).toBe(before);
   });
 });

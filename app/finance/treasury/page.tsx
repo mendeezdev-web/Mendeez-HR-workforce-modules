@@ -18,7 +18,7 @@ import { treasuryErrorText } from "@/lib/treasury-form";
 
 export const dynamic = "force-dynamic";
 
-// Treasury register: cheques, payables, receivables, the cash collection assumption and notes. Finance module only.
+// Treasury register: payables, receivables, the cash collection assumption and notes. Finance module only.
 export default async function TreasuryPage({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string }> }) {
   const email = await requireModule("finance");
   const q = await searchParams;
@@ -37,8 +37,10 @@ export default async function TreasuryPage({ searchParams }: { searchParams: Pro
     <Shell title="Treasury" email={email}>
       <p className="mt-2 text-sm">
         <Link href="/finance" className="underline">Back to finance</Link>
+        {" · "}
+        <Link href="/cheques" className="underline">Cheques</Link>
       </p>
-      <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">What we owe, what is owed to us, and the cheques in hand. Finance only.</Info></p>
+      <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">What we owe and what is owed to us. Finance only.</Info></p>
       {row ? (
         <p className="mt-2 text-xs text-muted-foreground">
           Last saved {new Date(row.updated_at).toLocaleString("en-GB", { timeZone: "Asia/Karachi" })} by {row.updated_by ?? "unknown"}.

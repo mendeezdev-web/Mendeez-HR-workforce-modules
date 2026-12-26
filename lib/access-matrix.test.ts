@@ -33,7 +33,7 @@ const MODULE_IDS = MODULES.map((m) => m.id as string);
 
 // Kept here on purpose, not imported: the screens that hold cost, margin, pay, rent and limits. A shop-locked login
 // must never open one, whatever its role. If the app's own list loses an entry, this test still fails.
-const SHOP_BLOCKED = ["today", "retail", "finance", "ceo", "hr", "audit", "consultant", "marketing", "customers", "aisha"];
+const SHOP_BLOCKED = ["today", "retail", "finance", "ceo", "hr", "audit", "consultant", "marketing", "customers", "aisha", "cheques"];
 
 const office = (role: string) => `office-${role}@example.com`;
 const shop = (role: string) => `shop-${role}@example.com`;
@@ -209,7 +209,7 @@ describe("every entry point reaches a guard", () => {
   it("the screens that hold cost, margin and pay are guarded by their own module", () => {
     // A page under one of these folders must check that folder's module (in the page or its layout), so a role
     // that lacks the module cannot reach it through a guard for some other screen.
-    const FOLDERS: Record<string, string> = { finance: "finance", ceo: "ceo", hr: "hr", retail: "retail", audit: "audit", consultant: "consultant", aisha: "aisha", customers: "customers", marketing: "marketing" };
+    const FOLDERS: Record<string, string> = { finance: "finance", ceo: "ceo", hr: "hr", retail: "retail", audit: "audit", consultant: "consultant", aisha: "aisha", customers: "customers", marketing: "marketing", cheques: "cheques" };
     const wrong: string[] = [];
     for (const f of appFiles.filter((f) => /(page\.tsx|route\.ts)$/.test(f))) {
       const top = rel(f).split("/")[1];

@@ -19,6 +19,8 @@ import { readAuditedBalanceSheet } from "@/lib/live/finance-audited";
 import { readFinanceControls } from "@/lib/live/finance-controls-config";
 import { getGiftkarte } from "@/lib/live/finance-giftkarte";
 import { listGiftkarteSettlements } from "@/lib/records/giftkarte";
+import { listCheques } from "@/lib/services/cheques";
+import { chequeTotals } from "@/lib/cheque";
 import { readTreasury } from "@/lib/records/treasury";
 import { FinanceNav } from "../_nav";
 
@@ -39,13 +41,14 @@ export default async function WorkingCapitalPage({ searchParams }: { searchParam
   const email = await requireModule("finance");
   const q = await searchParams;
 
-  const [bsR, glR, trR, gkR, stR, ctl] = await Promise.all([
+  const [bsR, glR, trR, gkR, stR, ctl, cheques] = await Promise.all([
     readAuditedBalanceSheet().then((v) => ({ v }), () => ({ v: undefined })),
     glConfigured() ? getGlGroups(GL_GROUPS).then((v) => ({ v }), () => ({ v: undefined })) : Promise.resolve({ v: undefined }),
     readTreasury().then((v) => ({ v }), () => ({ v: undefined })),
     getGiftkarte().then((v) => ({ v }), () => ({ v: undefined })),
     listGiftkarteSettlements().then((v) => ({ v }), () => ({ v: undefined })),
     readFinanceControls(),
+    listCheques().then((rows) => chequeTotals(rows).open, () => null),
   ]);
   const bs: AuditedBalanceSheet | null | undefined = bsR.v;
   const gl: { to: string; generated: string; groups: GlGroup[] } | undefined = glR.v;
@@ -58,7 +61,6 @@ export default async function WorkingCapitalPage({ searchParams }: { searchParam
   const gkError = q.gk && q.gk !== "ok" && q.gk in GIFTKARTE_ERRORS ? GIFTKARTE_ERRORS[q.gk as GiftkarteErrorCode] : "";
   const recv = openTotal(treasury?.doc.receivables, "open");
   const pay = openTotal(treasury?.doc.payables, "open");
-  const cheques = openTotal(treasury?.doc.cheques, "issued");
 
   return (
     <Shell title="Finance: working capital" email={email}>
@@ -137,8 +139,8 @@ export default async function WorkingCapitalPage({ searchParams }: { searchParam
         <section className="mt-2 grid grid-cols-1 gap-3 md:grid-cols-3">
           <Stat label="Open receivables" value={money(recv.amount)} sub={`${recv.count} entries`} />
           <Stat label="Open payables" value={money(pay.amount)} sub={`${pay.count} entries`} />
-          <Stat label="Cheques issued, not cleared" value={money(cheques.amount)} sub={`${cheques.count} cheques`} />
-          <p className="text-xs text-muted-foreground md:col-span-3"><Info label="How this works">From the entries typed on <Link href="/finance/treasury" className="underline">the Treasury register</Link>. Per-customer and per-vendor ageing is not in the ledger feed.</Info></p>
+          <Stat label="Cheques issued, not cleared" value={money(cheques ? cheques.amount : null)} sub={cheques ? `${cheques.count} cheques` : "could not be read"} />
+          <p className="text-xs text-muted-foreground md:col-span-3"><Info label="How this works">From the entries typed on <Link href="/finance/treasury" className="underline">the Treasury register</Link>, and the cheques on <Link href="/cheques" className="underline">Cheques</Link>. Per-customer and per-vendor ageing is not in the ledger feed.</Info></p>
         </section>
       )}
 

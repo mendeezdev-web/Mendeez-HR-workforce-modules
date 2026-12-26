@@ -782,6 +782,7 @@ export const PRODUCTION_VIEWS = [
   ["trims", "Trims POs"],
   ["fabricstock", "Fabric stock"],
   ["trimsstock", "Trims stock"],
+  ["cheques", "Cheques"],
 ] as const;
 
 // ---- app/retail/audit/page ----
@@ -972,7 +973,7 @@ export const wait = { sent: "", until: 0 };
 export const NAV_GROUPS = [
   { label: "Retail", ids: ["today", "retail", "outlets"] },
   { label: "Stock", ids: ["warehouse", "production", "planning", "audit"] },
-  { label: "Money", ids: ["finance", "approvals"] },
+  { label: "Money", ids: ["finance", "cheques", "approvals"] },
   { label: "Online", ids: ["ecom", "ecom-ops", "marketing", "creative"] },
   { label: "People", ids: ["customers", "hr", "admin-desk", "tasks", "policy"] },
   { label: "Office", ids: ["ceo", "consultant", "access", "users", "aisha", "app"] },
@@ -1187,11 +1188,16 @@ export const ROLES = {
   },
   finance: {
     label: "Finance",
-    modules: ["planning", "finance", "admin-desk"],
+    modules: ["planning", "finance", "cheques", "admin-desk"],
+  },
+  // Enters the cheques and nothing else. Changing one also needs the login to be in CHEQUE_EDITORS.
+  cheques: {
+    label: "Cheques only",
+    modules: ["cheques"],
   },
   ecom_finance: {
     label: "E-com finance",
-    modules: ["ecom-ops", "finance", "admin-desk", "outlets", "ecom"],
+    modules: ["ecom-ops", "finance", "cheques", "admin-desk", "outlets", "ecom"],
   },
   auditor: {
     label: "External auditor",
@@ -1199,7 +1205,7 @@ export const ROLES = {
   },
   manager: {
     label: "Senior manager",
-    modules: ["today", "retail", "outlets", "warehouse", "planning", "finance", "consultant", "marketing", "creative", "ecom", "ecom-ops", "hr", "admin-desk", "tasks"],
+    modules: ["today", "retail", "outlets", "warehouse", "planning", "finance", "cheques", "consultant", "marketing", "creative", "ecom", "ecom-ops", "hr", "admin-desk", "tasks"],
   },
   // Head-office read across departments (old system: "like Asher"). Every screen except the approvals, the CEO room,
   // Aisha and access: these people look at everything but do not decide or administer.
@@ -1207,7 +1213,7 @@ export const ROLES = {
     label: "Head office (read across departments)",
     modules: [
       "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "consultant", "marketing",
-      "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "finance",
+      "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "finance", "cheques",
     ],
   },
   // Shop and office staff: My profile only (their pay, leave and check-in). Added on Users > Staff logins.
@@ -1224,7 +1230,7 @@ export const ROLES = {
     label: "Tech master (complete access)",
     modules: [
       "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "approvals", "consultant", "ceo",
-      "marketing", "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "finance", "access",
+      "marketing", "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "finance", "cheques", "access",
       "users", "aisha",
     ],
   },
@@ -1273,13 +1279,14 @@ export const MODULES = [
   { id: "ecom", title: "E-commerce", href: "/ecom" },
   { id: "ecom-ops", title: "E-com Ops", href: "/ecom-ops" },
   { id: "finance", title: "Finance", href: "/finance" },
+  { id: "cheques", title: "Cheques", href: "/cheques" },
   { id: "access", title: "Access", href: "/access" },
   { id: "users", title: "Users", href: "/users" },
   { id: "aisha", title: "Aisha", href: "/aisha" },
 ] as const;
 
 /** Screens a shop-locked login may never open, whatever its role says. */
-export const SENSITIVE = new Set(["today", "retail", "finance", "ceo", "hr", "audit", "consultant", "marketing", "customers", "aisha"]);
+export const SENSITIVE = new Set(["today", "retail", "finance", "ceo", "hr", "audit", "consultant", "marketing", "customers", "aisha", "cheques"]);
 
 // ---- lib/actions/admin-desk ----
 
@@ -5916,19 +5923,7 @@ export const MAX_RUPEES = 1_000_000;
 
 // ---- lib/treasury-form ----
 
-export const LISTS: Record<"cheques" | "payables" | "receivables", { title: string; fields: TreasuryFormFieldDef[] }> = {
-  cheques: {
-    title: "Cheques",
-    fields: [
-      { name: "no", label: "Cheque no.", kind: "text", required: true },
-      { name: "bank", label: "Bank", kind: "text" },
-      { name: "party", label: "Payee or customer", kind: "text", required: true },
-      { name: "date", label: "Cheque date", kind: "date", required: true },
-      { name: "amount_pkr", label: "Amount (PKR)", kind: "int", required: true },
-      { name: "status", label: "Status", kind: "enum", required: true, options: ["issued", "cleared", "bounced", "cancelled"] },
-      { name: "note", label: "Note", kind: "text" },
-    ],
-  },
+export const LISTS: Record<"payables" | "receivables", { title: string; fields: TreasuryFormFieldDef[] }> = {
   payables: {
     title: "Payables (what we owe)",
     fields: [
@@ -6472,3 +6467,23 @@ export const PETTY_SHEET_MESSAGES: Record<string, [ok: boolean, text: string]> =
   forbidden: [false, "You cannot do that here."],
   save: [false, "It could not be saved. Try again in a minute."],
 };
+
+// ---- cheques (Cheques, Production > Cheques) ----
+// One app_config document per cheque, and one per picture. Nothing is ever deleted.
+
+export const CHEQUES_KEY = "cheque:";
+export const CHEQUE_PHOTO_KEY = "cheque_photo:";
+export const CHEQUES_PAGE = "/cheques";
+
+/** The only login that may add, edit or clear a cheque: Waqar Ansar. Everyone else looks, the tech masters included. */
+export const CHEQUE_EDITORS = new Set(["waqar.ansari@mendeez.com"]);
+
+export const CHEQUE_SHOWS = [
+  ["", "All cheques"],
+  ["open", "Not cleared"],
+  ["cleared", "Cleared"],
+] as const;
+
+export const CHEQUE_VENDOR_MAX = 120;
+/** A cheque may be post-dated, but not further ahead than this. */
+export const CHEQUE_AHEAD_DAYS = 366;

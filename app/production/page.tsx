@@ -25,6 +25,8 @@ import { complaintShowHref, getProductionComplaints } from "@/lib/live/productio
 import { approvalHref, approvedHref, getApprovedOrders, getProductionApproval } from "@/lib/live/production-approval";
 import { getPurchaseOrders, purchaseHref } from "@/lib/live/production-purchase";
 import { fabricStockHref, getFabricStock } from "@/lib/live/production-fabric-stock";
+import { ChequeList } from "@/components/cheque-list";
+import { listCheques } from "@/lib/services/cheques";
 import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
@@ -59,19 +61,26 @@ function TableBox({ children, className = "mt-3" }: { children: React.ReactNode;
   );
 }
 
+/** The cheques finance issued to vendors, to look at only. They are added and cleared on the Cheques screen. */
+async function Cheques({ page, show }: { page: number; show?: string }) {
+  const cheques = await listCheques().catch(() => null);
+  if (!cheques) return <Problem>The cheques could not be read, so none are shown. Reload in a minute.</Problem>;
+  return <ChequeList cheques={cheques} show={show} page={page} path="/production" query={{ view: "cheques" }} />;
+}
+
 export default async function ProductionPage({ searchParams }: { searchParams: Promise<{ view?: string; e?: string; page?: string; in?: string; status?: string; vendor?: string; q?: string; group?: string; show?: string; shop?: string; stage?: string; receipt?: string; supplier?: string; state?: string; decision?: string; line?: string; loc?: string; section?: string; grp?: string }> }) {
   const email = await requireModule("production");
   const q = await searchParams;
   const page = readPage(q.page);
   const view = (PRODUCTION_VIEWS.some((v) => v[0] === q.view) ? q.view : "open") as ProductionProductionView;
-  const needsDb = view !== "complaints" && view !== "stock";
+  const needsDb = view !== "complaints" && view !== "stock" && view !== "cheques";
   let error = "";
   if (needsDb && !dbConfigured()) {
     error = "The database login is not set.";
   }
 
   return (
-    <Shell title="Production" email={email} info={<>Pieces and fabric units only. No prices. A decision on a fabric or trims order is saved here and does not change GTech.</>}>
+    <Shell title="Production" email={email} info={<>Pieces and fabric units only. No prices, apart from the cheque amounts. A decision on a fabric or trims order is saved here and does not change GTech.</>}>
       
       <div className="mt-3">
         <NavMenu
@@ -97,6 +106,7 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
       {view === "trims" ? <Purchase kind="trims" page={page} supplier={q.supplier} state={q.state} decision={q.decision} q={q.q} line={q.line} /> : null}
       {view === "fabricstock" ? <FabricStock page={page} loc={q.loc} show={q.show} q={q.q} line={q.line} /> : null}
       {view === "trimsstock" ? <TrimsStock page={page} section={q.section} grp={q.grp} show={q.show} q={q.q} line={q.line} /> : null}
+      {view === "cheques" ? <Cheques page={page} show={q.show} /> : null}
       </Suspense>
     </Shell>
   );
