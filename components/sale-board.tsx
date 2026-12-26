@@ -209,6 +209,11 @@ export function SaleTerritories({ data, current, href }: { data: RetailSale; cur
             ) : (
               `${row.shops} shops`
             )}
+            {data.territories.length > 1 && data.network.monthNet > 0 ? (
+              <div className="mt-0.5">
+                <b className="text-foreground tabular-nums">{((100 * row.monthNet) / data.network.monthNet).toFixed(1)}%</b> of all shops&apos; sales
+              </div>
+            ) : null}
           </Tile>
         ))}
       </div>
