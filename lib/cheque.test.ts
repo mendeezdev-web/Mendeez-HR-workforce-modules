@@ -42,5 +42,5 @@ it("totals the two states", () => {
 });
 
 it("only Waqar's and Salar's logins may change a cheque", () => {
-  expect([...CHEQUE_EDITORS]).toEqual(["waqar.ansari@mendeez.com", "techmaster@mendeez.com"]);
+  expect([...CHEQUE_EDITORS]).toEqual(["waqar.ansari@mendeez.com", "techmaster@mendeez.com", "mendeezdev@gmail.com"]);
 });

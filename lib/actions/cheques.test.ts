@@ -25,7 +25,7 @@ describe("cheque actions", () => {
     for (const fn of Object.values(svc)) expect(fn).not.toHaveBeenCalled();
   });
 
-  it.each(["waqar.ansari@mendeez.com", "techmaster@mendeez.com"])("lets %s add, edit and clear", async (email) => {
+  it.each(["waqar.ansari@mendeez.com", "techmaster@mendeez.com", "mendeezdev@gmail.com"])("lets %s add, edit and clear", async (email) => {
     who.email = email;
     const fields = { issue_date: "2026-12-20", vendor: "Fabric Co", amount: 5000 };
     expect(await saveChequeAction(form())).toEqual({});
