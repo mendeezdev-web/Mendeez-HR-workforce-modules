@@ -8,19 +8,20 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { homeFor } from "@/lib/access";
-import { PETTY_SHEETS_PAGE } from "@/lib/constants";
+import { PETTY_SHEET_MESSAGES, PETTY_SHEETS_PAGE } from "@/lib/constants";
 import { pettyTotals } from "@/lib/petty-sheet";
 import { userMessage } from "@/lib/services/errors";
-import { listPettySheets, opensPettySheets, preparesPettySheets, seesPettySheet } from "@/lib/services/petty-sheets";
+import { changesPettySheet, listPettySheets, opensPettySheets, preparesPettySheets, seesPettySheet } from "@/lib/services/petty-sheets";
 import { requireUser } from "@/lib/session";
 import type { PettySheet } from "@/lib/types";
+import { PettyPdfButton } from "./pdf-button";
 import { rs, STATUS, when } from "./shared";
 
 export const dynamic = "force-dynamic";
 
-// Admin > Petty Cash: petty cash reports prepared in Excel, uploaded, and sent to Ata Sb. The month filter is the
+// Admin > Petty Cash: petty cash reports typed here or prepared in Excel, with bill photos, and sent to Ata Sb. The month filter is the
 // month a sheet was sent (Pakistan time).
-export default async function PettyCashSheetsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+export default async function PettyCashSheetsPage({ searchParams }: { searchParams: Promise<{ month?: string; ok?: string }> }) {
   const email = await requireUser();
   if (!opensPettySheets(email)) redirect(homeFor(email));
   const q = await searchParams;
@@ -34,6 +35,7 @@ export default async function PettyCashSheetsPage({ searchParams }: { searchPara
   }
   const shown = month ? sheets.filter((s) => new Date(new Date(s.at).getTime() + 5 * 3600_000).toISOString().startsWith(month)) : sheets;
   const { all, branches } = pettyTotals(shown);
+  const message = PETTY_SHEET_MESSAGES[q.ok || ""];
   const tiles = [
     ["Total requested", all.requested],
     ["Total approved", all.approved],
@@ -45,16 +47,21 @@ export default async function PettyCashSheetsPage({ searchParams }: { searchPara
     <Shell
       title="Petty cash sheets"
       email={email}
-      info={<>Fill the Excel template, upload it, check the preview and send it: Ata Sb approves it, rejects it or sends it back for correction. This is separate from the shops&apos; petty box and from the Admin expense sheet, so do not enter the same bill in two places.</>}
+      info={<>Add entries here, with photos of the bills, or upload the Excel template. Ata Sb approves the sheet, rejects it or sends it back for correction. You can edit or delete your own sheet until it is approved or rejected. This is separate from the shops&apos; petty box and from the Admin expense sheet, so do not enter the same bill in two places.</>}
     >
       <p className="text-sm">
         <Link href="/admin-desk" className="text-muted-foreground underline">Back to Admin and IT</Link>
       </p>
 
+      {message ? <Alert variant={message[0] ? "success" : "error"} className="mt-3"><AlertDescription className="text-inherit">{message[1]}</AlertDescription></Alert> : null}
+
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {preparesPettySheets(email) ? <Link href={`${PETTY_SHEETS_PAGE}/upload`} className={buttonVariants({ size: "sm" })}>Upload Excel Sheet</Link> : null}
+        {preparesPettySheets(email) ? <Link href={`${PETTY_SHEETS_PAGE}/new`} className={buttonVariants({ size: "sm" })}>Add entries</Link> : null}
+        {preparesPettySheets(email) ? <Link href={`${PETTY_SHEETS_PAGE}/upload`} className={buttonVariants({ variant: "outline", size: "sm" })}>Upload Excel Sheet</Link> : null}
         <a href={`${PETTY_SHEETS_PAGE}/template`} className={buttonVariants({ variant: "outline", size: "sm" })}>Download template</a>
-        <a href={`${PETTY_SHEETS_PAGE}/export${month ? `?month=${month}` : ""}`} className={buttonVariants({ variant: "outline", size: "sm" })}>Export approved to Excel</a>
+        <a href={`${PETTY_SHEETS_PAGE}/export${month ? `?month=${month}` : ""}`} className={buttonVariants({ variant: "outline", size: "sm" })}>Approved only (Excel)</a>
+        <a href={`${PETTY_SHEETS_PAGE}/export?all=1${month ? `&month=${month}` : ""}`} className={buttonVariants({ variant: "outline", size: "sm" })}>Excel</a>
+        <PettyPdfButton query={`all=1${month ? `&month=${month}` : ""}`} />
         <form className="ml-auto flex items-center gap-2">
           <Input type="month" name="month" defaultValue={month} aria-label="Month the sheet was sent" className="h-8 w-44" />
           <Button type="submit" size="sm" variant="outline">Show month</Button>
@@ -111,17 +118,17 @@ export default async function PettyCashSheetsPage({ searchParams }: { searchPara
 
           <Card className="mt-6">
             <CardHeader>
-              <CardTitle className="text-base">Uploaded sheets ({shown.length})</CardTitle>
+              <CardTitle className="text-base">Sheets ({shown.length})</CardTitle>
             </CardHeader>
             <CardContent>
               {shown.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No sheet has been uploaded{month ? " in this month" : " yet"}.</p>
+                <p className="text-sm text-muted-foreground">No sheet has been sent{month ? " in this month" : " yet"}.</p>
               ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead>Sent</TableHead>
-                      <TableHead className="min-w-48">File</TableHead>
+                      <TableHead className="min-w-48">Sheet</TableHead>
                       <TableHead>Sent by</TableHead>
                       <TableHead className="text-right">Lines</TableHead>
                       <TableHead className="text-right">Total</TableHead>
@@ -141,7 +148,7 @@ export default async function PettyCashSheetsPage({ searchParams }: { searchPara
                           <Badge variant={STATUS[s.status].variant}>{STATUS[s.status].label}</Badge>
                           {s.decided_at ? <span className="mt-1 block text-xs text-muted-foreground">{s.decided_by_name} · {when(s.decided_at)}</span> : null}
                         </TableCell>
-                        <TableCell><a href={`${PETTY_SHEETS_PAGE}/${s.id}/file`} className="text-sm underline">Download</a></TableCell>
+                        <TableCell>{changesPettySheet(email, s) ? <Link href={`${PETTY_SHEETS_PAGE}/${s.id}/edit`} className="text-sm underline">Edit</Link> : null}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

@@ -5,6 +5,7 @@ export const STATUS: Record<PettySheetStatus, { label: string; variant: "seconda
   approved: { label: "Approved", variant: "secondary" },
   rejected: { label: "Rejected", variant: "destructive" },
   returned: { label: "Sent back for correction", variant: "destructive" },
+  deleted: { label: "Deleted", variant: "outline" },
   replaced: { label: "Replaced by a correction", variant: "outline" },
 };
 

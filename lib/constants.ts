@@ -6431,6 +6431,7 @@ export const HR_FEEDBACK_KINDS = [
 
 export const PETTY_SHEETS_KEY = "petty_sheet:";
 export const PETTY_SHEET_FILE_KEY = "petty_sheet_file:";
+export const PETTY_SHEET_PHOTO_KEY = "petty_sheet_photo:";
 export const PETTY_SHEETS_PAGE = "/admin-desk/petty-cash";
 
 /** The template's columns, in order. Every one must be on the sheet; only Remarks may be left empty on a line. */
@@ -6450,6 +6451,8 @@ export const PETTY_SHEET_COLUMNS = [
 export const PETTY_SHEET_MAX_BYTES = 700_000;
 export const PETTY_SHEET_MAX_ROWS = 500;
 export const PETTY_SHEET_MAX_AMOUNT = 10_000_000;
+/** Different bill photos on one sheet. */
+export const PETTY_SHEET_MAX_PHOTOS = 60;
 /** How far back an expense on a sheet may be dated. */
 export const PETTY_SHEET_BACK_DAYS = 365;
 
@@ -6461,6 +6464,9 @@ export const PETTY_SHEET_MESSAGES: Record<string, [ok: boolean, text: string]> =
   approved: [true, "Approved."],
   rejected: [true, "Rejected."],
   returned: [true, "Sent back for correction."],
+  edited: [true, "Saved. The sheet is waiting for approval."],
+  deleted: [true, "Deleted. The sheet is off the list and out of the totals."],
+  changed: [false, "The sheet was edited after you opened it. Nothing was decided. Check it again, then decide."],
   note: [false, "Write a remark (at least 3 letters) to reject a sheet or send it back."],
   gone: [false, "That sheet was already decided."],
   busy: [false, "Someone else saved at the same moment. Try again."],

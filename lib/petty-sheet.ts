@@ -2,7 +2,7 @@
 // in, checked lines and plain-words problems out. Also the duplicate checks and the dashboard's totals.
 import { PETTY_SHEET_BACK_DAYS, PETTY_SHEET_COLUMNS, PETTY_SHEET_MAX_AMOUNT, PETTY_SHEET_MAX_ROWS, SHOPS } from "@/lib/constants";
 import { addDays, isDay } from "@/lib/services/dates";
-import type { PettySheet, PettySheetCheck, PettySheetLine, PettySheetStatus } from "@/lib/types";
+import type { PettyDraftLine, PettySheet, PettySheetCheck, PettySheetLine, PettySheetStatus } from "@/lib/types";
 
 type Key = (typeof PETTY_SHEET_COLUMNS)[number]["key"];
 
@@ -39,8 +39,11 @@ const branchName = (s: string) => SHOPS.find((x) => norm(x.name) === norm(s))?.n
 
 export const voucherKey = (l: Pick<PettySheetLine, "branch" | "voucher">) => `${norm(l.branch)}|${l.voucher.toUpperCase().replace(/\s+/g, "")}`;
 
-/** `rows[i]` is Excel row i + 1. `today` is YYYY-MM-DD. */
-export function checkPettyRows(rows: string[][], today: string): PettySheetCheck {
+/**
+ * `rows[i]` is Excel row i + 1. `today` is YYYY-MM-DD. `typed` rows were entered on the page: they are named "Entry n"
+ * and none is skipped, so line n is always entry n.
+ */
+export function checkPettyRows(rows: string[][], today: string, typed = false): PettySheetCheck {
   const fail = (problem: string): PettySheetCheck => ({ ok: false, problems: [problem], lines: [], total: 0 });
   const labels = PETTY_SHEET_COLUMNS.map((c) => norm(c.label));
 
@@ -57,6 +60,7 @@ export function checkPettyRows(rows: string[][], today: string): PettySheetCheck
 
   const problems: string[] = [];
   const lines: PettySheetLine[] = [];
+  const word = typed ? "Entry" : "Row";
   const srSeen = new Map<number, number>();
   const voucherSeen = new Map<string, number>();
   const oldest = addDays(today, -PETTY_SHEET_BACK_DAYS);
@@ -64,11 +68,11 @@ export function checkPettyRows(rows: string[][], today: string): PettySheetCheck
   for (let i = head + 1; i < rows.length; i++) {
     const get = (k: Key) => clean(rows[i]?.[at.get(k)!] ?? "", k === "description" || k === "remarks" ? 300 : 80);
     // nothing but (perhaps) a serial number, or the sheet's own total line
-    if (PETTY_SHEET_COLUMNS.every((c) => c.key === "sr" || !get(c.key))) continue;
-    if (!get("date") && !get("voucher") && (rows[i] || []).some((c) => /^\s*(grand\s*)?total\b/i.test(c))) continue;
+    if (!typed && PETTY_SHEET_COLUMNS.every((c) => c.key === "sr" || !get(c.key))) continue;
+    if (!typed && !get("date") && !get("voucher") && (rows[i] || []).some((c) => /^\s*(grand\s*)?total\b/i.test(c))) continue;
 
-    const row = i + 1;
-    const wrong = (what: string) => problems.push(`Row ${row}: ${what}`);
+    const row = typed ? i - head : i + 1;
+    const wrong = (what: string) => problems.push(`${word} ${row}: ${what}`);
     const sr = Number(get("sr"));
     if (!Number.isInteger(sr) || sr < 1) wrong("Sr. No. must be a whole number.");
     else if (srSeen.has(sr)) wrong(`Sr. No. ${sr} is already used on row ${srSeen.get(sr)}.`);
@@ -90,7 +94,7 @@ export function checkPettyRows(rows: string[][], today: string): PettySheetCheck
     const line: PettySheetLine = { sr, date, branch: branchName(get("branch")), category: get("category"), description: get("description"), voucher: get("voucher"), amount: amount > 0 ? amount : 0, requested_by: get("requested_by"), remarks: get("remarks") };
     if (line.voucher) {
       const key = voucherKey(line);
-      if (voucherSeen.has(key)) wrong(`Voucher / Bill Number ${line.voucher} of ${line.branch} is already on row ${voucherSeen.get(key)}.`);
+      if (voucherSeen.has(key)) wrong(`Voucher / Bill Number ${line.voucher} of ${line.branch} is already on ${word.toLowerCase()} ${voucherSeen.get(key)}.`);
       else voucherSeen.set(key, row);
     }
     lines.push(line);
@@ -99,6 +103,64 @@ export function checkPettyRows(rows: string[][], today: string): PettySheetCheck
   if (!lines.length) return fail("The sheet has no expense lines under the header row.");
   const total = money(lines.reduce((a, l) => a + l.amount, 0));
   return { ok: !problems.length, problems, lines, total };
+}
+
+/** The same rules for entries typed on the page. Line n of the answer is entry n, with its photos. */
+export function checkPettyDraft(drafts: PettyDraftLine[], today: string): PettySheetCheck {
+  if (!drafts.length) return { ok: false, problems: ["Add at least one entry."], lines: [], total: 0 };
+  const rows = drafts.map((d, i) => PETTY_SHEET_COLUMNS.map((c) => (c.key === "sr" ? String(i + 1) : d[c.key])));
+  const check = checkPettyRows([PETTY_SHEET_COLUMNS.map((c) => c.label), ...rows], today, true);
+  return { ...check, lines: check.lines.map((l, i) => (drafts[i].photos.length ? { ...l, photos: [...new Set(drafts[i].photos)] } : l)) };
+}
+
+/** The sheet's photos in order, each with the entry numbers (from 1) it belongs to. */
+export function sheetPhotos(lines: Pick<PettySheetLine, "photos">[]): { id: string; entries: number[] }[] {
+  const by = new Map<string, number[]>();
+  lines.forEach((l, i) => l.photos?.forEach((id) => by.set(id, [...(by.get(id) || []), i + 1])));
+  return [...by].map(([id, entries]) => ({ id, entries }));
+}
+
+/** What an edit changed, one line each, for the history the approver reads. Entries are matched by branch and voucher. */
+export function pettyChanges(before: PettySheetLine[], after: PettySheetLine[]): string[] {
+  const name = (l: PettySheetLine) => `${l.voucher} of ${l.branch}`;
+  const old = new Map(before.map((l) => [voucherKey(l), l]));
+  const out: string[] = [];
+  for (const l of after) {
+    const was = old.get(voucherKey(l));
+    old.delete(voucherKey(l));
+    if (!was) {
+      out.push(`Added ${name(l)}: ${l.description}, Rs ${l.amount}`);
+      continue;
+    }
+    for (const c of PETTY_SHEET_COLUMNS) {
+      if (c.key !== "sr" && was[c.key] !== l[c.key]) out.push(`${name(l)}: ${c.label} changed from "${was[c.key]}" to "${l[c.key]}"`);
+    }
+    const [a, b] = [was.photos || [], l.photos || []];
+    if (a.length !== b.length || a.some((id) => !b.includes(id))) out.push(`${name(l)}: photos changed (${a.length} before, ${b.length} now)`);
+  }
+  for (const l of old.values()) out.push(`Removed ${name(l)}: ${l.description}, Rs ${l.amount}`);
+  return out;
+}
+
+/** The photo reader's answer as entries. A box it could not read is empty; an answer that is not JSON gives none. */
+export function parsePettyRead(text: string): PettyDraftLine[] {
+  let raw: unknown;
+  try {
+    raw = (JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) as { entries?: unknown }).entries;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 100).flatMap((r: unknown) => {
+    if (!r || typeof r !== "object") return [];
+    const get = (k: string, max = 80) => {
+      const v = (r as Record<string, unknown>)[k];
+      return typeof v === "string" || typeof v === "number" ? clean(String(v), max) : "";
+    };
+    const amount = sheetAmount(get("amount"));
+    const line = { date: sheetDate(get("date")), branch: "", category: get("category"), description: get("description", 300), voucher: get("voucher"), amount: amount > 0 ? String(amount) : "", requested_by: "", remarks: "", photos: [] };
+    return line.amount || line.description || line.voucher ? [line] : [];
+  });
 }
 
 /** Lines already on a sheet that is waiting or approved. A rejected or sent-back sheet frees its vouchers. */
@@ -113,16 +175,16 @@ export function duplicateProblems(lines: PettySheetLine[], sheets: PettySheet[])
 
 export type PettyTotals = { requested: number; approved: number; pending: number; rejected: number; returned: number };
 
-const BUCKET: Record<Exclude<PettySheetStatus, "replaced">, keyof PettyTotals> = { waiting: "pending", approved: "approved", rejected: "rejected", returned: "returned" };
+const BUCKET: Record<Exclude<PettySheetStatus, "replaced" | "deleted">, keyof PettyTotals> = { waiting: "pending", approved: "approved", rejected: "rejected", returned: "returned" };
 
 const zero = (): PettyTotals => ({ requested: 0, approved: 0, pending: 0, rejected: 0, returned: 0 });
 
-/** Totals over the sheets and for each branch. A replaced sheet is left out: its correction is counted instead. */
+/** Totals over the sheets and for each branch. A replaced sheet is left out (its correction is counted instead), and so is a deleted one. */
 export function pettyTotals(sheets: PettySheet[]): { all: PettyTotals; branches: (PettyTotals & { branch: string })[] } {
   const all = zero();
   const by = new Map<string, PettyTotals & { branch: string }>();
   for (const s of sheets) {
-    if (s.status === "replaced") continue;
+    if (s.status === "replaced" || s.status === "deleted") continue;
     const bucket = BUCKET[s.status];
     for (const l of s.lines) {
       const k = norm(l.branch);

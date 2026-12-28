@@ -9777,11 +9777,16 @@ export type PettySheetLine = {
   amount: number;
   requested_by: string;
   remarks: string;
+  /** ids of the bill photos of this entry; one photo may be on several entries */
+  photos?: string[];
 };
 
-export type PettySheetStatus = "waiting" | "approved" | "rejected" | "returned" | "replaced";
+/** One entry as it is typed (or read from a photo), before it is checked. */
+export type PettyDraftLine = Omit<PettySheetLine, "sr" | "amount" | "photos"> & { amount: string; photos: string[] };
 
-export type PettySheetEvent = { at: string; by: string; by_name: string; action: "submitted" | "approved" | "rejected" | "returned" | "replaced"; note?: string };
+export type PettySheetStatus = "waiting" | "approved" | "rejected" | "returned" | "replaced" | "deleted";
+
+export type PettySheetEvent = { at: string; by: string; by_name: string; action: "submitted" | "edited" | "approved" | "rejected" | "returned" | "replaced" | "deleted"; note?: string; /** an edit, change by change */ changes?: string[] };
 
 export type PettySheet = {
   id: string;
@@ -9797,6 +9802,8 @@ export type PettySheet = {
   decided_by_name?: string;
   decided_at?: string;
   note?: string;
+  /** typed on the page, so there is no uploaded file behind it */
+  typed?: true;
   /** the sent-back sheet this one corrects */
   replaces?: string;
   /** the audit trail, oldest first; only ever added to */

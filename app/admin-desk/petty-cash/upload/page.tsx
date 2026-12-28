@@ -21,6 +21,7 @@ export default async function PettySheetUploadPage({ searchParams }: { searchPar
         {" · "}
         <a href={`${PETTY_SHEETS_PAGE}/template`} className="underline">Download template</a>
       </p>
+      <p className="mt-2 text-sm text-muted-foreground">To add bill photos, send the sheet first, then open it and choose Edit entries and photos.</p>
       <PettySheetUpload replaces={replaces} />
     </Shell>
   );
