@@ -99,7 +99,6 @@ export const SHOPS = [
 export const ACCESS_ERRORS: Record<string, string> = {
   "bad-email": "Enter a valid email address.",
   "bad-role": "Choose a role from the list.",
-  "ceo-room": "That login has the CEO room. Its role cannot be changed on this screen.",
   "outlet-needs-shop": "An outlet role must be locked to one shop.",
   owner: "The owner account is set by LOGIN_EMAIL and cannot be changed here.",
   save: "That change was not saved. Try again.",
@@ -565,7 +564,6 @@ export const LOGIN_MESSAGES: Record<string, string> = {
   password: "That email and password do not match, or this email does not have access.",
   mobile: "That mobile number and password do not match, or this number does not have access.",
   network: "This login can only sign in from the owner's approved network.",
-  keys: "Your fingerprint keys could not be read just now, so the sign-in was stopped. Try again in a minute.",
   needkey: "This login needs a fingerprint or Face ID key added before it can sign in. Ask the tech master.",
   key: "The fingerprint or Face ID step did not work. Sign in again from the start.",
   ended: "You were signed out because this session was ended from another screen. Sign in again.",
@@ -5451,17 +5449,6 @@ export const APPROVAL_TYPES = [
   { id: "petty", label: "Petty cash top-up" },
   { id: "refund", label: "Product refund" },
 ] as const;
-
-// Who approves what, as the old dashboard has it (finance-dashboard/api/_lib/roles.js APPROVER_ROLES and ADMIN_EMAILS,
-// data/approvals.json). The admins may decide every type and cancel any request.
-export const APPROVAL_ADMINS = new Set(["ata@mendeez.com", "xsatta@gmail.com", "hammad.ilyas@outlook.com", "sanaullah.abd@gmail.com"]);
-
-export const APPROVAL_DECIDERS: Record<(typeof APPROVAL_TYPES)[number]["id"], readonly string[]> = {
-  foc: [],
-  po: [],
-  petty: ["finance1@mendeez.com", "waqar.ansari@mendeez.com"],
-  refund: ["production@mendeez.com"],
-};
 
 // ---- lib/records/cash-slips ----
 

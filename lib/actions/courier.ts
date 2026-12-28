@@ -3,7 +3,7 @@
 import { APPROVAL_PROBLEM, COURIERS, COURIER_BACK } from "@/lib/constants";
 import type { Clear, ClearLogEntry, FileRow } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { canOpen, person, requireWrite } from "@/lib/access";
+import { canOpen, person, requireModule } from "@/lib/access";
 import { courierShipments, deleteClear, getRun, importOldRuns, logClearActs, pendingItems, readClears, removeRun, saveRun, waitedKeys, writeClears } from "@/lib/live/courier-recon";
 import { COURIER_LINKS_KEY, LINK_ERROR_TEXT, linkCn, linksDoc, removeLink, setLink, type CnLinksDoc } from "@/lib/courier-links";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
@@ -24,7 +24,7 @@ const clean = (v: FormDataEntryValue | null, n: number) => String(v || "").repla
 const isApprover = (email: string) => email === "finance1@mendeez.com" || canOpen(email, "access");
 
 export async function runCourierAction(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireModule("finance");
   const courier = clean(formData.get("courier"), 40);
   if (!COURIERS.includes(courier)) go({ error: "Pick the courier." });
   const parsed = parseCourierFile(parseDelimited(String(formData.get("csv") || "")));
@@ -44,7 +44,7 @@ export async function runCourierAction(formData: FormData) {
  * Courier does, so the file's delivered/returned show on the courier cards and the per-parcel checks stay in Finance.
  */
 export async function importCourierFileAction(formData: FormData) {
-  const email = await requireWrite("ecom-ops");
+  const email = await requireModule("ecom-ops");
   const back = (params: Record<string, string>): never => redirect(`/ecom-ops?${new URLSearchParams({ view: "couriers", ...params }).toString()}#import`);
   const courier = clean(formData.get("courier"), 40);
   if (!COURIERS.includes(courier)) back({ err: "Pick the courier." });
@@ -64,7 +64,7 @@ export async function importCourierFileAction(formData: FormData) {
 
 /** Copies the ticked runs from the old dashboard (shown first on the "From the old dashboard" view). */
 export async function importOldRunsAction(formData: FormData) {
-  await requireWrite("finance");
+  await requireModule("finance");
   const ids = [...new Set(formData.getAll("id").map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200);
   if (!ids.length) go({ view: "old", error: "Tick the runs to bring across." });
   let r = { added: 0, skipped: [] as number[] };
@@ -78,7 +78,7 @@ export async function importOldRunsAction(formData: FormData) {
 
 /** Re-judges a saved run's file rows against today's GTech, as a NEW run; the old one stays, marked re-checked. */
 export async function recheckRunAction(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireModule("finance");
   const id = Number(formData.get("id"));
   let next = 0;
   try {
@@ -94,7 +94,7 @@ export async function recheckRunAction(formData: FormData) {
 }
 
 export async function removeRunAction(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireModule("finance");
   const id = Number(formData.get("id"));
   const reason = clean(formData.get("reason"), 300);
   if (reason.length < 8) go({ error: "Say why this run is removed (at least 8 characters). Its problems stay on the pending list." });
@@ -108,7 +108,7 @@ export async function removeRunAction(formData: FormData) {
 
 /** Clears pending items by hand with a reason. Big "delivered, GTech posted a return" clears wait for approval. */
 export async function clearPendingAction(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireModule("finance");
   const reason = clean(formData.get("reason"), 300);
   if (reason.length < 8) go({ view: "pending", error: "Write why (at least a few words)." });
   const keys = [...new Set(formData.getAll("key").map((k) => clean(k, 60)).filter(Boolean))].slice(0, 2000);
@@ -146,7 +146,7 @@ export async function clearPendingAction(formData: FormData) {
 }
 
 export async function approveClearAction(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireModule("finance");
   if (!isApprover(email)) go({ view: "pending", error: "Only the finance head (or an admin) approves these clears." });
   const approve = formData.get("approve") !== "no";
   const note = clean(formData.get("note"), 300);
@@ -178,7 +178,7 @@ export async function approveClearAction(formData: FormData) {
 }
 
 export async function reopenAction(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireModule("finance");
   const key = clean(formData.get("key"), 60);
   const reason = clean(formData.get("reason"), 300);
   if (reason.length < 4) go({ view: "pending", status: "resolved", error: "Say why this is re-opened (a few words)." });
@@ -198,7 +198,7 @@ export async function reopenAction(formData: FormData) {
  * files that list the second CN are then matched to the GTech parcel, and the pending list is judged again with it.
  */
 export async function linkSecondCnAction(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireModule("finance");
   const second = clean(formData.get("second"), 40);
   const first = clean(formData.get("first"), 40);
   const remove = formData.get("remove") === "yes";
@@ -229,7 +229,7 @@ export async function linkSecondCnAction(formData: FormData) {
 
 /** Saves a courier's payment statement (Finance). Its paid lines and return sheet become evidence on the pending list. */
 export async function uploadStatementAction(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireModule("finance");
   const back = (params: Record<string, string>): never => go({ view: "statements", ...params });
   const parsed = parseStatement(parseDelimited(String(formData.get("csv") || "")));
   if (parsed.error) back({ error: parsed.error });
@@ -248,7 +248,7 @@ export async function uploadStatementAction(formData: FormData) {
 
 /** Removes a statement from the evidence, with a reason. The statement stays on file. */
 export async function removeStatementAction(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireModule("finance");
   const id = Number(formData.get("id"));
   const reason = clean(formData.get("reason"), 300);
   if (!Number.isInteger(id) || id <= 0) go({ view: "statements", error: "Statement not found." });
@@ -264,7 +264,7 @@ export async function removeStatementAction(formData: FormData) {
 
 /** Copies the old dashboard's statements that are not here yet, with their own numbers. */
 export async function importOldStatementsAction(formData: FormData) {
-  await requireWrite("finance");
+  await requireModule("finance");
   const ids = [...new Set(formData.getAll("id").map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200);
   if (!ids.length) go({ view: "old", error: "Tick the statements to bring across." });
   let r = { added: 0, skipped: [] as number[] };
@@ -291,7 +291,7 @@ async function saveMoneyDoc<T>(key: string, change: (doc: T | null) => T | strin
 
 /** Marks an unpaid parcel: claimed with the courier, written off, or paid outside the statements. Clears with state "none". */
 export async function markUnpaidAction(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireModule("finance");
   const key = clean(formData.get("key"), 80);
   const state = clean(formData.get("state"), 20);
   const note = clean(formData.get("note"), 200);
@@ -315,7 +315,7 @@ export async function markUnpaidAction(formData: FormData) {
 
 /** What the courier charges per parcel, so what it still owes can be worked out net of its charges. */
 export async function setChargeRateAction(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireModule("finance");
   const courier = clean(formData.get("courier"), 20);
   const rate = Number(clean(formData.get("rate"), 10));
   const back = (params: Record<string, string>): never => go({ view: "money", ...params });

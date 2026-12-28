@@ -4,7 +4,7 @@ import { BILL_LINE_ROWS, RATE_ROWS, TRIP_KINDS } from "@/lib/constants";
 import type { BillDoc, BillHistory, BillLineRow, RateRow, TripDoc } from "@/lib/types";
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
-import { canOpen, person, readOnly, requireWrite } from "@/lib/access";
+import { canOpen, person, requireModule } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { recordConfigChange } from "@/lib/live/config-history";
 import { forgetTransport } from "@/lib/live/warehouse-transport";
@@ -24,7 +24,7 @@ function isDay(value: string) {
 
 /** Logs one trip. Charges are what the transporter charged, in rupees; 0 is allowed. */
 export async function addTransportTrip(formData: FormData) {
-  const email = await requireWrite("warehouse");
+  const email = await requireModule("warehouse");
   const date = text(formData.get("date"), 10);
   const pickup = text(formData.get("pickup"), 80);
   const destination = text(formData.get("destination"), 80);
@@ -72,7 +72,7 @@ export async function addTransportTrip(formData: FormData) {
 
 /** Removes a logged trip. The row is kept and marked deleted with the reason, so the history stays. */
 export async function removeTransportTrip(formData: FormData) {
-  const email = await requireWrite("warehouse");
+  const email = await requireModule("warehouse");
   const id = Math.round(Number(text(formData.get("id"), 10)));
   const reason = text(formData.get("reason"), 160);
   if (!Number.isInteger(id) || id <= 0) redirect("/warehouse/transport?view=logged&e=1");
@@ -132,7 +132,7 @@ function billPage(flag: string, message = "") {
 
 /** Saves the agreed rate per destination. The whole card is replaced, and a card changed by someone else is refused. */
 export async function setRateCard(formData: FormData) {
-  const email = await requireWrite("warehouse");
+  const email = await requireModule("warehouse");
   const cleaned = cleanRates(rateRows(formData));
   if (!cleaned.ok) redirect(billPage("rates", cleaned.error));
 
@@ -157,7 +157,7 @@ export async function setRateCard(formData: FormData) {
 
 /** Records one vendor bill with its lines. Saved as a draft; the check against trips runs on the page. */
 export async function addTransportBill(formData: FormData) {
-  const email = await requireWrite("warehouse");
+  const email = await requireModule("warehouse");
   const cleaned = cleanBill(billInput(formData));
   if (!cleaned.ok) redirect(billPage("bill", cleaned.error));
 
@@ -181,7 +181,7 @@ export async function addTransportBill(formData: FormData) {
 
 /** Saves a changed bill. A paid bill is locked. An edit sends the bill back to draft, so the check runs again. */
 export async function updateTransportBill(formData: FormData) {
-  const email = await requireWrite("warehouse");
+  const email = await requireModule("warehouse");
   const id = text(formData.get("id"), 40);
   let current: BillDoc | null = null;
   try {
@@ -224,8 +224,7 @@ export async function setBillStatus(formData: FormData) {
     const m = /^\d{4}-\d{2}$/.test(backMonth) ? `&month=${backMonth}` : "";
     redirect(`/finance/transport?e=${flag}${m}${message ? `&m=${encodeURIComponent(message.slice(0, 200))}` : ""}`);
   };
-  const writes = !readOnly(email);
-  const actor = { canPay: writes && canOpen(email, "finance"), canDispute: writes && (canOpen(email, "finance") || canOpen(email, "warehouse")) };
+  const actor = { canPay: canOpen(email, "finance"), canDispute: canOpen(email, "finance") || canOpen(email, "warehouse") };
   if (!actor.canDispute) fail("status", "Your login cannot change bills.");
   const id = text(formData.get("id"), 40);
   const target = text(formData.get("status"), 20);

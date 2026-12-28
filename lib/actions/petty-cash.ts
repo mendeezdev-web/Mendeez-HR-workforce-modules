@@ -12,7 +12,7 @@
 import { SHOPS } from "@/lib/constants";
 import type { PettyConfig, PettyStore } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { canOpen, person, readOnly, shopLock } from "@/lib/access";
+import { canOpen, person, shopLock } from "@/lib/access";
 import { canSeeShop } from "@/lib/access-shops";
 import { forgetOutletCash } from "@/lib/live/outlet-cash";
 import { maySetFloat, parseWhole } from "@/lib/petty-cash-rules";
@@ -29,7 +29,6 @@ function text(value: FormDataEntryValue | null, max: number) {
 async function who(formData: FormData, floatOnly: boolean) {
   const email = await requireUser({ module: "outlets", area: "outlets:petty" });
   if (!canOpen(email, "outlets") && !canOpen(email, "finance")) return back("", "forbidden");
-  if (readOnly(email)) return back("", "forbidden");
   const locked = shopLock(email);
   const requested = locked || text(formData.get("store"), 20);
   const shop = shopByCode(requested);

@@ -16,7 +16,7 @@ import { createDeskRequest } from "@/lib/actions/admin-desk";
 import { canActOnRequests, deskAccess } from "@/lib/live/admin-desk";
 import { getRetailRequests, requestMatch, requestPlaces } from "@/lib/live/retail-requests";
 import { listShopRequestDocs } from "@/lib/records/shop-requests";
-import { requireModule, shopLock } from "@/lib/access";
+import { requireModule } from "@/lib/access";
 import { userMessage } from "@/lib/services/errors";
 import { usesExpenses, waitingCount } from "@/lib/services/admin-expenses";
 import { opensPettySheets } from "@/lib/services/petty-sheets";
@@ -54,10 +54,7 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
   const cat = REQUEST_CATEGORIES[String(q.cat || "")] ? String(q.cat) : "";
   const search = String(q.q || "").slice(0, 80);
   const filtered = !!(status || shop || cat || search);
-  const shopLogin = !!shopLock(email);
-  const seen = book ? (mine ? book.rows.filter((r) => mine!.has(r.id)) : book.rows) : [];
-  // what a repair costs and who is paid for it is for head office: taken out here, before the rows reach the browser
-  const all = shopLogin ? seen.map((r) => ({ ...r, vendor: "", estimate: null, cost: null, approval: "", approvalNote: "", history: r.history.map((h) => (/\bRs\b/i.test(h.note) ? { ...h, note: "" } : h)) })) : seen;
+  const all = book ? (mine ? book.rows.filter((r) => mine!.has(r.id)) : book.rows) : [];
   const rows = all.filter((r) => requestMatch(r, { status, shop, cat, q: search }));
   const open = slicePage(rows.filter((r) => OPEN_REQUEST_STATUSES.includes(r.status)), readPage(q.page));
   const closed = slicePage(rows.filter((r) => !OPEN_REQUEST_STATUSES.includes(r.status)), readPage(q.closed));
@@ -95,7 +92,7 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
             ["New, nobody on it", book.counts.fresh],
             ["Overdue", book.counts.overdue],
             ["Done this month", book.counts.done],
-            ...(shopLogin ? [] : [["Spent this month", `Rs ${pkr.format(book.counts.spend)}`]]),
+            ["Spent this month", `Rs ${pkr.format(book.counts.spend)}`],
           ].map(([label, value]) => (
             <Card key={String(label)}>
               <CardContent>

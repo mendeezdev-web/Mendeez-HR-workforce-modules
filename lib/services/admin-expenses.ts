@@ -8,15 +8,15 @@
 import { ADMIN_EXPENSE_BACK_DAYS, ADMIN_EXPENSE_HEADS, ADMIN_EXPENSES_KEY, APPROVERS } from "@/lib/constants";
 import type { AdminExpense, AdminExpenseHead, AdminExpenseMonth } from "@/lib/types";
 import { randomBytes } from "node:crypto";
-import { canOpen, person, shopLock } from "@/lib/access";
+import { canOpen, shopLock } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { addDays, monthStart, pktToday } from "@/lib/services/dates";
 
 /** Ata Sb: approves the sheet. */
 export const approvesExpenses = (email: string) => APPROVERS.has(String(email || "").trim().toLowerCase());
 
-/** Who may open the sheet and add entries: the approvers, and head office people with the Admin screen (not shop logins, and not the creative role, which the outside agency has). */
-export const usesExpenses = (email: string) => approvesExpenses(email) || (canOpen(email, "admin-desk") && !shopLock(email) && person(email)?.role !== "creative");
+/** Who may open the sheet and add entries: the approvers, and head office people with the Admin screen (not shop logins). */
+export const usesExpenses = (email: string) => approvesExpenses(email) || (canOpen(email, "admin-desk") && !shopLock(email));
 
 export const isMonth = (m: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
 export const isHead = (h: string): h is AdminExpenseHead => ADMIN_EXPENSE_HEADS.some((x) => x.key === h);

@@ -35,9 +35,8 @@ async function site(): Promise<{ rpID: string; origin: string }> {
   return { rpID, origin: `${proto}://${host}` };
 }
 
-/** A person's keys. `strict` reads them now and throws when they cannot be read (sign-in); otherwise that is an empty list. */
-export async function passkeysOf(email: string, strict = false): Promise<StaffPasskey[]> {
-  return ((await readAppConfig<Doc>(STAFF_PASSKEYS_KEY, { fresh: strict })) || {})[email.toLowerCase()] || [];
+export async function passkeysOf(email: string): Promise<StaffPasskey[]> {
+  return ((await readAppConfig<Doc>(STAFF_PASSKEYS_KEY)) || {})[email.toLowerCase()] || [];
 }
 
 /** Everyone's key count, for the Users > Staff logins list. */

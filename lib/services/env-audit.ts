@@ -7,9 +7,6 @@ export const UNUSED_SECRETS: { name: string; why: string }[] = [
   { name: "TEST_LOGIN_PASSWORD", why: "A test login's password, for local test scripts only." },
   { name: "R2_SECRET_ACCESS_KEY", why: "Storage secret that nothing here reads (files go through Supabase storage)." },
   { name: "R2_ACCESS_KEY_ID", why: "The pair of R2_SECRET_ACCESS_KEY." },
-  { name: "SUPABASE_KEY", why: "A second database key. The app reads SUPABASE_SERVICE_KEY." },
-  { name: "ANTHROPIC_API_KEY", why: "Not read by any code; a stolen one spends money." },
-  { name: "CLOUDFLARE_API_TOKEN", why: "Can change the domain and who gets through the front door. Nothing here calls Cloudflare." },
   { name: "ORIGIN_SECRET", why: "A shared secret for a front-door check that this app does not have." },
   { name: "BLOB_WEBHOOK_PUBLIC_KEY", why: "Not read by any code." },
 ];

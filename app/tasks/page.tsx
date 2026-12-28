@@ -11,9 +11,9 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { createTask, moveTask } from "@/lib/actions/tasks";
-import { directory, person, requireModule, shopLock } from "@/lib/access";
+import { directory, person, requireModule } from "@/lib/access";
 import { listTasks } from "@/lib/records/tasks";
-import { DEFAULT_TASK_VIEW, filterTasks, isOverdue, mayTask, orderTasks, pktDay, taskKpis } from "@/lib/tasks-rules";
+import { DEFAULT_TASK_VIEW, filterTasks, isOverdue, orderTasks, pktDay, taskKpis } from "@/lib/tasks-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -31,9 +31,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const email = await requireModule("tasks");
   const q = await searchParams;
   const me = email.toLowerCase();
-  const shop = shopLock(email);
-  // a shop login only has the tasks it was given or made
-  const all = (await listTasks()).filter((t) => mayTask(t, me, shop));
+  const all = await listTasks();
   const now = requestTime();
   const today = pktDay(now);
   const people = directory().filter((p) => p.active && !p.shop).map((p) => ({ email: p.email, name: p.name }));
@@ -57,7 +55,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   ];
 
   return (
-    <Shell title="Tasks" email={email} info={shop ? <>The tasks you were given and the ones you made.</> : <>One list for every team. Saved on this server. The consultant page reads the ones that are overdue or blocked.</>}>
+    <Shell title="Tasks" email={email} info={<>One list for every team. Saved on this server. The consultant page reads the ones that are overdue or blocked.</>}>
       {q.e ? <Card><CardContent className="text-destructive">That task was not saved. It needs a title and a person it is assigned to.</CardContent></Card> : null}
       {q.saved ? <Card><CardContent>Saved.</CardContent></Card> : null}
 
@@ -87,7 +85,6 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         <Input name="q" defaultValue={q.q} placeholder="Search tasks..." className="lg:col-span-2" />
         <NativeSelect name="who" defaultValue={q.who === undefined ? me : q.who} className="w-full" aria-label="Assignee">
           <NativeSelectOption value="all">All assignees</NativeSelectOption>
-          {shop ? <NativeSelectOption value={me}>{nameOf(me)}</NativeSelectOption> : null}
           {people.map((p) => (
             <NativeSelectOption key={p.email} value={p.email}>{p.name || p.email}</NativeSelectOption>
           ))}

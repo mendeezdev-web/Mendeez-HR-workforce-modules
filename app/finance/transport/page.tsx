@@ -9,7 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Disclosure } from "@/components/disclosure";
-import { canOpen, readOnly, requireModule } from "@/lib/access";
+import { canOpen, requireModule } from "@/lib/access";
 import { getFinanceTransport } from "@/lib/live/finance-transport";
 import { pktToday } from "@/lib/services/dates";
 import { FinanceNav } from "../_nav";
@@ -46,9 +46,8 @@ export default async function FinanceTransportPage({ searchParams }: { searchPar
   } catch {
     data = null;
   }
-  const writes = !readOnly(email);
-  const canPay = writes && canOpen(email, "finance");
-  const canDispute = writes && (canPay || canOpen(email, "warehouse"));
+  const canPay = canOpen(email, "finance");
+  const canDispute = canPay || canOpen(email, "warehouse");
   const current = pktToday().slice(0, 7);
   const months = data?.byMonth.months ?? [];
   const month = q.month && /^\d{4}-\d{2}$/.test(q.month) ? q.month : months.find((m) => m.bills > 0)?.month ?? current;

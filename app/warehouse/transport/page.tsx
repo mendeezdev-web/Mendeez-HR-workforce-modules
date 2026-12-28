@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getWarehouseTransport, transportHref } from "@/lib/live/warehouse-transport";
 import { BillActions, BillForm, RateCardForm, RemoveTripForm, TransportNotice, TripForm } from "@/components/transport-forms";
-import { canOpen, readOnly } from "@/lib/access";
+import { canOpen } from "@/lib/access";
 import { getTransportBill } from "@/lib/records/transport-bills";
 import { requireUser } from "@/lib/session";
 
@@ -40,9 +40,8 @@ export default async function WarehouseTransportPage({
   const raw = await searchParams;
   const data = await getWarehouseTransport(raw);
   // Finance verifies and pays; the warehouse or finance can dispute. Edits open on the bill view with ?edit=<id>.
-  const writes = !readOnly(email);
-  const canPay = writes && canOpen(email, "finance");
-  const canDispute = writes && (canPay || canOpen(email, "warehouse"));
+  const canPay = canOpen(email, "finance");
+  const canDispute = canPay || canOpen(email, "warehouse");
   const editing = raw.edit && data.view === "bill" ? await getTransportBill(raw.edit).catch(() => null) : null;
   const moves = slicePage(data.moves, readPage(raw.page));
   const loose = slicePage(data.loose, readPage(raw.gap));

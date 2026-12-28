@@ -1,6 +1,6 @@
 // Shared bits of the ad-account connect routes (app/api/oauth/[channel]/start and /callback). Server-only.
 import { randomBytes } from "node:crypto";
-import { canOpen, readOnly, shopLock } from "@/lib/access";
+import { canOpen, shopLock } from "@/lib/access";
 import { sessionEmail } from "@/lib/session";
 import { openShort, signShort } from "@/lib/services/auth";
 
@@ -17,7 +17,7 @@ export function originOf(req: Request): string {
 /** The signed-in person who may connect ad accounts (the Marketing screen, not a shop login), or null. */
 export async function connector(): Promise<string | null> {
   const email = await sessionEmail({ write: true });
-  if (!email || !canOpen(email, "marketing") || shopLock(email) || readOnly(email)) return null;
+  if (!email || !canOpen(email, "marketing") || shopLock(email)) return null;
   return email;
 }
 

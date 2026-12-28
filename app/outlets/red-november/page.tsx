@@ -77,8 +77,7 @@ export default async function OutletRedNovemberPage({ searchParams }: { searchPa
       {data && mine ? (
         <>
           <SaleShopCard data={data} shop={mine} ranked={data.shops.filter((s) => s.rank).length} />
-          {/* a shop login sees its own row and rank, never the other shops */}
-          <SaleByShop shops={locked ? [mine] : data.shops} highlight={mine.code} />
+          <SaleByShop shops={data.shops} highlight={mine.code} />
         </>
       ) : null}
       {chosen ? <TablesSection shop={chosen.code} /> : <p className="mt-8 text-sm text-muted-foreground">Pick a shop in the Shop menu to see its red tables.</p>}

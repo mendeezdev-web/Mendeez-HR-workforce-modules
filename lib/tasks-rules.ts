@@ -11,16 +11,6 @@ export function baseOrder(tasks: Task[]): Task[] {
   return [...tasks].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id, undefined, { numeric: true }));
 }
 
-/**
- * Whether a login may see and change a task. Head office shares one list; a login locked to a shop only has the tasks
- * it was given, or made itself.
- */
-export function mayTask(t: Pick<Task, "owner" | "createdBy" | "assignedBy">, me: string, shop: string): boolean {
-  if (!shop) return true;
-  const who = me.trim().toLowerCase();
-  return !!who && [t.owner, t.createdBy, t.assignedBy].some((e) => String(e || "").trim().toLowerCase() === who);
-}
-
 /** The two lists of the older Tasks page: everything not done is "open". */
 export function splitTasks(tasks: Task[]): { open: Task[]; done: Task[] } {
   return { open: tasks.filter((t) => t.status !== "done"), done: tasks.filter((t) => t.status === "done") };

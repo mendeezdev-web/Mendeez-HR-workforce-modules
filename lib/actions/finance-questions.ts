@@ -2,13 +2,13 @@
 
 import { FINANCE_QUESTIONS_PAGE } from "@/lib/constants";
 import { redirect } from "next/navigation";
-import { person, requireWrite } from "@/lib/access";
+import { person, requireModule } from "@/lib/access";
 import { readNewQuestion } from "@/lib/finance/questions";
 import { addQuestion, updateQuestion } from "@/lib/records/questions";
 
 // Adds a question to the register. Finance module only. Nothing is sent: the owner is told in person or by message.
 export async function askQuestion(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireModule("finance");
   const f = (k: string) => String(formData.get(k) ?? "");
   const to = person(f("to_email"));
   const result = readNewQuestion({ to_email: to?.active ? to.email : "", to_name: to?.name || "", topic: f("topic"), text: f("text"), context: f("context") });
@@ -24,7 +24,7 @@ export async function askQuestion(formData: FormData) {
 
 // Records the owner's answer against a question.
 export async function answerQuestion(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireModule("finance");
   const id = String(formData.get("id") ?? "");
   const version = Number(formData.get("version"));
   const answer = String(formData.get("answer") ?? "").trim().slice(0, 4000);
@@ -41,7 +41,7 @@ export async function answerQuestion(formData: FormData) {
 
 // Withdraws a question that is no longer needed. It stays in the register, marked withdrawn.
 export async function withdrawQuestion(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireModule("finance");
   const id = String(formData.get("id") ?? "");
   const version = Number(formData.get("version"));
   if (!/^[\w-]{1,40}$/.test(id) || !Number.isInteger(version)) redirect(FINANCE_QUESTIONS_PAGE);

@@ -3,7 +3,7 @@
 // Marketing > Ad accounts: disconnect a directly connected account (connecting goes through /api/oauth/<channel>/start),
 // and the Supermetrics API key and its per-channel query settings.
 import { redirect } from "next/navigation";
-import { canOpen, readOnly, shopLock } from "@/lib/access";
+import { canOpen, shopLock } from "@/lib/access";
 import { disconnect, forgetLiveAdFigures, isAdChannel } from "@/lib/live/ad-connect";
 import { removeSupermetricsKey, saveSupermetricsKey, saveSupermetricsSource } from "@/lib/live/supermetrics";
 import { requireUser } from "@/lib/session";
@@ -11,7 +11,7 @@ import { requireUser } from "@/lib/session";
 export async function disconnectAdAction(formData: FormData) {
   const email = await requireUser({ module: "marketing" });
   const id = String(formData.get("channel") || "");
-  if (!canOpen(email, "marketing") || shopLock(email) || readOnly(email) || !isAdChannel(id)) redirect("/marketing?view=connect&e=connect-forbidden");
+  if (!canOpen(email, "marketing") || shopLock(email) || !isAdChannel(id)) redirect("/marketing?view=connect&e=connect-forbidden");
   let flag = `ok=disconnected-${id}`;
   try {
     await disconnect(id, email);
@@ -25,7 +25,7 @@ export async function disconnectAdAction(formData: FormData) {
 
 async function marketingEditor() {
   const email = await requireUser({ module: "marketing" });
-  if (!canOpen(email, "marketing") || shopLock(email) || readOnly(email)) redirect("/marketing?view=connect&e=connect-forbidden");
+  if (!canOpen(email, "marketing") || shopLock(email)) redirect("/marketing?view=connect&e=connect-forbidden");
   return email;
 }
 

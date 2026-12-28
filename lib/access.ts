@@ -102,16 +102,13 @@ export function homeFor(email: string) {
   return first?.href || "/profile";
 }
 
-/** Looks at everything, changes nothing (READ_ONLY_ROLES). */
-export const readOnly = (email: string) => READ_ONLY_ROLES.has(person(email)?.role || "");
-
 /**
  * For an action that changes a record on a screen the read-only head-office role can open: the module check, then a
  * refusal for READ_ONLY_ROLES. Those people look at everything but do not decide or administer.
  */
 export async function requireWrite(moduleId: string, area?: string) {
   const email = await requireModule(moduleId, area);
-  if (readOnly(email)) redirect("/read-only?why=role");
+  if (READ_ONLY_ROLES.has(person(email)?.role || "")) redirect("/read-only?why=role");
   return email;
 }
 

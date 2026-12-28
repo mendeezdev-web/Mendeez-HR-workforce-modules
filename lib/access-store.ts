@@ -61,9 +61,6 @@ export function validateUser(input: UserInput) {
 /** Adds or changes one person (upsert on email). `by` is the signed-in owner, written to updated_by. */
 export async function saveUser(input: UserInput, by: string): Promise<void> {
   const clean = validateUser(input);
-  // The CEO-room role is not on the list here, so a save would take it away with no way to give it back on this screen.
-  await refreshAccess();
-  if (usersSnapshot().some((u) => u.email.toLowerCase() === clean.email && u.role === "aisha")) throw new Error("ceo-room");
   const res = await supabaseRequest(`${supabaseBase()}/rest/v1/${ACCESS_STORE_TABLE}?on_conflict=email`, () => ({
     method: "POST",
     headers: {

@@ -2,10 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { savePolicyRule } from "@/lib/live/policies";
-import { requireWrite } from "@/lib/access";
+import { requireModule } from "@/lib/access";
 
 export async function saveRule(formData: FormData) {
-  await requireWrite("policy");
+  await requireModule("policy");
   const dept = String(formData.get("dept") || "");
   try {
     await savePolicyRule(String(formData.get("id") || ""), String(formData.get("rule") || ""));

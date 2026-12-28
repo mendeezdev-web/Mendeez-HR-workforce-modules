@@ -1,6 +1,5 @@
 // Courier payment statements, stored (rules: lib/courier-statements.ts). The table is made by
 // scripts/sql/courier-statements.sql; until it exists nothing can be saved and the pending list has no evidence.
-import { userMessage } from "@/lib/services/errors";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { invalidatePrefix } from "@/lib/services/cache";
 import { oldJson } from "@/lib/live/old-dashboard";
@@ -58,7 +57,7 @@ export async function saveStatement(input: {
       return { ok: true, id, rows: summary.rows, paid: summary.paid, returns: summary.returns };
     } catch (e) {
       if (/409|23505|duplicate key/i.test(e instanceof Error ? e.message : "")) continue;
-      return { ok: false, error: "save", detail: userMessage(e, "the database did not accept it") };
+      return { ok: false, error: "save", detail: e instanceof Error ? e.message : "failed" };
     }
   }
   return { ok: false, error: "save", detail: "Another statement was saved at the same moment. Try again." };

@@ -14,9 +14,6 @@ import { LOGIN_ATTEMPTS_KEEP_MS, LOGIN_ATTEMPTS_TABLE, MAX_ATTEMPTS, MAX_ATTEMPT
 import { dbDelete, dbInsert, dbSelect } from "@/lib/api/db";
 import { clearFailures, isLocked, tryAttempt } from "@/lib/services/rate-limit";
 
-/** Marks a request to email a code, counted apart from the attempts to use one. */
-export const SEND = "send:";
-
 type Limit = { key: string; max: number };
 
 /** The counters one attempt touches. `id` is the email, or "mobile:<number>"; `ip` may be empty when it is not known. */
@@ -27,8 +24,7 @@ export function limitsFor(id: string, ip: string): Limit[] {
     { key: `pair:${who}|${from || "-"}`, max: MAX_ATTEMPTS },
     { key: `id:${who}`, max: MAX_ATTEMPTS_PER_LOGIN },
   ];
-  // code requests have their own count for the address, so an office signing in at 9 does not use up its attempts
-  if (from) out.push({ key: `${who.startsWith(SEND) ? "send-ip" : "ip"}:${from}`, max: MAX_ATTEMPTS_PER_IP });
+  if (from) out.push({ key: `ip:${from}`, max: MAX_ATTEMPTS_PER_IP });
   return out;
 }
 
