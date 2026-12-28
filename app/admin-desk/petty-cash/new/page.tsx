@@ -12,13 +12,14 @@ export const dynamic = "force-dynamic";
 // Reading a bill photo is a vision call inside this page's server action.
 export const maxDuration = 60;
 
-export default async function NewPettySheetPage() {
+export default async function NewPettySheetPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const email = await requireUser();
   if (!preparesPettySheets(email)) redirect(homeFor(email));
+  const picture = (await searchParams).from === "picture";
   return (
-    <Shell title="Add petty cash entries" email={email}>
+    <Shell title={picture ? "Add petty cash entries from a picture" : "Add petty cash entries"} email={email}>
       <p className="text-sm"><Link href={PETTY_SHEETS_PAGE} className="text-muted-foreground underline">Back to petty cash sheets</Link></p>
-      <PettyEditor today={pktToday()} />
+      <PettyEditor today={pktToday()} picture={picture} />
     </Shell>
   );
 }

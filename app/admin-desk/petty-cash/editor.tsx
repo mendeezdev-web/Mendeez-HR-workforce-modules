@@ -65,14 +65,17 @@ const Entry = memo(function Entry({ row, n, photos, disabled, onChange, onRemove
   );
 });
 
-/** Type one entry or many, add bill photos, and send them. With `sheet`, corrects a sheet that is already sent. */
-export function PettyEditor({ today, sheet }: { today: string; sheet?: { id: string; seen: number; lines: PettySheetLine[] } }) {
+/**
+ * Type one entry or many, add bill photos, and send them. With `sheet`, corrects a sheet that is already sent. With
+ * `picture`, starts with no empty entry: the photos make them.
+ */
+export function PettyEditor({ today, sheet, picture = false }: { today: string; picture?: boolean; sheet?: { id: string; seen: number; lines: PettySheetLine[] } }) {
   const router = useRouter();
   const newId = useRef("");
   const [rows, setRows] = useState<Row[]>(() =>
     sheet
       ? sheet.lines.map((l, i) => ({ key: `r${i}`, date: l.date, branch: l.branch, category: l.category, description: l.description, voucher: l.voucher, amount: String(l.amount), requested_by: l.requested_by, remarks: l.remarks, photos: l.photos || [] }))
-      : [blank("r0", today)],
+      : picture ? [] : [blank("r0", today)],
   );
   const [photos, setPhotos] = useState<Photo[]>(() => (sheet ? sheetPhotos(sheet.lines).map((p) => ({ id: p.id, src: `${PETTY_SHEETS_PAGE}/${sheet.id}/photo/${p.id}` })) : []));
   const [read, setRead] = useState(!sheet);
@@ -117,9 +120,10 @@ export function PettyEditor({ today, sheet }: { today: string; sheet?: { id: str
           setRows((list) => [...list.filter((r) => !untouched(r)), ...found]);
           said.push(`${file.name}: ${found.length} ${found.length === 1 ? "entry" : "entries"} filled in. Check every box against the bill.`);
         } else {
-          // with a single entry there is only one it can belong to
-          setRows((list) => (list.length === 1 ? [{ ...list[0], photos: [...list[0].photos, res.id] }] : list));
-          if (read) said.push(`${file.name}: ${res.unread ? "the photo could not be read just now" : "no expense could be read from it"}. The photo is kept: type the entry and tick it under the photo.`);
+          // with a single entry there is only one it can belong to; with none, one is opened for it
+          const empty = blank(crypto.randomUUID(), today);
+          setRows((list) => (list.length > 1 ? list : [{ ...(list[0] || empty), photos: [...(list[0]?.photos || []), res.id] }]));
+          if (read) said.push(`${file.name}: ${res.unread ? "the photo could not be read just now" : "no expense could be read from it"}. The photo is kept: type its entry below, and check the entry is ticked under the photo.`);
         }
       } catch {
         said.push(`${file.name}: the photo could not be opened or sent. Try it again.`);
@@ -166,7 +170,7 @@ export function PettyEditor({ today, sheet }: { today: string; sheet?: { id: str
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Bill photos (optional)</CardTitle>
+          <CardTitle className="text-base">{picture ? "Choose one or more pictures of the bills" : "Bill photos (optional)"}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3">
           <Input

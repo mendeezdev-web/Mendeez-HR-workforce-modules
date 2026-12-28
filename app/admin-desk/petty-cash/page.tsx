@@ -57,6 +57,7 @@ export default async function PettyCashSheetsPage({ searchParams }: { searchPara
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {preparesPettySheets(email) ? <Link href={`${PETTY_SHEETS_PAGE}/new`} className={buttonVariants({ size: "sm" })}>Add entries</Link> : null}
+        {preparesPettySheets(email) ? <Link href={`${PETTY_SHEETS_PAGE}/new?from=picture`} className={buttonVariants({ size: "sm" })}>Add from picture</Link> : null}
         {preparesPettySheets(email) ? <Link href={`${PETTY_SHEETS_PAGE}/upload`} className={buttonVariants({ variant: "outline", size: "sm" })}>Upload Excel Sheet</Link> : null}
         <a href={`${PETTY_SHEETS_PAGE}/template`} className={buttonVariants({ variant: "outline", size: "sm" })}>Download template</a>
         <a href={`${PETTY_SHEETS_PAGE}/export${month ? `?month=${month}` : ""}`} className={buttonVariants({ variant: "outline", size: "sm" })}>Approved only (Excel)</a>
