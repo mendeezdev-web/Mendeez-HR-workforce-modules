@@ -15,8 +15,8 @@ export async function listNotices(): Promise<Notice[]> {
   return dbSelect<Notice>(NOTICES_TABLE, `select=*&${ORDER}`);
 }
 
-/** The notices for the login page. Never throws and never waits long: with no answer the page just has no board. */
-export async function loginNotices(): Promise<PublicNotice[]> {
+/** The notices for the login page. Never throws and never waits long: null means they could not be read, and the page then has no board. */
+export async function loginNotices(): Promise<PublicNotice[] | null> {
   // The failure is caught inside, so it is kept for the same minute and a broken table is not asked on every visit.
   return cached(NOTICES_KEY, NOTICES_TTL_S, async () => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -32,7 +32,7 @@ export async function loginNotices(): Promise<PublicNotice[]> {
       ]);
     } catch (e) {
       console.warn("[notices] not shown on the login page:", e instanceof Error ? e.message : "unknown error");
-      return [];
+      return null;
     } finally {
       clearTimeout(timer);
     }

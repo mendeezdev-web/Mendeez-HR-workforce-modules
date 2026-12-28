@@ -37,7 +37,7 @@ export default async function NoticesPage() {
       {!notices ? (
         <Alert variant="error" className="mt-4 max-w-2xl"><AlertDescription className="text-inherit">The notices could not be read, so none are listed. Reload in a minute.</AlertDescription></Alert>
       ) : !notices.length ? (
-        <p className="mt-4 text-sm text-muted-foreground">No notices yet. The login page shows no notice board until you post one.</p>
+        <p className="mt-4 text-sm text-muted-foreground">No notices yet. The login page says &ldquo;No notices right now&rdquo; until you add one.</p>
       ) : (
         <div className="mt-4 grid max-w-2xl gap-3">
           {notices.map((n) => (
