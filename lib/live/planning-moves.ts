@@ -243,13 +243,13 @@ export function moveScope(data: MovesPack): { partial: boolean; label: string; f
 /**
  * The work order as rows for a CSV or Excel file: the lines in view, each carrying a Scope column, so a filtered file
  * (one shop's pick list) can never be mistaken for the whole plan. The cost column is written only for people who may
- * see cost.
+ * see cost. Barcodes are written without their leading zeros (0025357 as 25357), as the team asked; the page keeps them.
  */
 export function moveSheet(data: MovesPack, cost: boolean): unknown[][] {
   const scope = moveScope(data).label;
   const head = ["Scope", "Seq", "Stage", "FromCode", "From", "DaysAtSource", "ToCode", "To", "Design", "Description", "Category", "Colour", "Size", "Barcode", "Units", ...(cost ? ["ValueCostPKR"] : []), "Offer", "Channel", "Why", "Note"];
   return [head, ...data.rows.map((m) => [
     scope, m.seq, MOVE_STAGE_GUIDE[m.stage as keyof typeof MOVE_STAGE_GUIDE]?.n || m.stage, m.fromCode, m.from, m.days ?? "", m.toCode, m.to,
-    m.design, m.name, m.category, m.colour, m.size, m.barcode, m.units, ...(cost ? [m.value] : []), MOVE_OFFER_LABEL[m.offer] || m.offer, "Retail", m.why, m.note || (m.star ? "EMPTY SIZE" : ""),
+    m.design, m.name, m.category, m.colour, m.size, m.barcode.replace(/^0+(?=.)/, ""), m.units, ...(cost ? [m.value] : []), MOVE_OFFER_LABEL[m.offer] || m.offer, "Retail", m.why, m.note || (m.star ? "EMPTY SIZE" : ""),
   ])];
 }
