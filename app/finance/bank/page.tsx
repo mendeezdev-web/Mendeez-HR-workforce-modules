@@ -1,6 +1,6 @@
 import { Info } from "@/components/info";
-import { BANKS, BANK_STATUS, BANK_VIEWS, DEPTS, H2, MODES, SIDE_LABEL, TYPES } from "@/lib/constants";
-import type { BankId, BankQ, BankSide, BookEntry, GtechTxn, LineMatch, LineStatus, Opening, ShopRecord, StatementLine } from "@/lib/types";
+import { BANKS, BANK_STATUS, BANK_VIEWS, DEPTS, GL_RECON_BUCKETS, H2, MODES, SIDE_LABEL, TYPES } from "@/lib/constants";
+import type { BankId, BankQ, BankSide, BookEntry, GlReconRow, GtechTxn, LineMatch, LineStatus, Opening, ShopRecord, StatementLine } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
 import Link from "next/link";
@@ -26,6 +26,7 @@ import { oldBankPlan } from "@/lib/live/bank-old-import";
 import { BankStatementUpload } from "@/components/bank-statement-upload";
 import { glAccountList, gtechBankTxns, gtechLedgerTotals, shopBankRecords } from "@/lib/live/bank-recon";
 import { bankOf, bankSide, balanceBreaks, bookBalances, cashFlow, matchBook, pickSides, withLedgerTotals, withPostexReceipts } from "@/lib/finance/bank-recon";
+import { loadGlRecon } from "@/lib/live/gl-recon";
 import { postexReceipts } from "@/lib/live/postex-receipts";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 import { LinkTabs } from "@/components/link-tabs";
@@ -51,7 +52,8 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
   const q = await searchParams;
   const today = pktToday();
   const view = BANK_VIEWS.some((v) => v.id === q.view) ? (q.view as (typeof BANK_VIEWS)[number]["id"]) : "recon";
-  const account: BankId | "all" = bankOf(q.account || "") ? (q.account as BankId) : "all";
+  // the GL reconciliation is one bank against its own GL code, so it has no "all banks"
+  const account: BankId | "all" = bankOf(q.account || "") ? (q.account as BankId) : view === "gl" ? "hbl" : "all";
   const from = isDay(q.from) ? q.from! : monthStart(today, 0);
   const to = isDay(q.to) && q.to! >= from ? q.to! : today;
   const side: BankSide | undefined = q.side === "statement" || q.side === "book" || q.side === "gtech" ? q.side : undefined;
@@ -74,13 +76,13 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
       {q.error ? <Alert variant="error" className="mt-4"><AlertDescription className="text-inherit">{q.error}</AlertDescription></Alert> : null}
       {q.done ? <Alert variant="success" className="mt-4"><AlertDescription className="text-inherit">{q.done}</AlertDescription></Alert> : null}
 
-      {view === "recon" || view === "cashflow" ? (
+      {view === "recon" || view === "gl" || view === "cashflow" ? (
         // keyed on the choice, so the date boxes show the dates in the address after Show (an unkeyed form kept the old ones)
         <form key={`${view}:${account}:${from}:${to}:${side || ""}`} method="get" action="/finance/bank" className="mt-4 flex flex-wrap items-end gap-2">
           <input type="hidden" name="view" value={view} />
           <Label className="grid gap-1 text-xs leading-normal font-normal text-muted-foreground">Bank
             <NativeSelect name="account" defaultValue={account}>
-              <NativeSelectOption value="all">All banks</NativeSelectOption>
+              {view === "gl" ? null : <NativeSelectOption value="all">All banks</NativeSelectOption>}
               {BANKS.map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.short}</NativeSelectOption>)}
             </NativeSelect>
           </Label>
@@ -102,6 +104,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
       {/* the tabs and the date form show at once; the figures stream in. Keyed on the choice so a new one shows loading. */}
       <Suspense key={`${view}:${account}:${from}:${to}:${side || ""}:${q.status || ""}:${q.page || ""}`} fallback={<BlockLoading label={BANK_VIEWS.find((v) => v.id === view)?.label || "the figures"} />}>
       {view === "recon" ? <ReconView account={account} from={from} to={to} side={side === "gtech" ? undefined : side} status={q.status} page={readPage(q.page)} href={href} /> : null}
+      {view === "gl" && account !== "all" ? <GlReconView account={account} from={from} to={to} side={side === "gtech" ? undefined : side} show={q.status} page={readPage(q.page)} href={href} /> : null}
       {view === "cashflow" ? <CashFlowView account={account} from={from} to={to} side={side} /> : null}
       {view === "book" ? <BookView q={q} today={today} href={href} /> : null}
       {view === "import" ? <ImportView href={href} old={q.old === "1"} /> : null}
@@ -322,6 +325,111 @@ function ShopTable({ rows, empty }: { rows: ShopRecord[]; empty: string }) {
       </Table>
       </CardContent>
     </Card>
+  );
+}
+
+// ---------------------------------------------------------------- GL reconciliation
+
+// paisa are kept here: this page exists to find small differences
+const rs2 = (v: number | null | undefined) => (v == null ? "—" : `Rs ${v.toLocaleString("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+
+async function GlReconView({ account, from, to, side, show, page, href }: { account: BankId; from: string; to: string; side?: BankSide; show?: string; page: number; href: (x: Record<string, string | undefined>) => string }) {
+  const { data, error } = await attempt(() => loadGlRecon(account, from, to, side));
+  if (!data) return <Card className="mt-4"><CardContent>The reconciliation could not be read: {error}</CardContent></Card>;
+  const { recon: r, side: used, ledgerError, lastBank } = data;
+  const bank = bankOf(account)!;
+  const picked = GL_RECON_BUCKETS.find((b) => b.id === show);
+  const tab = picked ? picked.id : "reconciled";
+  const fromGl = tab === "unpresented" || tab === "transit";
+  const total = (rows: GlReconRow[]) => Math.abs(rows.reduce((s, x) => s + x.amount, 0));
+  const kpi = (label: string, value: React.ReactNode, sub: React.ReactNode) => (
+    <Card><CardContent>
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+      <div className="mt-1 text-xl font-semibold tabular-nums">{value}</div>
+      <div className="mt-1 text-xs text-muted-foreground">{sub}</div>
+    </CardContent></Card>
+  );
+  const pairPage = slicePage(r.pairs, page);
+  const rowPage = slicePage(picked ? r.buckets[picked.id] : [], page);
+  const pager = tab === "reconciled" ? pairPage : rowPage;
+  return (
+    <>
+      <p className="mt-4 text-sm text-muted-foreground">
+        {bank.label}, GL {bank.gl_code}, against the {SIDE_LABEL[used]}.
+        {lastBank && lastBank < to ? ` The bank side stops on ${lastBank}, so later GTech vouchers show as missing in the bank.` : ""}
+        {!lastBank ? " There are no bank entries around these dates." : ""}
+      </p>
+      {ledgerError || !r.gl_balance ? <Card className="mt-4"><CardContent>GTech ledger balances could not be read{ledgerError ? `: ${ledgerError}` : " (GTECH_API_KEY is not set)."}</CardContent></Card> : null}
+
+      <section className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {kpi("Opening balance", <>{rs2(r.gl_balance?.opening)} <span className="text-xs font-normal">GL</span></>, <>Bank {rs2(r.bank_balance.opening)}</>)}
+        {kpi("Closing balance", <>{rs2(r.gl_balance?.closing)} <span className="text-xs font-normal">GL</span></>, <>Bank {rs2(r.bank_balance.closing)}</>)}
+        {kpi("Reconciled", rs2(r.reconciled.in + r.reconciled.out), <>{r.reconciled.count} transactions · in {rs2(r.reconciled.in)} · out {rs2(r.reconciled.out)}</>)}
+        {kpi("Net unreconciled variance", rs2(r.variance), <>GL minus bank, after adding the items missing on each side</>)}
+      </section>
+      {r.variance ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          In the variance: opening balances already differ by {rs2(r.opening_gap)}; ledger postings with no voucher to list {rs2(r.unlisted)}.
+          {" "}<Info>GTech shares receipt vouchers, payment vouchers and direct-bill journals line by line. Any other posting on the bank GL is only in the ledger total, so it cannot be matched or listed here. The rest is paisa rounding and pairs that cross the first date.</Info>
+        </p>
+      ) : null}
+      {r.likely_count ? <Card className="mt-4"><CardContent>{r.likely_count} more pair{r.likely_count === 1 ? " has" : "s have"} the same amount within 3 days but no shared reference. They stay unreconciled, and the lists below name the likely pair. Type the cheque or transfer number in the bank book, as in GTech, to reconcile them.</CardContent></Card> : null}
+
+      <section className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {[{ id: "reconciled", group: "Matched", label: "Reconciled", hint: "Amount and reference agree", n: r.pairs.length, amount: r.reconciled.in + r.reconciled.out },
+          ...GL_RECON_BUCKETS.map((b) => ({ ...b, n: r.buckets[b.id].length, amount: total(r.buckets[b.id]) }))].map((t) => (
+          <Link key={t.id} href={href({ status: t.id, page: undefined })} aria-current={t.id === tab ? "true" : undefined} className="block rounded-xl">
+            <Card className={cn("h-full", t.id === tab && "ring-2 ring-primary")}><CardContent>
+              <p className="text-xs text-muted-foreground">{t.group}</p>
+              <p className="text-sm font-medium">{t.label}</p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums">{t.n}</p>
+              <p className="text-xs tabular-nums">{rs2(t.amount)}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{t.hint}</p>
+            </CardContent></Card>
+          </Link>
+        ))}
+      </section>
+
+      <h2 className={H2}>{picked ? `${picked.group} · ${picked.label}` : "Reconciled"}</h2>
+      <Card className="mt-2 py-0"><CardContent className="px-0">
+        {tab === "reconciled" ? (
+          <Table>
+            <TableHeader><TableRow><TableHead>Pass</TableHead><TableHead>GL date</TableHead><TableHead>Voucher</TableHead><TableHead>GL reference</TableHead><TableHead className="text-right">GL amount</TableHead><TableHead>Bank date</TableHead><TableHead>Bank entry</TableHead><TableHead className="text-right">Bank amount</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {!pairPage.total ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">No entry has the same amount and reference on both sides.</TableCell></TableRow> : pairPage.rows.map((p) => (
+                <TableRow key={p.gl.row_id}>
+                  <TableCell>{p.pass}</TableCell>
+                  <TableCell className="whitespace-nowrap">{p.gl.date}</TableCell>
+                  <TableCell>{p.gl.id}<div className="text-xs text-muted-foreground">{p.gl.description}</div></TableCell>
+                  <TableCell>{p.gl.ref}</TableCell>
+                  <TableCell className="text-right tabular-nums">{rs2(p.gl.amount)}</TableCell>
+                  <TableCell className="whitespace-nowrap">{p.bank.date}{p.gap_days ? <span className="text-xs text-muted-foreground"> ({p.gap_days > 0 ? "+" : ""}{p.gap_days}d)</span> : null}</TableCell>
+                  <TableCell>{p.bank.description}<div className="text-xs text-muted-foreground">{p.bank.ref}</div></TableCell>
+                  <TableCell className="text-right tabular-nums">{rs2(p.bank.amount)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        ) : (
+          <Table>
+            <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>{fromGl ? "Voucher" : "Bank entry"}</TableHead><TableHead>Description</TableHead><TableHead>Reference</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>Likely pair, not confirmed</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {!rowPage.total ? <TableRow><TableCell colSpan={6} className="text-muted-foreground">None.</TableCell></TableRow> : rowPage.rows.map((x) => {
+                const l = r.likely[x.row_id];
+                return (
+                  <TableRow key={x.row_id}>
+                    <TableCell className="whitespace-nowrap">{x.date}</TableCell><TableCell>{x.id}</TableCell><TableCell>{x.description}</TableCell><TableCell>{x.ref}</TableCell>
+                    <TableCell className="text-right tabular-nums">{rs2(Math.abs(x.amount))}</TableCell>
+                    <TableCell className="text-xs">{l ? <>{l.id} · {l.date} · {rs2(Math.abs(l.amount))}<div className="text-muted-foreground">{l.description}</div></> : ""}</TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent></Card>
+      <Pager {...pager} href={(n) => pageHref("/finance/bank", { view: "gl", account, from, to, status: tab, side }, n)} />
+    </>
   );
 }
 

@@ -914,6 +914,27 @@ export type CashFlow = {
   difference: number | null; // closing - statement_closing
 };
 
+export type GlReconRow = { row_id: string; id: string; date: string; amount: number; ref: string; key: string; description: string }; // amount: + in, - out; key: the cleaned ref
+
+export type GlReconPair = { pass: 1 | 2 | 3; gl: GlReconRow; bank: GlReconRow; gap_days: number };
+
+export type GlReconBucket = "unpresented" | "transit" | "credits" | "debits";
+
+export type GlRecon = {
+  pairs: GlReconPair[];
+  buckets: Record<GlReconBucket, GlReconRow[]>;
+  likely: Record<string, GlReconRow>; // row_id -> the row on the other side with the same amount within 3 days, no shared reference
+  reconciled: { count: number; in: number; out: number };
+  likely_count: number;
+  gl_balance: { opening: number; closing: number } | null;
+  bank_balance: { opening: number | null; closing: number | null };
+  gl_only: number;
+  bank_only: number;
+  variance: number | null;
+  opening_gap: number | null;
+  unlisted: number | null;
+};
+
 export type BankSide = "statement" | "book" | "gtech";
 
 // ---- lib/finance/cash-recon ----

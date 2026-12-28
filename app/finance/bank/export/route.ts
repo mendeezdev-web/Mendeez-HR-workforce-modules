@@ -1,10 +1,11 @@
-import { BANKS, DEPTS, SIDE_LABEL, TYPES } from "@/lib/constants";
+import { BANKS, DEPTS, GL_RECON_BUCKETS, SIDE_LABEL, TYPES } from "@/lib/constants";
 import type { BankId, BankSide } from "@/lib/types";
 import { requireModule } from "@/lib/access";
 import { csvResponse } from "@/lib/services/csv";
 import { listBook, readOpening, statementLines } from "@/lib/records/bank";
 import { glAccountList, gtechBankTxns, gtechLedgerTotals, shopBankRecords } from "@/lib/live/bank-recon";
 import { bankOf, bankSide, cashFlow, pickSides, withLedgerTotals } from "@/lib/finance/bank-recon";
+import { loadGlRecon } from "@/lib/live/gl-recon";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +30,25 @@ export async function GET(req: Request) {
       ["id", "date", "bank", "mode", "in", "out", "type", "department", "gl_code", "gl_name", "ref", "note", "void", "void_reason", "replaces", "by", "at"],
       ...rows.map((e) => [e.id, e.date, bankOf(e.account)?.short, e.mode === "in" ? "Incoming Receipt" : "Outgoing Payment", e.mode === "in" ? e.amount : "", e.mode === "out" ? e.amount : "", TYPES[e.type]?.label || e.type, DEPTS[e.dept]?.label || e.dept, e.gl_code, e.gl_name, e.ref, e.note, e.void ? "yes" : "", e.void_reason || "", e.replaces || "", e.by_name || e.by, e.at]),
     ], `bank-book${month ? "-" + month : ""}.csv`);
+  }
+
+  if (kind === "gl") {
+    const one: BankId = account === "all" ? "hbl" : account;
+    const { recon: r, side } = await loadGlRecon(one, from, to, force);
+    const cells = (x?: { id: string; date: string; ref: string; description: string; amount: number }) => (x ? [x.id, x.date, x.ref, x.description, x.amount] : ["", "", "", "", ""]);
+    const total = (label: string, v: number | null | undefined) => ["Summary", label, "", "", "", "", v ?? "", "", "", "", "", "", ""];
+    return csvResponse([
+      ["group", "item", "gl_voucher", "gl_date", "gl_ref", "gl_description", "gl_amount", "bank_entry", "bank_date", "bank_ref", "bank_description", "bank_amount", "likely_pair"],
+      total("GL opening balance", r.gl_balance?.opening), total("GL closing balance", r.gl_balance?.closing),
+      total(`Bank opening balance (${SIDE_LABEL[side]})`, r.bank_balance.opening), total("Bank closing balance", r.bank_balance.closing),
+      total("Reconciled in", r.reconciled.in), total("Reconciled out", r.reconciled.out), total("Reconciled pairs", r.reconciled.count), total("Net unreconciled variance", r.variance),
+      ...r.pairs.map((p) => ["Reconciled", `Pass ${p.pass}`, ...cells(p.gl), ...cells(p.bank), ""]),
+      ...GL_RECON_BUCKETS.flatMap((b) => r.buckets[b.id].map((x) => {
+        const l = r.likely[x.row_id];
+        const gl = b.id === "unpresented" || b.id === "transit";
+        return [b.group, b.label, ...cells(gl ? x : undefined), ...cells(gl ? undefined : x), l ? `${l.id} ${l.date} ${l.amount}` : ""];
+      })),
+    ], `gl-recon-${one}-${from}-${to}.csv`);
   }
 
   const [lines, gtechNear, shop, bookAll, opening, gl] = await Promise.all([

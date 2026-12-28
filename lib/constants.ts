@@ -72,6 +72,7 @@ import type {
   UploadProduct,
   UserRow,
   UsersStatus,
+  GlReconBucket,
 } from "./types";
 import type { loadRows } from "@/lib/live/retail-requests";
 
@@ -385,6 +386,7 @@ export const BANK_STATUS: Record<LineStatus, { label: string; tone: string }> = 
 
 export const BANK_VIEWS = [
   { id: "recon", label: "Reconciliation" },
+  { id: "gl", label: "GL reconciliation" },
   { id: "cashflow", label: "Cash flow" },
   { id: "book", label: "Bank book" },
   { id: "import", label: "Statements" },
@@ -1792,6 +1794,16 @@ export const BUILTIN: [RegExp, string, "credit" | "debit" | "any"][] = [
 ];
 
 export const DATE_WINDOW = 3; // a statement line and a voucher up to this many days apart = date mismatch
+
+export const GL_RECON_DAYS = 180; // GL reconciliation: the same reference may clear up to this many days either side
+
+// the GL reconciliation's four groups of unreconciled items
+export const GL_RECON_BUCKETS: { id: GlReconBucket; group: string; label: string; hint: string }[] = [
+  { id: "unpresented", group: "Missing in bank statement", label: "Unpresented cheques", hint: "GL credit, no outgoing bank entry" },
+  { id: "transit", group: "Missing in bank statement", label: "Deposits in transit", hint: "GL debit, no incoming bank entry" },
+  { id: "credits", group: "Missing in GTech GL", label: "Unrecorded bank credits", hint: "Bank incoming, no GL debit" },
+  { id: "debits", group: "Missing in GTech GL", label: "Unrecorded bank debits", hint: "Bank outgoing, no GL credit: charges, SMS fees, taxes, direct debits" },
+];
 
 export const AMOUNT_TOLERANCE = 0.02; // same day, same side, within 2% (and Rs 5,000) = amount mismatch
 
