@@ -47,6 +47,7 @@ export function CashEntriesTable({ entries, empty }: { entries: SlimEntry[]; emp
             <TableHead>Entry</TableHead>
             <TableHead>Kind</TableHead>
             <TableHead className="text-right">Amount</TableHead>
+            <TableHead>Bill no.</TableHead>
             <TableHead>Details</TableHead>
             <TableHead>By</TableHead>
             <TableHead>Photo</TableHead>
@@ -59,6 +60,9 @@ export function CashEntriesTable({ entries, empty }: { entries: SlimEntry[]; emp
               <TableCell className="tabular-nums">{entry.id}</TableCell>
               <TableCell>{kind(entry)}</TableCell>
               <TableCell className="text-right tabular-nums">{entry.type === "count" || entry.type === "reward_review" ? "—" : money(entry.amount)}</TableCell>
+              <TableCell className="tabular-nums">
+                {entry.type === "expense" && entry.bills.length ? entry.bills.map((bill) => <span key={bill} className="block">{bill}</span>) : "—"}
+              </TableCell>
               <TableCell className="max-w-80 whitespace-normal">{detail(entry)}</TableCell>
               <TableCell>{entry.by || "—"}</TableCell>
               <TableCell>
@@ -74,7 +78,7 @@ export function CashEntriesTable({ entries, empty }: { entries: SlimEntry[]; emp
           ))}
           {!entries.length ? (
             <TableRow>
-              <TableCell colSpan={7} className="text-muted-foreground">{empty}</TableCell>
+              <TableCell colSpan={8} className="text-muted-foreground">{empty}</TableCell>
             </TableRow>
           ) : null}
         </TableBody>

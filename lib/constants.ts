@@ -4882,6 +4882,7 @@ export const PETTY_MESSAGES: Record<string, [tone: "red" | "emerald", text: stri
   slip: ["red", "The photo could not be stored, so nothing was saved. Try again, or save without the photo."],
   bill: ["red", "A staff till reward needs the bill number."],
   nobill: ["red", "That bill is not in this shop's till figures for this month. Check the number, or try after the next refresh. A bill from an earlier month is recorded by finance."],
+  nonumber: ["red", "No valid customer number is on that bill in GTech, so it earns no staff till reward (rule from 1 December 2026). Nothing was saved."],
   noreward: ["red", "That purchase is below the lowest reward slab, so it earns no till reward."],
   paid: ["red", "The reward on that purchase is already recorded in full."],
   rewardphoto: ["red", "A staff till reward needs a photo of the bill. Attach the photo, then save again. Nothing was saved."],
@@ -5293,7 +5294,7 @@ export const DEFS = {
   "safety",
   "other"
  ],
- "DUE_BY": "13:00",
+ "DUE_BY": "14:00",
  "DUE_BY_FRIDAY": "17:00",
  "GPS_OK_M": 150,
  "GPS_BLOCK_M": 300,
@@ -5327,6 +5328,10 @@ export const GPS_BLOCK_M = DEFS.GPS_BLOCK_M;
 export const MAX_RETAKES = DEFS.MAX_RETAKES;
 
 export const DUE_BY = DEFS.DUE_BY;
+
+/** The weekday walk deadline moved from 1 pm to 2 pm on this day; earlier walks keep the deadline they were judged by. */
+export const DUE_BY_FROM = "2026-12-28";
+export const DUE_BY_BEFORE = "13:00";
 
 export const DUE_BY_FRIDAY = DEFS.DUE_BY_FRIDAY;
 
@@ -5869,6 +5874,9 @@ export const ENTRY_LABELS: Record<string, string> = {
 };
 
 /** The staff till-cash reward, recorded as a petty-box expense that names the purchase's bills. */
+/** From this sales day a purchase earns a staff till reward only when a valid customer number is on one of its bills. */
+export const REWARD_NUMBER_FROM = "2026-12-01";
+
 export const REWARD_CATEGORY = { code: "reward", name: "Staff till-cash reward (bill)" };
 
 // ---- lib/stock-request-rules ----

@@ -101,7 +101,7 @@ export default async function RetailOpsPage({
         </form>
       </div>
       <ReadMore
-        text={`On time scores 1, late scores half, and a miss scores 0. The walk is due by 13:00 (Friday 17:00). The stock count is due by 16:00, Monday to Thursday, and 20:00 on Friday. The sales report, card settlement, expenses, and till-reward record are judged the next day. The deposit is judged two days on. Up to ${OPS_MAX_DAYS} days at a time.`}
+        text={`On time scores 1, late scores half, and a miss scores 0. The walk is due by 14:00 (Friday 17:00; 13:00 before 28 Dec 2026). The stock count is due by 16:00, Monday to Thursday, and 20:00 on Friday. The sales report, card settlement, expenses, and till-reward record are judged the next day. The deposit is judged two days on. Up to ${OPS_MAX_DAYS} days at a time.`}
         lines={3}
         className="mt-3 text-sm text-muted-foreground"
       />

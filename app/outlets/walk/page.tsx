@@ -113,7 +113,7 @@ export default async function OutletWalkPage({
         {visits && data.date === data.today ? <a href="#asm-visit" className="text-sm underline">ASM visit</a> : null}
       </div>
       <ReadMore
-        text={`${shop.name}. The daily walk is pictures of the shop, taken in the shop, before ${data.due === "17:00" ? "5:00 pm on Friday" : "1:00 pm"}. Condition is what the pictures showed. Compliance is on time, inside the shop, and without a flag. A defect stays open until a later picture shows it gone.`}
+        text={`${shop.name}. The daily walk is pictures of the shop, taken in the shop, before ${data.due === "17:00" ? "5:00 pm on Friday" : data.due === "13:00" ? "1:00 pm" : "2:00 pm"}. Condition is what the pictures showed. Compliance is on time, inside the shop, and without a flag. A defect stays open until a later picture shows it gone.`}
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />

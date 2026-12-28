@@ -32,6 +32,35 @@ function isDay(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
+type RewardPurchase = Awaited<ReturnType<typeof getBillsRecent>>["purchases"][number];
+type RewardLookup =
+  | { flag: "2" | "nobill"; purchase: null; owed: null }
+  | { flag: "" | "nonumber" | "noreward" | "paid"; purchase: RewardPurchase; owed: { paid: number; due: number } };
+
+/** What one bill's purchase earns at this shop and what is still due on it. `flag` says why nothing can be paid ("" = it can). */
+export async function findReward(code: string, bill: string): Promise<RewardLookup> {
+  let purchase: RewardPurchase | undefined;
+  let book: CashDoc[] = [];
+  try {
+    const bills = await getBillsRecent();
+    purchase = bills.purchases.find((row) => row.loc === code && row.bills.some((b) => b.no.trim().toUpperCase() === bill));
+    if (purchase) book = await listCashOfType(code, "expense");
+  } catch {
+    return { flag: "2", purchase: null, owed: null };
+  }
+  if (!purchase) return { flag: "nobill", purchase: null, owed: null };
+  const owed = rewardDue(
+    { reward: purchase.reward, bills: purchase.bills.map((b) => b.no) },
+    book.map((row) => {
+      const d = (row.details || {}) as Record<string, unknown>;
+      const list = Array.isArray(d.bills) ? d.bills.map(String) : d.bill ? [String(d.bill)] : [];
+      return { type: String(row.type), void: !!row.void, category: String(d.category || ""), bills: list, amount: Math.round(Number(row.amount) || 0) };
+    }),
+  );
+  const flag = purchase.number_missing ? "nonumber" : purchase.reward <= 0 ? "noreward" : owed.due <= 0 ? "paid" : "";
+  return { flag, purchase, owed };
+}
+
 /**
  * Checks and stores one entry for `code` (already checked as a shop the person may record for). Returns "saved", or the
  * flag naming what was wrong. The fields used depend on the type; the others are ignored.
@@ -49,28 +78,11 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
   if (reward) {
     // A till-cash reward names a bill. The amount is not typed: it is the reward the till says the purchase earned, less
     // what is already recorded on its bills, so a reward can be neither invented nor paid twice.
-    const bill = cashText(formData.get("bill"), 40).toUpperCase();
+    const bill = cashText(formData.get("bill"), 40).toUpperCase().replace(/\s+/g, "");
     if (!bill) return "bill";
-    let purchase: Awaited<ReturnType<typeof getBillsRecent>>["purchases"][number] | undefined;
-    let book: CashDoc[] = [];
-    try {
-      const bills = await getBillsRecent();
-      purchase = bills.purchases.find((row) => row.loc === code && row.bills.some((b) => b.no.trim().toUpperCase() === bill));
-      if (purchase) book = await listCashOfType(code, "expense");
-    } catch {
-      return "2";
-    }
-    if (!purchase) return "nobill";
-    if (purchase.reward <= 0) return "noreward";
-    const owed = rewardDue(
-      { reward: purchase.reward, bills: purchase.bills.map((b) => b.no) },
-      book.map((row) => {
-        const d = (row.details || {}) as Record<string, unknown>;
-        const list = Array.isArray(d.bills) ? d.bills.map(String) : d.bill ? [String(d.bill)] : [];
-        return { type: String(row.type), void: !!row.void, category: String(d.category || ""), bills: list, amount: Math.round(Number(row.amount) || 0) };
-      }),
-    );
-    if (owed.due <= 0) return "paid";
+    const found = await findReward(code, bill);
+    if (found.flag) return found.flag;
+    const { purchase, owed } = found;
     amount = owed.due;
     // Finance may record a different amount with a written reason (the live dashboard's override): a slab that changed
     // after the sale, a reward agreed by hand. Nobody else can: for a shop the amount is always the slab's.

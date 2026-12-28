@@ -148,7 +148,7 @@ export async function TasksScore({ code, q }: { code: string; q: OutletsQuery })
             </CardContent>
           </Card>
           <p className="mt-2 text-xs text-muted-foreground">
-            ✓ on time · ◐ late (half) · ✗ missed · … not due yet · · not due that day. Walk by 13:00 (Fri 17:00); stock count by 16:00 Mon–Thu, 20:00 Fri; sales report, card settlement, expenses and rewards judged the next day; deposit two days on. Hover a mark for the time or the reason.
+            ✓ on time · ◐ late (half) · ✗ missed · … not due yet · · not due that day. Walk by 14:00 (Fri 17:00; 13:00 before 28 Dec 2026); stock count by 16:00 Mon–Thu, 20:00 Fri; sales report, card settlement, expenses and rewards judged the next day; deposit two days on. Hover a mark for the time or the reason.
           </p>
         </>
       ) : null}

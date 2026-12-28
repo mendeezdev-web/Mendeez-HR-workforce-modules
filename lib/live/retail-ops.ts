@@ -2,6 +2,7 @@ import { EXP_TOLERANCE, MAX_DAYS, OPS_CHECKS, POINTS, SHOPS } from "@/lib/consta
 import type { OpsCheck, OpsDay, OpsShop, RetailOps, RetailOpsCashDay, RetailOpsCfg, RetailOpsEntry, RetailOpsMark, Score, ShopCashFeed } from "@/lib/types";
 import { getShopCash } from "@/lib/live/shop-cash-feed";
 import { listCashStores } from "@/lib/records/shop-cash";
+import { dueByFor } from "@/lib/photo-walk/defs";
 import { walksBetween } from "@/lib/records/photo-walks";
 import { keysFor, monthKey, selfAuditConfig, selfAuditDoc, warmSelfAudit } from "@/lib/records/self-audit";
 import { cardSettled } from "@/lib/shop-cash-rules";
@@ -48,10 +49,6 @@ function deadlineFor(date: string, cfg: RetailOpsCfg) {
   return isoDow(date) === 5 && cfg.friday ? cfg.friday : cfg.deadline;
 }
 
-function walkDue(date: string) {
-  return isoDow(date) === 5 ? "17:00" : "13:00";
-}
-
 function dayStatus(day: Record<string, unknown> | null, date: string, today: string) {
   if (!day) return date < today ? "missed" : "pending";
   if (day.status === "closed") return day.on_time ? "on_time" : "late";
@@ -62,11 +59,11 @@ function dayStatus(day: Record<string, unknown> | null, date: string, today: str
 function judgeWalk(walk: { status?: string; finished_at?: string } | null, date: string, today: string, now: string): RetailOpsMark {
   if (walk && walk.status === "done" && walk.finished_at) {
     const at = String(walk.finished_at).slice(11, 16);
-    return { st: String(walk.finished_at).slice(0, 10) > date || at > walkDue(date) ? "late" : "pass", at };
+    return { st: String(walk.finished_at).slice(0, 10) > date || at > dueByFor(date) ? "late" : "pass", at };
   }
   if (date < today) return { st: "fail", note: walk ? "Started, not finished" : "Not done" };
-  if (now < walkDue(date)) return { st: "pending" };
-  return { st: "fail", note: walk ? `Still open after ${walkDue(date)}` : `Not started by ${walkDue(date)}` };
+  if (now < dueByFor(date)) return { st: "pending" };
+  return { st: "fail", note: walk ? `Still open after ${dueByFor(date)}` : `Not started by ${dueByFor(date)}` };
 }
 
 function judgeCount(status: string, working: boolean, date: string, today: string, now: string, deadline: string): RetailOpsMark {

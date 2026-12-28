@@ -1,7 +1,7 @@
 // The photo-walk rules as pure functions: which pictures a shop takes on a day, the GPS flags, the cut-off times and the
 // skip rules. Ported from finance-dashboard/api/_lib/pwalk_defs.js. The data (rubrics, profiles, limits) is in defs-data.ts,
 // generated from the old file, so it is copied exactly.
-import { DUE_BY, DUE_BY_FRIDAY, GPS_BLOCK_M, GPS_OK_M, KEY_STATIONS, OPTIONAL_STATIONS, PROFILES, SHOP_PROFILE, STATIONS, STORE_EXCLUDE, VISIT_PLAN, WEEKLY_STATIONS } from "@/lib/constants";
+import { DUE_BY, DUE_BY_BEFORE, DUE_BY_FRIDAY, DUE_BY_FROM, GPS_BLOCK_M, GPS_OK_M, KEY_STATIONS, OPTIONAL_STATIONS, PROFILES, SHOP_PROFILE, STATIONS, STORE_EXCLUDE, VISIT_PLAN, WEEKLY_STATIONS } from "@/lib/constants";
 import type { GpsFlag, StationBase } from "@/lib/types";
 
 export function profileFor(store: string): string {
@@ -97,7 +97,9 @@ export function planFromKeys(store: string, keys: string[], extras: string[] = [
 /** The cut-off for a walk date (PKT): Friday has its own; anything unparseable falls back to the weekday cut-off. */
 export function dueByFor(date: string): string {
   const d = new Date(String(date || "").slice(0, 10) + "T00:00:00Z");
-  return !isNaN(d.getTime()) && d.getUTCDay() === 5 ? DUE_BY_FRIDAY : DUE_BY;
+  if (isNaN(d.getTime())) return DUE_BY;
+  if (d.getUTCDay() === 5) return DUE_BY_FRIDAY;
+  return d.toISOString().slice(0, 10) < DUE_BY_FROM ? DUE_BY_BEFORE : DUE_BY;
 }
 
 /** Metres between two GPS points. */

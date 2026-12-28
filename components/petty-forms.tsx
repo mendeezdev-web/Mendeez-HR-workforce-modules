@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RewardBillFields } from "@/components/reward-bill";
 import { ExpenseCategory, SaveButton, SlipField } from "@/components/cash-forms";
 import { addPettyExpense, setPettyFloat } from "@/lib/actions/petty-cash";
 
@@ -46,10 +47,7 @@ export function ExpenseForm({ code, today }: { code: string; today: string }) {
           <ExpenseCategory value={category} onChange={setCategory} />
           {reward ? (
             <>
-              <Field label="Bill no. of the purchase">
-                <Input name="bill" required maxLength={40} placeholder="e.g. SMDT-051226-0007" />
-              </Field>
-              <p className="text-sm text-muted-foreground"><Info label="How this works">The amount is the reward the till says this purchase earned, less anything already paid on its bills.</Info></p>
+              <RewardBillFields key={code} store={code} />
             </>
           ) : (
             <>

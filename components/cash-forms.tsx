@@ -6,6 +6,7 @@ import type { CashFormsAction, CashType } from "@/lib/types";
 import { useState, type ChangeEvent } from "react";
 import { useFormStatus } from "react-dom";
 import { LoaderCircle } from "lucide-react";
+import { RewardBillFields } from "@/components/reward-bill";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -125,6 +126,7 @@ export function CashNotice({ flag }: { flag: string | undefined }) {
     nobill: ["red", "That bill is not in this shop's till figures since the 1st of last month. Check the number, or try after the next refresh."],
     override: ["red", "A different reward amount needs both the amount and the reason (at least 8 letters). Nothing was saved."],
     overridewho: ["red", "Only finance can record a reward amount different from the slab. Leave those two fields empty."],
+    nonumber: ["red", "No valid customer number is on that bill in GTech, so it earns no staff till reward (rule from 1 December 2026). Nothing was saved."],
     noreward: ["red", "That purchase is below the lowest reward slab, so it earns no till reward."],
     paid: ["red", "The reward on that purchase is already recorded in full."],
     rewardphoto: ["red", "A staff till reward needs a photo of the bill. Attach the photo, then save again. Nothing was saved."],
@@ -290,11 +292,7 @@ export function CashEntryForm({
               <ExpenseCategory value={category} onChange={setCategory} />
               {reward ? (
                 <>
-                  <Label className={FIELD}>
-                    Bill no. of the purchase
-                    <Input name="bill" required maxLength={40} placeholder="e.g. SMDT-051226-0007" />
-                  </Label>
-                  <p className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-1"><Info label="How this works">The amount is the reward the till says this purchase earned, less anything already paid on its bills.</Info></p>
+                  <RewardBillFields key={lockedCode || store} store={lockedCode || store} />
                   {finance ? (
                     <>
                       <Label className={FIELD}>

@@ -1,6 +1,7 @@
 import { OUTLET_WALK_STATION, RED_AFTER } from "@/lib/constants";
 import type { OutletWalkDefect, OutletWalkPack, OutletWalkStation, OutletWalkWalk, VisitView, WalkDay, WalkDefect, WalkIssue } from "@/lib/types";
 import { defectDocsOfShop, pinsByStore, walksOfShop } from "@/lib/records/photo-walks";
+import { dueByFor } from "@/lib/photo-walk/defs";
 import { shopByCode } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
@@ -76,7 +77,6 @@ export async function getOutletWalk(code: string, rawDate?: string) {
   const pack = await load(code, date);
   const pin = pack.pins[code];
   const walk = pack.walks.find((row) => row.store === code && row.date === date && row.role !== "asm") || null;
-  const dueDate = new Date(date + "T00:00:00Z");
   const remarks = walk?.remarks || {};
   const answer = (key: string, ok: boolean | null, detail: string) => ({ label: key, ok, detail: detail.slice(0, 120) });
   const opening = remarks.opening || {};
@@ -143,7 +143,7 @@ export async function getOutletWalk(code: string, rawDate?: string) {
   return {
     ...base,
     visit,
-    due: dueDate.getUTCDay() === 5 ? "17:00" : "13:00",
+    due: dueByFor(date),
     pin: !pin ? "none" : pin.provisional ? "provisional" : "confirmed",
     day: {
       status: walk?.status === "done" ? "done" : walk ? "open" : "none",

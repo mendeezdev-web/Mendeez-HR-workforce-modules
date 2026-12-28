@@ -9829,3 +9829,20 @@ export type Cheque = ChequeFields & {
 
 /** What the picture reader found. A box it could not read is empty. */
 export type ChequeRead = { issue_date: string; vendor: string; amount: string };
+
+/** The answer to "Check the bill" on the staff till reward form. `flag` is "" when the reward can be paid, else why not. */
+export type RewardCheck = {
+  flag: string;
+  purchase?: {
+    day: string;
+    customer: string;
+    phone: string;
+    sellers: { name: string; pct: number; rs: number }[];
+    bills: { no: string; time: string; net: number; cash: number; card: number }[];
+    net: number;
+    reward: number;
+    paid: number;
+    due: number;
+    what: string;
+  };
+};

@@ -64,8 +64,8 @@ export async function GET(req: Request) {
         : [["the commission ledger could not be read, so the purchases are not listed"]]),
       blank,
       ["ENTRIES"],
-      ["day", "entry", "kind", "amount", "bank or head", "reference or what", "by", "recorded at", "note"],
-      ...entries.map((e) => [e.date, e.id, isReward(e) ? "Staff till reward" : ENTRY_LABELS[e.type] || e.type, e.amount, e.bank || e.categoryName, e.ref || e.what || e.batch, e.by, e.at, e.note]),
+      ["day", "entry", "kind", "amount", "bank or head", "reference or what", "by", "recorded at", "note", "bill no."],
+      ...entries.map((e) => [e.date, e.id, isReward(e) ? "Staff till reward" : ENTRY_LABELS[e.type] || e.type, e.amount, e.bank || e.categoryName, e.ref || e.what || e.batch, e.by, e.at, e.note, e.type === "expense" ? e.bills.join(" + ") : ""]),
     ],
     `cash-${shop.code}-${from}-${to}.csv`,
   );

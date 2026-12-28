@@ -2,11 +2,8 @@ import { ESCALATE_DAYS, FRESH_MS_1_MIN, RED_AFTER, RETAIL_VISITS_STALE_MS, RULE_
 import type { DefectRaw, PhotoWalksWalkDoc, RetailVisits, RetailVisitsIssue, RetailVisitsWalk, VisitDefect, VisitShop } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { defectSummaries, pinsByStore, walkSummariesBetween } from "@/lib/records/photo-walks";
+import { dueByFor } from "@/lib/photo-walk/defs";
 import { addDays, pktToday } from "@/lib/services/dates";
-
-function dueBy(day: string) {
-  return new Date(day + "T00:00:00Z").getUTCDay() === 5 ? "17:00" : "13:00";
-}
 
 function ageOf(opened: string, today: string) {
   const day = String(opened || "").slice(0, 10);
@@ -159,7 +156,7 @@ async function loadRetailVisits(): Promise<RetailVisits> {
       why,
       week,
       walked: weekWalks.length,
-      onTime: weekWalks.filter((walk) => walk.finished_at && walk.finished_at.slice(11, 16) <= dueBy(walk.date || "")).length,
+      onTime: weekWalks.filter((walk) => walk.finished_at && walk.finished_at.slice(11, 16) <= dueByFor(walk.date || "")).length,
       condition: weekCondition,
       critical: weekWalks.reduce((sum, walk) => sum + (walk.scores?.critical || 0), 0),
       visitDate: last?.date || null,

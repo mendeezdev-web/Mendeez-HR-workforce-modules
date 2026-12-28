@@ -1,7 +1,7 @@
 // What a shop can record in its cash book, and which fields each kind of entry needs. Plain data, no server imports,
 // so the client form and the server action read the same list.
 
-import { CARD_SLIP_ONLY_FROM, CASH_ADD_TYPES_NEED_COUNT, CASH_FIX_DAYS, CASH_FIX_TYPES, CASH_PETTY_TYPES, PETTY_GRACE_DAYS } from "@/lib/constants";
+import { CARD_SLIP_ONLY_FROM, CASH_ADD_TYPES_NEED_COUNT, CASH_FIX_DAYS, CASH_FIX_TYPES, CASH_PETTY_TYPES, PETTY_GRACE_DAYS, REWARD_NUMBER_FROM } from "@/lib/constants";
 import type { CashDoc, CashRuleEntry, DupEntry, RewardEntry } from "@/lib/types";
 
 /**
@@ -117,6 +117,11 @@ export function slipFarFromTill(amount: number, till: { till: number; partial: b
   const gap = amount - till.till;
   const margin = Math.max(1000, Math.round(till.till * 0.1));
   return till.partial ? gap < -margin : Math.abs(gap) > margin;
+}
+
+/** From REWARD_NUMBER_FROM a purchase with no valid customer number on any of its bills earns no staff till reward. */
+export function rewardNeedsNumber(day: string, hasNumber: boolean) {
+  return !hasNumber && day >= REWARD_NUMBER_FROM;
 }
 
 function normBill(value: string) {

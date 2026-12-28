@@ -52,10 +52,12 @@ describe("stationDef", () => {
 });
 
 describe("dueByFor", () => {
-  it("is 1 pm on a weekday and 5 pm on a Friday", () => {
-    expect(dueByFor(MONDAY)).toBe("13:00");
+  it("is 2 pm on a weekday from 28 Dec 2026, 1 pm before that, and 5 pm on a Friday", () => {
+    expect(dueByFor("2026-12-27")).toBe("13:00");
+    expect(dueByFor("2026-12-28")).toBe("14:00");
+    expect(dueByFor("2027-01-01")).toBe("17:00");
     expect(dueByFor(FRIDAY)).toBe("17:00");
-    expect(dueByFor("not a date")).toBe("13:00");
+    expect(dueByFor("not a date")).toBe("14:00");
   });
 });
 

@@ -1,3 +1,4 @@
+import { rewardNeedsNumber } from "@/lib/shop-cash-rules";
 import { FRESH_MS_5_MIN, NAME_PLACEHOLDERS, PURCHASE_WINDOW_MIN, RM_PAY_KEY, SERVE_STALE } from "@/lib/constants";
 import type { BountyLedgerRow, CommissionBountyRules, CommissionFeed, CommissionFeedBill, CommissionFeedModel, CommissionFeedPack, CommissionManager, CommissionStaff, Meta, Purchase, RawRecord, RmPayDoc, Seller, TillLedgerRow, V2 } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
@@ -127,6 +128,11 @@ function paidBase(row: { net: number; onacct: number }) {
 function cashReward(model: CommissionFeedModel, amount: number) {
   for (const slab of model.slabs) if (amount >= slab.min) return slab.bonus;
   return 0;
+}
+
+/** The till reward a purchase earns: the slab's, or nothing when the customer's number is missing (rewardNeedsNumber). */
+function purchaseReward(model: CommissionFeedModel, purchase: Purchase) {
+  return rewardNeedsNumber(purchase.d, purchase.phones.size > 0) ? 0 : cashReward(model, paidBase(purchase));
 }
 
 function mgrBand(model: CommissionFeedModel, shopTarget: number) {
@@ -335,7 +341,7 @@ function buildPurchases(model: CommissionFeedModel, rows: RawRecord[], meta: Map
       if (sellersOnBills.length > 1) flags.push("different salespeople on the bills");
       if (purchase.names.size === 0 && purchase.phones.size === 0) flags.push("no customer name or number on any bill");
     }
-    if (cashReward(model, paidBase(purchase)) >= 2000) flags.push("reward Rs 2,000 or more - check the receipts");
+    if (purchaseReward(model, purchase) >= 2000) flags.push("reward Rs 2,000 or more - check the receipts");
     if (purchase.sellers.length > 1) {
       const parts = [...purchase.sellers]
         .sort((a, b) => b.net - a.net)
@@ -386,14 +392,15 @@ function findNotCombined(model: CommissionFeedModel, purchases: Purchase[]) {
     for (const purchase of group) {
       net += purchase.net;
       onacct += purchase.onacct;
-      now += cashReward(model, paidBase(purchase));
+      now += purchaseReward(model, purchase);
       if (cust === "" && purchase.cust !== "") cust = purchase.cust;
       for (const bill of [...purchase.bills].sort((a, b) => a.et.getTime() - b.et.getTime())) {
         bills.push({ no: bill.no, t: `${String(bill.et.getUTCHours()).padStart(2, "0")}:${String(bill.et.getUTCMinutes()).padStart(2, "0")}`, net: Math.round(bill.net) });
         times.push(bill.et);
       }
     }
-    const would = cashReward(model, Math.max(0, net - onacct));
+    const hasNumber = group.some((purchase) => purchase.phones.size > 0);
+    const would = rewardNeedsNumber(group[0].d, hasNumber) ? 0 : cashReward(model, Math.max(0, net - onacct));
     if (would <= now) continue;
     const sorted = [...times].sort((a, b) => a.getTime() - b.getTime());
     let gap = 0;
@@ -588,10 +595,11 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
   const bigByCode = new Map<string, number>();
   const bigNetByCode = new Map<string, number>();
   for (const purchase of purchases) {
-    const reward = cashReward(model, paidBase(purchase));
+    const reward = purchaseReward(model, purchase);
     for (const share of sellerShares(purchase, reward)) {
       cashByCode.set(share.code, (cashByCode.get(share.code) || 0) + share.rs);
-      if (reward > 0) {
+      // the big-bill count is about the size of the bill, so a missing customer number does not lower it
+      if (cashReward(model, paidBase(purchase)) > 0) {
         bigByCode.set(share.code, (bigByCode.get(share.code) || 0) + 1);
         bigNetByCode.set(share.code, (bigNetByCode.get(share.code) || 0) + (share.net !== 0 ? Math.max(0, share.net) : (paidBase(purchase) * share.pct) / 100));
       }
@@ -837,7 +845,7 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
   const shopLabel = (code: string) => shopName.get(code) || code;
   const till: TillLedgerRow[] = [];
   for (const purchase of purchases) {
-    const reward = cashReward(model, paidBase(purchase));
+    const reward = purchaseReward(model, purchase);
     if (reward <= 0) continue;
     const billNos = [...purchase.bills].sort((a, b) => a.et.getTime() - b.et.getTime()).map((bill) => bill.no);
     till.push({
@@ -1037,7 +1045,7 @@ export async function getBillsRecent(): Promise<{
     loc: string; shop: string; d: string; cust: string; phone: string; match: string; code: string; name: string; shared: boolean;
     sellers: { code: string; name: string; net: number; pct: number; rs: number }[];
     bills: { no: string; t: string; net: number; cash: number; card: number; redeem: number; items: number; free: number; sellers: { code: string; name: string; net: number }[] }[];
-    net: number; cash: number; card: number; span_min: number; reward: number; paid_base: number; redeem: number; flags: string[]; max_gap_min: number;
+    net: number; cash: number; card: number; span_min: number; reward: number; number_missing: boolean; paid_base: number; redeem: number; flags: string[]; max_gap_min: number;
   }[];
   not_combined: { loc: string; d: string; key: string; cust: string; bills: { no: string; t: string; net: number }[]; net: number; would_reward: number; now_reward: number; gap_min: number }[];
 }> {
@@ -1103,7 +1111,8 @@ FROM tblPosMst WHERE BillDate >= ${sqlText(fmtR)} AND BillDate < ${sqlText(tomor
     purchases: purchases.map((purchase) => {
       // a purchase is rewarded at the rates of its own month (the archive, when that month has one), not today's
       const month = purchase.d.slice(0, 7);
-      const reward = cashReward(month === activeKey ? model : modelOf(v2, month), paidBase(purchase));
+      const rates = month === activeKey ? model : modelOf(v2, month);
+      const reward = purchaseReward(rates, purchase);
       return {
         loc: purchase.loc,
         shop: shopName.get(purchase.loc) || purchase.loc,
@@ -1131,6 +1140,8 @@ FROM tblPosMst WHERE BillDate >= ${sqlText(fmtR)} AND BillDate < ${sqlText(tomor
         card: Math.round(purchase.card),
         span_min: Math.round(minutes(purchase.last_et, purchase.first_et)),
         reward,
+        // the size of the bill would earn a reward, but no valid customer number is on it
+        number_missing: reward <= 0 && cashReward(rates, paidBase(purchase)) > 0,
         paid_base: Math.round(paidBase(purchase)),
         redeem: Math.round(purchase.redeem),
         flags: purchase.flags,
