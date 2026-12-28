@@ -119,9 +119,9 @@ export function slipFarFromTill(amount: number, till: { till: number; partial: b
   return till.partial ? gap < -margin : Math.abs(gap) > margin;
 }
 
-/** From REWARD_NUMBER_FROM a purchase with no valid customer number on any of its bills earns no staff till reward. */
-export function rewardNeedsNumber(day: string, hasNumber: boolean) {
-  return !hasNumber && day >= REWARD_NUMBER_FROM;
+/** From REWARD_NUMBER_FROM a purchase earns a staff till reward only when every one of its bills has a valid customer number ("" = none). */
+export function rewardNeedsNumber(day: string, numbers: string[]) {
+  return numbers.some((number) => !number) && day >= REWARD_NUMBER_FROM;
 }
 
 function normBill(value: string) {

@@ -130,9 +130,9 @@ function cashReward(model: CommissionFeedModel, amount: number) {
   return 0;
 }
 
-/** The till reward a purchase earns: the slab's, or nothing when the customer's number is missing (rewardNeedsNumber). */
+/** The till reward a purchase earns: the slab's, or nothing when a bill has no customer number (rewardNeedsNumber). */
 function purchaseReward(model: CommissionFeedModel, purchase: Purchase) {
-  return rewardNeedsNumber(purchase.d, purchase.phones.size > 0) ? 0 : cashReward(model, paidBase(purchase));
+  return rewardNeedsNumber(purchase.d, purchase.bills.map((bill) => bill.phone)) ? 0 : cashReward(model, paidBase(purchase));
 }
 
 function mgrBand(model: CommissionFeedModel, shopTarget: number) {
@@ -399,8 +399,8 @@ function findNotCombined(model: CommissionFeedModel, purchases: Purchase[]) {
         times.push(bill.et);
       }
     }
-    const hasNumber = group.some((purchase) => purchase.phones.size > 0);
-    const would = rewardNeedsNumber(group[0].d, hasNumber) ? 0 : cashReward(model, Math.max(0, net - onacct));
+    const numbers = group.flatMap((purchase) => purchase.bills.map((bill) => bill.phone));
+    const would = rewardNeedsNumber(group[0].d, numbers) ? 0 : cashReward(model, Math.max(0, net - onacct));
     if (would <= now) continue;
     const sorted = [...times].sort((a, b) => a.getTime() - b.getTime());
     let gap = 0;
@@ -1140,7 +1140,7 @@ FROM tblPosMst WHERE BillDate >= ${sqlText(fmtR)} AND BillDate < ${sqlText(tomor
         card: Math.round(purchase.card),
         span_min: Math.round(minutes(purchase.last_et, purchase.first_et)),
         reward,
-        // the size of the bill would earn a reward, but no valid customer number is on it
+        // the size of the bill would earn a reward, but one of its bills has no valid customer number
         number_missing: reward <= 0 && cashReward(rates, paidBase(purchase)) > 0,
         paid_base: Math.round(paidBase(purchase)),
         redeem: Math.round(purchase.redeem),

@@ -47,9 +47,11 @@ describe("staff till reward needs a customer number", () => {
   beforeEach(() => insert.mockClear());
 
   it("applies to sales from 1 December 2026", () => {
-    expect(rewardNeedsNumber("2026-11-30", false)).toBe(false);
-    expect(rewardNeedsNumber("2026-12-01", false)).toBe(true);
-    expect(rewardNeedsNumber("2026-12-01", true)).toBe(false);
+    expect(rewardNeedsNumber("2026-11-30", [""])).toBe(false);
+    expect(rewardNeedsNumber("2026-12-01", [""])).toBe(true);
+    expect(rewardNeedsNumber("2026-12-01", ["03001234567"])).toBe(false);
+    // a split purchase needs the number on every bill, not just one
+    expect(rewardNeedsNumber("2026-12-01", ["", "03001234567"])).toBe(true);
   });
   it("refuses the reward when the number is missing, and writes nothing", async () => {
     bills.mockResolvedValue(purchase(0, true));
