@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseOrder, cleanNewTask, completedAfter, taskKpis } from "@/lib/tasks-rules";
+import { baseOrder, cleanNewTask, completedAfter, mayTask, taskKpis } from "@/lib/tasks-rules";
 import type { Task } from "@/lib/types";
 
 const t = (o: Partial<Task>): Task => ({ id: "1", title: "x", team: "finance", owner: "a@example.test", due: "", priority: "medium", status: "todo", at: "2026-12-01T00:00:00.000Z", completedAt: "", ...o }) as Task;
@@ -20,6 +20,17 @@ describe("cleanNewTask", () => {
   it("keeps a due date only as YYYY-MM-DD and cuts the title at 200", () => {
     expect(cleanNewTask({ ...ok, due: "next week" })?.due).toBe("");
     expect(cleanNewTask({ ...ok, title: "a".repeat(300) })?.title).toHaveLength(200);
+  });
+});
+
+describe("mayTask", () => {
+  const task = { owner: "a@example.test", createdBy: "b@example.test", assignedBy: "" };
+  it("shares the whole list with head office", () => expect(mayTask(task, "z@example.test", "")).toBe(true));
+  it("gives a shop login only what it was given or made", () => {
+    expect(mayTask(task, "A@example.test", "001")).toBe(true);
+    expect(mayTask(task, "b@example.test", "001")).toBe(true);
+    expect(mayTask(task, "z@example.test", "001")).toBe(false);
+    expect(mayTask(task, "", "001")).toBe(false);
   });
 });
 

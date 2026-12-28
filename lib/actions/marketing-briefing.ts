@@ -1,13 +1,13 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { requireModule } from "@/lib/access";
+import { requireWrite } from "@/lib/access";
 import { briefingFor } from "@/lib/live/marketing-briefing";
 import { pktToday } from "@/lib/services/dates";
 
 /** Writes today's briefing again from live data. Module marketing only. */
 export async function regenerateBriefing() {
-  await requireModule("marketing");
+  await requireWrite("marketing");
   let flag = "ok";
   try {
     await briefingFor(pktToday(), { regenerate: true });

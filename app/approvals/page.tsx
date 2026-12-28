@@ -11,6 +11,8 @@ import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { listApprovals } from "@/lib/records/approvals";
 import { requireModule } from "@/lib/access";
+import { mayCancel, mayDecide } from "@/lib/approval-rules";
+import type { Approval } from "@/lib/types";
 import Link from "next/link";
 import { approvesExpenses, waitingCount } from "@/lib/services/admin-expenses";
 
@@ -23,6 +25,10 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
   const email = await requireModule("approvals");
   const q = await searchParams;
   const mine = (raisedBy: string) => raisedBy.trim().toLowerCase() === email.trim().toLowerCase();
+  const may = (a: Approval) => [
+    ...(!mine(a.raisedBy) && mayDecide(email, a.type) ? [{ value: "approved", label: "Approve" }, { value: "rejected", label: "Reject", destructive: true }] : []),
+    ...(mayCancel(email, a.raisedBy) ? [{ value: "cancelled", label: "Cancel" }] : []),
+  ];
   const items = await listApprovals();
   // Ata Sb also approves the admin expense sheet (bug doc tab 78): show what is waiting there
   const expenses = approvesExpenses(email) ? await waitingCount() : null;
@@ -49,6 +55,8 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
           <CardContent>
             {q.e === "own"
               ? "You raised that request, so someone else must approve or reject it. You can still cancel it."
+              : q.e === "who"
+              ? "That request is for someone else to decide. Nothing was changed."
               : "That request was not saved. A refund needs a reason, and a closed request cannot be decided again."}
           </CardContent>
         </Card>
@@ -73,18 +81,16 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
                 <p className="font-medium">{a.title}</p>
                 <p className="text-muted-foreground mt-1">{label[a.type]}{a.amount != null ? ` · Rs ${pkr.format(a.amount)}` : ""} · {a.raisedAt.slice(0, 10)}</p>
                 {a.note ? <ReadMore className="mt-2" lines={2} text={a.note} /> : null}
-                <form id={`approval-${a.id}`} action={decide} className="mt-3 flex flex-wrap items-center gap-2">
-                  <input type="hidden" name="id" value={a.id} />
-                  <Input name="note" placeholder="Decision note" className="w-56" />
-                  {mine(a.raisedBy) ? (
-                    <>
-                      <SubmitMenu form={`approval-${a.id}`} label="Decide" name="status" items={[{ value: "cancelled", label: "Cancel" }]} />
-                      <span className="text-xs text-muted-foreground">You raised this. Someone else must approve it.</span>
-                    </>
-                  ) : (
-                    <SubmitMenu form={`approval-${a.id}`} label="Decide" name="status" items={[{ value: "approved", label: "Approve" }, { value: "rejected", label: "Reject", destructive: true }, { value: "cancelled", label: "Cancel" }]} />
-                  )}
-                </form>
+                {may(a).length ? (
+                  <form id={`approval-${a.id}`} action={decide} className="mt-3 flex flex-wrap items-center gap-2">
+                    <input type="hidden" name="id" value={a.id} />
+                    <Input name="note" placeholder="Decision note" className="w-56" />
+                    <SubmitMenu form={`approval-${a.id}`} label="Decide" name="status" items={may(a)} />
+                    {mine(a.raisedBy) ? <span className="text-xs text-muted-foreground">You raised this. Someone else must approve it.</span> : null}
+                  </form>
+                ) : (
+                  <p className="mt-2 text-xs text-muted-foreground">Waiting for the person who approves this type.</p>
+                )}
               </CardContent>
             </Card>
           </li>

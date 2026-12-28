@@ -8,8 +8,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { saveTask } from "@/lib/actions/tasks";
-import { directory, person, requireModule } from "@/lib/access";
+import { directory, person, requireModule, shopLock } from "@/lib/access";
 import { getTask } from "@/lib/records/tasks";
+import { mayTask } from "@/lib/tasks-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   const { id } = await params;
   const q = await searchParams;
   const task = await getTask(decodeURIComponent(id));
-  if (!task) notFound();
+  if (!task || !mayTask(task, email, shopLock(email))) notFound();
   const people = directory().filter((p) => p.active && !p.shop).map((p) => ({ email: p.email, name: p.name }));
   const lines = [
     task.createdBy || task.assignedBy ? `Given by ${nameOf(task.createdBy || task.assignedBy)} on ${when(task.at)}` : `Made on ${when(task.at)}`,

@@ -9,10 +9,12 @@ import { supabaseBase, supabaseRequest, supabaseServiceAuth } from "@/lib/live/a
 import { dbSelect } from "@/lib/api/db";
 import { markEnded } from "@/lib/services/user-activity";
 
-/** The client's address. Cloudflare's header first, then the first hop of x-forwarded-for, then x-real-ip. */
+/**
+ * The client's address: the first hop of x-forwarded-for, then x-real-ip. Vercel writes both itself, so a caller cannot
+ * choose them. cf-connecting-ip is not read: the domain points straight at Vercel, so anyone could send that header and
+ * get a fresh sign-in limit with every request.
+ */
 export function clientIp(h: Headers): string {
-  const cf = h.get("cf-connecting-ip");
-  if (cf) return cf.trim();
   const fwd = h.get("x-forwarded-for");
   if (fwd) return fwd.split(",")[0].trim();
   return (h.get("x-real-ip") || "").trim();

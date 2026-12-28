@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireModule } from "@/lib/access";
+import { requireWrite } from "@/lib/access";
 import { addPost, deleteInfluencer, saveInfluencer } from "@/lib/live/marketing-influencers";
 import { marketingPolicies, proposePolicyChange } from "@/lib/live/marketing-policies";
 import { deleteSpendItem, saveSpendItem } from "@/lib/live/marketing-spend";
@@ -28,7 +28,7 @@ function done(path: string): never {
 }
 
 export async function saveInfluencerAction(formData: FormData) {
-  const email = await requireModule("marketing");
+  const email = await requireWrite("marketing");
   const raw = text(formData, "id");
   try {
     await saveInfluencer(raw ? Number(raw) : null, {
@@ -49,7 +49,7 @@ export async function saveInfluencerAction(formData: FormData) {
 }
 
 export async function deleteInfluencerAction(formData: FormData) {
-  await requireModule("marketing");
+  await requireWrite("marketing");
   const raw = text(formData, "id");
   try {
     if (text(formData, "confirm") !== "yes") throw new Error("Tick the box to confirm the delete.");
@@ -62,7 +62,7 @@ export async function deleteInfluencerAction(formData: FormData) {
 }
 
 export async function logInfluencerPostAction(formData: FormData) {
-  const email = await requireModule("marketing");
+  const email = await requireWrite("marketing");
   const raw = text(formData, "influencer_id");
   try {
     await addPost(Number(raw), {
@@ -85,7 +85,7 @@ export async function logInfluencerPostAction(formData: FormData) {
 }
 
 export async function saveSpendItemAction(formData: FormData) {
-  const email = await requireModule("marketing");
+  const email = await requireWrite("marketing");
   const raw = text(formData, "id");
   try {
     await saveSpendItem(raw ? Number(raw) : null, {
@@ -107,7 +107,7 @@ export async function saveSpendItemAction(formData: FormData) {
 }
 
 export async function deleteSpendItemAction(formData: FormData) {
-  await requireModule("marketing");
+  await requireWrite("marketing");
   const raw = text(formData, "id");
   try {
     if (text(formData, "confirm") !== "yes") throw new Error("Tick the box to confirm the delete.");
@@ -122,7 +122,7 @@ export async function deleteSpendItemAction(formData: FormData) {
 // Answers one unanswered question on a policy. The answer is saved as a pending proposal, as the legacy tab did.
 // The policy and the question are looked up on the server, so the form cannot point at anything else.
 export async function answerPolicyGapAction(formData: FormData) {
-  const email = await requireModule("marketing");
+  const email = await requireWrite("marketing");
   const policyId = text(formData, "policy_id");
   const index = Number(text(formData, "index"));
   const answer = text(formData, "answer").trim();
@@ -141,7 +141,7 @@ export async function answerPolicyGapAction(formData: FormData) {
 }
 
 export async function proposePolicyChangeAction(formData: FormData) {
-  const email = await requireModule("marketing");
+  const email = await requireWrite("marketing");
   const policyId = text(formData, "policy_id");
   try {
     await proposePolicyChange(policyId, text(formData, "change"), email);

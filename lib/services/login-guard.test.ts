@@ -24,7 +24,7 @@ vi.mock("@/lib/api/db", () => ({
 }));
 
 import { MAX_ATTEMPTS, MAX_ATTEMPTS_PER_LOGIN, attempts } from "@/lib/constants";
-import { allowAttempt, clearAttempts, limitsFor, lockedOut } from "./login-guard";
+import { allowAttempt, clearAttempts, limitsFor, lockedOut, SEND } from "./login-guard";
 
 const VICTIM = "owner@example.com";
 
@@ -43,6 +43,13 @@ describe("sign-in limits", () => {
     // the real person, from their own address, can still sign in
     expect(await lockedOut(VICTIM, "1.1.1.1")).toBe(false);
     expect(await allowAttempt(VICTIM, "1.1.1.1")).toBe(true);
+  });
+
+  it("counts code requests apart from the attempts to use a code", async () => {
+    for (let i = 0; i < MAX_ATTEMPTS; i++) expect(await allowAttempt(SEND + VICTIM, "9.9.9.9")).toBe(true);
+    expect(await allowAttempt(SEND + VICTIM, "9.9.9.9")).toBe(false);
+    expect(await allowAttempt(VICTIM, "9.9.9.9")).toBe(true);
+    expect(limitsFor(SEND + VICTIM, "9.9.9.9").map((l) => l.key)).not.toContain("ip:9.9.9.9");
   });
 
   it("still stops one login being guessed from many addresses", async () => {

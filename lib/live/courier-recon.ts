@@ -3,6 +3,7 @@
 // them (SalesReturn = 1), read-only, the same way lib/live/ecom-returns.ts and the old tools/refresh_courier.ps1 read
 // them. The order value shown on a pending item is the challan's NetSales in GTech (the old page used the Shopify
 // order value from its CN index, which this app does not have).
+import { userMessage } from "@/lib/services/errors";
 import { sqlText } from "@/lib/services/sql";
 import { COURIER_RECON_FRESH_S, FEED_FROM } from "@/lib/constants";
 import type { ClearLogEntry, Clear, CompactRow, CourierCat, FileRow, OldRun, OldRunPlan, PendingItem, RunLine, RunListItem, RunMeta, RunResult, RunRow, Shipment } from "@/lib/types";
@@ -155,7 +156,7 @@ export async function pendingItems(): Promise<{ items: PendingItem[]; live: bool
     }
     let shipments: Shipment[] | null = null;
     let error = "";
-    try { shipments = await courierShipments(); } catch (e) { error = e instanceof Error ? e.message : "GTech could not be read"; }
+    try { shipments = await courierShipments(); } catch (e) { error = userMessage(e, "GTech could not be read"); }
     const [clears, links, evidence] = await Promise.all([readClears(), readLinks(), readEvidence()]);
     const input = runs.map((r) => ({
       meta: { id: r.id, courier: r.courier, label: r.label, file_name: r.file_name, at: r.at, recheck_of: r.recheck_of, removed: !!r.removed } satisfies RunMeta,

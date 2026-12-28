@@ -20,9 +20,15 @@ const seal = (plain) => {
   return `enc1:${iv.toString("base64url")}:${c.getAuthTag().toString("base64url")}:${data.toString("base64url")}`;
 };
 
-const res = await fetch(`${base}/rest/v1/app_hr_bank?select=period,employee_id,bank_account&limit=100000`, { headers: h });
-if (!res.ok) { console.error("Could not read app_hr_bank:", res.status); process.exit(1); }
-const rows = await res.json();
+// Supabase returns at most 1,000 rows a request, so the table is read in pages.
+const rows = [];
+for (;;) {
+  const res = await fetch(`${base}/rest/v1/app_hr_bank?select=period,employee_id,bank_account&order=period.asc,employee_id.asc&limit=1000&offset=${rows.length}`, { headers: h });
+  if (!res.ok) { console.error("Could not read app_hr_bank:", res.status); process.exit(1); }
+  const page = await res.json();
+  if (!page.length) break;
+  rows.push(...page);
+}
 const todo = rows.filter((r) => r.bank_account && !r.bank_account.startsWith("enc1:"));
 console.log(`${rows.length} rows, ${rows.length - todo.length} already sealed or empty, ${todo.length} to seal.${write ? "" : " (nothing written; add --write)"}`);
 if (!write) process.exit(0);

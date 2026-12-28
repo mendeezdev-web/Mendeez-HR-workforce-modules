@@ -1,3 +1,4 @@
+import { mayCancel, mayDecide } from "@/lib/approval-rules";
 import { APPROVAL_TYPES } from "@/lib/constants";
 import type { Approval, ApprovalRow } from "@/lib/types";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
@@ -58,12 +59,20 @@ export class OwnApprovalError extends Error {
   }
 }
 
+/** Thrown when this login may not decide this type, or may not cancel someone else's request. */
+export class NotApproverError extends Error {
+  constructor() {
+    super("That request is for someone else to decide");
+  }
+}
+
 export async function decideApproval(id: string, status: "approved" | "rejected" | "cancelled", note: string, by: string) {
   const who = by.trim().toLowerCase();
   // Approve and reject need a second person. The raiser may still cancel their own request.
   // The raiser check is also in the update filter, so a hand-made form post cannot get round it.
-  const [row] = await dbSelect<ApprovalRow>("app_approvals", `select=raised_by&id=${eq(id)}`);
+  const [row] = await dbSelect<ApprovalRow>("app_approvals", `select=raised_by,type&id=${eq(id)}`);
   if (status !== "cancelled" && row && row.raised_by.trim().toLowerCase() === who) throw new OwnApprovalError();
+  if (row && !(status === "cancelled" ? mayCancel(who, row.raised_by) : mayDecide(who, row.type))) throw new NotApproverError();
   const notMine = status === "cancelled" ? "" : `&raised_by=neq.${encodeURIComponent(row?.raised_by ?? who)}`;
   const rows = await dbUpdate<ApprovalRow>("app_approvals", `id=${eq(id)}&status=${eq("pending")}${notMine}`, {
     status,

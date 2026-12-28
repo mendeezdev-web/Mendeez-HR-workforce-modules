@@ -1,12 +1,12 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { requireModule } from "@/lib/access";
+import { requireWrite } from "@/lib/access";
 import { saveMonthlyReport, writeMonthlyReport } from "@/lib/live/marketing-monthly";
 
 /** Writes the performance report for one finished month, then stores it. Module marketing only. */
 export async function runMonthlyReport(formData: FormData) {
-  await requireModule("marketing");
+  await requireWrite("marketing");
   const month = String(formData.get("month") || "");
   let flag = "ok";
   try {

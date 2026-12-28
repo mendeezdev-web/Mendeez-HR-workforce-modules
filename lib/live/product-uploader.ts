@@ -1,3 +1,4 @@
+import { userMessage } from "@/lib/services/errors";
 import { BANNED_TEXT, DRAFTS_TAKEN_NOTE, HTML_ESCAPE, MENDEEZ_BRAND_GUARDRAILS, NO_OPTION, PRODUCT_RULES, PRODUCT_UPLOADER_MAX_ROWS, PRODUCT_UPLOADER_SIZE_ORDER, SUPABASE_PAGE, TEMPLATE_COLUMNS } from "@/lib/constants";
 import type { AiCheck, AiRaw, Batch, BatchRow, ImageMedia, LookupVariant, ProductRow, ProductUploaderSizeRow, StoreMeta, UploadProduct } from "@/lib/types";
 import { DbError, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
@@ -17,7 +18,7 @@ import { centralUnitsByBarcode, fillMissingAlt, logPublish, setActiveAndPublishO
 
 const pkt = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
 const clean = (v: unknown, max = 300) => String(v == null ? "" : v).trim().slice(0, max);
-const errText = (e: unknown) => clean(e instanceof Error ? e.message : e, 300);
+const errText = (e: unknown) => clean(userMessage(e, "it did not answer. Try again in a minute."), 300);
 
 // ---- CSV ----------------------------------------------------------------------------------------------------------------------
 export function parseCsv(text: string): Record<string, string>[] {

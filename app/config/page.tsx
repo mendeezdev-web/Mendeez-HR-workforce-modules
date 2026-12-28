@@ -1,3 +1,4 @@
+import { userMessage } from "@/lib/services/errors";
 import { CONFIG_ERRORS, CONFIG_KEYS } from "@/lib/constants";
 import Link from "next/link";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -30,7 +31,7 @@ export default async function ConfigPage({
     try {
       row = await readAppConfigRow<unknown>(key);
     } catch (err) {
-      loadError = err instanceof Error ? err.message : "The setting could not be read.";
+      loadError = userMessage(err, "The setting could not be read.");
     }
   }
 

@@ -32,9 +32,9 @@ describe("session id in the cookie", () => {
 });
 
 describe("client address", () => {
-  it("prefers the Cloudflare header", () => {
+  it("ignores a Cloudflare header, which any caller can send", () => {
     const h = new Headers({ "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "198.51.100.2" });
-    expect(clientIp(h)).toBe("203.0.113.7");
+    expect(clientIp(h)).toBe("198.51.100.2");
   });
 
   it("takes the first hop of x-forwarded-for", () => {

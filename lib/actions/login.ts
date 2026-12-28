@@ -7,7 +7,7 @@ import { canSignIn } from "@/lib/access";
 import { readSessionId, SESSION_COOKIE_OPTIONS, signSession } from "@/lib/services/auth";
 import { passwordSignIn, sendSignInCode, verifyEmailCode } from "@/lib/services/email-code";
 import { clientIp, endLogin, startLogin } from "@/lib/services/login-log";
-import { allowAttempt, clearAttempts, lockedOut } from "@/lib/services/login-guard";
+import { allowAttempt, clearAttempts, lockedOut, SEND } from "@/lib/services/login-guard";
 import { recordEvent } from "@/lib/services/user-activity";
 import { mobileSignIn, normMobile } from "@/lib/services/staff-logins";
 import { person } from "@/lib/access";
@@ -41,6 +41,8 @@ export async function requestCode(formData: FormData) {
   const email = String(formData.get("email") || "").trim().toLowerCase();
   if (!EMAIL_RE.test(email)) redirect("/login?e=email");
   const now = String(Date.now());
+  // before the access check, so the answer is the same for an email that has no access
+  if (!(await allowAttempt(SEND + email, clientIp(await headers())))) redirect(codeStep(email, now, "locked"));
 
   if (await canSignIn(email)) {
     const result = await sendSignInCode(email);
@@ -80,7 +82,16 @@ const MFA_MS = 5 * 60_000;
 async function afterProof(email: string, method: "code" | "password", ip: string): Promise<never> {
   const owner = email === getConfig().ownerEmail;
   const role = person(email)?.role || "";
-  const keys = isPrivileged(role, owner) ? (await passkeysOf(email).catch(() => [])).length : 0;
+  // A key list that cannot be read stops the sign-in: treating it as "no keys" would skip the fingerprint step.
+  let keys = 0;
+  if (isPrivileged(role, owner)) {
+    try {
+      keys = (await passkeysOf(email, true)).length;
+    } catch (e) {
+      console.error("[login] key list not readable:", e instanceof Error ? e.message : "failed");
+      redirect("/login?e=keys");
+    }
+  }
   const decision: SignInDecision = decideSignIn({ role, isOwnerEmail: owner, method, ip, gate: parseGate(process.env.ADMIN_SIGNIN_IPS), requireKey: process.env.ADMIN_REQUIRE_KEY === "true", keys, passwordOk: passwordOkFor(email, process.env.BLOCK_ADMIN_PASSWORD, process.env.PASSWORD_OK_EMAILS) });
   if (decision === "network") {
     await noteFailure(email, "sign-in from outside the approved network", false);

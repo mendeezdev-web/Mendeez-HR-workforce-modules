@@ -3,10 +3,10 @@
 import { RETURN } from "@/lib/constants";
 import { redirect } from "next/navigation";
 import { saveInputs } from "@/lib/records/finance-inputs";
-import { requireModule } from "@/lib/access";
+import { requireWrite } from "@/lib/access";
 
 export async function saveFinanceInputs(formData: FormData) {
-  await requireModule("finance");
+  await requireWrite("finance");
   const month = String(formData.get("month") || "");
   const gstRaw = String(formData.get("inputGst") || "").replace(/,/g, "").trim();
   const adjRaw = String(formData.get("adjustment") || "").replace(/,/g, "").trim();

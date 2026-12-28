@@ -14,6 +14,7 @@ import { buildPayrollSnapshot, checkPayrollRows, payrollBankRows, payrollSummary
 import { forgetHr, hrCycleBefore, hrFullAccess, listHrCycles } from "@/lib/live/hr";
 import { hrBankAccess } from "@/lib/live/hr-bank";
 import { userMessage } from "@/lib/services/errors";
+import { sealField } from "@/lib/services/field-crypto";
 
 async function gate(): Promise<{ email: string } | { error: string }> {
   const email = await requireModule("hr");
@@ -72,7 +73,7 @@ export async function savePayrollUpload(period: string, rows: unknown, hasBank: 
   // bank details: replaced for the cycle only when the file has them and the uploader has the HR role
   let bankSaved: number | null = null;
   if (bankMode(who.email, checked.rows, !!hasBank) === "save") {
-    const bank = payrollBankRows(period, checked.rows).map((r) => ({ ...r, imported_at: now.toISOString() }));
+    const bank = payrollBankRows(period, checked.rows).map((r) => ({ ...r, bank_account: sealField(r.bank_account), imported_at: now.toISOString() }));
     try {
       await dbDelete("app_hr_bank", `period=${eq(period)}`);
       if (bank.length) await dbInsert("app_hr_bank", bank);

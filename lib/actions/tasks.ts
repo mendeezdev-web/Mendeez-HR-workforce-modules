@@ -2,8 +2,9 @@
 
 import type { Task } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { addTask, setTask, updateTask } from "@/lib/records/tasks";
-import { requireModule } from "@/lib/access";
+import { addTask, getTask, setTask, updateTask } from "@/lib/records/tasks";
+import { requireModule, shopLock } from "@/lib/access";
+import { mayTask } from "@/lib/tasks-rules";
 
 const field = (formData: FormData, name: string) => String(formData.get(name) || "");
 
@@ -33,11 +34,20 @@ export async function createTask(formData: FormData) {
   redirect("/tasks?saved=1");
 }
 
+/** Throws unless this login may change the task (a shop login: only its own). */
+async function ownTask(id: string, email: string) {
+  const shop = shopLock(email);
+  if (!shop) return;
+  const task = await getTask(id);
+  if (!task || !mayTask(task, email, shop)) throw new Error("That task is not yours");
+}
+
 /** Saves the edit form of one task. */
 export async function saveTask(formData: FormData) {
   const email = await requireModule("tasks");
   const id = field(formData, "id");
   try {
+    await ownTask(id, email);
     await updateTask(id, { ...fromForm(formData), answer: formData.has("answer") ? field(formData, "answer") : undefined }, email);
   } catch {
     redirect(`/tasks/${encodeURIComponent(id)}?e=1`);
@@ -49,6 +59,7 @@ export async function moveTask(formData: FormData) {
   const email = await requireModule("tasks");
   const status = field(formData, "status") as Task["status"];
   try {
+    await ownTask(field(formData, "id"), email);
     await setTask(field(formData, "id"), status, email);
   } catch {
     redirect("/tasks?e=1");
