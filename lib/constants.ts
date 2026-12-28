@@ -6434,7 +6434,7 @@ export const PETTY_SHEET_FILE_KEY = "petty_sheet_file:";
 export const PETTY_SHEET_PHOTO_KEY = "petty_sheet_photo:";
 export const PETTY_SHEETS_PAGE = "/admin-desk/petty-cash";
 
-/** The template's columns, in order. Every one must be on the sheet; only Remarks may be left empty on a line. */
+/** The template's columns, in order. Every one must be on the sheet; on a line only the amount must be filled in. */
 export const PETTY_SHEET_COLUMNS = [
   { key: "sr", label: "Sr. No.", width: 9 },
   { key: "date", label: "Date", width: 14, format: "date" },

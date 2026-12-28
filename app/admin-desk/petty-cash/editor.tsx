@@ -23,9 +23,9 @@ const FIELDS = [
   { key: "category", label: "Expense category", list: "petty-categories" },
   { key: "voucher", label: "Voucher / bill number" },
   { key: "description", label: "Expense description", max: 300, wide: true },
-  { key: "amount", label: "Amount (Rs)", mode: "decimal" },
+  { key: "amount", label: "Amount (Rs), required", mode: "decimal" },
   { key: "requested_by", label: "Requested by" },
-  { key: "remarks", label: "Remarks (optional)", max: 300, wide: true },
+  { key: "remarks", label: "Remarks", max: 300, wide: true },
 ] as const satisfies readonly { key: Exclude<keyof PettyDraftLine, "photos">; label: string; type?: string; list?: string; max?: number; mode?: "decimal"; wide?: boolean }[];
 
 const blank = (key: string, date: string): Row => ({ key, date, branch: "", category: "", description: "", voucher: "", amount: "", requested_by: "", remarks: "", photos: [] });

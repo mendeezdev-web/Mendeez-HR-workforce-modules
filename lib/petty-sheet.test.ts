@@ -34,7 +34,7 @@ describe("petty cash sheet", () => {
     const res = checkPettyRows([head, good, ["1", "2027-01-01", "Ocean Mall", "", "x", "v-1", "abc", "P", ""]], "2026-12-23");
     expect(res.ok).toBe(false);
     expect(res.problems.every((p) => p.startsWith("Row 3:"))).toBe(true);
-    expect(res.problems).toHaveLength(5);
+    expect(res.problems).toHaveLength(4);
   });
 
   it("refuses a sheet without the template's columns", () => {
@@ -65,11 +65,33 @@ describe("petty cash sheet", () => {
     const res = checkPettyDraft([typed({ photos: ["p", "p"] }), typed({ voucher: "V-2", photos: ["p", "q"] })], "2026-12-23");
     expect(res.ok).toBe(true);
     expect(sheetPhotos(res.lines)).toEqual([{ id: "p", entries: [1, 2] }, { id: "q", entries: [2] }]);
-    const bad = checkPettyDraft([typed(), typed({ date: "", voucher: "", description: "Total fuel" }), typed()], "2026-12-23");
+    const bad = checkPettyDraft([typed(), typed({ amount: "", voucher: "", description: "Total fuel" }), typed()], "2026-12-23");
     expect(bad.lines).toHaveLength(3);
-    expect(bad.problems).toContain("Entry 2: Date is empty.");
+    expect(bad.problems).toContain("Entry 2: Amount is empty.");
     expect(bad.problems.at(-1)).toBe("Entry 3: Voucher / Bill Number V-1 of Ocean Mall is already on entry 1.");
     expect(checkPettyDraft([], "2026-12-23").ok).toBe(false);
+  });
+
+  it("needs only the amount, typed or in Excel, and never calls entries without a voucher duplicates", () => {
+    const bare = typed({ date: "", branch: "", category: "", description: "", voucher: "", requested_by: "" });
+    const res = checkPettyDraft([bare, bare], "2026-12-23");
+    expect(res).toMatchObject({ ok: true, total: 3000 });
+    const excel = checkPettyRows([head, ["", "", "", "", "", "", "500"], ["", "", "", "", "Total", "", "500"]], "2026-12-23");
+    expect(excel).toMatchObject({ ok: true, total: 500 });
+    const sent = { ...sheet("approved", [good]), lines: res.lines };
+    expect(duplicateProblems(res.lines, [sent])).toEqual([]);
+    expect(pettyTotals([sent]).branches[0].branch).toBe("Not given");
+    expect(checkPettyDraft([{ ...bare, date: "2027-01-01" }], "2026-12-23").problems).toEqual(["Entry 1: Date is in the future."]);
+  });
+
+  it("follows entries without a voucher through an edit", () => {
+    const lines = (...d: PettyDraftLine[]) => checkPettyDraft(d, "2026-12-23").lines;
+    const [tea, fuel, fuel2] = [typed({ voucher: "", description: "Tea", amount: "100" }), typed({ voucher: "", description: "Fuel", amount: "200" }), typed({ voucher: "", description: "Fuel", amount: "300" })];
+    expect(pettyChanges(lines(tea, fuel, fuel2), lines(fuel, { ...fuel2, amount: "350" }))).toEqual([
+      'Fuel: Amount (PKR) changed from "300" to "350"',
+      "Removed Tea: Rs 100",
+    ]);
+    expect(pettyChanges(lines(tea, tea), lines(tea))).toEqual(["Removed Tea: Rs 100"]);
   });
 
   it("says what an edit changed", () => {

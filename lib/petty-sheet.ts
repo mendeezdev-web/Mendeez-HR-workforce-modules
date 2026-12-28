@@ -39,7 +39,10 @@ const branchName = (s: string) => SHOPS.find((x) => norm(x.name) === norm(s))?.n
 
 export const voucherKey = (l: Pick<PettySheetLine, "branch" | "voucher">) => `${norm(l.branch)}|${l.voucher.toUpperCase().replace(/\s+/g, "")}`;
 
+const voucherName = (l: Pick<PettySheetLine, "branch" | "voucher">) => (l.branch ? `${l.voucher} of ${l.branch}` : l.voucher);
+
 /**
+ * Only the amount is required. A date, serial number or voucher that is filled in is still checked.
  * `rows[i]` is Excel row i + 1. `today` is YYYY-MM-DD. `typed` rows were entered on the page: they are named "Entry n"
  * and none is skipped, so line n is always entry n.
  */
@@ -69,23 +72,19 @@ export function checkPettyRows(rows: string[][], today: string, typed = false): 
     const get = (k: Key) => clean(rows[i]?.[at.get(k)!] ?? "", k === "description" || k === "remarks" ? 300 : 80);
     // nothing but (perhaps) a serial number, or the sheet's own total line
     if (!typed && PETTY_SHEET_COLUMNS.every((c) => c.key === "sr" || !get(c.key))) continue;
-    if (!typed && !get("date") && !get("voucher") && (rows[i] || []).some((c) => /^\s*(grand\s*)?total\b/i.test(c))) continue;
+    if (!typed && !get("date") && !get("voucher") && (rows[i] || []).filter((c) => c.trim()).length <= 2 && (rows[i] || []).some((c) => /^\s*(grand\s*)?total\b/i.test(c))) continue;
 
     const row = typed ? i - head : i + 1;
     const wrong = (what: string) => problems.push(`${word} ${row}: ${what}`);
-    const sr = Number(get("sr"));
+    const sr = get("sr") ? Number(get("sr")) : lines.length + 1;
     if (!Number.isInteger(sr) || sr < 1) wrong("Sr. No. must be a whole number.");
-    else if (srSeen.has(sr)) wrong(`Sr. No. ${sr} is already used on row ${srSeen.get(sr)}.`);
-    else srSeen.set(sr, row);
+    else if (get("sr") && srSeen.has(sr)) wrong(`Sr. No. ${sr} is already used on row ${srSeen.get(sr)}.`);
+    else if (get("sr")) srSeen.set(sr, row);
 
     const date = sheetDate(get("date"));
-    if (!date) wrong(get("date") ? `"${get("date")}" is not a date. Write it as DD-MM-YYYY.` : "Date is empty.");
+    if (get("date") && !date) wrong(`"${get("date")}" is not a date. Write it as DD-MM-YYYY.`);
     else if (date > today) wrong("Date is in the future.");
-    else if (date < oldest) wrong(`Date is more than ${PETTY_SHEET_BACK_DAYS} days old.`);
-
-    for (const k of ["branch", "category", "description", "voucher", "requested_by"] as const) {
-      if (!get(k)) wrong(`${PETTY_SHEET_COLUMNS.find((c) => c.key === k)!.label} is empty.`);
-    }
+    else if (date && date < oldest) wrong(`Date is more than ${PETTY_SHEET_BACK_DAYS} days old.`);
 
     const amount = sheetAmount(get("amount"));
     if (!(amount > 0)) wrong(get("amount") ? `"${get("amount")}" is not an amount. Write a number above 0.` : "Amount is empty.");
@@ -94,7 +93,7 @@ export function checkPettyRows(rows: string[][], today: string, typed = false): 
     const line: PettySheetLine = { sr, date, branch: branchName(get("branch")), category: get("category"), description: get("description"), voucher: get("voucher"), amount: amount > 0 ? amount : 0, requested_by: get("requested_by"), remarks: get("remarks") };
     if (line.voucher) {
       const key = voucherKey(line);
-      if (voucherSeen.has(key)) wrong(`Voucher / Bill Number ${line.voucher} of ${line.branch} is already on ${word.toLowerCase()} ${voucherSeen.get(key)}.`);
+      if (voucherSeen.has(key)) wrong(`Voucher / Bill Number ${voucherName(line)} is already on ${word.toLowerCase()} ${voucherSeen.get(key)}.`);
       else voucherSeen.set(key, row);
     }
     lines.push(line);
@@ -120,25 +119,42 @@ export function sheetPhotos(lines: Pick<PettySheetLine, "photos">[]): { id: stri
   return [...by].map(([id, entries]) => ({ id, entries }));
 }
 
-/** What an edit changed, one line each, for the history the approver reads. Entries are matched by branch and voucher. */
+/**
+ * What an edit changed, one line each, for the history the approver reads. An entry is matched to the same entry before,
+ * then by branch and voucher, then (when a voucher is missing) by its description or amount.
+ */
 export function pettyChanges(before: PettySheetLine[], after: PettySheetLine[]): string[] {
-  const name = (l: PettySheetLine) => `${l.voucher} of ${l.branch}`;
-  const old = new Map(before.map((l) => [voucherKey(l), l]));
+  const name = (l: PettySheetLine) => (l.voucher ? voucherName(l) : l.description || "Entry with no description");
+  const samePhotos = (a: string[] = [], b: string[] = []) => a.length === b.length && a.every((id) => b.includes(id));
+  const same = (a: PettySheetLine, b: PettySheetLine) => PETTY_SHEET_COLUMNS.every((c) => c.key === "sr" || a[c.key] === b[c.key]) && samePhotos(a.photos, b.photos);
+  const old = [...before];
+  const pairs = new Map<PettySheetLine, PettySheetLine>();
+  const rules: ((was: PettySheetLine, now: PettySheetLine) => boolean)[] = [
+    same,
+    (was, now) => !!now.voucher && !!was.voucher && voucherKey(was) === voucherKey(now),
+    (was, now) => (!was.voucher || !now.voucher) && !!now.description && was.description === now.description,
+    (was, now) => (!was.voucher || !now.voucher) && was.amount === now.amount,
+  ];
+  for (const rule of rules) {
+    for (const l of after) {
+      if (pairs.has(l)) continue;
+      const i = old.findIndex((o) => rule(o, l));
+      if (i >= 0) pairs.set(l, old.splice(i, 1)[0]);
+    }
+  }
   const out: string[] = [];
   for (const l of after) {
-    const was = old.get(voucherKey(l));
-    old.delete(voucherKey(l));
+    const was = pairs.get(l);
     if (!was) {
-      out.push(`Added ${name(l)}: ${l.description}, Rs ${l.amount}`);
+      out.push(`Added ${name(l)}: ${l.voucher && l.description ? `${l.description}, ` : ""}Rs ${l.amount}`);
       continue;
     }
     for (const c of PETTY_SHEET_COLUMNS) {
       if (c.key !== "sr" && was[c.key] !== l[c.key]) out.push(`${name(l)}: ${c.label} changed from "${was[c.key]}" to "${l[c.key]}"`);
     }
-    const [a, b] = [was.photos || [], l.photos || []];
-    if (a.length !== b.length || a.some((id) => !b.includes(id))) out.push(`${name(l)}: photos changed (${a.length} before, ${b.length} now)`);
+    if (!samePhotos(was.photos, l.photos)) out.push(`${name(l)}: photos changed (${was.photos?.length || 0} before, ${l.photos?.length || 0} now)`);
   }
-  for (const l of old.values()) out.push(`Removed ${name(l)}: ${l.description}, Rs ${l.amount}`);
+  for (const l of old) out.push(`Removed ${name(l)}: ${l.voucher && l.description ? `${l.description}, ` : ""}Rs ${l.amount}`);
   return out;
 }
 
@@ -166,10 +182,10 @@ export function parsePettyRead(text: string): PettyDraftLine[] {
 /** Lines already on a sheet that is waiting or approved. A rejected or sent-back sheet frees its vouchers. */
 export function duplicateProblems(lines: PettySheetLine[], sheets: PettySheet[]): string[] {
   const taken = new Map<string, PettySheet>();
-  for (const s of sheets) if (s.status === "waiting" || s.status === "approved") for (const l of s.lines) taken.set(voucherKey(l), s);
+  for (const s of sheets) if (s.status === "waiting" || s.status === "approved") for (const l of s.lines) if (l.voucher) taken.set(voucherKey(l), s);
   return lines.flatMap((l) => {
-    const s = taken.get(voucherKey(l));
-    return s ? [`Voucher / Bill Number ${l.voucher} of ${l.branch} was already sent on "${s.file_name}" (${s.status}).`] : [];
+    const s = l.voucher ? taken.get(voucherKey(l)) : undefined;
+    return s ? [`Voucher / Bill Number ${voucherName(l)} was already sent on "${s.file_name}" (${s.status}).`] : [];
   });
 }
 
@@ -188,7 +204,7 @@ export function pettyTotals(sheets: PettySheet[]): { all: PettyTotals; branches:
     const bucket = BUCKET[s.status];
     for (const l of s.lines) {
       const k = norm(l.branch);
-      const b = by.get(k) || { branch: l.branch, ...zero() };
+      const b = by.get(k) || { branch: l.branch || "Not given", ...zero() };
       by.set(k, b);
       for (const t of [all, b]) {
         t.requested = money(t.requested + l.amount);
