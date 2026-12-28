@@ -9,8 +9,6 @@ import { requireUser } from "@/lib/session";
 import { PettyEditor } from "../../editor";
 
 export const dynamic = "force-dynamic";
-// Reading a bill photo is a vision call inside this page's server action.
-export const maxDuration = 60;
 
 export default async function EditPettySheetPage({ params }: { params: Promise<{ id: string }> }) {
   const email = await requireUser();

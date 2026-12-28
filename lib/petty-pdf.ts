@@ -1,4 +1,4 @@
-// The petty cash PDF: each sheet's entries in a table, then its bill photos. The caller supplies the photos and the
+// The petty cash PDF: each sheet's entries in a table, then the bill photos of an older sheet that has them. The caller supplies the photos and the
 // drawing of text the built-in PDF font has no letters for, so this runs in the browser and in a test alike.
 import { PETTY_SHEET_COLUMNS } from "@/lib/constants";
 import { pettyTotals, sheetPhotos } from "@/lib/petty-sheet";
@@ -77,12 +77,12 @@ export async function pettyPdf(input: {
         ...PETTY_SHEET_COLUMNS.map((c, i) => [i, { cellWidth: WIDTHS[c.key], halign: c.key === "amount" ? "right" : "left" }]),
         [PETTY_SHEET_COLUMNS.length, { cellWidth: 14 }],
       ]),
-      head: [[...PETTY_SHEET_COLUMNS.map((c) => c.label), "Photos"]],
+      head: [[...PETTY_SHEET_COLUMNS.map((c) => c.label), ...(photos.length ? ["Photos"] : [])]],
       body: s.lines.map((l) => [
         ...PETTY_SHEET_COLUMNS.map((c) => (c.key === "amount" ? rs(l.amount) : plain(String(l[c.key] ?? "")))),
-        photos.flatMap((p, i) => (l.photos?.includes(p.id) ? [i + 1] : [])).join(", "),
+        ...(photos.length ? [photos.flatMap((p, i) => (l.photos?.includes(p.id) ? [i + 1] : [])).join(", ")] : []),
       ]),
-      foot: [["", "", "", "", "", "Total", { content: rs(s.total), styles: { halign: "right" } }, "", "", ""]],
+      foot: [["", "", "", "", "", "Total", { content: rs(s.total), styles: { halign: "right" } }, "", "", ...(photos.length ? [""] : [])]],
       didParseCell: ({ section, cell, column, row }) => {
         const raw = String(cell.raw ?? "");
         const key = PETTY_SHEET_COLUMNS[column.index]?.key;

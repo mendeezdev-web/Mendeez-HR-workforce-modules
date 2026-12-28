@@ -30,7 +30,7 @@ function textImage(text: string, width: number, size: number): TextImage {
   return { data: canvas.toDataURL("image/png"), height: canvas.height / PX };
 }
 
-/** Makes the PDF in the browser from the same sheets the Excel export gives, with the bill photos. */
+/** Makes the PDF in the browser from the same sheets the Excel export gives. */
 export function PettyPdfButton({ query }: { query: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

@@ -6451,8 +6451,6 @@ export const PETTY_SHEET_COLUMNS = [
 export const PETTY_SHEET_MAX_BYTES = 700_000;
 export const PETTY_SHEET_MAX_ROWS = 500;
 export const PETTY_SHEET_MAX_AMOUNT = 10_000_000;
-/** Different bill photos on one sheet. */
-export const PETTY_SHEET_MAX_PHOTOS = 60;
 /** How far back an expense on a sheet may be dated. */
 export const PETTY_SHEET_BACK_DAYS = 365;
 

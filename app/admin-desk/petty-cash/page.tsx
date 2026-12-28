@@ -19,7 +19,7 @@ import { rs, STATUS, when } from "./shared";
 
 export const dynamic = "force-dynamic";
 
-// Admin > Petty Cash: petty cash reports typed here or prepared in Excel, with bill photos, and sent to Ata Sb. The month filter is the
+// Admin > Petty Cash: petty cash reports typed here, read from pictures of bills, or prepared in Excel, and sent to Ata Sb. The month filter is the
 // month a sheet was sent (Pakistan time).
 export default async function PettyCashSheetsPage({ searchParams }: { searchParams: Promise<{ month?: string; ok?: string }> }) {
   const email = await requireUser();
@@ -47,7 +47,7 @@ export default async function PettyCashSheetsPage({ searchParams }: { searchPara
     <Shell
       title="Petty cash sheets"
       email={email}
-      info={<>Add entries here, with photos of the bills, or upload the Excel template. Ata Sb approves the sheet, rejects it or sends it back for correction. You can edit or delete your own sheet until it is approved or rejected. This is separate from the shops&apos; petty box and from the Admin expense sheet, so do not enter the same bill in two places.</>}
+      info={<>Type the entries, let the dashboard read them from pictures of the bills, or upload the Excel template. Ata Sb approves the sheet, rejects it or sends it back for correction. You can edit or delete your own sheet until it is approved or rejected. This is separate from the shops&apos; petty box and from the Admin expense sheet, so do not enter the same bill in two places.</>}
     >
       <p className="text-sm">
         <Link href="/admin-desk" className="text-muted-foreground underline">Back to Admin and IT</Link>

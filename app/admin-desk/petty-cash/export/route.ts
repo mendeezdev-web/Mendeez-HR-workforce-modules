@@ -28,9 +28,9 @@ export async function GET(req: Request) {
   if (q.get("format") === "json") return Response.json({ name, month: wanted, sheets }, { headers: { "Cache-Control": "no-store" } });
   return xlsxResponse(
     [
-      [...PETTY_SHEET_COLUMNS.map((c) => c.label), "Status", "Bill Photos", "Submitted By", "Submitted On", "Decided By", "Decided On", "Approver Remarks", "Sheet"],
+      [...PETTY_SHEET_COLUMNS.map((c) => c.label), "Status", "Submitted By", "Submitted On", "Decided By", "Decided On", "Approver Remarks", "Sheet"],
       ...sheets.flatMap((s) =>
-        s.lines.map((l) => [...PETTY_SHEET_COLUMNS.map((c) => l[c.key]), STATUS[s.status].label, l.photos?.length || 0, s.by_name, pktDay(s.at), s.decided_by_name, s.decided_at ? pktDay(s.decided_at) : "", s.note, s.file_name]),
+        s.lines.map((l) => [...PETTY_SHEET_COLUMNS.map((c) => l[c.key]), STATUS[s.status].label, s.by_name, pktDay(s.at), s.decided_by_name, s.decided_at ? pktDay(s.decided_at) : "", s.note, s.file_name]),
       ),
     ],
     `${name}.xlsx`,

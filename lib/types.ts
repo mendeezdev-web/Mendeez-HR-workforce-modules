@@ -9777,7 +9777,7 @@ export type PettySheetLine = {
   amount: number;
   requested_by: string;
   remarks: string;
-  /** ids of the bill photos of this entry; one photo may be on several entries */
+  /** ids of its bill photos. Only on sheets sent on 28 December 2026; pictures are no longer kept */
   photos?: string[];
 };
 

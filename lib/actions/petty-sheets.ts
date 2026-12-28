@@ -1,6 +1,6 @@
 "use server";
 
-// Petty cash sheet actions (Admin > Petty Cash). Head office sends an Excel sheet or typed entries with bill photos, and
+// Petty cash sheet actions (Admin > Petty Cash). Head office sends an Excel sheet or entries typed or read from pictures, and
 // may edit or delete its own sheet until it is decided; only Ata Sb (APPROVERS)
 // approves it, rejects it or sends it back. Every action re-checks who is signed in, and the file is read on the server.
 import { redirect } from "next/navigation";
@@ -8,7 +8,7 @@ import { MAX_SLIP_BYTES, PETTY_SHEET_MAX_ROWS, PETTY_SHEETS_PAGE } from "@/lib/c
 import { person } from "@/lib/access";
 import { requireUser } from "@/lib/session";
 import { checkPhoto } from "@/lib/records/photo-files";
-import { approvesPettySheets, changesPettySheet, checkPettyEntries, checkPettyFile, decidePettySheet, deletePettySheet, editPettySheet, preparesPettySheets, readPettyBills, readPettySheet, savePettyPhoto, savePettySheet } from "@/lib/services/petty-sheets";
+import { approvesPettySheets, changesPettySheet, checkPettyEntries, checkPettyFile, decidePettySheet, deletePettySheet, editPettySheet, preparesPettySheets, readPettyBills, readPettySheet, savePettySheet } from "@/lib/services/petty-sheets";
 import { userMessage } from "@/lib/services/errors";
 import type { PettyDraftLine, PettySheetCheck } from "@/lib/types";
 
@@ -100,28 +100,20 @@ const SAVE_ERRORS: Record<string, string> = {
 
 const saveError = (e: unknown) => SAVE_ERRORS[e instanceof Error ? e.message : ""] || userMessage(e, "The sheet could not be saved. Try again in a minute.");
 
-/** Stores one bill photo and, when asked, reads the bills on it into entries. The photo is kept even if reading fails. */
-export async function addPettyPhotoAction(formData: FormData): Promise<{ id: string; lines: PettyDraftLine[]; unread?: boolean } | { error: string }> {
+/** Reads the bills on one picture into entries for the person to check. The picture is not saved. */
+export async function readPettyPictureAction(formData: FormData): Promise<{ lines: PettyDraftLine[] } | { error: string }> {
   const email = await requireUser({ module: "admin-desk" });
-  if (!preparesPettySheets(email)) return { error: "You cannot upload petty cash photos." };
+  if (!preparesPettySheets(email)) return { error: "You cannot add petty cash entries." };
   const file = formData.get("photo");
-  if (!(file instanceof File)) return { error: "Choose a photo." };
-  let id: string;
-  let bytes: Buffer;
+  if (!(file instanceof File)) return { error: "Choose a picture." };
   try {
-    bytes = Buffer.from(await file.arrayBuffer());
-    const refused = bytes.length > MAX_SLIP_BYTES ? "The photo is too large." : checkPhoto(file.type, bytes);
+    const bytes = Buffer.from(await file.arrayBuffer());
+    const refused = bytes.length > MAX_SLIP_BYTES ? "The picture is too large." : checkPhoto(file.type, bytes);
     if (refused) return { error: refused };
-    id = await savePettyPhoto(bytes, email);
+    return { lines: await readPettyBills(bytes) };
   } catch (e) {
-    return { error: userMessage(e, "The photo could not be saved. Try again in a minute.") };
-  }
-  if (formData.get("read") !== "1") return { id, lines: [] };
-  try {
-    return { id, lines: await readPettyBills(bytes) };
-  } catch (e) {
-    console.warn("[petty-sheets] photo not read:", e instanceof Error ? e.message : "unknown error");
-    return { id, lines: [], unread: true };
+    console.warn("[petty-sheets] picture not read:", e instanceof Error ? e.message : "unknown error");
+    return { error: "The picture could not be read just now. Try again in a minute, or type the entry." };
   }
 }
 

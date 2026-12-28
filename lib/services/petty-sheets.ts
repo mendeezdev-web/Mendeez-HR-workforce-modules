@@ -1,9 +1,8 @@
 // Petty cash sheets (Admin > Petty Cash): who may do what, reading the file, and the saved sheets. One app_config
-// document per sheet, one for its file and one per bill photo. A deleted sheet is only marked deleted. Server-only.
-import { createHash, randomUUID } from "node:crypto";
-import { APP_CONFIG_TABLE, APPROVERS, PETTY_SHEET_FILE_KEY, PETTY_SHEET_MAX_BYTES, PETTY_SHEET_MAX_PHOTOS, PETTY_SHEET_PHOTO_KEY, PETTY_SHEET_SEE_ALL_ROLES, PETTY_SHEETS_KEY, READ_ONLY_ROLES } from "@/lib/constants";
+// document per sheet, and one for its file (a few older sheets also have bill photos). A deleted sheet is only marked deleted. Server-only.
+import { createHash } from "node:crypto";
+import { APP_CONFIG_TABLE, APPROVERS, PETTY_SHEET_FILE_KEY, PETTY_SHEET_MAX_BYTES, PETTY_SHEET_PHOTO_KEY, PETTY_SHEET_SEE_ALL_ROLES, PETTY_SHEETS_KEY, READ_ONLY_ROLES } from "@/lib/constants";
 import { canOpen, person, shopLock } from "@/lib/access";
-import { dbSelect } from "@/lib/api/db";
 import { geminiGenerate } from "@/lib/api/gemini";
 import { supabaseConfigured } from "@/lib/api/supabase";
 import { readSheet, readXlsx, SheetError } from "@/lib/finance/sheet-file";
@@ -100,30 +99,14 @@ async function change(id: string, by: string, edit: (sheet: PettySheet) => Petty
   if (!(await writeAppConfigIf(PETTY_SHEETS_KEY + id, edit(row.value), by, row.updated_at))) throw new Error("busy");
 }
 
-const REFUSED: PettySheetCheck = { ok: false, problems: [], lines: [], total: 0 };
-
 /** Checks typed entries. `current` is the sheet being edited: its own vouchers are not duplicates of themselves. */
 export async function checkPettyEntries(drafts: PettyDraftLine[], email: string, current: PettySheet | null): Promise<PettySheetCheck> {
   const check = checkPettyDraft(drafts, pktToday());
-  const photos = sheetPhotos(check.lines).map((p) => p.id);
-  if (photos.length > PETTY_SHEET_MAX_PHOTOS) return { ...REFUSED, problems: [`A sheet may hold ${PETTY_SHEET_MAX_PHOTOS} photos. Split it into two sheets.`] };
-  // a photo must be on this sheet already, or have been uploaded by the person sending it
+  // photos are no longer added; an older sheet keeps the ones it has
   const known = new Set(sheetPhotos(current?.lines || []).map((p) => p.id));
-  const added = photos.filter((id) => !known.has(id));
-  if (added.length) {
-    const keys = added.map((id) => `"${PETTY_SHEET_PHOTO_KEY}${id}"`).join(",");
-    const rows = await dbSelect<{ key: string; by: string }>(APP_CONFIG_TABLE, `select=key,by:value->>by&key=in.(${encodeURIComponent(keys)})&limit=${added.length}`);
-    if (rows.filter((r) => r.by === email).length !== added.length) return { ...REFUSED, problems: ["A photo was not found. Remove it and add it again."] };
-  }
+  if (sheetPhotos(check.lines).some((p) => !known.has(p.id))) return { ok: false, problems: ["Reload the page and try again."], lines: [], total: 0 };
   const problems = [...check.problems, ...duplicateProblems(check.lines, (await listPettySheets()).filter((s) => s.id !== current?.id))];
   return { ...check, problems, ok: !problems.length };
-}
-
-/** Stores one bill photo. It belongs to no sheet until an entry that names it is saved. */
-export async function savePettyPhoto(photo: Buffer, by: string): Promise<string> {
-  const id = randomUUID();
-  await writeAppConfig(PETTY_SHEET_PHOTO_KEY + id, { by, data: photo.toString("base64") }, by);
-  return id;
 }
 
 export async function readPettyPhoto(id: string): Promise<Buffer | null> {

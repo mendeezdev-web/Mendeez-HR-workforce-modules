@@ -32,6 +32,7 @@ export default async function PettySheetPage({ params, searchParams }: { params:
   const q = await searchParams;
   const message = PETTY_SHEET_MESSAGES[q.ok || q.e || ""];
   const changes = changesPettySheet(email, sheet);
+  // only sheets sent on 28 December 2026 can have photos: pictures are now read into entries and not kept
   const photos = sheetPhotos(sheet.lines);
   const mine = sheet.by.toLowerCase() === email.toLowerCase();
 
@@ -46,7 +47,7 @@ export default async function PettySheetPage({ params, searchParams }: { params:
         <h2 className="text-base font-semibold">{sheet.file_name}</h2>
         <Badge variant={STATUS[sheet.status].variant}>{STATUS[sheet.status].label}</Badge>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {changes ? <Link href={`${PETTY_SHEETS_PAGE}/${sheet.id}/edit`} className={buttonVariants({ size: "sm" })}>Edit entries and photos</Link> : null}
+          {changes ? <Link href={`${PETTY_SHEETS_PAGE}/${sheet.id}/edit`} className={buttonVariants({ size: "sm" })}>Edit entries</Link> : null}
           <a href={`${PETTY_SHEETS_PAGE}/export?sheet=${sheet.id}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>Excel</a>
           <PettyPdfButton query={`sheet=${sheet.id}`} />
           {sheet.typed ? null : <a href={`${PETTY_SHEETS_PAGE}/${sheet.id}/file`} className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>Original file</a>}
