@@ -162,6 +162,21 @@ describe("role table", () => {
     expect(withAccess).toEqual(["techmaster"]);
   });
 
+  it("gives the notice board to the HR, CEO room and tech master roles only, and keeps their home pages", () => {
+    const withNotices = Object.entries(ROLES)
+      .filter(([, role]) => (role.modules as readonly string[]).includes("notices"))
+      .map(([id]) => id)
+      .sort();
+    expect(withNotices).toEqual(["aisha", "hr", "techmaster"]);
+    rows.push(
+      { email: "ceoroom@example.com", full_name: "CEO room", role: "aisha", shop_code: null, active: true },
+      { email: "people@example.com", full_name: "HR", role: "hr", shop_code: null, active: true },
+    );
+    expect(homeFor("ceoroom@example.com")).toBe("/aisha");
+    expect(homeFor("people@example.com")).toBe("/approvals");
+    expect(canOpen("owner@example.com", "notices")).toBe(true);
+  });
+
   it("gives the CEO room (aisha) to the Aisha and tech master roles only", () => {
     const withAisha = Object.entries(ROLES)
       .filter(([, role]) => (role.modules as readonly string[]).includes("aisha"))

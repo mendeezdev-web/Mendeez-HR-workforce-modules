@@ -9867,3 +9867,12 @@ export type RewardCheck = {
     what: string;
   };
 };
+
+// ---- notices (Notice board, login page) ----
+
+export type NoticeFields = { title: string; body: string; pinned: boolean; ends_on: string | null };
+
+export type Notice = NoticeFields & { id: string; created_by: string; created_at: string; updated_by: string; updated_at: string };
+
+/** What the login page gets: no names or emails of the people who wrote it. */
+export type PublicNotice = Pick<Notice, "id" | "title" | "body" | "pinned" | "created_at">;

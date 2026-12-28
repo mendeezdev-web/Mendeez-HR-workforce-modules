@@ -978,7 +978,7 @@ export const NAV_GROUPS = [
   { label: "Money", ids: ["finance", "cheques", "approvals"] },
   { label: "Online", ids: ["ecom", "ecom-ops", "marketing", "creative"] },
   { label: "People", ids: ["customers", "hr", "admin-desk", "tasks", "policy"] },
-  { label: "Office", ids: ["ceo", "consultant", "access", "users", "aisha", "app"] },
+  { label: "Office", ids: ["ceo", "consultant", "access", "users", "notices", "aisha", "app"] },
 ] as const;
 
 // Sub-pages that live under a module. The sidebar shows these inside a dropdown
@@ -1186,7 +1186,7 @@ export const ROLES = {
   },
   hr: {
     label: "HR",
-    modules: ["approvals", "hr", "admin-desk", "tasks"],
+    modules: ["approvals", "hr", "admin-desk", "tasks", "notices"],
   },
   finance: {
     label: "Finance",
@@ -1225,7 +1225,7 @@ export const ROLES = {
   },
   aisha: {
     label: "CEO room (Aisha)",
-    modules: ["aisha"],
+    modules: ["aisha", "notices"],
   },
   // Every screen in the app, including the CEO room (aisha).
   techmaster: {
@@ -1233,7 +1233,7 @@ export const ROLES = {
     modules: [
       "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "approvals", "consultant", "ceo",
       "marketing", "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "finance", "cheques", "access",
-      "users", "aisha",
+      "users", "notices", "aisha",
     ],
   },
 } as const;
@@ -1285,10 +1285,12 @@ export const MODULES = [
   { id: "access", title: "Access", href: "/access" },
   { id: "users", title: "Users", href: "/users" },
   { id: "aisha", title: "Aisha", href: "/aisha" },
+  // after Aisha: a person's first screen in this list is their home page
+  { id: "notices", title: "Notice board", href: "/notices" },
 ] as const;
 
 /** Screens a shop-locked login may never open, whatever its role says. */
-export const SENSITIVE = new Set(["today", "retail", "finance", "ceo", "hr", "audit", "consultant", "marketing", "customers", "aisha", "cheques"]);
+export const SENSITIVE = new Set(["today", "retail", "finance", "ceo", "hr", "audit", "consultant", "marketing", "customers", "aisha", "cheques", "notices"]);
 
 // ---- lib/actions/admin-desk ----
 
@@ -6511,3 +6513,16 @@ export const CHEQUE_SHOWS = [
 export const CHEQUE_VENDOR_MAX = 120;
 /** A cheque may be post-dated, but not further ahead than this. */
 export const CHEQUE_AHEAD_DAYS = 366;
+
+// ---- notices (Notice board, login page) ----
+
+export const NOTICES_TABLE = "notices";
+/** The login page's copy. Another server may show the old list for this long after a change. */
+export const NOTICES_KEY = "notices:login";
+export const NOTICES_TTL_S = 60;
+/** The login page waits at most this long for the notices, then shows none. */
+export const NOTICES_WAIT_MS = 1500;
+/** How many notices the login page shows. */
+export const NOTICES_SHOWN = 3;
+export const NOTICE_TITLE_MAX = 80;
+export const NOTICE_BODY_MAX = 300;

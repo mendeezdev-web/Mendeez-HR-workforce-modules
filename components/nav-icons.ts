@@ -13,6 +13,7 @@ import {
   ListTodo,
   Megaphone,
   MessageCircle,
+  Pin,
   ScrollText,
   Search,
   ShoppingBag,
@@ -51,6 +52,7 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   cheques: Banknote,
   access: KeyRound,
   users: UserCog,
+  notices: Pin,
   aisha: MessageCircle,
   app: Smartphone,
 };

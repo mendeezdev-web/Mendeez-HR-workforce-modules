@@ -5,8 +5,10 @@ import { redirect } from "next/navigation";
 import { ArrowLeft, CircleExclamationPoint } from "lucide-react";
 import { cn } from "cn";
 import { LoginButton, ResendButton } from "@/components/login-button";
+import { LoginNotices } from "@/components/login-notices";
 import { canSignIn, homeFor } from "@/lib/access";
 import { readSession } from "@/lib/services/auth";
+import { loginNotices } from "@/lib/services/notices";
 import { requestCode, signInWithMobile, verifyCode } from "@/lib/actions/login";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/password-input";
@@ -34,11 +36,12 @@ export default async function LoginPage({
   // Mobile and password sign-in are switched off for now: email code only. To bring mobile back:
   // const mobile = q.mode === "mobile" && !askCode;
   const mobile: boolean = false;
+  const notices = await loginNotices();
 
   return (
     <main className="grid min-h-svh bg-background lg:grid-cols-2">
       {/* Brand panel: desktop only. The logo and mark are inverted to white on black. */}
-      <aside className="relative hidden overflow-hidden bg-black text-white lg:flex lg:flex-col lg:justify-between lg:p-12">
+      <aside className="relative hidden overflow-hidden bg-black text-white lg:flex lg:flex-col lg:justify-between lg:gap-10 lg:p-12">
         <img src="/brand/logo.png" alt="Mendeez" className="w-56 max-w-none invert" />
 
         <div className="max-w-md">
@@ -49,6 +52,7 @@ export default async function LoginPage({
           <p className="mt-4 text-base leading-relaxed text-white/60">
             Outlets, e-commerce, finance, production and planning, all working from the same live numbers.
           </p>
+          <LoginNotices notices={notices} dark className="mt-10" />
         </div>
 
         <p className="text-xs text-white/40">Access is by invitation only.</p>
@@ -232,6 +236,8 @@ export default async function LoginPage({
             To keep the system secure it records each sign-in and each page you open, with your IP address and browser, and page speed is
             measured by Vercel. Sign-in and page-visit records are deleted after 90 days.
           </p>
+
+          <LoginNotices notices={notices} className="mt-10 lg:hidden" />
         </div>
       </section>
     </main>
