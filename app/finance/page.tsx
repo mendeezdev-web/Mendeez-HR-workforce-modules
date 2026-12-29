@@ -11,6 +11,7 @@ import { requireModule } from "@/lib/access";
 import { Suspense } from "react";
 import { CashAlerts } from "@/components/cash-alerts";
 import { FeedStrip } from "@/components/feed-strip";
+import { TieoutDetail, TieoutStrip } from "@/components/tieout-strip";
 import { pktToday } from "@/lib/finance/periods";
 import { isSunday, paceAgainstTarget, salesSummary, shopsYesterday, todayDates } from "@/lib/finance/today";
 import { loadFinanceControls } from "@/lib/live/finance-controls";
@@ -49,6 +50,9 @@ export default async function FinanceTodayPage() {
       <FinanceNav active="today" />
       <Suspense fallback={null}>
         <FeedStrip />
+      </Suspense>
+      <Suspense fallback={null}>
+        <TieoutStrip />
       </Suspense>
       <p className="mt-3 text-sm text-muted-foreground">
         Yesterday is <strong className="text-foreground">{dayLabel(d.yesterday)}</strong>.{" "}
@@ -207,10 +211,13 @@ export default async function FinanceTodayPage() {
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">Nothing red or amber today.</p>
       )}
+      <Suspense fallback={null}>
+        <TieoutDetail />
+      </Suspense>
 
       <p className="mt-8 text-xs text-muted-foreground">
         Not on this screen yet: payables due this week (supplier due dates are typed on <Link href="/finance/treasury" className="underline">Treasury</Link>,
-        not in a feed) and the cross-dashboard numbers tie-out. Profit for the month is on <Link href="/finance/pl" className="underline">Profit and loss</Link>;
+        not in a feed). Profit for the month is on <Link href="/finance/pl" className="underline">Profit and loss</Link>;
         the ledger month and bill sales are on <Link href="/finance/ledger" className="underline">Ledger and bill sales</Link>.
       </p>
 
