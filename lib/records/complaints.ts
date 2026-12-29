@@ -26,11 +26,6 @@ function pkt() {
   return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ");
 }
 
-export async function listComplaints(): Promise<Complaint[]> {
-  const rows = await dbSelect<ComplaintsComplaintRow>("app_complaints");
-  return rows.map(fromRow).sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-}
-
 export async function addComplaint(shop: string, item: string, note: string, email: string): Promise<number> {
   const known = shopByCode(shop);
   if (!known) throw new Error("unknown-shop");

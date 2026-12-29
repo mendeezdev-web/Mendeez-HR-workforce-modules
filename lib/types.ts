@@ -1962,14 +1962,6 @@ export type CommissionFeedModel = {
 
 export type Meta = { loc: string; d: string; et: Date; cust: string; phone: string; cash: number; card: number; redeem: number; onacct: number; is_return: string };
 
-// ---- lib/live/consultant ----
-
-export type LeakRow = { name: string; discount: number; returns: number };
-
-export type DeadRow = { shop: string; design: string; colour: string; units: number; prime: number };
-
-export type WorkRow = { kind: string; title: string; since: string };
-
 // ---- lib/live/contribution-margin ----
 
 export type MarginRow = {

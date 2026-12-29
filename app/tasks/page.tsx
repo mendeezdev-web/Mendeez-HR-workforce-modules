@@ -55,7 +55,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   ];
 
   return (
-    <Shell title="Tasks" email={email} info={<>One list for every team. Saved on this server. The consultant page reads the ones that are overdue or blocked.</>}>
+    <Shell title="Tasks" email={email} info={<>One list for every team. Saved on this server.</>}>
       {q.e ? <Card><CardContent className="text-destructive">That task was not saved. It needs a title and a person it is assigned to.</CardContent></Card> : null}
       {q.saved ? <Card><CardContent>Saved.</CardContent></Card> : null}
 

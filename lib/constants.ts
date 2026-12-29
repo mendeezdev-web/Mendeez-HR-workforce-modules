@@ -978,7 +978,7 @@ export const NAV_GROUPS = [
   { label: "Money", ids: ["finance", "cheques", "approvals"] },
   { label: "Online", ids: ["ecom", "ecom-ops", "marketing", "creative"] },
   { label: "People", ids: ["customers", "hr", "admin-desk", "tasks", "policy"] },
-  { label: "Office", ids: ["ceo", "consultant", "access", "users", "notices", "aisha", "app"] },
+  { label: "Office", ids: ["ceo", "access", "users", "notices", "aisha", "app"] },
 ] as const;
 
 // Sub-pages that live under a module. The sidebar shows these inside a dropdown
@@ -1207,14 +1207,14 @@ export const ROLES = {
   },
   manager: {
     label: "Senior manager",
-    modules: ["today", "retail", "outlets", "warehouse", "planning", "finance", "cheques", "consultant", "marketing", "creative", "ecom", "ecom-ops", "hr", "admin-desk", "tasks"],
+    modules: ["today", "retail", "outlets", "warehouse", "planning", "finance", "cheques", "marketing", "creative", "ecom", "ecom-ops", "hr", "admin-desk", "tasks"],
   },
   // Head-office read across departments (old system: "like Asher"). Every screen except the approvals, the CEO room,
   // Aisha and access: these people look at everything but do not decide or administer.
   head_read: {
     label: "Head office (read across departments)",
     modules: [
-      "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "consultant", "marketing",
+      "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "marketing",
       "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "finance", "cheques",
     ],
   },
@@ -1231,7 +1231,7 @@ export const ROLES = {
   techmaster: {
     label: "Tech master (complete access)",
     modules: [
-      "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "approvals", "consultant", "ceo",
+      "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "approvals", "ceo",
       "marketing", "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "finance", "cheques", "access",
       "users", "notices", "aisha",
     ],
@@ -1269,7 +1269,6 @@ export const MODULES = [
   { id: "planning", title: "Planning", href: "/planning" },
   { id: "audit", title: "Audit", href: "/audit" },
   { id: "approvals", title: "Approvals", href: "/approvals" },
-  { id: "consultant", title: "Consultant", href: "/consultant" },
   { id: "ceo", title: "CEO", href: "/ceo" },
   { id: "marketing", title: "Marketing", href: "/marketing" },
   { id: "creative", title: "Creative", href: "/creative" },
@@ -1290,7 +1289,7 @@ export const MODULES = [
 ] as const;
 
 /** Screens a shop-locked login may never open, whatever its role says. */
-export const SENSITIVE = new Set(["today", "retail", "finance", "ceo", "hr", "audit", "consultant", "marketing", "customers", "aisha", "cheques", "notices"]);
+export const SENSITIVE = new Set(["today", "retail", "finance", "ceo", "hr", "audit", "marketing", "customers", "aisha", "cheques", "notices"]);
 
 // ---- lib/actions/admin-desk ----
 

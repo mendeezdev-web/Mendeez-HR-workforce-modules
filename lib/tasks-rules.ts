@@ -1,6 +1,6 @@
 // The task list's rules, free of any database or page code, so the parity tests can run them against live's rules
-// (lib/parity/live-tasks-rules.mjs: finance-dashboard/tasks/index.html and api/tasks/save.js). The Tasks page, the task
-// records and the consultant page all call these.
+// (lib/parity/live-tasks-rules.mjs: finance-dashboard/tasks/index.html and api/tasks/save.js). The Tasks page and the task
+// records call these.
 import { TASK_RESPONSE_TYPES, TASK_STATUSES, TEAMS } from "@/lib/constants";
 import type { Task } from "@/lib/types";
 
@@ -24,14 +24,6 @@ export function pktDay(nowMs: number): string {
 /** Overdue = has a due date before today; done tasks are never listed as overdue by the caller. */
 export function isOverdue(due: string, today: string): boolean {
   return Boolean(due) && due < today;
-}
-
-/** What the consultant page shows for a task: blocked, overdue, or nothing. Done tasks are skipped. */
-export function consultantKind(t: Pick<Task, "status" | "due">, today: string): "Blocked task" | "Overdue task" | null {
-  if (t.status === "done") return null;
-  const overdue = isOverdue(t.due, today);
-  if (t.status !== "blocked" && !overdue) return null;
-  return t.status === "blocked" ? "Blocked task" : "Overdue task";
 }
 
 /** The six counts over the Tasks screen (live's computeKpis): overdue, to do, in progress, blocked, done in the last 30 days, mine. */

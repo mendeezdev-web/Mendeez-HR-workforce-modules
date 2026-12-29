@@ -1,6 +1,5 @@
 import {
   Banknote,
-  Briefcase,
   CalendarRange,
   Camera,
   CheckCheck,
@@ -37,7 +36,6 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   planning: ClipboardList,
   audit: Search,
   approvals: CheckCheck,
-  consultant: Briefcase,
   ceo: Crown,
   marketing: Megaphone,
   creative: Camera,

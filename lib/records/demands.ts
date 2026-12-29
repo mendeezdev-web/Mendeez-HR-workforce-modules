@@ -12,17 +12,6 @@ export async function listDemandRows(): Promise<StoredDemand[]> {
   return rows.map((r) => ({ id: Number(r.id), version: Number(r.version) || 1, doc: r.doc ?? ({} as DemandDoc) }));
 }
 
-/** The short shape the consultant reads: shop name, what was asked, status, and when. */
-export async function listDemands(): Promise<{ id: number; shopName: string; what: string; status: string; created_at: string }[]> {
-  return (await listDemandRows()).map((r) => ({
-    id: r.id,
-    shopName: String(r.doc.store_name ?? ""),
-    what: demandColumns(r.doc).what,
-    status: String(r.doc.status ?? ""),
-    created_at: String(r.doc.created_at ?? ""),
-  }));
-}
-
 export async function findDemandRow(id: number): Promise<StoredDemand | null> {
   const rows = await dbSelect<{ id: number; version: number; doc: DemandDoc }>(DEMANDS_TABLE, `select=id,version,doc&id=${eq(id)}&limit=1`);
   const r = rows[0];

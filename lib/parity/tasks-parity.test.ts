@@ -16,7 +16,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { baseOrder, cleanNewTask, consultantKind, filterTasks, isOverdue, orderTasks, pktDay, taskKpis } from "@/lib/tasks-rules";
+import { baseOrder, cleanNewTask, filterTasks, isOverdue, orderTasks, pktDay, taskKpis } from "@/lib/tasks-rules";
 import type { Task } from "@/lib/types";
 import cases from "@/lib/parity/fixtures/tasks-cases.json";
 import { runLiveTasks } from "@/lib/parity/live-tasks-rules.mjs";
@@ -29,7 +29,6 @@ type Validation = { name: string; body: Record<string, any> };
 
 /** Known differences, by the start of the difference text. Each is live file:line vs new file:line, and why. */
 export const DIFFERENCES: Record<string, string> = {
-  "consultant.overdue": "live counts a blocked task that is also past due as overdue AND blocked (tasks/index.html:278,281); the new consultant list shows it once, as 'Blocked task' (lib/tasks-rules.ts consultantKind, from lib/live/consultant.ts:27-28)",
   "validate.department": "live also accepts the department 'all' (api/tasks/save.js:16); the new app's department list has ceo, treasury and consultant but not 'all' (lib/constants.ts TEAMS)",
   "validate.title-length": "live keeps the full title (api/tasks/save.js:95); the new app cuts it at 200 characters (lib/tasks-rules.ts cleanNewTask)",
   "validate.due": "live stores whatever due_date text it is given (api/tasks/save.js:100); the new app keeps only YYYY-MM-DD and blanks the rest",
@@ -71,8 +70,6 @@ export function compare(live: Answer, liveTasks: LiveTask[], validations: Valida
   const prioKey = (t: Task) => ({ high: 0, medium: 1, low: 2 })[t.priority] ?? 1;
   const overdueIds = all.filter((t) => t.status !== "done" && isOverdue(t.due, today)).map((t) => t.id);
   if (!same(live.kpis.overdueIds, overdueIds)) out.push("kpi.overdue: the overdue tasks themselves differ");
-  num("consultant.overdue", k.overdue, all.filter((t) => consultantKind(t, today) === "Overdue task").length);
-  num("consultant.blocked", k.blocked, all.filter((t) => consultantKind(t, today) === "Blocked task").length);
   // the lists and their order, through the screen's own filter and sort
   const view = (f: Parameters<typeof filterTasks>[1], sort: string) => orderTasks(filterTasks(all, f), sort).map((t) => t.id);
   if (!sameRun(live.views.default, view({ assignee: me, status: "open" }, "due"), dueKey)) out.push("view.default: differs");
@@ -124,7 +121,7 @@ describe("task list parity: invented cases against live's answers", () => {
   it("the two rule sets agree where they should (no listed key hides a number that should match)", () => {
     for (const c of cases.cases as unknown as Case[]) {
       const diffs = compare(answerOf(c), c.tasks, c.validations, c.me);
-      for (const d of diffs) expect(d).not.toMatch(/^(kpi\.|consultant\.blocked|view\.|order\.|import\.)/);
+      for (const d of diffs) expect(d).not.toMatch(/^(kpi\.|view\.|order\.|import\.)/);
     }
   });
 });

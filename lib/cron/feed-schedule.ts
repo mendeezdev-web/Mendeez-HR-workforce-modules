@@ -39,7 +39,6 @@ import { getCommissionLedger, getCommissionV2 } from "@/lib/live/commission-feed
 import { courierShipments } from "@/lib/live/courier-recon";
 import { getShopifyPayments } from "@/lib/live/shopify-payments";
 import { getBoard } from "@/lib/live/ecom-board";
-import { getConsultantOps } from "@/lib/live/consultant";
 import { getCustomers } from "@/lib/live/customers";
 import { gtechBankTxns, gtechLedgerTotals } from "@/lib/live/bank-recon";
 import { loadCampaigns } from "@/lib/live/ecom-campaigns";
@@ -189,7 +188,6 @@ export const TIERS: Record<FeedTier, { minAgeMinutes: number; jobs: () => Job[] 
       job("po-accuracy", getPoAccuracyFeed),
       job("customers", getCustomers),
       job("retail-people", getRetailPeople),
-      job("consultant-ops", getConsultantOps),
       job("commission", getCommissionV2),
       job("commission-ledger", getCommissionLedger),
       job("finance-inventory", getFinanceInventory),
