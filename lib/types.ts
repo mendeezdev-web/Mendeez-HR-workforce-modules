@@ -6,6 +6,7 @@ import type {
   FEEDBACK_STATUSES,
   PO_ANSWER_STATUSES,
   AISHA_FLAGS,
+  WHATSAPP_TYPES,
   APPROVAL_TYPES,
   POWERS,
   ASK_DEPTS,
@@ -8244,6 +8245,94 @@ export type ParsedPush = {
   tol: number;
   note: string;
   expect: number | null;
+};
+
+// ---- lib/whatsapp ----
+
+export type WaTypeId = (typeof WHATSAPP_TYPES)[number]["id"];
+
+export type WaStatus = "queued" | "sending" | "sent" | "failed" | "unsure" | "stopped" | "preview" | "no_recipient";
+
+/** Whether a message may go out now, or the reason it may not. Only "open" sends. */
+export type WaGate = "open" | "quiet" | "stopped" | "preview" | "no_provider" | "no_quiet_hours" | "unreadable";
+
+/** `to` is a number in digits with the country code, or a group's name. */
+export type WaRecipient = { name: string; to: string; group: boolean };
+
+export type WaSettings = {
+  stopped: boolean;
+  preview: boolean;
+  /** when sending was last turned on; nothing written before it is sent. Null while it is off. */
+  live_since: string | null;
+  /** Pakistan time, HH:MM. Null until somebody fills it in, and nothing is sent until then. */
+  quiet: { from: string; to: string } | null;
+  recipients: Record<WaTypeId, WaRecipient[]>;
+  /** a person's login email to their number, for messages that go to the person they are about */
+  people: Record<string, string>;
+};
+
+export type WaAbout = { kind: "question" | "task"; id: string };
+
+export type WaMessage = {
+  type: WaTypeId;
+  /** names the event, so the same event twice is one message */
+  key: string;
+  body: string;
+  /** the email of the person, or the job, that wrote it */
+  by: string;
+  person?: { email: string; name: string };
+  to?: WaRecipient;
+  /** what a reply to this message belongs to */
+  about?: WaAbout;
+};
+
+/** What became of a message handed to the outbox. "repeat" = this event was written before. */
+export type WaQueued = WaStatus | "repeat" | "not_set_up" | "failed";
+
+export type WaRow = {
+  id: number;
+  event_key: string;
+  type: WaTypeId;
+  recipient: string;
+  recipient_name: string;
+  is_group: boolean;
+  body: string;
+  live: boolean;
+  status: WaStatus;
+  created_by: string;
+  created_at: string;
+  not_before: string | null;
+  attempts: number;
+  claim_id: string | null;
+  claimed_at: string | null;
+  sent_at: string | null;
+  provider: string;
+  provider_id: string;
+  error: string;
+  about_kind: "" | WaAbout["kind"];
+  about_id: string;
+};
+
+export type WaRun = { gate: WaGate; sent: number; retry: number; failed: number; unsure: number };
+
+export type WaOutgoing = { to: string; group: boolean; text: string; /** the same for every try of one message, for a provider that can drop repeats */ key: string };
+
+/** A WhatsApp provider: one function. It throws WaNotSent (lib/whatsapp/provider.ts) when it knows the message did not go. */
+export type WaProvider = { name: string; send(message: WaOutgoing): Promise<{ id: string }> };
+
+export type WaInbound = { id: string; from: string; name: string; text: string; /** the provider's time of the message */ at: string; /** the message it answers, if it quotes one */ quoted: string };
+
+export type WaReply = {
+  id: string;
+  received_at: string;
+  from_number: string;
+  from_name: string;
+  body: string;
+  outbox_id: number | null;
+  about_kind: "" | WaAbout["kind"];
+  about_id: string;
+  reviewed_at: string | null;
+  reviewed_by: string;
 };
 
 // ---- lib/records/aisha ----

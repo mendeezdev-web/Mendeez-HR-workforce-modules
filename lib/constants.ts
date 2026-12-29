@@ -73,6 +73,8 @@ import type {
   UserRow,
   UsersStatus,
   GlReconBucket,
+  WaGate,
+  WaStatus,
 } from "./types";
 import type { loadRows } from "@/lib/live/retail-requests";
 
@@ -5501,6 +5503,98 @@ export const DEFAULT_POOLS: Pools = { rn: true, b5: false, b3: false, sale: fals
 // ---- lib/push-params ----
 
 export const POOL_IDS: (keyof Pools)[] = ["rn", "b5", "b3", "sale", "b2g1"];
+
+// ---- lib/whatsapp ----
+
+/** The settings document (app_config): the kill switch, preview, quiet hours and who gets what. */
+export const WHATSAPP_KEY = "whatsapp";
+
+export const WHATSAPP_OUTBOX_TABLE = "app_whatsapp_outbox";
+
+export const WHATSAPP_REPLIES_TABLE = "app_whatsapp_replies";
+
+/**
+ * Every message type. `to`: "list" goes to the people and groups typed on the outbox page, "person" to the one person it
+ * is about, "sender" back to whoever wrote in. `source` says what writes it; "" means nothing does yet.
+ */
+export const WHATSAPP_TYPES = [
+  { id: "morning_brief", label: "Morning brief", to: "list", source: "The 08:00 brief job" },
+  { id: "money_alert", label: "Alerts over Rs 50,000", to: "list", source: "The hourly alerts job, from the list on the CEO page" },
+  { id: "tieout_red", label: "Tie-out reds", to: "list", source: "" },
+  { id: "ad_verdict", label: "Ad verdicts", to: "list", source: "The hourly alerts job, once a day" },
+  { id: "chase", label: "Chase messages", to: "person", source: "" },
+  { id: "question", label: "Finance questions", to: "person", source: "Finance, Questions: when one is asked" },
+  { id: "access_change", label: "Access changes", to: "list", source: "Any change of who may open what, and password resets" },
+  { id: "reply", label: "Replies typed on the Aisha page", to: "sender", source: "The Aisha page" },
+] as const;
+
+export const WHATSAPP_LIMITS = {
+  perMinute: 10,
+  perDay: 200,
+  chars: 4000,
+  /** how long the provider has to answer one message */
+  answerMs: 20_000,
+  /** one run stops taking new messages after this, so it ends before the next one starts */
+  runMs: 45_000,
+  /** a message still "sending" after this has lost its sender */
+  unsureAfterMs: 10 * 60_000,
+  /** longer than any quiet hours: an old message is worse than none */
+  tooOldMs: 48 * 3600_000,
+};
+
+/** The wait before the second, third, fourth and fifth try. After the fifth the message has failed. */
+export const WHATSAPP_RETRY_MINUTES = [1, 5, 15, 60];
+
+export const WHATSAPP_STATUS: Record<WaStatus, string> = {
+  queued: "Waiting",
+  sending: "Being sent",
+  sent: "Sent",
+  failed: "Failed",
+  unsure: "May have arrived",
+  stopped: "Stopped",
+  preview: "Preview only",
+  no_recipient: "No recipient set",
+};
+
+export const WHATSAPP_GATE: Record<WaGate, string> = {
+  open: "Sending is on.",
+  quiet: "Sending is on. It is quiet hours now, so messages wait until they end.",
+  stopped: "The kill switch is on. Nothing is sent.",
+  preview: "Preview is on. Messages are listed here and nothing is sent.",
+  no_provider: "No WhatsApp provider is set up, so this can only preview. Nothing is sent.",
+  no_quiet_hours: "Quiet hours are not filled in, so nothing is sent.",
+  unreadable: "The settings could not be read, so nothing is sent.",
+};
+
+/** The line shown after a button on the outbox page, by the code in the address. */
+export const WHATSAPP_NOTES: Record<string, { text: string; ok: boolean }> = {
+  stop: { text: "Stopped. Nothing is sent, and what was waiting is out of the queue.", ok: true },
+  start: { text: "The kill switch is off.", ok: true },
+  preview_on: { text: "Preview is on. Nothing is sent.", ok: true },
+  preview_off: { text: "Preview is off. The line below says whether messages go out now.", ok: true },
+  placed: { text: "The reply is off the review list.", ok: true },
+  gone: { text: "That reply was already taken off the list.", ok: false },
+  number: { text: "There is no question or task with that number. Nothing was changed.", ok: false },
+  provider: { text: "No WhatsApp provider is set up, so preview stays on.", ok: false },
+  quiet: { text: "Fill in the quiet hours first. Preview stays on.", ok: false },
+  save: { text: "That could not be saved. Look at the state below, then try again.", ok: false },
+  ata: { text: "Only Ata can do that.", ok: false },
+  bad: { text: "Nothing was changed.", ok: false },
+};
+
+export const AISHA_TABS = [
+  { href: "/aisha", label: "Messages" },
+  { href: "/aisha/outbox", label: "WhatsApp outbox" },
+];
+
+/** What the Aisha page says after a reply is typed, by what became of it. Anything else is "not saved". */
+export const AISHA_REPLY_NOTES: Record<string, string> = {
+  queued: "The reply is in the WhatsApp outbox and goes out with the next run.",
+  preview: "The reply is in the WhatsApp outbox. It was not sent: the outbox only previews.",
+  stopped: "The reply is in the WhatsApp outbox. It was not sent: the kill switch is on.",
+  repeat: "That same reply is already in the WhatsApp outbox.",
+  not_set_up: "Not sent and not saved: the WhatsApp outbox is not set up yet (0029_whatsapp_outbox.sql).",
+};
 
 // ---- lib/records/aisha ----
 

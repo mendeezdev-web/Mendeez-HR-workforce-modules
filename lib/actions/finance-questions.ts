@@ -5,20 +5,32 @@ import { redirect } from "next/navigation";
 import { person, requireFinanceWrite } from "@/lib/access";
 import { readNewQuestion } from "@/lib/finance/questions";
 import { addQuestion, updateQuestion } from "@/lib/records/questions";
+import { queueWhatsApp } from "@/lib/whatsapp/outbox";
 
-// Adds a question to the register. Finance module only. Nothing is sent: the owner is told in person or by message.
+// Adds a question to the register. Finance module only. A message to the person asked goes to the WhatsApp outbox, which
+// sends only when Ata has turned sending on; the question is saved either way.
 export async function askQuestion(formData: FormData) {
   const email = await requireFinanceWrite();
   const f = (k: string) => String(formData.get(k) ?? "");
   const to = person(f("to_email"));
   const result = readNewQuestion({ to_email: to?.active ? to.email : "", to_name: to?.name || "", topic: f("topic"), text: f("text"), context: f("context") });
   if (!result.ok) redirect(`${FINANCE_QUESTIONS_PAGE}?e=${result.error}#ask`);
+  const asker = person(email)?.name || email;
   let id: string;
   try {
-    id = await addQuestion({ ...result.value, asked_by: person(email)?.name || email, asked_at: new Date().toISOString() }, email);
+    id = await addQuestion({ ...result.value, asked_by: asker, asked_at: new Date().toISOString() }, email);
   } catch {
     redirect(`${FINANCE_QUESTIONS_PAGE}?e=save#ask`);
   }
+  const { to_email, to_name, topic, text } = result.value;
+  await queueWhatsApp({
+    type: "question",
+    key: id,
+    body: `Question ${id} from ${asker}${topic ? `, about ${topic}` : ""}:\n${text}\n\nReply to this message to answer.`,
+    by: email,
+    person: { email: to_email, name: to_name },
+    about: { kind: "question", id },
+  });
   redirect(`${FINANCE_QUESTIONS_PAGE}?ok=asked&q=${id}#q-${id}`);
 }
 

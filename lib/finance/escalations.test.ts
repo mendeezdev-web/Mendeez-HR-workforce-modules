@@ -11,7 +11,7 @@ describe("escalationItems", () => {
       gift: [{ month: "2026-10", open: 120000, age: 47 }, { month: "2026-12", open: 900000, age: -5 }],
       air: [{ issue: "AIR-1", from: "WH", to: "Ocean", cost: 70000, age: 20, flag: "stuck" }, { issue: "AIR-2", from: "WH", to: "Atrium", cost: 90000, age: 6, flag: "watch" }],
     });
-    expect(r.items.map((x) => x.key)).toEqual(["gift:2026-10", "unbanked:1", "air:AIR-1"]);
+    expect(r.items.map((x) => x.key)).toEqual(["gift:2026-10", "unbanked:1:2026-12-12", "air:AIR-1"]);
     expect(r.unread).toEqual([]);
   });
   it("says which source could not be read instead of showing none", () => {

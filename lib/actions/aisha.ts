@@ -15,11 +15,12 @@ export async function flagMessage(formData: FormData) {
 }
 
 export async function replyMessage(formData: FormData) {
-  await requireModule("aisha");
+  const email = await requireModule("aisha");
+  let result: string;
   try {
-    await sendReply(String(formData.get("id") || ""), String(formData.get("text") || ""));
+    result = await sendReply(String(formData.get("id") || ""), String(formData.get("text") || ""), email);
   } catch {
     redirect("/aisha?e=1");
   }
-  redirect("/aisha");
+  redirect(`/aisha?r=${result}`);
 }

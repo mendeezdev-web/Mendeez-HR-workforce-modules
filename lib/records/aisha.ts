@@ -1,8 +1,8 @@
 import { AISHA_FLAGS, CAP } from "@/lib/constants";
 import type { AishaCard, MessageRow, Stored } from "@/lib/types";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { dbDelete, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-import { sendWhatsApp } from "@/lib/api/whatsapp";
+import { queueWhatsApp } from "@/lib/whatsapp/outbox";
 
 function fromRow(r: MessageRow): Stored {
   return {
@@ -68,23 +68,12 @@ export async function setFlag(id: string, flag: string) {
   await dbUpdate<MessageRow>("app_messages", `id=${eq(id)}`, { flag });
 }
 
-export async function sendReply(id: string, text: string) {
+/** Puts a typed reply in the outbox, which is also where its log is. The same reply to the same message goes once. */
+export async function sendReply(id: string, text: string, by: string) {
   const body = text.replace(/\s+/g, " ").trim().slice(0, 1000);
   if (!body) throw new Error("empty");
   const row = await findMessage(id);
   if (!row?.to) throw new Error("missing");
-  await sendWhatsApp(row.to, body);
-  await dbInsert("app_messages", [
-    {
-      id: "out_" + randomBytes(6).toString("hex"),
-      to_number: row.to,
-      name: row.name,
-      last4: row.last4,
-      text: body,
-      at: nowPkt(),
-      direction: "out",
-      flag: "",
-    },
-  ]);
-  await trimToCap();
+  const key = `${id}:${createHash("sha256").update(body).digest("hex").slice(0, 16)}`;
+  return queueWhatsApp({ type: "reply", key, body, by, to: { name: row.name, to: row.to, group: false } });
 }

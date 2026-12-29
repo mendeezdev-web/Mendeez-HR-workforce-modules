@@ -1,6 +1,7 @@
 // The finance questions register: questions to owners (Shoaib, Hafiz, Waqar and others) and their answers, kept
 // against the question. Imported from the old data/app/questions.json (asked and answered through Aisha on WhatsApp).
-// On the new app a question is typed here and the answer is recorded here; nothing is sent on WhatsApp. Pure functions.
+// On the new app a question is typed here and the answer is recorded here. The message to the person asked goes through the
+// WhatsApp outbox (lib/actions/finance-questions.ts). Pure functions.
 
 import type { QuestionDoc, QuestionErrorCode } from "@/lib/types";
 
