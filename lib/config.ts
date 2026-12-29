@@ -47,6 +47,28 @@ function readDb(env: Env): DbConfig | null {
   };
 }
 
+/** A real calendar date as YYYY-MM-DD, or "" for anything else. */
+function readDay(value: string | undefined): string {
+  const raw = (value ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return "";
+  const at = new Date(`${raw}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === raw ? raw : "";
+}
+
+/** The team's address from CF_ACCESS_TEAM: "mendeez", "mendeez.cloudflareaccess.com" and the https:// form all work. */
+function readAccessTeam(value: string | undefined): string {
+  const raw = (value ?? "").trim().toLowerCase().replace(/^https:\/\//, "").replace(/\/+$/, "");
+  const host = raw && !raw.includes(".") ? `${raw}.cloudflareaccess.com` : raw;
+  return /^[a-z0-9-]+\.cloudflareaccess\.com$/.test(host) ? host : "";
+}
+
+const TOKEN_SEAL_KEY_MIN = 32;
+
+function readSealKey(value: string | undefined): string {
+  const raw = (value ?? "").trim();
+  return raw.length >= TOKEN_SEAL_KEY_MIN ? raw : "";
+}
+
 /** Reads the configuration from an environment. Never throws; use the assert functions for the checks a feature needs. */
 export function readConfig(env: Env): AppConfig {
   return {
@@ -55,8 +77,27 @@ export function readConfig(env: Env): AppConfig {
     isProduction: env.NODE_ENV === "production",
     shopWritesOpen: flag(env.SHOP_WRITES_OPEN, true),
     readonlyModules: parseFrozen(env.NEW_APP_READONLY_MODULES),
+    // On unless the value is exactly "false": a typo must not give the head-office passwords back.
+    blockHeadOfficePassword: (env.BLOCK_ADMIN_PASSWORD ?? "").trim().toLowerCase() !== "false",
+    shopPasswordUntil: readDay(env.SHOP_PASSWORD_UNTIL),
+    accessTeam: readAccessTeam(env.CF_ACCESS_TEAM),
+    accessAud: (env.CF_ACCESS_AUD ?? "").trim(),
+    accessRequired: flag(env.CF_ACCESS_REQUIRED, false),
+    tokenSealKey: readSealKey(env.TOKEN_SEAL_KEY),
     db: readDb(env),
   };
+}
+
+/** Sign-in settings that are set but do not do what they look like, for the start-up log. Names only, never values. */
+export function signInSettingProblems(env: Env): string[] {
+  const c = readConfig(env);
+  const set = (name: string) => (env[name] ?? "").trim() !== "";
+  const out: string[] = [];
+  if (set("SHOP_PASSWORD_UNTIL") && !c.shopPasswordUntil) out.push("SHOP_PASSWORD_UNTIL is not a date like 2027-01-31, so shop passwords have no end date");
+  if (set("CF_ACCESS_TEAM") && !c.accessTeam) out.push("CF_ACCESS_TEAM is not a Cloudflare Access team, so no Access token can be checked");
+  if (c.accessRequired && !(c.accessTeam && c.accessAud)) out.push("CF_ACCESS_REQUIRED is on without CF_ACCESS_TEAM and CF_ACCESS_AUD, so nobody can sign in");
+  if (set("TOKEN_SEAL_KEY") && !c.tokenSealKey) out.push(`TOKEN_SEAL_KEY is shorter than ${TOKEN_SEAL_KEY_MIN} characters, so it is not used`);
+  return out;
 }
 
 export function getConfig(): AppConfig {

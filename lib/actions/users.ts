@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { person, requireModule } from "@/lib/access";
 import { requireUser } from "@/lib/session";
-import { readSessionId } from "@/lib/services/auth";
+import { readSessionId, userKey } from "@/lib/services/auth";
 import { endSessions } from "@/lib/services/user-activity";
 import { saveProfile } from "@/lib/services/user-profiles";
 import { userMessage } from "@/lib/services/errors";
@@ -14,7 +14,7 @@ import { userMessage } from "@/lib/services/errors";
 // Each action checks who is asking itself, not only the page that shows the form.
 
 function personHref(email: string, extra: string) {
-  return `/users/${encodeURIComponent(email)}?${extra}`;
+  return `/users/${userKey(email)}?${extra}`;
 }
 
 function fields(formData: FormData) {

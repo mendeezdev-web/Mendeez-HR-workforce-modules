@@ -3,6 +3,7 @@ import type { PowerId } from "@/lib/types";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { readSession, readSessionId } from "@/lib/services/auth";
+import { frontDoorOpen } from "@/lib/services/cf-access";
 import { touchLogin } from "@/lib/services/login-log";
 import { sessionEnded } from "@/lib/services/user-activity";
 import { isSignInAllowed, refreshAccess, usersSnapshot } from "@/lib/access-store";
@@ -50,7 +51,8 @@ export function isModuleClosed(moduleId: string, area?: string) {
 
 // Every protected page and action comes through here. It refreshes the access snapshot, then rejects a session whose
 // person was turned off or removed on /access, even if the 9-hour cookie is still valid. It also marks the session
-// as seen for the Users tab (throttled inside touchLogin), and signs out a session that was ended elsewhere.
+// as seen for the Users tab (throttled inside touchLogin), and signs out a session that was ended elsewhere. While
+// CF_ACCESS_REQUIRED is on it also refuses a request that did not come through Cloudflare Access.
 //
 // Shop logins are read-only only when SHOP_WRITES_OPEN is "false": a server action from a shop login is sent to
 // /read-only before it can save. Pass { own: true } from an action that only touches the person's own account or
@@ -63,6 +65,7 @@ export async function requireUser(opts?: WriteOpts & { module?: string; area?: s
   const token = jar.get(SESSION_COOKIE)?.value;
   const email = readSession(token);
   if (!email) redirect("/login");
+  if (!(await frontDoorOpen(headers))) redirect("/login?e=front");
   await refreshAccess();
   if (!isSignInAllowed(email)) redirect("/login?e=access");
   // every server action, { own: true } ones too: this role saves nothing at all. Signing out does not come through here.
@@ -89,7 +92,7 @@ export async function sessionEmail(opts?: { write?: boolean; module?: string; ar
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   const email = readSession(token);
-  if (!email) return null;
+  if (!email || !(await frontDoorOpen(headers))) return null;
   await refreshAccess();
   if (!isSignInAllowed(email)) return null;
   const sid = readSessionId(token);

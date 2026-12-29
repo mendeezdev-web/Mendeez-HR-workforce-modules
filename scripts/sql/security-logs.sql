@@ -2,8 +2,8 @@
 -- Until they exist the app still works: sign-in attempts are counted in each server's memory only, and a change to a
 -- settings document keeps only "last saved by" (no history).
 
--- 1. One row per counted sign-in attempt (lib/services/login-guard.ts). key is "pair:<login>|<ip>", "id:<login>" or
---    "ip:<ip>". Rows older than a day are removed by the app.
+-- 1. One row per counted sign-in attempt (lib/services/login-guard.ts). key is "pair:<what>:<login>|<ip>", "id:<what>:<login>"
+--    or "ip:<what>:<ip>". Rows older than a day are removed by the app.
 create table if not exists public.login_attempts (
   id bigint generated always as identity primary key,
   key text not null,

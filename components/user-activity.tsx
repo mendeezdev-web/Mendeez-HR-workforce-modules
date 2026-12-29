@@ -1,4 +1,4 @@
-// Pieces shared by the Users screens (/users, /users/[email]) and My profile (/profile). Server components only:
+// Pieces shared by the Users screens (/users, /users/[id]) and My profile (/profile). Server components only:
 // the forms post to server actions, and a session's pages open in a Disclosure, so nothing here is browser code.
 import { MODULES, ONLINE_MS, PROFILE_FIELDS, ROLES, SESSION_MS, TZ, USERS_RANGES, USERS_TONE } from "@/lib/constants";
 import type { LinkTab, LoginRow, Person, SessionView, UserEvent, UserProfile, UsersStatus } from "@/lib/types";

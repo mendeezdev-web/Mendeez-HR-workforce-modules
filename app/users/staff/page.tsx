@@ -14,6 +14,7 @@ import { directory, requireModule } from "@/lib/access";
 import { resetStaffKeysAction, saveStaffLoginAction } from "@/lib/actions/staff";
 import { getHr } from "@/lib/live/hr";
 import { shopByCode } from "@/lib/shops";
+import { userKey } from "@/lib/services/auth";
 import { isStaffEmail, readStaffLogins } from "@/lib/services/staff-logins";
 import { passkeyCounts } from "@/lib/services/staff-passkeys";
 import { cn } from "@/lib/utils";
@@ -143,7 +144,7 @@ export default async function StaffLoginsPage({ searchParams }: { searchParams: 
                     return (
                       <TableRow key={p.email} className="align-top">
                         <TableCell>
-                          <Link href={`/users/${encodeURIComponent(p.email)}`} className="font-medium hover:underline">{p.name || p.email}</Link>
+                          <Link href={`/users/${userKey(p.email)}`} className="font-medium hover:underline">{p.name || p.email}</Link>
                           <span className="block text-xs text-muted-foreground">
                             {roleLabel(p.role)}
                             {p.shop ? ` · ${shopByCode(p.shop)?.name || p.shop}` : ""}

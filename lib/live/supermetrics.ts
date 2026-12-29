@@ -10,7 +10,7 @@ import { AD_CHANNELS, SUPERMETRICS_KEY } from "@/lib/constants";
 import type { AdChannelId, AdChannelPeriod } from "@/lib/types";
 import { daysOf, type AdDay, type DayRange } from "@/lib/marketing/channel-math";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
-import { openSealed, seal } from "@/lib/services/secret-box";
+import { onOldKey, openSealed, resealed, seal } from "@/lib/services/secret-box";
 
 /** `currency` is typed in by a person: this query does not return it. Blank = not stated, and the figures are refused. */
 export type SupermetricsSource = { on: boolean; ds_id: string; ds_user: string; spend: string; purchases: string; revenue: string; currency: string };
@@ -33,6 +33,7 @@ async function change(by: string, edit: (doc: Doc) => void) {
     const row = await readDoc();
     const doc: Doc = { ...(row?.value || {}) };
     edit(doc);
+    if (doc.key) doc.key = { ...doc.key, sealed: resealed(doc.key.sealed) };
     if (await writeAppConfigIf(SUPERMETRICS_KEY, doc, by, row?.updated_at ?? null)) return;
   }
   throw new Error("busy");
@@ -123,6 +124,8 @@ async function openSource(id: AdChannelId): Promise<{ apiKey: string; src: Super
   if (!src.on) return null;
   const apiKey = openSealed(doc.key.sealed);
   if (!apiKey) throw new Error("the stored Supermetrics key can no longer be read: save it again");
+  // Using the key moves it to TOKEN_SEAL_KEY; if the save fails the next use tries again.
+  if (onOldKey(doc.key.sealed)) await change(doc.key.by, () => {}).catch(() => undefined);
   if (!src.currency) throw new Error("say which currency this ad account bills in (Marketing > Ad accounts > Query per channel): Supermetrics does not, so its figures are not added until then");
   return { apiKey, src, account: AD_CHANNELS.find((c) => c.id === id)!.accountId };
 }

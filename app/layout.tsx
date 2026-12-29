@@ -1,7 +1,7 @@
 import { READ_ONLY_NOTE, SESSION_COOKIE } from "@/lib/constants";
 import type { Metadata } from "next";
 import { Arimo } from "next/font/google";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -14,6 +14,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { navFor, person } from "@/lib/access";
 import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
 import { readSession } from "@/lib/services/auth";
+import { frontDoorOpen } from "@/lib/services/cf-access";
 import { getConfig } from "@/lib/config";
 import { isReadOnlyLogin } from "@/lib/session";
 import { FrozenBanner } from "@/components/frozen-banner";
@@ -41,7 +42,7 @@ export default async function RootLayout({
   const session = readSession(jar.get(SESSION_COOKIE)?.value);
   // The sidebar is shown only to a person who is still active. The pages themselves re-check through requireUser.
   let email: string | null = null;
-  if (session) {
+  if (session && (await frontDoorOpen(headers))) {
     await refreshAccess();
     if (isSignInAllowed(session)) email = session;
   }

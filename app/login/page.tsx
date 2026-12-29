@@ -1,15 +1,17 @@
-import { LOGIN_MESSAGES, SESSION_COOKIE } from "@/lib/constants";
+import { CODE_STEP_COOKIE, LOGIN_MESSAGES, SESSION_COOKIE } from "@/lib/constants";
 import Link from "next/link";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ArrowLeft, CircleExclamationPoint } from "lucide-react";
 import { cn } from "cn";
 import { LoginButton, ResendButton } from "@/components/login-button";
 import { LoginNotices } from "@/components/login-notices";
 import { canSignIn, homeFor } from "@/lib/access";
-import { readSession } from "@/lib/services/auth";
+import { getConfig } from "@/lib/config";
+import { openShortOwner, readSession } from "@/lib/services/auth";
+import { frontDoorOpen } from "@/lib/services/cf-access";
 import { loginNotices } from "@/lib/services/notices";
-import { requestCode, signInWithMobile, verifyCode } from "@/lib/actions/login";
+import { requestCode, signInWithMobile, signInWithPassword, verifyCode } from "@/lib/actions/login";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/password-input";
 import { Label } from "@/components/ui/label";
@@ -17,23 +19,28 @@ import { Label } from "@/components/ui/label";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ e?: string; step?: string; email?: string; sent?: string; mode?: string }>;
+  searchParams: Promise<{ e?: string; step?: string; mode?: string }>;
 }) {
   const q = await searchParams;
 
   // Already signed in and still allowed: go to the landing page instead of showing the form again.
   const jar = await cookies();
   const session = readSession(jar.get(SESSION_COOKIE)?.value);
-  if (session && (await canSignIn(session))) redirect(homeFor(session));
+  // Not when the front door is closed to this request: the landing page would send it straight back here.
+  if (session && (await frontDoorOpen(headers)) && (await canSignIn(session))) redirect(homeFor(session));
 
   const error = q.e ? LOGIN_MESSAGES[q.e] || LOGIN_MESSAGES.send : "";
-  const email = (q.email || "").slice(0, 254);
-  const askCode = q.step === "code" && email.length > 0;
+  // Who the code was sent to, from the cookie "Send code" set. The email is never in the address.
+  const step = q.step === "code" ? openShortOwner(jar.get(CODE_STEP_COOKIE)?.value, "code-step") : null;
+  const askCode = step !== null;
+  const email = step?.email ?? "";
   // Changes with every code that is sent, and stays the same after a wrong code. It tells "Resend code" when to
   // start its wait again.
-  const sent = q.sent && /^\d{1,15}$/.test(q.sent) ? q.sent : "";
+  const sent = step?.value ?? "";
+  // Only while BLOCK_ADMIN_PASSWORD=false: the way in for a day the emailed codes do not arrive.
+  const passwordForm = !getConfig().blockHeadOfficePassword;
   // Staff sign in with their mobile number and password (Users > Staff logins); everyone else by email.
-  // Mobile and password sign-in are switched off for now: email code only. To bring mobile back:
+  // The mobile form is switched off for now (the server still takes it for staff logins). To bring it back:
   // const mobile = q.mode === "mobile" && !askCode;
   const mobile: boolean = false;
   const notices = await loginNotices();
@@ -211,8 +218,7 @@ export default async function LoginPage({
                 <LoginButton label="Send sign-in code" className="h-11" />
               </form>
             )}
-            {/* Password sign-in: off for now. To bring it back, also import signInWithPassword again.
-            {!askCode && !mobile ? (
+            {passwordForm && !askCode && !mobile ? (
               <form action={signInWithPassword} className="mt-8 grid gap-5 border-t pt-8">
                 <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Or sign in with a password</p>
                 <div className="grid gap-2">
@@ -226,7 +232,6 @@ export default async function LoginPage({
                 <LoginButton label="Sign in with password" className="h-11" />
               </form>
             ) : null}
-            */}
           </div>
 
           <p className="mt-10 text-xs leading-relaxed text-muted-foreground">

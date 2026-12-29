@@ -23,9 +23,9 @@ import {
   statusOf,
   when,
 } from "@/components/user-activity";
-import { person, requireModule } from "@/lib/access";
+import { directory, requireModule } from "@/lib/access";
 import { endUserSessionsAction, saveUserProfileAction } from "@/lib/actions/users";
-import { readSessionId } from "@/lib/services/auth";
+import { readSessionId, userKey } from "@/lib/services/auth";
 import { eventsOf, loginsOf, sessionViews } from "@/lib/services/user-activity";
 import { profileOf } from "@/lib/services/user-profiles";
 import { hrFullAccess } from "@/lib/live/hr";
@@ -56,26 +56,21 @@ export default async function UserPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ email: string }>;
+  params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string; days?: string; e?: string; ok?: string; ended?: string }>;
 }) {
   const me = await requireModule("users");
-  const raw = (await params).email;
+  // The address names the person by a key, not by email (userKey).
+  const { id } = await params;
   const sp = await searchParams;
-  let addr = "";
-  try {
-    addr = decodeURIComponent(raw).trim().toLowerCase();
-  } catch {
-    notFound();
-  }
-  const p = person(addr);
+  const p = directory().find((x) => userKey(x.email) === id);
   if (!p) notFound();
 
   const now = requestTime();
   const tab = TABS.some((t) => t.id === sp.tab) ? sp.tab! : "overview";
   const days = readDays(sp.days);
   const since = new Date(now - days * 86_400_000);
-  const base = `/users/${encodeURIComponent(p.email)}`;
+  const base = `/users/${id}`;
 
   const [logins, events, profile, staffLogin] = await Promise.all([loginsOf(p.email, since), eventsOf(p.email, since), profileOf(p.email), staffLoginOf(p.email)]);
   const hrId = hrFullAccess(me) ? staffLogin?.employee_id?.trim() || "" : "";

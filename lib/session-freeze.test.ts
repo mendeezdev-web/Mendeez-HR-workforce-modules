@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 let actionCall = true;
 let closed = "";
+let accessRequired = false;
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
     throw new Error(`REDIRECT ${to}`);
@@ -12,14 +13,14 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => ({ value: "tok" }) }),
-  headers: async () => ({ has: (n: string) => n === "next-action" && actionCall }),
+  headers: async () => ({ has: (n: string) => n === "next-action" && actionCall, get: () => null }),
 }));
 vi.mock("@/lib/services/auth", () => ({ readSession: () => "a@x.com", readSessionId: () => "" }));
 vi.mock("@/lib/services/login-log", () => ({ touchLogin: async () => {} }));
 vi.mock("@/lib/services/user-activity", () => ({ sessionEnded: async () => false }));
 vi.mock("@/lib/access-store", () => ({ refreshAccess: async () => {}, isSignInAllowed: () => true, usersSnapshot: () => [] }));
 vi.mock("@/lib/config", () => ({
-  getConfig: () => ({ shopWritesOpen: true, readonlyModules: closed ? closed.split(",") : [] }),
+  getConfig: () => ({ shopWritesOpen: true, readonlyModules: closed ? closed.split(",") : [], accessRequired }),
 }));
 
 const { requireUser, sessionEmail } = await import("@/lib/session");
@@ -27,6 +28,17 @@ const { requireUser, sessionEmail } = await import("@/lib/session");
 beforeEach(() => {
   actionCall = true;
   closed = "";
+  accessRequired = false;
+});
+
+describe("a request that did not come through Cloudflare Access", () => {
+  it("is served until CF_ACCESS_REQUIRED is on, then refused even with a good session", async () => {
+    await expect(requireUser()).resolves.toBe("a@x.com");
+    accessRequired = true;
+    await expect(requireUser()).rejects.toThrow("REDIRECT /login?e=front");
+    await expect(requireUser({ own: true })).rejects.toThrow("REDIRECT /login?e=front");
+    expect(await sessionEmail()).toBeNull();
+  });
 });
 
 describe("requireUser with a module", () => {

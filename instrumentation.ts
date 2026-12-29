@@ -4,7 +4,7 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   if (process.env.NEXT_PHASE === "phase-production-build") return;
-  const { assertAuthSecret, getConfig, weakSecretReason } = await import("@/lib/config");
+  const { assertAuthSecret, getConfig, signInSettingProblems, weakSecretReason } = await import("@/lib/config");
   assertAuthSecret(getConfig().authSecret);
   // A secret that passes the minimum can still be guessable: say so in the log, and stop a production server that
   // is running on an obvious placeholder (anyone could then sign a session for any person).
@@ -13,6 +13,7 @@ export async function register() {
     console.warn(`[security] AUTH_SECRET ${weak}. Replace it with 32 or more random characters (openssl rand -base64 48); everyone signs in again afterwards.`);
     if (process.env.NODE_ENV === "production" && /placeholder|few different/.test(weak)) throw new Error(`AUTH_SECRET ${weak}`);
   }
+  for (const problem of signInSettingProblems(process.env)) console.warn(`[security] ${problem}.`);
   // A typo in the closed-modules list would leave a module open while it looks closed: name it in the log.
   const { unknownFrozen } = await import("@/lib/module-freeze");
   const typo = unknownFrozen(getConfig().readonlyModules);

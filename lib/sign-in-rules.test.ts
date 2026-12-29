@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideSignIn, type SignInFacts } from "@/lib/sign-in-rules";
+import { decideSignIn, loginKind, mayUsePassword, type PasswordFacts, type SignInFacts } from "@/lib/sign-in-rules";
 import { ipAllowed, parseGate } from "@/lib/services/network-gate";
 
 const base: SignInFacts = { role: "techmaster", isOwnerEmail: false, method: "code", ip: "203.0.113.7", gate: null, requireKey: false, keys: 0 };
@@ -22,8 +22,11 @@ describe("network gate", () => {
 });
 
 describe("decideSignIn", () => {
-  it("leaves everyone else alone", () => {
-    expect(decideSignIn({ ...base, role: "finance", method: "password", ip: "9.9.9.9", gate: parseGate("1.1.1.1") })).toBe("go");
+  it("asks no more of everyone else than a right code, or a password they may use", () => {
+    const other = { ...base, role: "finance", ip: "9.9.9.9", gate: parseGate("1.1.1.1") };
+    expect(decideSignIn(other)).toBe("go");
+    expect(decideSignIn({ ...other, method: "password", passwordOk: true })).toBe("go");
+    expect(decideSignIn({ ...other, method: "password" })).toBe("password");
   });
   it("takes the password path away from the owner, the tech master and the CEO room", () => {
     for (const role of ["techmaster", "owner", "aisha"]) expect(decideSignIn({ ...base, role, method: "password" })).toBe("password");
@@ -40,13 +43,47 @@ describe("decideSignIn", () => {
   });
 });
 
-describe("who may use a password", () => {
-  it("everyone, unless the block is switched on", async () => {
-    const { passwordOkFor } = await import("@/lib/sign-in-rules");
-    expect(passwordOkFor("techmaster@mendeez.com", undefined, undefined)).toBe(true);
-    expect(passwordOkFor("techmaster@mendeez.com", "false", "")).toBe(true);
-    expect(passwordOkFor("techmaster@mendeez.com", "true", "")).toBe(false);
-    expect(passwordOkFor("Ata@mendeez.com", "true", "ata@mendeez.com")).toBe(true);
+describe("which kind of login it is", () => {
+  it("staff and shops are named by role or shop; everyone else is head office", () => {
+    expect(loginKind("staff", "")).toBe("staff");
+    expect(loginKind("staff", "00100010001")).toBe("staff");
+    expect(loginKind("outlet", "")).toBe("shop");
+    expect(loginKind("area_manager", "00100010001")).toBe("shop");
+    for (const role of ["owner", "techmaster", "aisha", "finance", "hr", "area_manager", "agency", "auditor", ""]) expect(loginKind(role, ""), role).toBe("head");
+    // a shop code on one of the highest logins does not loosen its rule
+    expect(loginKind("techmaster", "00100010001")).toBe("head");
+    expect(loginKind("staff", "", true)).toBe("head");
+  });
+});
+
+describe("who may use a password or a mobile number", () => {
+  const facts: PasswordFacts = { kind: "head", privileged: false, path: "password", blockHeadOffice: true, named: false, shopUntil: "", today: "2026-12-29" };
+
+  it("head office may not, on either path", () => {
+    expect(mayUsePassword(facts)).toBe(false);
+    expect(mayUsePassword({ ...facts, path: "mobile" })).toBe(false);
+  });
+  it("a login the owner named keeps the password, not the mobile path", () => {
+    expect(mayUsePassword({ ...facts, named: true })).toBe(true);
+    expect(mayUsePassword({ ...facts, named: true, path: "mobile" })).toBe(false);
+  });
+  it("switching the block off gives head office both back, and the highest logins the password only", () => {
+    const off = { ...facts, blockHeadOffice: false };
+    expect(mayUsePassword(off)).toBe(true);
+    expect(mayUsePassword({ ...off, path: "mobile" })).toBe(true);
+    expect(mayUsePassword({ ...off, privileged: true })).toBe(true);
+    expect(mayUsePassword({ ...off, privileged: true, path: "mobile" })).toBe(false);
+  });
+  it("shops may until the end of the date that was set, and for good while none is", () => {
+    for (const path of ["password", "mobile"] as const) {
+      const shop = { ...facts, kind: "shop" as const, path };
+      expect(mayUsePassword(shop)).toBe(true);
+      expect(mayUsePassword({ ...shop, shopUntil: "2026-12-29" })).toBe(true);
+      expect(mayUsePassword({ ...shop, shopUntil: "2026-12-28" })).toBe(false);
+    }
+  });
+  it("staff always may: most have no email a code could reach", () => {
+    expect(mayUsePassword({ ...facts, kind: "staff", path: "mobile", shopUntil: "2020-01-01" })).toBe(true);
   });
 });
 

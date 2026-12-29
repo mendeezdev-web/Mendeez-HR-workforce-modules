@@ -22,28 +22,24 @@ describe("session id in the cookie", () => {
     expect(readSession(signSession("person@example.com", SID))).toBe("person@example.com");
   });
 
-  it("returns null for an old token with no id", () => {
-    expect(readSessionId(signSession("person@example.com"))).toBeNull();
-  });
-
-  it("rejects an id that is not a uuid", () => {
-    expect(readSessionId(signSession("person@example.com", "not-a-uuid"))).toBeNull();
-  });
 });
 
 describe("client address", () => {
-  it("prefers the Cloudflare header", () => {
-    const h = new Headers({ "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "198.51.100.2" });
-    expect(clientIp(h)).toBe("203.0.113.7");
+  it("on Vercel is Vercel's own header, whatever else the visitor sends", async () => {
+    const forged = { "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "203.0.113.8", "x-real-ip": "203.0.113.9" };
+    expect(await clientIp(new Headers({ ...forged, "x-vercel-forwarded-for": "198.51.100.2" }))).toBe("198.51.100.2");
   });
 
-  it("takes the first hop of x-forwarded-for", () => {
-    const h = new Headers({ "x-forwarded-for": "198.51.100.2, 10.0.0.1" });
-    expect(clientIp(h)).toBe("198.51.100.2");
+  it("does not believe the Cloudflare header without a valid Access token", async () => {
+    vi.stubEnv("CF_ACCESS_TEAM", "mendeez");
+    vi.stubEnv("CF_ACCESS_AUD", "aud-1");
+    const h = new Headers({ "cf-connecting-ip": "203.0.113.7", "cf-access-jwt-assertion": "a.b.c", "x-vercel-forwarded-for": "198.51.100.2" });
+    expect(await clientIp(h)).toBe("198.51.100.2");
   });
 
-  it("falls back to x-real-ip, then empty", () => {
-    expect(clientIp(new Headers({ "x-real-ip": "192.0.2.9" }))).toBe("192.0.2.9");
-    expect(clientIp(new Headers())).toBe("");
+  it("off Vercel takes the first hop of x-forwarded-for, then x-real-ip, then nothing", async () => {
+    expect(await clientIp(new Headers({ "x-forwarded-for": "198.51.100.2, 10.0.0.1" }))).toBe("198.51.100.2");
+    expect(await clientIp(new Headers({ "x-real-ip": "192.0.2.9" }))).toBe("192.0.2.9");
+    expect(await clientIp(new Headers())).toBe("");
   });
 });

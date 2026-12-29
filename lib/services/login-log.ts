@@ -1,18 +1,27 @@
 // The login log behind the Users tab (/users). One row per sign-in in login_sessions.
 //
-// Every call here fails soft: if the table is missing or Supabase is down, the sign-in still works and only the log
-// is missing. A warning is logged for the operator. Server-only: uses the service key through lib/live/app-config.ts.
+// The calls here do not throw. startLogin answers null when the row could not be written, and the sign-in is then refused
+// (lib/actions/login.ts): a session without a row could not be ended from Users. The other writes fail soft, with a
+// warning for the operator. Server-only: uses the service key through lib/live/app-config.ts.
 import { LOGIN_LOG_TABLE, TOUCH_EVERY_MS, touched } from "@/lib/constants";
 import type { LoginMethod, LoginRow } from "@/lib/types";
 import { after } from "next/server";
 import { supabaseBase, supabaseRequest, supabaseServiceAuth } from "@/lib/live/app-config";
 import { dbSelect } from "@/lib/api/db";
+import { accessVerified } from "@/lib/services/cf-access";
 import { markEnded } from "@/lib/services/user-activity";
 
-/** The client's address. Cloudflare's header first, then the first hop of x-forwarded-for, then x-real-ip. */
-export function clientIp(h: Headers): string {
+/**
+ * The client's address, for the attempt limits, the network gate and the log. Only headers the visitor cannot write count:
+ *   - Cloudflare's, when the request also carries a valid Access token. Without the token anyone could send it.
+ *   - Vercel's own x-vercel-forwarded-for. Vercel sets it on every request and replaces whatever the visitor sent.
+ * The last two are for a server that is not on Vercel (npm run dev); on Vercel they are never reached.
+ */
+export async function clientIp(h: Headers): Promise<string> {
   const cf = h.get("cf-connecting-ip");
-  if (cf) return cf.trim();
+  if (cf && (await accessVerified(h))) return cf.trim();
+  const vercel = h.get("x-vercel-forwarded-for");
+  if (vercel) return vercel.split(",").at(-1)!.trim();
   const fwd = h.get("x-forwarded-for");
   if (fwd) return fwd.split(",")[0].trim();
   return (h.get("x-real-ip") || "").trim();
