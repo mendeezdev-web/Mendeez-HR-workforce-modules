@@ -4,8 +4,8 @@ import { shapeCategories, shapeStores } from "./sales-shape";
 
 describe("shapeStores", () => {
   const { stores, totals } = shapeStores([
-    { location: "00100010002", name: "Dolmen", bills: 100, units: 150, sales: 590000, ex_gst: 500000, cogs: 200000, units_unmatched: 0 },
-    { location: ECOM_LOCATION, name: "E-Commerce", bills: 50, units: 50, sales: 410000, ex_gst: null, cogs: 100000, units_unmatched: 5 },
+    { location: "00100010002", name: "Dolmen", bills: 100, units: 150, sales: 590000, ex_gst: 500000, cogs: 200000, units_no_cost: 3 },
+    { location: ECOM_LOCATION, name: "E-Commerce", bills: 50, units: 50, sales: 410000, ex_gst: null, cogs: 100000, units_no_cost: 5 },
   ]);
 
   it("ranks by sales and computes the till measures", () => {
@@ -23,7 +23,12 @@ describe("shapeStores", () => {
 
   it("totals the shop margin without e-commerce, and reports the cost match", () => {
     expect(totals).toMatchObject({ sales: 1000000, retail_sales: 590000, retail_gp: 300000, retail_gm_pct: 60, ecom_sales: 410000, bills: 150 });
-    expect(totals.match_pct).toBe(97.5);
+    expect(totals.match_pct).toBe(96);
+  });
+
+  it("counts the units with no cost beside each margin, shops apart from e-commerce", () => {
+    expect(stores.map((s) => s.units_no_cost)).toEqual([3, 5]);
+    expect(totals.retail_no_cost).toBe(3);
   });
 
   it("returns no margin when nothing sold", () => {
@@ -34,16 +39,16 @@ describe("shapeStores", () => {
 describe("shapeCategories", () => {
   it("adds the running share and the tier", () => {
     const rows = shapeCategories([
-      { category: "Shirts", bills: 1, units: 10, sales: 700, retail_sales: 700, retail_ex_gst: 600, retail_cogs: 300 },
-      { category: null, bills: 1, units: 1, sales: 50, retail_sales: 0, retail_ex_gst: 0, retail_cogs: 0 },
-      { category: "Jeans", bills: 1, units: 2, sales: 250, retail_sales: 100, retail_ex_gst: 80, retail_cogs: 20 },
+      { category: "Shirts", bills: 1, units: 10, sales: 700, retail_sales: 700, retail_ex_gst: 600, retail_cogs: 300, retail_no_cost: 4 },
+      { category: null, bills: 1, units: 1, sales: 50, retail_sales: 0, retail_ex_gst: 0, retail_cogs: 0, retail_no_cost: 0 },
+      { category: "Jeans", bills: 1, units: 2, sales: 250, retail_sales: 100, retail_ex_gst: 80, retail_cogs: 20, retail_no_cost: 0 },
     ]);
     expect(rows.map((r) => [r.category, r.tier, r.cumulative_share_pct])).toEqual([
       ["Shirts", "Supporting", 70],
       ["Jeans", "Long tail", 95],
       ["(unmapped)", "Long tail", 100],
     ]);
-    expect(rows[0]).toMatchObject({ retail_gp: 300, retail_gm_pct: 50 });
+    expect(rows[0]).toMatchObject({ retail_gp: 300, retail_gm_pct: 50, retail_no_cost: 4 });
     expect(rows[2].retail_gm_pct).toBeNull();
   });
 });

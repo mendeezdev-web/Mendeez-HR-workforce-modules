@@ -1201,7 +1201,7 @@ export type StoreRaw = {
   sales: unknown;
   ex_gst: unknown;
   cogs: unknown;
-  units_unmatched: unknown;
+  units_no_cost: unknown;
 };
 
 export type CategoryRaw = {
@@ -1212,6 +1212,7 @@ export type CategoryRaw = {
   retail_sales: unknown;
   retail_ex_gst: unknown;
   retail_cogs: unknown;
+  retail_no_cost: unknown;
 };
 
 export type StoreRow = {
@@ -1230,6 +1231,8 @@ export type StoreRow = {
   cogs: number;
   gp: number | null;
   gm_pct: number | null;
+  /** units sold whose cost is missing from MasterData: they make the margin look better than it is */
+  units_no_cost: number;
 };
 
 export type CategoryRow = {
@@ -1247,6 +1250,7 @@ export type CategoryRow = {
   retail_cogs: number;
   retail_gp: number;
   retail_gm_pct: number | null;
+  retail_no_cost: number;
 };
 
 export type SalesTotals = {
@@ -1258,10 +1262,12 @@ export type SalesTotals = {
   retail_cogs: number;
   retail_gp: number;
   retail_gm_pct: number | null;
+  /** shop units with no cost */
+  retail_no_cost: number;
   /** Empty when shop sales without GST are about sales / 1.18, as they should be; otherwise why the margin cannot be trusted. */
   ex_note: string;
   ecom_sales: number;
-  /** Share of units whose barcode was found in MasterData (cost known). */
+  /** Share of units with a cost in MasterData. */
   match_pct: number;
 };
 
@@ -1993,6 +1999,8 @@ export type MarginRow = {
   contribution: number;
   margin_pct: number | null;
   discount_pct: number | null;
+  /** units whose cost is missing from MasterData; absent on a copy saved before it was counted */
+  units_no_cost?: number;
 };
 
 export type ContributionMargin = {
@@ -9725,6 +9733,8 @@ export type VendorAgingRow = {
   /** part of the last bucket that no bill covers */
   unallocated: number;
   invoices: { no: string; date: string; amount: number; allocated: number; age: number }[];
+  /** switched off in GTech, but still owed */
+  inactive: boolean;
 };
 export type VendorAgingReport = { asOf: string; rows: VendorAgingRow[]; total: number; buckets: number[]; unallocated: number };
 

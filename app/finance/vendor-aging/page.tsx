@@ -33,6 +33,7 @@ export default async function VendorAgingPage({ searchParams }: { searchParams: 
   }
   const report = data ? agingReport(data, asOf, vendor) : null;
   const one = vendor ? report?.rows[0] : undefined;
+  const off = report?.rows.filter((r) => r.inactive) ?? [];
   const future = data?.bills.filter((b) => b.posted > today) ?? [];
   const query = (extra: Record<string, string>) => new URLSearchParams({ asof: asOf, ...(vendor ? { vendor } : {}), ...extra }).toString();
 
@@ -45,7 +46,7 @@ export default async function VendorAgingPage({ searchParams }: { searchParams: 
           Each vendor&apos;s balance is their opening balance at 31 Dec 2022, plus posted purchase bills (PBD, PBF, PBP, PID, PBS), less payments and returns.
           It is built from the vendor&apos;s own documents because GTech posts nearly all vendors to one Trade creditors account, so it will not tie to that
           ledger account, and a journal voucher against a vendor is not seen. Age is counted from the invoice date. A balance no bill covers is in 120+.
-          Vendors in credit with us (advances) and settled vendors are not listed.
+          Vendors in credit with us (advances) and settled vendors are not listed. A vendor switched off in GTech is listed while it is still owed, marked inactive.
         </Info>
       </p>
 
@@ -57,7 +58,7 @@ export default async function VendorAgingPage({ searchParams }: { searchParams: 
         <div className="grid gap-1.5">
           <Label htmlFor="vendor">Vendor</Label>
           <NativeSelect id="vendor" name="vendor" defaultValue={vendor} key={vendor}>
-            <NativeSelectOption value="">All active vendors</NativeSelectOption>
+            <NativeSelectOption value="">All vendors</NativeSelectOption>
             {[...(data?.vendors ?? [])].sort((a, b) => a.name.localeCompare(b.name)).map((v) => (
               <NativeSelectOption key={v.code} value={v.code}>{v.name} ({v.code}){v.inactive ? ", inactive" : ""}</NativeSelectOption>
             ))}
@@ -93,7 +94,7 @@ export default async function VendorAgingPage({ searchParams }: { searchParams: 
                 {report.rows.map((r) => (
                   <TableRow key={r.code}>
                     <TableCell>{r.code}</TableCell>
-                    <TableCell><Link className="underline" href={`/finance/vendor-aging?asof=${asOf}&vendor=${encodeURIComponent(r.code)}`}>{r.name}</Link></TableCell>
+                    <TableCell><Link className="underline" href={`/finance/vendor-aging?asof=${asOf}&vendor=${encodeURIComponent(r.code)}`}>{r.name}</Link>{r.inactive ? <span className="text-xs text-amber-700"> inactive</span> : null}</TableCell>
                     <TableCell className="text-right font-medium">{pkr.format(r.payable)}</TableCell>
                     {r.buckets.map((n, i) => <TableCell key={AGING_BUCKETS[i]} className="text-right">{cell(n)}</TableCell>)}
                   </TableRow>
@@ -109,6 +110,7 @@ export default async function VendorAgingPage({ searchParams }: { searchParams: 
               </TableBody>
             </Table>
             {report.rows.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Nothing was owed{vendor ? " to this vendor" : ""} on this date.</p> : null}
+            {off.length && !vendor ? <p className="mt-2 text-xs text-muted-foreground">Includes Rs {pkr.format(off.reduce((s, r) => s + r.payable, 0))} owed to {off.length} inactive vendor{off.length === 1 ? "" : "s"}.</p> : null}
             {report.unallocated ? <p className="mt-2 text-xs text-muted-foreground">120+ includes Rs {pkr.format(report.unallocated)} that no bill covers (opening balances and other entries).</p> : null}
           </CardContent>
         </Card>

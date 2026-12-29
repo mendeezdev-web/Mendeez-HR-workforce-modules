@@ -13,8 +13,8 @@ export async function GET(req: Request) {
   const { asOf, vendor } = agingParams(u.searchParams.get("asof"), u.searchParams.get("vendor"));
   const report = agingReport(await getVendorAgingData(), asOf, vendor);
   return sheetResponse([
-    ["Vendor Code", "Vendor Name", "Total Payable", ...AGING_BUCKETS, "Of 120+: no bill (opening or other)"],
-    ...report.rows.map((r) => [r.code, r.name, r.payable, ...r.buckets, r.unallocated]),
-    ["", "Grand total", report.total, ...report.buckets, report.unallocated],
+    ["Vendor Code", "Vendor Name", "Status", "Total Payable", ...AGING_BUCKETS, "Of 120+: no bill (opening or other)"],
+    ...report.rows.map((r) => [r.code, r.name, r.inactive ? "inactive" : "active", r.payable, ...r.buckets, r.unallocated]),
+    ["", "Grand total", "", report.total, ...report.buckets, report.unallocated],
   ], `vendor-aging-${asOf}${vendor ? "-" + vendor : ""}`, u.searchParams.get("format"));
 }

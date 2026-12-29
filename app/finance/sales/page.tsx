@@ -58,13 +58,13 @@ export default async function FinanceSalesPage({ searchParams }: { searchParams:
 
       {data ? (
         <>
-          <p className="mt-4 text-sm text-muted-foreground">{data.period.label}, {data.period.start} to {data.period.end}. Read from GTech at {data.generated} PKT. Cost found for {data.totals.match_pct.toFixed(1)}% of units. <Info>Sales include GST, net of returns and discounts, and include GiftKarte bills. Margin is shop sales without GST, less cost at MasterData prime cost. E-commerce orders carry no GST split, so their margin is blank.</Info></p>
+          <p className="mt-4 text-sm text-muted-foreground">{data.period.label}, {data.period.start} to {data.period.end}. Read from GTech at {data.generated} PKT. Cost found for {data.totals.match_pct.toFixed(1)}% of units. <Info>Sales include GST, net of returns and discounts, and include GiftKarte bills. Margin is shop sales without GST, less cost at MasterData prime cost. A unit with no cost in GTech counts as costing nothing, so the more of them, the more the margin is overstated. E-commerce orders carry no GST split, so their margin is blank.</Info></p>
           {data.totals.ex_note ? <Alert variant="error" className="mt-4"><AlertDescription className="text-inherit">{data.totals.ex_note}</AlertDescription></Alert> : null}
           <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
             <Stat label="Sales (with GST)" value={money(data.totals.sales)} />
             <Stat label="Shop sales without GST" value={money(data.totals.retail_ex_gst)} />
             <Stat label="Shop gross profit" value={money(data.totals.retail_gp)} />
-            <Stat label="Shop margin" value={pc(data.totals.retail_gm_pct)} />
+            <Stat label="Shop margin" value={pc(data.totals.retail_gm_pct)} sub={`${pkr.format(data.totals.retail_no_cost)} units with no cost`} />
             <Stat label="E-commerce sales" value={money(data.totals.ecom_sales)} />
           </section>
 
@@ -87,6 +87,7 @@ export default async function FinanceSalesPage({ searchParams }: { searchParams:
                     <TableHead className="text-right">Cost</TableHead>
                     <TableHead className="text-right">Gross profit</TableHead>
                     <TableHead className="text-right">Margin</TableHead>
+                    <TableHead className="text-right">Units with no cost</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -110,6 +111,7 @@ export default async function FinanceSalesPage({ searchParams }: { searchParams:
                       <TableCell className="text-right tabular-nums">
                         {s.gm_pct == null ? <span title="E-commerce orders have no GST split in GTech">no GST split</span> : pc(s.gm_pct)}
                       </TableCell>
+                      <TableCell className="text-right tabular-nums">{pkr.format(s.units_no_cost)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -132,6 +134,7 @@ export default async function FinanceSalesPage({ searchParams }: { searchParams:
                     <TableHead className="text-right">Running share</TableHead>
                     <TableHead className="text-right">Shop gross profit</TableHead>
                     <TableHead className="text-right">Shop margin</TableHead>
+                    <TableHead className="text-right">Shop units with no cost</TableHead>
                     <TableHead>Tier</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -147,6 +150,7 @@ export default async function FinanceSalesPage({ searchParams }: { searchParams:
                       <TableCell className="text-right tabular-nums text-muted-foreground">{pc(c.cumulative_share_pct)}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(c.retail_gp)}</TableCell>
                       <TableCell className="text-right tabular-nums">{pc(c.retail_gm_pct)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{pkr.format(c.retail_no_cost)}</TableCell>
                       <TableCell>{c.tier}</TableCell>
                     </TableRow>
                   ))}
@@ -165,12 +169,13 @@ export default async function FinanceSalesPage({ searchParams }: { searchParams:
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <Card>
       <CardContent>
         <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
         <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+        {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
       </CardContent>
     </Card>
   );
