@@ -2,16 +2,15 @@ import { Info } from "@/components/info";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { FIELD_GROUPS } from "@/lib/constants";
-import type { EcomTargets, FieldDef } from "@/lib/types";
+import type { EcomTargets } from "@/lib/types";
 import Link from "next/link";
 import { saveEcomTargets } from "@/lib/actions/ecom-targets";
 import { Shell } from "@/components/shell";
+import { TargetField } from "@/components/target-field";
 import { requireModule } from "@/lib/access";
 import { readAppConfigRow } from "@/lib/live/app-config";
+import { isBudgetField, maySetAdBudgets } from "@/lib/ad-budgets";
 import { ALL_FIELDS, fieldName, valueAt } from "@/lib/ecom-targets-form";
 
 export const dynamic = "force-dynamic";
@@ -28,31 +27,6 @@ function errorText(code: string | undefined): string {
     return `${field?.label ?? "A field"} must be a number${field?.max !== undefined ? ` between ${field.min ?? 0} and ${field.max}` : field?.min !== undefined ? ` of ${field.min} or more` : ""}. Nothing was saved.`;
   }
   return "";
-}
-
-function Field({ field, value }: { field: FieldDef; value: string }) {
-  const name = fieldName(field);
-  if (field.kind === "check") {
-    return (
-      <Label className="leading-normal font-normal sm:col-span-2 xl:col-span-3">
-        {/* key: the box keeps its own state, so it is drawn again when the saved value changes */}
-        <Checkbox key={value} name={name} defaultChecked={value === "on"} />
-        {field.label}
-      </Label>
-    );
-  }
-  return (
-    <Label className="grid content-start gap-1 leading-normal font-normal">
-      {field.label}
-      <Input
-        name={name}
-        defaultValue={value}
-        inputMode={field.kind === "text" ? "text" : "decimal"}
-        required={field.kind !== "text" && !field.optional}
-      />
-      {field.hint ? <span className="text-xs text-muted-foreground">{field.hint}</span> : null}
-    </Label>
-  );
 }
 
 export default async function EcomTargetsPage({
@@ -72,13 +46,14 @@ export default async function EcomTargetsPage({
   }
 
   const err = errorText(q.e);
+  const mayBudget = maySetAdBudgets(email);
 
   return (
     <Shell title="E-com targets" email={email}>
       <p className="mt-2 text-sm">
         <Link href="/config" className="underline">Back to settings</Link>
       </p>
-      <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">The targets for e-com and marketing. Fields that are not on this form (the weekly spend plans, category overrides and notes) are kept as they are.</Info></p>
+      <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">The targets for e-com and marketing. Fields that are not on this form (the weekly spend plans, category overrides and notes) are kept as they are. The spend targets, the channel split and the SMS budget are set by Ata and finance (Finance, Ad budgets).</Info></p>
       {row ? (
         <p className="mt-2 text-xs text-muted-foreground">Last saved {new Date(row.updated_at).toLocaleString("en-GB", { timeZone: "Asia/Karachi" })} by {row.updated_by ?? "unknown"}.</p>
       ) : null}
@@ -107,7 +82,7 @@ export default async function EcomTargetsPage({
                 <fieldset className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   <legend className="mb-3 text-sm font-medium">{group.title}</legend>
                   {group.fields.map((f) => (
-                    <Field key={fieldName(f)} field={f} value={valueAt(row!.value, f.path)} />
+                    <TargetField key={fieldName(f)} field={f} value={valueAt(row!.value, f.path)} disabled={isBudgetField(f) && !mayBudget} />
                   ))}
                 </fieldset>
               </CardContent>

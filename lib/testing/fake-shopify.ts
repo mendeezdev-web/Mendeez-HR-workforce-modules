@@ -36,7 +36,10 @@ export const store = {
   /** called before each change is applied: lets a test start a second press in the middle of the first */
   during: null as null | ((name: string) => Promise<void> | void),
   clock: 0,
+  /** the size charts cannot be read */
+  chartsDown: false,
 };
+const chartOf = (p: FakeProduct) => p.metafields.find((m) => m.key === "size_chart") ?? null;
 export const ALL_SCOPES = ["read_products", "write_products", "read_publications", "write_publications", "read_files", "write_files", "read_content", "write_content"];
 
 export function resetStore() {
@@ -50,6 +53,7 @@ export function resetStore() {
   store.fail.clear();
   store.during = null;
   store.clock = 0;
+  store.chartsDown = false;
 }
 const tick = (p: FakeProduct) => (p.updatedAt = `t${++store.clock}`);
 
@@ -78,6 +82,18 @@ export function addProduct(id: string, over: Partial<FakeProduct> = {}): FakePro
 type Vars = Record<string, unknown>;
 const changes: Record<string, (v: Vars) => Record<string, unknown> | void> = {
   fileUpdate: (v) => {
+    for (const f of v.f as { id: string; referencesToAdd?: string[]; referencesToRemove?: string[] }[]) {
+      for (const id of f.referencesToAdd ?? []) {
+        const p = store.products.get(id)!;
+        p.media.nodes.push({ id: f.id, alt: store.files.get(f.id)?.alt ?? "", mediaContentType: "IMAGE" });
+        tick(p);
+      }
+      for (const id of f.referencesToRemove ?? []) {
+        const p = store.products.get(id)!;
+        p.media.nodes = p.media.nodes.filter((m) => m.id !== f.id);
+        tick(p);
+      }
+    }
     for (const f of v.f as { id: string; alt?: string }[]) for (const p of store.products.values()) for (const m of p.media.nodes) if (m.id === f.id && f.alt !== undefined) { m.alt = f.alt; tick(p); }
   },
   productUpdate: (v) => {
@@ -137,7 +153,15 @@ export const fakeShopify = {
     if (/pages\(/.test(query)) return structuredClone({ pages: { nodes: store.pages } });
     if (/product\(id:/.test(query)) {
       const p = store.products.get(vars.id as string);
-      return structuredClone({ product: p ? { ...p, publishedOnPublication: p.online } : null });
+      return structuredClone({ product: p ? { ...p, sizeChart: chartOf(p), publishedOnPublication: p.online } : null });
+    }
+    if (/nodes\(ids:/.test(query)) {
+      return structuredClone({ nodes: (vars.ids as string[]).map((id) => store.products.get(id)).map((p) => (p ? { ...p, media: { nodes: p.media.nodes.map((m) => ({ id: m.id, image: { url: `https://cdn.shopify.com/${m.id}` } })) } } : null)) });
+    }
+    if (/shop\{/.test(query)) return { shop: { productTypes: { nodes: ["Trunks", "Socks"] }, productTags: { nodes: ["boxer"] } } };
+    if (/products\(first:250/.test(query)) {
+      if (store.chartsDown && /sizeChart/.test(query)) throw new Error("Shopify did not answer");
+      return structuredClone({ products: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [...store.products.values()].map((p) => ({ tags: p.tags, productType: p.productType, sizeChart: chartOf(p) })) } });
     }
     if (/products\(first:50/.test(query)) return { products: { nodes: [...store.products.values()].map((p) => ({ title: p.title, status: p.status })) } };
     if (/productVariants\(/.test(query)) return { productVariants: { nodes: [] } };

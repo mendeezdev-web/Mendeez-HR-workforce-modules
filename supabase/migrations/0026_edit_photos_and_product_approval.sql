@@ -2,6 +2,7 @@
 -- The list and the photos come from the old dashboard (data/creative_looks.json and data/app/creative_looks.json, as they
 -- were on 2026-12-29): 20 looks, 20 uploaded photos. Public names and picture addresses only.
 -- Until this is run the page "The Edit photos" says so, and nothing can be uploaded there.
+-- At the end: the approval step of the product uploader.
 -- Run 0025 first. Only adds. Safe to run twice: a look or photo that is already there is left as it is.
 
 create table if not exists public.app_edit_looks (
@@ -81,3 +82,11 @@ insert into public.app_edit_photos (look_no, shopify_id, url, width, height, byt
   (19, 'gid://shopify/MediaImage/47300238245997', 'https://cdn.shopify.com/s/files/1/0011/4992/7436/files/mdz-look19-layers-creative-202612041600.jpg?v=1796382026', 1000, 1500, 438815, '', 'creative@mendeez.com', '2026-12-04 16:00:00+05'),
   (20, 'gid://shopify/MediaImage/47300244570221', 'https://cdn.shopify.com/s/files/1/0011/4992/7436/files/mdz-look20-camo-creative-202612041602.jpg?v=1796382133', 1000, 1500, 486530, '', 'creative@mendeez.com', '2026-12-04 16:02:00+05')
 on conflict do nothing;
+
+
+-- The product uploader: who sent a batch for approval, why it was sent back, and the size chart each product gets.
+-- Until this is run the uploader says so when a sheet is checked or a batch is sent.
+alter table public.app_upload_batches add column if not exists prepared_by text;
+alter table public.app_upload_batches add column if not exists prepared_at timestamptz;
+alter table public.app_upload_batches add column if not exists sent_back text not null default '';
+alter table public.app_upload_products add column if not exists size_chart text not null default '';

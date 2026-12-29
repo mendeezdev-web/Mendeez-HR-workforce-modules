@@ -17,14 +17,16 @@ vi.mock("next/navigation", () => ({
   },
 }));
 vi.mock("next/headers", () => ({ cookies: vi.fn(async () => ({ get: () => undefined })) }));
-vi.mock("@/lib/session", () => ({ requireUser: async () => signedIn }));
+vi.mock("@/lib/session", () => ({ requireUser: async () => signedIn, isReadOnlyRole: () => false }));
 vi.mock("@/lib/access-store", () => ({
   usersSnapshot: () => rows,
   refreshAccess: async () => {},
   isSignInAllowed: () => true,
 }));
 
-const { canOpen, canWriteFinance, homeFor, requireModule, requireWrite } = await import("@/lib/access");
+const { canOpen, canWriteFinance, homeFor, navFor, requireModule, requireWrite } = await import("@/lib/access");
+const { canUseUploader } = await import("@/lib/uploader-access");
+const { mayWriteShopify } = await import("@/lib/live/shopify-write");
 const { modulesOf } = await import("@/lib/access-roles");
 const { CASH_FINANCE_ROLES, DEMAND_DECIDER_ROLES, FLOAT_ROLES, MODULES, READ_ONLY_ROLES, REWARD_REVIEW_ROLES, ROLES, ROLE_IDS, SHOPS } = await import("@/lib/constants");
 
@@ -127,6 +129,14 @@ describe("every role against every power", () => {
     expect(ROLE_IDS.filter((r) => REWARD_REVIEW_ROLES.has(r)).sort()).toEqual(["area_manager", "ecom_finance", "finance", "regional_manager"]);
   });
 
+  it("the product uploader: E-com support and the creative roles, not the agency; only Sufyan's login publishes", () => {
+    expect(who(canUseUploader).sort()).toEqual([...ROLE_IDS.filter((r) => modulesOf(r).includes("ecom-ops")), "creative", "ecom_creative"].sort());
+    for (const r of ROLE_IDS) {
+      expect(navFor(office(r)).some((l) => l.id === "creative" && !l.hide?.length), r).toBe(canUseUploader(office(r)) && modulesOf(r).includes("creative"));
+      expect(mayWriteShopify(office(r), "publish"), r).toBe(false);
+    }
+  });
+
   it("the retail consultant opens retail and shops, and no approvals, cash or pay", () => {
     expect([...modulesOf("retail_consultant")].sort()).toEqual(["outlets", "retail"]);
     expect([DEMAND_DECIDER_ROLES, REWARD_REVIEW_ROLES, CASH_FINANCE_ROLES, FLOAT_ROLES].some((set) => set.has("retail_consultant"))).toBe(false);
@@ -152,7 +162,8 @@ function stripComments(src: string): string {
 const rel = (f: string) => path.relative(ROOT, f).split(path.sep).join("/");
 const read = (f: string) => (fs.existsSync(f) ? stripComments(fs.readFileSync(f, "utf8")) : "");
 // requireWrite is requireModule plus the read-only-role refusal; requireUser may take { own: true }.
-const GUARD = /require(?:Module|Write|User|FinanceWrite)\(/;
+// requireUploader is requireUser plus the uploader rule (lib/uploader-access.ts).
+const GUARD = /require(?:Module|Write|User|FinanceWrite|Uploader)\(/;
 const appFiles = walk(path.join(ROOT, "app"));
 
 // Pages anyone may open: the sign-in page.
@@ -189,7 +200,7 @@ describe("every entry point reaches a guard", () => {
         // sessionEmail is requireUser for routes (lib/session.ts); the studio helpers call it and check the module.
         // opensPettySheets is the admin desk without shop logins, plus the petty cash approvers (lib/services/petty-sheets.ts)
         (/sessionEmail\(/.test(src) && /canOpen\(|canSeeCardBalances\(|opensPettySheets\(/.test(src)) ||
-        /studio(?:User|Viewer)\(/.test(src) ||
+        /studio(?:User|Viewer)\(|uploaderUser\(/.test(src) ||
         // connector() is sessionEmail plus canOpen("marketing") and the shop-login refusal (lib/live/ad-connect-http.ts)
         /connector\(\)/.test(src) ||
         // feedback is open to any signed-in login on purpose: the route refuses a missing or ended session itself

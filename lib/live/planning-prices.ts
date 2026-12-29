@@ -4,7 +4,7 @@ import { readAppConfig } from "@/lib/live/app-config";
 import { getDiscountAssignments, getDiscountLive } from "@/lib/live/discount-feed";
 import { getPlanningPlan } from "@/lib/live/planning-plan-feed";
 import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
-import { ladderDescending } from "@/lib/discount-plan";
+import { type PlanDoc, allowedAdvice, ladderDescending } from "@/lib/discount-plan";
 
 let cache: PlanningPricesPack | null = null;
 
@@ -181,13 +181,13 @@ async function load(): Promise<PlanningPricesPack | { error: string }> {
       name: item.name, shops: item.shops, behind: item.behind, all: item.all, months, age: item.all > 0 ? Math.round(item.ageWeight / item.all) : 0,
       sold: item.sold, lift, due: dueOf[id] || 0, now: nowOf[id] || "none",
     };
-    const advice = recommend(rules, draft);
+    const advice = allowedAdvice(recommend(rules, draft), draft.now);
     let why = advice.why;
     if (draft.due > 0 && !why.includes("open production order")) why += ` ${whole(draft.due)} pieces are still due on an open production order. Check the timing.`;
     rows.push({
       design: id, name: item.name, category: item.category, shops: whole(item.shops), behind: whole(item.behind), all: whole(item.all),
       months, shopMonths, age: draft.age, sold: whole(item.sold), lift, liftNote, due: draft.due, now: draft.now,
-      reco: advice.offer, flag: advice.flag, why, planned: planned[id] || "",
+      reco: advice.offer, flag: advice.flag, why, ask: advice.ask, planned: planned[id] || "",
       barcodes: whole(info.barcodes), colours: whole(info.colours), sizes: whole(info.sizes),
     });
   }
@@ -207,11 +207,9 @@ async function load(): Promise<PlanningPricesPack | { error: string }> {
     if (!row) { promo.ghost += 1; continue; }
     promo.inStock += 1;
     promo.units += row.all;
-    if (row.reco !== row.now) {
-      if (row.reco === "none") promo.takeOff += 1;
-      else if (row.reco === "outlet") promo.outlet += 1;
-      else promo.deeper += 1;
-    }
+    if (row.ask) promo.outlet += 1;
+    else if (row.reco === "none") promo.takeOff += row.now === "none" ? 0 : 1;
+    else if (row.reco !== row.now) promo.deeper += 1;
   }
   const groups = new Map<string, PlanningPricesAction & { hostDays: number; hostEnds: string }>();
   function add(kind: string, code: string, offer: string, row: PlanningPricesRow) {
@@ -228,15 +226,13 @@ async function load(): Promise<PlanningPricesPack | { error: string }> {
   for (const row of rows) {
     if (row.reco === row.now) continue;
     const from = clean(offers[row.design]?.entry_no, 20);
-    if (row.reco === "outlet") { add("outlet", "", "outlet", row); continue; }
     if (row.now !== "none") add("remove", from, row.now, row);
     if (row.reco !== "none") add("add", hostFor(row.reco), row.reco, row);
   }
   const actions = [...groups.values()].map((group) => {
     const host = promoAt.get(group.code);
     let note = "";
-    if (group.kind === "outlet") note = "Not a promo edit. This is a decision to move the stock out of the shops.";
-    else if (group.kind === "remove") note = group.code ? `Open promo ${group.code} and take these designs off it.` : "The promo code is not on this file.";
+    if (group.kind === "remove") note = group.code ? `Open promo ${group.code} and take these designs off it.` : "The promo code is not on this file.";
     else if (!group.code) note = `No live promo carries ${offerLabel(group.offer)}. A new promo has to be created, with its stores attached.`;
     else {
       note = `Open promo ${group.code} and add these designs.`;
@@ -272,8 +268,9 @@ async function load(): Promise<PlanningPricesPack | { error: string }> {
     onUnits: whole(rows.filter((row) => row.now !== "none").reduce((sum, row) => sum + row.all, 0)),
     act: rows.filter((row) => row.flag === "act").length,
     wouldChange: rows.filter((row) => row.reco !== row.now).length,
-    outletDesigns: rows.filter((row) => row.reco === "outlet").length,
-    outletUnits: whole(rows.filter((row) => row.reco === "outlet").reduce((sum, row) => sum + row.all, 0)),
+    askDesigns: rows.filter((row) => row.ask).length,
+    askUnits: whole(rows.filter((row) => row.ask).reduce((sum, row) => sum + row.all, 0)),
+    ataOffers: Object.entries((plan as PlanDoc | null)?.current?.by_ata ?? {}).map(([id, d]) => ({ design: id, ...d })),
     rejects: rejects.length,
     rejectUnits: whole(rejects.reduce((sum, row) => sum + row.all, 0)),
     rejectOldest: rejects.reduce((max, row) => Math.max(max, row.age), 0),

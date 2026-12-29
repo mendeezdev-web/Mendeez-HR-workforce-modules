@@ -4,9 +4,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BILLING_FALLBACK } from "@/lib/constants";
-import type { BillingItem, NextLine } from "@/lib/types";
+import type { AdSpendRow, BillingItem, NextLine } from "@/lib/types";
 import { FallbackNote } from "@/components/fallback-note";
 import { ReadMore } from "@/components/read-more";
+import { saveAdSpendAction } from "@/lib/actions/ad-budgets";
+import { maySetAdBudgets } from "@/lib/ad-budgets";
+import { adSpendRows, mayEnterAdSpend } from "@/lib/live/ad-spend";
 import { addBillingLineAction, saveBillingLineAction } from "@/lib/actions/ecom-report";
 import { billingAccess, cardAccess, loadBillingEcom, loadCardSummary, loadMarketingLedger, toolRows } from "@/lib/live/ecom-spend";
 import { fallbackFor } from "@/lib/live/fallback-state";
@@ -26,7 +29,8 @@ function Confirm({ text }: { text: string }) {
   );
 }
 
-function BillingRow({ item, month }: { item: BillingItem; month: string }) {
+/** Budgets are set by Ata and finance; everybody else here sees them and types what was charged. */
+function BillingRow({ item, month, mayBudget }: { item: BillingItem; month: string; mayBudget: boolean }) {
   const actual = item.actuals?.[month]?.amount_pkr ?? null;
   const budget = item.budget_pkr ?? null;
   const left = budget != null ? budget - (actual ?? 0) : null;
@@ -41,10 +45,14 @@ function BillingRow({ item, month }: { item: BillingItem; month: string }) {
           {left != null ? ` · ${money(left)} left` : ""}
         </p>
       </div>
-      <Label className="text-xs leading-normal font-normal text-muted-foreground">
-        Budget a month
-        <Input name="budget" type="number" min="0" step="1" defaultValue={budget ?? ""} placeholder="Rs" className="w-32 text-right tabular-nums" />
-      </Label>
+      {mayBudget ? (
+        <Label className="text-xs leading-normal font-normal text-muted-foreground">
+          Budget a month
+          <Input name="budget" type="number" min="0" step="1" defaultValue={budget ?? ""} placeholder="Rs" className="w-32 text-right tabular-nums" />
+        </Label>
+      ) : (
+        <p className="text-xs text-muted-foreground">Budget {money(budget)}</p>
+      )}
       <Label className="text-xs leading-normal font-normal text-muted-foreground">
         Charged in {month}
         <Input name="actual" type="number" min="0" step="1" defaultValue={actual ?? ""} placeholder="Rs" className="w-32 text-right tabular-nums" />
@@ -55,12 +63,43 @@ function BillingRow({ item, month }: { item: BillingItem; month: string }) {
   );
 }
 
+function AdSpendLine({ row, month, canEnter }: { row: AdSpendRow; month: string; canEnter: boolean }) {
+  const left = row.budget != null && row.actual ? row.budget - row.actual.amount_pkr : null;
+  return (
+    <form action={saveAdSpendAction} className="flex flex-wrap items-center gap-2 py-2">
+      <input type="hidden" name="month" value={month} />
+      <input type="hidden" name="channel" value={row.id} />
+      <div className="min-w-[180px] flex-1">
+        <p className="text-sm">{row.label}</p>
+        <p className="text-xs text-muted-foreground">
+          Budget {money(row.budget)}
+          {left != null ? (left < 0 ? ` · ${money(-left)} over` : ` · ${money(left)} left`) : ""}
+          {row.actual ? ` · typed by ${row.actual.by}` : ""}
+        </p>
+      </div>
+      {canEnter ? (
+        <>
+          <Label className="text-xs leading-normal font-normal text-muted-foreground">
+            Spent in {month}
+            <Input name="amount" type="number" min="0" step="1" defaultValue={row.actual?.amount_pkr ?? ""} placeholder="Rs" className="w-32 text-right tabular-nums" />
+          </Label>
+          <Button type="submit">Save</Button>
+        </>
+      ) : (
+        <p className="text-sm tabular-nums">Spent {money(row.actual?.amount_pkr)}</p>
+      )}
+    </form>
+  );
+}
+
 export async function SpendView({ email }: { email: string }) {
   const month = pktMonth();
   const ledger = loadMarketingLedger();
   const canBilling = billingAccess(email);
   const billing = canBilling ? await loadBillingEcom(email) : null;
   const showCard = cardAccess(email);
+  const mayBudget = maySetAdBudgets(email);
+  const ads = await adSpendRows(month).catch(() => null);
   const card = showCard ? await loadCardSummary(email) : null;
 
   const tools = billing && billing.source !== "none" ? toolRows(billing.items, month) : null;
@@ -128,7 +167,20 @@ export async function SpendView({ email }: { email: string }) {
           {ledger.next_month.note ? <ReadMore text={ledger.next_month.note} lines={2} className="mt-3 text-xs text-muted-foreground" /> : null}
         </>
       ) : (
-        <Banner tone="info">Marketing ad and SMS spend is not connected yet. No live feed is wired in this app, so no figures are shown here.</Banner>
+        <Panel title={`Ads and SMS · ${month}`} sub="Ata and finance set the budget · the e-com team enters what was really spent">
+          {!ads ? (
+            <p className="text-sm text-amber-700">The budgets or the spend could not be read. Open the page again.</p>
+          ) : (
+            <>
+              {ads.hasTargets ? null : <p className="mb-2 text-sm text-amber-700">No ad budget is set for {month} yet.</p>}
+              <div className="divide-y divide-foreground/10">
+                {ads.rows.map((r) => (
+                  <AdSpendLine key={r.id} row={r} month={month} canEnter={mayEnterAdSpend(email)} />
+                ))}
+              </div>
+            </>
+          )}
+        </Panel>
       )}
 
       {canBilling ? (
@@ -140,7 +192,7 @@ export async function SpendView({ email }: { email: string }) {
               {tools && tools.paid.length ? (
                 <div className="divide-y divide-foreground/10">
                   {tools.paid.map((item) => (
-                    <BillingRow key={item.id} item={item} month={month} />
+                    <BillingRow key={item.id} item={item} month={month} mayBudget={mayBudget} />
                   ))}
                 </div>
               ) : (
@@ -155,10 +207,12 @@ export async function SpendView({ email }: { email: string }) {
                   New line
                   <Input name="name" required maxLength={120} placeholder="e.g. influencer fee" className="w-56" />
                 </Label>
-                <Label className="text-xs leading-normal font-normal text-muted-foreground">
-                  Budget a month
-                  <Input name="budget" type="number" min="0" step="1" placeholder="Rs" className="w-32 text-right tabular-nums" />
-                </Label>
+                {mayBudget ? (
+                  <Label className="text-xs leading-normal font-normal text-muted-foreground">
+                    Budget a month
+                    <Input name="budget" type="number" min="0" step="1" placeholder="Rs" className="w-32 text-right tabular-nums" />
+                  </Label>
+                ) : null}
                 <Label className="text-xs leading-normal font-normal text-muted-foreground">
                   Charged in {month}
                   <Input name="actual" type="number" min="0" step="1" placeholder="Rs" className="w-32 text-right tabular-nums" />

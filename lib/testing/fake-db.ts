@@ -20,6 +20,7 @@ function test(row: Row, col: string, cond: string): boolean {
   const val = rest.join(".").replace(/^"|"$/g, "");
   if (op === "eq") return text(row[col]) === val;
   if (op === "neq") return text(row[col]) !== val;
+  if (op === "not") return val === "is.null" && row[col] != null;
   if (op === "is") return val === "null" ? row[col] == null : text(row[col]) === val;
   if (op === "in") return val.slice(1, -1).split(",").includes(text(row[col]));
   if (op === "lt") return row[col] != null && text(row[col]) < val;

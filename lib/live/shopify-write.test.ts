@@ -12,13 +12,15 @@ vi.mock("@/lib/constants", async (real) => ({ ...(await real<object>()), SHOPIFY
 
 import { addProduct, resetStore, store } from "@/lib/testing/fake-shopify";
 import { broken, resetDb, table } from "@/lib/testing/fake-db";
-import { createDraft, deleteDraft, publishProduct, scopeProblem, undoChange } from "@/lib/live/shopify-write";
+import { changeDraftPhotos, createDraft, deleteDraft, publishProduct, scopeProblem, undoChange } from "@/lib/live/shopify-write";
 
 const LOG = "app_shopify_changes";
 const ATA = "ata@mendeez.com";
+const SUFYAN = "planning@mendeez.com";
+const ALL = ["pictures", "details", "pricing"];
 const DESK = "desk@example.com";
 const log = () => table(LOG) as unknown as ShopifyChange[];
-const publish = (p: { id: string; title: string; updatedAt: string }, email = ATA) => publishProduct(email, { id: p.id, title: p.title, seen: p.updatedAt });
+const publish = (p: { id: string; title: string; updatedAt: string }, email = SUFYAN) => publishProduct(email, { id: p.id, title: p.title, seen: p.updatedAt, checks: ALL });
 const draft: DraftInput = {
   title: "Jacquard Boxer - Navy",
   productType: "Trunks",
@@ -44,7 +46,7 @@ describe("publishing", () => {
     expect(store.products.get(p.id)).toMatchObject({ status: "ACTIVE", online: true });
     expect(store.products.get(p.id)!.media.nodes[0].alt).toBe("Product 1-MENDEEZ-Trunks");
     expect(log()).toHaveLength(1);
-    expect(log()[0]).toMatchObject({ kind: "publish", status: "done", by: ATA, by_role: "ecom_ops", before: { status: "DRAFT", on_website: false }, live: { status: "ACTIVE", on_website: true } });
+    expect(log()[0]).toMatchObject({ kind: "publish", status: "done", by: SUFYAN, by_role: "ecom_ops", before: { status: "DRAFT", on_website: false }, live: { status: "ACTIVE", on_website: true } });
   });
 
   it("writes nothing when the log cannot be written", async () => {
@@ -109,7 +111,7 @@ describe("publishing", () => {
 
   it("refuses a product that changed after the person looked at it", async () => {
     const p = addProduct("1");
-    expect(await publishProduct(ATA, { id: p.id, title: p.title, seen: "older" })).toMatchObject({ ok: false, error: expect.stringContaining("changed in Shopify after") });
+    expect(await publishProduct(SUFYAN, { id: p.id, title: p.title, seen: "older", checks: ALL })).toMatchObject({ ok: false, error: expect.stringContaining("changed in Shopify after") });
     expect(store.sent).toEqual([]);
   });
 
@@ -130,11 +132,19 @@ describe("publishing", () => {
 });
 
 describe("who may, and with which permissions", () => {
-  it("only Ata publishes; a login that only looks and a login without the screen write nothing", async () => {
+  it("only Sufyan publishes, Ata does not; a login that only looks and a login without the screen write nothing", async () => {
     const p = addProduct("1");
-    for (const r of [await publish(p, DESK), await make("looks@example.com"), await make("shop@example.com")]) expect(r).toMatchObject({ ok: false, error: expect.stringContaining("Your login") });
+    for (const r of [await publish(p, DESK), await publish(p, ATA), await make("looks@example.com"), await make("shop@example.com")]) expect(r).toMatchObject({ ok: false, error: expect.stringContaining("Your login") });
     expect(store.sent).toEqual([]);
     expect(log()).toEqual([]);
+  });
+
+  it("writes nothing unless pictures, details and price are all approved, and logs what was approved", async () => {
+    const p = addProduct("1");
+    for (const checks of [[], ["pictures", "details"], ["pictures", "pricing", "x"]]) expect(await publishProduct(SUFYAN, { id: p.id, title: p.title, seen: p.updatedAt, checks })).toMatchObject({ ok: false, error: expect.stringContaining("must all be approved") });
+    expect(store.sent).toEqual([]);
+    await publish(p);
+    expect(log()[0].plan.approved).toEqual(ALL);
   });
 
   it("refuses everything while the key can change orders", async () => {
@@ -158,6 +168,12 @@ describe("drafts", () => {
     expect(store.products.size).toBe(1);
   });
 
+  it("gives the draft its size chart, and fails when Shopify does not keep it", async () => {
+    const chart = "gid://shopify/Page/7";
+    await createDraft(DESK, { batch: 7, row: "x", draft: { ...draft, sizeChart: chart } });
+    expect(log()[0].live).toMatchObject({ size_chart: chart });
+  });
+
   it("removes the half-made draft when the sizes fail, and logs both", async () => {
     store.fail.set("productVariantsBulkCreate", "refuse");
     expect(await make()).toMatchObject({ ok: false, error: expect.stringContaining("half-made draft was removed") });
@@ -169,6 +185,34 @@ describe("drafts", () => {
     const p = addProduct("1", { status: "ACTIVE" });
     expect(await deleteDraft(DESK, { id: p.id, title: p.title })).toMatchObject({ ok: false, error: expect.stringContaining("not a draft") });
     expect(store.products.size).toBe(1);
+  });
+});
+
+describe("the photos of a draft", () => {
+  const FILE = "gid://shopify/MediaImage/f9";
+  const alts = (id: string) => store.products.get(id)!.media.nodes.map((m) => m.id);
+  const add = (p: { id: string; title: string }) => changeDraftPhotos(DESK, { id: p.id, title: p.title, batch: 1, add: { file: FILE, alt: "Boxer" } });
+  beforeEach(() => void store.files.set(FILE, { id: FILE, alt: "Boxer", fileStatus: "READY", image: null }));
+
+  it("adds one, takes one off, and undoes both", async () => {
+    const p = addProduct("1");
+    const first = p.media.nodes[0].id;
+    expect(await add(p)).toMatchObject({ ok: true, changed: true });
+    expect(await changeDraftPhotos(DESK, { id: p.id, title: p.title, batch: 1, remove: first })).toMatchObject({ ok: true });
+    expect(alts(p.id)).toEqual([FILE]);
+    expect((await undoChange(DESK, log()[1].id)).ok).toBe(true);
+    expect((await undoChange(DESK, log()[0].id)).ok).toBe(true);
+    expect(alts(p.id)).toEqual([first]);
+  });
+  it("never touches a product that is on the website", async () => {
+    expect(await add(addProduct("1", { status: "ACTIVE" }))).toMatchObject({ ok: false, error: expect.stringContaining("not a draft") });
+    expect(store.sent).toEqual([]);
+  });
+  it("an undo is refused once the product is on the website", async () => {
+    const p = addProduct("1");
+    await add(p);
+    store.products.get(p.id)!.status = "ACTIVE";
+    expect(await undoChange(DESK, log()[0].id)).toMatchObject({ ok: false, error: expect.stringContaining("changed in Shopify after") });
   });
 });
 

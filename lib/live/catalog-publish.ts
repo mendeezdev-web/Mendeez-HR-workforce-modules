@@ -80,10 +80,10 @@ async function checkCatalogProductLive(handle: string): Promise<CatalogCheck> {
   };
 }
 
-// Re-checks live, fills alt text, then publishes to the Online Store. Ata only (the action checks that).
+// Re-checks live, fills alt text, then publishes to the Online Store. Sufyan only (the engine checks that). `checks` is what was approved.
 // `seen` is the product's last-change time the page showed. If Shopify has a newer one, the person confirmed a
 // preview that is no longer true, so nothing is written and the page is refreshed.
-export async function publishCatalogProduct(handle: string, by: string, seen: string): Promise<{ title: string; note: string }> {
+export async function publishCatalogProduct(handle: string, by: string, seen: string, checks: string[]): Promise<{ title: string; note: string }> {
   const h = String(handle || "").trim().slice(0, 200);
   const c = await checkCatalogProductLive(h);
   if (!c.id || !c.can_publish) {
@@ -94,7 +94,7 @@ export async function publishCatalogProduct(handle: string, by: string, seen: st
     invalidate(`catalog:check:${h}`);
     throw new Error(CATALOG_STALE_NOTE);
   }
-  const done = await publishProduct(by, { id: c.id, title: c.title, seen: c.updated_at });
+  const done = await publishProduct(by, { id: c.id, title: c.title, seen: c.updated_at, checks });
   if (!done.ok) throw new Error(done.error);
   return { title: c.title, note: done.note };
 }

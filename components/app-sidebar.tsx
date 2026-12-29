@@ -106,7 +106,7 @@ export function AppSidebar({ email, name = "", items }: { email: string; name?: 
                 <SidebarMenu>
                   {links.map((item) => {
                     const Icon = NAV_ICONS[item.id] ?? Circle;
-                    const children = NAV_CHILDREN[item.id] ?? [];
+                    const children = (NAV_CHILDREN[item.id] ?? []).filter((child) => !item.hide?.includes(child.href));
                     const active = isCurrent(pathname, item.href);
                     const open = children.length > 0 && openId === item.id;
                     return (

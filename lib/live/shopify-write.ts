@@ -2,12 +2,13 @@ import { createHash } from "node:crypto";
 import { EDIT_PAGE_HANDLE, SHOPIFY_CHANGES_TABLE, SHOPIFY_FILE_WAITS_MS, SHOPIFY_KINDS, SHOPIFY_ORDER_WRITE, SHOPIFY_READ_BACK_WAITS_MS, SHOPIFY_SETUP_NOTE, SHOPIFY_STUCK_MS, TTL_S_1_MIN } from "@/lib/constants";
 import type { DraftInput, ShopifyChange, ShopifyChangeLine, ShopifyKind, ShopifyResult, ShopifySnap } from "@/lib/types";
 import { canOpen, person } from "@/lib/access";
+import { allChecked, canUseUploader } from "@/lib/uploader-access";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { shopifyGraph, shopifySend } from "@/lib/api/shopify";
 import { type LookPhoto, pageHash, photosOnPage, restHash, swapLookPhotos } from "@/lib/edit-page";
 import { cached, invalidatePrefix } from "@/lib/services/cache";
 import { userMessage } from "@/lib/services/errors";
-import { isCeoApprover } from "@/lib/powers";
+import { holdsPower, isCeoApprover } from "@/lib/powers";
 import { isReadOnlyRole } from "@/lib/session";
 
 // THE ONE PLACE THAT CHANGES SHOPIFY. No other file may send a mutation (lib/shopify-write-guard.test.ts).
@@ -42,10 +43,13 @@ type Spec = {
 /** Who may make each change. The pages hide the buttons with the same rule; this is the check that counts. */
 export function mayWriteShopify(email: string, kind: ShopifyKind): boolean {
   if (isReadOnlyRole(email)) return false;
-  if (kind === "publish") return isCeoApprover(email);
-  if (kind === "photo_upload" || kind === "page_photos") return canOpen(email, "creative");
-  return canOpen(email, "ecom-ops");
+  if (kind === "publish") return holdsPower(email, "product_approver") && canOpen(email, "ecom-ops");
+  if (kind === "page_photos") return canOpen(email, "creative");
+  if (kind === "photo_upload") return canOpen(email, "creative") || canUseUploader(email);
+  return canUseUploader(email);
 }
+/** Who may put a change back. Ata may take any product off the website again, although Ata approves none. */
+export const mayUndoShopify = (email: string, kind: ShopifyKind) => mayWriteShopify(email, kind) || (kind === "publish" && isCeoApprover(email));
 
 /** The permissions of the app's Shopify key. Kept for a minute only, so a permission given or taken shows at once. */
 async function grantedScopes(): Promise<string[]> {
@@ -124,7 +128,7 @@ const wait = (ms: number) => (ms ? new Promise((r) => setTimeout(r, ms)) : Promi
 /** Runs one change through the six steps. Never throws: the answer says what happened, in words for the screen. */
 async function run(email: string, spec: Spec): Promise<ShopifyResult> {
   const no = (error: string, id: number | null = null): ShopifyResult => ({ ok: false, id, error });
-  if (!mayWriteShopify(email, spec.kind)) return no("Your login may not make this change in Shopify.");
+  if (!(spec.undoOf ? mayUndoShopify : mayWriteShopify)(email, spec.kind)) return no("Your login may not make this change in Shopify.");
   try {
     const problem = scopeProblem(await grantedScopes(), spec.kind);
     if (problem) return no(problem);
@@ -229,10 +233,11 @@ type ProductRead = {
     updatedAt: string;
     media: { nodes: { id: string; alt: string | null; mediaContentType: string }[] };
     variants: { nodes: { title: string; barcode: string | null; price: string; compareAtPrice: string | null }[] };
+    sizeChart?: { value: string } | null;
     publishedOnPublication?: boolean;
   } | null;
 };
-const PRODUCT_FIELDS = "title handle status productType descriptionHtml tags updatedAt media(first:50){nodes{id alt mediaContentType}} variants(first:100){nodes{title barcode price compareAtPrice}}";
+const PRODUCT_FIELDS = "title handle status productType descriptionHtml tags updatedAt media(first:50){nodes{id alt mediaContentType}} variants(first:100){nodes{title barcode price compareAtPrice}} sizeChart:metafield(namespace:\"custom\",key:\"size_chart\"){value}";
 
 /** `online` also asks whether it is on the website, which needs the publications permission: a draft does not ask. */
 async function readProduct(target: string, online: boolean): Promise<ShopifySnap> {
@@ -251,6 +256,7 @@ async function readProduct(target: string, online: boolean): Promise<ShopifySnap
     description: p.descriptionHtml,
     tags: p.tags,
     updated_at: p.updatedAt,
+    size_chart: p.sizeChart?.value || "",
     alt_texts: Object.fromEntries(p.media.nodes.filter((m) => m.mediaContentType === "IMAGE").map((m) => [m.id, m.alt || ""])),
     sizes: p.variants.nodes.map((v) => ({ barcode: v.barcode || "", price: Number(v.price), was: v.compareAtPrice == null ? null : Number(v.compareAtPrice) })).sort((a, b) => (a.barcode < b.barcode ? -1 : 1)),
     ...(online ? { on_website: p.publishedOnPublication === true } : {}),
@@ -299,16 +305,18 @@ async function writeProductState(id: string, from: ShopifySnap, to: Want) {
 /**
  * Puts a product on the website: alt text on every picture that has none ("<Title>-MENDEEZ-<Type>", the store's pattern),
  * then ACTIVE, then the Online Store. `seen` is the product's last-change time the person looked at: when Shopify has a
- * newer one nothing is written, because they said yes to something that is no longer there.
+ * newer one nothing is written, because they said yes to something that is no longer there. `checks` is what they approved
+ * (PRODUCT_CHECKS): it goes in the log, and without all of it nothing is written.
  */
-export function publishProduct(email: string, input: { id: string; title: string; seen: string; batch?: number }): Promise<ShopifyResult> {
+export async function publishProduct(email: string, input: { id: string; title: string; seen: string; checks: string[]; batch?: number }): Promise<ShopifyResult> {
+  if (!allChecked(input.checks)) return { ok: false, id: null, error: "Nothing was written: the pictures, the details and the price must all be approved first." };
   return run(email, {
     kind: "publish",
     key: `publish:${input.id}:${input.seen}`,
     target: input.id,
     title: input.title,
     batch: input.batch,
-    plan: { alt_text: "where missing", status: "ACTIVE", on_website: true, seen: input.seen },
+    plan: { alt_text: "where missing", status: "ACTIVE", on_website: true, seen: input.seen, approved: input.checks },
     read: (t) => readProduct(t, true),
     want: (b) => {
       if (!b.exists) return { refuse: "The product is no longer in Shopify." };
@@ -339,6 +347,7 @@ export async function createDraft(email: string, input: { batch: number; row: st
       title: draft.title,
       status: "DRAFT",
       product_type: draft.productType,
+      size_chart: draft.sizeChart || "",
       sizes: draft.variants.map((v) => ({ barcode: v.barcode, price: v.price, was: v.compareAt })).sort((a, b) => (a.barcode < b.barcode ? -1 : 1)),
     }),
     write: async (_b, _w, tell) => {
@@ -354,7 +363,7 @@ export async function createDraft(email: string, input: { batch: number; row: st
             status: "DRAFT",
             descriptionHtml: draft.descriptionHtml,
             seo: draft.seo,
-            metafields: draft.metafields,
+            metafields: [...draft.metafields, ...(draft.sizeChart ? [{ namespace: "custom", key: "size_chart", type: "page_reference", value: draft.sizeChart }] : [])],
             ...(withSizes ? { productOptions: [{ name: "Size", values: draft.variants.map((v) => ({ name: v.size })) }] } : {}),
           },
         },
@@ -506,6 +515,38 @@ export async function putPhotosOnEditPage(email: string, input: { photos: LookPh
   return result.repeat ? { ok: true, id: null, changed: false, looks: [], note: "" } : { ok: false, error: result.error };
 }
 
+type Alts = Record<string, string>;
+/** Puts pictures from the store's files on a product, and takes others off it. They stay in the store's files. */
+async function writeDraftPhotos(product: string, from: Alts, to: Alts) {
+  const f = [
+    ...Object.keys(to).filter((id) => !(id in from)).map((id) => ({ id, referencesToAdd: [product] })),
+    ...Object.keys(from).filter((id) => !(id in to)).map((id) => ({ id, referencesToRemove: [product] })),
+  ];
+  await send("fileUpdate", "mutation($f:[FileUpdateInput!]!){fileUpdate(files:$f){userErrors{field message}}}", { f });
+}
+
+/** Adds one stored picture to a DRAFT, or takes one off it. A product on the website is never changed from here. */
+export function changeDraftPhotos(email: string, input: { id: string; title: string; batch: number; add?: { file: string; alt: string }; remove?: string }): Promise<ShopifyResult> {
+  return run(email, {
+    kind: "draft_photos",
+    key: `draft_photos:${input.id}:${input.add ? `+${input.add.file}` : `-${input.remove}`}`,
+    target: input.id,
+    title: input.title,
+    batch: input.batch,
+    plan: { add: input.add?.file ?? null, remove: input.remove ?? null },
+    read: (t) => readProduct(t, false),
+    want: (b) => {
+      if (!b.exists) return { refuse: "The product is no longer in Shopify." };
+      if (b.status !== "DRAFT") return { refuse: `It is ${b.status} in Shopify, not a draft, so its photos are not changed from here.` };
+      const alts = { ...(b.alt_texts as Alts) };
+      if (input.add) alts[input.add.file] ??= input.add.alt;
+      if (input.remove) delete alts[input.remove];
+      return { exists: true, status: "DRAFT", alt_texts: alts };
+    },
+    write: (b, want) => writeDraftPhotos(input.id, b.alt_texts as Alts, want.alt_texts as Alts),
+  });
+}
+
 // ---- undo --------------------------------------------------------------------------------------------------------------------
 
 /** What people work on in a draft. Shopify moves the last-change time by itself too, so that is not looked at. */
@@ -545,6 +586,20 @@ export async function undoChange(email: string, id: number): Promise<ShopifyResu
       read: () => readEditPage(),
       want: (now) => (now.exists && [live, before].some((s) => pageHash(String(now.body)) === pageHash(String(s.body))) ? pageWant(now, old) : { refuse: CHANGED_SINCE }),
       write: async (now) => void (await sendPageBody(now.id, old)),
+    });
+  } else if (row.kind === "draft_photos") {
+    const back = { exists: true, status: "DRAFT", alt_texts: before.alt_texts };
+    result = await run(email, {
+      kind: "draft_photos",
+      key: `undo:${id}`,
+      target,
+      title: row.title,
+      batch: row.batch_id,
+      undoOf: id,
+      plan: back,
+      read: (t) => readProduct(t, false),
+      want: (now) => (now.status !== "DRAFT" || !(same(now.alt_texts, live.alt_texts) || same(now.alt_texts, before.alt_texts)) ? { refuse: CHANGED_SINCE } : back),
+      write: (now) => writeDraftPhotos(target, now.alt_texts as Alts, before.alt_texts as Alts),
     });
   } else {
     const fields = ["exists", "status", "on_website", "alt_texts"];

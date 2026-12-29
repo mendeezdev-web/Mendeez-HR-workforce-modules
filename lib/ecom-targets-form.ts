@@ -38,13 +38,14 @@ function parseField(text: string, f: FieldDef): number | string | boolean | null
 }
 
 /**
- * Reads the submitted form into a new document. `current` is the stored document, which is copied, not changed.
+ * Reads the submitted form into a new document. `current` is the stored document, which is copied, not changed. `fields`
+ * are the ones this person may change: anything else in the form is not looked at.
  * Errors are short codes the page shows: "invalid:<field>", "channel" (split does not add to 100), "month"
  * (next month is not YYYY-MM).
  */
-export function readEcomTargetsForm(form: Record<string, string>, current: EcomTargets): FormResult {
+export function readEcomTargetsForm(form: Record<string, string>, current: EcomTargets, fields: FieldDef[] = ALL_FIELDS): FormResult {
   const value = structuredClone(current) as Record<string, unknown>;
-  for (const f of ALL_FIELDS) {
+  for (const f of fields) {
     const name = fieldName(f);
     const raw = form[name] ?? "";
     const parsed = parseField(raw, f);

@@ -1,10 +1,9 @@
 "use server";
 
-import { UPLOADER_PAGE } from "@/lib/constants";
+import { PRODUCT_CHECKS, UPLOADER_PAGE } from "@/lib/constants";
 import { redirect } from "next/navigation";
-import { requireModule } from "@/lib/access";
-import { checkSheet, createDrafts, publishBatch } from "@/lib/live/product-uploader";
-import { canPublish } from "@/lib/live/shopify-publish";
+import { mayJudgeProducts, requireUploader } from "@/lib/uploader-access";
+import { checkSheet, createDrafts, publishBatch, removeDraftPhoto, sendBack, sendForApproval } from "@/lib/live/product-uploader";
 import { person } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { UPLOAD_LESSONS_KEY, addLesson, lessonsDoc, type UploadLessonsDoc } from "@/lib/upload-lessons";
@@ -14,7 +13,7 @@ import { recordConfigChange } from "@/lib/live/config-history";
 
 // Check a pasted sheet. Writes nothing to Shopify (the AI checker, which runs on Gemini, only reads the sheet).
 export async function checkSheetAction(formData: FormData) {
-  const email = await requireModule("ecom-ops");
+  const email = await requireUploader();
   const result = await checkSheet(String(formData.get("sheet") || ""), email, String(formData.get("label") || ""));
   if ("error" in result) redirect(`${UPLOADER_PAGE}?error=${encodeURIComponent(result.error)}`);
   redirect(`${UPLOADER_PAGE}?batch=${result.id}`);
@@ -22,7 +21,7 @@ export async function checkSheetAction(formData: FormData) {
 
 // Create DRAFT products for the ready rows. Needs the explicit confirm box to be ticked.
 export async function createDraftsAction(formData: FormData) {
-  const email = await requireModule("ecom-ops");
+  const email = await requireUploader();
   const id = Number(formData.get("batch"));
   if (formData.get("confirm") !== "yes") redirect(`${UPLOADER_PAGE}?batch=${id}&error=${encodeURIComponent("Tick the confirm box to create the drafts.")}`);
   const result = await createDrafts(id, email);
@@ -30,25 +29,49 @@ export async function createDraftsAction(formData: FormData) {
   redirect(`${UPLOADER_PAGE}?batch=${id}`);
 }
 
-// Publish the drafts of a batch to the website (Ata only). Each draft must have a picture, central stock and alt text.
+// Take one photo off a draft. The photo itself stays in the store's files.
+export async function removeDraftPhotoAction(formData: FormData) {
+  const email = await requireUploader();
+  const id = Number(formData.get("batch")) || 0;
+  const wrong = await removeDraftPhoto(email, { batch: id, position: Number(formData.get("position")), photo: String(formData.get("photo") || "") });
+  redirect(`${UPLOADER_PAGE}?batch=${id}${wrong ? `&error=${encodeURIComponent(wrong.error)}` : ""}`);
+}
+
+// Send the drafts of a batch to Sufyan. Nothing changes on the website.
+export async function sendForApprovalAction(formData: FormData) {
+  const email = await requireUploader();
+  const id = Number(formData.get("batch")) || 0;
+  const wrong = await sendForApproval(id, email);
+  redirect(`${UPLOADER_PAGE}?batch=${id}${wrong ? `&error=${encodeURIComponent(wrong.error)}` : "&sent=1"}`);
+}
+
+// Give a batch back with what is wrong. The drafts stay, and it can be sent again.
+export async function sendBackAction(formData: FormData) {
+  const email = await requireUploader();
+  const id = Number(formData.get("batch")) || 0;
+  const wrong = mayJudgeProducts(email) ? await sendBack(id, String(formData.get("reason") ?? "")) : { error: "Only the approver can send a batch back." };
+  redirect(`${UPLOADER_PAGE}?batch=${id}${wrong ? `&error=${encodeURIComponent(wrong.error)}` : "&sent=back"}`);
+}
+
+// Approve the ticked products and put them on the website (Sufyan only, checked in publishBatch and again in the engine).
 export async function publishBatchAction(formData: FormData) {
-  const email = await requireModule("ecom-ops");
+  const email = await requireUploader();
   const id = Number(formData.get("batch"));
-  if (!canPublish(email)) redirect(`${UPLOADER_PAGE}?batch=${id}&error=${encodeURIComponent("You are not allowed to publish to the website.")}`);
-  if (formData.get("confirm") !== "yes") redirect(`${UPLOADER_PAGE}?batch=${id}&error=${encodeURIComponent("Tick the confirm box to publish.")}`);
-  const result = await publishBatch(id, email);
+  const result = await publishBatch(id, email, {
+    picks: formData.getAll("pick").map((p) => ({ position: Number(p), seen: String(formData.get(`seen-${p}`) || "") })),
+    checks: Object.keys(PRODUCT_CHECKS).filter((c) => formData.get(`check-${c}`) === "yes"),
+  });
   if ("error" in result) redirect(`${UPLOADER_PAGE}?batch=${id}&error=${encodeURIComponent(result.error)}`);
   redirect(`${UPLOADER_PAGE}?batch=${id}&done=${result.published}`);
 }
 
 // Reject a batch (approvers only): it is closed, with the reason, so no drafts are made and nothing is published from it.
-// Ata may reject and publish her own batches: the approvers are the second pair of eyes for everyone else's. Drafts already
-// in Shopify stay drafts. With the box ticked the reason also becomes a lesson for the checker.
+// Sufyan and Ata may reject. Drafts already in Shopify stay drafts. With the box ticked the reason also becomes a lesson for the checker.
 export async function rejectBatchAction(formData: FormData) {
-  const email = await requireModule("ecom-ops");
+  const email = await requireUploader();
   const id = Number(formData.get("batch")) || 0;
   const back = (flag: string): never => redirect(`${UPLOADER_PAGE}?batch=${id}&${flag}`);
-  if (!canPublish(email)) back(`error=${encodeURIComponent("Only the approvers can reject a batch.")}`);
+  if (!mayJudgeProducts(email)) back(`error=${encodeURIComponent("Only the approvers can reject a batch.")}`);
   const batch = await getBatch(id);
   if (!batch) back(`error=${encodeURIComponent("Batch not found.")}`);
   let row: Awaited<ReturnType<typeof readAppConfigRow<UploadRejectionsDoc>>>;
@@ -85,10 +108,10 @@ export async function rejectBatchAction(formData: FormData) {
 // Teach the checker. An approver writes what was wrong with a batch; the next sheet is checked with it in the rules.
 // It changes nothing in Shopify and does not stop a batch from being published.
 export async function teachCheckerAction(formData: FormData) {
-  const email = await requireModule("ecom-ops");
+  const email = await requireUploader();
   const id = Number(formData.get("batch")) || 0;
   const back = (flag: string): never => redirect(`${UPLOADER_PAGE}?${id ? `batch=${id}&` : ""}${flag}`);
-  if (!canPublish(email)) back(`error=${encodeURIComponent("Only the approvers can teach the checker.")}`);
+  if (!mayJudgeProducts(email)) back(`error=${encodeURIComponent("Only the approvers can teach the checker.")}`);
   let row: Awaited<ReturnType<typeof readAppConfigRow<UploadLessonsDoc>>>;
   try {
     row = await readAppConfigRow<UploadLessonsDoc>(UPLOAD_LESSONS_KEY);

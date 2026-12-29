@@ -8,6 +8,7 @@ import type {
   AISHA_FLAGS,
   APPROVAL_TYPES,
   POWERS,
+  PRODUCT_CHECKS,
   SHOPIFY_KINDS,
   ASK_DEPTS,
   CARDS,
@@ -256,7 +257,8 @@ export type UsersStatus = { label: string; tone: "on" | "idle" | "off" | "none" 
 
 // ---- components/app-sidebar ----
 
-export type AppSidebarItem = { id: string; title: string; href: string };
+/** `hide` = pages under it that this person may not open. */
+export type AppSidebarItem = { id: string; title: string; href: string; hide?: string[] };
 
 // ---- components/audited-import ----
 
@@ -722,6 +724,10 @@ export type MoveInput = { to: DemandStatus; by: string; at: string; side: "wareh
 // ---- lib/ecom-targets-form ----
 
 export type EcomTargets = Record<string, unknown>;
+
+/** Ad spend typed in by the e-com team: month -> channel -> the figure, who and when. */
+export type AdSpendDoc = { months: Record<string, Record<string, { amount_pkr: number; by: string; at: string }>> };
+export type AdSpendRow = { id: string; label: string; budget: number | null; actual: { amount_pkr: number; by: string; at: string } | null };
 
 export type FieldDef = {
   path: string[];
@@ -5151,6 +5157,8 @@ export type PlanningPricesRow = {
   reco: string;
   flag: string;
   why: string;
+  /** the rules would go further than Buy 2 Get 1: a hold until Ata decides */
+  ask: boolean;
   planned: string;
   barcodes: number;
   colours: number;
@@ -5163,7 +5171,7 @@ export type PlanningPricesAction = { kind: string; code: string; offer: string; 
 
 export type Loop = { matched: number; toEnter: number; wrong: number; noRecord: number; ghosts: number; days: number | null; applied: boolean; legacy: boolean; saved: string; till: string };
 
-export type PlanningPricesPack = { at: number; rules: PlanningPricesRules; rows: PlanningPricesRow[]; promos: PlanningPricesPromo[]; actions: PlanningPricesAction[]; loop: Loop; onDiscount: number; onUnits: number; act: number; wouldChange: number; outletDesigns: number; outletUnits: number; rejects: number; rejectUnits: number; rejectOldest: number; rejectDead: number; quietStores: string[] };
+export type PlanningPricesPack = { at: number; rules: PlanningPricesRules; rows: PlanningPricesRow[]; promos: PlanningPricesPromo[]; actions: PlanningPricesAction[]; loop: Loop; onDiscount: number; onUnits: number; act: number; wouldChange: number; askDesigns: number; askUnits: number; ataOffers: { design: string; offer: string; by: string; at: string }[]; rejects: number; rejectUnits: number; rejectOldest: number; rejectDead: number; quietStores: string[] };
 
 // ---- lib/live/planning-reports-feed ----
 
@@ -5416,6 +5424,8 @@ export type UploadProduct = {
   sizes: { size: string; barcode: string }[];
   on_hand: number;
   gtech_name: string;
+  /** the size chart page of its product type; empty when none is known (then the row is blocked) or it has one size */
+  size_chart?: string;
   rules: UploaderRules;
   ai?: AiCheck | null;
   status: ProductStatus;
@@ -5436,6 +5446,9 @@ export type Batch = {
   products: UploadProduct[];
   drafted_at?: string;
   drafted_by?: string;
+  /** sent to the product approver, by whom and when */
+  prepared?: { by: string; at: string };
+  sent_back?: string;
   approval?: { by: string; at: string };
 };
 
@@ -5454,6 +5467,10 @@ export type BatchRow = {
   /** set while one press is publishing the batch (migration 0025) */
   publishing_at?: string | null;
   publishing_by?: string | null;
+  /** the approval step (migration 0026) */
+  prepared_by?: string | null;
+  prepared_at?: string | null;
+  sent_back?: string;
 };
 
 export type ProductRow = {
@@ -5473,6 +5490,7 @@ export type ProductRow = {
   description_in: string;
   on_hand: number;
   gtech_name: string;
+  size_chart?: string;
   rule_block: string[];
   rule_approve: string[];
   rule_warn: string[];
@@ -5492,7 +5510,16 @@ export type ProductRow = {
 export type ProductUploaderSizeRow = { product_id: number; position: number; size: string; barcode: string };
 
 // ---- what the store already uses ----------------------------------------------------------------------------------------------
-export type StoreMeta = { types: Set<string>; tags: Set<string> };
+/** `charts` = the size chart each product type uses most. Null when Shopify could not be asked. */
+export type StoreMeta = { types: Set<string>; tags: Set<string>; charts: Map<string, string> | null };
+
+export type ProductCheck = keyof typeof PRODUCT_CHECKS;
+
+/** A product the approver picked, with its last-change time as the page showed it. */
+export type ProductPick = { position: number; seen: string };
+
+/** A draft as it is in Shopify now: what the approver looks at. */
+export type DraftView = { title: string; type: string; description: string; updated_at: string; photos: { id: string; url: string }[]; prices: string[]; sizes: string[] };
 
 export type AiRaw = Partial<Record<keyof AiCheck, unknown>>;
 
@@ -7459,6 +7486,7 @@ export type DraftInput = {
   descriptionHtml: string;
   seo: { title: string; description: string };
   metafields: { namespace: string; key: string; type: string; value: string }[];
+  sizeChart?: string;
   /** one entry per size; `size` is empty for a product with no sizes */
   variants: { size: string; barcode: string; price: number; compareAt: number | null }[];
 };

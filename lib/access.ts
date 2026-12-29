@@ -4,8 +4,8 @@
 //
 // The checks are synchronous and read the snapshot the store keeps. Pages reach them after requireUser(), which
 // refreshes the snapshot first.
-import { MODULES, READ_ONLY_ROLES, SENSITIVE, SHOPS } from "@/lib/constants";
-import type { Person, Scope, Territories } from "@/lib/types";
+import { MODULES, READ_ONLY_ROLES, SENSITIVE, SHOPS, UPLOADER_PAGE, UPLOADER_ROLES } from "@/lib/constants";
+import type { AppSidebarItem, Person, Scope, Territories } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireUser, type WriteOpts } from "@/lib/session";
 import { modulesOf } from "@/lib/access-roles";
@@ -87,10 +87,13 @@ export function shopScopeOf(email: string, territories: Territories | null, view
   );
 }
 
-export function navFor(email: string) {
+/** The screens in the sidebar. `hide` names pages under a screen that are not for this person, so no link bounces. */
+export function navFor(email: string): AppSidebarItem[] {
   const shop = shopLock(email);
+  // the same rule as canUseUploader (lib/uploader-access.ts), which reads this file
+  const uploader = canOpen(email, "ecom-ops") || UPLOADER_ROLES.has(person(email)?.role || "");
   const links = MODULES.filter((m) => canOpen(email, m.id)).map((m) =>
-    m.id === "outlets" && shop ? { ...m, href: `/outlets?shop=${shop}` } : m,
+    m.id === "outlets" && shop ? { ...m, href: `/outlets?shop=${shop}` } : { ...m, hide: uploader ? [] : [UPLOADER_PAGE] },
   );
   return [...links, { id: "app", title: "Phone", href: "/app" }];
 }

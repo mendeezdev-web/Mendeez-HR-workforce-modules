@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { undoShopifyChangeAction } from "@/lib/actions/shopify";
-import { canUndo, listChanges, mayWriteShopify } from "@/lib/live/shopify-write";
+import { canUndo, listChanges, mayUndoShopify } from "@/lib/live/shopify-write";
 
 const TONE: Record<ShopifyChange["status"], string> = {
   planned: "text-amber-700",
@@ -64,7 +64,7 @@ export async function ShopifyChanges({ email, back, batch, kinds, undone }: { em
                       {c.error ? <div className="mt-1 text-muted-foreground">{c.error}</div> : null}
                     </TableCell>
                     <TableCell>
-                      {canUndo(c) && mayWriteShopify(email, c.kind) ? (
+                      {canUndo(c) && mayUndoShopify(email, c.kind) ? (
                         <form action={undoShopifyChangeAction} className="flex items-center gap-2">
                           <input type="hidden" name="id" value={c.id} />
                           <input type="hidden" name="back" value={back} />
