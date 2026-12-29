@@ -5,9 +5,13 @@
 -- lost until somebody edited the function. Now the function reads it from app_config (key dashboard_address).
 -- Until this is run the old function keeps working as it is, with the old address.
 
--- 1. The setting. It starts with the address the schedule calls today, so running this file changes nothing by itself.
+-- 1. The setting. It starts with the address inside the function the schedule calls today, whatever that is, so running
+--    this file changes nothing by itself. The address written here is used only when the function names none.
 insert into public.app_config (key, value, updated_by)
-values ('dashboard_address', '{"url": "https://mendeez-dashboard-delta.vercel.app"}'::jsonb, 'migration 0022')
+select 'dashboard_address', jsonb_build_object('url', coalesce(
+    (select substring(p.prosrc from '(https://[a-z0-9.-]+)/api/cron') from pg_proc p
+      where p.pronamespace = 'public'::regnamespace and p.proname = 'mendeez_build_feeds' limit 1),
+    'https://mendeez-dashboard-delta.vercel.app')), 'migration 0022'
 on conflict (key) do nothing;
 
 -- 2. The function the Supabase Cron jobs call. The cron secret stays in the vault; nothing secret is here.
