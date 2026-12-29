@@ -10,6 +10,8 @@ const monthNo = (ym: string) => Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5,
 /**
  * The cut the policy makes for one person-month. `counts` are the days to charge (from the month sheet, or from the
  * payroll file when nothing was recorded). The daily rate is gross over the divisor; the total never passes the cap.
+ * Late days are in the counts to look at and never cost anything here: HR reads the late check-ins (HR > Check-ins) and
+ * adds a pay item by hand when a cut is right.
  */
 export function policyCut(
   gross: number,
@@ -17,9 +19,7 @@ export function policyCut(
   p: HrPayCutPolicy,
 ): HrCutResult {
   const daily = p.divisor > 0 ? gross / p.divisor : 0;
-  const lateGroups = p.lates_per_cut > 0 ? Math.floor(counts.late / p.lates_per_cut) : 0;
   const raw: { label: string; days: number }[] = [
-    { label: `${counts.late} late ${counts.late === 1 ? "day" : "days"}${p.lates_per_cut > 0 ? `, every ${p.lates_per_cut} costs ${p.late_cut_days} day` : ""}`, days: lateGroups * p.late_cut_days },
     { label: `${counts.half} half ${counts.half === 1 ? "day" : "days"}`, days: counts.half * p.half_day_cut_days },
     { label: `${counts.absent} absent ${counts.absent === 1 ? "day" : "days"}`, days: counts.absent * p.absent_cut_days },
     { label: `${counts.leave_unpaid} unpaid leave ${counts.leave_unpaid === 1 ? "day" : "days"}`, days: counts.leave_unpaid * p.unpaid_leave_cut_days },

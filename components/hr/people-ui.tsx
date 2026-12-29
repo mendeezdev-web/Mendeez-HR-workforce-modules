@@ -60,8 +60,8 @@ const STATUS_TONE: Record<string, "default" | "secondary" | "destructive" | "out
   cancelled: "outline",
 };
 
-export function StatusBadge({ status }: { status: string }) {
-  return <Badge variant={STATUS_TONE[status] || "outline"}>{status === "pending" ? "Waiting for HR" : status[0].toUpperCase() + status.slice(1)}</Badge>;
+export function StatusBadge({ status, held }: { status: string; held?: boolean }) {
+  return <Badge variant={STATUS_TONE[status] || "outline"}>{status === "pending" ? (held ? "Waiting for Ata or finance" : "Waiting for HR") : status[0].toUpperCase() + status.slice(1)}</Badge>;
 }
 
 const STATE_TEXT: Record<HrDayState, [string, string]> = {
@@ -110,7 +110,7 @@ export function LeaveForm({ policy, back, employee, defaultEmployee }: { policy:
         <CardContent className="grid gap-3">
           <input type="hidden" name="back" value={back} />
           <h2 className="text-sm font-medium">{employee ? "Add leave for someone" : "Ask for leave"}</h2>
-          {employee ? <p className="text-xs text-muted-foreground">Goes in as approved, without the notice, balance and back-date rules. It still cannot overlap another request.</p> : null}
+          {employee ? <p className="text-xs text-muted-foreground">Goes in as approved, without the notice, balance and back-date rules (on HR&apos;s own record it waits for Ata or finance). It still cannot overlap another request.</p> : null}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {employee ? (
               <div className="grid gap-1.5">
@@ -153,8 +153,12 @@ export function LeaveForm({ policy, back, employee, defaultEmployee }: { policy:
   );
 }
 
-/** Requests as a table. `mine` shows Cancel; `hr` shows the approve, decline and cancel controls. */
-export function LeaveTable({ rows, policy, mode, back, showWho = false, empty = "No requests.", today = "" }: { rows: HrLeaveRequest[]; policy: HrPolicy; mode: "mine" | "hr" | "view"; back: string; showWho?: boolean; empty?: string; today?: string }) {
+/**
+ * Requests as a table. `mine` shows Cancel; `hr` shows the approve, decline and cancel controls. `hrIds` are the employee
+ * records whose leave HR may not decide: those rows point to HR > Pay approvals instead.
+ */
+export function LeaveTable({ rows, policy, mode, back, showWho = false, empty = "No requests.", today = "", hrIds }: { rows: HrLeaveRequest[]; policy: HrPolicy; mode: "mine" | "hr" | "view"; back: string; showWho?: boolean; empty?: string; today?: string; hrIds?: Set<string> }) {
+  const held = (r: HrLeaveRequest) => !!hrIds && (!!r.held || hrIds.has(r.employee_id));
   const typeName = (id: string) => policy.leave_types.find((t) => t.id === id)?.name || id;
   return (
     <Table>
@@ -181,7 +185,7 @@ export function LeaveTable({ rows, policy, mode, back, showWho = false, empty = 
               <span className="block">{r.source === "hr" ? `Added by ${r.by}` : `Asked ${r.at.slice(0, 10)}`}</span>
             </TableCell>
             <TableCell>
-              <StatusBadge status={r.status} />
+              <StatusBadge status={r.status} held={r.held || held(r)} />
               {r.decided_by ? <span className="mt-1 block max-w-48 whitespace-normal text-xs text-muted-foreground">{r.decided_by}{r.decision_note ? `: ${r.decision_note}` : ""}</span> : null}
             </TableCell>
             {mode === "mine" ? (
@@ -197,7 +201,7 @@ export function LeaveTable({ rows, policy, mode, back, showWho = false, empty = 
             ) : null}
             {mode === "hr" ? (
               <TableCell className="[&:has([role=checkbox])]:pr-3">
-                {r.status === "pending" ? (
+                {r.status === "pending" && held(r) ? <span className="text-xs text-muted-foreground">Decided on Pay approvals</span> : r.status === "pending" ? (
                   <form action={decideLeaveAction} className="grid min-w-52 gap-2">
                     <input type="hidden" name="id" value={r.id} />
                     <input type="hidden" name="year" value={r.from.slice(0, 4)} />

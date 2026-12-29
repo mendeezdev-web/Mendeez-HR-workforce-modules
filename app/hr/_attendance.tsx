@@ -96,7 +96,7 @@ export async function MonthSheet({ employees, month, q, e, ok }: { employees: Hr
           </TableBody>
         </Table>
       </div>
-      <p className="text-xs text-muted-foreground">A person with no check-ins or marks shows “–” for no record: HR&apos;s payroll file counts for them apply when the pay cuts are worked out. Late and half days come from the first check-in against the shift start on HR &gt; Policies.</p>
+      <p className="text-xs text-muted-foreground">A person with no check-ins or marks shows “–” for no record: HR&apos;s payroll file counts for them apply when the pay cuts are worked out. Late days come from the first check-in against the shift start on HR &gt; Policies and cut nothing. Half days are the ones HR marked.</p>
     </div>
   );
 }

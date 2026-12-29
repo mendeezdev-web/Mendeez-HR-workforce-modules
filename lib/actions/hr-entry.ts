@@ -11,6 +11,7 @@ import { person, requireModule } from "@/lib/access";
 import { dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { applyEntry, checkEntryRows, isEntryTab } from "@/lib/hr/tab-entry";
 import { forgetHr, hrFullAccess } from "@/lib/live/hr";
+import { hrRecords } from "@/lib/live/hr-changes";
 import { userMessage } from "@/lib/services/errors";
 
 /**
@@ -25,6 +26,12 @@ export async function saveHrEntry(tab: unknown, period: string, rows: unknown, r
   if (!checked.ok) return { ok: false, error: checked.problem };
 
   try {
+    // The form could change HR's own pay with nobody else looking. Flags and the roadmap hold no pay.
+    if (tab === "workforce" || tab === "payroll" || tab === "leave") {
+      const { ids } = await hrRecords();
+      const own = checked.rows.find((r) => ids.has(String(r.id ?? "").trim()));
+      if (own) return { ok: false, error: `Employee ${own.id} is HR's own record, so nothing was saved. Add a pay item instead (it goes to Ata and finance), or take that row out.` };
+    }
     const [row] = await dbSelect<HrRow>("app_hr_payroll", "select=period,doc&order=period.desc&limit=1");
     if (!row) return { ok: false, error: "No payroll month is saved yet. Upload the month's payroll first." };
     if (row.period !== period) return { ok: false, error: `HR now shows ${row.period}, not ${period}. Reload the page, then save again.` };

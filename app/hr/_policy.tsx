@@ -127,7 +127,7 @@ export async function Policies({ e, ok }: { e?: string; ok?: string }) {
           <CardContent className="grid gap-4">
             <h2 className="text-sm font-medium">Pay-cut policy</h2>
             <p className="text-xs text-muted-foreground">
-              A day&apos;s pay is gross divided by the days in a month. The cuts below are worked out for each person on HR &gt; Pay items from the month sheet (phone check-ins, days HR marked, approved leave), or from the payroll file&apos;s own late and absent days when nothing was recorded. HR looks at them, then posts them as pay items.
+              A day&apos;s pay is gross divided by the days in a month. The cuts below are worked out for each person on HR &gt; Pay items from the month sheet (phone check-ins, days HR marked, approved leave), or from the payroll file&apos;s own late and absent days when nothing was recorded. HR looks at them, then posts them as pay items. Late days are never cut by themselves: they are listed on HR &gt; Check-ins for HR to read.
             </p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Num id="c-div" name="divisor" label="Days in a month for the daily rate" value={c.divisor} />
@@ -137,16 +137,14 @@ export async function Policies({ e, ok }: { e?: string; ok?: string }) {
                 <span className="text-xs text-muted-foreground">A person&apos;s HR file can set its own.</span>
               </div>
               <Num id="c-grace" name="late_grace_mins" label="Grace (minutes)" value={c.late_grace_mins} hint="Not late until after this." />
-              <Num id="c-half" name="half_day_after_mins" label="Half day after (minutes late)" value={c.half_day_after_mins} />
-              <Num id="c-lpc" name="lates_per_cut" label="Late days that make one cut" value={c.lates_per_cut} hint="0 = lates are never cut." />
-              <Num id="c-lcd" name="late_cut_days" label="Days of pay per group of late days" value={c.late_cut_days} step="0.25" />
+              <Num id="c-half" name="half_day_after_mins" label="Very late after (minutes)" value={c.half_day_after_mins} hint="Pointed out to HR. Only HR marks a half day." />
               <Num id="c-abs" name="absent_cut_days" label="Days of pay per absent day" value={c.absent_cut_days} step="0.25" hint="2 = a double cut for absence without leave." />
               <Num id="c-hd" name="half_day_cut_days" label="Days of pay per half day" value={c.half_day_cut_days} step="0.25" />
               <Num id="c-ul" name="unpaid_leave_cut_days" label="Days of pay per unpaid leave day" value={c.unpaid_leave_cut_days} step="0.25" />
               <Num id="c-cap" name="max_cut_pct" label="Most that can be cut (% of gross)" value={c.max_cut_pct} hint="Protects a person from a cut that is too large." />
             </div>
             <p className="text-xs text-muted-foreground">
-              Example with these numbers: gross Rs 30,000 is Rs {Math.round(30000 / (c.divisor || 30)).toLocaleString("en-PK")} a day. {c.lates_per_cut ? `Every ${c.lates_per_cut} late days cost ${c.late_cut_days} day. ` : ""}Each absent day costs {c.absent_cut_days} day{c.absent_cut_days === 1 ? "" : "s"}.
+              Example with these numbers: gross Rs 30,000 is Rs {Math.round(30000 / (c.divisor || 30)).toLocaleString("en-PK")} a day. Each absent day costs {c.absent_cut_days} day{c.absent_cut_days === 1 ? "" : "s"}.
             </p>
             <Button type="submit" className="w-fit">Save pay-cut policy</Button>
           </CardContent>

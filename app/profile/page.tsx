@@ -41,7 +41,7 @@ import { getLeaveDoc, getPayDoc, getPolicy, getRecurring } from "@/lib/live/hr-d
 import { employeeOf } from "@/lib/live/hr-people";
 import { attendanceOf, openCheckIn, pktDay } from "@/lib/services/staff-attendance";
 import { staffLoginOf } from "@/lib/services/staff-logins";
-import { passkeysOf } from "@/lib/services/staff-passkeys";
+import { checkInPhone, passkeysOf, signsInWithKeys } from "@/lib/services/staff-passkeys";
 
 export const dynamic = "force-dynamic";
 
@@ -66,7 +66,7 @@ const ERRORS: Record<string, string> = {
 
 const OKS: Record<string, string> = {
   pw: "Your mobile password is changed.",
-  removed: "The phone was removed. Add it again to check in from it.",
+  removed: "The phone was removed. If you add it again, HR approves it before it checks you in.",
 };
 
 function requestTime() {
@@ -232,16 +232,17 @@ export default async function ProfilePage({
           <section className={cn(card, "grid gap-3 p-4")}>
             <h2 className="text-sm font-medium">Check in and out</h2>
             <p className="text-xs text-muted-foreground">
-              Works only inside your shop or the office, with this phone&apos;s fingerprint or Face ID. Your location is read
-              only when you press the button and is kept with the check-in.
+              Works only inside your own shop or office, with the one phone HR approved for you. Your location, network and
+              phone are kept with each check-in, and HR sees if something looks odd.
             </p>
             <CheckIn
               keys={keys.length}
+              phone={checkInPhone(keys).state}
               ready={att.ready}
               checkedIn={open ? { place: open.place_name || open.place, time: hhmm(open.at) } : null}
             />
           </section>
-          <PhoneKeys keys={keys} />
+          <PhoneKeys keys={keys} signsIn={signsInWithKeys(email)} />
           <div className="lg:col-span-2">
             <MyAttendance rows={att.rows} ready={att.ready} title="This month" />
           </div>

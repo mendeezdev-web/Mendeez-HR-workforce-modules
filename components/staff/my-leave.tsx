@@ -35,7 +35,7 @@ export function MyLeaveRequests({ doc, policy, employeeId, joined, email, year }
             Off days ({policy.week_off.map((d) => DAYS[d]).join(", ") || "none"}) and holidays are not counted. You can ask for leave up to {policy.backdate_days} days back; older, ask HR.
             {upcoming.length ? ` Next holidays: ${upcoming.map((h) => `${h.name} (${dayText(h.date)})`).join(", ")}.` : ""}
           </p>
-          <p className="mt-2 text-xs text-muted-foreground">Late and absent days are cut from pay under the company policy; HR shows each cut on your payslip.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Absent and unpaid days are cut from pay under the company policy, and each cut shows on your payslip. HR looks at late days; nothing is cut for them by itself.</p>
         </section>
       </div>
       <section className={cn(box, "p-4")}>

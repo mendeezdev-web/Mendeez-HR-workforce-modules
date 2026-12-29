@@ -13,6 +13,8 @@ import { person, requireModule } from "@/lib/access";
 import { decide, raise, signOffPoAction } from "@/lib/actions/approvals";
 import { APPROVER_LABEL, mayCancel, mayDecide, mayRaise, maySee, waitingFor } from "@/lib/approval-rules";
 import { APPROVAL_ERRORS, APPROVAL_OKS, APPROVAL_TYPES } from "@/lib/constants";
+import { isPayApprover } from "@/lib/hr/pay-control";
+import { getChanges } from "@/lib/live/hr-changes";
 import { getPendingPos, type PendingPo } from "@/lib/live/pending-pos";
 import { isCeoApprover } from "@/lib/powers";
 import { listApprovals } from "@/lib/records/approvals";
@@ -33,6 +35,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
   const items = all.filter((a) => maySee(a, me));
   // Ata Sb also approves the admin expense sheet (bug doc tab 78): show what is waiting there
   const expenses = approvesExpenses(email) ? await waitingCount() : null;
+  const hrWaits = isPayApprover(email) ? (await getChanges()).filter((r) => r.status === "waiting" || r.unfinished).length : 0;
   const signed = new Set(all.filter((a) => a.status !== "cancelled").map((a) => a.gtechPo).filter(Boolean));
   const pos: PendingPo[] | null = ata ? await getPendingPos().then((rows) => rows.filter((p) => !signed.has(p.po)), () => null) : [];
   const open = slicePage(items.filter((a) => a.status === "pending"), readPage(q.page));
@@ -46,6 +49,14 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
           <AlertDescription className="text-inherit">
             {expenses.n} admin {expenses.n === 1 ? "expense is" : "expenses are"} waiting for you (Rs {pkr.format(expenses.amount)}).{" "}
             <Link href="/admin-desk/expenses" className="font-medium underline">Open the expense sheet</Link>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {hrWaits ? (
+        <Alert variant="warning" className="mb-3">
+          <AlertDescription className="text-inherit">
+            {hrWaits} HR pay or leave {hrWaits === 1 ? "change waits" : "changes wait"} for Ata or finance.{" "}
+            <Link href="/hr?tab=changes" className="font-medium underline">Open Pay approvals</Link>
           </AlertDescription>
         </Alert>
       ) : null}

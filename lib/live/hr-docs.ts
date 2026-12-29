@@ -37,8 +37,8 @@ export async function getLeaveDoc(year: number | string, opts?: { fresh?: boolea
   return { requests: d?.requests || [], grants: d?.grants || [] };
 }
 
-export async function getPayDoc(period: string): Promise<HrPayDoc> {
-  const d = await readAppConfig<HrPayDoc>(hrPayKey(period));
+export async function getPayDoc(period: string, opts?: { fresh?: boolean }): Promise<HrPayDoc> {
+  const d = await readAppConfig<HrPayDoc>(hrPayKey(period), opts);
   return { items: d?.items || [] };
 }
 
@@ -47,8 +47,8 @@ export async function getAttDoc(month: string): Promise<HrAttDoc> {
   return { marks: d?.marks && typeof d.marks === "object" ? d.marks : {} };
 }
 
-export async function getRecurring(): Promise<HrRecurringDoc> {
-  const d = await readAppConfig<HrRecurringDoc>(HR_RECURRING_KEY);
+export async function getRecurring(opts?: { fresh?: boolean }): Promise<HrRecurringDoc> {
+  const d = await readAppConfig<HrRecurringDoc>(HR_RECURRING_KEY, opts);
   return { items: d?.items || [], loans: d?.loans || [] };
 }
 

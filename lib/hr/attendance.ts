@@ -1,6 +1,6 @@
 // One person's month, pure: each day as present, late, half day, absent, on leave, or no record, from what HR marked
 // by hand, the phone check-ins, and approved leave. A day with nothing is "no record", never "absent": HR decides.
-import type { AttendanceRow, HrAttDoc, HrDayLine, HrDayState, HrLeaveRequest, HrMonthAttendance, HrPolicy } from "@/lib/types";
+import type { AttendanceRow, HrAttDoc, HrDayLine, HrDayState, HrFile, HrLeaveRequest, HrMonthAttendance, HrPolicy } from "@/lib/types";
 import { addDays, isWorkingDay, leaveDates } from "@/lib/hr/leave";
 
 const hm = (s: string) => {
@@ -74,8 +74,8 @@ export function monthAttendance(args: {
       const mins = pktMinutes(firstIn.get(day)!) - start;
       source = "checkin";
       recorded = true;
-      if (mins > cut.half_day_after_mins) { state = "half"; late = mins; }
-      else if (mins > cut.late_grace_mins) { state = "late"; late = mins; }
+      // however late, it is "late": a half day costs pay, so only HR's own mark makes one
+      if (mins > cut.late_grace_mins) { state = "late"; late = mins; }
       else state = "present";
     } else if (day > today) {
       state = "future";
@@ -98,4 +98,23 @@ export function monthAttendance(args: {
     out.push({ day, state, mins_late: late, source, note });
   }
   return { days: out, working_days: t.working, present: t.present, late: t.late, late_mins: t.late_mins, half: t.half, absent: t.absent, leave_paid: t.leave_paid, leave_unpaid: t.leave_unpaid, none: t.none, recorded };
+}
+
+/** One late check-in, as HR's evidence. `very` = past the policy's "very late" time. */
+export type LateCheckIn = { email: string; employee_id: string; day: string; at: string; shift: string; mins: number; very: boolean; place: string; row: AttendanceRow };
+
+/** Each person's first check-in of a working day that came after the shift start and the grace, newest first. It changes nothing. */
+export function lateCheckIns(rows: AttendanceRow[], policy: HrPolicy, files: Record<string, HrFile>, leave: HrLeaveRequest[]): LateCheckIn[] {
+  const onLeave = new Set(leave.filter((r) => r.status === "approved" && r.half !== "pm").flatMap((r) => leaveDates(r, policy).map((d) => `${r.employee_id}|${d.day}`)));
+  const first = new Map<string, AttendanceRow>();
+  for (const r of [...rows].sort((a, b) => a.at.localeCompare(b.at))) if (r.kind === "in" && !first.has(`${r.email}|${r.day}`)) first.set(`${r.email}|${r.day}`, r);
+  return [...first.values()]
+    .flatMap((r) => {
+      const id = r.employee_id?.trim() || "";
+      const shift = files[id]?.shift_start || policy.pay_cut.shift_start;
+      const mins = pktMinutes(r.at) - hm(shift);
+      if (mins <= policy.pay_cut.late_grace_mins || !isWorkingDay(r.day, policy) || (id && onLeave.has(`${id}|${r.day}`))) return [];
+      return [{ email: r.email, employee_id: id, day: r.day, at: r.at, shift, mins, very: mins > policy.pay_cut.half_day_after_mins, place: r.place_name || r.place, row: r }];
+    })
+    .sort((a, b) => b.at.localeCompare(a.at));
 }

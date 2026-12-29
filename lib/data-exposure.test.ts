@@ -26,12 +26,13 @@ vi.mock("@/lib/live/ecom-board", async () => ({
 vi.mock("@/lib/services/xlsx", () => ({ sheetResponse: (rows: unknown[][]) => new Response(JSON.stringify(rows)) }));
 vi.mock("@/lib/services/cache", async (real) => ({ ...(await real<object>()), cached: async () => h.air }));
 
-const { ROLE_IDS, SHOPS, READ_ONLY_ROLES } = await import("@/lib/constants");
+const { HR_TABS, ROLE_IDS, SHOPS, READ_ONLY_ROLES } = await import("@/lib/constants");
 const { payFeed, payScope } = await import("@/lib/pay-scope");
 const { boardFor, deskLevel, ordersFor } = await import("@/lib/desk-level");
 const { mayWriteCash } = await import("@/lib/access-shops");
 const { maySetFloat } = await import("@/lib/petty-cash-rules");
 const { person } = await import("@/lib/access");
+const { hrFullAccess, hrPayReader, hrTabsFor } = await import("@/lib/live/hr");
 const { flagsFor } = await import("@/lib/bill-flags");
 
 const A = "00100010001";
@@ -178,6 +179,41 @@ describe("customer names and phones on the E-com Ops desk", () => {
         h.me = office(role);
         await expect(act(new FormData()), role).rejects.toThrow("/read-only?why=role");
       }
+    }
+  });
+});
+
+describe("HR pay", () => {
+  const FIN_HEAD = "finance1@mendeez.com";
+  const SYSTEMS = "systems@mendeez.com";
+  beforeEach(() => {
+    h.rows.push({ email: FIN_HEAD, full_name: "Finance head", role: "finance", shop_code: null, active: true }, { email: SYSTEMS, full_name: "Systems", role: "head_read", shop_code: null, active: true });
+  });
+  const ALL = HR_TABS.map((t) => t.key).sort();
+  const PAY = ["changes", "overview", "payitems", "payroll"];
+
+  it("by person: HR, the owner and the tech master as before; finance and Ata to read; nobody else", () => {
+    expect(ROLE_IDS.filter((r) => hrFullAccess(office(r))).sort()).toEqual(["hr", "techmaster"]);
+    expect(ROLE_IDS.filter((r) => hrPayReader(office(r)))).toEqual(["finance"]);
+    expect([OWNER, ATA, FIN_HEAD, SYSTEMS, "gone@example.com"].map((e) => [hrFullAccess(e), hrPayReader(e)])).toEqual([[true, false], [false, true], [false, true], [false, false], [false, false]]);
+    expect(ROLE_IDS.filter((r) => hrPayReader(shop(r)))).toEqual([]);
+  });
+
+  it("the tabs: finance gets payroll, pay items and approvals; no leave, files, attendance, bank or feedback", () => {
+    expect([...hrTabsFor(office("finance"))].sort()).toEqual(PAY);
+    expect([...hrTabsFor(FIN_HEAD)].sort()).toEqual(PAY);
+    expect([...hrTabsFor(ATA)].sort()).toEqual([...PAY, "phones"].sort());
+    expect([...hrTabsFor(SYSTEMS)].sort()).toEqual(["overview", "phones"]);
+    for (const e of [office("hr"), office("techmaster"), OWNER]) expect([...hrTabsFor(e)].sort(), e).toEqual(ALL);
+    for (const r of ROLE_IDS.filter((x) => !["hr", "techmaster", "finance"].includes(x))) expect([...hrTabsFor(office(r))], r).toEqual(["overview"]);
+  });
+
+  it("finance changes nothing on HR: every HR pay, leave and attendance action refuses", async () => {
+    const { addPayItemAction, applyPolicyCutsAction, grantLeaveAction, hrAddLeaveAction, linkEmployeeAction, markAttendanceAction, saveHrFileAction } = await import("@/lib/actions/hr-people");
+    for (const me of [office("finance"), FIN_HEAD, ATA, SYSTEMS]) {
+      h.me = me;
+      for (const act of [addPayItemAction, applyPolicyCutsAction, grantLeaveAction, hrAddLeaveAction, linkEmployeeAction, markAttendanceAction, saveHrFileAction])
+        await expect(act(new FormData()), `${me} ${act.name}`).rejects.toThrow(/^REDIRECT (\/hr|\/read-only\?why=role)$/);
     }
   });
 });

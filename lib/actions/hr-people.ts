@@ -4,14 +4,20 @@
 // Two kinds of caller. A signed-in person asking for or cancelling their own leave (requireUser own). HR (the people
 // hrFullAccess lets see per-person pay: hr, owner, techmaster) for everything else. Each action checks who is asking
 // itself, saves with a fresh read (lib/live/hr-docs.ts changeDoc) and sends the browser back with ?e= or ?ok=.
-import { HR_ADD_TYPES, HR_ATT_STATUSES, HR_CUT_TYPES, HR_FEEDBACK_KEY, HR_FEEDBACK_KINDS, HR_FILES_KEY, HR_POLICY_KEY, HR_RECURRING_KEY, hrAttKey, hrLeaveKey, hrPayKey } from "@/lib/constants";
-import type { HrFeedback, HrAttDoc, HrAttStatus, HrFile, HrLeaveDoc, HrLeaveType, HrPayDoc, HrPolicy, HrRecurringDoc } from "@/lib/types";
+//
+// Every pay change goes through submitChanges (lib/live/hr-changes.ts): it is made at once, or it waits for Ata or the
+// finance head on HR > Pay approvals and touches no pay figure until one of them approves it. The same goes for leave on
+// HR's own record. The screen says only that it waits, never why, because the reason would give the private limit away.
+import { HR_ADD_TYPES, HR_ATT_STATUSES, HR_CUT_TYPES, HR_FEEDBACK_KEY, HR_FEEDBACK_KINDS, HR_FILES_KEY, HR_POLICY_KEY, hrAttKey, hrLeaveKey } from "@/lib/constants";
+import type { HrFeedback, HrAttDoc, HrAttStatus, HrFile, HrLeaveDoc, HrLeaveType, HrPayItem, HrPolicy } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { samePerson } from "@/lib/powers";
+import { isCeoApprover, samePerson } from "@/lib/powers";
 import { person, requireModule } from "@/lib/access";
 import { requireUser } from "@/lib/session";
 import { checkLeave, isDay, newId, pktToday } from "@/lib/hr/leave";
-import { getPolicy, changeDoc } from "@/lib/live/hr-docs";
+import { isPayApprover } from "@/lib/hr/pay-control";
+import { type Draft, decideChanges, hrRecords, submitChanges, tellAta, withdrawChange, writesHrPay } from "@/lib/live/hr-changes";
+import { changeDoc, getFiles, getLeaveDoc, getPayDoc, getPolicy, getRecurring } from "@/lib/live/hr-docs";
 import { hrFullAccess } from "@/lib/live/hr";
 import { computeMonth, employeeOf } from "@/lib/live/hr-people";
 import { emailOfEmployee, linkEmployee, staffLoginOf } from "@/lib/services/staff-logins";
@@ -55,10 +61,11 @@ async function hrOnly(): Promise<{ email: string; by: string }> {
   return { email, by: person(email)?.name || email };
 }
 
-/** Runs a save; turns a refusal message into an ?e= flag and any other failure into "save". */
-async function run(back: string, work: () => Promise<void>, ok: string): Promise<never> {
+/** Runs a save; turns a refusal message into an ?e= flag and any other failure into "save". `work` may answer its own flag. */
+async function run(back: string, work: () => Promise<void | string>, ok: string): Promise<never> {
+  let done = ok;
   try {
-    await work();
+    done = (await work()) || ok;
   } catch (e) {
     if (isRedirect(e)) throw e;
     const m = e instanceof Error ? e.message : "";
@@ -67,8 +74,17 @@ async function run(back: string, work: () => Promise<void>, ok: string): Promise
     console.error("hr-people:", m);
     go(back, "e", "save");
   }
-  go(back, "ok", ok);
+  go(back, "ok", done);
 }
+
+/** Hands changes on and says whether they wait: the flag for run(). */
+async function submit(who: { email: string; by: string }, drafts: Draft[]): Promise<string | void> {
+  const r = await submitChanges(drafts, who);
+  if (r.waiting) return r.made ? "some-wait" : "waits";
+}
+
+/** Whether this is the caller's own employee record. */
+const isOwn = async (email: string, employeeId: string) => ((await staffLoginOf(email))?.employee_id?.trim() || "") === employeeId;
 
 /** A refusal with a message the page shows as it is. */
 const refuse = (message: string) => `x:${message}`;
@@ -95,6 +111,8 @@ export async function requestLeaveAction(fd: FormData) {
       });
       return doc;
     }, email);
+    // nobody in HR decides HR's own leave, so the people who do are told
+    if (writesHrPay(email)) await tellAta(1);
   }, "requested");
 }
 
@@ -120,8 +138,16 @@ export async function cancelMyLeaveAction(fd: FormData) {
 
 // ---- leave: HR ----
 
+/**
+ * HR decides leave. Leave on the record of somebody who can write HR pay, and leave HR added there, is decided by Ata or
+ * the finance head, who decide no other leave here.
+ */
 export async function decideLeaveAction(fd: FormData) {
-  const { email, by } = await hrOnly();
+  const email = await requireModule("hr");
+  const full = hrFullAccess(email);
+  const approver = isPayApprover(email);
+  if (!full && !approver) redirect("/hr");
+  const by = person(email)?.name || email;
   const back = backOf(fd, "/hr?tab=requests");
   const year = f(fd, "year", 4);
   const id = f(fd, "id", 40);
@@ -131,11 +157,18 @@ export async function decideLeaveAction(fd: FormData) {
   if (!/^\d{4}$/.test(year) || (decision !== "approve" && decision !== "reject")) go(back, "e", "save");
   const policy = await getPolicy();
   await run(back, async () => {
+    const [hr, mine] = await Promise.all([hrRecords(email), staffLoginOf(email)]);
+    const myId = mine?.employee_id?.trim() || "";
     await changeDoc<HrLeaveDoc>(hrLeaveKey(year), { requests: [], grants: [] }, (doc) => {
       const r = doc.requests.find((x) => x.id === id);
       if (!r) return refuse("That request was not found.");
       if (r.status !== "pending") return refuse(`It is already ${r.status}.`);
-      if (samePerson(r.email, email)) return refuse("You cannot decide your own leave. Ask Ata or the owner.");
+      if (samePerson(r.email, email) || (myId && myId === r.employee_id)) return refuse("You cannot decide your own leave. Someone else decides it.");
+      if (samePerson(r.by_email, email)) return refuse("You added this yourself, so someone else decides it.");
+      const held = !!r.held || hr.ids.has(r.employee_id) || writesHrPay(r.email);
+      if (held && !approver) return refuse("This is leave on HR's own record. Ata or the finance head decides it.");
+      if (held && !myId && !isCeoApprover(email)) return refuse("Your login is not linked to your employee record yet. Ask HR to link it first.");
+      if (!held && !full) return refuse("HR decides this leave.");
       if (decision === "reject" && !note) return refuse("Write a short reason when you say no.");
       if (decision === "approve" && asUnpaid) {
         const unpaid = policy.leave_types.find((t) => !t.paid);
@@ -161,16 +194,21 @@ export async function hrAddLeaveAction(fd: FormData) {
   const policy = await getPolicy();
   const login = await emailOfEmployee(id);
   await run(back, async () => {
+    const hr = await hrRecords(email);
+    const held = hr.ids.has(id) || hr.unlinked.length > 0;
     await changeDoc<HrLeaveDoc>(hrLeaveKey(input.from.slice(0, 4) || "0"), { requests: [], grants: [] }, (doc) => {
       const c = checkLeave(input, { policy, doc, employeeId: id, joined: emp!.e.doj, today: pktToday(), self: false });
       if (!c.ok) return refuse(c.error);
       const now = new Date().toISOString();
       doc.requests.push({
         id: newId("lv"), employee_id: id, email: login, name: emp!.e.name, type: c.type.id, from: input.from, to: input.to, days: c.days, half: c.half,
-        reason: input.reason || "Added by HR", status: "approved", source: "hr", by, at: now, decided_by: by, decided_at: now, decision_note: "Added by HR",
+        reason: input.reason || "Added by HR", source: "hr", by, by_email: email, at: now,
+        ...(held ? { status: "pending" as const, held: true } : { status: "approved" as const, decided_by: by, decided_at: now, decision_note: "Added by HR" }),
       });
       return doc;
     }, email);
+    if (held) await tellAta(1);
+    return held ? "waits" : undefined;
   }, "leave-added");
 }
 
@@ -181,16 +219,13 @@ export async function hrCancelLeaveAction(fd: FormData) {
   const id = f(fd, "id", 40);
   if (!/^\d{4}$/.test(year)) go(back, "e", "save");
   await run(back, async () => {
-    await changeDoc<HrLeaveDoc>(hrLeaveKey(year), { requests: [], grants: [] }, (doc) => {
-      const r = doc.requests.find((x) => x.id === id);
-      if (!r) return refuse("That request was not found.");
-      if (r.status === "cancelled" || r.status === "rejected") return refuse(`It is already ${r.status}.`);
-      r.status = "cancelled";
-      r.decided_by = by;
-      r.decided_at = new Date().toISOString();
-      r.decision_note = f(fd, "note", 300) || "Cancelled by HR";
-      return doc;
-    }, email);
+    const r = (await getLeaveDoc(year, { fresh: true })).requests.find((x) => x.id === id);
+    if (!r) throw new Error(refuse("That request was not found."));
+    if (r.status === "cancelled" || r.status === "rejected") throw new Error(refuse(`It is already ${r.status}.`));
+    return submit({ email, by }, [{
+      change: { op: "leave-cancel", year, id, by, at: new Date().toISOString(), note: f(fd, "note", 300) || "Cancelled by HR" },
+      employee_id: r.employee_id, name: r.name, text: `Cancel the leave from ${r.from} to ${r.to}`, amount: 0, pay: false,
+    }]);
   }, "cancelled");
 }
 
@@ -205,15 +240,16 @@ export async function grantLeaveAction(fd: FormData) {
   const note = f(fd, "note", 200);
   if (!/^\d{4}$/.test(year) || !Number.isFinite(days) || days === 0 || Math.abs(days) > 60) go(back, "e", "grant-days");
   if (!note) go(back, "e", "grant-note");
-  if (!(await employeeOf(id))) go(back, "e", "no-employee");
+  const emp = await employeeOf(id);
+  if (!emp) go(back, "e", "no-employee");
   const policy = await getPolicy();
-  if (!policy.leave_types.some((t) => t.id === type && t.paid && t.days > 0)) go(back, "e", "grant-type");
-  await run(back, async () => {
-    await changeDoc<HrLeaveDoc>(hrLeaveKey(year), { requests: [], grants: [] }, (doc) => {
-      doc.grants.push({ id: newId("gr"), employee_id: id, type, days: Math.round(days * 2) / 2, note, by, at: new Date().toISOString() });
-      return doc;
-    }, email);
-  }, "granted");
+  const kind = policy.leave_types.find((t) => t.id === type && t.paid && t.days > 0);
+  if (!kind) go(back, "e", "grant-type");
+  const rounded = Math.round(days * 2) / 2;
+  await run(back, () => submit({ email, by }, [{
+    change: { op: "grant", year, grant: { id: newId("gr"), employee_id: id, type, days: rounded, note, by, at: new Date().toISOString() } },
+    employee_id: id, name: emp!.e.name, text: `${rounded > 0 ? "Add" : "Take away"} ${Math.abs(rounded)} days of ${kind!.name.toLowerCase()} for ${year}: ${note}`, amount: 0, pay: false,
+  }]), "granted");
 }
 
 // ---- policy ----
@@ -272,8 +308,6 @@ export async function savePayCutPolicyAction(fd: FormData) {
     shift_start: start.padStart(5, "0"),
     late_grace_mins: n("late_grace_mins", 0, 120),
     half_day_after_mins: n("half_day_after_mins", 15, 480),
-    lates_per_cut: n("lates_per_cut", 0, 31),
-    late_cut_days: n("late_cut_days", 0, 5),
     absent_cut_days: n("absent_cut_days", 0, 5),
     half_day_cut_days: n("half_day_cut_days", 0, 1),
     unpaid_leave_cut_days: n("unpaid_leave_cut_days", 0, 5),
@@ -324,23 +358,29 @@ export async function addPayItemAction(fd: FormData) {
   if (!PERIOD.test(period)) go(back, "e", "period");
   if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) go(back, "e", "amount");
   if (!kind) go(back, "e", "pay-type");
-  if (!(await employeeOf(id))) go(back, "e", "no-employee");
-  await run(back, async () => {
-    await changeDoc<HrPayDoc>(hrPayKey(period), { items: [] }, (doc) => {
-      doc.items.push({ id: newId("pi"), employee_id: id, kind: kind!, type, amount: Math.round(amount), note, by, at: new Date().toISOString() });
-      return doc;
-    }, email);
-  }, "item-added");
+  const emp = await employeeOf(id);
+  if (!emp) go(back, "e", "no-employee");
+  const item: HrPayItem = { id: newId("pi"), employee_id: id, kind: kind!, type, amount: Math.round(amount), note, by, at: new Date().toISOString() };
+  await run(back, () => submit({ email, by }, [{
+    change: { op: "item-add", period, item }, employee_id: id, name: emp!.e.name, amount: item.amount, period,
+    text: `${kind === "cut" ? "Take from" : "Add to"} pay for ${period}: ${type}${note ? ` (${note})` : ""}`,
+  }]), "item-added");
 }
 
 export async function deletePayItemAction(fd: FormData) {
-  const { email } = await hrOnly();
+  const { email, by } = await hrOnly();
   const back = backOf(fd, "/hr?tab=payitems");
   const period = f(fd, "period", 7);
   const id = f(fd, "id", 40);
   if (!PERIOD.test(period)) go(back, "e", "period");
   await run(back, async () => {
-    await changeDoc<HrPayDoc>(hrPayKey(period), { items: [] }, (doc) => ({ items: doc.items.filter((i) => i.id !== id) }), email);
+    const i = (await getPayDoc(period, { fresh: true })).items.find((x) => x.id === id);
+    if (!i) throw new Error(refuse("That item was not found."));
+    const emp = await employeeOf(i.employee_id);
+    return submit({ email, by }, [{
+      change: { op: "item-del", period, id }, employee_id: i.employee_id, name: emp?.e.name || i.employee_id, amount: i.amount, approvedBefore: !!i.approved_by,
+      text: `Remove from ${period}: ${i.type}, ${i.kind === "cut" ? "taken from" : "added to"} pay${i.note ? ` (${i.note})` : ""}`,
+    }]);
   }, "item-removed");
 }
 
@@ -356,28 +396,30 @@ export async function saveRecurringAction(fd: FormData) {
   if (!PERIOD.test(from) || (to && (!PERIOD.test(to) || to < from))) go(back, "e", "period");
   if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) go(back, "e", "amount");
   if (!kind) go(back, "e", "pay-type");
-  if (!(await employeeOf(id))) go(back, "e", "no-employee");
-  await run(back, async () => {
-    await changeDoc<HrRecurringDoc>(HR_RECURRING_KEY, { items: [], loans: [] }, (doc) => {
-      doc.items.push({ id: newId("rc"), employee_id: id, kind: kind!, type, amount: Math.round(amount), from, to, note: f(fd, "note", 200), by, at: new Date().toISOString() });
-      return doc;
-    }, email);
-  }, "recurring-added");
+  const emp = await employeeOf(id);
+  if (!emp) go(back, "e", "no-employee");
+  const note = f(fd, "note", 200);
+  await run(back, () => submit({ email, by }, [{
+    change: { op: "rec-add", item: { id: newId("rc"), employee_id: id, kind: kind!, type, amount: Math.round(amount), from, to, note, by, at: new Date().toISOString() } },
+    employee_id: id, name: emp!.e.name, amount: Math.round(amount), period: from,
+    text: `${kind === "cut" ? "Take from" : "Add to"} pay every month from ${from}${to ? ` to ${to}` : ""}: ${type}${note ? ` (${note})` : ""}`,
+  }]), "recurring-added");
 }
 
 export async function stopRecurringAction(fd: FormData) {
-  const { email } = await hrOnly();
+  const { email, by } = await hrOnly();
   const back = backOf(fd, "/hr?tab=payitems");
   const id = f(fd, "id", 40);
   const last = f(fd, "last", 7);
   if (!PERIOD.test(last)) go(back, "e", "period");
   await run(back, async () => {
-    await changeDoc<HrRecurringDoc>(HR_RECURRING_KEY, { items: [], loans: [] }, (doc) => {
-      const r = doc.items.find((x) => x.id === id);
-      if (!r) return refuse("That item was not found.");
-      r.to = last < r.from ? r.from : last;
-      return doc;
-    }, email);
+    const r = (await getRecurring({ fresh: true })).items.find((x) => x.id === id);
+    if (!r) throw new Error(refuse("That item was not found."));
+    const emp = await employeeOf(r.employee_id);
+    return submit({ email, by }, [{
+      change: { op: "rec-stop", id, last }, employee_id: r.employee_id, name: emp?.e.name || r.employee_id, amount: r.amount, approvedBefore: !!r.approved_by,
+      text: `Stop after ${last < r.from ? r.from : last}: ${r.type}, ${r.kind === "cut" ? "taken from" : "added to"} pay every month`,
+    }]);
   }, "recurring-stopped");
 }
 
@@ -392,34 +434,38 @@ export async function saveLoanAction(fd: FormData) {
   if (!PERIOD.test(start)) go(back, "e", "period");
   if (!Number.isFinite(total) || total <= 0 || total > 50_000_000) go(back, "e", "amount");
   if (!Number.isFinite(instalment) || instalment <= 0 || instalment > total) go(back, "e", "instalment");
-  if (!(await employeeOf(id))) go(back, "e", "no-employee");
-  await run(back, async () => {
-    await changeDoc<HrRecurringDoc>(HR_RECURRING_KEY, { items: [], loans: [] }, (doc) => {
-      doc.loans.push({ id: newId("ln"), employee_id: id, kind, total: Math.round(total), instalment: Math.round(instalment), start, note: f(fd, "note", 200), by, at: new Date().toISOString() });
-      return doc;
-    }, email);
-  }, "loan-added");
+  const emp = await employeeOf(id);
+  if (!emp) go(back, "e", "no-employee");
+  const note = f(fd, "note", 200);
+  await run(back, () => submit({ email, by }, [{
+    change: { op: "loan-add", loan: { id: newId("ln"), employee_id: id, kind, total: Math.round(total), instalment: Math.round(instalment), start, note, by, at: new Date().toISOString() } },
+    employee_id: id, name: emp!.e.name, amount: Math.round(total), period: start,
+    text: `${kind === "loan" ? "Loan" : "Salary advance"}, Rs ${Math.round(instalment)} taken back a month from ${start}${note ? ` (${note})` : ""}`,
+  }]), "loan-added");
 }
 
 export async function stopLoanAction(fd: FormData) {
-  const { email } = await hrOnly();
+  const { email, by } = await hrOnly();
   const back = backOf(fd, "/hr?tab=payitems");
   const id = f(fd, "id", 40);
   const last = f(fd, "last", 7);
   if (!PERIOD.test(last)) go(back, "e", "period");
   await run(back, async () => {
-    await changeDoc<HrRecurringDoc>(HR_RECURRING_KEY, { items: [], loans: [] }, (doc) => {
-      const l = doc.loans.find((x) => x.id === id);
-      if (!l) return refuse("That loan was not found.");
-      l.stop = last < l.start ? l.start : last;
-      return doc;
-    }, email);
+    const l = (await getRecurring({ fresh: true })).loans.find((x) => x.id === id);
+    if (!l) throw new Error(refuse("That loan was not found."));
+    const emp = await employeeOf(l.employee_id);
+    return submit({ email, by }, [{
+      change: { op: "loan-stop", id, last }, employee_id: l.employee_id, name: emp?.e.name || l.employee_id, amount: l.total, approvedBefore: !!l.approved_by,
+      text: `Stop taking back the ${l.kind} after ${last < l.start ? l.start : last}`,
+    }]);
   }, "loan-stopped");
 }
 
 /**
- * Posts the pay-cut policy's cuts for a cycle as pay items. Replaces the policy cuts posted before (everyone's, or one
- * person's when `employee_id` is given), so running it twice never doubles a cut. Cuts HR added by hand are untouched.
+ * Posts the pay-cut policy's cuts for a cycle as pay items: absent days, half days HR marked and unpaid leave, never late
+ * days. Replaces the policy cuts posted before (everyone's, or one person's when `employee_id` is given), so running it
+ * twice never doubles a cut. Cuts HR added by hand are untouched. A cut that needs approval waits, and the one posted
+ * before it stays until then.
  */
 export async function applyPolicyCutsAction(fd: FormData) {
   const { email, by } = await hrOnly();
@@ -428,20 +474,51 @@ export async function applyPolicyCutsAction(fd: FormData) {
   const only = f(fd, "employee_id", 30);
   if (!PERIOD.test(period)) go(back, "e", "period");
   await run(back, async () => {
-    const { rows } = await computeMonth(period, only ? [only] : undefined);
+    const [{ rows }, posted] = await Promise.all([computeMonth(period, only ? [only] : undefined), getPayDoc(period, { fresh: true })]);
     const now = new Date().toISOString();
-    const items = rows
-      .filter((r) => r.cut.amount > 0)
-      .map((r) => ({
-        id: newId("pc"), employee_id: String(r.e.id).trim(), kind: "cut" as const, type: "Late or absent cut", amount: r.cut.amount,
-        note: `${r.cut.lines.map((l) => l.label).join("; ")} (Rs ${r.cut.daily} a day, from ${r.counts.from})${r.cut.capped ? ", capped" : ""}`,
-        by, at: now, source: "policy" as const,
-      }));
-    await changeDoc<HrPayDoc>(hrPayKey(period), { items: [] }, (doc) => {
-      const keep = doc.items.filter((i) => !(i.source === "policy" && (!only || i.employee_id === only)));
-      return { items: [...keep, ...items] };
-    }, email);
+    const names = new Map(rows.map((r) => [String(r.e.id).trim(), r.e.name]));
+    const next = new Map<string, HrPayItem>(rows.filter((r) => r.cut.amount > 0).map((r) => [String(r.e.id).trim(), {
+      id: newId("pc"), employee_id: String(r.e.id).trim(), kind: "cut" as const, type: "Absence cut", amount: r.cut.amount,
+      note: `${r.cut.lines.map((l) => l.label).join("; ")} (Rs ${r.cut.daily} a day, from ${r.counts.from})${r.cut.capped ? ", capped" : ""}`,
+      by, at: now, source: "policy" as const,
+    }]));
+    const before = posted.items.filter((i) => i.source === "policy" && (!only || i.employee_id === only));
+    const drafts = [...new Set([...next.keys(), ...before.map((i) => i.employee_id)])].flatMap((id): Draft[] => {
+      const item = next.get(id) || null;
+      const old = before.filter((i) => i.employee_id === id);
+      // the same cut again: nothing to change, and nobody to ask twice
+      if (item && old.length === 1 && old[0].amount === item.amount && old[0].note === item.note) return [];
+      const was = old.reduce((s, i) => s + i.amount, 0);
+      return [{
+        change: { op: "cut", period, employee_id: id, item }, employee_id: id, name: names.get(id) || id,
+        amount: Math.max(item?.amount || 0, was), approvedBefore: old.some((i) => !!i.approved_by),
+        text: item ? `Absence cut for ${period}: ${item.note}${was ? `, in place of Rs ${was}` : ""}` : `Take away the absence cut for ${period}`,
+      }];
+    });
+    return submit({ email, by }, drafts);
   }, "cuts-applied");
+}
+
+// ---- approvals ----
+
+/** Ata or the finance head decides the ticked changes. */
+export async function decideChangesAction(fd: FormData) {
+  const email = await requireModule("hr");
+  const back = "/hr?tab=changes";
+  if (!isPayApprover(email)) redirect("/hr");
+  const ids = fd.getAll("id").map(String).slice(0, 500);
+  const approve = f(fd, "decision", 10) === "approve";
+  const note = f(fd, "note", 200);
+  if (!ids.length) go(back, "e", "pick");
+  if (!approve && !note) go(back, "e", "why-no");
+  await run(back, async () => {
+    await decideChanges(ids, approve, note, { email, by: person(email)?.name || email });
+  }, approve ? "changes-approved" : "changes-declined");
+}
+
+export async function withdrawChangeAction(fd: FormData) {
+  const who = await hrOnly();
+  await run("/hr?tab=changes", () => withdrawChange(f(fd, "id", 40), who), "withdrawn");
 }
 
 // ---- attendance marks ----
@@ -456,6 +533,7 @@ export async function markAttendanceAction(fd: FormData) {
   if (!isDay(day) || day > pktToday()) go(back, "e", "att-day");
   if (!HR_ATT_STATUSES.some((s) => s.key === status)) go(back, "e", "att-status");
   if (!(await employeeOf(id))) go(back, "e", "no-employee");
+  if (await isOwn(email, id)) go(back, "e", "own-mark");
   const month = day.slice(0, 7);
   await run(back, async () => {
     await changeDoc<HrAttDoc>(hrAttKey(month), { marks: {} }, (doc) => {
@@ -471,6 +549,7 @@ export async function clearMarkAction(fd: FormData) {
   const id = f(fd, "employee_id", 30);
   const day = f(fd, "day", 10);
   if (!isDay(day)) go(back, "e", "att-day");
+  if (await isOwn(email, id)) go(back, "e", "own-mark");
   await run(back, async () => {
     await changeDoc<HrAttDoc>(hrAttKey(day.slice(0, 7)), { marks: {} }, (doc) => {
       delete doc.marks[`${id}|${day}`];
@@ -497,6 +576,8 @@ export async function saveHrFileAction(fd: FormData) {
   const shift = f(fd, "shift_start", 5);
   if (shift && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(shift)) go(back, "e", "cut-shift_start");
   patch.shift_start = shift ? shift.padStart(5, "0") : "";
+  // the start time decides who is late, so nobody sets their own
+  if (patch.shift_start !== ((await getFiles())[id]?.shift_start || "") && (await isOwn(email, id))) go(back, "e", "own-mark");
   for (const k of FILE_TEXT) patch[k] = f(fd, k, k === "notes" || k === "address" ? 600 : 80);
   await run(back, async () => {
     await changeDoc<Record<string, HrFile>>(HR_FILES_KEY, {}, (doc) => ({ ...doc, [id]: { ...(doc[id] || {}), ...patch, updated_at: new Date().toISOString(), updated_by: by } }), email);
@@ -512,30 +593,33 @@ export async function addIncrementAction(fd: FormData) {
   const to = num(fd, "to");
   if (!isDay(date)) go(back, "e", "file-date");
   if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to <= 0) go(back, "e", "amount");
-  if (!(await employeeOf(id))) go(back, "e", "no-employee");
-  await run(back, async () => {
-    await changeDoc<Record<string, HrFile>>(HR_FILES_KEY, {}, (doc) => {
-      const old = doc[id] || {};
-      const list = [...(old.increments || []), { date, from: Math.round(from), to: Math.round(to), note: f(fd, "note", 200), by }].sort((a, b) => b.date.localeCompare(a.date));
-      return { ...doc, [id]: { ...old, increments: list, updated_at: new Date().toISOString(), updated_by: by } };
-    }, email);
-  }, "increment");
+  const emp = await employeeOf(id);
+  if (!emp) go(back, "e", "no-employee");
+  const inc = { date, from: Math.round(from), to: Math.round(to), note: f(fd, "note", 200), by };
+  await run(back, () => submit({ email, by }, [{
+    change: { op: "increment", employee_id: id, inc }, employee_id: id, name: emp!.e.name, amount: Math.abs(inc.to - inc.from),
+    text: `Record a pay change on ${date}: Rs ${inc.from} to Rs ${inc.to}${inc.note ? ` (${inc.note})` : ""}`,
+  }]), "increment");
 }
 
-/** Links a login to a payroll employee ID (the Users screen does the same with a mobile number). */
+/**
+ * Links a login to a payroll employee ID (the Users screen does the same with a mobile number). The link of a login that
+ * writes or approves pay says which record is their own, so Ata or finance approves it.
+ */
 export async function linkEmployeeAction(fd: FormData) {
   const { email, by } = await hrOnly();
   const id = f(fd, "employee_id", 30);
   const login = f(fd, "email", 120).toLowerCase();
   const back = backOf(fd, `/hr/person/${encodeURIComponent(id)}?tab=file`);
   if (!person(login)) go(back, "e", "no-login");
-  if (!(await employeeOf(id))) go(back, "e", "no-employee");
+  const emp = await employeeOf(id);
+  if (!emp) go(back, "e", "no-employee");
   const taken = await emailOfEmployee(id);
   if (taken && taken !== login) go(back, "e", "id-taken");
   await run(back, async () => {
-    await linkEmployee(login, id, by);
+    if (!writesHrPay(login) && !isPayApprover(login)) return linkEmployee(login, id, email);
+    return submit({ email, by }, [{ change: { op: "link", employee_id: id, email: login }, employee_id: id, name: emp!.e.name, text: `Link the login ${login} to this employee record`, amount: 0, pay: false, always: true }]);
   }, "linked");
-  void email;
 }
 
 

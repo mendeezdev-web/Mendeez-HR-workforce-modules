@@ -26,6 +26,8 @@ vi.mock("@/lib/access-store", () => ({
 
 const { canOpen, canWriteFinance, homeFor, requireCash, requireModule, requireWrite } = await import("@/lib/access");
 const { modulesOf } = await import("@/lib/access-roles");
+const { isPayApprover } = await import("@/lib/hr/pay-control");
+const { approvesPhones } = await import("@/lib/live/hr");
 const { CASH_FINANCE_ROLES, DEMAND_DECIDER_ROLES, FLOAT_ROLES, MODULES, READ_ONLY_ROLES, REWARD_REVIEW_ROLES, ROLES, ROLE_IDS, SHOPS } = await import("@/lib/constants");
 
 const SHOP = SHOPS[0].code;
@@ -140,6 +142,27 @@ describe("every role against every power", () => {
   it("shop demands and reward reviews: not the tech master, not a role that looks", () => {
     expect(ROLE_IDS.filter((r) => DEMAND_DECIDER_ROLES.has(r))).toEqual(["warehouse"]);
     expect(ROLE_IDS.filter((r) => REWARD_REVIEW_ROLES.has(r)).sort()).toEqual(["area_manager", "ecom_finance", "finance", "regional_manager"]);
+  });
+
+  it("pay and leave changes: Ata and the finance head by name, no role, not the tech master and not HR", () => {
+    expect(who(isPayApprover)).toEqual([]);
+    expect(["ata@mendeez.com", "xsatta@gmail.com", "finance1@mendeez.com"].filter(isPayApprover)).toHaveLength(3);
+    expect(isPayApprover("systems@mendeez.com")).toBe(false);
+  });
+
+  it("check-in phones: HR, and the systems coordinator and Ata by name; not the tech master", () => {
+    expect(who(approvesPhones)).toEqual(["hr"]);
+    for (const email of ["systems@mendeez.com", "ata@mendeez.com"]) {
+      expect(approvesPhones(email), email).toBe(false);
+      rows.push({ email, full_name: email, role: "head_read", shop_code: null, active: true });
+      expect(approvesPhones(email), email).toBe(true);
+    }
+  });
+
+  it("the HR screen: finance opens it now; the other finance and shop roles do as they did", () => {
+    expect(modulesOf("finance")).toContain("hr");
+    expect(modulesOf("ecom_finance")).not.toContain("hr");
+    expect(canOpen(shop("finance"), "hr")).toBe(false);
   });
 
   it("the retail consultant opens retail and shops, and no approvals, cash or pay", () => {

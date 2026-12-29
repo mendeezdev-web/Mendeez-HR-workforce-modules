@@ -70,12 +70,12 @@ describe("balances", () => {
 
 describe("policyCut", () => {
   const p = policy.pay_cut;
-  it("charges late groups, half days, absents and unpaid leave from the daily rate", () => {
+  it("charges half days, absents and unpaid leave from the daily rate, and nothing for late days", () => {
     const r = policyCut(30_000, { late: 7, half: 1, absent: 2, leave_unpaid: 1 }, p);
-    // daily 1000; 2 groups of 3 lates = 1 day; half = 0.5; absent 2; unpaid 1 => 4.5 days
+    // daily 1000; 7 late days = 0; half = 0.5; absent 2; unpaid 1 => 3.5 days
     expect(r.daily).toBe(1000);
-    expect(r.days).toBe(4.5);
-    expect(r.amount).toBe(4500);
+    expect(r.days).toBe(3.5);
+    expect(r.amount).toBe(3500);
   });
   it("caps the total", () => {
     const r = policyCut(30_000, { late: 0, half: 0, absent: 20, leave_unpaid: 0 }, p);
@@ -111,14 +111,14 @@ describe("payslip", () => {
 describe("monthAttendance", () => {
   const base = { month: "2026-12", employeeId: "E1", policy, marks: { marks: {} }, leave: [], today: "2026-12-18" };
   const row = (day: string, hhmm: string) => ({ id: 1, at: `${day}T${hhmm}:00+05:00`, day, email: "e", employee_id: "E1", kind: "in" as const, place: "s", place_name: "S", dist_m: 1 });
-  it("marks late and half day from the first check-in", () => {
+  it("marks late from the first check-in, and never a half day by itself however late", () => {
     const a = monthAttendance({ ...base, rows: [row("2026-12-01", "10:05"), row("2026-12-02", "10:40"), row("2026-12-03", "12:30")] });
     const state = (d: string) => a.days.find((x) => x.day === d)!.state;
     expect(state("2026-12-01")).toBe("present");
     expect(state("2026-12-02")).toBe("late");
-    expect(state("2026-12-03")).toBe("half");
-    expect(a.late).toBe(1);
-    expect(a.half).toBe(1);
+    expect(state("2026-12-03")).toBe("late");
+    expect(a.late).toBe(2);
+    expect(a.half).toBe(0);
   });
   it("does not call an empty day absent", () => {
     const a = monthAttendance({ ...base, rows: [] });

@@ -10,6 +10,8 @@ import { balances, daysBetween, pktToday } from "@/lib/hr/leave";
 import { getFiles, getLeaveDoc, getPayDoc, getPolicy } from "@/lib/live/hr-docs";
 import { computeMonth } from "@/lib/live/hr-people";
 import { readStaffLogins } from "@/lib/services/staff-logins";
+import { HR_LATE_REPEAT } from "@/lib/constants";
+import { getChanges } from "@/lib/live/hr-changes";
 import { cn } from "@/lib/utils";
 
 type Level = "high" | "medium" | "low";
@@ -26,13 +28,14 @@ export async function Issues({ d }: { d: HrSnapshot }) {
   const today = pktToday();
   const month = today.slice(0, 7);
   const employees: HrEmployee[] = d.employees;
-  const [m, policy, leave, files, logins, pay] = await Promise.all([
+  const [m, policy, leave, files, logins, pay, changes] = await Promise.all([
     computeMonth(month),
     getPolicy(),
     getLeaveDoc(today.slice(0, 4)),
     getFiles(),
     readStaffLogins().catch(() => ({}) as Record<string, { employee_id: string }>),
     getPayDoc(month),
+    getChanges(),
   ]);
   const issues: Issue[] = [];
   const cut = policy.pay_cut;
@@ -42,14 +45,16 @@ export async function Issues({ d }: { d: HrSnapshot }) {
   const lateRows = m.rows.filter((r) => r.att.late + r.att.half > 0).sort((a, b) => b.att.late + b.att.half - (a.att.late + a.att.half) || b.att.late_mins - a.att.late_mins);
 
   if (lateToday.length) issues.push({ level: "medium", text: `${plural(lateToday.length, "person")} late today: ${names(lateToday.map((r) => r.e.name))}.`, href: "/hr?tab=attendance", cta: "Month sheet" });
-  const repeat = m.rows.filter((r) => cut.lates_per_cut > 0 && r.att.late >= cut.lates_per_cut);
-  if (repeat.length) issues.push({ level: "high", text: `${plural(repeat.length, "person", "people")} reached ${cut.lates_per_cut} late days this month and will lose pay: ${names(repeat.map((r) => `${r.e.name} (${r.att.late})`))}.`, href: `/hr?tab=payitems&period=${month}`, cta: "Pay cuts" });
+  const repeat = m.rows.filter((r) => r.att.late >= HR_LATE_REPEAT);
+  if (repeat.length) issues.push({ level: "medium", text: `${plural(repeat.length, "person was", "people were")} late ${HR_LATE_REPEAT} days or more this month: ${names(repeat.map((r) => `${r.e.name} (${r.att.late})`))}. No pay is cut for it unless HR adds a pay item.`, href: "/hr?tab=checkins", cta: "Late check-ins" });
   const absent = m.rows.filter((r) => r.att.absent > 0);
   if (absent.length) issues.push({ level: "medium", text: `${plural(absent.length, "person", "people")} marked absent this month (${absent.reduce((s, r) => s + r.att.absent, 0)} days): ${names(absent.map((r) => r.e.name))}.`, href: "/hr?tab=attendance", cta: "Month sheet" });
   const norec = m.rows.filter((r) => r.att.recorded && r.att.none >= 3);
   if (norec.length) issues.push({ level: "medium", text: `${plural(norec.length, "person", "people")} with 3 or more past days that have no check-in and no mark: ${names(norec.map((r) => `${r.e.name} (${r.att.none})`))}. Mark them present, absent or on duty.`, href: "/hr?tab=attendance", cta: "Mark days" });
 
   // ---- pay cuts ----
+  const held = changes.filter((r) => r.status === "waiting" || r.unfinished).length;
+  if (held) issues.push({ level: "medium", text: `${plural(held, "change waits", "changes wait")} for Ata or finance and ${held === 1 ? "is" : "are"} not in anybody's pay yet.`, href: "/hr?tab=changes", cta: "Pay approvals" });
   const previewTotal = m.rows.reduce((s, r) => s + r.cut.amount, 0);
   const postedTotal = pay.items.filter((i) => i.source === "policy").reduce((s, i) => s + i.amount, 0);
   if (previewTotal > 0 && postedTotal !== previewTotal) issues.push({ level: "medium", text: postedTotal ? `Pay cuts posted for ${monthText(month)} (${rs(postedTotal)}) differ from what the policy works out now (${rs(previewTotal)}).` : `Pay cuts of ${rs(previewTotal)} for ${monthText(month)} are worked out but not posted to the payslips.`, href: `/hr?tab=payitems&period=${month}`, cta: "Post cuts" });
@@ -131,7 +136,7 @@ export async function Issues({ d }: { d: HrSnapshot }) {
               return (
                 <TableRow key={id}>
                   <TableCell><Link href={`/hr/person/${encodeURIComponent(id)}?tab=attendance`} className="font-medium hover:underline">{r.e.name}</Link><span className="block text-xs text-muted-foreground">{r.e.branch || r.e.department}</span></TableCell>
-                  <TableCell className={cn("text-right tabular-nums", cut.lates_per_cut && r.att.late >= cut.lates_per_cut ? "font-semibold text-destructive" : "")}>{r.att.late || "–"}</TableCell>
+                  <TableCell className={cn("text-right tabular-nums", r.att.late >= HR_LATE_REPEAT ? "font-semibold text-destructive" : "")}>{r.att.late || "–"}</TableCell>
                   <TableCell className="text-right tabular-nums">{r.att.half || "–"}</TableCell>
                   <TableCell className="text-right tabular-nums">{r.att.late_mins || "–"}</TableCell>
                   <TableCell className="text-right tabular-nums">{r.cut.amount ? rs(r.cut.amount) : "–"}</TableCell>

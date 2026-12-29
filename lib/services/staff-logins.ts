@@ -161,6 +161,14 @@ export async function linkEmployee(email: string, employeeId: string, by: string
   });
 }
 
+/** Sets the one shop or office a person checks in at ("" = the shop their login is locked to). Throws "busy". */
+export async function setCheckInPlace(email: string, place: string, by: string): Promise<void> {
+  const addr = email.toLowerCase();
+  await change(by, (doc) => {
+    doc[addr] = { ...(doc[addr] || { mobile: "", employee_id: "" }), place, updated_at: new Date().toISOString(), updated_by: by };
+  });
+}
+
 /** The login email linked to an HR employee ID, or "". */
 export async function emailOfEmployee(employeeId: string): Promise<string> {
   const id = employeeId.trim();

@@ -1,8 +1,10 @@
 import { Info } from "@/components/info";
+import { Changes } from "./_changes";
 import { CheckIns } from "./_checkins";
 import { Issues } from "./_issues";
 import { MonthSheet } from "./_attendance";
 import { PayItems } from "./_payitems";
+import { Phones } from "./_phones";
 import { Policies } from "./_policy";
 import { Requests } from "./_requests";
 import { HR_LEAVE_REASONS, HR_TABS, SEVERITY_TONE } from "@/lib/constants";
@@ -19,7 +21,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Disclosure } from "@/components/disclosure";
 import { cn } from "cn";
-import { getHr, hrFullAccess } from "@/lib/live/hr";
+import { approvesPhones, getHr, hrFullAccess, hrTabsFor } from "@/lib/live/hr";
 import { BankReveal } from "@/components/hr/bank-reveal";
 import { TabEntry } from "@/components/hr/tab-entry";
 import { revealBankAction } from "@/lib/actions/hr-bank";
@@ -79,11 +81,11 @@ function Entry({ tab, period }: { tab: HrEntryTab; period: string }) {
   );
 }
 
-function TabBar({ active }: { active: Tab }) {
+function TabBar({ active, tabs }: { active: Tab; tabs: Set<Tab> }) {
   return (
     <LinkTabs
       label="HR tabs"
-      items={HR_TABS.map((t) => ({ href: t.key === "overview" ? "/hr" : `/hr?tab=${t.key}`, label: t.label, current: t.key === active }))}
+      items={HR_TABS.filter((t) => tabs.has(t.key)).map((t) => ({ href: t.key === "overview" ? "/hr" : `/hr?tab=${t.key}`, label: t.label, current: t.key === active }))}
     />
   );
 }
@@ -519,7 +521,7 @@ function Reveals({ log }: { log: HrBankRevealLog[] | null }) {
   );
 }
 
-function Payroll({ d, page, bank, reveals, period }: { d: HrSnapshot; page: number; bank: Map<string, HrBankMasked> | null; reveals: HrBankRevealLog[] | null; period: string }) {
+function Payroll({ d, page, bank, reveals, period, canEdit }: { canEdit: boolean; d: HrSnapshot; page: number; bank: Map<string, HrBankMasked> | null; reveals: HrBankRevealLog[] | null; period: string }) {
   const t = d.employees.reduce(
     (a, e) => ({ gross: a.gross + (e.gross || 0), net: a.net + (e.net || 0), ded: a.ded + (e.penalty || 0) + (e.loan || 0) + (e.advance || 0), ot: a.ot + (e.ot_amount || 0) }),
     { gross: 0, net: 0, ded: 0, ot: 0 },
@@ -527,7 +529,7 @@ function Payroll({ d, page, bank, reveals, period }: { d: HrSnapshot; page: numb
   const rows = slicePage([...d.employees].sort((a, b) => a.name.localeCompare(b.name)), page);
   return (
     <>
-      <Entry tab="payroll" period={period} />
+      {canEdit ? <Entry tab="payroll" period={period} /> : null}
       <section className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Tile label="Headcount" value={num.format(d.employees.length)} />
         <Tile label="Gross" value={`Rs ${rs(t.gross)}`} />
@@ -581,7 +583,7 @@ function Payroll({ d, page, bank, reveals, period }: { d: HrSnapshot; page: numb
         </Table>
       </TableCard>
       <Pager {...rows} href={(n) => pageHref("/hr", { tab: "payroll" }, n)} />
-      <Reveals log={reveals} />
+      {canEdit ? <Reveals log={reveals} /> : null}
     </>
   );
 }
@@ -736,7 +738,9 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
 
   const d = hr.data;
   const uploaded = d.meta.source === "upload";
-  const tab: Tab = full && HR_TABS.some((t) => t.key === q.tab) ? (q.tab as Tab) : "overview";
+  const tabs = hrTabsFor(email);
+  const tab: Tab = tabs.has(q.tab as Tab) ? (q.tab as Tab) : "overview";
+  const cycle = /^\d{4}-(0[1-9]|1[0-2])$/.test(q.period || "") ? q.period! : hr.period;
   const page = readPage(q.page);
   const filter: Filter = {
     q: String(q.q || "").slice(0, 60),
@@ -755,16 +759,18 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
         ) : null} <Info>{" "}There is no live HR or TimeTrax connection, so this changes when HR uploads the next month. CNIC is not on this page, and bank details are for the HR role only.</Info></p>
       {full ? (
         <>
-          <TabBar active={tab} />
+          <TabBar active={tab} tabs={tabs} />
           {tab === "workforce" || tab === "left" ? <LeftNotice flag={q.e} who={q.who?.slice(0, 60)} /> : null}
           {tab === "overview" ? <><Issues d={d} /><Overview d={d} /></> : null}
           {tab === "workforce" ? <Workforce d={d} f={filter} page={page} period={hr.period} left={(await getHrLeavers()).rows} /> : null}
           {tab === "left" ? <LeftCompany d={d} left={(await getHrLeavers()).rows} /> : null}
-          {tab === "payroll" ? <Payroll d={d} page={page} bank={await getHrBank(email, hr.period)} reveals={await recentBankReveals()} period={hr.period} /> : null}
+          {tab === "payroll" ? <Payroll d={d} page={page} bank={await getHrBank(email, hr.period)} reveals={await recentBankReveals()} period={hr.period} canEdit /> : null}
           {tab === "leave" ? <Leave d={d} period={hr.period} /> : null}
           {tab === "flags" ? <Flags d={d} period={hr.period} /> : null}
           {tab === "roadmap" ? <Roadmap d={d} period={hr.period} /> : null}
-          {tab === "payitems" ? <PayItems employees={d.employees} period={/^\d{4}-(0[1-9]|1[0-2])$/.test(q.period || "") ? q.period! : hr.period} e={q.e} ok={q.ok} /> : null}
+          {tab === "payitems" ? <PayItems employees={d.employees} period={cycle} e={q.e} ok={q.ok} canEdit /> : null}
+          {tab === "changes" ? <Changes me={email} e={q.e} ok={q.ok} /> : null}
+          {tab === "phones" ? <Phones me={email} decide={approvesPhones(email)} e={q.e} ok={q.ok} /> : null}
           {tab === "requests" ? <Requests employees={d.employees} year={q.year} status={q.status} e={q.e} ok={q.ok} /> : null}
           {tab === "attendance" ? <MonthSheet employees={d.employees} month={/^\d{4}-(0[1-9]|1[0-2])$/.test(q.month || "") ? q.month! : pktToday().slice(0, 7)} q={q.q} e={q.e} ok={q.ok} /> : null}
           {tab === "policy" ? <Policies e={q.e} ok={q.ok} /> : null}
@@ -772,8 +778,17 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
         </>
       ) : (
         <>
-          <p className="mt-2 text-sm text-muted-foreground">Company totals only. Pay by person is for HR.</p>
-          <Totals d={d} full={false} />
+          {tabs.size > 1 ? <TabBar active={tab} tabs={tabs} /> : null}
+          {tab === "payroll" ? <Payroll d={d} page={page} bank={null} reveals={null} period={hr.period} canEdit={false} /> : null}
+          {tab === "payitems" ? <PayItems employees={d.employees} period={cycle} canEdit={false} /> : null}
+          {tab === "changes" ? <Changes me={email} e={q.e} ok={q.ok} /> : null}
+          {tab === "phones" ? <Phones me={email} decide e={q.e} ok={q.ok} /> : null}
+          {tab === "overview" ? (
+            <>
+              <p className="mt-2 text-sm text-muted-foreground">{tabs.has("payroll") ? "Company totals. Pay by person is on Payroll and Pay items, to read only." : "Company totals only. Pay by person is for HR."}</p>
+              <Totals d={d} full={false} />
+            </>
+          ) : null}
         </>
       )}
     </Shell>
