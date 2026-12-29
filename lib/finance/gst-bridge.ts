@@ -49,6 +49,8 @@ export function mergeOld(doc: BridgeDoc, incoming: BridgeDoc, by: string, at: st
   return { doc: { ...doc, months }, added: added.sort() };
 }
 
+export const nextMonth = (m: string) => (m.endsWith("-12") ? `${Number(m.slice(0, 4)) + 1}-01` : `${m.slice(0, 5)}${String(Number(m.slice(5)) + 1).padStart(2, "0")}`);
+
 export type BridgeRow = {
   month: string;
   saleInclGst: number | null;
@@ -66,21 +68,30 @@ export type BridgeRow = {
   ledgerWithGst: number | null;
   /** ledger revenue with GST, minus audited net sales: close to 0 when that guess is right */
   gstGap: number | null;
+  /** no audited accounts yet: the sale is GTech's own, not the audited one */
+  open: boolean;
+  /** open, and finance has not typed its GST: net sales are the sale less the saved share for GST */
+  estimate: boolean;
 };
 
 export const GST_RATE = 0.18;
 
-/** One row per month that has audited accounts or typed GST, newest first. `ledger` holds the revenue the ledger shows for months it was read for. */
-export function bridgeRows(audited: AuditedMonth[], doc: BridgeDoc, ledger: Record<string, number>): BridgeRow[] {
-  const months = new Set([...audited.map((a) => a.month), ...Object.keys(doc.months)]);
+/**
+ * One row per month that has audited accounts, typed GST or an open month's sales, newest first. `ledger` holds the revenue the
+ * ledger shows for months it was read for; `openSales` holds GTech's sale including GST, used only for a month without accounts.
+ */
+export function bridgeRows(audited: AuditedMonth[], doc: BridgeDoc, ledger: Record<string, number>, openSales: Record<string, number> = {}): BridgeRow[] {
+  const months = new Set([...audited.map((a) => a.month), ...Object.keys(doc.months), ...Object.keys(openSales)]);
   return [...months].sort().reverse().map((month) => {
     const a = audited.find((x) => x.month === month) ?? null;
     const g = doc.months[month] ?? null;
-    const sale = a?.saleInclGst ?? null;
-    const net = sale != null && g ? sale - g.output + g.input : null;
+    const open = !a;
+    const sale = a ? a.saleInclGst : openSales[month] ?? null;
+    const estimate = open && !g && sale != null;
+    const net = sale == null ? null : g ? sale - g.output + g.input : estimate ? Math.round(sale * (1 - doc.default_net_gst_ratio)) : null;
     const auditedNet = a?.netSales ?? null;
     const lr = ledger[month] ?? null;
-    return { month, saleInclGst: sale, output: g ? g.output : null, input: g ? g.input : null, netSales: net, auditedNetSales: auditedNet, check: net != null && auditedNet != null ? net - auditedNet : null, ledgerRevenue: lr, ledgerGap: lr != null && auditedNet != null ? lr - auditedNet : null, ledgerWithGst: lr != null ? Math.round(lr * (1 + GST_RATE)) : null, gstGap: lr != null && auditedNet != null ? Math.round(lr * (1 + GST_RATE)) - auditedNet : null };
+    return { month, saleInclGst: sale, output: g ? g.output : null, input: g ? g.input : null, netSales: net, auditedNetSales: auditedNet, check: net != null && auditedNet != null ? net - auditedNet : null, ledgerRevenue: lr, ledgerGap: lr != null && auditedNet != null ? lr - auditedNet : null, ledgerWithGst: lr != null ? Math.round(lr * (1 + GST_RATE)) : null, gstGap: lr != null && auditedNet != null ? Math.round(lr * (1 + GST_RATE)) - auditedNet : null, open, estimate };
   });
 }
 

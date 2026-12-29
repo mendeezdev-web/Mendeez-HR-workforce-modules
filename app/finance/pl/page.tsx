@@ -1,5 +1,5 @@
 import { Info } from "@/components/info";
-import { GROUP_LABEL, PL_ERRORS } from "@/lib/constants";
+import { GROUP_LABEL } from "@/lib/constants";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
@@ -11,6 +11,7 @@ import { plCaveat } from "@/lib/finance/pl-caveat";
 import { fyTotal } from "@/lib/finance/fy-total";
 import { bridgeRows } from "@/lib/finance/gst-bridge";
 import { readBridge } from "@/lib/live/gst-bridge";
+import { getOpenSales } from "@/lib/live/open-sales";
 import { importOldGstBridge, saveGstBridge } from "@/lib/actions/gst-bridge";
 import { SAVE_ERROR_TEXT } from "@/lib/finance/gst-bridge";
 import { requireModule } from "@/lib/access";
@@ -23,7 +24,6 @@ import { readAppConfig } from "@/lib/live/app-config";
 import type { PlView } from "@/lib/types";
 import { readAuditedMonths } from "@/lib/live/finance-audited";
 import { inputsFor } from "@/lib/records/finance-inputs";
-import { saveFinanceInputs } from "@/lib/actions/finance";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -37,7 +37,7 @@ const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 const money = (n: number) => (n < 0 ? "-Rs " : "Rs ") + pkr.format(Math.abs(Math.round(n)));
 const pct = (n: number | null) => (n == null ? "—" : `${n.toFixed(1)}%`);
 
-export default async function FinancePlPage({ searchParams }: { searchParams: Promise<{ e?: string; saved?: string; m?: string; fy?: string; gst?: string }> }) {
+export default async function FinancePlPage({ searchParams }: { searchParams: Promise<{ m?: string; fy?: string; gst?: string }> }) {
   const email = await requireModule("finance");
   const q = await searchParams;
 
@@ -80,7 +80,12 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
   const caveat = plCaveat({ month, isCurrent: month === current, pl, audited });
   const years = auditedYears(await readAppConfig<unknown>(AUDITED_KEY).catch(() => null));
   const bridge = await readBridge().catch(() => null);
-  const rows = bridgeRows(audited, bridge?.doc ?? { default_net_gst_ratio: 0.056, months: {} }, { [month]: pl.revenue });
+  // without the accounts nobody can say which months are open, so nothing is estimated
+  const openSales = audited.length ? await getOpenSales().catch(() => null) : {};
+  const rows = bridge ? bridgeRows(audited, bridge.doc, { [month]: pl.revenue }, openSales ?? {}) : [];
+  const inBridge = bridge?.doc.months[month];
+  // input GST typed on the form this page used to have: offered here until finance saves the month in the bridge
+  const earlierInput = !inBridge && typed.inputGst != null ? typed.inputGst : null;
   const lastAudited = audited.length ? audited[audited.length - 1].month : null;
   const gstMsg = q.gst === "saved" ? "Saved." : q.gst === "imported" ? "Brought across from the old dashboard. Months already typed here were kept." : q.gst === "changed" ? "Someone else saved at the same time. Look at the figures and save again." : q.gst === "old" ? "The old dashboard's file could not be read." : q.gst === "save" ? "It could not be saved. Try again." : q.gst === "month" || q.gst === "money" ? SAVE_ERROR_TEXT[q.gst] : "";
 
@@ -103,22 +108,6 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
       />
 
       <LedgerWarning more={caveat.text} />
-
-      <form action={saveFinanceInputs} className="mt-4">
-        <Card>
-          <CardContent className="flex flex-wrap gap-3 items-end">
-            <input type="hidden" name="month" value={month} />
-            <input type="hidden" name="back" value="pl" />
-            <Label className="grid justify-items-start gap-1 leading-normal font-normal">
-              <span className="text-muted-foreground">Input GST for {month}</span>
-              <Input name="inputGst" defaultValue={typed.inputGst ?? ""} className="w-40" />
-            </Label>
-            <Button type="submit">Save</Button>
-            {q.saved ? <p className="w-full text-sm text-emerald-700">Saved for {month}.</p> : null}
-            {q.e ? <p className="w-full text-sm text-red-700">{PL_ERRORS}</p> : null}
-          </CardContent>
-        </Card>
-      </form>
 
       <div className="mt-4"><ProfitAdjustment email={email} month={month} typed={typed} back="inputs" /></div>
 
@@ -244,7 +233,7 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
         </>
       ) : null}
 
-      <h2 id="bridge" className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">From sale including GST to net sales{" "}<Info>Audited net sales = sale including GST − output GST + input GST. Finance types the two GST figures for each month. The last two columns show how far the ledger&apos;s revenue is from the audited net sales; the last two columns test the idea that the ledger leaves out GST and the audited figure has it in: for May 2026 the ledger plus 18% GST is within 0.4% of the audited net sales. Confirm with Shoaib before relying on it.</Info></h2>
+      <h2 id="bridge" className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">From sale including GST to net sales{" "}<Info>Audited net sales = sale including GST − output GST + input GST. Finance types the two GST figures for each month, here and nowhere else. A month without audited accounts uses GTech's own sale; until its GST is typed, net sales are that sale less the saved share for GST and are marked estimate. The last columns show how far the ledger&apos;s revenue is from the audited net sales; the last two columns test the idea that the ledger leaves out GST and the audited figure has it in: for May 2026 the ledger plus 18% GST is within 0.4% of the audited net sales. Confirm with Shoaib before relying on it.</Info></h2>
       <Card className="mt-2 py-0">
         <CardContent className="px-0">
         <Table>
@@ -266,9 +255,9 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
           <TableBody>
             {rows.slice(0, 14).map((r) => (
               <TableRow key={r.month}>
-                <TableCell>{r.month}</TableCell>
+                <TableCell>{r.month}{r.open ? <span className="block text-xs text-muted-foreground">not closed</span> : null}</TableCell>
                 {[r.saleInclGst, r.output, r.input, r.netSales, r.auditedNetSales].map((v, i) => (
-                  <TableCell key={i} className="text-right tabular-nums">{v == null ? "" : money(v)}</TableCell>
+                  <TableCell key={i} className="text-right tabular-nums">{v == null ? "" : money(v)}{i === 3 && r.estimate ? <span className="block text-xs text-amber-700">estimate</span> : null}</TableCell>
                 ))}
                 <TableCell className={`text-right tabular-nums ${r.check != null && Math.abs(r.check) > 1000 ? "text-red-700" : ""}`}>{r.check == null ? "" : money(r.check)}</TableCell>
                 <TableCell className="text-right tabular-nums">{r.ledgerRevenue == null ? "" : money(r.ledgerRevenue)}</TableCell>
@@ -281,6 +270,9 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
         </Table>
         </CardContent>
       </Card>
+      {bridge == null ? <Alert variant="error" className="mt-2"><AlertDescription className="text-inherit">The typed GST could not be read. Nothing is shown rather than an estimate.</AlertDescription></Alert> : null}
+      {openSales == null ? <Alert variant="error" className="mt-2"><AlertDescription className="text-inherit">GTech did not answer, so the months that are not closed have no sale and no estimate.</AlertDescription></Alert> : null}
+      {bridge && rows.some((r) => r.estimate) ? <p className="mt-2 text-xs text-muted-foreground">Estimate: the sale less {(bridge.doc.default_net_gst_ratio * 100).toFixed(1)}%, the saved share for GST. It goes away when finance types the month&apos;s GST.</p> : null}
       <p className="mt-2 text-xs text-muted-foreground">The ledger column is filled only for the month on show. A check that is not close to zero means the typed GST or the audited figures need a second look.</p>
       <form action={saveGstBridge} className="mt-3">
         <Card>
@@ -291,14 +283,15 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
             </Label>
             <Label className="grid justify-items-start gap-1 leading-normal font-normal">
               <span className="text-muted-foreground">Output GST</span>
-              <Input name="output" defaultValue={bridge?.doc.months[month]?.output ?? ""} className="w-40" />
+              <Input name="output" defaultValue={inBridge?.output ?? ""} className="w-40" />
             </Label>
             <Label className="grid justify-items-start gap-1 leading-normal font-normal">
               <span className="text-muted-foreground">Input GST</span>
-              <Input name="input" defaultValue={bridge?.doc.months[month]?.input ?? ""} className="w-40" />
+              <Input name="input" defaultValue={inBridge?.input ?? earlierInput ?? ""} className="w-40" />
             </Label>
             <Button type="submit">Save GST</Button>
             <Button type="submit" formAction={importOldGstBridge} variant="outline">Bring across from the old dashboard</Button>
+            {earlierInput != null ? <p className="w-full text-sm text-amber-700">Input GST of {money(earlierInput)} was typed for {month} on the old form and is not in this table yet. Add the output GST and save.</p> : null}
             {gstMsg ? <p className="w-full text-sm">{gstMsg}</p> : null}
           </CardContent>
         </Card>

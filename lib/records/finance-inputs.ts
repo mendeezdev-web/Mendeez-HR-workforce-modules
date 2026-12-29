@@ -1,8 +1,9 @@
 import { NO_FINANCE_INPUTS } from "@/lib/constants";
 import type { AdjustmentEntry, DbRow, FinanceInputs } from "@/lib/types";
-import { dbInsertIgnore, dbSelect, dbUpdate, dbUpsert, eq } from "@/lib/api/db";
+import { dbInsertIgnore, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 
-// Figures typed by hand for a month. The adjustment to the ledger's profit is the CEO's alone, and its author, its time and
+// The CEO's adjustment for a month. (Input GST was typed here too until 2026-12-29; its one place is now the GST bridge,
+// lib/finance/gst-bridge.ts. The old figure is still read, so the bridge can offer it.) The adjustment to the ledger's profit is the CEO's alone, and its author, its time and
 // every earlier figure are written in the same save as the figure (columns from supabase/migrations/0023_finance_guards.sql).
 const TABLE = "app_finance_inputs";
 const isMonth = (m: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
@@ -27,12 +28,6 @@ export async function inputsFor(month: string): Promise<FinanceInputs> {
     log: Array.isArray(row.adjustment_log) ? row.adjustment_log : [],
     ready,
   };
-}
-
-/** Input GST only. The adjustment and its note are left as they are. */
-export async function saveInputGst(month: string, inputGst: number | null): Promise<void> {
-  if (!isMonth(month)) throw new Error("bad-month");
-  await dbUpsert(TABLE, [{ month, input_gst: inputGst, updated_at: new Date().toISOString() }], "month");
 }
 
 /**

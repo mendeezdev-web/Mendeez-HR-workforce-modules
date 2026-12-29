@@ -48,6 +48,7 @@ import { loadReturns } from "@/lib/live/ecom-returns";
 import { getSiteHealth } from "@/lib/live/site-health-snapshot";
 import { getFinanceInventory } from "@/lib/live/finance-inventory";
 import { getFinanceSales } from "@/lib/live/finance-sales";
+import { getOpenSales } from "@/lib/live/open-sales";
 import { getFinanceToday } from "@/lib/live/finance-today";
 import { getOutlet } from "@/lib/live/outlet";
 import { getOutletInventoryFeed } from "@/lib/live/outlet-inventory-feed";
@@ -193,6 +194,7 @@ export const TIERS: Record<FeedTier, { minAgeMinutes: number; jobs: () => Job[] 
       job("commission-ledger", getCommissionLedger),
       job("finance-inventory", getFinanceInventory),
       ...PERIOD_KEYS.map((k) => job(`finance-sales:${k}`, () => getFinanceSales(k))),
+      job("finance-open-sales", getOpenSales),
       job("finance-giftkarte", getGiftkarte),
       job("contribution-margin", getContributionMargin),
       // the daily Google Ads sheet holds 30 days: its rows are kept here so older days stay known

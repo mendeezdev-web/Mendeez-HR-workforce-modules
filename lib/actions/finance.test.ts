@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const who = { email: "" };
@@ -26,7 +28,7 @@ vi.mock("@/lib/api/db", () => ({
   },
 }));
 
-const { saveAdjustmentAction, saveFinanceInputs } = await import("@/lib/actions/finance");
+const { saveAdjustmentAction } = await import("@/lib/actions/finance");
 const { inputsFor } = await import("@/lib/records/finance-inputs");
 
 const send = async (fields: Record<string, string>, action = saveAdjustmentAction) => {
@@ -81,10 +83,18 @@ describe("the profit adjustment", () => {
     expect(await send({ adjustment: "5", note: "stock" })).toContain("adj=not-ready");
     expect(await inputsFor("2026-06")).toMatchObject({ adjustment: 900, note: "old", adjustmentBy: "", ready: false });
   });
-  it("finance's own form cannot change it", async () => {
-    db.row = { month: "2026-06", adjustment: 900, note: "old", updated_at: "t" };
-    who.email = "finance1@mendeez.com";
-    await send({ inputGst: "1,000", adjustment: "1", note: "mine" }, saveFinanceInputs);
-    expect(db.row).toMatchObject({ input_gst: 1000, adjustment: 900, note: "old" });
-  });
+});
+
+describe("input GST", () => {
+  it("has one place: only the bridge's own action and record write it", () => {
+    const root = process.cwd();
+    const files = ["app", "lib", "components"].flatMap((d) => (fs.readdirSync(path.join(root, d), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f)).map((f) => path.join(d, f)))
+      .map((f) => ({ name: f.replace(/\\/g, "/"), text: fs.readFileSync(path.join(root, f), "utf8") }));
+    const using = (rx: RegExp) => files.filter((f) => rx.test(f.text)).map((f) => f.name);
+    expect(using(/name="inputGst"|saveInputGst|saveFinanceInputs/)).toEqual([]);
+    expect(using(/action=\{saveGstBridge\}/)).toEqual(["app/finance/pl/page.tsx"]);
+    // the column of the old form is only read, never written
+    expect(using(/input_gst:/).sort()).toEqual(["lib/live/assistant.ts", "lib/types.ts"]);
+    // it reads every file of the app, which takes a while when other checks run beside it
+  }, 60_000);
 });

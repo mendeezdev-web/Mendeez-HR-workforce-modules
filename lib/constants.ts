@@ -463,10 +463,6 @@ export const IMPORT_ERRORS: Record<string, string> = {
 
 // ---- app/finance/pl/inputs/page ----
 
-export const INPUTS_ERRORS: Record<string, string> = {
-  "1": "Enter the GST in whole rupees, or leave it blank.",
-};
-
 /** The profit adjustment: typed by the CEO only (lib/actions/finance.ts). */
 export const ADJUSTMENT_FLAGS: Record<string, [ok: boolean, text: string]> = {
   saved: [true, "Adjustment saved, with your name and the time."],
@@ -484,8 +480,6 @@ export const NO_FINANCE_INPUTS: FinanceInputs = { inputGst: null, adjustment: nu
 
 /** Said beside every profit figure that comes from the ledger (components/ledger-warning.tsx, the CSV and the assistants). */
 export const BEFORE_CLOSE = "The ledger leaves most cost of sales out until the month is closed, so its profit is too high. The audited accounts give the profit to use.";
-
-export const PL_ERRORS = "Enter the GST in whole rupees, or leave it blank.";
 
 export const GROUP_LABEL: Record<PlGroup, string> = {
   revenue: "Sales",
@@ -1408,15 +1402,6 @@ export const FINANCE_GIFTKARTE_PAGE = "/finance/working-capital";
 // ---- lib/actions/finance-questions ----
 
 export const FINANCE_QUESTIONS_PAGE = "/finance/questions";
-
-// ---- lib/actions/finance ----
-
-// Where to return after saving. The forms say which screen they came from; anything else goes to the ledger screen.
-export const RETURN: Record<string, string> = {
-  pl: "/finance/pl",
-  inputs: "/finance/pl/inputs",
-  ledger: "/finance/ledger",
-};
 
 // ---- lib/actions/login ----
 
