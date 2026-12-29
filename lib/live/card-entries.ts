@@ -17,13 +17,19 @@
 
 import { CARD_ENTRIES_KEY, ISO_DATE_STRICT_RE, READ_ONLY_ROLES } from "@/lib/constants";
 import type { CardEntriesDoc, CardEntry, PayCard, ReviewAction } from "@/lib/types";
-import { canOpen, person, shopLock } from "@/lib/access";
+import { canOpen, decidesFinance, person, shopLock } from "@/lib/access";
+import { samePerson } from "@/lib/powers";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 
 /** The e-commerce team enters top-ups and spends. A shop-locked login never does, nor head office (read across, never enters). */
 export const canEnterCard = (email: string) => !shopLock(email) && canOpen(email, "ecom") && !READ_ONLY_ROLES.has(person(email)?.role || "");
-/** Finance reviews the entries. The read-only head-office role opens finance pages but decides nothing. */
-export const canReviewCard = (email: string) => !shopLock(email) && canOpen(email, "finance") && !READ_ONLY_ROLES.has(person(email)?.role || "");
+/** Finance reviews the entries. The read-only head-office role and the tech logins open finance pages but decide nothing. */
+export const canReviewCard = (email: string) => decidesFinance(email);
+/** Entered or changed by this person, so somebody else reviews it. An old entry kept only the name. */
+export const isOwnEntry = (e: Pick<CardEntry, "by" | "edited_by" | "makers">, email: string) => {
+  const name = person(email)?.name || email;
+  return e.makers ? e.makers.some((m) => samePerson(m, email)) : e.by === name || e.edited_by === name;
+};
 /** The payment cards are set up by the people who enter on them, and by finance. */
 export const canManageCards = (email: string) => canEnterCard(email) || canReviewCard(email);
 
@@ -162,22 +168,22 @@ export async function deleteCard(id: string, by: string): Promise<void> {
 const find = (entries: CardEntry[], id: string) => entries.find((e) => e.id === id) || null;
 const now = () => new Date().toISOString();
 
-export async function addEntry(fields: EntryFields, by: string, confirmDouble: boolean): Promise<string> {
+export async function addEntry(fields: EntryFields, by: string, confirmDouble: boolean, email: string): Promise<string> {
   const id = `CE-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1296).toString(36).toUpperCase().padStart(2, "0")}`;
   await change(by, (entries) => {
     const twin = live(entries).find((e) => e.kind === fields.kind && e.d === fields.d && e.usd === fields.usd && e.desc === fields.desc && (e.card ?? "") === (fields.card ?? ""));
     if (twin && !confirmDouble) return `The same ${fields.kind === "topup" ? "top-up" : "spend"} (${fields.d}, $${fields.usd}) is already entered as ${twin.id}. Tick "save anyway" only if it really is a second one.`;
-    return [...entries, { id, ...fields, by, at: now() }];
+    return [...entries, { id, ...fields, by, makers: [email], at: now() }];
   });
   return id;
 }
 
-export async function editEntry(id: string, fields: EntryFields, by: string): Promise<void> {
+export async function editEntry(id: string, fields: EntryFields, by: string, email: string): Promise<void> {
   await change(by, (entries) => {
     const e = find(entries, id);
     if (!e || e.deleted_at) return "That entry is not there any more.";
     if (e.reviewed_at) return "Finance has reviewed this entry, so it is locked. Ask finance to reopen it.";
-    return entries.map((x) => (x.id === id ? { ...x, ...fields, edited_by: by, edited_at: now(), query: undefined, query_by: undefined } : x));
+    return entries.map((x) => (x.id === id ? { ...x, ...fields, edited_by: by, edited_at: now(), ...(x.makers ? { makers: [...new Set([...x.makers, email])] } : {}), query: undefined, query_by: undefined } : x));
   });
 }
 
@@ -190,20 +196,22 @@ export async function deleteEntry(id: string, by: string): Promise<void> {
   });
 }
 
-export async function reviewEntry(ids: string[], action: ReviewAction, by: string, question = ""): Promise<number> {
+/** Marks entries reviewed, reopens them or sends them back. The person's own entries are left alone; `own` counts them. */
+export async function reviewEntry(ids: string[], action: ReviewAction, by: string, email: string, question = ""): Promise<{ n: number; own: number }> {
   const want = new Set(ids);
-  let n = 0;
+  let n = 0, own = 0;
   const q = text(question, 200);
   if (action === "query" && !q) throw new Error("Write the question for the e-commerce team.");
   await change(by, (entries) => {
     const out = entries.map((x) => {
       if (!want.has(x.id) || x.deleted_at) return x;
+      if (isOwnEntry(x, email)) { own++; return x; }
       if (action === "review" && !x.reviewed_at) { n++; return { ...x, reviewed_by: by, reviewed_at: now(), query: undefined, query_by: undefined }; }
       if (action === "reopen" && x.reviewed_at) { n++; return { ...x, reviewed_by: undefined, reviewed_at: undefined }; }
       if (action === "query" && !x.reviewed_at) { n++; return { ...x, query: q, query_by: by }; }
       return x;
     });
-    return n ? out : "Nothing to change: the entry is already in that state.";
+    return n ? out : own ? "You entered or changed this, so somebody else in finance reviews it." : "Nothing to change: the entry is already in that state.";
   });
-  return n;
+  return { n, own };
 }

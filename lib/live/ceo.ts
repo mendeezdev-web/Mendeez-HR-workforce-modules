@@ -7,6 +7,9 @@ import { inputsFor } from "@/lib/records/finance-inputs";
 import { getGlMonth, glConfigured } from "@/lib/api/gl";
 import { dbConfigured } from "@/lib/api/gtech";
 import { getRetailMonth } from "@/lib/live/retail-month";
+import { readAuditedMonths } from "@/lib/live/finance-audited";
+import { goalBox } from "@/lib/finance/goal-box";
+import { pktToday } from "@/lib/services/dates";
 
 function fromRow(r: CeoNoteRow): CeoNote {
   return { at: new Date(r.at).toISOString(), question: r.question, answer: r.answer };
@@ -20,6 +23,11 @@ export function ceoConfigured() {
 export async function ceoNotes(): Promise<CeoNote[]> {
   const rows = await dbSelect<CeoNoteRow>("app_ceo_notes", "select=*&order=id.desc&limit=8");
   return rows.map(fromRow);
+}
+
+/** The goal against the last audited month. Read apart from the ledger, so it shows when the ledger does not answer. */
+export async function ceoGoal() {
+  return goalBox(GOAL, await readAuditedMonths(), pktToday().slice(0, 7));
 }
 
 export async function ceoSnapshot() {
@@ -39,13 +47,10 @@ export async function ceoSnapshot() {
     movement: Math.round(a.credit - a.debit),
     lines: a.lines,
   }));
-  const net = gl ? gl.net + (typed?.adjustment || 0) : null;
   return {
     goal: GOAL,
     gl,
     typed,
-    net,
-    gap: net == null ? null : GOAL - net,
     shopNet,
     banks,
   };
@@ -55,19 +60,21 @@ export async function askCeo(question: string) {
   const q = question.trim().slice(0, 500);
   if (!q) throw new Error("empty");
   if (!geminiConfigured()) throw new Error("missing-key");
-  const snap = await ceoSnapshot();
+  const [snap, box] = await Promise.all([ceoSnapshot(), ceoGoal()]);
   const context = {
     goal_monthly_net_pkr: snap.goal,
-    ledger: snap.gl
+    last_audited_month: box.closed ? { month: box.closed.month, net: Math.round(box.closed.net), short_of_goal_by: Math.round(box.closed.gap) } : null,
+    months_ended_without_audited_accounts: box.waiting,
+    open_month: { month: box.open, net: "not closed" },
+    ledger_open_month_before_close: snap.gl
       ? {
           from: snap.gl.from,
           to: snap.gl.to,
           income: Math.round(snap.gl.income),
           expense: Math.round(snap.gl.expense),
-          net_pre_close: Math.round(snap.gl.net),
+          net_before_month_end_close_too_high: Math.round(snap.gl.net),
           typed_adjustment: snap.typed?.adjustment,
           adjustment_note: snap.typed?.note || "",
-          net_after_adjustment: snap.net == null ? null : Math.round(snap.net),
           assets: Math.round(snap.gl.assets),
           liabilities: Math.round(snap.gl.liabilities),
           equity: Math.round(snap.gl.equity),
@@ -78,7 +85,7 @@ export async function askCeo(question: string) {
     pasted_bank_movement_not_a_balance: snap.banks,
   };
   const answer = await geminiText(
-    "You are the private strategist for Mendeez, a Karachi menswear retailer. Money is PKR. The monthly net goal is 1 crore. Use only the numbers in the context. If a number is missing, say it is missing. Do not invent sales, cash, or profit. The ledger is pre-close. Shop sales include GST and exclude GiftKarte. Pasted bank figures are movements in an uploaded file, not the bank balance. Be direct and short.",
+    "You are the private strategist for Mendeez, a Karachi menswear retailer. Money is PKR. The monthly net goal is 1 crore. Use only the numbers in the context. If a number is missing, say it is missing. Do not invent sales, cash, or profit. Measure only the audited month against the goal. The ledger is before month-end close and its profit is too high, so never say it meets or misses the goal. Shop sales include GST and exclude GiftKarte. Pasted bank figures are movements in an uploaded file, not the bank balance. Be direct and short.",
     q + "\n\nCONTEXT\n" + JSON.stringify(context),
   );
   await dbInsert("app_ceo_notes", [{ at: new Date().toISOString(), question: q, answer: answer.slice(0, 4000) }]);

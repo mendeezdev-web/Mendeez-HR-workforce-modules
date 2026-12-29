@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GlReconRow } from "@/lib/types";
-import { bookBalanceOn, cleanRef, glReconcile, glRows, sameAmount } from "./gl-recon";
+import { bookBalanceOn, cleanRef, glReconcile, glRows, sameAmount, statementBalanceOn } from "./gl-recon";
 
 const row = (row_id: string, date: string, amount: number, ref = "", description = ""): GlReconRow => ({ row_id, id: row_id, date, amount, ref, key: cleanRef(ref), description });
 const run = (gl: GlReconRow[], bank: GlReconRow[], glB = { opening: 0, closing: 0 }, bankB: { opening: number | null; closing: number | null } = { opening: 0, closing: 0 }) =>
@@ -80,4 +80,11 @@ it("reads the bank book balance around the dates", () => {
   const e = [{ date: "2026-11-05", mode: "in" as const, amount: 100, void: false }, { date: "2026-12-05", mode: "out" as const, amount: 30, void: false }, { date: "2026-12-06", mode: "in" as const, amount: 9, void: true }];
   expect(bookBalanceOn(e, { date: "2026-11-01", amount: 1000 }, "2026-12-01", "2026-12-31")).toEqual({ opening: 1100, closing: 1070 });
   expect(bookBalanceOn(e, { date: "2026-11-01", amount: 1000 }, "2026-10-01", "2026-10-31")).toEqual({ opening: null, closing: null });
+});
+
+it("keeps the last statement balance for a bank with no line in the dates", () => {
+  const l = (date: string, balance: number | null) => ({ id: date, seq: 1, account: "hbl" as const, date, description: "", ref: "", debit: 0, credit: 5, balance, category: "", note: "" });
+  expect(statementBalanceOn([l("2026-10-20", 700), l("2027-01-04", 705)], "2026-12-01", "2026-12-31")).toEqual({ opening: 700, closing: 700 });
+  expect(statementBalanceOn([l("2026-10-20", null)], "2026-12-01", "2026-12-31")).toEqual({ opening: null, closing: null });
+  expect(statementBalanceOn([l("2026-12-20", 700)], "2026-12-01", "2026-12-31")).toEqual({ opening: 695, closing: 700 });
 });

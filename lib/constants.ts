@@ -73,6 +73,7 @@ import type {
   UserRow,
   UsersStatus,
   GlReconBucket,
+  FinanceInputs,
 } from "./types";
 import type { loadRows } from "@/lib/live/retail-requests";
 
@@ -453,17 +454,32 @@ export const CARD_TONE: Record<CardStatus, string> = { red: "text-red-700", ambe
 
 export const IMPORT_ERRORS: Record<string, string> = {
   check: "The file did not pass the check when it was saved. Choose it again.",
+  signed: "Nothing was saved. Tick that Shoaib has signed these accounts first.",
+  drop: "Nothing was saved. The file leaves out months that are stored now. Choose it again, and tick the box if that is what you want.",
+  changed: "Nothing was saved. Someone else saved the accounts after you checked the file. Choose it again.",
+  "not-ready": "Nothing was saved. The upload history is not set up yet: the SQL file 0024_finance_imports.sql has to be run first.",
+  save: "Nothing was saved. The database did not answer. Try again in a minute.",
 };
 
 // ---- app/finance/pl/inputs/page ----
 
-export const INPUTS_ERRORS: Record<string, string> = {
-  "1": "Enter the GST and the adjustment as whole rupees, or leave them blank.",
+/** The profit adjustment: typed by the CEO only (lib/actions/finance.ts). */
+export const ADJUSTMENT_FLAGS: Record<string, [ok: boolean, text: string]> = {
+  saved: [true, "Adjustment saved, with your name and the time."],
+  "ceo-only": [false, "Only the CEO types the adjustment. Nothing was changed."],
+  money: [false, "Type the adjustment in whole rupees, or leave it blank to take it away."],
+  note: [false, "Write what the adjustment is for (at least 3 letters)."],
+  changed: [false, "Someone saved this month at the same moment. Look at the figure and save again."],
+  "not-ready": [false, "Not saved. The database is not set up for this yet: run supabase/migrations/0023_finance_guards.sql."],
+  save: [false, "It could not be saved. Nothing was changed. Try again."],
 };
+
+export const NO_FINANCE_INPUTS: FinanceInputs = { inputGst: null, adjustment: null, note: "", adjustmentBy: "", adjustmentAt: "", log: [], ready: true };
 
 // ---- app/finance/pl/page ----
 
-export const PL_ERRORS = "Enter the GST and the adjustment as whole rupees, or leave them blank.";
+/** Said beside every profit figure that comes from the ledger (components/ledger-warning.tsx, the CSV and the assistants). */
+export const BEFORE_CLOSE = "The ledger leaves most cost of sales out until the month is closed, so its profit is too high. The audited accounts give the profit to use.";
 
 export const GROUP_LABEL: Record<PlGroup, string> = {
   revenue: "Sales",
@@ -1392,15 +1408,6 @@ export const FINANCE_GIFTKARTE_PAGE = "/finance/working-capital";
 
 export const FINANCE_QUESTIONS_PAGE = "/finance/questions";
 
-// ---- lib/actions/finance ----
-
-// Where to return after saving. The forms say which screen they came from; anything else goes to the ledger screen.
-export const RETURN: Record<string, string> = {
-  pl: "/finance/pl",
-  inputs: "/finance/pl/inputs",
-  ledger: "/finance/ledger",
-};
-
 // ---- lib/actions/login ----
 
 export const CODE = /^\d{6}$/;
@@ -1745,6 +1752,22 @@ export const MONTH_RE = /^\d{4}-\d{2}$/;
 
 export const REQUIRED_LINES = ["net_sales", "gross_profit", "operating_profit", "net"];
 
+/** The column headings a sheet of audited months may use (letters and digits only, lower case), and the line each one is. */
+export const AUDITED_COLUMNS: Record<string, string> = {
+  month: "month",
+  sale: "sales", sales: "sales", saleinclgst: "sales", salesinclgst: "sales", saleincludinggst: "sales",
+  discount: "discount", discounts: "discount",
+  return: "returns", returns: "returns", salesreturn: "returns", salesreturns: "returns",
+  salestax: "sales_tax",
+  netsales: "net_sales", netsale: "net_sales",
+  grossprofit: "gross_profit",
+  operatingprofit: "operating_profit",
+  otherincome: "other_income",
+  financialcost: "financial_cost", financecost: "financial_cost",
+  tax: "tax", taxation: "tax",
+  net: "net", netprofit: "net",
+};
+
 // ---- lib/finance-pl ----
 
 export const GROUP: Record<string, PlGroup> = {
@@ -1869,11 +1892,19 @@ export const DEP_FWD = 1; // or a day before (value date)
 
 export const FEE_MAX = 0.035; // the acquirer keeps 0 - 3.5% of a card slip
 
+export const NO_STATEMENT = "not reconciled: no statement";
+
 export const SIDE_LABEL: Record<BankSide, string> = {
   statement: "bank statement",
-  book: "bank book (finance's entries; no statement for these dates)",
-  gtech: "GTech bank ledger vouchers (no statement or bank book for these dates)",
+  book: `${NO_STATEMENT} (shown from finance's bank book)`,
+  gtech: `${NO_STATEMENT} (shown from GTech's bank ledger vouchers)`,
 };
+
+/** The most statement lines one import takes. */
+export const BANK_IMPORT_MAX = 5000;
+
+/** app_config document: the opening balance of each bank. */
+export const BANK_OPENING_KEY = "bank_opening";
 
 // ---- lib/finance/controls-config ----
 
@@ -2284,7 +2315,7 @@ export const ASK_MAX_CHARS = 1500;
 export const SYSTEM: Record<AskDept, string> = {
   finance:
     "You are the finance assistant for Mendeez, a Karachi menswear retailer. Money is PKR. Use only the numbers in the context. " +
-    "If a source is null, say it did not answer and do not guess its figures. The ledger is pre-close. Bill sales include GiftKarte, which is also " +
+    "If a source is null, say it did not answer and do not guess its figures. The ledger is before month-end close, so its profit is too high: say so whenever you give it. Bill sales include GiftKarte, which is also " +
     "given as its own figure. Ex-GST sales are not shown, so do not work out GST as 18% of a total. The trial-balance gap is the ledger's own. " +
     "Do not invent sales, cash or profit. Be direct and short.",
   planning:
@@ -6423,7 +6454,8 @@ export const ADMIN_EXPENSES_PAGE = "/admin-desk/expenses";
 /** How far back an entry may be dated. */
 export const ADMIN_EXPENSE_BACK_DAYS = 120;
 
-export const ADMIN_EXPENSE_MAX_AMOUNT = 10_000_000;
+/** The most one line may be. */
+export const ADMIN_EXPENSE_MAX_AMOUNT = 5_000_000;
 
 export const ADMIN_EXPENSE_MESSAGES: Record<string, [ok: boolean, text: string]> = {
   added: [true, "Saved to your list below. Nothing is sent yet: save as many as you need, then tick them and press Send for approval at the bottom."],
@@ -6436,8 +6468,12 @@ export const ADMIN_EXPENSE_MESSAGES: Record<string, [ok: boolean, text: string]>
   "approved-all": [true, "Every waiting entry of this month is approved."],
   date: [false, "Pick a date that is not in the future and not more than 120 days back."],
   title: [false, "Write the account title and what the expense was for (at least 3 letters)."],
-  amount: [false, "Type the amount in whole rupees, above 0."],
+  amount: [false, "Type the amount in whole rupees, above 0 and at most Rs 5,000,000 a line. Nothing was sent or saved."],
   head: [false, "Pick the expense head."],
+  decision: [false, "Press Approve or Reject. Nothing was decided."],
+  posted: [true, "Marked as posted to GTech."],
+  voucher: [false, "Type the GTech voucher number (3 to 40 letters, digits, - or /)."],
+  "finance-only": [false, "Only finance marks an expense as posted to GTech."],
   forbidden: [false, "You cannot do that here."],
   gone: [false, "That entry is no longer there, or it was already decided."],
   "reject-note": [false, "Say why it is rejected."],

@@ -5,9 +5,9 @@
 // order value from its CN index, which this app does not have).
 import { sqlText } from "@/lib/services/sql";
 import { COURIER_RECON_FRESH_S, FEED_FROM } from "@/lib/constants";
-import type { ClearLogEntry, Clear, CompactRow, CourierCat, FileRow, OldRun, OldRunPlan, PendingItem, RunLine, RunListItem, RunMeta, RunResult, RunRow, RunSummary, Shipment } from "@/lib/types";
+import type { Clear, ClearAct, CompactRow, CourierCat, FileRow, OldRun, OldRunPlan, PendingItem, RunLine, RunListItem, RunMeta, RunResult, RunRow, RunSummary, Shipment } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
-import { dbInsert, dbSelect, dbUpdate, dbUpsert, dbDelete, eq } from "@/lib/api/db";
+import { dbInsert, dbRpc, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { cached, invalidatePrefix } from "@/lib/services/cache";
 import { pktToday } from "@/lib/services/dates";
 import { oldJson } from "@/lib/live/old-dashboard";
@@ -115,45 +115,47 @@ export async function readClears(): Promise<Record<string, Clear>> {
   const rows = await dbSelect<{ key: string; doc: Clear }>("app_courier_clears", "select=key,doc&limit=20000");
   return Object.fromEntries(rows.map((r) => [r.key, r.doc]));
 }
-export async function writeClears(docs: Record<string, Clear>) {
-  const rows = Object.entries(docs).map(([key, doc]) => ({ key, doc, updated_at: new Date().toISOString() }));
-  for (let i = 0; i < rows.length; i += 500) await dbUpsert("app_courier_clears", rows.slice(i, i + 500), "key");
-  invalidatePrefix("courier:pending");
-}
-// ---- the record of hand decisions (append-only) -----------------------------------------------------------------------
-function logFault(what: string, e: unknown) {
-  console.warn(`[courier-recon] hand-decision record ${what} failed (run scripts/sql/courier-clear-log.sql):`, e instanceof Error ? e.message.slice(0, 120) : "failed");
+// ---- hand decisions, each saved with its record --------------------------------------------------------------------------
+const NOT_READY = /PGRST202|42883|Could not find the function|42P01|PGRST205|Could not find the table/;
+function recordFault(e: unknown): Error {
+  const text = e instanceof Error ? e.message : "failed";
+  console.warn("[courier-recon] hand-decision record failed:", text.slice(0, 160));
+  return new Error(NOT_READY.test(text)
+    ? "Nothing was changed: the record of hand decisions is not set up yet. The SQL file 0023_finance_guards.sql has to be run"
+    : "Nothing was changed: the record of hand decisions could not be read or written. Try again in a minute");
 }
 
-/** Adds hand decisions to the record. A failure is reported in the server log; the decision itself stands. */
-export async function logClearActs(entries: ClearLogEntry[]): Promise<void> {
-  if (!entries.length) return;
+/**
+ * Makes hand decisions and records them in one database transaction: both happen or neither does. Returns the keys really
+ * changed; a key that is missing was cleared, approved or re-opened by someone else since the screen was drawn.
+ */
+export async function applyClearActs(acts: ClearAct[]): Promise<Set<string>> {
+  if (!acts.length) return new Set();
   try {
-    const rows = entries.map((e) => ({ act: e.act, key: e.key, by: e.by, note: e.note.slice(0, 300), awaiting: !!e.awaiting, was: e.was ?? null }));
-    for (let i = 0; i < rows.length; i += 500) await dbInsert("app_courier_clear_log", rows.slice(i, i + 500));
+    return new Set(await dbRpc<string[]>("app_courier_clear_acts", { p_rows: acts }));
   } catch (e) {
-    logFault("write", e);
+    throw recordFault(e);
+  } finally {
+    // also after a failure: the answer may have been lost after the change was made
+    invalidatePrefix("courier:pending");
   }
 }
 
-/** The items whose hand clear waited for approval at least once. Empty when the record cannot be read. */
+/** The items whose hand clear waited for approval at least once. Throws when the record cannot be read: a clear must not guess. */
 export async function waitedKeys(keys: string[]): Promise<Set<string>> {
   const out = new Set<string>();
   try {
+    // read even when no item needs it, so a clear is refused whenever the record is out of reach
+    if (!keys.length) await dbSelect("app_courier_clear_log", "select=key&limit=1");
     for (let i = 0; i < keys.length; i += 100) {
       const list = `in.(${keys.slice(i, i + 100).map((k) => `"${encodeURIComponent(k.replace(/"/g, ""))}"`).join(",")})`;
-      const rows = await dbSelect<{ key: string }>("app_courier_clear_log", `select=key&act=eq.clear&awaiting=is.true&key=${list}&limit=1000`);
+      const rows = await dbSelect<{ key: string }>("app_courier_clear_log", `select=key&act=eq.clear&awaiting=is.true&key=${list}&order=id.asc`);
       for (const r of rows) out.add(r.key);
     }
   } catch (e) {
-    logFault("read", e);
+    throw recordFault(e);
   }
   return out;
-}
-
-export async function deleteClear(key: string) {
-  await dbDelete("app_courier_clears", `key=${eq(key)}`);
-  invalidatePrefix("courier:pending");
 }
 
 /** The pending list now. `live` false when GTech could not be read: the flags saved with each run are used instead. */

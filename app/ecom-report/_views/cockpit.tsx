@@ -85,7 +85,7 @@ export async function CockpitView({ profit }: { profit: boolean }) {
                 tone={c.profit.deliveredPoas == null || c.profit.targetPoas == null ? "" : c.profit.deliveredPoas < c.profit.targetPoas ? "bad" : c.gaps.length ? "" : "good"}
               />
               <Kpi label="Delivered ROAS" value={x(c.profit.deliveredRoas)} sub={`break-even ${x(c.profit.breakEvenRoas)}${reads}`} />
-              <Kpi label="Margin" value={pct(c.profit.marginPct)} sub={`${d.marginWindow ?? "not read"} · ${c.profit.deliveredShare == null ? "delivered share not read" : `${pct(c.profit.deliveredShare * 100, 0)} of orders delivered`}`} />
+              <Kpi label="Margin" value={pct(c.profit.marginPct)} sub={`${d.marginWindow ?? "not read"} · ${d.noCostUnits == null ? "units with no cost not counted" : `${d.noCostUnits.toLocaleString("en-PK")} units with no cost`} · ${c.profit.deliveredShare == null ? "delivered share not read" : `${pct(c.profit.deliveredShare * 100, 0)} of orders delivered`}`} />
             </section>
             <p className="mt-3 text-xs text-muted-foreground">Courier charges, COD fees and overheads are not taken off, so the true profit is lower.{d.returnsWindow ? ` Delivered share is from orders sent ${d.returnsWindow}.` : ""}</p>
           </CardContent>

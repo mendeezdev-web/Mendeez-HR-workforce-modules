@@ -26,7 +26,7 @@ import { MARK_STATES } from "@/lib/courier-money";
 import { CourierFileUpload } from "@/components/courier-file-upload";
 import { runStatus } from "@/lib/finance/courier-recon";
 import { holdsPower } from "@/lib/powers";
-import { requireModule } from "@/lib/access";
+import { decidesFinance, requireModule } from "@/lib/access";
 import { LinkTabs } from "@/components/link-tabs";
 import { userMessage } from "@/lib/services/errors";
 
@@ -217,6 +217,7 @@ function PendingView({ q, items, email, links }: { q: CourierQ; items: PendingIt
   const shown = items.filter((i) => i.status === status && (!problem || i.now === problem || i.problem === problem) && (!courier || i.courier === courier) && (!find || has(i.cn) || has(i.order))).sort((a, b) => (b.amount || 0) - (a.amount || 0));
   const pg = slicePage(shown, readPage(q.page), 100);
   const approver = holdsPower(email, "finance_head");
+  const mayClear = decidesFinance(email);
   const awaiting = items.filter((i) => i.awaiting);
   return (
     <>
@@ -276,7 +277,7 @@ function PendingView({ q, items, email, links }: { q: CourierQ; items: PendingIt
             <TableBody>
               {!pg.total ? <TableRow><TableCell colSpan={9} className="text-muted-foreground">Nothing here.</TableCell></TableRow> : pg.rows.map((i) => (
                 <TableRow key={i.key}>
-                  <TableCell>{status === "pending" && !i.awaiting ? <Checkbox name="key" value={i.key} aria-label={`clear ${i.key}`} /> : null}</TableCell>
+                  <TableCell>{mayClear && status === "pending" && !i.awaiting ? <Checkbox name="key" value={i.key} aria-label={`clear ${i.key}`} /> : null}</TableCell>
                   <TableCell>{i.cn}</TableCell><TableCell>{i.order}</TableCell><TableCell>{i.courier}</TableCell>
                   <TableCell className={`text-xs ${status === "pending" ? "text-red-700" : ""}`}>{i.problem ? FLAG_LABEL[i.problem] : ""}</TableCell>
                   <TableCell className="text-xs"><Link className="underline" href={`/finance/courier?run=${i.run}`}>#{i.run}</Link> {i.run_label}</TableCell>
@@ -294,14 +295,14 @@ function PendingView({ q, items, email, links }: { q: CourierQ; items: PendingIt
           </Table>
           </CardContent>
         </Card>
-        {status === "pending" ? (
+        {mayClear && status === "pending" ? (
           <div className="mt-2 flex flex-wrap items-end gap-2">
             <Input name="reason" placeholder="why these are cleared (kept and shown)" className="w-96" />
             <Button type="submit" size="sm">Clear ticked items</Button>
           </div>
         ) : null}
       </form>
-      {status === "resolved" ? (
+      {mayClear && status === "resolved" ? (
         <div className="mt-2 flex flex-wrap gap-2 text-xs">
           {pg.rows.filter((i) => i.cleared).map((i) => <form key={i.key} action={reopenAction} className="flex gap-1"><input type="hidden" name="key" value={i.key} /><Input name="reason" placeholder="why re-open" className="h-7 w-32 text-xs" /><Button type="submit" size="sm" variant="outline">re-open {i.cn || i.order}</Button></form>)}
         </div>

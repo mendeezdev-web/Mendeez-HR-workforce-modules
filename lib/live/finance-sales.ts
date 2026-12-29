@@ -12,7 +12,8 @@ import { shapeCategories, shapeStores } from "@/lib/finance/sales-shape";
  * Port of the stores and categories part of finance-dashboard/tools/refresh_extended.ps1:
  *  - sales = SalesBI (retail, net of returns and discounts, GST included) + tbl_oe_orders (e-commerce, actual paid,
  *    by BookingDate, booked to the e-commerce location);
- *  - cost = Qty x MasterData.PrimeCost;
+ *  - cost = Qty x MasterData.PrimeCost; a unit whose barcode is not in MasterData, or has no prime cost there, counts as
+ *    "no cost": it costs nothing in the margin, so the count is shown beside it;
  *  - internal locations excluded by name (TWH Inventory, Sampling, Photoshoot, Exhibition, Factory, Defect Stock);
  *  - GiftKarte bills are included: finance counts them as sales (Ata, 2026-08-11).
  * Changed from the old feed: margin is on ex-GST sales (SalesBI.ExclusiveGst), shops only. See lib/finance/sales-shape.ts.
@@ -35,7 +36,7 @@ async function build(key: PeriodKey): Promise<FinanceSales> {
   CAST(SUM(s.NetSale) AS float) AS sales,
   CAST(SUM(s.Ex) AS float) AS ex_gst,
   CAST(SUM(s.Qty * ISNULL(m.PrimeCost, 0)) AS float) AS cogs,
-  CAST(SUM(CASE WHEN m.Barcode IS NULL THEN s.Qty ELSE 0 END) AS float) AS units_unmatched
+  CAST(SUM(CASE WHEN ISNULL(m.PrimeCost, 0) <= 0 THEN s.Qty ELSE 0 END) AS float) AS units_no_cost
 FROM ${XSALES} s
 LEFT JOIN MasterData m ON s.Barcode = m.Barcode
 LEFT JOIN LocationBI l ON l.LocationCode = s.Location
@@ -48,7 +49,8 @@ SELECT ISNULL(m.CategoryName, '(unmapped)') AS category,
   CAST(SUM(s.NetSale) AS float) AS sales,
   CAST(SUM(CASE WHEN s.retail = 1 THEN s.NetSale ELSE 0 END) AS float) AS retail_sales,
   CAST(SUM(CASE WHEN s.retail = 1 THEN s.Ex ELSE 0 END) AS float) AS retail_ex_gst,
-  CAST(SUM(CASE WHEN s.retail = 1 THEN s.Qty * ISNULL(m.PrimeCost, 0) ELSE 0 END) AS float) AS retail_cogs
+  CAST(SUM(CASE WHEN s.retail = 1 THEN s.Qty * ISNULL(m.PrimeCost, 0) ELSE 0 END) AS float) AS retail_cogs,
+  CAST(SUM(CASE WHEN s.retail = 1 AND ISNULL(m.PrimeCost, 0) <= 0 THEN s.Qty ELSE 0 END) AS float) AS retail_no_cost
 FROM ${XSALES} s
 LEFT JOIN MasterData m ON s.Barcode = m.Barcode
 WHERE ${where}
@@ -68,5 +70,5 @@ GROUP BY ISNULL(m.CategoryName, '(unmapped)');`,
 /** Throws when GTech cannot be read. The cache key carries the period's dates, so a new day starts a new entry. */
 export async function getFinanceSales(key: PeriodKey): Promise<FinanceSales> {
   const p = periodRange(key);
-  return cached(`feed:finance-sales:${key}:${p.start}:${p.end}`, FRESH_S_10_MIN, () => build(key), SERVE_STALE);
+  return cached(`feed:finance-sales-2:${key}:${p.start}:${p.end}`, FRESH_S_10_MIN, () => build(key), SERVE_STALE);
 }

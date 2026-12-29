@@ -46,4 +46,16 @@ describe("agingReport", () => {
     expect(agingReport(d, "2026-12-22").rows).toEqual([]);
     expect(agingReport(d, "2026-12-05").total).toBe(100);
   });
+
+  it("keeps an inactive vendor on the list while it is owed, marked, and drops it once it is settled", () => {
+    const d = data({
+      vendors: [{ code: "V1", name: "One", inactive: false }, { code: "V2", name: "Two", inactive: true }, { code: "V3", name: "Three", inactive: true }],
+      bills: [bill("PBS-1", "2026-12-01", 100), bill("PBS-2", "2026-12-01", 70, "V2"), bill("PBS-3", "2026-12-01", 5, "V3")],
+      credits: [{ vendor: "V3", date: "2026-12-02", amount: 5 }],
+    });
+    const r = agingReport(d, "2026-12-22");
+    expect(r.rows.map((x) => [x.code, x.payable, x.inactive])).toEqual([["V1", 100, false], ["V2", 70, true]]);
+    expect(r.total).toBe(170);
+    expect(agingReport(d, "2026-12-22", "V2").rows.map((x) => x.code)).toEqual(["V2"]);
+  });
 });

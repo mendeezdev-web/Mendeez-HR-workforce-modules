@@ -38,7 +38,7 @@ export default async function DefinitionsPage() {
             Sales include 18% GST. Profit and margin are without GST. Shop sales without GST are GTech&apos;s own ex-GST line value, not sales
             divided by 1.18. E-commerce orders carry no GST split, so their margin is left blank.
           </li>
-          <li>Cost is quantity × MasterData prime cost. The share of units with a cost is shown beside every margin.</li>
+          <li>Cost is quantity × MasterData prime cost. The number of units with no cost is shown beside every margin.</li>
           <li>
             GiftKarte bills count as sales in finance (goods delivered). The part paid by the card is a receivable from GiftKarte. Retail, targets
             and commission exclude these bills (Ata, 11 August), so their retail figure runs a little lower; the difference is labelled.

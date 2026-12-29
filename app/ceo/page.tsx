@@ -17,7 +17,9 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableRow, TableCell } from "@/components/ui/table";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
-import { ceoConfigured, ceoNotes, ceoSnapshot } from "@/lib/live/ceo";
+import { ceoConfigured, ceoGoal, ceoNotes, ceoSnapshot } from "@/lib/live/ceo";
+import { LedgerWarning } from "@/components/ledger-warning";
+import { ProfitAdjustment } from "@/components/profit-adjustment";
 import { glConfigured } from "@/lib/api/gl";
 import { TargetBanner } from "./_target-banner";
 import { CeoTabs } from "./_tabs";
@@ -45,7 +47,7 @@ function pktTime(iso: string) {
   return new Date(Date.parse(iso) + 5 * 3600_000).toISOString().slice(0, 16).replace("T", " ") + " PKT";
 }
 
-export default async function CeoPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; note?: string; brief?: string; ok?: string }> }) {
+export default async function CeoPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; note?: string; brief?: string; ok?: string; adj?: string }> }) {
   const email = await requireModule("ceo");
   const q = await searchParams;
   let error = "";
@@ -58,6 +60,7 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
       error = e instanceof Error && e.message === "missing-gl-key" ? "The ledger key is not set." : "The ledger API did not answer.";
     }
   }
+  const goal = await ceoGoal().catch(() => null);
   const escalations = await getEscalations().catch(() => null);
   // Admin expenses the team sent for approval (Admin > Expenses): decided here or on the sheet
   const expenses = approvesExpenses(email) ? await waitingEntries().catch(() => null) : null;
@@ -82,7 +85,7 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
     <Shell title="CEO" email={email}>
       <CeoTabs current="/ceo" />
       <ReadMore
-        text="Private. The goal is Rs 1 crore net this month. The ledger is pre-close. Shop sales include GST and leave GiftKarte out. A pasted bank line is a movement in the uploaded file, not the balance at the bank."
+        text="Private. The goal is Rs 1 crore net a month, measured on the audited accounts of a closed month. The ledger is before month-end close. Shop sales include GST and leave GiftKarte out. A pasted bank line is a movement in the uploaded file, not the balance at the bank."
         lines={3}
         className="text-sm text-muted-foreground"
       />
@@ -107,6 +110,7 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
           </CardContent>
         </Card>
       ) : null}
+      {approvesExpenses(email) && !expenses ? <Alert variant="error" className="mt-4"><AlertDescription className="text-inherit">The admin expense sheets could not be read, so what waits for you there is not shown. Reload in a minute.</AlertDescription></Alert> : null}
       {expenses?.length ? (
         <section className="mt-6">
           <Card>
@@ -190,16 +194,29 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">The escalation list could not be built just now. Reload in a minute.</p>
       )}
-      {snap?.gl && caveat?.text ? (
-        <Alert variant={caveat.level === "warn" ? "warning" : "default"} className="mt-4"><AlertDescription className="text-inherit">Before you read the net figure: {caveat.text}</AlertDescription></Alert>
-      ) : null}
-      {snap?.gl ? (
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Net after typed adjustment</p><p className="mt-1 text-2xl font-semibold tabular-nums">{snap.net == null ? "—" : money(snap.net)}</p></CardContent></Card>
-          <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Gap to Rs 1 crore</p><p className="mt-1 text-2xl font-semibold tabular-nums">{snap.gap == null ? "—" : money(snap.gap)}</p></CardContent></Card>
-          <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Shop sales this month</p><p className="mt-1 text-2xl font-semibold tabular-nums">{snap.shopNet == null ? "SQL login not set" : money(snap.shopNet)}</p></CardContent></Card>
-        </div>
-      ) : null}
+      <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Goal: Rs 1 crore net a month</h2>
+      <div className="mt-2 grid gap-3 sm:grid-cols-3">
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">{goal?.closed ? `Audited net, ${goal.closed.month}` : "Audited net"}</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{goal?.closed ? money(goal.closed.net) : "—"}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {!goal?.closed ? "No audited accounts could be read." : goal.closed.gap > 0 ? `${money(goal.closed.gap)} short of the goal` : `goal passed by ${money(-goal.closed.gap)}`}
+              {goal?.waiting.length ? `. Ended, audited accounts not uploaded yet: ${goal.waiting.join(", ")}` : ""}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">This month{goal ? `, ${goal.open}` : ""}</p>
+            <p className="mt-1 text-2xl font-semibold">Not closed</p>
+            <p className="mt-1 text-xs text-muted-foreground">Net and gap show when the audited accounts have it.</p>
+          </CardContent>
+        </Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Shop sales this month</p><p className="mt-1 text-2xl font-semibold tabular-nums">{snap?.shopNet == null ? "Not read" : money(snap.shopNet)}</p></CardContent></Card>
+      </div>
+      {snap?.gl ? <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Ledger this month, before month-end close</h2> : null}
+      {snap?.gl ? <LedgerWarning more={caveat?.text} className="mt-2" /> : null}
       {snap?.gl ? (
         <Card className="mt-4 py-0">
           <CardContent className="px-0">
@@ -207,7 +224,7 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
             <TableBody>
               <TableRow><TableCell>Income</TableCell><TableCell className="text-right">{money(snap.gl.income)}</TableCell></TableRow>
               <TableRow><TableCell>Expense</TableCell><TableCell className="text-right">{money(snap.gl.expense)}</TableCell></TableRow>
-              <TableRow><TableCell>Ledger net</TableCell><TableCell className="text-right">{money(snap.gl.net)}</TableCell></TableRow>
+              <TableRow><TableCell>Net before month-end close</TableCell><TableCell className="text-right">{money(snap.gl.net)}</TableCell></TableRow>
               <TableRow><TableCell>Typed adjustment{snap.typed?.note ? ` · ${snap.typed.note}` : ""}</TableCell><TableCell className="text-right">{snap.typed?.adjustment == null ? "—" : money(snap.typed.adjustment)}</TableCell></TableRow>
               <TableRow><TableCell>Assets</TableCell><TableCell className="text-right">{money(snap.gl.assets)}</TableCell></TableRow>
               <TableRow><TableCell>Liabilities</TableCell><TableCell className="text-right">{money(snap.gl.liabilities)}</TableCell></TableRow>
@@ -216,6 +233,11 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
           </Table>
           </CardContent>
         </Card>
+      ) : null}
+      {snap?.gl && snap.typed ? (
+        <div className="mt-4">
+          <ProfitAdjustment email={email} month={snap.gl.from.slice(6, 10) + "-" + snap.gl.from.slice(0, 2)} typed={snap.typed} back="ceo" flag={q.adj} />
+        </div>
       ) : null}
       {snap ? (
         <>

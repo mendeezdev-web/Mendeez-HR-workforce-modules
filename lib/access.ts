@@ -4,7 +4,7 @@
 //
 // The checks are synchronous and read the snapshot the store keeps. Pages reach them after requireUser(), which
 // refreshes the snapshot first.
-import { MODULES, READ_ONLY_ROLES, SENSITIVE, SHOPS } from "@/lib/constants";
+import { ADMINS, MODULES, READ_ONLY_ROLES, SENSITIVE, SHOPS } from "@/lib/constants";
 import type { Person, Scope, Territories } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireUser, type WriteOpts } from "@/lib/session";
@@ -12,6 +12,7 @@ import { modulesOf } from "@/lib/access-roles";
 import { salesViewScope, shopScope } from "@/lib/access-scope";
 import { isSignInAllowed, refreshAccess, usersSnapshot } from "@/lib/access-store";
 import { getConfig } from "@/lib/config";
+import { isCeoApprover } from "@/lib/powers";
 
 function owner(): Person | null {
   const email = getConfig().ownerEmail;
@@ -137,6 +138,14 @@ export async function requireFinanceWrite() {
   const email = await requireWrite("finance");
   if (!canWriteFinance(email)) redirect("/read-only?why=role");
   return email;
+}
+
+/**
+ * Finance's own decisions (a hand clear, a card review), and who sees every admin expense: the people who change finance
+ * records, less the tech logins, which approve nothing.
+ */
+export function decidesFinance(email: string) {
+  return canWriteFinance(email) && (isCeoApprover(email) || !ADMINS.has(person(email)?.role || ""));
 }
 
 export async function requireModule(moduleId: string, area?: string, opts?: WriteOpts) {

@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { person, requireWrite } from "@/lib/access";
+import { person, requireFinanceWrite } from "@/lib/access";
 import { writeAppConfigIf } from "@/lib/live/app-config";
 import { recordConfigChange } from "@/lib/live/config-history";
 import { oldBridge, readBridge } from "@/lib/live/gst-bridge";
@@ -13,7 +13,7 @@ const stamp = () => new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace
 const back = (m: string, flag: string): never => redirect(`/finance/pl?m=${encodeURIComponent(m)}&${flag}#bridge`);
 
 async function write(month: string, change: (doc: BridgeDoc, by: string) => { doc: BridgeDoc } | { error: string }, okFlag: string) {
-  const email = await requireWrite("finance");
+  const email = await requireFinanceWrite();
   let current: Awaited<ReturnType<typeof readBridge>>;
   try {
     current = await readBridge();
@@ -42,7 +42,7 @@ export async function saveGstBridge(formData: FormData) {
 }
 
 export async function importOldGstBridge(formData: FormData) {
-  await requireWrite("finance");
+  await requireFinanceWrite();
   const month = String(formData.get("month") || "");
   let incoming: BridgeDoc | null = null;
   try {

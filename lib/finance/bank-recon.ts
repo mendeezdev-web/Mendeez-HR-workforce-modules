@@ -11,7 +11,7 @@
 // Highlights per line: matched, amount mismatch, date mismatch, missing in GTech; per GTech voucher: extra in GTech;
 // per shop record: unmatched cash deposit / card settlement. Nothing is estimated: a missing side shows blank.
 
-import { AMOUNT_TOLERANCE, BANKS, BUILTIN, DATE_WINDOW, DEPTS, DEP_BACK, DEP_FWD, FEE_MAX, GTECH_PARTY_STORE, MODES, MON, TYPES } from "@/lib/constants";
+import { AMOUNT_TOLERANCE, BANKS, BUILTIN, DATE_WINDOW, DEPTS, DEP_BACK, DEP_FWD, FEE_MAX, GTECH_PARTY_STORE, MODES, MON, NO_STATEMENT, SIDE_LABEL, TYPES } from "@/lib/constants";
 import type { BankId, BankSide, BookEntry, CashFlow, DirectBillRow, GtechTxn, LineMatch, LineStatus, Mode, Opening, ParsedRow, Recon, ShopMatch, ShopRecord, StatementCols, StatementLine } from "@/lib/types";
 
 export const bankOf = (id: string) => BANKS.find((b) => b.id === id) || null;
@@ -118,10 +118,21 @@ export function toIsoDate(v: string, mdy = false): string {
   return "";
 }
 
+/**
+ * Which way a one-amount line went, from its type words. "Deposit" starts with a D and "direct credit" has one too, so whole
+ * words decide, never a first letter. Words that say neither, or both, leave it to the sign: a minus is money out.
+ */
+export function isMoneyOut(type: string, amount: number): boolean {
+  const t = type.toLowerCase();
+  const into = /\bcr\b|^c$|credit|deposit|receipt|received|inward|\bin\b/.test(t);
+  const out = /\bdr\b|^d$|debit|withdraw|payment|paid|draw|disburse|outward|\bout\b/.test(t);
+  return into === out ? amount < 0 : out;
+}
+
 /** Guesses the columns from the header row, the way the old import screen did. -1 = not present. */
 export function guessCols(header: string[]): StatementCols {
   const h = header.map((x) => String(x || "").toLowerCase().trim());
-  const typeRe = /^type$|dr\s*\/\s*cr|cr\s*\/\s*dr|^d\/c$|indicator/;
+  const typeRe = /^((transaction|trans|txn|tran)\.? )?type$|dr\s*\/\s*cr|cr\s*\/\s*dr|^d\/c$|indicator/;
   const find = (res: RegExp[]) => { for (const re of res) { const i = h.findIndex((x) => !typeRe.test(x) && re.test(x)); if (i >= 0) return i; } return -1; };
   return {
     date: find([/^(txn|trans|transaction|value|posting|tran)? ?date$/, /date/]),
@@ -163,9 +174,7 @@ export function statementFromRows(all: string[][], override: Partial<StatementCo
     let credit = Math.abs(money(g(r, cols.credit)));
     if (cols.debit < 0 && cols.credit < 0 && cols.amount >= 0) {
       const a = money(g(r, cols.amount));
-      const ty = g(r, cols.type).toLowerCase();
-      const isDr = /^d|dr|debit|withdraw|out/.test(ty) || (!ty && a < 0);
-      if (isDr) debit = Math.abs(a); else credit = Math.abs(a);
+      if (isMoneyOut(g(r, cols.type), a)) debit = Math.abs(a); else credit = Math.abs(a);
     }
     const date = toIsoDate(g(r, cols.date), useMdy);
     if (!date || (!debit && !credit)) { skipped++; continue; }
@@ -217,13 +226,13 @@ export function checkEntry(
   const open = opening[bank.id];
   if (open && date < open.date) return { error: `${bank.short} opens on ${open.date}: an earlier date is before the opening balance` };
   const mode = s(b.mode, 4) as Mode;
-  if (!(mode in MODES)) return { error: "Pick Incoming Receipt or Outgoing Payment" };
+  if (!Object.hasOwn(MODES, mode)) return { error: "Pick Incoming Receipt or Outgoing Payment" };
   const type = s(b.type, 24);
-  const td = TYPES[type];
+  const td = Object.hasOwn(TYPES, type) ? TYPES[type] : undefined;
   if (!td) return { error: "Pick the transaction type" };
   if (td.mode && td.mode !== mode) return { error: `${td.label} is ${td.mode === "in" ? "an Incoming Receipt" : "an Outgoing Payment"}: check the mode` };
   const dept = s(b.dept, 16);
-  if (!DEPTS[dept]) return { error: "Pick the department" };
+  if (!Object.hasOwn(DEPTS, dept)) return { error: "Pick the department" };
   const code = s(b.gl_code, 20).match(/^\d{6,}/)?.[0] || "";
   const acc = gl.find((x) => x.code === code);
   if (gl.length && !acc) return { error: `Pick the ${mode === "in" ? "Incoming Receipt" : "Outgoing"} GL from the GTech list` };
@@ -438,9 +447,10 @@ export function cashFlow(all: StatementLine[], recon: Map<string, LineMatch>, ac
     }
     if (open == null) { openSum = null; src.push(`${b.toUpperCase()}: no opening balance`); }
     else if (openSum != null) openSum = money(openSum + open);
-    const last = inside[inside.length - 1];
-    if (!last || last.balance == null) closeSum = null;
-    else if (closeSum != null) closeSum = money(closeSum + last.balance);
+    // a bank with no line in these dates still holds what it opened with, so it must not blank the total of all banks
+    const last = inside.length ? inside[inside.length - 1].balance : open;
+    if (last == null) closeSum = null;
+    else if (closeSum != null) closeSum = money(closeSum + last);
   }
   const lines = all.filter((l) => banks.includes(l.account) && l.date >= from && l.date <= to);
   const inn = new Map<string, { amount: number; lines: number }>();
@@ -569,6 +579,15 @@ export function gtechLines(txns: GtechTxn[], glName: Map<string, string> = new M
     category: g.gl_code ? `${g.gl_code}${glName.get(g.gl_code) ? " " + glName.get(g.gl_code) : ""}` : g.side === "in" ? "Receipt" : "Payment",
     note: "",
   }));
+}
+
+/** The source in words, for the screen and the downloads. A bank with no statement for the dates is never called reconciled. */
+export function sideLabel(side: BankSide, bank: BankId, from: string, to: string, statement: StatementLine[]): string {
+  if (side !== "statement") return SIDE_LABEL[side];
+  const mine = statement.filter((l) => l.account === bank && l.date <= to);
+  if (mine.some((l) => l.date >= from)) return SIDE_LABEL.statement;
+  const last = mine.reduce((m, l) => (l.date > m ? l.date : m), "");
+  return last ? `${NO_STATEMENT} line in these dates (the last one is ${last})` : NO_STATEMENT;
 }
 
 /** Which source speaks for each bank over [from, to]: the statement if it has a line there, else the book, else GTech. */

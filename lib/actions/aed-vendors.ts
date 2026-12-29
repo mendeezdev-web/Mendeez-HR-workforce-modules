@@ -159,10 +159,11 @@ export async function reviewAedAction(formData: FormData) {
   const ids = formData.getAll("id").map(String).filter(Boolean);
   if (!ids.length) go(back, "error", "Tick at least one row.");
   let n = 0;
+  let own = 0;
   try {
-    n = await reviewRows(ids, action, who(email), f(formData, "question"));
+    ({ n, own } = await reviewRows(ids, action, who(email), email, f(formData, "question")));
   } catch (e) {
     go(back, "error", msg(e));
   }
-  go(back, "done", `${n} row${n === 1 ? "" : "s"} ${action === "review" ? "marked reviewed" : action === "reopen" ? "reopened" : "queried"}.`);
+  go(back, "done", `${n} row${n === 1 ? "" : "s"} ${action === "review" ? "marked reviewed" : action === "reopen" ? "reopened" : "queried"}.${own ? ` ${own} left for somebody else: you entered or changed ${own === 1 ? "it" : "them"}.` : ""}`);
 }

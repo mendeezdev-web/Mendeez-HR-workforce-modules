@@ -30,6 +30,8 @@ export type CockpitData = {
   /** plain sentences: which inputs are missing and what is blank because of it */
   missing: string[];
   marginWindow: string | null;
+  /** online units in the margin with no cost in GTech; null when not counted */
+  noCostUnits: number | null;
   returnsWindow: string | null;
   targets: PerfTargets | null;
   categories: CategoryTargets | null;
@@ -70,6 +72,7 @@ export async function loadCockpit(): Promise<CockpitData> {
     states: daily.states,
     missing,
     marginWindow: margin ? `${margin.period_start} to ${margin.period_end}` : null,
+    noCostUnits: margin?.by_channel.find((r) => r.channel === "ecom")?.units_no_cost ?? null,
     returnsWindow: returns.metrics?.settled_window?.replace("..", " to ") ?? null,
     targets,
     categories,

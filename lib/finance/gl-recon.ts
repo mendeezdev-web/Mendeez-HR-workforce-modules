@@ -108,9 +108,13 @@ export function bookBalanceOn(entries: Pick<BookEntry, "date" | "mode" | "amount
   return { opening: open && from >= open.date ? upTo((d) => d < from) : null, closing: open && to >= open.date ? upTo((d) => d <= to) : null };
 }
 
-/** The statement's own running balance around the lines dated [from, to]; blank when it has no balance column. */
+/** The statement's own running balance around the lines dated [from, to]; blank when it has no balance column. A bank with no line there keeps the balance of its last line before. */
 export function statementBalanceOn(lines: StatementLine[], from: string, to: string) {
   const mine = lines.filter((l) => l.date >= from && l.date <= to);
+  if (!mine.length) {
+    const before = lines.filter((l) => l.date < from).at(-1)?.balance ?? null;
+    return { opening: before, closing: before };
+  }
   const first = mine[0], last = mine[mine.length - 1];
   return { opening: first?.balance != null ? money(first.balance - first.credit + first.debit) : null, closing: last?.balance ?? null };
 }

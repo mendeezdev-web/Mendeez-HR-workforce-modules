@@ -1,12 +1,13 @@
 "use server";
 
-import { BANK_BACK } from "@/lib/constants";
-import type { BankId } from "@/lib/types";
+import { BANK_BACK, BANKS } from "@/lib/constants";
+import type { BankId, BankOpenings } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { requireWrite, person } from "@/lib/access";
-import { addBookEntry, DuplicateEntry, importBookEntries, importStatementRows, readOpening, setLineNote, voidBookEntry } from "@/lib/records/bank";
+import { person, requireFinanceWrite } from "@/lib/access";
+import { addBookEntry, DuplicateEntry, importBookEntries, importStatementRows, readOpening, saveOpenings, setLineNote, voidBookEntry } from "@/lib/records/bank";
 import { oldBankPlan } from "@/lib/live/bank-old-import";
 import { glAccountList } from "@/lib/live/bank-recon";
+import { checkOpening } from "@/lib/finance/bank-opening";
 import { bankOf, checkEntry, parseStatement } from "@/lib/finance/bank-recon";
 import { pktToday } from "@/lib/services/dates";
 import { userMessage } from "@/lib/services/errors";
@@ -21,10 +22,10 @@ const keep = (formData: FormData) => {
 
 /** Pasted statement (header row first) into one bank's lines. Lines already kept are skipped. */
 export async function importStatementAction(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireFinanceWrite();
   const back = keep(formData);
   const account = String(formData.get("bank") || "") as BankId;
-  if (!bankOf(account)) go({ ...back, error: "Pick HBL or HMB." });
+  if (!bankOf(account)) go({ ...back, error: "Pick the bank." });
   const parsed = parseStatement(String(formData.get("csv") || ""));
   if (!parsed.rows.length) go({ ...back, error: "No usable lines: the statement needs its header row, then lines with a date and a debit or credit." });
   let r = { added: 0, duplicates: 0 };
@@ -42,7 +43,7 @@ export async function importStatementAction(formData: FormData) {
  * different entries are left alone and listed on the preview).
  */
 export async function importOldBankAction(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireFinanceWrite();
   const back = { view: "import" };
   const parts: string[] = [];
   try {
@@ -58,14 +59,44 @@ export async function importOldBankAction(formData: FormData) {
       const r = await importBookEntries(plan.book.add, plan.book.update);
       parts.push(`bank book: ${r.added} entries added, ${r.updated} voids carried over${plan.book.conflicts.length ? `, ${plan.book.conflicts.length} numbers left alone (different entries in the two apps)` : ""}`);
     }
+    const add = Object.keys(plan.openings.add) as BankId[];
+    if (formData.get("opening") === "yes" && add.length) {
+      // what is stored now wins over the preview: an opening typed since then is kept
+      const r = await saveOpenings((now) => ({ ...plan.openings.add, ...now }), email);
+      if (r === "changed") throw new Error("someone else saved the opening balances at the same moment");
+      parts.push(`opening balances: ${add.map((b) => bankOf(b)?.short).join(", ")}`);
+    }
   } catch (e) {
     go({ ...back, error: `Import stopped: ${msg(e)}. What was saved before the error stays; running it again skips it.` });
   }
   go({ ...back, done: parts.length ? `From the old dashboard: ${parts.join("; ")}.` : "Nothing to bring across." });
 }
 
+/** Opening balances typed by finance: each bank whose date and balance are filled in. A bank left blank stays as it is. */
+export async function saveOpeningsAction(formData: FormData) {
+  const email = await requireFinanceWrite();
+  const back = { view: "book" };
+  const typed: BankOpenings = {};
+  for (const b of BANKS) {
+    const date = String(formData.get(`date_${b.id}`) || "").trim();
+    const amount = String(formData.get(`amount_${b.id}`) || "").trim();
+    if (!date && !amount) continue;
+    const res = checkOpening(b.id, date, amount, String(formData.get(`source_${b.id}`) || ""), pktToday());
+    if (!res.ok) return go({ ...back, error: `${res.error} Nothing was saved.` });
+    typed[b.id] = res.opening;
+  }
+  let r = "same";
+  try {
+    r = await saveOpenings((now) => ({ ...now, ...typed }), email);
+  } catch (e) {
+    return go({ ...back, error: msg(e) });
+  }
+  if (r === "changed") return go({ ...back, error: "Someone else saved the opening balances at the same time. Look at them and save again." });
+  return go({ ...back, done: r === "same" ? "Nothing changed in the opening balances." : "Opening balances saved." });
+}
+
 export async function addEntryAction(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireFinanceWrite();
   const back = keep(formData);
   const body = Object.fromEntries(["account", "date", "mode", "type", "dept", "gl_code", "amount", "ref", "note"].map((k) => [k, String(formData.get(k) || "")]));
   let gl: { code: string; name: string }[] = [];
@@ -85,7 +116,7 @@ export async function addEntryAction(formData: FormData) {
 }
 
 export async function voidEntryAction(formData: FormData) {
-  const email = await requireWrite("finance");
+  const email = await requireFinanceWrite();
   const back = keep(formData);
   const id = String(formData.get("id") || "");
   try {
@@ -97,7 +128,7 @@ export async function voidEntryAction(formData: FormData) {
 }
 
 export async function lineNoteAction(formData: FormData) {
-  await requireWrite("finance");
+  await requireFinanceWrite();
   const back = keep(formData);
   try {
     await setLineNote(String(formData.get("bank") || "") as BankId, String(formData.get("id") || ""), String(formData.get("note") || ""), String(formData.get("category") || ""));

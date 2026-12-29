@@ -45,7 +45,7 @@ SELECT s.channel,
   SUM(s.discount) AS discount,
   SUM(CASE WHEN s.net < 0 THEN -s.net ELSE 0 END) AS returns,
   SUM(s.qty * ISNULL(m.PrimeCost, 0)) AS cogs,
-  SUM(CASE WHEN m.Barcode IS NULL THEN s.qty ELSE 0 END) AS unmatched_units
+  SUM(CASE WHEN ISNULL(m.PrimeCost, 0) <= 0 THEN s.qty ELSE 0 END) AS units_no_cost
 FROM sales s
 LEFT JOIN MasterData m ON s.barcode = m.Barcode
 WHERE s.bill_date >= ${sqlText(start)} AND s.bill_date < DATEADD(DAY, 1, ${sqlText(end)})
@@ -62,7 +62,7 @@ async function build(): Promise<ContributionMargin> {
   const rows = await gtechRows(sqlFor(start, end), QUERY_TIMEOUT_MS);
 
   let units = 0;
-  let unmatched = 0;
+  let noCost = 0;
   const by_channel: MarginRow[] = rows.map((r) => {
     const net = num(r.net_sale);
     const cogs = num(r.cogs);
@@ -70,7 +70,7 @@ async function build(): Promise<ContributionMargin> {
     const contribution = net - cogs;
     const gross = net + discount;
     units += num(r.units);
-    unmatched += num(r.unmatched_units);
+    noCost += num(r.units_no_cost);
     return {
       channel: String(r.channel),
       units: Math.round(num(r.units)),
@@ -81,6 +81,7 @@ async function build(): Promise<ContributionMargin> {
       contribution: Math.round(contribution),
       margin_pct: net > 0 ? round1((contribution / net) * 100) : null,
       discount_pct: gross > 0 ? round1((discount / gross) * 100) : null,
+      units_no_cost: Math.round(num(r.units_no_cost)),
     };
   });
 
@@ -90,7 +91,7 @@ async function build(): Promise<ContributionMargin> {
     window_days: CONTRIBUTION_MARGIN_WINDOW_DAYS,
     period_start: start,
     period_end: end,
-    match_pct: units > 0 ? round1(((units - unmatched) / units) * 100) : 100,
+    match_pct: units > 0 ? round1(((units - noCost) / units) * 100) : 100,
     by_channel,
     ecom_margin_pct: ecom?.margin_pct ?? null,
     caveat:

@@ -30,7 +30,8 @@ export function agingReport(data: VendorAgingData, asOf: string, vendor = ""): V
   const rows: VendorAgingRow[] = [];
   for (const [code, value] of balance) {
     const payable = Math.round(value);
-    if (payable <= 0 || (vendor ? code !== vendor : inactive.has(code))) continue;
+    // a vendor switched off in GTech is still owed its balance, so it stays on the list, marked
+    if (payable <= 0 || (vendor && code !== vendor)) continue;
     const bills = data.bills
       .filter((b) => b.vendor === code && b.posted <= asOf && b.amount > 0)
       // a supplier date typed later than the as-of date cannot be right: the posting date is used instead
@@ -50,7 +51,7 @@ export function agingReport(data: VendorAgingData, asOf: string, vendor = ""): V
     }
     // bills used up: the rest is opening balance or an entry with no bill, and counts as the oldest
     buckets[buckets.length - 1] += left;
-    rows.push({ code, name: names.get(code) || code, payable, buckets, unallocated: left, invoices });
+    rows.push({ code, name: names.get(code) || code, payable, buckets, unallocated: left, invoices, inactive: inactive.has(code) });
   }
   rows.sort((a, b) => b.payable - a.payable || a.code.localeCompare(b.code));
   return {

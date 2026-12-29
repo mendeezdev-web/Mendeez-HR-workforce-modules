@@ -4,6 +4,7 @@ import { geminiConfigured, geminiText } from "@/lib/api/gemini";
 import { getBillSales } from "@/lib/api/bill-sales";
 import { getGlMonth, glConfigured } from "@/lib/api/gl";
 import { inputsFor } from "@/lib/records/finance-inputs";
+import { readBridge } from "@/lib/live/gst-bridge";
 import { getStockCommand } from "@/lib/live/planning-command";
 
 const money = (n: number) => Math.round(n);
@@ -20,7 +21,7 @@ async function financeContext(): Promise<Record<string, unknown>> {
         to: gl.to,
         income: money(gl.income),
         expense: money(gl.expense),
-        net_before_adjustment: money(gl.net),
+        net_before_month_end_close_too_high: money(gl.net),
         assets: money(gl.assets),
         liabilities: money(gl.liabilities),
         equity: money(gl.equity),
@@ -38,7 +39,8 @@ async function financeContext(): Promise<Record<string, unknown>> {
   if (month) {
     try {
       const typed = await inputsFor(month);
-      out.typed_inputs = { month, input_gst: typed.inputGst, pl_adjustment: typed.adjustment, adjustment_note: typed.note || "" };
+      const gst = (await readBridge().catch(() => null))?.doc.months[month];
+      out.typed_inputs = { month, input_gst: gst?.input ?? null, output_gst: gst?.output ?? null, pl_adjustment: typed.adjustment, adjustment_note: typed.note || "" };
     } catch {
       out.typed_inputs = null;
     }

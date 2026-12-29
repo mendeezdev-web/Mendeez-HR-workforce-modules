@@ -34,7 +34,7 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
   const access = await deskAccess(email);
   const canAct = await canActOnRequests(email);
   // the admin expense sheet (bug doc tab 78): entries still waiting for approval
-  const expenses = usesExpenses(email) ? await waitingCount() : null;
+  const expenses = usesExpenses(email) ? await waitingCount(email) : null;
   let book: RetailRequests | null = null;
   let mine: Set<string> | null = null;
   let readError = "";
@@ -70,10 +70,10 @@ export default async function AdminDeskPage({ searchParams }: { searchParams: Pr
           <Link href="/admin-desk/petty-cash" className={buttonVariants({ variant: "outline", size: "sm" })}>Petty Cash</Link>
         </p>
       ) : null}
-      {expenses ? (
+      {usesExpenses(email) ? (
         <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
           <Link href="/admin-desk/expenses" className={buttonVariants({ variant: "outline", size: "sm" })}>Expense sheet</Link>
-          {expenses.n ? <span className="text-muted-foreground">{expenses.n} waiting for Ata Sb · Rs {pkr.format(expenses.amount)}</span> : null}
+          {!expenses ? <span className="text-muted-foreground">The waiting entries could not be counted.</span> : expenses.n ? <span className="text-muted-foreground">{expenses.n} waiting for Ata Sb · Rs {pkr.format(expenses.amount)}</span> : null}
         </p>
       ) : null}
       <RequestMessage flag={q.sent ? "sent" : q.saved ? "saved" : q.e} />

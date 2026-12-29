@@ -1,6 +1,6 @@
 -- The record of every hand decision on the courier pending list (lib/live/courier-recon.ts). Run once in the Supabase
--- SQL editor. Until it exists the app still works, but no record is kept and a clear that once waited for approval is
--- not remembered after it is sent back or re-opened.
+-- SQL editor. supabase/migrations/0023_finance_guards.sql makes the same table and the function that writes it, so this file is
+-- not needed once 0023 has been run. Without the record nobody can clear an item by hand.
 --
 -- act: clear (someone cleared an item by hand), approve, reject (sent back to pending), reopen.
 -- Append-only: the app never updates or deletes these rows.

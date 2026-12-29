@@ -1,12 +1,12 @@
 "use server";
 
 import { APPROVAL_PROBLEM, COURIERS, COURIER_BACK } from "@/lib/constants";
-import type { Clear, ClearLogEntry, FileRow } from "@/lib/types";
+import type { ClearAct, FileRow } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { person, requireFinanceWrite, requireModule } from "@/lib/access";
+import { decidesFinance, person, requireFinanceWrite, requireModule } from "@/lib/access";
 import { deskLevel } from "@/lib/desk-level";
 import { holdsPower } from "@/lib/powers";
-import { acceptRun, courierShipments, deleteClear, getRun, importOldRuns, logClearActs, pendingItems, readClears, removeRun, saveRun, waitedKeys, writeClears } from "@/lib/live/courier-recon";
+import { acceptRun, applyClearActs, courierShipments, getRun, importOldRuns, pendingItems, readClears, removeRun, saveRun, waitedKeys } from "@/lib/live/courier-recon";
 import { COURIER_LINKS_KEY, LINK_ERROR_TEXT, linkCn, linksDoc, removeLink, setLink, type CnLinksDoc } from "@/lib/courier-links";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { recordConfigChange } from "@/lib/live/config-history";
@@ -24,6 +24,7 @@ const msg = (e: unknown) => (userMessage(e, "failed")).slice(0, 300);
 const clean = (v: FormDataEntryValue | null, n: number) => String(v || "").replace(/\s+/g, " ").trim().slice(0, n);
 // The finance head approves big hand clears (Ata 2026-12-03; the sign-off of 2026-12-29 took the tech logins out).
 const isApprover = (email: string) => holdsPower(email, "finance_head");
+const FINANCE_ONLY = "Only finance clears or re-opens courier items. This login can look.";
 
 export async function runCourierAction(formData: FormData) {
   const email = await requireFinanceWrite();
@@ -125,11 +126,12 @@ export async function removeRunAction(formData: FormData) {
 /** Clears pending items by hand with a reason. Big "delivered, GTech posted a return" clears wait for approval. */
 export async function clearPendingAction(formData: FormData) {
   const email = await requireFinanceWrite();
+  if (!decidesFinance(email)) go({ view: "pending", error: FINANCE_ONLY });
   const reason = clean(formData.get("reason"), 300);
   if (reason.length < 8) go({ view: "pending", error: "Write why (at least a few words)." });
   const keys = [...new Set(formData.getAll("key").map((k) => clean(k, 60)).filter(Boolean))].slice(0, 2000);
   if (!keys.length) go({ view: "pending", error: "Tick the items to clear." });
-  let cleared = 0, awaiting = 0;
+  let cleared = 0, awaiting = 0, taken = 0;
   try {
     const { items } = await pendingItems();
     const by = new Map(items.map((it) => [it.key, it]));
@@ -145,20 +147,17 @@ export async function clearPendingAction(formData: FormData) {
     // once a clear waited (then was sent back or re-opened), a non-approver's clear of it always waits again
     const waited = approver ? new Set<string>() : await waitedKeys(sel.filter((it) => it.now === APPROVAL_PROBLEM).map((it) => it.key));
     const name = person(email)?.name || email;
-    const docs: Record<string, Clear> = {};
-    const log: ClearLogEntry[] = [];
-    for (const it of sel) {
+    const acts = sel.map((it): ClearAct => {
       const aw = clearWaits({ approver, problem: it.now, overLimit, waitedBefore: waited.has(it.key) });
-      if (aw) awaiting++; else cleared++;
-      docs[it.key] = { by: email, name, at: now, reason, problem: it.now, amount: it.amount, ...(aw ? { awaiting: true } : {}) };
-      log.push({ act: "clear", key: it.key, by: email, note: reason, awaiting: aw });
-    }
-    await writeClears(docs);
-    await logClearActs(log);
+      return { act: "clear", key: it.key, by: email, note: reason, doc: { by: email, name, at: now, reason, problem: it.now, amount: it.amount, ...(aw ? { awaiting: true } : {}) } };
+    });
+    const changed = await applyClearActs(acts);
+    if (!changed.size) throw new Error("Someone else cleared these a moment ago. Nothing was changed.");
+    for (const a of acts) if (!changed.has(a.key)) taken++; else if (a.doc?.awaiting) awaiting++; else cleared++;
   } catch (e) {
     go({ view: "pending", error: msg(e) });
   }
-  go({ view: "pending", done: `${cleared} cleared${awaiting ? `, ${awaiting} waiting for the finance head's approval (over Rs 10,000 of "delivered, GTech posted a return", or sent back before)` : ""}.` });
+  go({ view: "pending", done: `${cleared} cleared${awaiting ? `, ${awaiting} waiting for the finance head's approval (over Rs 10,000 of "delivered, GTech posted a return", or sent back before)` : ""}${taken ? `, ${taken} left out: someone else cleared them a moment ago` : ""}.` });
 }
 
 export async function approveClearAction(formData: FormData) {
@@ -172,20 +171,15 @@ export async function approveClearAction(formData: FormData) {
   let done = 0, own = 0;
   try {
     const clears = await readClears();
-    const docs: Record<string, Clear> = {};
-    const log: ClearLogEntry[] = [];
+    const acts: ClearAct[] = [];
     const name = person(email)?.name || email;
     for (const k of keys) {
       const c = clears[k];
       if (!c?.awaiting) continue;
       if (c.by === email) { own++; continue; }
-      if (approve) docs[k] = { ...c, awaiting: undefined, approved: { by: email, name, at: new Date().toISOString(), note } };
-      else await deleteClear(k);
-      log.push({ act: approve ? "approve" : "reject", key: k, by: email, note, ...(approve ? {} : { was: c }) });
-      done++;
+      acts.push({ act: approve ? "approve" : "reject", key: k, by: email, note, seen: c.at, ...(approve ? { doc: { ...c, awaiting: undefined, approved: { by: email, name, at: new Date().toISOString(), note } } } : {}) });
     }
-    if (Object.keys(docs).length) await writeClears(docs);
-    await logClearActs(log);
+    done = (await applyClearActs(acts)).size;
     if (!done) throw new Error(own ? "You cannot approve your own clear." : "None of these is waiting for approval any more.");
   } catch (e) {
     go({ view: "pending", error: msg(e) });
@@ -195,14 +189,15 @@ export async function approveClearAction(formData: FormData) {
 
 export async function reopenAction(formData: FormData) {
   const email = await requireFinanceWrite();
+  if (!decidesFinance(email)) go({ view: "pending", error: FINANCE_ONLY });
   const key = clean(formData.get("key"), 60);
   const reason = clean(formData.get("reason"), 300);
   if (reason.length < 4) go({ view: "pending", status: "resolved", error: "Say why this is re-opened (a few words)." });
   try {
     const was = (await readClears())[key];
     if (!was) throw new Error("This item was not cleared by hand, so there is nothing to re-open.");
-    await deleteClear(key);
-    await logClearActs([{ act: "reopen", key, by: email, note: reason, was }]);
+    const changed = await applyClearActs([{ act: "reopen", key, by: email, note: reason, seen: was.at }]);
+    if (!changed.size) throw new Error("Someone else changed this item a moment ago. Look at it again.");
   } catch (e) {
     go({ view: "pending", error: msg(e) });
   }

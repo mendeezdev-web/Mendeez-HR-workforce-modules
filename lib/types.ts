@@ -261,6 +261,12 @@ export type AppSidebarItem = { id: string; title: string; href: string };
 
 export type AuditedImportSummary = { months: number; first: string; last: string; source: string; asOf: string };
 
+/** What saving an upload of the audited accounts would do. */
+export type AuditedPlan = AuditedImportSummary & { added: string[]; changed: string[]; dropped: string[] };
+
+/** One saved upload (app_audited_uploads, supabase/migrations/0024_finance_imports.sql). */
+export type AuditedUpload = { id: number; at: string; by: string; file: string; months: number; first: string; last: string; added: string[]; changed: string[]; dropped: string[] };
+
 // ---- components/card-entries-panel ----
 
 export type Props = {
@@ -272,6 +278,8 @@ export type Props = {
   sheetLast: string | null;
   canEnter: boolean;
   canReview: boolean;
+  /** ids of the entries this person entered or changed: somebody else reviews those */
+  own?: string[];
   back: string;
   from?: string;
   to?: string;
@@ -888,6 +896,8 @@ export type ShopRecord = {
 
 export type Opening = { date: string; amount: number; source?: string };
 
+export type BankOpenings = Partial<Record<BankId, Opening>>;
+
 export type StatementCols = { date: number; description: number; ref: number; debit: number; credit: number; balance: number; amount: number; type: number; comment: number };
 
 export type ParsedRow = { date: string; description: string; ref: string; debit: number; credit: number; balance: number | null; comment: string };
@@ -1095,8 +1105,11 @@ export type RunMeta = { id: number; courier: string; label: string; file_name: s
 
 export type Clear = { by: string; name: string; at: string; reason: string; problem: string; amount: number | null; awaiting?: boolean; approved?: { by: string; at: string; name?: string; note?: string } };
 
-/** One hand decision on the courier pending list, as written to app_courier_clear_log. */
-export type ClearLogEntry = { act: "clear" | "approve" | "reject" | "reopen"; key: string; by: string; note: string; awaiting?: boolean; was?: Clear };
+/**
+ * One hand decision on the courier pending list, for app_courier_clear_acts (supabase/migrations/0023_finance_guards.sql).
+ * clear and approve carry the clear as it should be; approve, reject and reopen carry `seen`, the time of the clear on the screen.
+ */
+export type ClearAct = { act: "clear" | "approve" | "reject" | "reopen"; key: string; by: string; note: string; doc?: Clear; seen?: string };
 
 export type ItemStatus = "pending" | "resolved" | "clean";
 
@@ -1216,7 +1229,7 @@ export type StoreRaw = {
   sales: unknown;
   ex_gst: unknown;
   cogs: unknown;
-  units_unmatched: unknown;
+  units_no_cost: unknown;
 };
 
 export type CategoryRaw = {
@@ -1227,6 +1240,7 @@ export type CategoryRaw = {
   retail_sales: unknown;
   retail_ex_gst: unknown;
   retail_cogs: unknown;
+  retail_no_cost: unknown;
 };
 
 export type StoreRow = {
@@ -1245,6 +1259,8 @@ export type StoreRow = {
   cogs: number;
   gp: number | null;
   gm_pct: number | null;
+  /** units sold whose cost is missing from MasterData: they make the margin look better than it is */
+  units_no_cost: number;
 };
 
 export type CategoryRow = {
@@ -1262,6 +1278,7 @@ export type CategoryRow = {
   retail_cogs: number;
   retail_gp: number;
   retail_gm_pct: number | null;
+  retail_no_cost: number;
 };
 
 export type SalesTotals = {
@@ -1273,10 +1290,12 @@ export type SalesTotals = {
   retail_cogs: number;
   retail_gp: number;
   retail_gm_pct: number | null;
+  /** shop units with no cost */
+  retail_no_cost: number;
   /** Empty when shop sales without GST are about sales / 1.18, as they should be; otherwise why the margin cannot be trusted. */
   ex_note: string;
   ecom_sales: number;
-  /** Share of units whose barcode was found in MasterData (cost known). */
+  /** Share of units with a cost in MasterData. */
   match_pct: number;
 };
 
@@ -1510,6 +1529,7 @@ export type OldBankPlan = {
   files: string[];
   statements: OldStatement[];
   book: { total: number; add: BookEntry[]; update: BookEntry[]; conflicts: { old: BookEntry; here: BookEntry }[]; same: number } | null;
+  openings: { add: BankOpenings; differ: { bank: BankId; old: Opening; here: Opening }[]; bad: string[] };
 };
 
 // ---- lib/live/bank-recon ----
@@ -1593,6 +1613,8 @@ export type CardEntry = {
   pkr: number | null; // top-ups only: rupees paid, commission included
   note: string;
   by: string;
+  /** logins of everyone who entered or changed it; absent on entries made before 2026-12-29, which are told apart by name */
+  makers?: string[];
   at: string;
   edited_by?: string;
   edited_at?: string;
@@ -2008,6 +2030,8 @@ export type MarginRow = {
   contribution: number;
   margin_pct: number | null;
   discount_pct: number | null;
+  /** units whose cost is missing from MasterData; absent on a copy saved before it was counted */
+  units_no_cost?: number;
 };
 
 export type ContributionMargin = {
@@ -8410,9 +8434,13 @@ export type IssueRow = { id: number; order_ref: string; type: string; note: stri
 
 // ---- lib/records/finance-inputs ----
 
-export type FinanceInputs = { inputGst: number | null; adjustment: number | null; note: string };
+/** One save of the profit adjustment. `by` is empty for a figure typed before authors were kept. */
+export type AdjustmentEntry = { amount: number | null; note: string; by: string; at: string };
 
-export type DbRow = { input_gst: number | null; adjustment: number | null; note: string };
+/** `ready` is false until supabase/migrations/0023_finance_guards.sql has been run: the adjustment then shows but cannot be saved. */
+export type FinanceInputs = { inputGst: number | null; adjustment: number | null; note: string; adjustmentBy: string; adjustmentAt: string; log: AdjustmentEntry[]; ready: boolean };
+
+export type DbRow = { input_gst: number | null; adjustment: number | null; note: string; adjustment_by?: string; adjustment_at?: string | null; adjustment_log?: AdjustmentEntry[] };
 
 // ---- lib/records/giftkarte ----
 
@@ -9497,7 +9525,13 @@ export type AdminExpense = {
   decided_by?: string;
   decided_at?: string;
   note?: string;
+  /** posted to GTech by finance: the voucher number there, who typed it and when */
+  posted?: ExpensePosting;
+  /** voucher numbers typed before and corrected, oldest first */
+  posted_before?: ExpensePosting[];
 };
+
+export type ExpensePosting = { voucher: string; by: string; at: string };
 
 /** One month of the sheet, keyed by entry id. */
 export type AdminExpenseMonth = Record<string, AdminExpense>;
@@ -9732,6 +9766,8 @@ export type VendorAgingRow = {
   /** part of the last bucket that no bill covers */
   unallocated: number;
   invoices: { no: string; date: string; amount: number; allocated: number; age: number }[];
+  /** switched off in GTech, but still owed */
+  inactive: boolean;
 };
 export type VendorAgingReport = { asOf: string; rows: VendorAgingRow[]; total: number; buckets: number[]; unallocated: number };
 

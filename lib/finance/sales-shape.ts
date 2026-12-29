@@ -42,12 +42,12 @@ export function shapeStores(raw: StoreRaw[]): { stores: StoreRow[]; totals: Sale
       sales,
       ex,
       cogs,
-      unmatched: num(r.units_unmatched),
+      noCost: num(r.units_no_cost),
     };
   });
   const totalSales = rows.reduce((t, r) => t + r.sales, 0);
   const totalUnits = rows.reduce((t, r) => t + r.units, 0);
-  const unmatched = rows.reduce((t, r) => t + r.unmatched, 0);
+  const noCost = rows.reduce((t, r) => t + r.noCost, 0);
   const retail = rows.filter((r) => !r.ecom);
   const retailEx = retail.reduce((t, r) => t + (r.ex ?? 0), 0);
   const retailCogs = retail.reduce((t, r) => t + r.cogs, 0);
@@ -70,6 +70,7 @@ export function shapeStores(raw: StoreRaw[]): { stores: StoreRow[]; totals: Sale
         cogs: Math.round(r.cogs),
         gp: gp == null ? null : Math.round(gp),
         gm_pct: gp == null || r.ex == null ? null : pct(gp, r.ex),
+        units_no_cost: Math.round(r.noCost),
       };
     })
     .sort((a, b) => b.sales - a.sales);
@@ -83,9 +84,10 @@ export function shapeStores(raw: StoreRaw[]): { stores: StoreRow[]; totals: Sale
     retail_cogs: Math.round(retailCogs),
     retail_gp: Math.round(retailEx - retailCogs),
     retail_gm_pct: pct(retailEx - retailCogs, retailEx),
+    retail_no_cost: Math.round(retail.reduce((t, r) => t + r.noCost, 0)),
     ex_note: exGstNote(retail.reduce((t, r) => t + r.sales, 0), retailEx),
     ecom_sales: Math.round(rows.filter((r) => r.ecom).reduce((t, r) => t + r.sales, 0)),
-    match_pct: totalUnits > 0 ? r2(((totalUnits - unmatched) / totalUnits) * 100) : 100,
+    match_pct: totalUnits > 0 ? r2(((totalUnits - noCost) / totalUnits) * 100) : 100,
   };
   return { stores, totals };
 }
@@ -114,6 +116,7 @@ export function shapeCategories(raw: CategoryRaw[]): CategoryRow[] {
       retail_sales: num(r.retail_sales),
       retail_ex_gst: num(r.retail_ex_gst),
       retail_cogs: num(r.retail_cogs),
+      retail_no_cost: num(r.retail_no_cost),
     }))
     .sort((a, b) => b.sales - a.sales);
   const total = rows.reduce((t, r) => t + r.sales, 0);
@@ -136,6 +139,7 @@ export function shapeCategories(raw: CategoryRaw[]): CategoryRow[] {
       retail_cogs: Math.round(r.retail_cogs),
       retail_gp: Math.round(gp),
       retail_gm_pct: pct(gp, r.retail_ex_gst),
+      retail_no_cost: Math.round(r.retail_no_cost),
     };
   });
 }
