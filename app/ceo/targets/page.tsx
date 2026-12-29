@@ -1,5 +1,5 @@
 import { TARGETS_ERRORS } from "@/lib/constants";
-import type { CeoDecision, LiveProjection } from "@/lib/types";
+import type { CeoDecision, LiveProjection, TargetProposal } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { CeoTabs } from "../_tabs";
@@ -15,9 +15,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { requireModule } from "@/lib/access";
 import { isCeoApprover } from "@/lib/powers";
-import { approvePlan, approveSetMonth, withdrawPlan } from "@/lib/actions/ceo-targets";
+import { approvePlan, approveSetMonth, decideProposal, withdrawPlan } from "@/lib/actions/ceo-targets";
 import { pakistanNow } from "@/lib/cron/promote-month";
 import { monthTargetsWindow } from "@/lib/month-targets";
+import { proposalPrint } from "@/lib/projection/plan";
 import { readAppConfigRow } from "@/lib/live/app-config";
 import { fmtM, monthLabel } from "@/lib/projection/engine";
 import { getLiveProjection } from "@/lib/live/projection-live";
@@ -33,7 +34,7 @@ function errorText(code: string | undefined): string {
   return TARGETS_ERRORS[code] ?? "";
 }
 
-export default async function CeoTargetsPage({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string; w?: string }> }) {
+export default async function CeoTargetsPage({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string; w?: string; no?: string }> }) {
   const email = await requireModule("ceo");
   const canApprove = isCeoApprover(email);
   const q = await searchParams;
@@ -43,8 +44,9 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
   } catch {
     projection = null;
   }
-  const targets = await readAppConfigRow<{ months?: Record<string, { status?: string; approved?: boolean; approved_by?: string; set_by?: string; set_at?: string; source?: string; approval_withdrawn?: { approved_by?: string | null }; retail?: { total?: number }; ecom?: { target?: number } }> }>("targets");
-  // Months somebody set on a targets screen without being an approver: this month and the next two.
+  const targets = await readAppConfigRow<{ months?: Record<string, { status?: string; approved?: boolean; approved_by?: string; set_by?: string; set_at?: string; source?: string; approval_withdrawn?: { approved_by?: string | null }; retail?: { total?: number }; ecom?: { target?: number } }>; proposed?: Record<string, TargetProposal>; store_map?: Record<string, string> }>("targets");
+  const proposals = Object.entries(targets?.value.proposed ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  // Months somebody set without being an approver, before such numbers became proposals: this month and the next two.
   const waiting = monthTargetsWindow(pakistanNow(new Date()).month)
     .map((m) => ({ month: m, row: targets?.value.months?.[m] }))
     .filter((w) => w.row && !w.row.approved && w.row.set_by);
@@ -56,6 +58,8 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
   const recent = (decisions?.value.decisions ?? []).filter((d) => !d.superseded_at).slice(-8).reverse();
   const flag = q.ok
     ? `Approved ${monthLabel(q.ok)}. The managers see it on their targets now.`
+    : q.no
+      ? `Turned down: the proposal for ${monthLabel(q.no)} is removed. No target changed.`
     : q.w
       ? `Withdrawn: ${monthLabel(q.w)} is marked withdrawn in the log. The month's targets were not changed.`
       : errorText(q.e);
@@ -73,10 +77,60 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
         text="The projection's tiers for next month, for every shop and e-com. Pick a number for each shop, or keep the recommendation. Approving writes the month into the targets the managers see, and records your number beside the one suggested. A future month waits as proposed until the 1st."
       />
       {flag ? (
-        <Alert variant={q.ok || q.w ? "success" : "error"} className="mt-4">
+        <Alert variant={q.ok || q.w || q.no ? "success" : "error"} className="mt-4">
           <AlertDescription className="text-inherit">{flag}</AlertDescription>
         </Alert>
       ) : null}
+      {proposals.map(([month, p]) => {
+        const map = targets?.value.store_map ?? {};
+        const live = targets?.value.months?.[month];
+        const now = (code: string) => (live?.approved ? Number((live.retail as { stores?: { code: string; target?: number }[] } | undefined)?.stores?.find((s) => s.code === code)?.target) || 0 : 0);
+        const ecomNow = live?.approved ? Number(live.ecom?.target) || 0 : 0;
+        const rows = [...Object.keys(map).map((code) => ({ code, name: map[code], now: now(code), next: p.stores[code] })), { code: "ecom", name: "E-com", now: ecomNow, next: p.ecom ?? undefined }];
+        const none = rows.filter((r) => !r.next && !r.now).map((r) => r.name);
+        return (
+          <Card key={month} className="mt-4">
+            <CardContent>
+              <p className="font-medium">{monthLabel(month)}: targets waiting for Ata</p>
+              <p className="mt-1 text-sm text-muted-foreground">Last sent by {p.by} on {p.at}. Reason: {p.reason || "none given"}</p>
+              <Table className="mt-3">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Shop</TableHead>
+                    <TableHead className="text-right">Approved now</TableHead>
+                    <TableHead className="text-right">Proposed</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((r) => (
+                    <TableRow key={r.code}>
+                      <TableCell>{r.name}</TableCell>
+                      <TableCell className="text-right tabular-nums">{r.now ? num.format(r.now) : "—"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{r.next ? <span className="font-medium">{num.format(r.next.target)}</span> : <span className="text-muted-foreground">no change</span>}</TableCell>
+                    </TableRow>
+                  ))}
+                  <TableRow>
+                    <TableCell className="font-medium">Shops together</TableCell>
+                    <TableCell className="text-right tabular-nums">{num.format(rows.reduce((a, r) => a + (r.code === "ecom" ? 0 : r.now), 0))}</TableCell>
+                    <TableCell className="text-right tabular-nums font-medium">{num.format(rows.reduce((a, r) => a + (r.code === "ecom" ? 0 : r.next?.target ?? r.now), 0))}</TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
+              {none.length ? <p className="mt-2 text-sm text-destructive">No target for: {none.join(", ")}. Approving makes the month live without them.</p> : null}
+              {canApprove ? (
+                <form action={decideProposal} className="mt-3 flex flex-wrap gap-2">
+                  <input type="hidden" name="period" value={month} />
+                  <input type="hidden" name="seen" value={proposalPrint(p)} />
+                  <Button type="submit" name="answer" value="approve">Approve {monthLabel(month)}</Button>
+                  <Button type="submit" name="answer" value="no" variant="outline">Turn down</Button>
+                </form>
+              ) : (
+                <p className="mt-3 text-sm text-muted-foreground">Only Ata approves.</p>
+              )}
+            </CardContent>
+          </Card>
+        );
+      })}
       {waiting.length ? (
         <div className="mt-4 grid gap-2">
           {waiting.map(({ month, row }) => (
@@ -90,7 +144,7 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
                     {Number(row?.ecom?.target) > 0 ? `, e-com ${fmtM(Number(row?.ecom?.target))}` : ""}, set by {row?.set_by}
                     {row?.set_at ? ` on ${row.set_at}` : ""}
                     {row?.source ? ` (${row.source})` : ""}.
-                    {row?.approval_withdrawn ? ` It was approved before${row.approval_withdrawn.approved_by ? ` by ${row.approval_withdrawn.approved_by}` : ""}; a number changed after that.` : ""} The shops already see these numbers.
+                    {row?.approval_withdrawn ? ` It was approved before${row.approval_withdrawn.approved_by ? ` by ${row.approval_withdrawn.approved_by}` : ""}; a number changed after that.` : ""} Nobody is measured on it until it is approved.
                   </p>
                   <Link href={`/retail/targets?month=${month}`} className="underline">See each shop</Link>
                   {canApprove ? <Button type="submit" size="sm">Approve {monthLabel(month)} as set</Button> : <span>Waiting for Ata.</span>}

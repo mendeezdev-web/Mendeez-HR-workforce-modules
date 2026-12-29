@@ -2,9 +2,9 @@ import { FRESH_MS_1_MIN, RET_FLAG_PCT, SERVE_STALE } from "@/lib/constants";
 import type { RawRecord, RosterShop, StoreStaff, TargetProgress, TargetProgressConfig } from "@/lib/types";
 import { gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
-import { readAppConfig } from "@/lib/live/app-config";
+import { readTargetsConfig } from "@/lib/live/targets-config";
 import { sqlText } from "@/lib/services/sql";
-import { activeMonth, pakistanNow } from "@/lib/cron/promote-month";
+import { payMonth, pakistanNow } from "@/lib/cron/promote-month";
 import { listRosterMonths } from "@/lib/records/roster";
 import { latestSavedBefore } from "@/lib/roster-placement";
 import { placeRoster } from "@/lib/roster-placement";
@@ -52,7 +52,7 @@ function isoDate(d: Date) {
 }
 
 async function config(): Promise<TargetProgressConfig> {
-  return (await readAppConfig<TargetProgressConfig>("targets")) ?? {};
+  return ((await readTargetsConfig()) as TargetProgressConfig | null) ?? {};
 }
 
 async function rosterFor(month: string): Promise<Record<string, RosterShop> | null> {
@@ -75,9 +75,10 @@ export async function getTargetProgress(): Promise<TargetProgress> {
 export async function build(): Promise<TargetProgress> {
   const tgt = await config();
   const months = tgt.months || {};
-  const activeKey = activeMonth(months, pakistanNow(new Date()).month);
-  if (!activeKey) throw new Error("No active month in the targets setting");
-  const mo = months[activeKey];
+  const paid = payMonth(months, pakistanNow(new Date()).month);
+  if (!paid) throw new Error("No approved month in the targets setting");
+  const activeKey = paid.month;
+  const mo = paid.row as (typeof months)[string];
   const stores = placeRoster(mo.retail?.stores || [], await rosterFor(activeKey));
   const storeCodes = stores.map((s) => s.code).filter(Boolean);
 
@@ -276,7 +277,6 @@ FROM tbl_oe_orders WHERE BookingDate >= ${sqlText(fmtS)} AND BookingDate < ${sql
 
   const stamp = pktNow();
   const generated = `${isoDate(stamp)} ${stamp.toISOString().slice(11, 16)}`;
-  const currentMonth = isoDate(stamp).slice(0, 7);
 
   const result: TargetProgress = {
     generated,
@@ -317,10 +317,7 @@ FROM tbl_oe_orders WHERE BookingDate >= ${sqlText(fmtS)} AND BookingDate < ${sql
     note:
       "MTD actuals for the active target month, per store + per salesperson, from SalesBI. Sales are NET of returns: each person's net = their sale bills minus return bills rung under their code; commission rate + achievement band are computed on this net. returns_pct above the flag means ASM/finance eyeball it before payout. proj = linear projection over FULL days through end of yesterday - today is excluded entirely. mtd_here = staff net rung AT this store; mtd_total = that person across all stores.",
     active_month: activeKey,
-    is_current_month: activeKey === currentMonth,
+    target_pending: paid.pending,
   };
-  if (!result.is_current_month) {
-    result.stale_target_warning = `Targets shown are for ${activeKey}, but it is now ${currentMonth}. Nobody has set targets for ${currentMonth}, so achievement and commission below are ${activeKey}'s - not this month's.`;
-  }
   return result;
 }

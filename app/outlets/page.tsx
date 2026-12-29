@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { saveOutletTarget } from "@/lib/actions/outlets";
 import { canSetMonthTargets } from "@/lib/month-targets";
+import { isCeoApprover } from "@/lib/powers";
 import { LoadingStatus } from "@/components/loading/loading-status";
 import { TableSkeleton, TilesSkeleton } from "@/components/loading/skeletons";
 import { ReadMore } from "@/components/read-more";
@@ -87,6 +88,11 @@ export default async function OutletsPage({ searchParams }: { searchParams: Prom
       ) : null}
 
       {!shop ? <Card className="mt-4"><CardContent>Pick a shop.</CardContent></Card> : null}
+      {q.ok === "proposed" ? (
+        <Alert variant="success" className="mt-4">
+          <AlertDescription className="text-inherit">Sent to Ata. The target stays as it is until Ata approves the new one.</AlertDescription>
+        </Alert>
+      ) : null}
       {q.e ? (
         <Card className="mt-4">
           <CardContent>
@@ -96,20 +102,26 @@ export default async function OutletsPage({ searchParams }: { searchParams: Prom
                 ? "The targets changed while this page was open. Nothing was saved: reload and type it again."
                 : q.e === "month"
                   ? "Targets can be set for this month and the next two only. Nothing was saved."
+                  : q.e === "reason"
+                  ? "Write why the target should change, so Ata can decide. Nothing was saved."
+                  : q.e === "same"
+                  ? "That is the target already saved. Nothing was changed."
+                  : q.e === "whole"
+                  ? "This month is not approved yet. Approve the whole month under CEO, Sales targets first. Nothing was saved."
                   : "The target could not be saved. Nothing was changed: try again."}
           </CardContent>
         </Card>
       ) : null}
       {shop ? (
         <Suspense key={shop.code} fallback={<OutletSkeleton />}>
-          <OutletBody code={shop.code} canSetTargets={setsTargets} q={q} />
+          <OutletBody code={shop.code} canSetTargets={setsTargets} approves={isCeoApprover(email)} q={q} />
         </Suspense>
       ) : null}
     </Shell>
   );
 }
 
-async function OutletBody({ code, canSetTargets, q }: { code: string; canSetTargets: boolean; q: OutletsQuery }) {
+async function OutletBody({ code, canSetTargets, approves, q }: { code: string; canSetTargets: boolean; approves: boolean; q: OutletsQuery }) {
   // Start the outlet view now so it runs alongside the shop board, not after it.
   const view = loadView(code);
   const board = await getOutletShop(code);
@@ -135,7 +147,7 @@ async function OutletBody({ code, canSetTargets, q }: { code: string; canSetTarg
       {error ? <Card className="mt-4"><CardContent><ReadMore text={error} lines={2} /></CardContent></Card> : null}
       {data ? (
         <>
-          <FallbackView data={data} q={q} canSetTargets={canSetTargets} />
+          <FallbackView data={data} q={q} canSetTargets={canSetTargets} approves={approves} />
           <Suspense fallback={<TasksSkeleton />}>
             <TasksScore code={code} q={q} />
           </Suspense>
@@ -154,7 +166,7 @@ async function StockSection({ view, q }: { view: Promise<OutletsView>; q: Outlet
   return <StockBlock data={data} q={q} />;
 }
 
-function FallbackView({ data, q, canSetTargets }: { data: OutletView; q: OutletsQuery; canSetTargets: boolean }) {
+function FallbackView({ data, q, canSetTargets, approves }: { data: OutletView; q: OutletsQuery; canSetTargets: boolean; approves: boolean }) {
   const team = slicePage(data.team || [], readPage(q.page));
   const elapsed = Number(data.through.slice(8, 10));
   const dim = new Date(Number(data.month.slice(0, 4)), Number(data.month.slice(5, 7)), 0).getDate();
@@ -187,7 +199,13 @@ function FallbackView({ data, q, canSetTargets }: { data: OutletView; q: Outlets
             <span className="text-muted-foreground">Shop target for {data.month}</span>
             <Input name="target" inputMode="numeric" defaultValue={data.target || ""} className="w-48" />
           </Label>
-          <Button type="submit">Save target</Button>
+          {approves ? null : (
+            <Label className="grid justify-items-start gap-1 leading-normal font-normal">
+              <span className="text-muted-foreground">Why it should change</span>
+              <Input name="note" required maxLength={1000} className="w-72" />
+            </Label>
+          )}
+          <Button type="submit">{approves ? "Save target" : "Send to Ata"}</Button>
         </form>
       ) : null}
 
@@ -331,7 +349,7 @@ function ShopBoard({ board, canSetTargets }: { board: NonNullable<Awaited<Return
   const done = board.gap <= 0 && board.target > 0;
   const onTrack = board.projectedPct >= 100;
   const headline = !board.target
-    ? "No shop target is saved for this month."
+    ? board.targetPending ? "Target pending." : "No shop target is approved for this month."
     : done
       ? `Target reached, ${board.achieved}% of the month.`
       : board.left <= 0
@@ -348,15 +366,11 @@ function ShopBoard({ board, canSetTargets }: { board: NonNullable<Awaited<Return
     <section className="mt-6">
       <h2 className="text-lg font-semibold">{board.name}</h2>
       <ReadMore text={`${board.label}. The target, the sales, and the pace use full days through ${savedLabel(board.through)}. Today is not in that pace. Sales include GST. Gift-card bills are out. A return stays with the person who rang it. Saved ${savedLabel(board.saved)}.`} lines={3} className="mt-2 text-sm text-muted-foreground" />
-      {board.staleMonth ? (
+      {board.targetPending ? (
         <Alert variant="warning" className="mt-3">
           <AlertDescription className="text-inherit">
-            This month&apos;s targets are not set yet, so this board still shows {board.label || board.staleMonth}.{" "}
-            {canSetTargets ? (
-              <Link href="/retail/targets" className="underline underline-offset-2">Set this month&apos;s targets</Link>
-            ) : (
-              "Head office sets the month's targets."
-            )}
+            Target pending: Ata has not approved this month&apos;s targets yet. Sales show as usual; commission waits.{" "}
+            {canSetTargets ? <Link href="/retail/targets" className="underline underline-offset-2">Open the month targets</Link> : null}
           </AlertDescription>
         </Alert>
       ) : null}

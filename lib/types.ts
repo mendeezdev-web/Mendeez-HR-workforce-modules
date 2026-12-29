@@ -82,7 +82,7 @@ export type BuildFeedsOutcome = { name: string; ms: number; ok: boolean; error?:
 
 // ---- app/ceo/_target-banner ----
 
-export type TargetBannerTargetsDoc = { months?: Record<string, { approved?: boolean }> };
+export type TargetBannerTargetsDoc = { months?: Record<string, { approved?: boolean }>; proposed?: Record<string, TargetProposal> };
 
 // ---- app/ceo/page ----
 
@@ -207,7 +207,7 @@ export type CommissionTerritory = {
 
 // ---- app/outlets/page ----
 
-export type OutletsQuery = { shop?: string; e?: string; page?: string; stock?: string; /** daily tasks score period */ tp?: string; tfrom?: string; tto?: string };
+export type OutletsQuery = { shop?: string; e?: string; ok?: string; page?: string; stock?: string; /** daily tasks score period */ tp?: string; tfrom?: string; tto?: string };
 
 export type OutletsView = { data: OutletView | null; error: string };
 
@@ -250,7 +250,7 @@ export type TargetsStoreRow = { code: string; name?: string; target?: number };
 
 export type TargetsMonthRow = { status?: string; approved?: boolean; approved_by?: string; set_by?: string; set_at?: string; applied_at?: string; source?: string; retail?: { total?: number; stores?: TargetsStoreRow[] }; ecom?: { target?: number } };
 
-export type TargetsTargetsDoc = { store_map?: Record<string, string>; months?: Record<string, TargetsMonthRow> };
+export type TargetsTargetsDoc = { store_map?: Record<string, string>; months?: Record<string, TargetsMonthRow>; proposed?: Record<string, TargetProposal> };
 
 // ---- app/users/page ----
 
@@ -1985,6 +1985,8 @@ export type BountyLedgerRow = { dt: string; bill: string; loc: string; shop: str
 export type CommissionFeed = {
   generated: string;
   month: string;
+  /** True while Ata has not approved this month's targets. Missing on statements closed before 2027. */
+  target_pending?: boolean;
   model: string;
   preview: boolean;
   commission_locked: boolean;
@@ -4370,8 +4372,8 @@ export type OutletShop = {
   latestNet: number | null;
   compare: { label: string; when: string; now: ShopWindow; then: ShopWindow }[];
   team: ShopPerson[];
-  /** Set when the targets on the board are an earlier month's because nobody has set this month's yet. */
-  staleMonth: string;
+  /** True while Ata has not approved this month's targets. */
+  targetPending: boolean;
   error: string;
 };
 
@@ -7832,8 +7834,8 @@ export type TargetProgress = {
   }[];
   note: string;
   active_month: string;
-  is_current_month: boolean;
-  stale_target_warning?: string;
+  /** True while Ata has not approved this month: every target is zero and no target pay is worked out. */
+  target_pending: boolean;
 };
 
 // ---- lib/live/transport-moves-feed ----
@@ -8244,7 +8246,12 @@ export type ValidPlan = { period: string; tier: PlanTier; stores: Record<string,
 export type TargetsDoc = Record<string, unknown> & {
   store_map?: Record<string, string>;
   months?: Record<string, Record<string, unknown>>;
+  /** Targets somebody other than Ata typed, by month. Nothing reads them as a target until Ata approves them. */
+  proposed?: Record<string, TargetProposal>;
 };
+
+export type ProposedTarget = { target: number; by: string; at: string };
+export type TargetProposal = { by: string; at: string; reason: string; source: string; stores: Record<string, ProposedTarget>; ecom: ProposedTarget | null };
 
 /**
  * Writes an approved month into the targets document. A future month is stored as 'proposed' (the promote-month job
@@ -8288,6 +8295,7 @@ export type CeoDecision = {
   stores: Record<string, PlanRow>;
   ecom: ValidPlan["ecom"];
   delta_pct: number | null;
+  /** "set" is only in old records: numbers typed by somebody who does not approve, before those became proposals. */
   status: "approved" | "set";
   note: string | null;
   by: string;

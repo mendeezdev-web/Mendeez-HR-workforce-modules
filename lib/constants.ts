@@ -212,6 +212,8 @@ export const TARGETS_ERRORS: Record<string, string> = {
   empty: "Enter a target for at least one shop.",
   ecom: "The e-com target must be a whole number of rupees, or blank.",
   nothing: "There is no current plan for that month to withdraw. Nothing was changed.",
+  noproposal: "That proposal is no longer waiting. Nothing was changed.",
+  over: "That month is over, so its targets are not changed any more. You can turn the proposal down.",
 };
 
 // ---- app/config/ecom-targets/page ----
@@ -928,6 +930,8 @@ export const STAFF_VIEW_LABEL: Record<StaffView, string> = { rank: "Ranking", co
 export const TARGETS_TARGETS_ERRORS: Record<string, string> = {
   month: "Targets can be set for this month and the next two only.",
   read: "The targets could not be read, so nothing was saved. Try again in a minute.",
+  reason: "Write why, so Ata can decide. Nothing was saved.",
+  same: "These are the numbers already saved. Nothing was changed.",
   ecom: "The e-com target must be a whole number of rupees, or blank.",
   empty: "Enter a target for at least one shop.",
   apply: "The targets could not be applied. Nothing was saved.",

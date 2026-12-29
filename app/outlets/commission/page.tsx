@@ -17,6 +17,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { monthUsable } from "@/lib/cron/promote-month";
 import { pickShop } from "@/lib/access-shops";
 import { payFeed, payScope } from "@/lib/pay-scope";
 import { requireUser } from "@/lib/session";
@@ -54,7 +55,7 @@ const CLOSE_NOTES: Record<string, string> = {
   closenotover: "That month is not over yet. A month is closed after its last day.",
   closeearly: "Last month can be closed from the 2nd. On the 1st GTech is still taking the last day’s bills.",
   closeclosed: "That month is already closed. To work it out again, open it and use Close again.",
-  closenotargets: "The targets setting has no such month, so there is nothing to close.",
+  closenotargets: "That month has no targets approved by Ata, so there is nothing to close.",
   closefail: "The month could not be worked out or stored just now. Nothing was closed; try again in a minute.",
   reclosemonth: "Choose a closed month to close again.",
   recloseold: "Only the newest closed month can be closed again.",
@@ -103,7 +104,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
     error = askedMonth ? "That closed month could not be read just now." : "The commission feed did not answer. The GTech SQL login may be blocked from this PC.";
   }
   const finance = !shopLock(email) && CASH_FINANCE_ROLES.has(person(email)?.role || "");
-  const toClose = finance && closedList ? monthsToClose(pktToday(), closedList.map((row) => row.month), Object.keys(((await readTargetsConfig().catch(() => null))?.months || {}) as Record<string, unknown>)) : [];
+  const toClose = finance && closedList ? monthsToClose(pktToday(), closedList.map((row) => row.month), Object.entries(((await readTargetsConfig().catch(() => null))?.months || {}) as Record<string, { approved?: boolean }>).filter(([, row]) => monthUsable(row)).map(([m]) => m)) : [];
   // only the newest closed month can be closed again; every earlier statement of it is listed with the reason
   const mayReclose = finance && !!stored && closedList?.map((row) => row.month).sort().pop() === stored.month;
   const recloses = finance && stored ? await listRecloses(stored.month) : [];
@@ -208,6 +209,9 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
         </form>
       ) : null}
       {error ? <Card className="mt-4"><CardContent>{error}</CardContent></Card> : null}
+      {feed?.target_pending ? (
+        <Card className="mt-4"><CardContent><span className="font-medium">Target pending.</span> Ata has not approved this month&apos;s targets yet, so the head-office reward and the manager reward wait and show as 0. Sales and till cash are counted as usual.</CardContent></Card>
+      ) : null}
       {feed ? (
         <>
           <ReadMore

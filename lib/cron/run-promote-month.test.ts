@@ -73,27 +73,15 @@ describe("the 1 January promotion", () => {
     expect(db.pushes).toHaveLength(1);
   });
 
-  it("set only: January goes live, and both the job and the check say it is not approved", async () => {
+  it("typed but not approved: January does not go live, and the job and the check both alert", async () => {
     start({ ...JAN, approved: false, set_by: "retail-head" });
     await promoteMonthReply(JOB_TIME);
-    expect(month("2027-01")).toMatchObject({ status: "active", approved: false });
+    expect(db.writes).toBe(0);
+    expect(month("2027-01")).toMatchObject({ status: "proposed", approved: false });
+    expect(month("2026-12")?.status).toBe("active");
     await promoteMonthCheckReply(CHECK_TIME);
     expect(db.pushes).toHaveLength(2);
-    for (const p of db.pushes) {
-      expect(p.priority).toBe("high");
-      expect(p.body).toContain("2027-01 is set but not approved.");
-    }
-  });
-
-  it.each([
-    ["missing", undefined, "There are no targets for 2027-01."],
-    ["only proposed", { ...JAN, approved: false }, "2027-01 is not approved, and nobody has set it."],
-  ])("%s: nothing is written, December stays live, and an alert goes out", async (_name, january, text) => {
-    start(january);
-    expect((await promoteMonthReply(JOB_TIME)).body).toMatchObject({ action: "none" });
-    expect(db.writes).toBe(0);
-    expect(month("2026-12")?.status).toBe("active");
-    expect(db.pushes).toEqual([{ title: "2027-01 targets are NOT live", body: text, priority: "high" }]);
+    for (const push of db.pushes) expect(push.body).toContain("not approved by Ata");
   });
 
   it("second run: writes nothing and sends nothing", async () => {

@@ -3,7 +3,7 @@
 // finance-dashboard/api/ceo/decision.js. The shops' recommended numbers come from the stored projection, never from the form.
 
 import { PLAN_MONTH, TIERS } from "@/lib/constants";
-import type { CeoDecision, MonthTargets, PlanInput, PlanRecs, PlanRow, PlanTier, TargetsDoc, ValidPlan } from "@/lib/types";
+import type { CeoDecision, MonthTargets, PlanInput, PlanRecs, PlanRow, PlanTier, TargetProposal, TargetsDoc, ValidPlan } from "@/lib/types";
 
 const whole = (text: string): number | null => {
   const t = text.replace(/,/g, "").trim();
@@ -41,33 +41,84 @@ export function planRetailTotal(plan: ValidPlan): number {
   return Object.values(plan.stores).reduce((a, s) => a + s.decided, 0);
 }
 
+/** What a proposal would approve, as one text. The form carries it, so an approval never covers a number Ata did not see. */
+export function proposalPrint(p: TargetProposal): string {
+  const shops = Object.keys(p.stores).sort().map((code) => `${code}:${p.stores[code].target}`);
+  return [...shops, `ecom:${p.ecom?.target ?? ""}`].join("|");
+}
+
+/** The proposal as a plan, ready to be applied by Ata's approval. */
+export function planOfProposal(period: string, p: TargetProposal): ValidPlan {
+  return {
+    period,
+    tier: "custom",
+    stores: Object.fromEntries(Object.entries(p.stores).map(([code, v]) => [code, { recommended: null, decided: v.target }])),
+    ecom: p.ecom ? { recommended: null, decided: p.ecom.target } : null,
+  };
+}
+
+/** Takes a month's proposal out of the document: approved, or turned down. */
+export function dropProposal(targets: TargetsDoc, period: string): TargetsDoc {
+  const t = structuredClone(targets);
+  if (t.proposed) delete t.proposed[period];
+  return t;
+}
+
 /**
- * Writes a plan into the targets document. `approver` says whether the caller may approve targets (the CEO room). When
- * it is false the numbers are saved as SET by the caller: nobody is stamped as approver, and an approval given earlier
- * is withdrawn when a number changes, because the approved numbers are no longer the ones in the document. The month is
- * still used (see monthUsable), so a set month reaches the shops; the CEO page lists it until it is approved.
+ * Keeps the numbers of somebody who does not approve targets beside the months, in `proposed`. No month is touched: not
+ * its targets, not its status, not another month. Shops proposed earlier stay proposed; typing the approved number again
+ * takes that shop out of the proposal.
+ */
+function propose(targets: TargetsDoc, plan: ValidPlan, opts: { caller: string; now: string; reason: string; source: string }): TargetsDoc {
+  const t = structuredClone(targets);
+  const mo = t.months?.[plan.period] as (MonthTargets & { approved?: boolean }) | undefined;
+  const approved = (code: string) => (mo?.approved === true ? Number((mo.retail?.stores || []).find((s) => s.code === code)?.target) || 0 : 0);
+  const earlier = t.proposed?.[plan.period];
+  const stores = { ...(earlier?.stores ?? {}) };
+  let ecom = earlier?.ecom ?? null;
+  let changed = false;
+  for (const [code, v] of Object.entries(plan.stores)) {
+    if (v.decided === (stores[code]?.target ?? approved(code))) continue;
+    changed = true;
+    if (v.decided === approved(code)) delete stores[code];
+    else stores[code] = { target: v.decided, by: opts.caller, at: opts.now };
+  }
+  if (plan.ecom) {
+    const now = mo?.approved === true ? Number(mo.ecom?.target) || 0 : 0;
+    if (plan.ecom.decided !== (ecom?.target ?? now)) {
+      changed = true;
+      ecom = plan.ecom.decided === now ? null : { target: plan.ecom.decided, by: opts.caller, at: opts.now };
+    }
+  }
+  if (!changed) return t;
+  t.proposed = { ...(t.proposed ?? {}) };
+  if (Object.keys(stores).length || ecom) t.proposed[plan.period] = { by: opts.caller, at: opts.now, reason: opts.reason.trim().slice(0, 1000), source: opts.source, stores, ecom };
+  else delete t.proposed[plan.period];
+  return t;
+}
+
+/**
+ * Writes a plan into the targets document. Only with `approver: true` (Ata) does it reach the month: its targets, its
+ * approval and, for the current month, its status. Without it the numbers are only proposed (see propose).
  */
 export function applyPlan(
   targets: TargetsDoc,
   plan: ValidPlan,
-  opts: { caller: string; now: string; nowMonth: string; tierLabel?: string; approver?: boolean; source?: string },
+  opts: { caller: string; now: string; nowMonth: string; tierLabel?: string; approver?: boolean; source?: string; reason?: string },
 ): TargetsDoc {
-  const approver = opts.approver !== false;
+  for (const code of Object.keys(plan.stores)) {
+    if (!targets.store_map?.[code]) throw new Error(`"${code}" is not a store code in targets: nothing was applied`);
+  }
+  if (opts.approver !== true) return propose(targets, plan, { caller: opts.caller, now: opts.now, reason: opts.reason ?? "", source: opts.source ?? "typed" });
   const t = structuredClone(targets);
   if (!t.months) throw new Error("targets has no months");
   const map = t.store_map || {};
-  for (const code of Object.keys(plan.stores)) {
-    if (!map[code]) throw new Error(`"${code}" is not a store code in targets: nothing was applied`);
-  }
   const { period, caller, now } = { ...opts, period: plan.period };
   const future = period > opts.nowMonth;
   if (!t.months[period]) {
     t.months[period] = { label: period, status: future ? "proposed" : "active", approved: false, retail: { total: 0, stores: [] }, ecom: { target: 0 } };
   }
   const mo = t.months[period] as MonthTargets;
-  const changed =
-    Object.entries(plan.stores).some(([code, v]) => Number((mo.retail?.stores || []).find((s) => s.code === code)?.target) !== v.decided) ||
-    (plan.ecom != null && Number(mo.ecom?.target) !== plan.ecom.decided);
   if (!future) {
     for (const [k, m] of Object.entries(t.months)) {
       if (PLAN_MONTH.test(k) && k !== period && m && (m as { status?: string }).status === "active") (m as { status: string }).status = "closed";
@@ -76,25 +127,13 @@ export function applyPlan(
   } else if (mo.status !== "active") {
     mo.status = "proposed";
   }
-  if (approver) {
-    mo.approved = true;
-    mo.approved_by = caller;
-    mo.approved_at = now;
-    delete mo.approval_withdrawn;
-  } else {
-    if (mo.approved && changed) {
-      mo.approval_withdrawn = { approved_by: mo.approved_by ?? null, at: now, by: caller };
-      mo.approved = false;
-      delete mo.approved_by;
-      delete mo.approved_at;
-    }
-    mo.approved = mo.approved === true;
-    mo.set_by = caller;
-    mo.set_at = now;
-  }
+  mo.approved = true;
+  mo.approved_by = caller;
+  mo.approved_at = now;
+  delete mo.approval_withdrawn;
   mo.applied_at = now;
   mo.tier = plan.tier;
-  mo.source = opts.source || (approver ? "projection" : "typed");
+  mo.source = opts.source || "projection";
   mo.retail = mo.retail || { total: 0, stores: [] };
   mo.retail.stores = mo.retail.stores || [];
 
@@ -133,21 +172,23 @@ export function applyPlan(
 
   if (plan.ecom) {
     const prevEcom = Number(mo.ecom?.target) || 0;
-    if (approver) {
-      mo.ecom = { ...(mo.ecom || {}), target: plan.ecom.decided, recommended: plan.ecom.recommended, status: "approved", approved_by: caller, set_at: now };
-    } else if (prevEcom !== plan.ecom.decided || !mo.ecom) {
-      const { approved_by: _was, ...rest } = (mo.ecom || {}) as Record<string, unknown>;
-      void _was;
-      mo.ecom = { ...rest, target: plan.ecom.decided, recommended: plan.ecom.recommended, status: "set", set_by: caller, set_at: now };
-    }
+    mo.ecom = { ...(mo.ecom || {}), target: plan.ecom.decided, recommended: plan.ecom.recommended, status: "approved", approved_by: caller, set_at: now };
     if (prevEcom > 0 && prevEcom !== plan.ecom.decided) mo.ecom.changes = [...(mo.ecom.changes || []), { prev: prevEcom, at: now, by: caller }];
+  }
+
+  // Ata has decided these shops, so what somebody proposed for them is answered. Other shops stay proposed.
+  const waiting = t.proposed?.[period];
+  if (waiting) {
+    for (const code of Object.keys(plan.stores)) delete waiting.stores[code];
+    if (plan.ecom) waiting.ecom = null;
+    if (!Object.keys(waiting.stores).length && !waiting.ecom) delete t.proposed![period];
   }
   return t;
 }
 
 /**
  * Approves a month exactly as it stands in the document: no number changes, only the approval stamp. For a month that
- * somebody set without being an approver. Throws when the month has no shop targets.
+ * somebody set without being an approver, before such numbers became proposals. Throws when it has no shop targets.
  */
 export function approveMonthAsSet(targets: TargetsDoc, month: string, opts: { caller: string; now: string }): TargetsDoc {
   const t = structuredClone(targets);
@@ -175,9 +216,9 @@ export function planOfMonth(targets: TargetsDoc, month: string): ValidPlan {
 
 /**
  * The record of intent: the number chosen next to the number suggested. An earlier decision for the same month is kept,
- * marked. `status` is "set" when the person who typed it is not an approver.
+ * marked.
  */
-export function decisionRecord(plan: ValidPlan, recommendedTotal: number | null, opts: { by: string; at: string; note: string; status?: "approved" | "set" }) {
+export function decisionRecord(plan: ValidPlan, recommendedTotal: number | null, opts: { by: string; at: string; note: string }) {
   const decided = planRetailTotal(plan);
   const record: CeoDecision = {
     id: `plan:${plan.period}`,
@@ -190,7 +231,7 @@ export function decisionRecord(plan: ValidPlan, recommendedTotal: number | null,
     stores: plan.stores,
     ecom: plan.ecom,
     delta_pct: recommendedTotal ? Number((((decided / recommendedTotal) - 1) * 100).toFixed(1)) : null,
-    status: opts.status ?? "approved",
+    status: "approved",
     note: opts.note.trim().slice(0, 1000) || null,
     by: opts.by,
     at: opts.at,

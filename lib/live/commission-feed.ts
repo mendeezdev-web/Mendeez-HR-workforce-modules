@@ -10,7 +10,7 @@ import { getRetailPeople } from "@/lib/live/retail-people-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { listRosterMonths } from "@/lib/records/roster";
 import { sqlText } from "@/lib/services/sql";
-import { activeMonth, pakistanNow } from "@/lib/cron/promote-month";
+import { monthUsable, payMonth, pakistanNow } from "@/lib/cron/promote-month";
 
 /**
  * Commission v2 - the port of finance-dashboard/tools/refresh_commission_v2.ps1, which wrote
@@ -429,10 +429,11 @@ async function build(replay?: string): Promise<CommissionFeedPack> {
   const targets = (await readTargetsConfig()) || {};
   const v2 = (targets.commission_v2 || {}) as V2;
   const months = (targets.months || {}) as Record<string, RawRecord>;
-  if (replay && !months[replay]) throw new Error(`The targets setting has no month ${replay}`);
-  const activeKey = replay || activeMonth(months as Record<string, { status?: string; approved?: boolean }>, pakistanNow(new Date()).month);
-  if (!activeKey) throw new Error("No active month in the targets setting");
-  const monthRow = months[activeKey] || {};
+  if (replay && !monthUsable(months[replay])) throw new Error(`The targets of ${replay} are not approved, so it has no pay`);
+  const paid = replay ? { month: replay, row: months[replay], pending: false } : payMonth(months, pakistanNow(new Date()).month);
+  if (!paid) throw new Error("No approved month in the targets setting");
+  const activeKey = paid.month;
+  const monthRow = paid.row;
   const retail = (monthRow.retail || {}) as { stores?: RawRecord[] };
   const stores = Array.isArray(retail.stores) ? retail.stores : [];
   const storeCodes = stores.map((store) => text(store.code)).filter(Boolean);
@@ -957,6 +958,7 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
   const feed: CommissionFeed = {
     generated,
     month: activeKey,
+    target_pending: paid.pending,
     model: "commission_v2",
     preview: false,
     commission_locked: false,
@@ -1047,8 +1049,10 @@ export async function getBillsRecent(): Promise<{
   const targets = (await readTargetsConfig()) || {};
   const v2 = (targets.commission_v2 || {}) as V2;
   const months = (targets.months || {}) as Record<string, RawRecord>;
-  const activeKey = activeMonth(months as Record<string, { status?: string; approved?: boolean }>, pakistanNow(new Date()).month);
-  const monthRow = months[activeKey] || {};
+  // a till reward does not depend on a target, so bills can still be looked up while the month waits for approval
+  const paid = payMonth(months, pakistanNow(new Date()).month);
+  const activeKey = paid?.month ?? "";
+  const monthRow = paid?.row ?? {};
   const stores = ((monthRow.retail || {}) as { stores?: RawRecord[] }).stores || [];
   const storeCodes = stores.map((store) => text(store.code)).filter(Boolean);
   const model = modelOf(v2, activeKey);
