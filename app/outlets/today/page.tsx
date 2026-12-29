@@ -1,18 +1,22 @@
-import type { RetailSale, SaleShop } from "@/lib/types";
+import type { SaleShop } from "@/lib/types";
+import { Suspense } from "react";
+import { BlockLoading } from "@/components/block-loading";
 import { NavMenu } from "@/components/nav-menu";
 import { FallbackNote } from "@/components/fallback-note";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
-import { SaleByShop, SaleShopCard, SaleStopped } from "@/components/sale-board";
+import { SaleByShop, SaleShopCard } from "@/components/sale-board";
+import { BigLinks, Checklist, ShopToday } from "@/components/today";
 import { Card, CardContent } from "@/components/ui/card";
-import { requireModule, shopLock } from "@/lib/access";
-import { pickShop, scopedCodes, scopedShopsOrLeave } from "@/lib/access-shops";
+import { requireModule } from "@/lib/access";
+import { canSeeShop, pickShop, scopedCodes, scopedShopsOrLeave } from "@/lib/access-shops";
 import { dbConfigured } from "@/lib/api/gtech";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { combinedShop, getRetailSale } from "@/lib/live/retail-sale";
 import { getShopTables } from "@/lib/live/red-november-tables";
+import { getShopChecklist, getTodayBoard } from "@/lib/live/today";
 import { campaignLive } from "@/lib/sale-campaign";
-import { shopByCode } from "@/lib/shops";
+import type { TodayBoard } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -24,45 +28,25 @@ function money(value: number | null | undefined) {
   return "Rs " + pkr.format(Math.round(value));
 }
 
-
+// Today for the shops: the home page of every shop login. The board and the checklist run on the calendar; the sale's own
+// parts come under them, only while a campaign is live.
 export default async function OutletTodayPage({ searchParams }: { searchParams: Promise<{ shop?: string }> }) {
   const email = await requireModule("outlets");
   const raw = await searchParams;
-  const locked = shopLock(email);
   // sales figures: a regional manager sees both territories here, as in the old app
   const shops = await scopedShopsOrLeave(email, true);
   // "All shops" (every shop this person may see, added up) is the default for anyone with more than one shop.
   const allView = shops.length > 1 && (!raw.shop || raw.shop === "all");
   const chosen = allView ? null : pickShop(shops, raw.shop);
-
-  let data: RetailSale | null = null;
-  let combined: SaleShop | undefined;
-  let error = "";
-  if (!dbConfigured()) error = "The GTech SQL login is not set. The numbers stay blank until it is.";
-  else {
-    try {
-      data = await getRetailSale();
-      if (!data) error = "The sale setup is not available.";
-      else if (allView) {
-        // Head office adds up the whole board; anyone narrower gets a board of only their own shops.
-        const codes = await scopedCodes(email, true);
-        const board = codes ? await getRetailSale(codes) : data;
-        if (board && board.shops.length) combined = combinedShop(board);
-      }
-    } catch {
-      error = "GTech did not answer. The numbers are not shown.";
-    }
-  }
-
-  // The red tables belong to the campaign: with none live (or its setup unread) the page leaves them out.
-  const live = data ? campaignLive(data) : false;
-  const mine: SaleShop | undefined = allView ? combined : data?.shops.find((s) => s.code === chosen?.code);
+  const name = chosen ? chosen.name : `All shops (${shops.length})`;
+  const configured = dbConfigured();
+  // started before the header is drawn, so its refresh button knows the feeds
+  const board = configured ? getTodayBoard(chosen ? [chosen.code] : shops.map((s) => s.code)) : null;
 
   return (
     <Shell title="Today" email={email}>
-      <FallbackNote text={live ? fallbackFor("red-november-tables") : null} />
       {shops.length > 1 ? (
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="mb-4 flex flex-wrap items-center gap-3">
           <NavMenu
             label="Shop"
             items={[
@@ -72,17 +56,63 @@ export default async function OutletTodayPage({ searchParams }: { searchParams: 
           />
         </div>
       ) : null}
-      {error ? <Card className="mt-4"><CardContent>{error}</CardContent></Card> : null}
-      {data ? <SaleStopped data={data} /> : null}
-      {data && !mine ? <p className="mt-4 text-sm text-muted-foreground">{allView ? "No figures for your shops yet." : "No figures for this shop yet."}</p> : null}
-      {data && mine ? (
-        <>
-          <SaleShopCard data={data} shop={mine} ranked={data.shops.filter((s) => s.rank).length} />
-          <SaleByShop shops={data.shops} live={live} highlight={mine.code} />
-        </>
+      {board ? (
+        <Suspense key={chosen?.code || "all"} fallback={<BlockLoading label="Today's sales" kind="dashboard" />}>
+          <BoardPart board={board} name={name} checkShop={chosen && (await canSeeShop(email, chosen.code)) ? chosen.code : null} />
+        </Suspense>
+      ) : (
+        <Card><CardContent>The GTech SQL login is not set. The numbers stay blank until it is.</CardContent></Card>
+      )}
+      {chosen ? <BigLinks links={[{ href: `/outlets?shop=${chosen.code}`, label: "My Outlet" }, { href: `/outlets/reports?shop=${chosen.code}`, label: "Shop reports" }]} /> : null}
+      {configured ? (
+        <Suspense fallback={null}>
+          <SalePart email={email} chosen={chosen?.code || null} />
+        </Suspense>
       ) : null}
-      {!live ? null : chosen ? <TablesSection shop={chosen.code} /> : <p className="mt-8 text-sm text-muted-foreground">Pick a shop in the Shop menu to see its red tables.</p>}
     </Shell>
+  );
+}
+
+async function BoardPart({ board, name, checkShop }: { board: Promise<TodayBoard>; name: string; checkShop: string | null }) {
+  return (
+    <ShopToday
+      board={await board}
+      name={name}
+      shopHref={(code) => `/outlets/today?shop=${code}`}
+      checklist={
+        checkShop ? (
+          <Suspense fallback={<BlockLoading label="Today's checklist" kind="tiles" />}>
+            <ChecklistPart code={checkShop} />
+          </Suspense>
+        ) : null
+      }
+    />
+  );
+}
+
+async function ChecklistPart({ code }: { code: string }) {
+  return <Checklist lines={await getShopChecklist(code)} />;
+}
+
+/** The sale's banner, zone split, table of shops and red tables. Nothing at all when no campaign is live. */
+async function SalePart({ email, chosen }: { email: string; chosen: string | null }) {
+  const data = await getRetailSale().catch(() => null);
+  if (!data) return <p className="mt-8 text-sm text-muted-foreground">The sale setup is not available. If a sale is on, its tables are not shown.</p>;
+  if (!campaignLive(data)) return null;
+  let mine: SaleShop | undefined = data.shops.find((s) => s.code === chosen);
+  if (!chosen) {
+    // Head office adds up the whole board; anyone narrower gets a board of only their own shops.
+    const codes = await scopedCodes(email, true);
+    const board = codes ? await getRetailSale(codes).catch(() => null) : data;
+    if (board?.shops.length) mine = combinedShop(board);
+  }
+  return (
+    <>
+      <FallbackNote text={fallbackFor("red-november-tables")} />
+      {mine ? <SaleShopCard data={data} shop={mine} /> : null}
+      <SaleByShop shops={data.shops} live highlight={mine?.code} />
+      {chosen ? <TablesSection shop={chosen} /> : <p className="mt-8 text-sm text-muted-foreground">Pick a shop in the Shop menu to see its red tables.</p>}
+    </>
   );
 }
 

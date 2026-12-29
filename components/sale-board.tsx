@@ -1,7 +1,7 @@
 // The sale scoreboard laid out as the old app's Red November / Winter Sale board (finance-dashboard lib/rednov.js):
 // a red banner, compact tiles with coloured percentage pills, South / Central chips with their own tiles, the day-by-day
 // bar chart, the By shop table with a zone-split bar, the red-table best and slowest sellers, and the build line.
-// SaleShopCard is the old My Outlet card for one shop. Server components only: the chips are link tabs.
+// SaleShopCard is the sale's part of a shop's Today page. Server components only: the chips are link tabs.
 import type { CSSProperties } from "react";
 import type { RetailSale, SaleShop } from "@/lib/types";
 import { LinkTabs } from "@/components/link-tabs";
@@ -432,82 +432,24 @@ export function SaleBoard({ data, area, href }: { data: RetailSale; area: string
   );
 }
 
-/** The old My Outlet card for one shop (or "All shops" added up): tiles, the zone split, the red tables line, its chart. */
-export function SaleShopCard({ data, shop, ranked }: { data: RetailSale; shop: SaleShop; ranked: number }) {
-  const live = campaignLive(data);
+/** The sale's own part of a shop's page (or "All shops" added up): the banner, the zone split and the red tables line. The
+ *  sales figures are on the page's board above it, so they are not repeated here. Nothing when no campaign is live. */
+export function SaleShopCard({ data, shop }: { data: RetailSale; shop: SaleShop }) {
+  if (!campaignLive(data)) return null;
   return (
-    <div className="text-[13px]">
-      <section className="mt-3">
-        <Card className="py-0">
-          <CardContent className="px-4 py-3.5">
-            <div className="mb-2 text-sm font-bold">
-              {live ? `🔴 ${data.name ? `${data.name} · ` : ""}` : ""}{shop.name}
-            </div>
-            <SaleBanner data={data} />
-            <div className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-2.5">
-              <Tile label="Today" value={k(shop.today.net)}>
-                {shop.today.target ? (
-                  <>
-                    target {k(shop.today.target)} <Pill value={shop.today.pct} />
-                  </>
-                ) : (
-                  "no target yet"
-                )}
-              </Tile>
-              <Tile label="Bills today" value={shop.today.bills}>
-                avg bill {rs(shop.today.atv)} · {shop.today.upt == null ? "—" : shop.today.upt} items
-              </Tile>
-              <Tile label="Yesterday" value={k(shop.yesterday.net)}>
-                {shop.yesterday.target ? (
-                  <>
-                    target {k(shop.yesterday.target)} <Pill value={shop.yesterday.pct} />
-                  </>
-                ) : (
-                  `${shop.yesterday.bills} bills`
-                )}
-              </Tile>
-              <Tile label="Month so far" value={k(shop.month.net)}>
-                {shop.month.target ? (
-                  <>
-                    of {k(shop.month.target)} · pace <Pill value={shop.month.pace} />
-                  </>
-                ) : (
-                  `${shop.month.bills} bills`
-                )}
-              </Tile>
-              {shop.rank ? (
-                <Tile
-                  label="Rank"
-                  value={
-                    <>
-                      #{shop.rank} <span className="text-[13px] font-semibold">of {ranked}</span>
-                    </>
-                  }
-                >
-                  by pace
-                </Tile>
-              ) : null}
-              {shop.month.need != null ? (
-                <Tile label="Need a day" value={k(shop.month.need)}>
-                  to finish the month on target
-                </Tile>
-              ) : null}
-            </div>
-            {live ? (
-              <>
-                <div className="mb-1.5 text-xs text-muted-foreground">
-                  What sold this month: <ZoneKey zones={shop.zones} />
-                </div>
-                <ZoneBar zones={shop.zones} />
-                <div className="mb-2.5 mt-2.5 text-xs text-muted-foreground">
-                  Red tables: {shop.redSold} sold since launch, {shop.redLeft} left in the shop. Refill the tables at opening and at 4 pm; ask for sizes through Demand before 6 pm.
-                </div>
-              </>
-            ) : null}
-            <SaleChart series={shop.series || []} />
-          </CardContent>
-        </Card>
-      </section>
-    </div>
+    <section className="mt-7 text-[13px]">
+      <Card className="py-0">
+        <CardContent className="px-4 py-3.5">
+          <SaleBanner data={data} />
+          <div className="mb-1.5 text-xs text-muted-foreground">
+            What sold this month, {shop.name}: <ZoneKey zones={shop.zones} />
+          </div>
+          <ZoneBar zones={shop.zones} />
+          <div className="mt-2.5 text-xs text-muted-foreground">
+            Red tables: {shop.redSold} sold since launch, {shop.redLeft} left in the shop. Refill the tables at opening and at 4 pm; ask for sizes through Demand before 6 pm.
+          </div>
+        </CardContent>
+      </Card>
+    </section>
   );
 }

@@ -28,7 +28,7 @@ const { canOpen, canWriteFinance, homeFor, navFor, requireCash, requireModule, r
 const { canUseUploader } = await import("@/lib/uploader-access");
 const { mayWriteShopify } = await import("@/lib/live/shopify-write");
 const { modulesOf } = await import("@/lib/access-roles");
-const { CASH_FINANCE_ROLES, DEMAND_DECIDER_ROLES, FLOAT_ROLES, MODULES, READ_ONLY_ROLES, REWARD_REVIEW_ROLES, ROLES, ROLE_IDS, SHOPS } = await import("@/lib/constants");
+const { CASH_FINANCE_ROLES, DEMAND_DECIDER_ROLES, FLOAT_ROLES, MODULES, READ_ONLY_ROLES, REWARD_REVIEW_ROLES, ROLES, ROLE_HOME, ROLE_IDS, SHOPS } = await import("@/lib/constants");
 
 const SHOP = SHOPS[0].code;
 const MODULE_IDS = MODULES.map((m) => m.id as string);
@@ -89,7 +89,7 @@ describe("every role against every screen", () => {
       it(`${role} (${locked ? "shop-locked" : "head office"}) opens exactly its screens`, async () => {
         const email = locked ? shop(role) : office(role);
         const want = expectedFor(role, locked);
-        const home = locked ? `/outlets?shop=${SHOP}` : homeFor(email);
+        const home = locked && want.includes("outlets") ? `/outlets/today?shop=${SHOP}` : homeFor(email);
         for (const id of MODULE_IDS) {
           expect(canOpen(email, id), `${role} ${id}`).toBe(want.includes(id));
           const got = await guard(email, id);
@@ -117,6 +117,8 @@ describe("every role against every screen", () => {
     for (const role of ROLE_IDS) {
       const home = homeFor(office(role));
       const mod = MODULES.find((m) => m.href === home);
+      // each role's line in ROLE_HOME is a page it can open, so the person really lands there
+      if (role !== "outlet") expect(home, role).toBe(ROLE_HOME[role]);
       if (mod) expect(canOpen(office(role), mod.id), role).toBe(true);
       else expect(home, role).toBe("/profile");
     }

@@ -2,8 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { prerender } from "react-dom/static";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RetailSale } from "@/lib/types";
+import type { RetailSale, RetailToday } from "@/lib/types";
+import { pktToday } from "@/lib/services/dates";
+import { buildToday } from "@/lib/today-board";
 
 // The sale campaign on the screens: its name and dates come from the `red_november` setting, the end date is never
 // shown, and with no campaign live the banner, the red tables and the zone split are gone while the figures stay.
@@ -55,10 +58,16 @@ vi.mock("@/lib/api/gtech", () => ({
     }),
   }),
 }));
+// Today's own feeds are tested in today-board.test.ts; here they are all unread, so only the sale's parts can speak.
+vi.mock("@/lib/live/today", () => ({
+  getTodayBoard: async (codes: string[]) =>
+    buildToday({ today: pktToday(), now: 13, codes, retail: { shops: [] } as unknown as RetailToday, month: { shops: [], net: 0 }, targets: { state: "none" }, weights: null, online: null, onlineHours: null, bills: [], days: [] }),
+  getShopChecklist: async () => [],
+}));
 vi.mock("@/lib/access", () => ({ requireModule: async () => "someone@example.com", shopLock: () => null }));
 vi.mock("@/lib/access-shops", () => {
   const shops = [{ code: SHOP, name: "Test shop" }];
-  return { scopedShopsOrLeave: async () => shops, scopedCodes: async () => undefined, pickShop: () => shops[0] };
+  return { scopedShopsOrLeave: async () => shops, scopedCodes: async () => undefined, pickShop: () => shops[0], canSeeShop: async () => true };
 });
 vi.mock("@/components/shell", () => ({ Shell: (p: { title: string; children: unknown }) => createElement("main", null, createElement("h1", null, p.title), p.children as ReactElement) }));
 vi.mock("@/components/link-tabs", () => ({ LinkTabs: () => null }));
@@ -86,16 +95,16 @@ async function board(): Promise<RetailSale> {
   return data;
 }
 
+/** The shop's page with every part that loads later waited for. */
+async function outletPage() {
+  const { prelude } = await prerender((await OutletTodayPage({ searchParams: Promise.resolve({}) })) as ReactElement);
+  return (await new Response(prelude).text()).replaceAll("<!-- -->", "");
+}
+
 async function screens() {
   const data = await board();
-  const page = (await OutletTodayPage({ searchParams: Promise.resolve({}) })) as ReactElement<{ children: ReactElement[] }>;
-  // The last child is the red-tables section, an async component: called by hand, because static markup cannot wait.
-  const children = page.props.children as unknown as ReactElement[];
-  const last = children[children.length - 1] as ReactElement<Record<string, unknown>> | null;
-  const tables = last && typeof last.type === "function" ? await (last.type as (p: unknown) => Promise<ReactElement>)(last.props) : null;
-  const shell = createElement("main", null, createElement("h1", null, (page.props as unknown as { title: string }).title), ...children.slice(0, -1));
   return {
-    outlet: renderToStaticMarkup(shell) + (tables ? renderToStaticMarkup(tables) : ""),
+    outlet: await outletPage(),
     sale: renderToStaticMarkup(createElement(SaleBoard, { data, area: "", href: () => "/retail/sale" })),
     retail: renderToStaticMarkup(createElement(RetailTodayBoard, { sale: data, error: "" })),
   };
@@ -175,8 +184,10 @@ describe("the screens", () => {
       expect(html).not.toMatch(CAMPAIGN_PARTS);
       expect(html).not.toContain("End of Year Sale");
       expect(html).not.toMatch(/\bended\b/i);
-      expect(html).toContain("These are not today");
     }
+    // the sale's own board stops with the sale and says so; the shop's page runs on the calendar and carries on
+    for (const html of [s.sale, s.retail]) expect(html).toContain("These are not today");
+    expect(s.outlet).not.toContain("These are not today");
     expect(s.outlet).toContain("Month so far");
     expect(s.sale).toContain("By shop");
   });
@@ -184,8 +195,8 @@ describe("the screens", () => {
   it("no setting at all: the page still opens and shows no campaign", async () => {
     vi.setSystemTime(new Date(LIVE));
     stored = null;
-    const page = (await OutletTodayPage({ searchParams: Promise.resolve({}) })) as ReactElement;
-    const html = renderToStaticMarkup(page);
+    const html = await outletPage();
+    expect(html).toContain("Month so far");
     expect(html).toContain("The sale setup is not available.");
     expect(html).not.toMatch(CAMPAIGN_PARTS);
   });
