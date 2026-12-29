@@ -52,7 +52,8 @@ FROM sold so FULL OUTER JOIN onhand oh ON oh.cobrand = so.cobrand AND oh.categor
 
 WITH S AS (${PLANNING_REPORTS_FEED_SALES})
 SELECT CAST(s.BillDate AS DATE) d, SUM(s.Qty) units, SUM(s.NetSale) net_sales,
-  SUM(s.TotalDiscount) disc, SUM(s.NetSale + s.TotalDiscount) gross
+  SUM(s.TotalDiscount) disc, SUM(s.NetSale + s.TotalDiscount) gross,
+  SUM(CASE WHEN s.SaleChannel = 'ecom' THEN s.NetSale ELSE 0 END) net_ecom
 FROM S s
 WHERE s.BillDate >= DATEADD(DAY,-60,CAST(GETDATE() AS DATE))
   AND s.Barcode NOT IN (SELECT Barcode FROM MasterData WHERE CoBrandName = 'Shopping Bags')
@@ -95,6 +96,7 @@ ORDER BY SUM(s.Qty) DESC;
       date: day(row.d),
       units: Math.round(n(row.units)),
       net_sales: Math.round(n(row.net_sales)),
+      net_ecom: Math.round(n(row.net_ecom)),
       discount_pkr: Math.round(disc),
       discount_pct: gross > 0 ? Math.round((1000 * disc) / gross) / 10 : 0,
     };

@@ -18,7 +18,7 @@ function num(value: unknown) {
 async function build(): Promise<GiftkarteFeed> {
   await getPool();
   const rows = await gtechRows(
-    `SELECT CONVERT(char(7), m.BillDate, 126) AS ym,
+    `SELECT CONVERT(char(7), m.BillDate, 126) AS ym, CONVERT(char(10), m.BillDate, 126) AS d, m.Location AS shop,
   ISNULL(m.CashAmount, 0) - ISNULL(m.ChangeDue, 0) AS cash, ISNULL(m.DRCRAmount, 0) AS card, ISNULL(s.net, 0) AS net
 FROM tblPosMst m
 LEFT JOIN (SELECT BillNo, SUM(NetSale) AS net FROM SalesBI GROUP BY BillNo) s ON s.BillNo = m.BillNo
@@ -41,6 +41,7 @@ WHERE m.Description LIKE 'Sales From GiftKarte%' AND m.BillDate >= ${sqlText(GIF
     generated: new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " "),
     since: GIFTKARTE_SINCE,
     bills: rows.length,
+    lines: rows.map((r) => ({ d: String(r.d ?? "").slice(0, 10), shop: String(r.shop ?? "").trim(), net: Math.round(num(r.net)) })),
     months: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)),
   };
 }

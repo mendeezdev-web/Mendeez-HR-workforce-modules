@@ -43,6 +43,7 @@ export const FINANCE_GROUPS = [
     screens: [
       { id: "ad-budgets", href: "/finance/ad-budgets", label: "Ad budgets" },
       { id: "controls", href: "/finance/controls", label: "Control cards" },
+      { id: "tie-out", href: "/finance/tie-out", label: "Tie-out" },
       { id: "questions", href: "/finance/questions", label: "Questions" },
       { id: "commission", href: "/outlets/commission", label: "Commission" },
       { id: "rm-pay", href: "/finance/rm-pay", label: "RM pay" },

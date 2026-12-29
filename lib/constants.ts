@@ -74,6 +74,7 @@ import type {
   UsersStatus,
   GlReconBucket,
   FinanceInputs,
+  OldNewItem,
   WaGate,
   WaStatus,
 } from "./types";
@@ -5665,7 +5666,7 @@ export const WHATSAPP_REPLIES_TABLE = "app_whatsapp_replies";
 export const WHATSAPP_TYPES = [
   { id: "morning_brief", label: "Morning brief", to: "list", source: "The 08:00 brief job" },
   { id: "money_alert", label: "Alerts over Rs 50,000", to: "list", source: "The hourly alerts job, from the list on the CEO page" },
-  { id: "tieout_red", label: "Tie-out reds", to: "list", source: "" },
+  { id: "tieout_red", label: "Tie-out reds", to: "list", source: "The daily tie-out job, once a day for each check" },
   { id: "ad_verdict", label: "Ad verdicts", to: "list", source: "The hourly alerts job, once a day" },
   { id: "chase", label: "Chase messages", to: "person", source: "" },
   { id: "question", label: "Finance questions", to: "person", source: "Finance, Questions: when one is asked" },
@@ -6890,3 +6891,44 @@ export const NOTICES_WAIT_MS = 1500;
 export const NOTICES_SHOWN = 3;
 export const NOTICE_TITLE_MAX = 80;
 export const NOTICE_BODY_MAX = 300;
+
+// ---- tie-out (lib/finance/tie-out, lib/finance/old-new) ----
+
+export const TIEOUT_PAGE = "/finance/tie-out";
+export const TIEOUT_LINES_TABLE = "app_tieout_lines";
+export const TIEOUT_REASONS_TABLE = "app_tieout_reasons";
+
+/**
+ * A difference counts when it is above 0.3% or Rs 2,000, whichever is larger. Two feeds that disagree are red only when
+ * both were read within 45 minutes; otherwise GTech may have received bills in between, and the check is amber.
+ */
+export const TIEOUT_LIMIT = { pct: 0.3, rupees: 2000, sameRunMinutes: 45 };
+
+/** The pass mark of the old dashboard's switch-off: 10 working days inside 14 days. A working day is Monday to Saturday. */
+export const TIEOUT_RUN = { days: 14, needed: 10 };
+
+/** The daily job reads again every feed older than this, so all of them come from one run. */
+export const TIEOUT_FRESH_MS = 20 * 60_000;
+
+/**
+ * The old and the new figure must be read within 3 hours of each other. Online orders of past days are still booked while
+ * the office works (on 28 December the 24th and the 26th both rose during the day), so a later reading differs for that alone.
+ */
+export const TIEOUT_APART_MS = 3 * 3600_000;
+
+/** The page lists this many days of the old-against-new comparison. */
+export const TIEOUT_PAGE_DAYS = 31;
+
+export const TIEOUT_REASON = { min: 8, max: 500 };
+
+/** The read-only GitHub key for the old dashboard's repository. It is never used to write. */
+export const OLD_DASHBOARD_READ_KEY = "OLD_DASHBOARD_READ_TOKEN";
+
+export const OLD_NEW_ITEMS: Record<OldNewItem, string> = {
+  shops_day: "Shops, the day",
+  shops_month: "Shops, month to date",
+  online_day: "Online, the day",
+  online_month: "Online, month to date",
+  all_day: "All sales, the day",
+  all_month: "All sales, month to date",
+};
