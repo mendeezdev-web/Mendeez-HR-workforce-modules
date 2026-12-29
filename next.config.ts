@@ -70,6 +70,10 @@ const nextConfig: NextConfig = {
   // a staff till reward is saved with a photo of every bill and the card slip; each photo is shrunk on the phone first
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   env: { FEED_FORMAT: dataCodeFingerprint() },
+  // My Outlet > Today used to live here; old links and bookmarks keep working, with their ?shop=.
+  async redirects() {
+    return [{ source: "/outlets/red-november", destination: "/outlets/today", permanent: false }];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

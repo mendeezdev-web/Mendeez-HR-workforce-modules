@@ -777,7 +777,7 @@ export const PLANNING_VIEWS = [
 // ---- app/planning/push/page ----
 
 export const POOLS: { id: keyof Pools; label: string; key: "rn" | "b5" | "b3" | "sale" | "b2g1" }[] = [
-  { id: "rn", label: "Red November tables", key: "rn" },
+  { id: "rn", label: "Red tables", key: "rn" },
   { id: "b5", label: "5% bonus", key: "b5" },
   { id: "b3", label: "3% bonus", key: "b3" },
   { id: "sale", label: "Sale %", key: "sale" },
@@ -1034,7 +1034,7 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
     { title: "Roster", href: "/retail/roster" },
     { title: "Month targets", href: "/retail/targets" },
     { title: "My month", href: "/retail/month" },
-    { title: "Red November", href: "/retail/sale" },
+    { title: "Today", href: "/retail/sale" },
     { title: "Sale tables", href: "/retail/sale/tables" },
     { title: "Reports", href: "/retail/reports" },
   ],
@@ -1055,7 +1055,7 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
     { title: "Team", href: "/outlets/team" },
     { title: "Leaderboard", href: "/outlets/leaderboard" },
     { title: "Commission", href: "/outlets/commission" },
-    { title: "Red November", href: "/outlets/red-november" },
+    { title: "Today", href: "/outlets/today" },
     { title: "Shop reports", href: "/outlets/reports" },
   ],
   warehouse: [
@@ -2242,8 +2242,8 @@ export const CONFIG_KEYS = [
 
   // Retail and outlets
   { key: "complaints", label: "Complaints book" },
-  { key: "red_november", label: "Red November settings" },
-  { key: "red_november_offers", label: "Red November offers" },
+  { key: "red_november", label: "Sale campaign: name, dates, zones and prices" },
+  { key: "red_november_offers", label: "Sale campaign: offers" },
   { key: "outlet_demands", label: "Outlet demand book" },
 
   // Warehouse

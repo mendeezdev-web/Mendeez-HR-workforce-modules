@@ -8,6 +8,8 @@ import Link from "next/link";
 import { ReadMore } from "@/components/read-more";
 import { DayChart } from "@/components/retail-day-chart";
 import { LinkTabs } from "@/components/link-tabs";
+import { SaleStopped } from "@/components/sale-board";
+import { campaignLive } from "@/lib/sale-campaign";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
 import { Card, CardContent } from "@/components/ui/card";
@@ -55,6 +57,8 @@ export function RetailTodayBoard({ sale, error, areas = [] }: { sale: RetailSale
     );
   }
   const network = sale.network;
+  // the zone split and the red tables belong to the campaign: they go when none is live
+  const live = campaignLive(sale);
   const span = sale.preview ? "last 14 days" : "month so far";
   const lastDays = sale.days.slice(-7).reverse();
   return (
@@ -64,6 +68,7 @@ export function RetailTodayBoard({ sale, error, areas = [] }: { sale: RetailSale
         <Link href="/retail/sale" className="text-sm underline">Full sale board</Link>
       </div>
       <ReadMore text="Sales are after returns and include GST. Gift-card redemptions are out. Pace is the month so far against the target up to yesterday." lines={2} className="mt-1 text-sm text-muted-foreground" />
+      <SaleStopped data={sale} />
       {areas.length ? <LinkTabs label="Area" items={areas} className="mt-3" /> : null}
       <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-3">
         <Tile label="All shops · today" value={money(network.todayNet)} detail={network.todayTarget == null ? "No target yet" : `of ${money(network.todayTarget)} · ${rate(network.todayPct)}`} tone={tone(network.todayPct)} />
@@ -82,13 +87,13 @@ export function RetailTodayBoard({ sale, error, areas = [] }: { sale: RetailSale
       ) : null}
 
       <h3 className="mt-6 text-sm font-medium">Each shop today</h3>
-      <ReadMore text="Today's sales against the shop's day target. The zone split is the share of the shop's sales from the red tables, Buy 2 Get 1 and full price." lines={2} className="mt-1 text-sm text-muted-foreground" />
+      <ReadMore text={`Today's sales against the shop's day target.${live ? " The zone split is the share of the shop's sales from the red tables, Buy 2 Get 1 and full price." : ""}`} lines={2} className="mt-1 text-sm text-muted-foreground" />
       <Card className="mt-2 py-0">
         <CardContent className="px-0">
           <Table>
             <TableHeader>
               <TableRow>
-                {["Shop", "Today", "Target", "Of target", "Bills", "Month", "Pace", "Zone split"].map((head, index) => (
+                {["Shop", "Today", "Target", "Of target", "Bills", "Month", "Pace", ...(live ? ["Zone split"] : [])].map((head, index) => (
                   <TableHead key={head} className={index ? "text-right" : undefined}>{head}</TableHead>
                 ))}
               </TableRow>
@@ -103,7 +108,7 @@ export function RetailTodayBoard({ sale, error, areas = [] }: { sale: RetailSale
                   <TableCell className="text-right">{num.format(shop.today.bills)}</TableCell>
                   <TableCell className="text-right">{money(shop.month.net)}</TableCell>
                   <TableCell className={`text-right ${tone(shop.month.pace)}`}>{rate(shop.month.pace)}</TableCell>
-                  <TableCell className="text-right">{zoneText(shop)}</TableCell>
+                  {live ? <TableCell className="text-right">{zoneText(shop)}</TableCell> : null}
                 </TableRow>
               ))}
             </TableBody>
@@ -111,7 +116,7 @@ export function RetailTodayBoard({ sale, error, areas = [] }: { sale: RetailSale
         </CardContent>
       </Card>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className={cn("mt-6 grid gap-6", live && "lg:grid-cols-2")}>
         <div>
           <h3 className="text-sm font-medium">{sale.scoped && areas.some((item) => item.current && item.label !== "All shops") ? `${areas.find((item) => item.current)?.label}, day by day` : "All shops, day by day"}</h3>
           <ReadMore text={`Sales after returns, incl. GST, each day of the ${span}. The line on a bar is that day's target. The table is the last seven days: green is on target, amber within 15%, red below.`} lines={2} className="mt-1 text-sm text-muted-foreground" />
@@ -145,35 +150,37 @@ export function RetailTodayBoard({ sale, error, areas = [] }: { sale: RetailSale
             </CardContent>
           </Card>
         </div>
-        <div>
-          <h3 className="text-sm font-medium">Red tables · best sellers</h3>
-          <ReadMore text={`Units sold since launch.${sale.scoped ? "" : ` Red stock at the central warehouse ${num.format(sale.redCentral)}, online ${num.format(sale.redEcom)}.`}`} lines={2} className="mt-1 text-sm text-muted-foreground" />
-          <Card className="mt-2 py-0">
-            <CardContent className="px-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    {["Design", "Product", "Table price", "Sold", "Left"].map((head, index) => (
-                      <TableHead key={head} className={index > 1 ? "text-right" : undefined}>{head}</TableHead>
-                    ))}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {sale.top.slice(0, 10).map((row) => (
-                    <TableRow key={row.design}>
-                      <TableCell>{row.design}</TableCell>
-                      <TableCell>{row.name || "—"}</TableCell>
-                      <TableCell className="text-right">{row.price ? money(row.price) : "—"}</TableCell>
-                      <TableCell className="text-right">{num.format(row.sold)}</TableCell>
-                      <TableCell className="text-right">{num.format(row.onhand)}</TableCell>
+        {live ? (
+          <div>
+            <h3 className="text-sm font-medium">Red tables · best sellers</h3>
+            <ReadMore text={`Units sold since launch.${sale.scoped ? "" : ` Red stock at the central warehouse ${num.format(sale.redCentral)}, online ${num.format(sale.redEcom)}.`}`} lines={2} className="mt-1 text-sm text-muted-foreground" />
+            <Card className="mt-2 py-0">
+              <CardContent className="px-0">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      {["Design", "Product", "Table price", "Sold", "Left"].map((head, index) => (
+                        <TableHead key={head} className={index > 1 ? "text-right" : undefined}>{head}</TableHead>
+                      ))}
                     </TableRow>
-                  ))}
-                  {!sale.top.length ? <TableRow><TableCell colSpan={5} className="text-muted-foreground">Nothing yet.</TableCell></TableRow> : null}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </div>
+                  </TableHeader>
+                  <TableBody>
+                    {sale.top.slice(0, 10).map((row) => (
+                      <TableRow key={row.design}>
+                        <TableCell>{row.design}</TableCell>
+                        <TableCell>{row.name || "—"}</TableCell>
+                        <TableCell className="text-right">{row.price ? money(row.price) : "—"}</TableCell>
+                        <TableCell className="text-right">{num.format(row.sold)}</TableCell>
+                        <TableCell className="text-right">{num.format(row.onhand)}</TableCell>
+                      </TableRow>
+                    ))}
+                    {!sale.top.length ? <TableRow><TableCell colSpan={5} className="text-muted-foreground">Nothing yet.</TableCell></TableRow> : null}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          </div>
+        ) : null}
       </div>
     </section>
   );

@@ -5,6 +5,7 @@
 import type { CSSProperties } from "react";
 import type { RetailSale, SaleShop } from "@/lib/types";
 import { LinkTabs } from "@/components/link-tabs";
+import { campaignLive } from "@/lib/sale-campaign";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -111,37 +112,24 @@ export function ZoneBar({ zones }: { zones: SaleShop["zones"] }) {
   );
 }
 
+/** The campaign's banner: only while it is live, and never with its end date. */
 export function SaleBanner({ data }: { data: RetailSale }) {
-  let body: React.ReactNode;
-  if (data.preview) {
-    body = (
-      <>
-        <b className="text-red-600 dark:text-red-400">Preview.</b> The sale starts {dayLabel(data.launch)}; targets begin {dayLabel(data.from)}. Until then this shows the last two weeks of real sales with no targets.
-      </>
-    );
-  } else if (data.closed) {
-    body = (
-      <>
-        <b className="text-red-600 dark:text-red-400">{data.name}</b> ended {dayLabel(data.to)}.
-      </>
-    );
-  } else if (data.daysToLaunch > 0) {
-    body = (
-      <>
-        <b className="text-red-600 dark:text-red-400">{data.name}</b> starts {dayLabel(data.launch)} — {data.daysToLaunch} {data.daysToLaunch === 1 ? "day" : "days"} to go. Days before launch count at a lower pace.
-      </>
-    );
-  } else {
-    body = (
-      <>
-        <b className="text-red-600 dark:text-red-400">{data.name}</b> — {dayLabel(data.today)}
-        {data.daysLeft != null ? ` · ${data.daysLeft} ${data.daysLeft === 1 ? "day" : "days"} left in the month` : ""}
-      </>
-    );
-  }
+  if (!campaignLive(data)) return null;
   return (
     <Alert className="mb-3 border-red-500/35 bg-red-500/10 px-3">
-      <AlertDescription className="text-[13px] text-inherit">{body}</AlertDescription>
+      <AlertDescription className="text-[13px] text-inherit">
+        <b className="text-red-600 dark:text-red-400">{data.name || "The sale"}</b> — {dayLabel(data.today)}
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+/** The board holds its day at the setup's last day once that has passed, so the figures under "Today" are not today's. */
+export function SaleStopped({ data }: { data: RetailSale }) {
+  if (!data.closed) return null;
+  return (
+    <Alert variant="warning" role="status" className="mt-3 mb-3 px-3">
+      <AlertDescription className="text-[13px] text-inherit">These are not today&apos;s figures. The page stands still until head office renews the sale setup.</AlertDescription>
     </Alert>
   );
 }
@@ -298,14 +286,15 @@ export function SaleDayPanel({ data }: { data: RetailSale }) {
 const TH = "h-auto whitespace-nowrap border-b border-foreground/10 px-1.5 py-1.5 text-right text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground";
 const TD = "whitespace-nowrap border-b border-foreground/10 px-1.5 py-1 text-right tabular-nums";
 
-export function SaleByShop({ shops, highlight }: { shops: SaleShop[]; highlight?: string }) {
+/** `live`: a campaign is running, so the zone split and the red-table columns are shown. */
+export function SaleByShop({ shops, live, highlight }: { shops: SaleShop[]; live: boolean; highlight?: string }) {
   return (
     <Panel
       title="By shop"
       sub={
         <>
-          Sorted by pace (month so far against the target up to yesterday). Month includes today; My month counts full days only. Avg/day is the month&apos;s average sale a full day, today left out. Remaining is what is left of the month target, and its share of that target. Zone split = share of the shop&apos;s sales:
-          <ZoneKey />
+          Sorted by pace (month so far against the target up to yesterday). Month includes today; My month counts full days only. Avg/day is the month&apos;s average sale a full day, today left out. Remaining is what is left of the month target, and its share of that target.
+          {live ? <> Zone split = share of the shop&apos;s sales: <ZoneKey /></> : null}
         </>
       }
     >
@@ -324,10 +313,14 @@ export function SaleByShop({ shops, highlight }: { shops: SaleShop[]; highlight?
             <TableHead className={TH} title="Average sale a full day this month, today left out">Avg/day</TableHead>
             <TableHead className={TH}>Pace</TableHead>
             <TableHead className={TH}>Need/day</TableHead>
-            <TableHead className={`${TH} text-left`}>Zone split</TableHead>
-            <TableHead className={TH}>Red sold</TableHead>
-            <TableHead className={TH}>Red left</TableHead>
-            <TableHead className={TH}>Red sold %</TableHead>
+            {live ? (
+              <>
+                <TableHead className={`${TH} text-left`}>Zone split</TableHead>
+                <TableHead className={TH}>Red sold</TableHead>
+                <TableHead className={TH}>Red left</TableHead>
+                <TableHead className={TH}>Red sold %</TableHead>
+              </>
+            ) : null}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -353,12 +346,16 @@ export function SaleByShop({ shops, highlight }: { shops: SaleShop[]; highlight?
                 <Pill value={s.month.pace} />
               </TableCell>
               <TableCell className={TD}>{k(s.month.need)}</TableCell>
-              <TableCell className={`${TD} text-left`}>
-                <ZoneBar zones={s.zones} />
-              </TableCell>
-              <TableCell className={TD}>{s.redSold}</TableCell>
-              <TableCell className={TD}>{s.redLeft}</TableCell>
-              <TableCell className={TD}>{pc(s.sellThrough)}</TableCell>
+              {live ? (
+                <>
+                  <TableCell className={`${TD} text-left`}>
+                    <ZoneBar zones={s.zones} />
+                  </TableCell>
+                  <TableCell className={TD}>{s.redSold}</TableCell>
+                  <TableCell className={TD}>{s.redLeft}</TableCell>
+                  <TableCell className={TD}>{pc(s.sellThrough)}</TableCell>
+                </>
+              ) : null}
             </TableRow>
           );
           })}
@@ -412,7 +409,7 @@ export function SaleRedTables({ data }: { data: RetailSale }) {
 export function SaleFooter({ data }: { data: RetailSale }) {
   return (
     <p className="mt-1 text-xs text-muted-foreground">
-      Built {data.generated || "—"} · sales, zones and online read from GTech. Online books Sunday orders on Monday.
+      Built {data.generated || "—"} · sales and online read from GTech. Online books Sunday orders on Monday.
     </p>
   );
 }
@@ -420,14 +417,16 @@ export function SaleFooter({ data }: { data: RetailSale }) {
 /** The whole head-office board, as the old Red November tab. */
 export function SaleBoard({ data, area, href }: { data: RetailSale; area: string; href: (key: string) => string }) {
   const shops = area ? data.shops.filter((shop) => shop.territory === area) : data.shops;
+  const live = campaignLive(data);
   return (
     <div className="text-[13px]">
+      <SaleStopped data={data} />
       <SaleBanner data={data} />
       <SaleNetworkTiles data={data} />
       <SaleTerritories data={data} current={area} href={href} />
       <SaleDayPanel data={data} />
-      <SaleByShop shops={shops} />
-      <SaleRedTables data={data} />
+      <SaleByShop shops={shops} live={live} />
+      {live ? <SaleRedTables data={data} /> : null}
       <SaleFooter data={data} />
     </div>
   );
@@ -435,13 +434,14 @@ export function SaleBoard({ data, area, href }: { data: RetailSale; area: string
 
 /** The old My Outlet card for one shop (or "All shops" added up): tiles, the zone split, the red tables line, its chart. */
 export function SaleShopCard({ data, shop, ranked }: { data: RetailSale; shop: SaleShop; ranked: number }) {
+  const live = campaignLive(data);
   return (
     <div className="text-[13px]">
       <section className="mt-3">
         <Card className="py-0">
           <CardContent className="px-4 py-3.5">
             <div className="mb-2 text-sm font-bold">
-              🔴 {data.name} · {shop.name}
+              {live ? `🔴 ${data.name ? `${data.name} · ` : ""}` : ""}{shop.name}
             </div>
             <SaleBanner data={data} />
             <div className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-2.5">
@@ -493,13 +493,17 @@ export function SaleShopCard({ data, shop, ranked }: { data: RetailSale; shop: S
                 </Tile>
               ) : null}
             </div>
-            <div className="mb-1.5 text-xs text-muted-foreground">
-              What sold this month: <ZoneKey zones={shop.zones} />
-            </div>
-            <ZoneBar zones={shop.zones} />
-            <div className="mb-2.5 mt-2.5 text-xs text-muted-foreground">
-              Red tables: {shop.redSold} sold since launch, {shop.redLeft} left in the shop. Refill the tables at opening and at 4 pm; ask for sizes through Demand before 6 pm.
-            </div>
+            {live ? (
+              <>
+                <div className="mb-1.5 text-xs text-muted-foreground">
+                  What sold this month: <ZoneKey zones={shop.zones} />
+                </div>
+                <ZoneBar zones={shop.zones} />
+                <div className="mb-2.5 mt-2.5 text-xs text-muted-foreground">
+                  Red tables: {shop.redSold} sold since launch, {shop.redLeft} left in the shop. Refill the tables at opening and at 4 pm; ask for sizes through Demand before 6 pm.
+                </div>
+              </>
+            ) : null}
             <SaleChart series={shop.series || []} />
           </CardContent>
         </Card>

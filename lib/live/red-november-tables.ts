@@ -250,7 +250,7 @@ export async function getShopTables(shopCode: string): Promise<ShopTables | null
   if (current) return toTables(liveRows(current, shopCode), current.offerNames, current.built, current.launch);
   markFallback(
     RED_NOVEMBER_TABLES_FALLBACK_KEY,
-    `Live Red November tables are not available (${unavailableReason()}). Nothing is shown until the live build works.`,
+    `The live red tables are not available (${unavailableReason()}). Nothing is shown until the live build works.`,
   );
   return null;
 }

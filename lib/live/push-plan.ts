@@ -32,7 +32,7 @@ export async function loadFeeds(): Promise<Feeds> {
     for (const [dn, x] of Object.entries(rn?.designs || {})) if (/^R\d+$/.test(String(x.o))) offers[dn] = `Red Rs ${x.p}`;
     redOverMax = !!rn?.fill?.allow_over_max;
   } catch {
-    errors.push("the Red November offers did not answer");
+    errors.push("the red table offers did not answer");
   }
 
   const pct: Record<string, number> = {};
@@ -86,7 +86,7 @@ export function checkPushInput(input: PushInput): { ok: true; value: PushInput }
   if (!Object.keys(requests).length) return { ok: false, error: "Type the pieces you want in at least one shop." };
   if (total > PUSH_LIMITS.maxTotalUnits) return { ok: false, error: `A plan may push at most ${PUSH_LIMITS.maxTotalUnits} pieces in total (asked ${total}).` };
   const pools = input.pools;
-  if (!pools.rn && !pools.b5 && !pools.b3 && !pools.sale && !pools.b2g1) return { ok: false, error: "Tick at least one pool: Red November, 5% bonus, 3% bonus, sale or B2G1." };
+  if (!pools.rn && !pools.b5 && !pools.b3 && !pools.sale && !pools.b2g1) return { ok: false, error: "Tick at least one pool: Red tables, 5% bonus, 3% bonus, sale or B2G1." };
   const tol = Math.min(PUSH_LIMITS.tolMax, Math.max(PUSH_LIMITS.tolMin, Number(input.tol) || 0.1));
   return { ok: true, value: { requests, pools, tol } };
 }
@@ -164,7 +164,7 @@ export async function lockPush(raw: PushInput, expectUnits: number | null, by: s
     if (P.pmax && projected > P.pmax && !(built.overMax && redLinesOnly)) {
       return { ok: false, error: `${s.name}: ${projected} pieces would exceed its physical maximum of ${P.pmax}.` };
     }
-    if (P.pmax && projected > P.pmax) warnings.push(`${s.name}: red tables take it over its physical maximum (${projected} of ${P.pmax}), allowed for Red November`);
+    if (P.pmax && projected > P.pmax) warnings.push(`${s.name}: red tables take it over its physical maximum (${projected} of ${P.pmax}), allowed for red tables`);
     const warn = P.wc && projected > P.wc ? `over working ceiling ${P.wc} (projected ${projected})` : undefined;
     if (warn) warnings.push(`${s.name}: ${warn}`);
     summaryShops[s.code] = {
