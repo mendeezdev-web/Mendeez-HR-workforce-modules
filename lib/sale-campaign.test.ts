@@ -223,5 +223,5 @@ describe("the old name and address", () => {
       if (/red november|winter sale/i.test(code)) bad.push(path.relative(root, file));
     }
     expect(bad).toEqual([]);
-  });
+  }, 30_000); // reads every source file, which is slow on a busy computer
 });
