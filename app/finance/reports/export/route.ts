@@ -1,3 +1,4 @@
+import { BEFORE_CLOSE } from "@/lib/constants";
 import { getBillSales } from "@/lib/api/bill-sales";
 import { getGlMonth, glConfigured } from "@/lib/api/gl";
 import { requireModule } from "@/lib/access";
@@ -22,7 +23,8 @@ export async function GET() {
   const rows = [
     ["section", "label", "amount"],
     ...data.pl.map((l) => ["P&L", l.label, Math.round(l.amount)]),
-    ["P&L", "Net", Math.round(data.net)],
+    ["P&L", "Net before month-end close", Math.round(data.net)],
+    ["P&L", `Before month-end close. ${BEFORE_CLOSE}`, ""],
     ["P&L", "Typed adjustment", typed.adjustment == null ? "" : Math.round(typed.adjustment)],
     ["P&L", "Adjustment note", typed.note],
     ["Balance sheet", "Assets", Math.round(data.assets)],

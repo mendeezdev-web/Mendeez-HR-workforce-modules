@@ -7,6 +7,7 @@ import { getBillSales } from "@/lib/api/bill-sales";
 import { inputsFor } from "@/lib/records/finance-inputs";
 import { getGlMonth, glConfigured } from "@/lib/api/gl";
 import { requireModule } from "@/lib/access";
+import { LedgerWarning } from "@/components/ledger-warning";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,8 @@ export default async function FinanceReportsPage({ searchParams }: { searchParam
       {error ? <Card className="mt-4"><CardContent>{error}</CardContent></Card> : null}
       {data ? (
         <>
-          <p className="mt-4 text-sm text-muted-foreground">{data.from} to {data.to} · ledger, pre-close.</p>
+          <p className="mt-4 text-sm text-muted-foreground">{data.from} to {data.to}, from the ledger.</p>
+          <LedgerWarning />
           <Card className="mt-4 py-0">
             <CardContent className="px-0">
             <Table>
@@ -55,7 +57,7 @@ export default async function FinanceReportsPage({ searchParams }: { searchParam
                     <TableCell className="text-right">{money(line.amount)}</TableCell>
                   </TableRow>
                 ))}
-                <TableRow><TableCell>Net</TableCell><TableCell className="text-right">{money(data.net)}</TableCell></TableRow>
+                <TableRow><TableCell>Net before month-end close</TableCell><TableCell className="text-right">{money(data.net)}</TableCell></TableRow>
                 {typed?.adjustment != null ? (
                   <TableRow><TableCell>Typed adjustment{typed.note ? ` · ${typed.note}` : ""}</TableCell><TableCell className="text-right">{money(typed.adjustment)}</TableCell></TableRow>
                 ) : null}

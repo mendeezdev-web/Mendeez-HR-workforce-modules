@@ -16,7 +16,9 @@ import { SAVE_ERROR_TEXT } from "@/lib/finance/gst-bridge";
 import { requireModule } from "@/lib/access";
 import { buildPl } from "@/lib/finance-pl";
 import { auditedFor, auditedYears } from "@/lib/finance-audited";
-import { AUDITED_KEY } from "@/lib/constants";
+import { AUDITED_KEY, NO_FINANCE_INPUTS } from "@/lib/constants";
+import { LedgerWarning } from "@/components/ledger-warning";
+import { ProfitAdjustment } from "@/components/profit-adjustment";
 import { readAppConfig } from "@/lib/live/app-config";
 import type { PlView } from "@/lib/types";
 import { readAuditedMonths } from "@/lib/live/finance-audited";
@@ -70,7 +72,7 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
   }
 
   const month = gl.from.slice(6, 10) + "-" + gl.from.slice(0, 2);
-  const typed = await inputsFor(month).catch(() => ({ inputGst: null, adjustment: null, note: "" }));
+  const typed = await inputsFor(month).catch(() => NO_FINANCE_INPUTS);
   const pl = buildPl(gl.pl, typed.adjustment);
   const audited = await readAuditedMonths().catch(() => []);
   const thisMonth = auditedFor(audited, month);
@@ -87,7 +89,7 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
       <ReadMore
         className="text-sm text-muted-foreground"
         lines={2}
-        text={`${gl.from} to ${gl.to}, as the ledger records it. Pre-close: the year-end entries are not in yet. The first figure is the ledger's revenue line, which is not the audited net sales (see the bridge below). Margins are on that revenue. The typed adjustment is entered below and is shown here on its own line.`}
+        text={`${gl.from} to ${gl.to}, as the ledger records it. The first figure is the ledger's revenue line, which is not the audited net sales (see the bridge below). Margins are on that revenue. The CEO's adjustment is shown on its own line.`}
       />
 
       {/* many months wrap on to more lines, so the tab strip must grow with them */}
@@ -100,13 +102,7 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
         ]}
       />
 
-      {caveat.text ? (
-        caveat.level === "warn" ? (
-          <Alert variant="warning" className="mt-3"><AlertDescription className="text-inherit">{caveat.text}</AlertDescription></Alert>
-        ) : (
-          <Card size="sm" className="mt-3"><CardContent>{caveat.text}</CardContent></Card>
-        )
-      ) : null}
+      <LedgerWarning more={caveat.text} />
 
       <form action={saveFinanceInputs} className="mt-4">
         <Card>
@@ -117,14 +113,6 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
               <span className="text-muted-foreground">Input GST for {month}</span>
               <Input name="inputGst" defaultValue={typed.inputGst ?? ""} className="w-40" />
             </Label>
-            <Label className="grid justify-items-start gap-1 leading-normal font-normal">
-              <span className="text-muted-foreground">P&L adjustment</span>
-              <Input name="adjustment" defaultValue={typed.adjustment ?? ""} className="w-40" />
-            </Label>
-            <Label className="grid justify-items-start gap-1 leading-normal font-normal">
-              <span className="text-muted-foreground">Note</span>
-              <Input name="note" defaultValue={typed.note} className="w-64" />
-            </Label>
             <Button type="submit">Save</Button>
             {q.saved ? <p className="w-full text-sm text-emerald-700">Saved for {month}.</p> : null}
             {q.e ? <p className="w-full text-sm text-red-700">{PL_ERRORS}</p> : null}
@@ -132,11 +120,13 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
         </Card>
       </form>
 
+      <div className="mt-4"><ProfitAdjustment email={email} month={month} typed={typed} back="inputs" /></div>
+
       <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Ledger revenue (not net sales)" value={money(pl.revenue)} sub="audited net sales are in the bridge below" />
-        <Stat label="Gross margin" value={pct(pl.grossMargin)} sub={money(pl.grossProfit)} />
-        <Stat label="Operating profit" value={money(pl.operatingProfit)} />
-        <Stat label="Net" value={money(pl.net)} sub={pl.netAfterAdjustment == null ? "no adjustment typed" : `after adjustment ${money(pl.netAfterAdjustment)}`} />
+        <Stat label="Gross margin before close" value={pct(pl.grossMargin)} sub={money(pl.grossProfit)} />
+        <Stat label="Operating profit before close" value={money(pl.operatingProfit)} />
+        <Stat label="Net before month-end close" value={money(pl.net)} sub={pl.netAfterAdjustment == null ? "no adjustment typed" : `after adjustment ${money(pl.netAfterAdjustment)}`} />
       </section>
 
       <Card className="mt-4 py-0">
@@ -173,7 +163,7 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
         <Card>
           <CardContent>
             <p>Sales {money(pl.revenue)} + other income {money(pl.otherIncome)} − cost of sales {money(pl.costOfSales)} − overheads {money(pl.opex)} = operating profit {money(pl.operatingProfit)}.</p>
-            <p className="mt-1">Less financial cost {money(pl.financialCost)} and taxation {money(pl.taxation)} gives net {money(pl.net)}.</p>
+            <p className="mt-1">Less financial cost {money(pl.financialCost)} and taxation {money(pl.taxation)} gives net before month-end close {money(pl.net)}.</p>
           </CardContent>
         </Card>
       </section>
@@ -356,15 +346,16 @@ async function FyView({ email, fy, current }: { email: string; fy: string; curre
           ...[fyOf(current), previousFy(fyOf(current))].map((f) => ({ href: `/finance/pl?fy=${f}`, label: `Year ${f}`, current: f === fy })),
         ]}
       />
+      <LedgerWarning more="Where a month has audited accounts, their net is in the last column." />
       {!months.length ? <Card className="mt-4"><CardContent>No month of {fy} has closed yet.</CardContent></Card> : null}
       {missing.length ? <Alert variant="warning" className="mt-3"><AlertDescription className="text-inherit">Not read from the ledger yet: {missing.join(", ")}. Each month takes about 20 seconds the first time. Reload in a minute; the totals below leave these months out until then.</AlertDescription></Alert> : null}
       {ready.length ? (
         <>
           <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
             <Stat label="Ledger revenue (not net sales)" value={money(total.revenue)} sub={`${ready.length} month${ready.length === 1 ? "" : "s"}`} />
-            <Stat label="Gross margin" value={pct(total.grossMargin)} sub={money(total.grossProfit)} />
-            <Stat label="Operating profit" value={money(total.operatingProfit)} />
-            <Stat label="Net" value={money(total.net)} sub={`${inAudit} of these months have audited accounts`} />
+            <Stat label="Gross margin before close" value={pct(total.grossMargin)} sub={money(total.grossProfit)} />
+            <Stat label="Operating profit before close" value={money(total.operatingProfit)} />
+            <Stat label="Net before month-end close" value={money(total.net)} sub={`${inAudit} of these months have audited accounts`} />
           </section>
           <Card className="mt-4 py-0">
             <CardContent className="px-0">
@@ -375,7 +366,7 @@ async function FyView({ email, fy, current }: { email: string; fy: string; curre
                   <TableHead className="text-right">Ledger revenue</TableHead>
                   <TableHead className="text-right">Cost of sales</TableHead>
                   <TableHead className="text-right">Overheads</TableHead>
-                  <TableHead className="text-right">Net</TableHead>
+                  <TableHead className="text-right">Net before close</TableHead>
                   <TableHead className="text-right">Audited net</TableHead>
                 </TableRow>
               </TableHeader>

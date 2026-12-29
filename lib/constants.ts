@@ -73,6 +73,7 @@ import type {
   UserRow,
   UsersStatus,
   GlReconBucket,
+  FinanceInputs,
 } from "./types";
 import type { loadRows } from "@/lib/live/retail-requests";
 
@@ -458,12 +459,28 @@ export const IMPORT_ERRORS: Record<string, string> = {
 // ---- app/finance/pl/inputs/page ----
 
 export const INPUTS_ERRORS: Record<string, string> = {
-  "1": "Enter the GST and the adjustment as whole rupees, or leave them blank.",
+  "1": "Enter the GST in whole rupees, or leave it blank.",
 };
+
+/** The profit adjustment: typed by the CEO only (lib/actions/finance.ts). */
+export const ADJUSTMENT_FLAGS: Record<string, [ok: boolean, text: string]> = {
+  saved: [true, "Adjustment saved, with your name and the time."],
+  "ceo-only": [false, "Only the CEO types the adjustment. Nothing was changed."],
+  money: [false, "Type the adjustment in whole rupees, or leave it blank to take it away."],
+  note: [false, "Write what the adjustment is for (at least 3 letters)."],
+  changed: [false, "Someone saved this month at the same moment. Look at the figure and save again."],
+  "not-ready": [false, "Not saved. The database is not set up for this yet: run supabase/migrations/0023_finance_guards.sql."],
+  save: [false, "It could not be saved. Nothing was changed. Try again."],
+};
+
+export const NO_FINANCE_INPUTS: FinanceInputs = { inputGst: null, adjustment: null, note: "", adjustmentBy: "", adjustmentAt: "", log: [], ready: true };
 
 // ---- app/finance/pl/page ----
 
-export const PL_ERRORS = "Enter the GST and the adjustment as whole rupees, or leave them blank.";
+/** Said beside every profit figure that comes from the ledger (components/ledger-warning.tsx, the CSV and the assistants). */
+export const BEFORE_CLOSE = "The ledger leaves most cost of sales out until the month is closed, so its profit is too high. The audited accounts give the profit to use.";
+
+export const PL_ERRORS = "Enter the GST in whole rupees, or leave it blank.";
 
 export const GROUP_LABEL: Record<PlGroup, string> = {
   revenue: "Sales",
@@ -2273,7 +2290,7 @@ export const ASK_MAX_CHARS = 1500;
 export const SYSTEM: Record<AskDept, string> = {
   finance:
     "You are the finance assistant for Mendeez, a Karachi menswear retailer. Money is PKR. Use only the numbers in the context. " +
-    "If a source is null, say it did not answer and do not guess its figures. The ledger is pre-close. Bill sales include GiftKarte, which is also " +
+    "If a source is null, say it did not answer and do not guess its figures. The ledger is before month-end close, so its profit is too high: say so whenever you give it. Bill sales include GiftKarte, which is also " +
     "given as its own figure. Ex-GST sales are not shown, so do not work out GST as 18% of a total. The trial-balance gap is the ledger's own. " +
     "Do not invent sales, cash or profit. Be direct and short.",
   planning:

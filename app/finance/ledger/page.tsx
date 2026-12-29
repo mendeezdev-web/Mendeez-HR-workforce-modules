@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { saveFinanceInputs } from "@/lib/actions/finance";
 import { classifyAccountsAction } from "@/lib/actions/gl-classify";
 import { CLASS_CHOICES, CLASSIFY_ERROR_TEXT } from "@/lib/gl-classify";
-import { CASH_FINANCE_ROLES } from "@/lib/constants";
+import { CASH_FINANCE_ROLES, NO_FINANCE_INPUTS } from "@/lib/constants";
+import { LedgerWarning } from "@/components/ledger-warning";
 import { person, requireModule } from "@/lib/access";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Card, CardContent } from "@/components/ui/card";
@@ -52,7 +53,7 @@ export default async function FinanceLedgerPage({ searchParams }: { searchParams
     }
   }
   const month = data ? data.from.slice(6, 10) + "-" + data.from.slice(0, 2) : "";
-  const typed = month ? await inputsFor(month) : { inputGst: null, adjustment: null, note: "" };
+  const typed = month ? await inputsFor(month) : NO_FINANCE_INPUTS;
   const canClassify = !!person(email) && CASH_FINANCE_ROLES.has(person(email)?.role || "");
   const classifyNote = q.classify === "ok" ? `Saved: ${Number(q.n) || 0} account(s) placed. The figures above now include them.` : q.classify ? (CLASSIFY_ERROR_TEXT as Record<string, string>)[q.classify] || "" : "";
   const pl = slicePage(data?.pl || [], readPage(q.page));
@@ -74,10 +75,11 @@ export default async function FinanceLedgerPage({ searchParams }: { searchParams
             lines={2}
             text={`${data.from} to ${data.to}. Income and expenses use period activity. The balance sheet is the closing balance.`}
           />
+          <LedgerWarning />
           <section className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-4">
             <Stat label="Income" value={money(data.income)} />
             <Stat label="Expenses" value={money(data.expense)} />
-            <Stat label="Net" value={money(data.net)} />
+            <Stat label="Net before month-end close" value={money(data.net)} />
           </section>
           <Card className="mt-4 py-0">
             <CardContent className="px-0">
@@ -190,17 +192,9 @@ export default async function FinanceLedgerPage({ searchParams }: { searchParams
                     <span className="text-muted-foreground">Input GST for {month}</span>
                     <Input name="inputGst" defaultValue={typed.inputGst ?? ""} className="w-40" />
                   </Label>
-                  <Label className="grid justify-items-start gap-1 leading-normal font-normal">
-                    <span className="text-muted-foreground">P&L adjustment</span>
-                    <Input name="adjustment" defaultValue={typed.adjustment ?? ""} className="w-40" />
-                  </Label>
-                  <Label className="grid justify-items-start gap-1 leading-normal font-normal">
-                    <span className="text-muted-foreground">Note</span>
-                    <Input name="note" defaultValue={typed.note} className="w-64" />
-                  </Label>
                   <Button type="submit">Save</Button>
-                  {typed.adjustment != null ? <ReadMore className="w-full text-sm text-muted-foreground" lines={2} text={`Ledger net ${money(data!.net)} · after adjustment ${money(data!.net + typed.adjustment)}. ${typed.note}`} /> : null}
-                  {q.e ? <p className="w-full text-sm">Enter the GST and the adjustment as whole rupees, or leave them blank.</p> : null}
+                  {typed.adjustment != null ? <ReadMore className="w-full text-sm text-muted-foreground" lines={2} text={`Net before month-end close ${money(data!.net)} · after the CEO's adjustment ${money(data!.net + typed.adjustment)}. ${typed.note}`} /> : null}
+                  {q.e ? <p className="w-full text-sm">Enter the GST in whole rupees, or leave it blank.</p> : null}
                 </CardContent>
               </Card>
             </form>

@@ -8377,9 +8377,13 @@ export type IssueRow = { id: number; order_ref: string; type: string; note: stri
 
 // ---- lib/records/finance-inputs ----
 
-export type FinanceInputs = { inputGst: number | null; adjustment: number | null; note: string };
+/** One save of the profit adjustment. `by` is empty for a figure typed before authors were kept. */
+export type AdjustmentEntry = { amount: number | null; note: string; by: string; at: string };
 
-export type DbRow = { input_gst: number | null; adjustment: number | null; note: string };
+/** `ready` is false until supabase/migrations/0023_finance_guards.sql has been run: the adjustment then shows but cannot be saved. */
+export type FinanceInputs = { inputGst: number | null; adjustment: number | null; note: string; adjustmentBy: string; adjustmentAt: string; log: AdjustmentEntry[]; ready: boolean };
+
+export type DbRow = { input_gst: number | null; adjustment: number | null; note: string; adjustment_by?: string; adjustment_at?: string | null; adjustment_log?: AdjustmentEntry[] };
 
 // ---- lib/records/giftkarte ----
 

@@ -20,7 +20,7 @@ async function financeContext(): Promise<Record<string, unknown>> {
         to: gl.to,
         income: money(gl.income),
         expense: money(gl.expense),
-        net_before_adjustment: money(gl.net),
+        net_before_month_end_close_too_high: money(gl.net),
         assets: money(gl.assets),
         liabilities: money(gl.liabilities),
         equity: money(gl.equity),
