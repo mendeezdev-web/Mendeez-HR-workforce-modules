@@ -103,7 +103,7 @@ export async function addCardEntryAction(formData: FormData) {
   if ("error" in chk) go(back, "error", chk.error);
   let id = "";
   try {
-    id = await addEntry(chk.ok, who(email), formData.get("confirm_double") === "yes");
+    id = await addEntry(chk.ok, who(email), formData.get("confirm_double") === "yes", email);
   } catch (e) {
     go(back, "error", msg(e));
   }
@@ -117,7 +117,7 @@ export async function editCardEntryAction(formData: FormData) {
   const chk = checkInput(fields(formData), pktToday(), await cardsNow(back));
   if ("error" in chk) go(back, "error", `${id}: ${chk.error}`);
   try {
-    await editEntry(id, chk.ok, who(email));
+    await editEntry(id, chk.ok, who(email), email);
   } catch (e) {
     go(back, "error", msg(e));
   }
@@ -145,12 +145,12 @@ export async function reviewCardEntryAction(formData: FormData) {
   if (!["review", "reopen", "query"].includes(action)) go(back, "error", "Unknown review action.");
   const ids = formData.getAll("id").map(String).filter(Boolean).slice(0, 500);
   if (!ids.length) go(back, "error", "No entry chosen.");
-  let n = 0;
+  let n = 0, own = 0;
   try {
-    n = await reviewEntry(ids, action, who(email), String(formData.get("question") || ""));
+    ({ n, own } = await reviewEntry(ids, action, who(email), email, String(formData.get("question") || "")));
   } catch (e) {
     go(back, "error", msg(e));
   }
   const word = action === "review" ? "marked reviewed" : action === "reopen" ? "reopened for e-com to change" : "sent back with your question";
-  go(back, "done", `${n} ${n === 1 ? "entry" : "entries"} ${word}.`);
+  go(back, "done", `${n} ${n === 1 ? "entry" : "entries"} ${word}.${own ? ` ${own} you entered or changed yourself left for somebody else.` : ""}`);
 }

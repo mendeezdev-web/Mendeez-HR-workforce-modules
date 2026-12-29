@@ -272,6 +272,8 @@ export type Props = {
   sheetLast: string | null;
   canEnter: boolean;
   canReview: boolean;
+  /** ids of the entries this person entered or changed: somebody else reviews those */
+  own?: string[];
   back: string;
   from?: string;
   to?: string;
@@ -1568,6 +1570,8 @@ export type CardEntry = {
   pkr: number | null; // top-ups only: rupees paid, commission included
   note: string;
   by: string;
+  /** logins of everyone who entered or changed it; absent on entries made before 2026-12-29, which are told apart by name */
+  makers?: string[];
   at: string;
   edited_by?: string;
   edited_at?: string;

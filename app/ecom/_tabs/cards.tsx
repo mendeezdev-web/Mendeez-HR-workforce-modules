@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ReadMore } from "@/components/read-more";
 import { CardEntriesPanel } from "@/components/card-entries-panel";
 import { canOpen, person, shopLock } from "@/lib/access";
-import { activeCards, canEnterCard, canManageCards, canReviewCard, cardLabel } from "@/lib/live/card-entries";
+import { activeCards, canEnterCard, canManageCards, canReviewCard, cardLabel, isOwnEntry } from "@/lib/live/card-entries";
 import { cardBalances, cardStore, readStore, summarize } from "@/lib/live/card-ledger";
 import { PayCardPicker } from "@/components/pay-cards";
 import { usdRates } from "@/lib/api/fx";
@@ -243,6 +243,7 @@ export async function CardsTab({ email, from, to, cur: curQ, card: cardQ, error,
         sheetLast={picked ? null : store.uploads[0]?.last_date ?? null}
         canEnter={canEnterCard(email)}
         canReview={canReviewCard(email)}
+        own={store.entries.all.filter((e) => isOwnEntry(e, email)).map((e) => e.id)}
         back={curHref(cur)}
         from={f}
         to={t}

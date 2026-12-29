@@ -73,7 +73,8 @@ function status(e: CardEntry, sheetLast: string | null) {
   return <><span className="text-amber-700">Awaiting finance review</span>{covered}</>;
 }
 
-export function CardEntriesPanel({ entries, cards = [], card, sheetLast, canEnter, canReview, back, from, to, error, done }: Props) {
+export function CardEntriesPanel({ entries, cards = [], card, sheetLast, canEnter, canReview, own = [], back, from, to, error, done }: Props) {
+  const mine = new Set(own);
   const cardOf = new Map(cards.map((c) => [c.id, c]));
   const anyCard = cards.some((c) => !c.deleted_at) || entries.some((e) => e.card);
   const picked = card ? cardOf.get(card) : undefined;
@@ -83,6 +84,8 @@ export function CardEntriesPanel({ entries, cards = [], card, sheetLast, canEnte
   const topups = active.filter((e) => e.kind === "topup");
   const spends = active.filter((e) => e.kind === "charge");
   const waiting = active.filter((e) => !e.reviewed_at);
+  // nobody reviews what they entered or changed themselves
+  const toReview = waiting.filter((e) => !mine.has(e.id));
 
   return (
     <section id="card-entries" className="mt-8">
@@ -129,12 +132,12 @@ export function CardEntriesPanel({ entries, cards = [], card, sheetLast, canEnte
         {usd(spends.reduce((a, e) => a + e.usd, 0))}. {waiting.length} awaiting review.
       </p>
 
-      {canReview && waiting.length ? (
+      {canReview && toReview.length ? (
         <form action={reviewCardEntryAction} className="mt-2">
           <input type="hidden" name="back" value={back} />
           <input type="hidden" name="action" value="review" />
-          {waiting.map((e) => <input key={e.id} type="hidden" name="id" value={e.id} />)}
-          <Button type="submit" size="sm" variant="outline">Mark all {waiting.length} awaiting as reviewed</Button>
+          {toReview.map((e) => <input key={e.id} type="hidden" name="id" value={e.id} />)}
+          <Button type="submit" size="sm" variant="outline">Mark all {toReview.length} awaiting as reviewed</Button>
         </form>
       ) : null}
 
@@ -201,7 +204,8 @@ export function CardEntriesPanel({ entries, cards = [], card, sheetLast, canEnte
                               </Disclosure>
                             </>
                           ) : null}
-                          {canReview && open ? (
+                          {canReview && open && mine.has(e.id) ? <span className="text-muted-foreground">Yours: somebody else reviews it</span> : null}
+                          {canReview && open && !mine.has(e.id) ? (
                             <>
                               <form action={reviewCardEntryAction}>
                                 <input type="hidden" name="back" value={back} />
@@ -220,7 +224,7 @@ export function CardEntriesPanel({ entries, cards = [], card, sheetLast, canEnte
                               </Disclosure>
                             </>
                           ) : null}
-                          {canReview && !gone && e.reviewed_at ? (
+                          {canReview && !gone && e.reviewed_at && !mine.has(e.id) ? (
                             <form action={reviewCardEntryAction}>
                               <input type="hidden" name="back" value={back} />
                               <input type="hidden" name="action" value="reopen" />
