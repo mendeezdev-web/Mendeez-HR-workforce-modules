@@ -44,11 +44,14 @@ function promptError(e: unknown): string {
 
 export function CheckIn({
   keys,
+  phone,
   checkedIn,
   ready,
 }: {
   /** How many phones this person has added. */
   keys: number;
+  /** Whether one of them may check in: "waiting" for HR, "pick" when HR must choose between several. */
+  phone: "none" | "waiting" | "pick" | "ok";
   /** Today's open check-in, if any: where and when (HH:mm). */
   checkedIn: { place: string; time: string } | null;
   /** False until the attendance table exists. */
@@ -98,7 +101,7 @@ export function CheckIn({
   useEffect(() => {
     if (support !== "yes") return;
     (async () => {
-      if (keys > 0 && ready) {
+      if (phone === "ok" && ready) {
         const r = await attendanceOptionsAction();
         if (r.ok) authRef.current = { options: r.options, at: now() };
       }
@@ -107,7 +110,7 @@ export function CheckIn({
         if (r.ok) addRef.current = { options: r.options, at: now() };
       }
     })().catch(() => undefined);
-  }, [support, keys, ready]);
+  }, [support, keys, phone, ready]);
 
   async function waitForFix(): Promise<Fix | null> {
     for (let i = 0; i < 20; i++) {
@@ -183,10 +186,12 @@ export function CheckIn({
         {noGps ? "This browser cannot share your location." : gpsError ? gpsError : fresh ? `Location ready (accurate to about ${Math.round(fix.acc)} m)` : "Getting your location…"}
       </p>
 
-      {keys === 0 ? (
+      {phone === "waiting" ? <p className="text-sm">Your phone is waiting for HR to approve it. After that you can check in with it.</p> : null}
+      {phone === "pick" ? <p className="text-sm">You have added more than one phone and only one can check in. Ask HR to approve the one you keep.</p> : null}
+      {phone === "none" ? (
         <div className="grid gap-2">
           <p className="text-sm">
-            First, add this phone. Your phone asks for your fingerprint or face; after that you check in and out with it.
+            First, add this phone. Your phone asks for your fingerprint or face. HR then approves it, and after that you check in and out with it.
           </p>
           {support === "no-platform" ? (
             <p className="text-sm text-muted-foreground">This phone has no fingerprint or Face ID set up. Set one up in the phone&apos;s settings first.</p>
@@ -198,7 +203,7 @@ export function CheckIn({
         </div>
       ) : (
         <div className="grid gap-3 sm:flex sm:flex-wrap">
-          {checkedIn ? (
+          {phone !== "ok" ? null : checkedIn ? (
             <Button type="button" size="lg" variant="outline" onClick={() => mark("out")} disabled={pending} className="h-14 text-base">
               {pending ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <Fingerprint className="size-5" aria-hidden />}
               Check out
@@ -211,7 +216,7 @@ export function CheckIn({
           )}
           {keys < 3 && support === "yes" ? (
             <Button type="button" variant="ghost" onClick={addPhone} disabled={pending} className="h-14">
-              Add this phone too
+              {phone === "ok" ? "Change to this phone" : "Add this phone instead"}
             </Button>
           ) : null}
         </div>

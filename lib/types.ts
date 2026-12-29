@@ -9531,6 +9531,8 @@ export type StaffLogin = {
   pass_at?: string;
   updated_at?: string;
   updated_by?: string;
+  /** the shop code or office pin HR set as this person's place to check in; without it, the shop the login is locked to */
+  place?: string;
 };
 
 export type StaffPasskey = {
@@ -9541,7 +9543,16 @@ export type StaffPasskey = {
   device: string;
   added_at: string;
   used_at?: string;
+  /** Checking in: waiting for HR, the one phone that counts, or turned off. Absent on a key from before this rule = waiting. It never changes signing in. */
+  checkin?: "waiting" | "ok" | "off";
+  decided_by?: string;
+  decided_at?: string;
+  /** the browser it was added in (a random id kept in a cookie), to notice one phone used by two people */
+  device_id?: string;
 };
+
+/** What HR should look at on a check-in. It is evidence only: the check-in still counts and pay does not change. */
+export type AttendanceFlag = { k: "network" | "jump" | "shared"; note: string };
 
 export type AttendancePlace = { id: string; name: string; lat: number; lng: number; radius: number };
 
@@ -9555,6 +9566,8 @@ export type AttendanceRow = {
   place: string;
   place_name: string | null;
   dist_m: number | null;
+  /** only on HR's reads, and only once 0028_check_in_flags.sql is run */
+  flags?: AttendanceFlag[] | null;
 };
 
 export type AttendanceResult = { ok: true; message: string } | { ok: false; message: string };
@@ -9778,11 +9791,8 @@ export type HrPayCutPolicy = {
   /** HH:MM the shift starts, unless the person's HR file has its own */
   shift_start: string;
   late_grace_mins: number;
-  /** arriving this many minutes after the start counts as a half day */
+  /** arriving this many minutes after the start is shown to HR as "very late"; only HR marks a half day */
   half_day_after_mins: number;
-  /** every N late days cost `late_cut_days` of a day's pay */
-  lates_per_cut: number;
-  late_cut_days: number;
   absent_cut_days: number;
   half_day_cut_days: number;
   unpaid_leave_cut_days: number;
@@ -9820,6 +9830,10 @@ export type HrLeaveRequest = {
   status: HrLeaveStatus;
   source: "self" | "hr";
   by: string;
+  /** the login that added it for someone, so that login does not also approve it */
+  by_email?: string;
+  /** true when only Ata or finance may decide it (HR's own record, or HR's record is not known) */
+  held?: boolean;
   at: string;
   decided_by?: string;
   decided_at?: string;
@@ -9843,6 +9857,8 @@ export type HrPayItem = {
   at: string;
   /** set on items the system made: "policy" for pay cuts applied from the policy */
   source?: "policy";
+  /** who approved it, when it needed Ata or finance */
+  approved_by?: string;
 };
 
 export type HrPayDoc = { items: HrPayItem[] };
@@ -9859,6 +9875,7 @@ export type HrRecurring = {
   note: string;
   by: string;
   at: string;
+  approved_by?: string;
 };
 
 export type HrLoan = {
@@ -9874,11 +9891,50 @@ export type HrLoan = {
   note: string;
   by: string;
   at: string;
+  approved_by?: string;
 };
 
 export type HrRecurringDoc = { items: HrRecurring[]; loans: HrLoan[] };
 
 export type HrIncrement = { date: string; from: number; to: number; note: string; by: string };
+
+/** One change to pay or leave, as data, so it can wait for approval outside the pay documents and be made later. */
+export type HrChange =
+  | { op: "item-add"; period: string; item: HrPayItem }
+  | { op: "item-del"; period: string; id: string }
+  /** replaces the policy's cut for one person and cycle; no item = take it away */
+  | { op: "cut"; period: string; employee_id: string; item: HrPayItem | null }
+  | { op: "rec-add"; item: HrRecurring }
+  | { op: "rec-stop"; id: string; last: string }
+  | { op: "loan-add"; loan: HrLoan }
+  | { op: "loan-stop"; id: string; last: string }
+  | { op: "grant"; year: string; grant: HrLeaveGrant }
+  | { op: "leave-cancel"; year: string; id: string; by: string; at: string; note: string }
+  | { op: "increment"; employee_id: string; inc: HrIncrement }
+  | { op: "link"; employee_id: string; email: string };
+
+export type HrChangeStatus = "waiting" | "approved" | "declined" | "withdrawn";
+
+export type HrChangeRequest = {
+  id: string;
+  employee_id: string;
+  name: string;
+  change: HrChange;
+  /** what it does, in words */
+  text: string;
+  amount: number;
+  by: string;
+  by_email: string;
+  at: string;
+  status: HrChangeStatus;
+  decided_by?: string;
+  decided_at?: string;
+  note?: string;
+  /** approved, but the pay document could not be saved yet: approving again finishes it */
+  unfinished?: boolean;
+};
+
+export type HrChangeDoc = { items: HrChangeRequest[] };
 
 export type HrFile = {
   shift_start?: string;

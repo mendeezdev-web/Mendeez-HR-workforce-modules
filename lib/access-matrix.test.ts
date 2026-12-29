@@ -28,6 +28,8 @@ const { canOpen, canWriteFinance, homeFor, navFor, requireCash, requireModule, r
 const { canUseUploader } = await import("@/lib/uploader-access");
 const { mayWriteShopify } = await import("@/lib/live/shopify-write");
 const { modulesOf } = await import("@/lib/access-roles");
+const { isPayApprover } = await import("@/lib/hr/pay-control");
+const { approvesPhones } = await import("@/lib/live/hr");
 const { CASH_FINANCE_ROLES, DEMAND_DECIDER_ROLES, FLOAT_ROLES, MODULES, READ_ONLY_ROLES, REWARD_REVIEW_ROLES, ROLES, ROLE_IDS, SHOPS } = await import("@/lib/constants");
 
 const SHOP = SHOPS[0].code;
@@ -150,6 +152,27 @@ describe("every role against every power", () => {
       expect(navFor(office(r)).some((l) => l.id === "creative" && !l.hide?.length), r).toBe(canUseUploader(office(r)) && modulesOf(r).includes("creative"));
       expect(mayWriteShopify(office(r), "publish"), r).toBe(false);
     }
+  });
+
+  it("pay and leave changes: Ata and the finance head by name, no role, not the tech master and not HR", () => {
+    expect(who(isPayApprover)).toEqual([]);
+    expect(["ata@mendeez.com", "xsatta@gmail.com", "finance1@mendeez.com"].filter(isPayApprover)).toHaveLength(3);
+    expect(isPayApprover("systems@mendeez.com")).toBe(false);
+  });
+
+  it("check-in phones: HR, and the systems coordinator and Ata by name; not the tech master", () => {
+    expect(who(approvesPhones)).toEqual(["hr"]);
+    for (const email of ["systems@mendeez.com", "ata@mendeez.com"]) {
+      expect(approvesPhones(email), email).toBe(false);
+      rows.push({ email, full_name: email, role: "head_read", shop_code: null, active: true });
+      expect(approvesPhones(email), email).toBe(true);
+    }
+  });
+
+  it("the HR screen: finance opens it now; the other finance and shop roles do as they did", () => {
+    expect(modulesOf("finance")).toContain("hr");
+    expect(modulesOf("ecom_finance")).not.toContain("hr");
+    expect(canOpen(shop("finance"), "hr")).toBe(false);
   });
 
   it("the retail consultant opens retail and shops, and no approvals, cash or pay", () => {

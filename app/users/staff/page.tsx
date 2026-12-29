@@ -35,7 +35,7 @@ const ERRORS: Record<string, string> = {
 
 const OKS: Record<string, string> = {
   added: "Staff login added. Give the person their mobile number and password: they sign in on the Mobile number tab.",
-  keys: "Their phones are removed. They add the new phone themselves on My profile > Check in.",
+  keys: "Their phones are removed. They add the new phone themselves on My profile > Check in, and HR approves it on HR > Phones.",
 };
 
 // Users > Staff logins: who signs in by mobile number, and which HR employee record each login reads its pay and

@@ -91,6 +91,7 @@ export const POWERS = {
   roster_editor: { label: "Edits the shop roster (Asher)", emails: ["systems@mendeez.com"] },
   cheque_editor: { label: "Enters and clears cheques (Waqar, Salar)", emails: ["waqar.ansari@mendeez.com", "techmaster@mendeez.com", "mendeezdev@gmail.com"] },
   product_approver: { label: "Approves products for the website (Sufyan)", emails: ["planning@mendeez.com"] },
+  phone_approver: { label: "Approves check-in phones, with HR (Asher, systems coordinator)", emails: ["systems@mendeez.com"] },
 } as const;
 
 // ---- shared (used by several modules below) ----
@@ -580,6 +581,7 @@ export const HR_TABS = [
   { key: "workforce", label: "Workforce" },
   { key: "payroll", label: "Payroll" },
   { key: "payitems", label: "Pay items" },
+  { key: "changes", label: "Pay approvals" },
   { key: "requests", label: "Leave requests" },
   { key: "attendance", label: "Month sheet" },
   { key: "leave", label: "Leave and attendance" },
@@ -587,6 +589,7 @@ export const HR_TABS = [
   { key: "roadmap", label: "Roadmap" },
   { key: "left", label: "Left the company" },
   { key: "checkins", label: "Check-ins" },
+  { key: "phones", label: "Phones" },
   { key: "policy", label: "Policies" },
 ] as const;
 
@@ -1257,7 +1260,8 @@ export const ROLES = {
   },
   finance: {
     label: "Finance",
-    modules: ["planning", "finance", "cheques", "approvals", "admin-desk"],
+    // hr: reads pay and approves pay changes; every HR save checks hrFullAccess, which finance does not have
+    modules: ["planning", "finance", "cheques", "approvals", "hr", "admin-desk"],
   },
   // Enters the cheques and nothing else. Changing one also needs the login to be in CHEQUE_EDITORS.
   cheques: {
@@ -6052,8 +6056,23 @@ export const PASSKEY_CHALLENGE_MS = 5 * 60_000;
 
 export const PASSKEY_COOKIE = "mz_pk_challenge";
 
-/** Passkeys one person may keep (a phone and a spare). */
+/** Keys one person may keep. Only one of them checks in; the highest logins also sign in with theirs. */
 export const PASSKEYS_MAX = 3;
+
+/** The random id of a browser that checks in, so one phone used by two people shows. Browsers cap a cookie at 400 days. */
+export const DEVICE_COOKIE = "mz_device";
+export const DEVICE_COOKIE_S = 400 * 86_400;
+
+/** How far back a check-in is compared with the person's earlier ones, in days. */
+export const CHECKIN_LOOKBACK_DAYS = 60;
+
+/** Two readings further apart than this, reached faster than a car could, are flagged. */
+export const JUMP_MIN_KM = 3;
+export const JUMP_KMH = 120;
+
+/** Where the person was when a check-in was refused: a signed cookie on their own phone, kept this long. */
+export const REFUSED_COOKIE = "mz_refused";
+export const REFUSED_MS = 3 * 60 * 60_000;
 
 export const STAFF_PASSWORD_MIN = 6;
 
@@ -6717,6 +6736,12 @@ export const HR_POLICY_KEY = "hr_policy";
 export const HR_FILES_KEY = "hr_files";
 /** app_config: monthly pay items that repeat, and loans or advances taken back in instalments. */
 export const HR_RECURRING_KEY = "hr_recurring";
+/** app_config: pay and leave changes that wait for Ata or finance, and what was decided. Nothing in it counts as pay. */
+export const HR_CHANGES_KEY = "hr_pay_changes";
+/** Decided changes older than this leave the document; an approved one stays written on the pay item itself. */
+export const HR_CHANGES_KEEP_DAYS = 400;
+/** This many late days in a month are pointed out to HR. */
+export const HR_LATE_REPEAT = 3;
 /** app_config, one document per year: leave requests and balance grants. */
 export const hrLeaveKey = (year: string | number) => `hr_leave_${year}`;
 /** app_config, one document per payroll cycle (YYYY-MM): pay items added by HR. */
@@ -6751,8 +6776,6 @@ export const DEFAULT_HR_POLICY: import("@/lib/types").HrPolicy = {
     shift_start: "10:00",
     late_grace_mins: 15,
     half_day_after_mins: 120,
-    lates_per_cut: 3,
-    late_cut_days: 0.5,
     absent_cut_days: 1,
     half_day_cut_days: 0.5,
     unpaid_leave_cut_days: 1,

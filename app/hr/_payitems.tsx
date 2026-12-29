@@ -17,7 +17,8 @@ import { computeMonth } from "@/lib/live/hr-people";
 import { HR_ADD_TYPES, HR_CUT_TYPES, WRAP } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
-export async function PayItems({ employees, period, e, ok }: { employees: HrEmployee[]; period: string; e?: string; ok?: string }) {
+/** `canEdit` false: finance reads the same figures without a form or button. */
+export async function PayItems({ employees, period, e, ok, canEdit }: { employees: HrEmployee[]; period: string; e?: string; ok?: string; canEdit: boolean }) {
   const [doc, standing, month] = await Promise.all([getPayDoc(period), getRecurring(), computeMonth(period)]);
   const name = new Map(employees.map((x) => [String(x.id).trim(), x.name]));
   const who = (id: string) => name.get(id) || id;
@@ -39,11 +40,11 @@ export async function PayItems({ employees, period, e, ok }: { employees: HrEmpl
           <Input id="pi-period" name="period" type="month" defaultValue={period} className="w-44" />
         </div>
         <Button type="submit" variant="outline">Show</Button>
-        <span className="text-xs text-muted-foreground">Items sit on top of the payroll file&apos;s net for {monthText(period)}. Each person sees theirs on My profile &gt; My pay.</span>
+        <span className="text-xs text-muted-foreground">Items sit on top of the payroll file&apos;s net for {monthText(period)}. Each person sees theirs on My profile &gt; My pay. An item that waits on <Link href="/hr?tab=changes" className="underline">Pay approvals</Link> is not here yet.</span>
       </form>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <form action={addPayItemAction} className={cn(box, "grid content-start gap-3 p-4")}>
+        {canEdit ? <form action={addPayItemAction} className={cn(box, "grid content-start gap-3 p-4")}>
           <input type="hidden" name="back" value={back} />
           <input type="hidden" name="period" value={period} />
           <h2 className="text-sm font-medium">Add a pay item for {monthText(period)}</h2>
@@ -74,7 +75,7 @@ export async function PayItems({ employees, period, e, ok }: { employees: HrEmpl
           </div>
           <p className="text-xs text-muted-foreground">The type decides whether it adds to pay or takes from it.</p>
           <Button type="submit" className="w-fit">Add</Button>
-        </form>
+        </form> : null}
 
         <section className={cn(box, "p-4")}>
           <h2 className="text-sm font-medium">Added by HR for {monthText(period)} ({hand.length})</h2>
@@ -95,12 +96,12 @@ export async function PayItems({ employees, period, e, ok }: { employees: HrEmpl
                     <TableCell>{i.type}<span className="block text-xs text-muted-foreground">{i.note || i.by}</span></TableCell>
                     <TableCell className={cn("text-right tabular-nums", i.kind === "cut" ? "text-destructive" : "text-emerald-700 dark:text-emerald-400")}>{i.kind === "cut" ? "−" : "+"}{rs(i.amount)}</TableCell>
                     <TableCell>
-                      <form action={deletePayItemAction}>
+                      {canEdit ? <form action={deletePayItemAction}>
                         <input type="hidden" name="back" value={back} />
                         <input type="hidden" name="period" value={period} />
                         <input type="hidden" name="id" value={i.id} />
                         <Button type="submit" size="sm" variant="ghost">Remove</Button>
-                      </form>
+                      </form> : null}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -115,15 +116,15 @@ export async function PayItems({ employees, period, e, ok }: { employees: HrEmpl
           <div>
             <h2 className="text-sm font-medium">Pay cuts from the policy, {monthText(period)}</h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Worked out from the month sheet, or the payroll file&apos;s late and absent days when nothing was recorded for the person. Check them, then post. {month.fromLatest ? "This month has no payroll file yet: the latest file's people and pay are used. " : "The payroll file may already hold a penalty for some of these people: compare before you post. "}
+              Worked out from the month sheet, or the payroll file&apos;s absent days when nothing was recorded for the person. Late days are never in it. Check them, then post. {month.fromLatest ? "This month has no payroll file yet: the latest file's people and pay are used. " : "The payroll file may already hold a penalty for some of these people: compare before you post. "}
               Posting again replaces the policy cuts, never doubles them.
             </p>
           </div>
-          <form action={applyPolicyCutsAction}>
+          {canEdit ? <form action={applyPolicyCutsAction}>
             <input type="hidden" name="back" value={back} />
             <input type="hidden" name="period" value={period} />
             <Button type="submit" disabled={!previewTotal && !postedTotal}>Post these cuts ({rs(previewTotal)})</Button>
-          </form>
+          </form> : null}
         </div>
         {postedTotal ? <p className="mt-2 text-xs text-muted-foreground">Already posted for this cycle: {rs(postedTotal)}.</p> : null}
         <div className={WRAP}>
@@ -131,7 +132,6 @@ export async function PayItems({ employees, period, e, ok }: { employees: HrEmpl
             <TableHeader>
               <TableRow>
                 <TableHead>Person</TableHead>
-                <TableHead className="text-right">Late</TableHead>
                 <TableHead className="text-right">Half</TableHead>
                 <TableHead className="text-right">Absent</TableHead>
                 <TableHead className="text-right">Unpaid leave</TableHead>
@@ -148,7 +148,6 @@ export async function PayItems({ employees, period, e, ok }: { employees: HrEmpl
                 return (
                   <TableRow key={id}>
                     <TableCell><Link href={`/hr/person/${encodeURIComponent(id)}?tab=attendance&month=${period}`} className="font-medium hover:underline">{r.e.name}</Link><span className="block text-xs text-muted-foreground">{id} · gross {rs(r.e.gross)}</span></TableCell>
-                    <TableCell className="text-right tabular-nums">{r.counts.late || "–"}</TableCell>
                     <TableCell className="text-right tabular-nums">{r.counts.half || "–"}</TableCell>
                     <TableCell className="text-right tabular-nums">{r.counts.absent || "–"}</TableCell>
                     <TableCell className="text-right tabular-nums">{r.counts.leave_unpaid || "–"}</TableCell>
@@ -159,7 +158,7 @@ export async function PayItems({ employees, period, e, ok }: { employees: HrEmpl
                   </TableRow>
                 );
               })}
-              {!cuts.length ? <TableRow><TableCell colSpan={9} className="text-muted-foreground">No cuts for this month under the policy.</TableCell></TableRow> : null}
+              {!cuts.length ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">No cuts for this month under the policy.</TableCell></TableRow> : null}
             </TableBody>
           </Table>
         </div>
@@ -168,7 +167,7 @@ export async function PayItems({ employees, period, e, ok }: { employees: HrEmpl
       <div className="grid gap-4 lg:grid-cols-2">
         <section className={cn(box, "grid content-start gap-3 p-4")}>
           <h2 className="text-sm font-medium">Every month (allowance, regular deduction)</h2>
-          <form action={saveRecurringAction} className="grid gap-3">
+          {canEdit ? <form action={saveRecurringAction} className="grid gap-3">
             <input type="hidden" name="back" value={back} />
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5"><Label htmlFor="r-emp">Employee ID</Label><Input id="r-emp" name="employee_id" list="hr-employees" required maxLength={30} /></div>
@@ -185,7 +184,7 @@ export async function PayItems({ employees, period, e, ok }: { employees: HrEmpl
             </div>
             <Input name="note" maxLength={200} placeholder="Note, e.g. fuel allowance" aria-label="Note" />
             <Button type="submit" variant="outline" className="w-fit">Add monthly item</Button>
-          </form>
+          </form> : null}
           {standing.items.length ? (
             <ul className="grid gap-2 text-sm">
               {standing.items.map((r) => (
@@ -194,7 +193,7 @@ export async function PayItems({ employees, period, e, ok }: { employees: HrEmpl
                     {who(r.employee_id)}: {r.kind === "cut" ? "−" : "+"}{rs(r.amount)} {r.type}
                     <span className="block text-xs text-muted-foreground">{r.from}{r.to ? ` to ${r.to}` : " onward"}{r.note ? ` · ${r.note}` : ""}</span>
                   </span>
-                  {!r.to || r.to >= period ? (
+                  {!r.to || r.to >= period ? canEdit && (
                     <form action={stopRecurringAction} className="flex items-center gap-1">
                       <input type="hidden" name="back" value={back} />
                       <input type="hidden" name="id" value={r.id} />
@@ -210,7 +209,7 @@ export async function PayItems({ employees, period, e, ok }: { employees: HrEmpl
 
         <section className={cn(box, "grid content-start gap-3 p-4")}>
           <h2 className="text-sm font-medium">Loans and advances</h2>
-          <form action={saveLoanAction} className="grid gap-3">
+          {canEdit ? <form action={saveLoanAction} className="grid gap-3">
             <input type="hidden" name="back" value={back} />
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5"><Label htmlFor="l-emp">Employee ID</Label><Input id="l-emp" name="employee_id" list="hr-employees" required maxLength={30} /></div>
@@ -227,7 +226,7 @@ export async function PayItems({ employees, period, e, ok }: { employees: HrEmpl
             </div>
             <Input name="note" maxLength={200} placeholder="Note" aria-label="Note" />
             <Button type="submit" variant="outline" className="w-fit">Save</Button>
-          </form>
+          </form> : null}
           {standing.loans.length ? (
             <ul className="grid gap-2 text-sm">
               {standing.loans.map((l) => {
@@ -238,7 +237,7 @@ export async function PayItems({ employees, period, e, ok }: { employees: HrEmpl
                       {who(l.employee_id)}: {l.kind === "loan" ? "Loan" : "Advance"} {rs(l.total)}, {rs(l.instalment)} a month from {l.start}
                       <span className="block text-xs text-muted-foreground">{s.done ? (s.left > 0 ? `Stopped, ${rs(s.left)} not taken` : "Fully taken") : `This month ${rs(s.due)} · ${rs(s.left)} left after it`}{l.note ? ` · ${l.note}` : ""}</span>
                     </span>
-                    {!s.done ? (
+                    {!s.done && canEdit ? (
                       <form action={stopLoanAction}>
                         <input type="hidden" name="back" value={back} />
                         <input type="hidden" name="id" value={l.id} />

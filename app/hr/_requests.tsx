@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EmployeeList, Flash, LeaveForm, LeaveTable, box, dayText } from "@/components/hr/people-ui";
 import { grantLeaveAction } from "@/lib/actions/hr-people";
 import { balances, pktToday } from "@/lib/hr/leave";
+import { hrRecords } from "@/lib/live/hr-changes";
 import { getLeaveDoc, getPolicy } from "@/lib/live/hr-docs";
 import { WRAP } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,7 @@ import { cn } from "@/lib/utils";
 export async function Requests({ employees, year, status, e, ok }: { employees: HrEmployee[]; year?: string; status?: string; e?: string; ok?: string }) {
   const today = pktToday();
   const yr = year && /^\d{4}$/.test(year) ? year : today.slice(0, 4);
-  const [doc, policy] = await Promise.all([getLeaveDoc(yr, { fresh: true }).catch(() => getLeaveDoc(yr)), getPolicy()]);
+  const [doc, policy, hr] = await Promise.all([getLeaveDoc(yr, { fresh: true }).catch(() => getLeaveDoc(yr)), getPolicy(), hrRecords()]);
   const back = `/hr?tab=requests&year=${yr}`;
   const pending = doc.requests.filter((r) => r.status === "pending").sort((a, b) => a.from.localeCompare(b.from));
   const out = doc.requests.filter((r) => r.status === "approved" && r.to >= today).sort((a, b) => a.from.localeCompare(b.from));
@@ -36,14 +37,14 @@ export async function Requests({ employees, year, status, e, ok }: { employees: 
         <h2 className="text-sm font-medium">Waiting for a decision ({pending.length})</h2>
         <p className="mt-1 text-xs text-muted-foreground">Approve, or decline with a reason the person will see. “Approve as unpaid” turns a paid type into unpaid leave: the day&apos;s pay is then cut by the pay-cut policy.</p>
         <div className="mt-2 overflow-x-auto">
-          <LeaveTable rows={pending} policy={policy} mode="hr" back={back} showWho empty="Nothing is waiting." />
+          <LeaveTable rows={pending} policy={policy} hrIds={hr.ids} mode="hr" back={back} showWho empty="Nothing is waiting." />
         </div>
       </section>
 
       <section className={cn(box, "p-4")}>
         <h2 className="text-sm font-medium">Out now and coming up ({out.length})</h2>
         <div className="mt-2 overflow-x-auto">
-          <LeaveTable rows={out} policy={policy} mode="hr" back={back} showWho empty="Nobody has approved leave from today on." />
+          <LeaveTable rows={out} policy={policy} hrIds={hr.ids} mode="hr" back={back} showWho empty="Nobody has approved leave from today on." />
         </div>
       </section>
 
@@ -102,7 +103,7 @@ export async function Requests({ employees, year, status, e, ok }: { employees: 
           </form>
         </div>
         <div className="mt-2 overflow-x-auto">
-          <LeaveTable rows={all} policy={policy} mode="hr" back={back} showWho empty="No requests." />
+          <LeaveTable rows={all} policy={policy} hrIds={hr.ids} mode="hr" back={back} showWho empty="No requests." />
         </div>
       </section>
 

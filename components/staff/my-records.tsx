@@ -106,12 +106,14 @@ export function MyAttendance({ rows, ready, title }: { rows: AttendanceRow[]; re
   );
 }
 
-export function PhoneKeys({ keys }: { keys: StaffPasskey[] }) {
+/** `signsIn`: this login also signs in with its keys, which needs no approval. */
+export function PhoneKeys({ keys, signsIn }: { keys: StaffPasskey[]; signsIn: boolean }) {
   return (
     <section className={cn(card, "p-4")}>
       <h2 className="text-sm font-medium">Your phones</h2>
       <p className="mt-1 text-xs text-muted-foreground">
-        The phones that can check you in. Only the phone knows your fingerprint or face; the app never sees it.
+        One phone checks you in, after HR approved it. Only the phone knows your fingerprint or face; the app never sees it.
+        {signsIn ? " All of these also work as your second step when you sign in, approved or not." : ""}
       </p>
       {!keys.length ? (
         <p className="mt-3 text-sm text-muted-foreground">None yet.</p>
@@ -120,7 +122,8 @@ export function PhoneKeys({ keys }: { keys: StaffPasskey[] }) {
           {keys.map((k) => (
             <li key={k.id} className="flex flex-wrap items-center justify-between gap-2">
               <span>
-                {k.device}
+                {k.device}{" "}
+                <Badge variant={k.checkin === "ok" ? "default" : "outline"}>{k.checkin === "ok" ? "Checks you in" : k.checkin === "off" ? "Does not check in" : "Waiting for HR"}</Badge>
                 <span className="block text-xs text-muted-foreground">
                   Added {new Date(k.added_at).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi" })}
                   {k.used_at ? ` · last used ${new Date(k.used_at).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi" })}` : ""}

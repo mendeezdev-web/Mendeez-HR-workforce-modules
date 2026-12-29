@@ -1,5 +1,5 @@
 // One person's HR record, for HR (hr, owner, techmaster): pay and pay items, leave and balances, attendance, HR file,
-// and feedback for the CEO (written here, readable by the CEO only). Reached from HR > Workforce, Payroll and the
+// and feedback for the CEO (written here, readable by the CEO only). Finance opens the Pay tab only, to read. Reached from HR > Workforce, Payroll and the
 // month sheet, by the payroll employee ID.
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -20,7 +20,8 @@ import { directory, requireModule } from "@/lib/access";
 import { HR_ADD_TYPES, HR_ATT_STATUSES, HR_CUT_TYPES, HR_FEEDBACK_KINDS } from "@/lib/constants";
 import { balances, pktToday } from "@/lib/hr/leave";
 import { loanState, payslip, standingItems } from "@/lib/hr/pay";
-import { hrFullAccess } from "@/lib/live/hr";
+import { hrFullAccess, hrPayReader } from "@/lib/live/hr";
+import { hrRecords } from "@/lib/live/hr-changes";
 import { getAttDoc, getFiles, getLeaveDoc, getPayDoc, getPolicy, getRecurring } from "@/lib/live/hr-docs";
 import { feedbackFor, isCeo } from "@/lib/live/hr-feedback";
 import { computeMonth, employeeOf } from "@/lib/live/hr-people";
@@ -45,13 +46,15 @@ const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZo
 
 export default async function PersonPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; period?: string; month?: string; year?: string; e?: string; ok?: string }> }) {
   const viewer = await requireModule("hr");
-  if (!hrFullAccess(viewer)) notFound();
+  const full = hrFullAccess(viewer);
+  if (!full && !hrPayReader(viewer)) notFound();
+  const tabs = full ? TABS : TABS.filter((t) => t.id === "pay");
   const id = decodeURIComponent((await params).id).trim();
   const sp = await searchParams;
   const emp = await employeeOf(id);
   if (!emp) notFound();
   const { e: x } = emp;
-  const tab = TABS.some((t) => t.id === sp.tab) ? sp.tab! : "overview";
+  const tab: string = tabs.find((t) => t.id === sp.tab)?.id || tabs[0].id;
   const today = pktToday();
   const base = `/hr/person/${encodeURIComponent(id)}`;
   const ceo = isCeo(viewer);
@@ -68,7 +71,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
 
   return (
     <Shell title={x.name} email={viewer} info={<>One person&apos;s HR record. Pay items, leave and attendance feed the payslip and the pay cuts; bank details stay on HR &gt; Payroll. Feedback is for the CEO only.</>}>
-      <p className="text-sm"><Link href="/hr?tab=workforce" className="text-muted-foreground hover:underline">← Workforce</Link></p>
+      <p className="text-sm"><Link href={full ? "/hr?tab=workforce" : "/hr?tab=payroll"} className="text-muted-foreground hover:underline">← {full ? "Workforce" : "Payroll"}</Link></p>
       <Flash e={sp.e} ok={sp.ok} className="mt-3" />
       <section className={cn(box, "mt-3 flex flex-wrap items-center justify-between gap-3 p-4")}>
         <div>
@@ -77,15 +80,15 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {emp.left ? <Badge variant="destructive">Left the company</Badge> : null}
-          {user ? <Link href={`/users/${userKey(user.email)}`} className="underline">Login: {user.name || user.email}</Link> : <Badge variant="outline">No login linked</Badge>}
+          {!full ? null : user ? <Link href={`/users/${userKey(user.email)}`} className="underline">Login: {user.name || user.email}</Link> : <Badge variant="outline">No login linked</Badge>}
         </div>
       </section>
 
-      <LinkTabs label="Person sections" items={TABS.map((t) => ({ href: `${base}?tab=${t.id}`, label: t.label, current: t.id === tab }))} />
+      <LinkTabs label="Person sections" items={tabs.map((t) => ({ href: `${base}?tab=${t.id}`, label: t.label, current: t.id === tab }))} />
       <EmployeeList employees={[x]} />
 
       {tab === "overview" ? <Overview id={id} x={x} policy={policy} year={year} month={month} today={today} period={period} fileRow={fileRow} /> : null}
-      {tab === "pay" ? <PayTab id={id} period={period} cycles={cycles.map((c) => c.period)} fileRow={fileRow} back={`${base}?tab=pay&period=${period}`} /> : null}
+      {tab === "pay" ? <PayTab id={id} period={period} cycles={cycles.map((c) => c.period)} fileRow={fileRow} back={`${base}?tab=pay&period=${period}`} canEdit={full} /> : null}
       {tab === "leave" ? <LeaveTab id={id} x={x} policy={policy} year={year} base={base} /> : null}
       {tab === "attendance" ? <AttendanceTab id={id} month={month} today={today} base={base} /> : null}
       {tab === "file" ? <FileTab id={id} file={file} users={directory().filter((p) => p.active)} loginEmail={loginEmail} gross={x.gross} base={base} /> : null}
@@ -118,7 +121,7 @@ async function Overview({ id, x, policy, year, month, today, period, fileRow }: 
   );
 }
 
-async function PayTab({ id, period, cycles, fileRow, back }: { id: string; period: string; cycles: string[]; fileRow?: Emp; back: string }) {
+async function PayTab({ id, period, cycles, fileRow, back, canEdit }: { canEdit: boolean; id: string; period: string; cycles: string[]; fileRow?: Emp; back: string }) {
   const [pay, standing, month] = await Promise.all([getPayDoc(period), getRecurring(), computeMonth(period, [id])]);
   const slip = payslip(period, id, fileRow ? { gross: fileRow.gross, net: fileRow.net, penalty: fileRow.penalty, loan: fileRow.loan, advance: fileRow.advance, ot_amount: fileRow.ot_amount } : null, pay.items, standingItems(standing, id, period));
   const row = month.rows[0];
@@ -151,7 +154,7 @@ async function PayTab({ id, period, cycles, fileRow, back }: { id: string; perio
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="grid content-start gap-4">
-        <form action={addPayItemAction} className={cn(box, "grid content-start gap-3 p-4")}>
+        {canEdit ? <form action={addPayItemAction} className={cn(box, "grid content-start gap-3 p-4")}>
           <input type="hidden" name="back" value={back} />
           <input type="hidden" name="period" value={period} />
           <input type="hidden" name="employee_id" value={id} />
@@ -168,8 +171,8 @@ async function PayTab({ id, period, cycles, fileRow, back }: { id: string; perio
           </div>
           <Input name="note" maxLength={200} placeholder="What it is for" aria-label="Note" />
           <Button type="submit" className="w-fit">Add</Button>
-        </form>
-        <ItemList items={pay.items.filter((i) => i.employee_id === id && i.source !== "policy")} period={period} back={back} />
+        </form> : null}
+        {canEdit ? <ItemList items={pay.items.filter((i) => i.employee_id === id && i.source !== "policy")} period={period} back={back} /> : null}
         </div>
 
         <section className={cn(box, "grid content-start gap-3 p-4")}>
@@ -177,13 +180,13 @@ async function PayTab({ id, period, cycles, fileRow, back }: { id: string; perio
           {row ? (
             <>
               <p className="text-sm">{row.cut.lines.length ? row.cut.lines.map((l) => `${l.label}: ${rs(l.amount)}`).join(" · ") : "Nothing to cut this month."}</p>
-              <p className="text-xs text-muted-foreground">Rs {row.cut.daily} a day, counts from {row.counts.from}. Total {rs(row.cut.amount)}{row.cut.capped ? " (capped)" : ""}.</p>
-              <form action={applyPolicyCutsAction}>
+              <p className="text-xs text-muted-foreground">Rs {row.cut.daily} a day, counts from {row.counts.from}. Late days are not cut. Total {rs(row.cut.amount)}{row.cut.capped ? " (capped)" : ""}.</p>
+              {canEdit ? <form action={applyPolicyCutsAction}>
                 <input type="hidden" name="back" value={back} />
                 <input type="hidden" name="period" value={period} />
                 <input type="hidden" name="employee_id" value={id} />
                 <Button type="submit" variant="outline" disabled={!row.cut.amount && !row.applied.length}>Post this cut to the payslip</Button>
-              </form>
+              </form> : null}
               {row.applied.length ? <p className="text-xs text-muted-foreground">Posted: {rs(row.applied.reduce((s, i) => s + i.amount, 0))}. Posting again replaces it.</p> : null}
             </>
           ) : <p className="text-sm text-muted-foreground">Not on this month&apos;s file.</p>}
@@ -220,7 +223,7 @@ function ItemList({ items, period, back }: { items: HrPayItem[]; period: string;
 }
 
 async function LeaveTab({ id, x, policy, year, base }: { id: string; x: Emp; policy: Awaited<ReturnType<typeof getPolicy>>; year: string; base: string }) {
-  const doc = await getLeaveDoc(year);
+  const [doc, hr] = await Promise.all([getLeaveDoc(year), hrRecords()]);
   const mine = doc.requests.filter((r) => r.employee_id === id).sort((a, b) => b.from.localeCompare(a.from));
   const bal = balances(doc, id, Number(year), x.doj, policy);
   const back = `${base}?tab=leave&year=${year}`;
@@ -234,7 +237,7 @@ async function LeaveTab({ id, x, policy, year, base }: { id: string; x: Emp; pol
       <BalanceCards list={bal} />
       <section className={cn(box, "p-4")}>
         <h2 className="text-sm font-medium">Requests ({mine.length})</h2>
-        <div className="mt-2 overflow-x-auto"><LeaveTable rows={mine} policy={policy} mode="hr" back={back} empty="No leave in this year." /></div>
+        <div className="mt-2 overflow-x-auto"><LeaveTable rows={mine} policy={policy} hrIds={hr.ids} mode="hr" back={back} empty="No leave in this year." /></div>
       </section>
       <div className="grid gap-4 lg:grid-cols-2">
         <LeaveForm policy={policy} back={back} employee defaultEmployee={id} />

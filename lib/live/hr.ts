@@ -6,19 +6,42 @@
 // Bank name, bank account and account title are not in this snapshot: they are in app_hr_bank, HR role only
 // (lib/live/hr-bank.ts). CNIC was never in it.
 // Per-person pay (names with gross, net, deductions, exits, red flags) is only for the people the legacy page was for:
-// the HR role (Navaid), the owner and the tech master (see hrFullAccess). Anyone else with the HR screen sees company
-// totals only.
-import { BANKISH, CACHE_KEY, FULL } from "@/lib/constants";
-import type { HrEmployee, HrRead, HrRow, HrSnapshot } from "@/lib/types";
+// the HR role (Navaid), the owner and the tech master (see hrFullAccess), and to read only, finance (hrPayReader).
+// Anyone else with the HR screen sees company totals only.
+import { BANKISH, CACHE_KEY, FULL, HR_TABS } from "@/lib/constants";
+import type { HrEmployee, HrRead, HrRow, HrSnapshot, Tab } from "@/lib/types";
 import { person } from "@/lib/access";
 import { DbError, dbSelect } from "@/lib/api/db";
 import { cached, invalidate } from "@/lib/services/cache";
+import { isPayApprover } from "@/lib/hr/pay-control";
+import { holdsPower, isCeoApprover } from "@/lib/powers";
 import { userMessage } from "@/lib/services/errors";
 
 /** True when this login may see per-person pay on /hr. */
 export function hrFullAccess(email: string) {
   const me = person(email);
   return !!me && me.active && FULL.has(me.role);
+}
+
+/**
+ * True when this login may read per-person pay on /hr and change nothing: the finance role, and Ata and the finance head,
+ * who approve pay changes. They see the payroll, the pay items and the approvals; no bank details, leave, files or feedback.
+ */
+export function hrPayReader(email: string) {
+  const me = person(email);
+  return !!me && me.active && !me.shop && !hrFullAccess(email) && (me.role === "finance" || isPayApprover(email));
+}
+
+/** Who answers for a check-in phone: HR, the systems coordinator (by name) and Ata. Not the tech master, who approves nothing. */
+export function approvesPhones(email: string) {
+  const me = person(email);
+  return !!me && me.active && (me.role === "hr" || holdsPower(email, "phone_approver") || isCeoApprover(email));
+}
+
+/** The HR tabs this login opens; /hr draws no other. Everyone with the HR screen gets the overview, with company totals. */
+export function hrTabsFor(email: string): Set<Tab> {
+  if (hrFullAccess(email)) return new Set(HR_TABS.map((t) => t.key));
+  return new Set<Tab>(["overview", ...(hrPayReader(email) ? (["payroll", "payitems", "changes"] as const) : []), ...(approvesPhones(email) ? (["phones"] as const) : [])]);
 }
 
 /** Drop the cached cycle after an upload, so /hr shows the new one at once. */
