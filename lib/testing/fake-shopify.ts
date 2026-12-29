@@ -17,8 +17,17 @@ export type FakeProduct = {
   metafields: { namespace: string; key: string; value: string }[];
 };
 
+export type FakeFile = { id: string; alt: string; fileStatus: string; image: { url: string; width: number; height: number } | null };
+export type FakePage = { id: string; title: string; handle: string; isPublished: boolean; body: string };
+
 export const store = {
   products: new Map<string, FakeProduct>(),
+  files: new Map<string, FakeFile>(),
+  pages: [] as FakePage[],
+  /** what the next uploaded picture turns out to be */
+  nextFile: { status: "READY", width: 1000, height: 1500 },
+  /** set by the fake file address: the name of the last file sent */
+  sentFile: "",
   scopes: [] as string[],
   /** every change sent, in order */
   sent: [] as string[],
@@ -32,6 +41,10 @@ export const ALL_SCOPES = ["read_products", "write_products", "read_publications
 
 export function resetStore() {
   store.products.clear();
+  store.files.clear();
+  store.pages = [];
+  store.nextFile = { status: "READY", width: 1000, height: 1500 };
+  store.sentFile = "";
   store.scopes = [...ALL_SCOPES];
   store.sent = [];
   store.fail.clear();
@@ -83,6 +96,19 @@ const changes: Record<string, (v: Vars) => Record<string, unknown> | void> = {
     p.variants.nodes = [{ id: "first", title: "Default", barcode: null, price: "0.00", compareAtPrice: null }];
     return { product: { id: p.id, handle: p.handle, variants: { nodes: [{ id: "first" }] } } };
   },
+  stagedUploadsCreate: (v) => {
+    store.sentFile = (v.i as { filename: string }[])[0].filename;
+    return { stagedTargets: [{ url: "https://upload.example/file", resourceUrl: `https://upload.example/${store.sentFile}`, parameters: [{ name: "key", value: "k" }] }] };
+  },
+  fileCreate: (v) => ({
+    files: (v.f as { alt: string }[]).map((f) => {
+      const id = `gid://shopify/MediaImage/f${store.files.size + 1}`;
+      const { status, width, height } = store.nextFile;
+      store.files.set(id, { id, alt: f.alt, fileStatus: status, image: status === "READY" ? { url: `https://cdn.shopify.com/s/files/1/0011/4992/7436/files/${store.sentFile}?v=${900 + store.files.size}`, width, height } : null });
+      return { id };
+    }),
+  }),
+  pageUpdate: (v) => void (store.pages.find((p) => p.id === v.id)!.body = (v.p as { body: string }).body),
   productVariantsBulkCreate: (v) => setSizes(v),
   productVariantsBulkUpdate: (v) => setSizes(v),
 };
@@ -107,6 +133,8 @@ export const fakeShopify = {
   shopifyGraph: async (query: string, vars: Vars = {}) => {
     if (/accessScopes/.test(query)) return { currentAppInstallation: { accessScopes: store.scopes.map((handle) => ({ handle })) } };
     if (/publications\(/.test(query)) return { publications: { nodes: [{ id: "gid://shopify/Publication/1", name: "Online Store" }] } };
+    if (/node\(id:/.test(query)) return structuredClone({ node: store.files.get(vars.id as string) ?? null });
+    if (/pages\(/.test(query)) return structuredClone({ pages: { nodes: store.pages } });
     if (/product\(id:/.test(query)) {
       const p = store.products.get(vars.id as string);
       return structuredClone({ product: p ? { ...p, publishedOnPublication: p.online } : null });

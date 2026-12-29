@@ -1083,6 +1083,7 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
   creative: [
     { title: "Plan", href: "/creative/plan" },
     { title: "Looks", href: "/creative/looks" },
+    { title: "The Edit photos", href: "/creative/edit" },
     { title: "Studio", href: "/creative/studio" },
     { title: "Models", href: "/creative/models" },
     { title: "Competitors", href: "/creative/competitors" },
@@ -4549,6 +4550,8 @@ export const SHOPIFY_KINDS = {
   publish: { label: "Put a product on the website", scopes: [["write_products"], ["write_publications"], ["write_files", "write_images", "write_themes"]], undo: true },
   draft_create: { label: "Create a draft product", scopes: [["write_products"]], undo: true },
   draft_delete: { label: "Delete a draft product", scopes: [["write_products"]], undo: false },
+  photo_upload: { label: "Upload a photo to the store's files", scopes: [["write_files", "write_images", "write_themes"]], undo: false },
+  page_photos: { label: "Change photos on The Edit page", scopes: [["write_content", "write_online_store_pages"]], undo: true },
 } as const satisfies Record<string, { label: string; scopes: readonly (readonly string[])[]; undo: boolean }>;
 
 /** Any permission to change orders. The app refuses to write anything while its Shopify key has one. */
@@ -4563,6 +4566,19 @@ export const SHOPIFY_STUCK_MS = 15 * 60_000;
 export const SHOPIFY_READ_BACK_WAITS_MS = [0, 1_000, 2_500];
 
 export const SHOPIFY_SETUP_NOTE = "Nothing was written to Shopify: the change could not be logged. If this is new, run supabase/migrations/0025_shopify_changes.sql once in Supabase.";
+
+// ---- lib/live/edit-page: the photos on mendeez.com/pages/the-edit ----
+
+export const EDIT_PHOTOS_PAGE = "/creative/edit";
+/** The page's handle in Shopify. */
+export const EDIT_PAGE_HANDLE = "the-edit";
+/** The switch of the automatic rebuild, in app_config. Missing = off. */
+export const EDIT_PAGE_KEY = "edit_page_auto";
+export const EDIT_PHOTO_MIN_BYTES = 40 * 1024;
+/** A photo that has to be made into a JPEG first is kept large: it is for the website, not for the studio. */
+export const EDIT_PHOTO_MAX_SIDE = 3000;
+/** Shopify prepares an uploaded picture in some seconds. After these waits it counts as failed. */
+export const SHOPIFY_FILE_WAITS_MS = [1_000, 2_000, 3_000, 4_000, 5_000, 5_000, 10_000];
 
 // Central holdings: Factory, E-commerce, TWH inventory (the same three locations as the warehouse inbox)
 export const CENTRAL_CODES = ["00100020001", "00100010019", "00100010005"] as const;

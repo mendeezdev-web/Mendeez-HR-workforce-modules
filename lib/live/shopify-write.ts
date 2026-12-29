@@ -1,8 +1,10 @@
-import { SHOPIFY_CHANGES_TABLE, SHOPIFY_KINDS, SHOPIFY_ORDER_WRITE, SHOPIFY_READ_BACK_WAITS_MS, SHOPIFY_SETUP_NOTE, SHOPIFY_STUCK_MS, TTL_S_1_MIN } from "@/lib/constants";
-import type { DraftInput, ShopifyChange, ShopifyKind, ShopifyResult, ShopifySnap } from "@/lib/types";
+import { createHash } from "node:crypto";
+import { EDIT_PAGE_HANDLE, SHOPIFY_CHANGES_TABLE, SHOPIFY_FILE_WAITS_MS, SHOPIFY_KINDS, SHOPIFY_ORDER_WRITE, SHOPIFY_READ_BACK_WAITS_MS, SHOPIFY_SETUP_NOTE, SHOPIFY_STUCK_MS, TTL_S_1_MIN } from "@/lib/constants";
+import type { DraftInput, ShopifyChange, ShopifyChangeLine, ShopifyKind, ShopifyResult, ShopifySnap } from "@/lib/types";
 import { canOpen, person } from "@/lib/access";
 import { dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { shopifyGraph, shopifySend } from "@/lib/api/shopify";
+import { type LookPhoto, pageHash, photosOnPage, restHash, swapLookPhotos } from "@/lib/edit-page";
 import { cached, invalidatePrefix } from "@/lib/services/cache";
 import { userMessage } from "@/lib/services/errors";
 import { isCeoApprover } from "@/lib/powers";
@@ -41,6 +43,7 @@ type Spec = {
 export function mayWriteShopify(email: string, kind: ShopifyKind): boolean {
   if (isReadOnlyRole(email)) return false;
   if (kind === "publish") return isCeoApprover(email);
+  if (kind === "photo_upload" || kind === "page_photos") return canOpen(email, "creative");
   return canOpen(email, "ecom-ops");
 }
 
@@ -402,6 +405,107 @@ export function deleteDraft(email: string, input: { id: string; title: string; b
   });
 }
 
+/** One picture in the store's files. */
+async function readFile(target: string): Promise<ShopifySnap> {
+  if (!isGid(target)) return NOT_THERE;
+  const d = await shopifyGraph<{ node: { fileStatus?: string; image?: { url: string; width: number; height: number } | null } | null }>("query($id:ID!){node(id:$id){... on MediaImage{fileStatus image{url width height}}}}", { id: target });
+  if (!d.node?.fileStatus) return NOT_THERE;
+  return { exists: true, file: d.node.fileStatus, url: d.node.image?.url || "", width: d.node.image?.width ?? null, height: d.node.image?.height ?? null };
+}
+
+export type PhotoFile = { slot: string; title: string; sha: string; fileName: string; alt: string; bytes: Buffer; width: number; height: number };
+
+/**
+ * Puts one JPEG in the store's files and waits until Shopify has prepared it. It changes nothing that shows anywhere, so
+ * there is no undo. The same picture for the same place again gives back the file that is already there.
+ */
+export async function uploadPhoto(email: string, input: PhotoFile): Promise<ShopifyResult> {
+  const key = `photo:${input.slot}:${input.sha}`;
+  const result = await run(email, {
+    kind: "photo_upload",
+    key,
+    target: input.slot,
+    title: input.title,
+    plan: { file: input.fileName, bytes: input.bytes.length, width: input.width, height: input.height },
+    read: readFile,
+    want: () => ({ exists: true, file: "READY", width: input.width, height: input.height }),
+    write: async (_b, _w, tell) => {
+      type Staged = { url: string; resourceUrl: string; parameters: { name: string; value: string }[] };
+      const s = await send<Answer & { stagedTargets: Staged[] }>("stagedUploadsCreate", "mutation($i:[StagedUploadInput!]!){stagedUploadsCreate(input:$i){stagedTargets{url resourceUrl parameters{name value}} userErrors{field message}}}", {
+        i: [{ filename: input.fileName, mimeType: "image/jpeg", resource: "IMAGE", httpMethod: "POST", fileSize: String(input.bytes.length) }],
+      });
+      const to = s.stagedTargets?.[0];
+      if (!to) throw new Error("Shopify gave no place to send the photo to");
+      const form = new FormData();
+      for (const p of to.parameters) form.append(p.name, p.value);
+      form.append("file", new Blob([new Uint8Array(input.bytes)], { type: "image/jpeg" }), input.fileName);
+      const res = await fetch(to.url, { method: "POST", body: form, signal: AbortSignal.timeout(60_000) });
+      if (!res.ok) throw new Error(`The photo did not arrive at Shopify (${res.status})`);
+      const c = await send<Answer & { files: { id: string }[] }>("fileCreate", "mutation($f:[FileCreateInput!]!){fileCreate(files:$f){files{id} userErrors{field message}}}", { f: [{ alt: input.alt, contentType: "IMAGE", originalSource: to.resourceUrl }] });
+      const id = c.files?.[0]?.id;
+      if (!id) throw new Error("Shopify did not keep the photo");
+      tell(id);
+      for (const ms of SHOPIFY_FILE_WAITS_MS) {
+        const now = await readFile(id);
+        if (now.file === "READY" && now.url) return;
+        if (now.file === "FAILED") throw new Error("Shopify could not read the photo");
+        await wait(ms);
+      }
+    },
+  });
+  if (result.ok || !result.repeat) return result;
+  try {
+    const [had] = await rows(`select=*&key=${eq(key)}&status=eq.done&limit=1`);
+    if (had?.live) return { ok: true, id: had.id, target: had.target, changed: false, live: had.live, note: "" };
+  } catch {
+    // the answer below stands
+  }
+  return result;
+}
+
+/** The page /pages/the-edit as it is now, with its whole HTML. */
+export async function readEditPage(): Promise<ShopifySnap> {
+  const d = await shopifyGraph<{ pages: { nodes: { id: string; title: string; handle: string; isPublished: boolean; body: string }[] } }>("query($q:String!){pages(first:5,query:$q){nodes{id title handle isPublished body}}}", { q: `handle:${EDIT_PAGE_HANDLE}` });
+  const p = d.pages.nodes.find((x) => x.handle === EDIT_PAGE_HANDLE);
+  if (!p) return NOT_THERE;
+  return { exists: true, id: p.id, title: p.title, handle: p.handle, published: p.isPublished, body: p.body, photos: photosOnPage(p.body), rest: restHash(p.body) };
+}
+const EDIT_TARGET = `page:${EDIT_PAGE_HANDLE}`;
+/** What must be right on the page after a change. The body itself is not in it: an SEO app rewrites its own part of it. */
+const pageWant = (page: ShopifySnap, body: string): Want => ({ exists: true, id: page.id, title: page.title, handle: page.handle, published: page.published, photos: photosOnPage(body), rest: restHash(body) });
+const sendPageBody = (id: unknown, body: string) => send("pageUpdate", "mutation($id:ID!,$p:PageUpdateInput!){pageUpdate(id:$id,page:$p){page{id} userErrors{field message}}}", { id, p: { body } });
+
+/**
+ * Swaps the photos of the looks on The Edit page and leaves the rest of the page as it is. `known` is the page as this app
+ * last saw it (pageHash): when it is anything else, somebody or some other job is changing the page too, and nothing is written.
+ */
+export async function putPhotosOnEditPage(email: string, input: { photos: LookPhoto[]; must?: number; known: string }): Promise<{ ok: true; id: number | null; changed: boolean; looks: number[]; note: string } | { ok: false; error: string }> {
+  let looks: number[] = [];
+  let body = "";
+  const list = [...input.photos].sort((a, b) => a.look - b.look);
+  const result = await run(email, {
+    kind: "page_photos",
+    key: `${EDIT_TARGET}:${createHash("sha256").update(JSON.stringify(list)).digest("hex").slice(0, 24)}`,
+    target: EDIT_TARGET,
+    title: "The Edit page",
+    plan: { photos: list },
+    read: () => readEditPage(),
+    want: (b) => {
+      if (!b.exists) return { refuse: "The page /pages/the-edit was not found in Shopify." };
+      if (pageHash(String(b.body)) !== input.known) return { refuse: "The page was changed outside this app, so it was left alone. Check that the hourly job on the old laptop is off. Then Ata opens The Edit photos and takes the page as it is now." };
+      const next = swapLookPhotos(String(b.body), input.photos, input.must);
+      if ("error" in next) return { refuse: next.error };
+      if (restHash(next.body) !== b.rest) return { refuse: "The new page would differ in more than its photos, so it was not written." };
+      looks = next.changed;
+      body = next.body;
+      return pageWant(b, body);
+    },
+    write: async (b) => void (await sendPageBody(b.id, body)),
+  });
+  if (result.ok) return { ok: true, id: result.id, changed: result.changed, looks, note: result.note };
+  return result.repeat ? { ok: true, id: null, changed: false, looks: [], note: "" } : { ok: false, error: result.error };
+}
+
 // ---- undo --------------------------------------------------------------------------------------------------------------------
 
 /** What people work on in a draft. Shopify moves the last-change time by itself too, so that is not looked at. */
@@ -429,7 +533,20 @@ export async function undoChange(email: string, id: number): Promise<ShopifyResu
 
   let result: ShopifyResult;
   if (row.kind === "draft_create") result = await deleteDraft(email, { id: target, title: row.title, batch: row.batch_id, undoOf: id, same: live });
-  else {
+  else if (row.kind === "page_photos") {
+    const old = String(before.body);
+    result = await run(email, {
+      kind: "page_photos",
+      key: `undo:${id}`,
+      target,
+      title: row.title,
+      undoOf: id,
+      plan: { photos: before.photos },
+      read: () => readEditPage(),
+      want: (now) => (now.exists && [live, before].some((s) => pageHash(String(now.body)) === pageHash(String(s.body))) ? pageWant(now, old) : { refuse: CHANGED_SINCE }),
+      write: async (now) => void (await sendPageBody(now.id, old)),
+    });
+  } else {
     const fields = ["exists", "status", "on_website", "alt_texts"];
     const back = Object.fromEntries(fields.map((k) => [k, before[k]]));
     result = await run(email, {
@@ -455,11 +572,11 @@ export async function undoChange(email: string, id: number): Promise<ShopifyResu
   return result;
 }
 
-/** The newest changes for the screens. Null when the log cannot be read (for one, before migration 0025). */
-export async function listChanges(filter: { batch?: number; kinds?: ShopifyKind[]; limit?: number } = {}): Promise<ShopifyChange[] | null> {
+/** The newest changes for the screens, without the copies of what was changed (a page is large). Null when the log cannot be read (for one, before migration 0025). */
+export async function listChanges(filter: { batch?: number; kinds?: ShopifyKind[]; limit?: number } = {}): Promise<ShopifyChangeLine[] | null> {
   const where = `${filter.batch ? `&batch_id=${eq(filter.batch)}` : ""}${filter.kinds ? `&kind=in.(${filter.kinds.join(",")})` : ""}`;
   try {
-    return await rows(`select=*${where}&order=id.desc&limit=${filter.limit ?? 20}`);
+    return await dbSelect<ShopifyChangeLine>(SHOPIFY_CHANGES_TABLE, `select=id,key,kind,target,title,batch_id,undo_of,status,plan,error,by,by_role,created_at,finished_at${where}&order=id.desc&limit=${filter.limit ?? 20}`);
   } catch {
     return null;
   }

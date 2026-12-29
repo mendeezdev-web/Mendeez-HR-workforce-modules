@@ -12,14 +12,14 @@ export function outfitSrc(url: string) {
 
 export type Jpeg = { blob: Blob; width: number; height: number };
 
-/** A picture file, or the frame a video is showing now, as a JPEG no longer than STUDIO_MAX_SIDE on its longer side. */
-export async function toJpeg(source: File | HTMLVideoElement): Promise<Jpeg> {
+/** A picture file, or the frame a video is showing now, as a JPEG no longer than `maxSide` on its longer side. */
+export async function toJpeg(source: File | HTMLVideoElement, maxSide = STUDIO_MAX_SIDE, quality = QUALITY): Promise<Jpeg> {
   const video = source instanceof HTMLVideoElement ? source : null;
   const bitmap = video ? null : await createImageBitmap(source as File);
   const w = video ? video.videoWidth : bitmap!.width;
   const h = video ? video.videoHeight : bitmap!.height;
   if (!w || !h) throw new Error("no picture");
-  const scale = Math.min(1, STUDIO_MAX_SIDE / Math.max(w, h));
+  const scale = Math.min(1, maxSide / Math.max(w, h));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(w * scale));
   canvas.height = Math.max(1, Math.round(h * scale));
@@ -27,7 +27,7 @@ export async function toJpeg(source: File | HTMLVideoElement): Promise<Jpeg> {
   if (!ctx) throw new Error("no canvas");
   ctx.drawImage(video ?? bitmap!, 0, 0, canvas.width, canvas.height);
   bitmap?.close();
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", QUALITY));
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
   if (!blob) throw new Error("encode failed");
   return { blob, width: canvas.width, height: canvas.height };
 }

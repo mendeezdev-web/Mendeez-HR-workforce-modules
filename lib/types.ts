@@ -7444,6 +7444,9 @@ export type ShopifyChange = {
   finished_at: string | null;
 };
 
+/** A change for a list on a screen. */
+export type ShopifyChangeLine = Omit<ShopifyChange, "before" | "live">;
+
 /** `note` is something to tell the person although the change went through. `repeat` = the same change was already done. */
 export type ShopifyResult =
   | { ok: true; id: number; target: string; changed: boolean; live: ShopifySnap | null; note: string }
@@ -7459,6 +7462,33 @@ export type DraftInput = {
   /** one entry per size; `size` is empty for a product with no sizes */
   variants: { size: string; barcode: string; price: number; compareAt: number | null }[];
 };
+
+// ---- lib/live/edit-page ----
+
+/**
+ * The switch of the automatic rebuild of /pages/the-edit. `page_hash` is the page as Ata last took it for right. `since` is
+ * when it was switched on: only photos uploaded after that are placed.
+ */
+export type EditAuto = { on: boolean; by?: string; at?: string; since?: string; page_hash?: string };
+
+export type EditPhoto = {
+  id: number;
+  look_no: number;
+  shopify_id: string;
+  url: string;
+  width: number | null;
+  height: number | null;
+  bytes: number | null;
+  note: string;
+  status: "ready" | "taken_off";
+  page_change: number | null;
+  created_by: string;
+  created_at: string;
+};
+
+export type EditLook = { no: number; name: string; tab: string; sort: number; pieces: { title: string; url: string }[]; known_issue: string; first_url: string; photos: EditPhoto[] };
+
+export type EditPhotoResult = { ok: true; message: string } | { ok: false; error: string };
 
 export type ImageMedia = { id: string; alt: string | null; mediaContentType: string };
 
