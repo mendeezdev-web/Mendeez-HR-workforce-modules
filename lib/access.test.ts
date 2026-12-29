@@ -138,8 +138,8 @@ describe("canOpen: shop-locked outlet logins", () => {
     expect(canOpen("outlet-no-shop@example.com", "tasks")).toBe(false);
   });
 
-  it("sends a shop-locked login to its own shop as its home page", () => {
-    expect(homeFor("outlet@example.com")).toBe(`/outlets?shop=${OUTLET_SHOP}`);
+  it("sends a shop-locked login to its own shop's Today as its home page", () => {
+    expect(homeFor("outlet@example.com")).toBe(`/outlets/today?shop=${OUTLET_SHOP}`);
   });
 });
 

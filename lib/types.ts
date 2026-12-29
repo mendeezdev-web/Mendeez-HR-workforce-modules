@@ -10192,3 +10192,82 @@ export type TieoutDay = { day: string; working: boolean; state: TieoutDayState; 
 
 /** `full`: the comparison has been running for the whole 14 days. */
 export type TieoutRun = { from: string; to: string; since: string; clean: number; full: boolean; passed: boolean; days: TieoutDay[] };
+
+// ---- Today, the home page (lib/today-board.ts, lib/shop-checklist.ts, lib/live/waiting.ts) ----
+
+/** One shop's bills in one clock hour of one day. */
+export type BillHour = { day: string; loc: string; hour: number; sales: number };
+/** One shop's sales on one day, after returns. */
+export type ShopDaySales = { day: string; loc: string; net: number; bills: number };
+/** Online orders of one day as entered in GTech. */
+export type OnlineDaySales = { day: string; orders: number; net: number };
+/** Online orders placed (Shopify order time): per Pakistan day, the value in each of the 24 hours. */
+export type OnlineHours = { generated: string; days: Record<string, { orders: number; hours: number[] }> };
+
+export type TodayFigure = { net: number; target: number | null; pct: number | null };
+export type TodayMonthFigure = TodayFigure & { pace: number | null };
+/** `ok`: the month has targets. `none`: nobody has approved or set them. `unread`: the targets could not be read. */
+export type TodayTargetState = "ok" | "none" | "unread";
+
+export type TodayInput = {
+  today: string;
+  /** hours since midnight in Pakistan, with the minutes as a fraction */
+  now: number;
+  /** the shops in view; null for head office, which also sees online */
+  codes: string[] | null;
+  /** each null when its feed could not be read */
+  retail: RetailToday | null;
+  month: Pick<RetailPeriod, "shops" | "net"> | null;
+  targets: { state: "ok"; shops: Record<string, number>; online: number } | { state: "none" | "unread" };
+  /** what each weekday sells against the others, Sunday first */
+  weights: number[] | null;
+  online: OnlineDaySales[] | null;
+  onlineHours: OnlineHours | null;
+  bills: BillHour[] | null;
+  days: ShopDaySales[] | null;
+};
+
+export type TodayShopLine = {
+  code: string;
+  name: string;
+  today: TodayFigure & { bills: number };
+  month: TodayMonthFigure & { need: number | null };
+  yesterday: TodayFigure | null;
+  rank: number | null;
+};
+export type TodayHour = { hour: number; label: string; shops: number; online: number; lastWeek: number; target: number | null };
+export type TodayDay = { day: string; net: number; target: number | null; bills: number };
+
+export type TodayBoard = {
+  day: string;
+  now: number;
+  monthLabel: string;
+  /** days after today that are left in the month */
+  left: number;
+  scoped: boolean;
+  targetState: TodayTargetState;
+  today: {
+    shops: (TodayFigure & { bills: number; units: number; returns: number }) | null;
+    online: (TodayFigure & { orders: number }) | null;
+    /** shops and online together; null unless both were read */
+    total: TodayFigure | null;
+  };
+  month: {
+    shops: (TodayMonthFigure & { need: number | null; togo: number | null }) | null;
+    online: (TodayMonthFigure & { orders: number }) | null;
+    total: TodayFigure | null;
+  };
+  yesterday: TodayFigure | null;
+  hours: { rows: TodayHour[]; withOnline: boolean; targetNow: number | null; lastWeekNow: number; lastWeekDay: string } | null;
+  days: TodayDay[] | null;
+  shops: TodayShopLine[] | null;
+  /** plain names of what could not be read just now */
+  unread: string[];
+};
+
+/** `unknown`: it could not be read, which is never the same as done. `none`: nothing to do today. */
+export type CheckState = "done" | "todo" | "late" | "none" | "unknown";
+export type CheckLine = { key: "cash" | "dsr" | "walk" | "count" | "demand" | "transfers"; title: string; state: CheckState; detail: string; href: string };
+
+export type WaitingLine = { key: string; title: string; detail: string; href: string };
+export type Waiting = { lines: WaitingLine[]; more: number; unread: string[]; ceo: boolean };

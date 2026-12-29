@@ -1068,6 +1068,7 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
     { title: "Reports", href: "/retail/reports" },
   ],
   outlets: [
+    { title: "Today", href: "/outlets/today" },
     { title: "Daily walk", href: "/outlets/walk" },
     { title: "Stock count", href: "/outlets/audit" },
     { title: "Stock reports", href: "/outlets/stock" },
@@ -1084,7 +1085,6 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
     { title: "Team", href: "/outlets/team" },
     { title: "Leaderboard", href: "/outlets/leaderboard" },
     { title: "Commission", href: "/outlets/commission" },
-    { title: "Today", href: "/outlets/today" },
     { title: "Shop reports", href: "/outlets/reports" },
   ],
   warehouse: [
@@ -1322,6 +1322,42 @@ export const ROLES = {
 
 export const ROLE_IDS = Object.keys(ROLES) as RoleId[];
 
+/**
+ * The page each role opens on. To change one, change its line. The role must be able to open that page (its modules are
+ * in ROLES above), or the person lands on the first page they can open instead. "/" is Today for head office, with the
+ * company's sales, so a role without the "today" module needs that module added too: that is a decision to show it those
+ * figures. A login locked to one shop always opens on SHOP_HOME, whatever its role.
+ */
+export const ROLE_HOME: Record<RoleId, string> = {
+  techmaster: "/",
+  manager: "/",
+  head_read: "/",
+  // Retail roles: Today opens company sales with online, so they keep Retail month until that is decided.
+  area_manager: "/retail",
+  regional_manager: "/retail",
+  retail: "/retail",
+  retail_consultant: "/retail",
+  // Waiting for the answer to "which home page": each keeps the page it had.
+  finance: "/planning",
+  ecom_finance: "/outlets",
+  ecom_ops: "/approvals",
+  ecom_creative: "/creative",
+  creative: "/creative",
+  planning: "/outlets",
+  warehouse: "/outlets",
+  production: "/production",
+  hr: "/approvals",
+  // One-screen roles.
+  outlet: "/outlets/today",
+  cheques: "/cheques",
+  agency: "/performance",
+  auditor: "/audit",
+  aisha: "/aisha",
+  staff: "/profile",
+};
+
+export const SHOP_HOME = "/outlets/today";
+
 // ---- lib/access-store ----
 
 export const ACCESS_STORE_KEY = "access:users";
@@ -1343,7 +1379,7 @@ export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // ---- lib/access ----
 
 export const MODULES = [
-  { id: "today", title: "Retail today", href: "/" },
+  { id: "today", title: "Today", href: "/" },
   { id: "retail", title: "Retail month", href: "/retail" },
   { id: "outlets", title: "My Outlet", href: "/outlets" },
   { id: "warehouse", title: "Warehouse", href: "/warehouse" },
@@ -6932,3 +6968,16 @@ export const OLD_NEW_ITEMS: Record<OldNewItem, string> = {
   all_day: "All sales, the day",
   all_month: "All sales, month to date",
 };
+
+// ---- Today, the home page (lib/today-board.ts, lib/shop-checklist.ts, lib/live/waiting.ts) ----
+
+/** The hours before this one share one bar: the shops are closed, and only online orders come in. */
+export const TODAY_FIRST_HOUR = 10;
+/** How many earlier weeks of the same weekday the usual hourly pattern is averaged over. */
+export const TODAY_PATTERN_WEEKS = 8;
+/** A demand sent after this time goes out a day later (the shops' rule). */
+export const DEMAND_BEFORE = "18:00";
+/** "Waiting for you" on Today shows this many lines; the full lists are on the CEO page. */
+export const WAITING_MAX = 5;
+/** From this day of the month, next month's targets are expected to be approved (as the CEO page's banner). */
+export const TARGETS_DUE_DAY = 15;

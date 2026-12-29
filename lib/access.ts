@@ -4,11 +4,11 @@
 //
 // The checks are synchronous and read the snapshot the store keeps. Pages reach them after requireUser(), which
 // refreshes the snapshot first.
-import { ADMINS, MODULES, READ_ONLY_ROLES, SENSITIVE, SHOPS, UPLOADER_PAGE, UPLOADER_ROLES } from "@/lib/constants";
+import { ADMINS, MODULES, READ_ONLY_ROLES, ROLE_HOME, SENSITIVE, SHOPS, SHOP_HOME, UPLOADER_PAGE, UPLOADER_ROLES } from "@/lib/constants";
 import type { AppSidebarItem, Person, Scope, Territories } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireUser, type WriteOpts } from "@/lib/session";
-import { modulesOf } from "@/lib/access-roles";
+import { isRole, modulesOf } from "@/lib/access-roles";
 import { salesViewScope, shopScope } from "@/lib/access-scope";
 import { isSignInAllowed, refreshAccess, usersSnapshot } from "@/lib/access-store";
 import { getConfig } from "@/lib/config";
@@ -99,8 +99,23 @@ export function navFor(email: string): AppSidebarItem[] {
   return [...links, { id: "app", title: "Phone", href: "/app" }];
 }
 
-/** The first page this person may open. Used as their landing page when they lack the module a URL needs. */
+/** True when this person may open the screen a page belongs to. */
+function opensPage(email: string, page: string) {
+  const mod = MODULES.filter((m) => (m.href === "/" ? page === "/" : page === m.href || page.startsWith(`${m.href}/`))).sort((a, b) => b.href.length - a.href.length)[0];
+  return mod ? canOpen(email, mod.id) : page === "/profile";
+}
+
+/**
+ * This person's home page: their own shop's Today for a shop login, else the page ROLE_HOME gives their role. Also where
+ * they are sent when they lack the module a URL needs, so a page they may not open is never given: that would send them
+ * round in a circle. The first page they can open is used instead.
+ */
 export function homeFor(email: string) {
+  const shop = shopLock(email);
+  if (shop && opensPage(email, SHOP_HOME)) return `${SHOP_HOME}?shop=${shop}`;
+  const role = person(email)?.role || "";
+  const home = isRole(role) ? ROLE_HOME[role] : "";
+  if (home && opensPage(email, home)) return home;
   const first = navFor(email).find((l) => l.href !== "/app");
   // Staff logins have no screens of their own: their home is My profile (pay, leave, check-in).
   return first?.href || "/profile";
@@ -153,9 +168,6 @@ export function decidesFinance(email: string) {
 
 export async function requireModule(moduleId: string, area?: string, opts?: WriteOpts) {
   const email = await requireUser({ ...opts, module: moduleId, area });
-  if (!canOpen(email, moduleId)) {
-    const shop = shopLock(email);
-    redirect(shop ? `/outlets?shop=${shop}` : homeFor(email));
-  }
+  if (!canOpen(email, moduleId)) redirect(homeFor(email));
   return email;
 }
