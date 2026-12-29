@@ -8,7 +8,9 @@ import { isConfigKey } from "@/lib/live/app-config-keys";
 import { withRateArchive } from "@/lib/commission-close";
 import { activeMonth } from "@/lib/cron/promote-month";
 import { pktToday } from "@/lib/services/dates";
+import { maySetAdBudgets, sameBudgets } from "@/lib/ad-budgets";
 import { isCeoApprover } from "@/lib/powers";
+import { sameOtherOffers } from "@/lib/discount-plan";
 import { CEO_DOCS, sameMonths } from "@/lib/config-owners";
 
 // Saves one app_config document from the /config editor. Two guards:
@@ -38,6 +40,8 @@ export async function saveConfig(formData: FormData) {
   try {
     const current = await readAppConfigRow(key);
     if (key === "targets" && !isCeoApprover(email) && !sameMonths(current?.value, value)) error = "ceo-only";
+    if (key === "discount_plan" && !isCeoApprover(email) && !sameOtherOffers(current?.value, value)) error = "offers";
+    if (!error && !maySetAdBudgets(email) && !sameBudgets(key, current?.value, value)) error = "budget";
     // A change to the pay rates never reprices a month already running or finished: the old rates are kept for those
     // months inside the document (commission_v2.archive), so the change applies from the next month on.
     if (key === "targets" && current?.value) {

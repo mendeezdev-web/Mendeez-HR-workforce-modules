@@ -1,9 +1,10 @@
 import { CATALOG_STALE_NOTE, TTL } from "@/lib/constants";
-import type { BarcodeOwner, CatalogCheck, ImageMedia, ProductByHandle } from "@/lib/types";
+import type { BarcodeOwner, CatalogCheck, ProductByHandle } from "@/lib/types";
 import { barcodeClashes } from "@/lib/ecom-desk-rules";
 import { shopifyGraph } from "@/lib/api/shopify";
 import { cached, invalidate } from "@/lib/services/cache";
-import { centralUnitsByBarcode, fillMissingAlt, logPublish, onlineStorePublicationId, setActiveAndPublishOnline } from "@/lib/live/shopify-publish";
+import { centralUnitsByBarcode } from "@/lib/live/shopify-publish";
+import { onlineStorePublicationId, publishProduct } from "@/lib/live/shopify-write";
 
 // Catalog sorter: publish an ACTIVE product that is on Shopify but not on the Online Store yet.
 // The triage file is a snapshot, so every check is repeated live right before a publish.
@@ -79,10 +80,10 @@ async function checkCatalogProductLive(handle: string): Promise<CatalogCheck> {
   };
 }
 
-// Re-checks live, fills alt text, then publishes to the Online Store. Ata only (the action checks that).
+// Re-checks live, fills alt text, then publishes to the Online Store. Sufyan only (the engine checks that). `checks` is what was approved.
 // `seen` is the product's last-change time the page showed. If Shopify has a newer one, the person confirmed a
 // preview that is no longer true, so nothing is written and the page is refreshed.
-export async function publishCatalogProduct(handle: string, by: string, seen: string): Promise<{ title: string }> {
+export async function publishCatalogProduct(handle: string, by: string, seen: string, checks: string[]): Promise<{ title: string; note: string }> {
   const h = String(handle || "").trim().slice(0, 200);
   const c = await checkCatalogProductLive(h);
   if (!c.id || !c.can_publish) {
@@ -93,14 +94,7 @@ export async function publishCatalogProduct(handle: string, by: string, seen: st
     invalidate(`catalog:check:${h}`);
     throw new Error(CATALOG_STALE_NOTE);
   }
-  const d = await shopifyGraph<{ product: { media: { nodes: ImageMedia[] } } | null }>(
-    "query($id:ID!){product(id:$id){media(first:20){nodes{id alt mediaContentType}}}}",
-    { id: c.id },
-  );
-  const images = (d.product?.media.nodes || []).filter((m) => m.mediaContentType === "IMAGE");
-  const alt = await fillMissingAlt(images, c.title, c.product_type);
-  if (!alt.ok) throw new Error(alt.error);
-  await setActiveAndPublishOnline(c.id, false);
-  await logPublish({ kind: "catalog_publish", handle: c.handle, product: c.id, title: c.title, by, central_units: c.central_units });
-  return { title: c.title };
+  const done = await publishProduct(by, { id: c.id, title: c.title, seen: c.updated_at, checks });
+  if (!done.ok) throw new Error(done.error);
+  return { title: c.title, note: done.note };
 }

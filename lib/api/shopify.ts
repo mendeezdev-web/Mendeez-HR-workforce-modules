@@ -4,7 +4,17 @@ export function shopifyConfigured() {
   return Boolean(process.env.SHOPIFY_API_KEY?.trim());
 }
 
+/** Reads from Shopify. A query that would change the store is refused here: those go through lib/live/shopify-write.ts. */
 export async function shopifyGraph<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
+  if (/\bmutation\b/i.test(query)) throw new Error("A change to Shopify must go through the write engine (lib/live/shopify-write.ts)");
+  return shopifySend<T>(query, variables);
+}
+
+/**
+ * The request itself, for reads and writes. Only lib/live/shopify-write.ts may import it (lib/shopify-write-guard.test.ts).
+ * It repeats a request only when Shopify says it was too busy to run it, so a write is never sent twice.
+ */
+export async function shopifySend<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
   const token = process.env.SHOPIFY_API_KEY?.trim();
   const shop = (process.env.SHOPIFY_STORE_DOMAIN || "mendeez.myshopify.com").replace(/^https?:\/\//, "").replace(/\/$/, "");
   if (!token) throw new Error("missing-shopify-key");

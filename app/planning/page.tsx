@@ -35,8 +35,9 @@ import { getProduction } from "@/lib/live/production";
 import { isCeoApprover } from "@/lib/powers";
 import { canOpen, person, requireModule, shopLock } from "@/lib/access";
 import { BuyBuilder, BuyDrafts } from "./_buy-builder";
-import { markPricePlanApplied, savePricePlan } from "@/lib/actions/discount-plan";
-import { BUY_POLICY_KEY, PO_DRAFTS_KEY, READ_ONLY_ROLES } from "@/lib/constants";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { markPricePlanApplied, savePricePlan, setAtaOffer } from "@/lib/actions/discount-plan";
+import { BUY_POLICY_KEY, OTHER_OFFERS, PO_DRAFTS_KEY, READ_ONLY_ROLES } from "@/lib/constants";
 import type { PoDraftsDoc } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { draftsDoc } from "@/lib/buy-order";
@@ -416,7 +417,7 @@ async function Prices({ page, show, q, email, flag }: { page: number; show?: str
   const rows = slicePage(data.rows, page);
   const loop = data.loop;
   const canSave = !shopLock(email) && !READ_ONLY_ROLES.has(person(email)?.role || "");
-  const flagText = flag.ok === "saved" ? "The rules' suggestions are saved as the plan." : flag.ok === "applied" ? "The plan is marked as applied." : flag.e === "changed" ? "Someone else changed the plan a moment ago. Look again and retry." : flag.e === "legacy" ? "The saved plan is the old hand-locked list. Save the rules' suggestions first." : flag.e === "no-plan" ? "There is no saved plan to mark." : flag.e === "already" ? "The plan is already marked as applied." : flag.e ? "That could not be saved." : "";
+  const flagText = flag.ok === "saved" ? "The rules' suggestions are saved as the plan." : flag.ok === "applied" ? "The plan is marked as applied." : flag.ok === "offer" ? "Saved in the plan. It still has to be entered at the till." : flag.e === "ata" ? "Only Ata decides an offer other than full price and Buy 2 Get 1." : flag.e === "offer" ? "That design number is not on the price list." : flag.e === "changed" ? "Someone else changed the plan a moment ago. Look again and retry." : flag.e === "legacy" ? "The saved plan is the old hand-locked list. Save the rules' suggestions first." : flag.e === "no-plan" ? "There is no saved plan to mark." : flag.e === "already" ? "The plan is already marked as applied." : flag.e ? "That could not be saved." : "";
   return (
     <>
       {flagText ? <Alert variant={flag.e ? "error" : "default"} className="mt-4"><AlertDescription className="text-inherit">{flagText}</AlertDescription></Alert> : null}
@@ -429,10 +430,23 @@ async function Prices({ page, show, q, email, flag }: { page: number; show?: str
           </>
         ) : null}
       </div>
+      {isCeoApprover(email) && !loop.legacy ? (
+        <form action={setAtaOffer} className="mt-3 flex flex-wrap items-end gap-2">
+          <Label className="leading-normal font-normal">Another offer for one design <Input name="design" required placeholder="Design number" className="w-40" /></Label>
+          <NativeSelect name="offer" aria-label="Offer" defaultValue="">
+            <NativeSelectOption value="">No other offer</NativeSelectOption>
+            {OTHER_OFFERS.map((o) => <NativeSelectOption key={o} value={o}>{o === "outlet" ? offer(o) : `${o} off`}</NativeSelectOption>)}
+          </NativeSelect>
+          <Button type="submit" variant="outline">Save my decision</Button>
+        </form>
+      ) : null}
+      {data.ataOffers.length ? (
+        <p className="mt-3 text-sm">Decided by Ata: {data.ataOffers.map((o) => `${o.design} ${o.offer === "outlet" ? offer(o.offer) : `${o.offer} off`} (${o.at.slice(0, 10)})`).join(", ")}.</p>
+      ) : null}
       <ReadMore
         className="mt-4 text-sm text-muted-foreground"
         lines={2}
-        text={`What to charge, from the till read ${loop.till || "earlier"}. An offer is full price, buy two get one, or a percent off. Ticket prices are not on this page. A decision is still saved on the current dashboard, and nothing here writes to GTech. The list is ordered by pieces on hand.`}
+        text={`What to charge, from the till read ${loop.till || "earlier"}. The rules suggest full price, Buy 2 Get 1, or holding what is on now. Any other offer is Ata's decision. Ticket prices are not on this page. A decision is still saved on the current dashboard, and nothing here writes to GTech. The list is ordered by pieces on hand.`}
       />
       <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="On discount now" value={num.format(data.onDiscount)} />
@@ -443,7 +457,7 @@ async function Prices({ page, show, q, email, flag }: { page: number; show?: str
       <ReadMore
         className="mt-3 text-sm text-muted-foreground"
         lines={2}
-        text={`${num.format(data.onUnits)} pieces are on a discount. ${num.format(data.outletDesigns)} designs (${num.format(data.outletUnits)} pieces) the rules would move to the factory outlet.${loop.legacy ? " The saved plan is the old hand-locked list, and it has not been marked as applied." : loop.applied ? " The saved plan has been marked as applied." : " The saved plan has not been marked as applied."}${loop.days != null ? ` It is ${num.format(loop.days)} days old.` : ""}${loop.saved ? ` Saved ${loop.saved}.` : ""}`}
+        text={`${num.format(data.onUnits)} pieces are on a discount. ${num.format(data.askDesigns)} designs (${num.format(data.askUnits)} pieces) need more than Buy 2 Get 1: they are held until Ata decides.${loop.legacy ? " The saved plan is the old hand-locked list, and it has not been marked as applied." : loop.applied ? " The saved plan has been marked as applied." : " The saved plan has not been marked as applied."}${loop.days != null ? ` It is ${num.format(loop.days)} days old.` : ""}${loop.saved ? ` Saved ${loop.saved}.` : ""}`}
       />
       <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label={loop.applied ? "Did not take" : "Still to enter"} value={num.format(loop.toEnter)} />
@@ -481,7 +495,7 @@ async function Prices({ page, show, q, email, flag }: { page: number; show?: str
                   <TableCell className="text-right tabular-nums">{num.format(row.stores)}</TableCell>
                   <TableCell className="text-right tabular-nums">{num.format(row.designs)}{row.ghost ? <span className="block text-muted-foreground">{num.format(row.ghost)} with no stock</span> : null}</TableCell>
                   <TableCell className="text-right tabular-nums">{num.format(row.units)}</TableCell>
-                  <TableCell>{row.takeOff || row.deeper || row.outlet ? `Take off ${num.format(row.takeOff)} · deeper ${num.format(row.deeper)} · outlet ${num.format(row.outlet)}, of ${num.format(row.inStock)}` : `Keep all ${num.format(row.inStock)}`}</TableCell>
+                  <TableCell>{row.takeOff || row.deeper || row.outlet ? `Take off ${num.format(row.takeOff)} · to Buy 2 Get 1 ${num.format(row.deeper)} · ask Ata ${num.format(row.outlet)}, of ${num.format(row.inStock)}` : `Keep all ${num.format(row.inStock)}`}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -508,7 +522,7 @@ async function Prices({ page, show, q, email, flag }: { page: number; show?: str
               <TableBody>
                 {data.actions.map((row) => (
                   <TableRow key={`${row.kind}-${row.code}-${row.offer}`}>
-                    <TableCell>{row.kind === "outlet" ? "Move out of the shops" : row.kind === "remove" ? "Take off the promo" : "Add to the promo"}</TableCell>
+                    <TableCell>{row.kind === "remove" ? "Take off the promo" : "Add to the promo"}</TableCell>
                     <TableCell>{row.code || (row.kind === "add" ? "New" : "—")}</TableCell>
                     <TableCell>{offer(row.offer)}</TableCell>
                     <TableCell className="text-right tabular-nums">{num.format(row.designs)}</TableCell>
@@ -563,7 +577,7 @@ async function Prices({ page, show, q, email, flag }: { page: number; show?: str
                 <TableCell className="text-right tabular-nums">{row.lift == null ? (row.liftNote === "thin" ? "Too few" : "New") : row.lift === 0 ? "No sales" : `${row.lift.toFixed(2)}x`}</TableCell>
                 <TableCell className="text-right tabular-nums">{row.due ? num.format(row.due) : "—"}</TableCell>
                 <TableCell>{offer(row.now)}</TableCell>
-                <TableCell>{offer(row.reco)}<span className="block text-muted-foreground">{row.why}</span></TableCell>
+                <TableCell>{row.ask ? `Hold (${offer(row.reco)}), ask Ata` : offer(row.reco)}<span className="block text-muted-foreground">{row.why}</span></TableCell>
               </TableRow>
             ))}
             {!rows.total ? <TableRow><TableCell colSpan={11} className="text-muted-foreground">Nothing matches.</TableCell></TableRow> : null}

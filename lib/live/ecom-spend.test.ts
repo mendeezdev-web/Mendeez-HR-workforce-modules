@@ -4,7 +4,9 @@ import type { BillingDoc } from "@/lib/types";
 // The stored ledger and its version stamp. Each successful write moves the stamp, as the database does.
 const store = vi.hoisted(() => ({ doc: null as unknown, stamp: 1, beforeWrite: null as null | (() => void) }));
 
-vi.mock("@/lib/access", () => ({ canOpen: () => true }));
+vi.mock("@/lib/access", () => ({ canOpen: () => true, canWriteFinance: (e: string) => e.startsWith("fin"), person: (e: string) => ({ role: e.startsWith("fin") ? "finance" : "ecom_ops" }) }));
+const history = vi.hoisted(() => [] as { by: string; before: unknown; after: unknown }[]);
+vi.mock("./config-history", () => ({ recordConfigChange: async (e: { by: string; before: unknown; after: unknown }) => { history.push(e); return true; } }));
 vi.mock("./card-ledger", () => ({ currentSummary: async () => null }));
 vi.mock("./app-config", () => ({
   readAppConfig: async () => store.doc,
@@ -40,7 +42,7 @@ describe("billing saves when two people save at once", () => {
       store.doc = doc;
       store.stamp++;
     };
-    await updateBillingLine({ email: "a@example.com", id: 1, budget: "2500", actual: "", month: "2026-12" });
+    await updateBillingLine({ email: "fin@example.com", id: 1, budget: "2500", actual: "", month: "2026-12" });
     expect(ledger().items[0].budget_pkr).toBe(2500);
     expect(ledger().items[1].budget_pkr).toBe(7777);
   });
@@ -53,7 +55,7 @@ describe("billing saves when two people save at once", () => {
       store.doc = doc;
       store.stamp++;
     };
-    const added = await addBillingLine({ email: "a@example.com", name: "New tool", budget: "500", actual: "", month: "2026-12" });
+    const added = await addBillingLine({ email: "fin@example.com", name: "New tool", budget: "500", actual: "", month: "2026-12" });
     expect(added.id).toBe(4);
     expect(ledger().items.map((i) => i.id)).toEqual([1, 2, 3, 4]);
     expect(ledger().next_id).toBe(5);
@@ -61,7 +63,28 @@ describe("billing saves when two people save at once", () => {
 
   it("refuses a missing ledger and writes nothing", async () => {
     store.doc = null;
-    await expect(updateBillingLine({ email: "a@example.com", id: 1, budget: "1", actual: "", month: "2026-12" })).rejects.toThrow(/not saved in the app/);
+    await expect(updateBillingLine({ email: "fin@example.com", id: 1, budget: "1", actual: "", month: "2026-12" })).rejects.toThrow(/not saved in the app/);
     expect(store.doc).toBeNull();
+  });
+});
+
+describe("who sets a tool's budget", () => {
+  const save = (email: string, over: object) => updateBillingLine({ email, id: 1, month: "2026-12", ...over });
+  beforeEach(() => void (history.length = 0));
+
+  it("the e-com team types what was charged and cannot change a budget", async () => {
+    await save("desk@example.com", { actual: "900" });
+    expect(ledger().items[0]).toMatchObject({ budget_pkr: 1000, actuals: { "2026-12": { amount_pkr: 900, by: "desk@example.com" } } });
+    await expect(save("desk@example.com", { budget: "5000", actual: "900" })).rejects.toThrow("Only Ata and finance");
+    await expect(addBillingLine({ email: "desk@example.com", name: "New", budget: "10", actual: "", month: "2026-12" })).rejects.toThrow("Only Ata and finance");
+    expect(ledger().items).toHaveLength(2);
+    expect(ledger().items[0].budget_pkr).toBe(1000);
+  });
+  it("finance sets a budget without touching what was charged, and each save is in the history", async () => {
+    await save("desk@example.com", { actual: "900" });
+    await save("fin@example.com", { budget: "2000" });
+    expect(ledger().items[0]).toMatchObject({ budget_pkr: 2000, actuals: { "2026-12": { amount_pkr: 900 } } });
+    expect(history.map((h) => h.by)).toEqual(["desk@example.com", "fin@example.com"]);
+    expect((history[1].before as BillingDoc).items[0].budget_pkr).toBe(1000);
   });
 });

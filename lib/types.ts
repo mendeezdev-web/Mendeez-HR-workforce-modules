@@ -8,6 +8,8 @@ import type {
   AISHA_FLAGS,
   APPROVAL_TYPES,
   POWERS,
+  PRODUCT_CHECKS,
+  SHOPIFY_KINDS,
   ASK_DEPTS,
   CARDS,
   CASH_TYPES,
@@ -255,7 +257,8 @@ export type UsersStatus = { label: string; tone: "on" | "idle" | "off" | "none" 
 
 // ---- components/app-sidebar ----
 
-export type AppSidebarItem = { id: string; title: string; href: string };
+/** `hide` = pages under it that this person may not open. */
+export type AppSidebarItem = { id: string; title: string; href: string; hide?: string[] };
 
 // ---- components/audited-import ----
 
@@ -743,6 +746,10 @@ export type MoveInput = { to: DemandStatus; by: string; at: string; side: "wareh
 // ---- lib/ecom-targets-form ----
 
 export type EcomTargets = Record<string, unknown>;
+
+/** Ad spend typed in by the e-com team: month -> channel -> the figure, who and when. */
+export type AdSpendDoc = { months: Record<string, Record<string, { amount_pkr: number; by: string; at: string }>> };
+export type AdSpendRow = { id: string; label: string; budget: number | null; actual: { amount_pkr: number; by: string; at: string } | null };
 
 export type FieldDef = {
   path: string[];
@@ -5206,6 +5213,8 @@ export type PlanningPricesRow = {
   reco: string;
   flag: string;
   why: string;
+  /** the rules would go further than Buy 2 Get 1: a hold until Ata decides */
+  ask: boolean;
   planned: string;
   barcodes: number;
   colours: number;
@@ -5218,7 +5227,7 @@ export type PlanningPricesAction = { kind: string; code: string; offer: string; 
 
 export type Loop = { matched: number; toEnter: number; wrong: number; noRecord: number; ghosts: number; days: number | null; applied: boolean; legacy: boolean; saved: string; till: string };
 
-export type PlanningPricesPack = { at: number; rules: PlanningPricesRules; rows: PlanningPricesRow[]; promos: PlanningPricesPromo[]; actions: PlanningPricesAction[]; loop: Loop; onDiscount: number; onUnits: number; act: number; wouldChange: number; outletDesigns: number; outletUnits: number; rejects: number; rejectUnits: number; rejectOldest: number; rejectDead: number; quietStores: string[] };
+export type PlanningPricesPack = { at: number; rules: PlanningPricesRules; rows: PlanningPricesRow[]; promos: PlanningPricesPromo[]; actions: PlanningPricesAction[]; loop: Loop; onDiscount: number; onUnits: number; act: number; wouldChange: number; askDesigns: number; askUnits: number; ataOffers: { design: string; offer: string; by: string; at: string }[]; rejects: number; rejectUnits: number; rejectOldest: number; rejectDead: number; quietStores: string[] };
 
 // ---- lib/live/planning-reports-feed ----
 
@@ -5471,6 +5480,8 @@ export type UploadProduct = {
   sizes: { size: string; barcode: string }[];
   on_hand: number;
   gtech_name: string;
+  /** the size chart page of its product type; empty when none is known (then the row is blocked) or it has one size */
+  size_chart?: string;
   rules: UploaderRules;
   ai?: AiCheck | null;
   status: ProductStatus;
@@ -5491,6 +5502,9 @@ export type Batch = {
   products: UploadProduct[];
   drafted_at?: string;
   drafted_by?: string;
+  /** sent to the product approver, by whom and when */
+  prepared?: { by: string; at: string };
+  sent_back?: string;
   approval?: { by: string; at: string };
 };
 
@@ -5506,6 +5520,13 @@ export type BatchRow = {
   drafted_by: string | null;
   approval_by: string | null;
   approval_at: string | null;
+  /** set while one press is publishing the batch (migration 0025) */
+  publishing_at?: string | null;
+  publishing_by?: string | null;
+  /** the approval step (migration 0026) */
+  prepared_by?: string | null;
+  prepared_at?: string | null;
+  sent_back?: string;
 };
 
 export type ProductRow = {
@@ -5525,6 +5546,7 @@ export type ProductRow = {
   description_in: string;
   on_hand: number;
   gtech_name: string;
+  size_chart?: string;
   rule_block: string[];
   rule_approve: string[];
   rule_warn: string[];
@@ -5544,7 +5566,16 @@ export type ProductRow = {
 export type ProductUploaderSizeRow = { product_id: number; position: number; size: string; barcode: string };
 
 // ---- what the store already uses ----------------------------------------------------------------------------------------------
-export type StoreMeta = { types: Set<string>; tags: Set<string> };
+/** `charts` = the size chart each product type uses most. Null when Shopify could not be asked. */
+export type StoreMeta = { types: Set<string>; tags: Set<string>; charts: Map<string, string> | null };
+
+export type ProductCheck = keyof typeof PRODUCT_CHECKS;
+
+/** A product the approver picked, with its last-change time as the page showed it. */
+export type ProductPick = { position: number; seen: string };
+
+/** A draft as it is in Shopify now: what the approver looks at. */
+export type DraftView = { title: string; type: string; description: string; updated_at: string; photos: { id: string; url: string }[]; prices: string[]; sizes: string[] };
 
 export type AiRaw = Partial<Record<keyof AiCheck, unknown>>;
 
@@ -7471,10 +7502,77 @@ export type ShopLedger = {
 
 // ---- lib/live/shopify-publish ----
 
-export type PublishLogEntry =
-  | { kind: "uploader_drafts"; batch: number; by: string; ok: number; failed: number }
-  | { kind: "uploader_publish"; batch: number; product?: string; handle?: string; title: string; by: string }
-  | { kind: "catalog_publish"; handle: string; product: string; title: string; by: string; central_units: number };
+export type ShopifyKind = keyof typeof SHOPIFY_KINDS;
+
+/** What the write engine reads from Shopify before and after a change. Only the fields a change can touch or must show. */
+export type ShopifySnap = { exists: boolean } & Record<string, unknown>;
+
+/** One row of app_shopify_changes: a change this app made, or tried to make, in Shopify. */
+export type ShopifyChange = {
+  id: number;
+  key: string;
+  kind: ShopifyKind;
+  target: string;
+  title: string;
+  batch_id: number | null;
+  undo_of: number | null;
+  status: "planned" | "done" | "skipped" | "failed" | "undone";
+  plan: Record<string, unknown>;
+  before: ShopifySnap | null;
+  live: ShopifySnap | null;
+  error: string;
+  by: string;
+  by_role: string;
+  created_at: string;
+  finished_at: string | null;
+};
+
+/** A change for a list on a screen. */
+export type ShopifyChangeLine = Omit<ShopifyChange, "before" | "live">;
+
+/** `note` is something to tell the person although the change went through. `repeat` = the same change was already done. */
+export type ShopifyResult =
+  | { ok: true; id: number; target: string; changed: boolean; live: ShopifySnap | null; note: string }
+  | { ok: false; id: number | null; error: string; repeat?: boolean };
+
+export type DraftInput = {
+  title: string;
+  productType: string;
+  tags: string[];
+  descriptionHtml: string;
+  seo: { title: string; description: string };
+  metafields: { namespace: string; key: string; type: string; value: string }[];
+  sizeChart?: string;
+  /** one entry per size; `size` is empty for a product with no sizes */
+  variants: { size: string; barcode: string; price: number; compareAt: number | null }[];
+};
+
+// ---- lib/live/edit-page ----
+
+/**
+ * The switch of the automatic rebuild of /pages/the-edit. `page_hash` is the page as Ata last took it for right. `since` is
+ * when it was switched on: only photos uploaded after that are placed.
+ */
+export type EditAuto = { on: boolean; by?: string; at?: string; since?: string; page_hash?: string };
+
+export type EditPhoto = {
+  id: number;
+  look_no: number;
+  shopify_id: string;
+  url: string;
+  width: number | null;
+  height: number | null;
+  bytes: number | null;
+  note: string;
+  status: "ready" | "taken_off";
+  page_change: number | null;
+  created_by: string;
+  created_at: string;
+};
+
+export type EditLook = { no: number; name: string; tab: string; sort: number; pieces: { title: string; url: string }[]; known_issue: string; first_url: string; photos: EditPhoto[] };
+
+export type EditPhotoResult = { ok: true; message: string } | { ok: false; error: string };
 
 export type ImageMedia = { id: string; alt: string | null; mediaContentType: string };
 

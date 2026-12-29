@@ -88,6 +88,7 @@ export const POWERS = {
   finance_head: { label: "Finance head (Shoaib)", emails: ["finance1@mendeez.com"] },
   roster_editor: { label: "Edits the shop roster (Asher)", emails: ["systems@mendeez.com"] },
   cheque_editor: { label: "Enters and clears cheques (Waqar, Salar)", emails: ["waqar.ansari@mendeez.com", "techmaster@mendeez.com", "mendeezdev@gmail.com"] },
+  product_approver: { label: "Approves products for the website (Sufyan)", emails: ["planning@mendeez.com"] },
 } as const;
 
 // ---- shared (used by several modules below) ----
@@ -218,6 +219,8 @@ export const ECOM_TARGETS_INPUT = "mt-1 w-full rounded-md border bg-background p
 
 export const CONFIG_ERRORS: Record<string, string> = {
   "ceo-only": "Only Ata can change this one: it holds approved targets, buying limits or CEO decisions. Nothing was saved.",
+  budget: "Only Ata and finance change ad budgets, tool budgets and spend targets (Finance, Ad budgets). Nothing was saved.",
+  offers: "Only Ata decides offers other than full price and Buy 2 Get 1. Nothing was saved.",
   key: "That setting does not exist.",
   json: "The JSON is not valid. Nothing was saved. Fix the text and save again.",
   changed: "Someone saved this setting after you opened it. Nothing was saved. Reload the page, check the new values, and apply your change again.",
@@ -1083,7 +1086,10 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
     { title: "Reports", href: "/warehouse/reports" },
   ],
   production: [{ title: "Reports", href: "/production/reports" }],
-  planning: [{ title: "Reports", href: "/planning/reports" }],
+  planning: [
+    { title: "Products to approve", href: "/ecom-ops/uploader" },
+    { title: "Reports", href: "/planning/reports" },
+  ],
   finance: [
     { title: "Bank", href: "/finance/bank" },
     { title: "Reconciliation", href: "/finance/recon" },
@@ -1104,6 +1110,8 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
   creative: [
     { title: "Plan", href: "/creative/plan" },
     { title: "Looks", href: "/creative/looks" },
+    { title: "The Edit photos", href: "/creative/edit" },
+    { title: "Product uploader", href: "/ecom-ops/uploader" },
     { title: "Studio", href: "/creative/studio" },
     { title: "Models", href: "/creative/models" },
     { title: "Competitors", href: "/creative/competitors" },
@@ -1457,6 +1465,8 @@ export const TREASURY_PAGE = "/finance/treasury";
 
 export const UPLOADER_PAGE = "/ecom-ops/uploader";
 
+export const PUBLISH_TAKEN_NOTE = "This batch is being published right now, by this press or another one. Nothing was started twice. Open the batch again in a minute.";
+
 // ---- lib/actions/warehouse ----
 
 export const WAREHOUSE_PAGE = "/warehouse/inbox";
@@ -1745,6 +1755,21 @@ export const FIELD_GROUPS: { title: string; fields: FieldDef[] }[] = [
     ],
   },
 ];
+
+// ---- lib/ad-budgets, lib/live/ad-spend ----
+
+export const AD_BUDGETS_PAGE = "/finance/ad-budgets";
+/** Finance roles that set the ad budgets, next to Ata. */
+export const AD_BUDGET_ROLES = new Set<string>(["finance", "ecom_finance"]);
+/** What the e-com team typed as really spent, by month and channel (app_config). */
+export const AD_SPEND_ACTUAL_KEY = "ad_spend_actual";
+export const AD_BUDGET_CHANNELS = [
+  { id: "meta", label: "Meta" },
+  { id: "snapchat", label: "Snapchat" },
+  { id: "tiktok", label: "TikTok" },
+  { id: "google", label: "Google" },
+  { id: "sms", label: "SMS" },
+] as const;
 
 // ---- lib/finance-audited ----
 
@@ -3622,6 +3647,9 @@ export const PLANNING_PRICES_RETAIL = ["00100010023", "00100010003", "0010001000
 
 export const NOT_STOCK = ["00100020005", "00100010007", "00100010006", "00100020003"];
 
+/** Offers only Ata decides, per design: a percent off (written as the till reports it), or the factory outlet. */
+export const OTHER_OFFERS = ["10%", "20%", "30%", "40%", "50%", "60%", "70%", "outlet"];
+
 export const PLANNING_PRICES_SHOWS = ["act", "watch", "onpromo", "drift", "all"] as const;
 
 export const PRICE_SHOWS = PLANNING_PRICES_SHOWS;
@@ -3728,7 +3756,23 @@ export const TEMPLATE_COLUMNS = ["design_code", "colour", "design_name", "produc
 
 export const TEMPLATE_EXAMPLE = ["UW-0001-037", "Navy", "Jacquard Classic", "Boxer Trunks", "Trunks", "1490", "", "Jersey", "no", "underwear, trunks, boxer", ""];
 
-export const PRODUCT_UPLOADER_MAX_ROWS = 40;
+/** Rows in one check. More than this and a check runs out of time, or nobody looks at every row. */
+export const PRODUCT_UPLOADER_MAX_ROWS = 15;
+
+/** Roles that prepare products in the uploader without the rest of E-com support. */
+export const UPLOADER_ROLES = new Set<string>(["creative", "ecom_creative"]);
+
+/** What the product approver says yes to before a product goes on the website. All three, every time. */
+export const PRODUCT_CHECKS = {
+  pictures: "The pictures are good enough for the website",
+  details: "The title, type, sizes and description are right",
+  pricing: "The price is right",
+} as const;
+
+/** Products named in one push to Ata; the rest are counted. */
+export const PRODUCT_LIST_SHOWN = 30;
+
+export const PRODUCT_APPROVAL_SETUP_NOTE = "The approval step is not set up yet. Run supabase/migrations/0026_edit_photos_and_product_approval.sql once in Supabase.";
 
 export const PRODUCT_UPLOADER_SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "2XL", "3XL", "XXXL", "4XL"];
 
@@ -4590,6 +4634,44 @@ export const MAX_IMAGE_PAGES = 80; // 20,000 products: far above the ~3,500 list
 
 // Ata only (same two approvers as the old shopify_changes.js)
 export const APPROVERS = new Set<string>(POWERS.ceo_approver.emails);
+
+// ---- lib/live/shopify-write ----
+
+/** What this app can change in Shopify, the permission each needs (one of the list is enough), and if it can be undone. */
+export const SHOPIFY_KINDS = {
+  publish: { label: "Put a product on the website", scopes: [["write_products"], ["write_publications"], ["write_files", "write_images", "write_themes"]], undo: true },
+  draft_create: { label: "Create a draft product", scopes: [["write_products"]], undo: true },
+  draft_delete: { label: "Delete a draft product", scopes: [["write_products"]], undo: false },
+  draft_photos: { label: "Change the photos of a draft", scopes: [["write_products"], ["write_files", "write_images", "write_themes"]], undo: true },
+  photo_upload: { label: "Upload a photo to the store's files", scopes: [["write_files", "write_images", "write_themes"]], undo: false },
+  page_photos: { label: "Change photos on The Edit page", scopes: [["write_content", "write_online_store_pages"]], undo: true },
+} as const satisfies Record<string, { label: string; scopes: readonly (readonly string[])[]; undo: boolean }>;
+
+/** Any permission to change orders. The app refuses to write anything while its Shopify key has one. */
+export const SHOPIFY_ORDER_WRITE = /^write_.*order/;
+
+export const SHOPIFY_CHANGES_TABLE = "app_shopify_changes";
+
+/** A change still marked "planned" after this long belongs to a run that died; the next try takes over from it. */
+export const SHOPIFY_STUCK_MS = 15 * 60_000;
+
+/** Shopify can show the old copy for a moment after a write, so the read-back looks again before it says "failed". */
+export const SHOPIFY_READ_BACK_WAITS_MS = [0, 1_000, 2_500];
+
+export const SHOPIFY_SETUP_NOTE = "Nothing was written to Shopify: the change could not be logged. If this is new, run supabase/migrations/0025_shopify_changes.sql once in Supabase.";
+
+// ---- lib/live/edit-page: the photos on mendeez.com/pages/the-edit ----
+
+export const EDIT_PHOTOS_PAGE = "/creative/edit";
+/** The page's handle in Shopify. */
+export const EDIT_PAGE_HANDLE = "the-edit";
+/** The switch of the automatic rebuild, in app_config. Missing = off. */
+export const EDIT_PAGE_KEY = "edit_page_auto";
+export const EDIT_PHOTO_MIN_BYTES = 40 * 1024;
+/** A photo that has to be made into a JPEG first is kept large: it is for the website, not for the studio. */
+export const EDIT_PHOTO_MAX_SIDE = 3000;
+/** Shopify prepares an uploaded picture in some seconds. After these waits it counts as failed. */
+export const SHOPIFY_FILE_WAITS_MS = [1_000, 2_000, 3_000, 4_000, 5_000, 5_000, 10_000];
 
 // Central holdings: Factory, E-commerce, TWH inventory (the same three locations as the warehouse inbox)
 export const CENTRAL_CODES = ["00100020001", "00100010019", "00100010005"] as const;

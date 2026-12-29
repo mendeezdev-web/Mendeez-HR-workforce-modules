@@ -71,7 +71,7 @@ export async function saveBillingLineAction(formData: FormData) {
       await updateBillingLine({
         email,
         id: Number(text(formData, "id")),
-        budget: text(formData, "budget"),
+        budget: formData.has("budget") ? text(formData, "budget") : undefined,
         actual: text(formData, "actual"),
         month,
       });
@@ -93,7 +93,7 @@ export async function addBillingLineAction(formData: FormData) {
       await addBillingLine({
         email,
         name: text(formData, "name"),
-        budget: text(formData, "budget"),
+        budget: formData.has("budget") ? text(formData, "budget") : undefined,
         actual: text(formData, "actual"),
         month,
       });

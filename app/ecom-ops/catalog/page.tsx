@@ -7,10 +7,10 @@ import { ReadMore } from "@/components/read-more";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { publishCatalogAction } from "@/lib/actions/catalog";
+import { ProductChecks } from "@/components/product-checks";
+import { ShopifyChanges } from "@/components/shopify-changes";
 import { checkCatalogProduct } from "@/lib/live/catalog-publish";
 import { canPublish } from "@/lib/live/shopify-publish";
 import { getCatalogTriage } from "@/lib/live/catalog-triage";
@@ -35,7 +35,7 @@ async function load(): Promise<Triage | null> {
   }
 }
 
-export default async function CatalogSorterPage({ searchParams }: { searchParams: Promise<{ handle?: string; error?: string; done?: string }> }) {
+export default async function CatalogSorterPage({ searchParams }: { searchParams: Promise<{ handle?: string; error?: string; done?: string; undone?: string }> }) {
   const email = await requireModule("ecom-ops");
   const q = await searchParams;
   const t = await load();
@@ -59,7 +59,7 @@ export default async function CatalogSorterPage({ searchParams }: { searchParams
         <p className="mt-4 text-sm text-muted-foreground">The live catalog build from Shopify and GTech did not return data. The reason is in the notice above.</p>
       ) : (
         <>
-          <p className="mt-4 text-sm text-muted-foreground">Refreshed {t.refreshed_at}. <Info>Products that are active on Shopify but not published on the website, ranked for publishing. Use Check on a product: it re-checks Shopify and GTech live. Publishing to the Online Store is Ata&apos;s step and asks for a confirm tick.</Info></p>
+          <p className="mt-4 text-sm text-muted-foreground">Refreshed {t.refreshed_at}. <Info>Products that are active on Shopify but not published on the website, ranked for publishing. Use Check on a product: it re-checks Shopify and GTech live. Sufyan approves the pictures, the details and the price, and that puts it on the website.</Info></p>
           {q.error ? (
             <Card className="mt-4 text-red-700">
               <CardContent>{q.error}</CardContent>
@@ -94,23 +94,20 @@ export default async function CatalogSorterPage({ searchParams }: { searchParams
                         {check.plan.alt_text ? <li>Write the alt text &quot;{check.plan.alt_text}&quot; on {check.plan.pictures_to_label} picture(s) with none</li> : null}
                         {!check.plan.set_active && !check.plan.publish_online && !check.plan.alt_text ? <li>Nothing to change</li> : null}
                       </ul>
-                      <p className="mt-1 text-xs text-muted-foreground">Nothing is written until you tick the box and press Publish. Every write is logged.</p>
+                      <p className="mt-1 text-xs text-muted-foreground">Nothing is written until the approver ticks all three and presses the button. Every write is logged.</p>
                     </div>
                   ) : null}
                   {check.can_publish && approver ? (
                     <form action={publishCatalogAction} className="grid gap-2">
                       <input type="hidden" name="handle" value={check.handle} />
                       <input type="hidden" name="seen" value={check.updated_at} />
-                      <Label className="items-start leading-normal font-normal">
-                        <Checkbox name="confirm" value="yes" className="mt-0.5" />
-                        <span>Publish this product to the Online Store now.</span>
-                      </Label>
+                      <ProductChecks />
                       <div>
-                        <Button type="submit" className="h-9 w-fit px-4">Publish to website</Button>
+                        <Button type="submit" className="h-9 w-fit px-4">Approve and publish</Button>
                       </div>
                     </form>
                   ) : check.can_publish ? (
-                    <p className="text-sm text-muted-foreground">This product can be published.</p>
+                    <p className="text-sm text-muted-foreground">This product can go on the website when Sufyan approves it.</p>
                   ) : null}
                 </CardContent>
               </Card>
@@ -123,6 +120,8 @@ export default async function CatalogSorterPage({ searchParams }: { searchParams
             <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Network value (retail)</p><p className="mt-1 text-2xl font-semibold tabular-nums">{money(t.est_network_value_rs)}</p><p className="mt-1 text-sm text-muted-foreground">Barcode match {t.match.match_rate_pct}%</p></CardContent></Card>
           </section>
           <ReadMore text={t.note} lines={2} className="mt-3 text-xs text-muted-foreground" />
+
+          <ShopifyChanges email={email} kinds={["publish"]} back="/ecom-ops/catalog" undone={q.undone} />
 
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">By category</h2>
           <Card className="mt-2 py-0">
