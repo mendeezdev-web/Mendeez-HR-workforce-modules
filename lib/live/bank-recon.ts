@@ -35,7 +35,8 @@ WHERE r.Bank IN (${codes}) AND ISNULL(r.Cancel,0) = 0 AND r.EntryDate >= ${sqlTe
 ORDER BY r.EntryDate, r.EntryNo;`);
     const payments = await gtechRows(`
 SELECT p.EntryNo AS entry_no, ISNULL(p.VoucherNo,'') AS voucher, CONVERT(varchar(10), p.EntryDate, 23) AS d, ISNULL(p.Supplier,'') AS party,
-  ISNULL(p.PaidTo,'') AS party_name, ISNULL(p.PaidAmount,0) AS amount, ISNULL(p.ChequeNo,'') AS ref, p.Bank AS bank, ISNULL(p.Status,'') AS status
+  -- ChequeAmount is what left the bank: PaidAmount less the withholding tax
+  ISNULL(p.PaidTo,'') AS party_name, ISNULL(p.ChequeAmount, ISNULL(p.PaidAmount,0)) AS amount, ISNULL(p.ChequeNo,'') AS ref, p.Bank AS bank, ISNULL(p.Status,'') AS status
 FROM tblPaymentVoucherMst p
 -- a reversed payment (Status 'Reverse') was cancelled in GTech and never left the bank
 WHERE p.Bank IN (${codes}) AND ISNULL(p.Status,'') <> 'Reverse' AND p.EntryDate >= ${sqlText(from)} AND p.EntryDate < DATEADD(DAY,1,${sqlText(to)})

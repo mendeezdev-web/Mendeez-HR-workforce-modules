@@ -1,5 +1,5 @@
 import { Info } from "@/components/info";
-import { BANKS, BANK_STATUS, BANK_VIEWS, DEPTS, GL_RECON_BUCKETS, H2, MODES, SIDE_LABEL, TYPES } from "@/lib/constants";
+import { BANKS, BANK_STATUS, BANK_VIEWS, DEPTS, GL_RECON_BUCKETS, GL_RECON_PASS, H2, MODES, SIDE_LABEL, TYPES } from "@/lib/constants";
 import type { BankId, BankQ, BankSide, BookEntry, GlReconRow, GtechTxn, LineMatch, LineStatus, Opening, ShopRecord, StatementLine } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
@@ -373,10 +373,10 @@ async function GlReconView({ account, from, to, side, show, page, href }: { acco
           {" "}<Info>GTech shares receipt vouchers, payment vouchers and direct-bill journals line by line. Any other posting on the bank GL is only in the ledger total, so it cannot be matched or listed here. The rest is paisa rounding and pairs that cross the first date.</Info>
         </p>
       ) : null}
-      {r.likely_count ? <Card className="mt-4"><CardContent>{r.likely_count} more pair{r.likely_count === 1 ? " has" : "s have"} the same amount within 3 days but no shared reference. They stay unreconciled, and the lists below name the likely pair. Type the cheque or transfer number in the bank book, as in GTech, to reconcile them.</CardContent></Card> : null}
+      {r.likely_count ? <Card className="mt-4"><CardContent>{r.likely_count} more pair{r.likely_count === 1 ? " has" : "s have"} the same amount within 3 days, but the shop differs or is not known (deposits), or the cheque or transfer number is not on both sides (payments). They stay unreconciled, and the lists below name the likely pair. Correct the shop or the number on the wrong side to reconcile them.</CardContent></Card> : null}
 
       <section className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {[{ id: "reconciled", group: "Matched", label: "Reconciled", hint: "Amount and reference agree", n: r.pairs.length, amount: r.reconciled.in + r.reconciled.out },
+        {[{ id: "reconciled", group: "Matched", label: "Reconciled", hint: "Deposits: date, amount and shop. Payments: amount and reference", n: r.pairs.length, amount: r.reconciled.in + r.reconciled.out },
           ...GL_RECON_BUCKETS.map((b) => ({ ...b, n: r.buckets[b.id].length, amount: total(r.buckets[b.id]) }))].map((t) => (
           <Link key={t.id} href={href({ status: t.id, page: undefined })} aria-current={t.id === tab ? "true" : undefined} className="block rounded-xl">
             <Card className={cn("h-full", t.id === tab && "ring-2 ring-primary")}><CardContent>
@@ -394,11 +394,11 @@ async function GlReconView({ account, from, to, side, show, page, href }: { acco
       <Card className="mt-2 py-0"><CardContent className="px-0">
         {tab === "reconciled" ? (
           <Table>
-            <TableHeader><TableRow><TableHead>Pass</TableHead><TableHead>GL date</TableHead><TableHead>Voucher</TableHead><TableHead>GL reference</TableHead><TableHead className="text-right">GL amount</TableHead><TableHead>Bank date</TableHead><TableHead>Bank entry</TableHead><TableHead className="text-right">Bank amount</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Matched on</TableHead><TableHead>GL date</TableHead><TableHead>Voucher</TableHead><TableHead>GL reference</TableHead><TableHead className="text-right">GL amount</TableHead><TableHead>Bank date</TableHead><TableHead>Bank entry</TableHead><TableHead className="text-right">Bank amount</TableHead></TableRow></TableHeader>
             <TableBody>
-              {!pairPage.total ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">No entry has the same amount and reference on both sides.</TableCell></TableRow> : pairPage.rows.map((p) => (
+              {!pairPage.total ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">No deposit has the same date, amount and shop on both sides, and no payment the same amount and reference.</TableCell></TableRow> : pairPage.rows.map((p) => (
                 <TableRow key={p.gl.row_id}>
-                  <TableCell>{p.pass}</TableCell>
+                  <TableCell className="text-xs">{GL_RECON_PASS[p.pass]}</TableCell>
                   <TableCell className="whitespace-nowrap">{p.gl.date}</TableCell>
                   <TableCell>{p.gl.id}<div className="text-xs text-muted-foreground">{p.gl.description}</div></TableCell>
                   <TableCell>{p.gl.ref}</TableCell>

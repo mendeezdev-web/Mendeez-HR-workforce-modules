@@ -9,7 +9,7 @@ import { addDays } from "@/lib/services/dates";
 import { userMessage } from "@/lib/services/errors";
 
 export async function loadGlRecon(account: BankId, from: string, to: string, force?: BankSide) {
-  // both sides are read 180 days either way, so a cheque cleared months later still finds its voucher
+  // both sides are read six months either way, so a cheque cleared months later still finds its voucher
   const lo = addDays(from, -GL_RECON_DAYS), hi = addDays(to, GL_RECON_DAYS);
   let ledgerError = "";
   const [statement, gtech, bookAll, opening, ledger] = await Promise.all([

@@ -812,6 +812,7 @@ export type StatementLine = {
   balance: number | null;
   category: string;
   note: string;
+  dept?: string; // a bank book entry: the department (shop) picked on it; a bank statement has none
 };
 
 export type BookEntry = {
@@ -921,16 +922,16 @@ export type CashFlow = {
   difference: number | null; // closing - statement_closing
 };
 
-export type GlReconRow = { row_id: string; id: string; date: string; amount: number; ref: string; key: string; description: string }; // amount: + in, - out; key: the cleaned ref
+export type GlReconRow = { row_id: string; id: string; date: string; amount: number; ref: string; key: string; description: string; depts: string[] }; // amount: + in, - out; key: the cleaned ref; depts: the DEPTS ids it may belong to
 
-export type GlReconPair = { pass: 1 | 2 | 3; gl: GlReconRow; bank: GlReconRow; gap_days: number };
+export type GlReconPair = { pass: 1 | 2 | 3 | 4; gl: GlReconRow; bank: GlReconRow; gap_days: number };
 
 export type GlReconBucket = "unpresented" | "transit" | "credits" | "debits";
 
 export type GlRecon = {
   pairs: GlReconPair[];
   buckets: Record<GlReconBucket, GlReconRow[]>;
-  likely: Record<string, GlReconRow>; // row_id -> the row on the other side with the same amount within 3 days, no shared reference
+  likely: Record<string, GlReconRow>; // row_id -> the row on the other side with the same amount within 3 days, but another shop (deposits) or no shared reference (payments)
   reconciled: { count: number; in: number; out: number };
   likely_count: number;
   gl_balance: { opening: number; closing: number } | null;

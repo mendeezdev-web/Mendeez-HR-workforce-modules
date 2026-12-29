@@ -1825,6 +1825,16 @@ export const GTECH_PARTY_STORE: Record<string, string> = {
   "0060003": "00100010001", // Khadda Market (Shop-1)
 };
 
+// The GTech customers that are not a shop -> the departments finance may pick for their receipts in the bank book.
+// Courier and Payfast money is entered under Ecommerce or Advance Customer (finance's rule, 29 Dec 2026).
+export const GTECH_PARTY_DEPTS: Record<string, string[]> = {
+  "0010028": ["ecommerce", "advance"], // Payfast
+  "0010017": ["ecommerce", "advance"], // PostEx
+  "0070017": ["ecommerce", "advance"], // Dex courier
+  "0010019": ["advance"], // Advance Customer
+  "0010005": ["staff"], // Staff Sale
+};
+
 export const MON = "janfebmaraprmayjunjulaugsepoctnovdec";
 
 // ---------------------------------------------------------------- categories (built-in; a comment on the line wins)
@@ -1844,7 +1854,12 @@ export const BUILTIN: [RegExp, string, "credit" | "debit" | "any"][] = [
 
 export const DATE_WINDOW = 3; // a statement line and a voucher up to this many days apart = date mismatch
 
-export const GL_RECON_DAYS = 180; // GL reconciliation: the same reference may clear up to this many days either side
+export const GL_RECON_DEPOSIT_GAP = 0.9; // GL reconciliation: a deposit may differ by up to 90 paisa (finance's rule, 29 Dec 2026)
+
+export const GL_RECON_DAYS = 184; // GL reconciliation: a payment may clear up to six months from its voucher (184 = the longest six months)
+
+/** How a reconciled pair was found, by pass number (lib/finance/gl-recon.ts). */
+export const GL_RECON_PASS = { 1: "Amount, reference", 2: "Amount, reference", 3: "Amount, reference in the text", 4: "Date, amount, shop" } as const;
 
 // the GL reconciliation's four groups of unreconciled items
 export const GL_RECON_BUCKETS: { id: GlReconBucket; group: string; label: string; hint: string }[] = [
