@@ -114,7 +114,7 @@ The old dashboard has its own jobs in its `vercel.json`. They stop only when tha
 
 ## 5. Outside accounts
 
-Names only. Values are in Vercel and nowhere else. "Owner" is the person who can sign in and pay the bill.
+Names only. Values are in Vercel, and in `.env.local` on a developer's computer; that file never goes into git. "Owner" is the person who can sign in and pay the bill.
 
 | Account | Used for | Settings in Vercel | Owner |
 |---|---|---|---|
@@ -164,7 +164,7 @@ The Cloudflare API token must never be in this app.
 
 **What a database backup does not hold:** the studio's pictures and clips (Supabase storage, `creative-studio`), and the settings in Vercel. Cash slips and photo walk pictures **are** in the database. Sales and stock are in GTech; the app reads them again by itself.
 
-A restore has never been practised. Restore to a new project once, on a quiet day, and write down how long it took.
+I found no record of a practised restore. Restore to a new project once, on a quiet day, and write down how long it took.
 
 ## 7. Where to read more
 
