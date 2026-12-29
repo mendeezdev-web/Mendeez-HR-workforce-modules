@@ -78,6 +78,8 @@ describe("the CEO approver list", () => {
     expect(sameMonths({ months: { a: { approved: false } }, x: 1 }, { months: { a: { approved: false } }, x: 2 })).toBe(true);
     expect(sameMonths({ months: { a: { approved: false } } }, { months: { a: { approved: true } } })).toBe(false);
     expect(sameMonths(null, { months: {} })).toBe(true);
+    // a proposal carries who sent it and why, so it is not rewritten in the editor either
+    expect(sameMonths({ months: {} }, { months: {}, proposed: { a: { by: "x" } } })).toBe(false);
   });
 });
 

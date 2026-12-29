@@ -8,9 +8,10 @@ import { isCeoApprover } from "@/lib/powers";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { recordConfigChange } from "@/lib/live/config-history";
 import { pakistanNow } from "@/lib/cron/promote-month";
-import { applyPlan, approveMonthAsSet, decisionRecord, planOfMonth, supersede, validatePlan, withdrawDecision } from "@/lib/projection/plan";
+import { applyPlan, approveMonthAsSet, decisionRecord, dropProposal, planOfMonth, planOfProposal, proposalPrint, supersede, validatePlan, withdrawDecision } from "@/lib/projection/plan";
 import { invalidate, invalidatePrefix } from "@/lib/services/cache";
 import { getLiveProjection } from "@/lib/live/projection-live";
+import { forgetRoster } from "@/lib/live/retail-roster";
 
 function back(flag: string, extra = ""): never {
   redirect(`${CEO_TARGETS_PAGE}?e=${encodeURIComponent(flag)}${extra}`);
@@ -73,7 +74,7 @@ export async function approvePlan(formData: FormData) {
   // The decision is saved. Now the month reaches the targets document the managers see.
   let applied: TargetsDoc;
   try {
-    applied = applyPlan(targets.value, plan, { caller: email, now: now.stamp, nowMonth: now.month });
+    applied = applyPlan(targets.value, plan, { caller: email, now: now.stamp, nowMonth: now.month, approver: true });
   } catch {
     back("apply");
   }
@@ -132,6 +133,58 @@ export async function approveSetMonth(formData: FormData) {
   invalidate("feed:target-progress");
   invalidate("feed:commission");
   invalidatePrefix("outlet:");
+  redirect(`${CEO_TARGETS_PAGE}?ok=${encodeURIComponent(period)}`);
+}
+
+// Ata's answer to targets somebody else typed: approve them, which makes them the month's targets, or turn them down,
+// which only removes the proposal. `seen` is the numbers the page showed; when one changed since, nothing is saved.
+export async function decideProposal(formData: FormData) {
+  const email = await requireApprover();
+  const period = String(formData.get("period") ?? "");
+  if (!/^\d{4}-\d{2}$/.test(period)) back("period");
+  const approve = String(formData.get("answer") ?? "") === "approve";
+
+  const now = pakistanNow(new Date());
+  const targets = await readAppConfigRow<TargetsDoc>("targets").catch(() => null);
+  if (!targets) back("save");
+  const proposal = targets.value.proposed?.[period];
+  if (!proposal) back("noproposal");
+  if (proposalPrint(proposal) !== String(formData.get("seen") ?? "")) back("changed");
+  if (approve && period < now.month) back("over");
+
+  const plan = planOfProposal(period, proposal);
+  let after: TargetsDoc;
+  try {
+    after = approve
+      ? applyPlan(targets.value, plan, { caller: email, now: now.stamp, nowMonth: now.month, approver: true, source: `proposed by ${proposal.by}` })
+      : dropProposal(targets.value, period);
+  } catch {
+    back("save");
+  }
+  let wrote: boolean;
+  try {
+    wrote = await writeAppConfigIf<TargetsDoc>("targets", after, email, targets.updated_at);
+  } catch {
+    back("save");
+  }
+  if (!wrote) back("changed");
+  await recordConfigChange({ key: "targets", by: email, screen: approve ? "ceo-approval" : "ceo-turned-down", before: targets.value, after });
+  if (!approve) redirect(`${CEO_TARGETS_PAGE}?no=${encodeURIComponent(period)}`);
+
+  // The log is a record only: the targets are already approved. It holds the whole month as it now stands, because a
+  // proposal can be one shop only.
+  try {
+    const decisions = await readAppConfigRow<DecisionsDoc>("ceo_decisions");
+    const list = supersede((decisions?.value.decisions ?? []) as { id: string; superseded_at?: string }[], `plan:${period}`, now.stamp);
+    const record = decisionRecord(planOfMonth(after, period), null, { by: email, at: now.stamp, note: `Proposed by ${proposal.by}: ${proposal.reason}` });
+    await writeAppConfigIf<DecisionsDoc>("ceo_decisions", { decisions: [...list, record], updated: now.stamp }, email, decisions?.updated_at ?? null);
+  } catch {
+    // nothing to undo
+  }
+  invalidate("feed:target-progress");
+  invalidate("feed:commission");
+  invalidatePrefix("outlet:");
+  forgetRoster();
   redirect(`${CEO_TARGETS_PAGE}?ok=${encodeURIComponent(period)}`);
 }
 

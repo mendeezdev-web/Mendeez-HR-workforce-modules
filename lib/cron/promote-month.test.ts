@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Targets } from "@/lib/types";
-import { activeMonth, monthUsable, pakistanNow, planPromotion } from "./promote-month";
+import { activeMonth, approvedOnly, monthUsable, pakistanNow, payMonth, planPromotion } from "./promote-month";
 
 const STAMP = "2026-12-01 00:10";
 
@@ -67,30 +67,48 @@ describe("activeMonth", () => {
   it("takes this month when it was approved in advance, before any job promotes it", () => {
     expect(activeMonth(targets().months!, "2026-12")).toBe("2026-12");
   });
-  it("keeps the last active month while this month is not approved", () => {
-    expect(activeMonth(targets().months!, "2027-01")).toBe("2026-11");
+  it("is the last approved month while this month is not approved, whatever the status says", () => {
+    expect(activeMonth(targets().months!, "2027-01")).toBe("2026-12");
+    const t = targets();
+    t.months!["2027-01"] = { status: "active", approved: false, set_by: "retail-head" };
+    expect(activeMonth(t.months!, "2027-01")).toBe("2026-12");
   });
   it("never lets a future approval take over early", () => {
     expect(activeMonth(targets().months!, "2026-11")).toBe("2026-11");
-    expect(activeMonth({ "2026-12": { status: "active" } }, "2026-11")).toBe("");
+    expect(activeMonth({ "2026-12": { status: "active", approved: true } }, "2026-11")).toBe("");
   });
-  it("is empty when nothing is active or approved", () => {
-    expect(activeMonth({ "2026-11": { status: "proposed" } }, "2026-11")).toBe("");
+  it("is empty when nothing is approved", () => {
+    expect(activeMonth({ "2026-11": { status: "active" } }, "2026-11")).toBe("");
   });
 });
 
-describe("a month set without an approval", () => {
-  it("is usable when someone set it, and not when the projection only proposed it", () => {
-    expect(monthUsable({ approved: true })).toBe(true);
-    expect(monthUsable({ approved: false, set_by: "retail-head" })).toBe(true);
-    expect(monthUsable({ approved: false })).toBe(false);
-    expect(monthUsable({ approved: false, set_by: "" })).toBe(false);
-    expect(monthUsable(null)).toBe(false);
-  });
-  it("is activated on the 1st and read as the active month", () => {
+describe("a month somebody typed without Ata", () => {
+  const typed = () => {
     const t = targets();
-    t.months!["2026-12"] = { status: "proposed", approved: false, set_by: "retail-head", retail: { total: 9 } };
-    expect(planPromotion(t, "2026-12", STAMP).action).toBe("activate");
-    expect(activeMonth(t.months!, "2026-12")).toBe("2026-12");
+    const store = { code: "A", target: 9, staff: [{ code: "x", t100: 9 }] };
+    t.months!["2026-12"] = { status: "active", approved: true, retail: { total: 9, stores: [store] }, ecom: { target: 4 } };
+    t.months!["2027-01"] = { status: "proposed", approved: false, set_by: "retail-head", retail: { total: 99, stores: [{ ...store, target: 99 }] } };
+    return t;
+  };
+  it("does not count, and is not promoted on the 1st", () => {
+    expect(monthUsable({ approved: true })).toBe(true);
+    expect(monthUsable(typed().months!["2027-01"])).toBe(false);
+    expect(monthUsable(null)).toBe(false);
+    expect(planPromotion(typed(), "2027-01", STAMP).action).toBe("none");
+  });
+  it("is worked as this month with the last approved shops and no target: never as an older month", () => {
+    for (const t of [typed(), { months: { "2026-12": typed().months!["2026-12"] } }]) {
+      expect(payMonth(t.months as never, "2027-01")).toEqual({
+        month: "2027-01",
+        pending: true,
+        row: { label: "2027-01", retail: { total: 0, stores: [{ code: "A", target: 0, staff: [{ code: "x", t100: 0 }] }] }, ecom: { target: 0 } },
+      });
+    }
+    expect(payMonth(typed().months as never, "2026-12")).toMatchObject({ month: "2026-12", pending: false, row: { retail: { total: 9 } } });
+    expect(payMonth({}, "2027-01")).toBeNull();
+  });
+  it("is left out of the document the screens read; a finished month stays", () => {
+    expect(Object.keys(approvedOnly(typed(), "2027-01").months!)).toEqual(["2026-11", "2026-12"]);
+    expect(Object.keys(approvedOnly(typed(), "2027-02").months!)).toContain("2027-01");
   });
 });

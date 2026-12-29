@@ -6,7 +6,6 @@ import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { recordConfigChange } from "@/lib/live/config-history";
 import { isConfigKey } from "@/lib/live/app-config-keys";
 import { withRateArchive } from "@/lib/commission-close";
-import { activeMonth } from "@/lib/cron/promote-month";
 import { pktToday } from "@/lib/services/dates";
 import { isCeoApprover } from "@/lib/powers";
 import { CEO_DOCS, sameMonths } from "@/lib/config-owners";
@@ -41,8 +40,7 @@ export async function saveConfig(formData: FormData) {
     // A change to the pay rates never reprices a month already running or finished: the old rates are kept for those
     // months inside the document (commission_v2.archive), so the change applies from the next month on.
     if (key === "targets" && current?.value) {
-      const months = ((current.value as { months?: Record<string, { status?: string; approved?: boolean }> }).months || {});
-      const kept = withRateArchive(current.value, value, activeMonth(months, pktToday().slice(0, 7)) || pktToday().slice(0, 7));
+      const kept = withRateArchive(current.value, value, pktToday().slice(0, 7));
       value = kept.doc;
       archived = kept.archived;
     }

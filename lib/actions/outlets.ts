@@ -7,6 +7,7 @@ import { canSetMonthTargets } from "@/lib/month-targets";
 import { invalidatePrefix } from "@/lib/services/cache";
 import { clearOutlet } from "@/lib/live/outlet";
 import { writeMonthTargets } from "@/lib/live/month-targets-write";
+import { isCeoApprover } from "@/lib/powers";
 import { shopByCode } from "@/lib/shops";
 
 export async function saveOutletTarget(formData: FormData) {
@@ -14,8 +15,8 @@ export async function saveOutletTarget(formData: FormData) {
   const locked = shopLock(email);
   const shop = String(formData.get("shop") || "");
   if (locked) redirect(`/outlets?shop=${encodeURIComponent(locked)}`);
-  // A target changes pay at once, so the same people set it here as on the month targets screen: the CEO room, or the
-  // retail head with every shop in view. Area and regional managers open this page but do not set targets.
+  // The same people type a target here as on the month targets screen: the CEO room, or the retail head with every shop
+  // in view. Only Ata's changes the target; anyone else's waits for Ata. Area and regional managers do not type one.
   const ceo = canOpen(email, "ceo");
   if (!canSetMonthTargets(ceo, person(email)?.role, await scopedCodes(email))) redirect(`/outlets?shop=${encodeURIComponent(shop)}`);
   const month = String(formData.get("month") || "");
@@ -27,7 +28,8 @@ export async function saveOutletTarget(formData: FormData) {
   if (!(await canSeeShop(email, shop))) redirect("/outlets");
   // One shop, written into the same targets document as the month targets screen, so commission, the reports and this
   // page all read the number just typed. Before this it went to a table of its own that commission never read.
-  const result = await writeMonthTargets({ email, month, stores: { [shop]: target }, ecom: null, note: "", screen: "my-outlet", approver: ceo });
+  const result = await writeMonthTargets({ email, month, stores: { [shop]: target }, ecom: null, note: String(formData.get("note") ?? ""), screen: "my-outlet", approver: isCeoApprover(email) });
+  if (result === "proposed") redirect(`/outlets?shop=${encodeURIComponent(shop)}&ok=proposed`);
   if (result !== "ok") redirect(`/outlets?shop=${encodeURIComponent(shop)}&e=${result}`);
   clearOutlet(shop);
   invalidatePrefix("outlet:");

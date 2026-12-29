@@ -105,7 +105,7 @@ export async function getOutletShop(code: string): Promise<OutletShop> {
     latestNet: null,
     compare: [],
     team: [],
-    staleMonth: "",
+    targetPending: false,
     error,
   });
   if (!shop) return blank("Pick a shop.");
@@ -233,7 +233,7 @@ export async function getOutletShop(code: string): Promise<OutletShop> {
       { label: "Last 7 days vs the 7 before", when: `${dayLabel(lastWeek.from)} – ${dayLabel(lastWeek.to)}`, now: thisWeek, then: lastWeek },
     ],
     team,
-    staleMonth: pack.progress?.is_current_month === false ? text(pack.progress?.month) : "",
+    targetPending: pack.progress?.target_pending === true,
     error: "",
   };
 }

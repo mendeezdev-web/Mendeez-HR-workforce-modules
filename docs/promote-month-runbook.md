@@ -9,10 +9,10 @@ one at a time.
 ## Before 31 December
 
 1. Run query 3. Every shop and Online should say **approved**.
-   - **set**: numbers are saved, but the CEO has not approved them. January will still go live, with an alert.
+   - **set**: numbers are saved, but Ata has not approved them. January will not go live: shops see "target pending" and commission waits.
    - **missing**: no usable number. If the whole month is missing, January will not go live and the dashboard stays on
      the last active month.
-   - To approve a month that is set: CEO > Sales targets (`/ceo/targets`). To type missing numbers: `/retail/targets`.
+   - To approve waiting numbers (Ata only): CEO > Sales targets (`/ceo/targets`). To type missing numbers: `/retail/targets`.
 2. Run query 1. There should be exactly one `promote-month` job: schedule `10 19 * * *`, timezone GMT, active.
 3. Send a test alert to the phone. This changes nothing on the dashboard:
 
@@ -51,7 +51,7 @@ check. That is expected.
 It is safe to run more than once: when the month is already active it writes nothing and sends nothing.
 
 1. **Wait until after 00:00 Pakistan time on 1 January.** Earlier than that, it works on December.
-2. Run query 3 and make sure January is approved or set.
+2. Run query 3 and make sure January is approved.
 3. Run this in the Supabase SQL editor. It makes the same call as the schedule:
 
    ```sql
@@ -70,5 +70,5 @@ Do not edit the targets document by hand to mark the month active.
 
 ## If it still fails
 
-Shops do not have to wait. Once January is approved or set, the target and commission pages use it from midnight, even
+Shops do not have to wait. Once January is approved, the target and commission pages use it from midnight, even
 before the job has run. Send the results of queries 1, 2 and 4 to the tech team. The job tries again every night at 00:10.

@@ -25,9 +25,9 @@ function whole(value: FormDataEntryValue | null): number | null | "bad" {
 
 /**
  * Sets the shop targets (and the e-com target) for the current month or a coming month, typed on the targets screen.
- * Head office only: the CEO module, or a retail login that is not limited to some shops. Only Ata approves: anyone
- * else's numbers are saved as set, not approved. The month is written into the
- * same targets document the CEO's approval writes, so My Outlet, the roster split and commission all read it. A blank
+ * Head office only: the CEO module, or a retail login that is not limited to some shops. Only Ata's numbers become the
+ * month's targets, in the same document the CEO's approval writes, so My Outlet, the roster split and commission all
+ * read them. Anyone else's, a tech login's too, wait as a proposal with a reason until Ata approves them. A blank
  * shop keeps the target it already has. Each shop's target is split equally over the sellers on that month's roster.
  */
 export async function saveMonthTargets(formData: FormData) {
@@ -50,8 +50,7 @@ export async function saveMonthTargets(formData: FormData) {
   const ecomValue = whole(formData.get("ecom"));
   if (ecomValue === "bad") back(month, "ecom");
 
-  // Only Ata approves. A retail head's, and a tech login's, numbers are saved as set by them, and the CEO page asks for the approval.
   const result = await writeMonthTargets({ email, month, stores, ecom: ecomValue, note: String(formData.get("note") ?? ""), screen: "month-targets", approver: isCeoApprover(email) });
-  if (result !== "ok") back(month, result);
-  redirect(`${MONTH_TARGETS_PAGE}?month=${encodeURIComponent(month)}&ok=1`);
+  if (result !== "ok" && result !== "proposed") back(month, result);
+  redirect(`${MONTH_TARGETS_PAGE}?month=${encodeURIComponent(month)}&ok=${result === "ok" ? "1" : "proposed"}`);
 }

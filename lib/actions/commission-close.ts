@@ -4,6 +4,7 @@ import { CASH_FINANCE_ROLES } from "@/lib/constants";
 import { redirect } from "next/navigation";
 import { person, requireWrite, shopLock } from "@/lib/access";
 import { closeRefusal, closeSummary } from "@/lib/commission-close";
+import { monthUsable } from "@/lib/cron/promote-month";
 import { replayCommissionMonth } from "@/lib/live/commission-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { insertClosedMonth, listClosedMonths } from "@/lib/records/commission-history";
@@ -22,7 +23,7 @@ export async function closeCommissionMonth(formData: FormData) {
   const closed = await listClosedMonths();
   if (!closed) back("closetable");
   const targets = (await readTargetsConfig().catch(() => null)) || {};
-  const targetMonths = Object.keys((targets.months || {}) as Record<string, unknown>);
+  const targetMonths = Object.entries((targets.months || {}) as Record<string, { approved?: boolean }>).filter(([, row]) => monthUsable(row)).map(([m]) => m);
   const refusal = closeRefusal(month, pktToday().slice(0, 7), closed!.map((row) => row.month), targetMonths);
   if (refusal) back(`close${refusal}`);
 

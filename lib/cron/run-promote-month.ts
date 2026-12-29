@@ -17,7 +17,7 @@ async function push(title: string, body: string, opts: NotifyOptions): Promise<b
 const errorText = (e: unknown) => (e instanceof Error ? e.message : "unknown error");
 
 /**
- * Reads the `targets` document, activates this Pakistan month if it is approved or set, and writes it back only if nobody
+ * Reads the `targets` document, activates this Pakistan month if it is approved, and writes it back only if nobody
  * changed it since the read (the lock is updated_at). When somebody did, it reads again and decides again, so a target
  * saved in the same second is kept, and a second run at the same moment finds the month active and writes nothing.
  */

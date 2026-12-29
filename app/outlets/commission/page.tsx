@@ -16,6 +16,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { pickShop, scopedShopsOrLeave, scopeFor } from "@/lib/access-shops";
+import { monthUsable } from "@/lib/cron/promote-month";
 import { getCommissionV2 } from "@/lib/live/commission-feed";
 import { shopByCode } from "@/lib/shops";
 
@@ -49,7 +50,7 @@ const CLOSE_NOTES: Record<string, string> = {
   closemonth: "Choose the month to close.",
   closenotover: "That month is not over yet. A month is closed after its last day.",
   closeclosed: "That month is already closed. A closed month is not worked out again.",
-  closenotargets: "The targets setting has no such month, so there is nothing to close.",
+  closenotargets: "That month has no targets approved by Ata, so there is nothing to close.",
   closefail: "The month could not be worked out or stored just now. Nothing was closed; try again in a minute.",
 };
 
@@ -90,7 +91,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
     error = askedMonth ? "That closed month could not be read just now." : "The commission feed did not answer. The GTech SQL login may be blocked from this PC.";
   }
   const finance = !shopLock(email) && CASH_FINANCE_ROLES.has(person(email)?.role || "");
-  const toClose = finance && closedList ? monthsToClose(pktToday().slice(0, 7), closedList.map((row) => row.month), Object.keys(((await readTargetsConfig().catch(() => null))?.months || {}) as Record<string, unknown>)) : [];
+  const toClose = finance && closedList ? monthsToClose(pktToday().slice(0, 7), closedList.map((row) => row.month), Object.entries(((await readTargetsConfig().catch(() => null))?.months || {}) as Record<string, { approved?: boolean }>).filter(([, row]) => monthUsable(row)).map(([m]) => m)) : [];
   const monthQuery = askedMonth ? `&month=${askedMonth}` : "";
 
   const inScope = (code: string) => (chosen ? code === chosen.code : scope.all || own.has(code));
@@ -168,6 +169,9 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
         </form>
       ) : null}
       {error ? <Card className="mt-4"><CardContent>{error}</CardContent></Card> : null}
+      {feed?.target_pending ? (
+        <Card className="mt-4"><CardContent><span className="font-medium">Target pending.</span> Ata has not approved this month&apos;s targets yet, so the head-office reward and the manager reward wait and show as 0. Sales and till cash are counted as usual.</CardContent></Card>
+      ) : null}
       {feed ? (
         <>
           <ReadMore
