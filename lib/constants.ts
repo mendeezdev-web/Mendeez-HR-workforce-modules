@@ -1807,6 +1807,8 @@ export const BUILTIN: [RegExp, string, "credit" | "debit" | "any"][] = [
 
 export const DATE_WINDOW = 3; // a statement line and a voucher up to this many days apart = date mismatch
 
+export const GL_RECON_DEPOSIT_GAP = 0.9; // GL reconciliation: a deposit may differ by up to 90 paisa (finance's rule, 29 Dec 2026)
+
 export const GL_RECON_DAYS = 184; // GL reconciliation: a payment may clear up to six months from its voucher (184 = the longest six months)
 
 /** How a reconciled pair was found, by pass number (lib/finance/gl-recon.ts). */

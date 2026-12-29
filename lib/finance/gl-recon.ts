@@ -9,7 +9,7 @@
 //   3. amount + one side's reference inside the other side's text, up to GL_RECON_DAYS apart
 // What is left falls in four buckets. A left-over pair with the same amount within 3 days but another shop (deposits)
 // or no shared reference (payments) is marked on both rows as a likely pair; it is NOT counted as reconciled.
-import { DATE_WINDOW, DEPTS, GL_RECON_DAYS, GTECH_PARTY_DEPTS, GTECH_PARTY_STORE } from "@/lib/constants";
+import { DATE_WINDOW, DEPTS, GL_RECON_DAYS, GL_RECON_DEPOSIT_GAP, GTECH_PARTY_DEPTS, GTECH_PARTY_STORE } from "@/lib/constants";
 import type { BookEntry, GlRecon, GlReconBucket, GlReconPair, GlReconRow, GtechTxn, Opening, StatementLine } from "@/lib/types";
 import { days, money } from "@/lib/finance/bank-recon";
 
@@ -37,9 +37,9 @@ export function bankRows(lines: StatementLine[]): GlReconRow[] {
   return lines.map((l, i) => ({ row_id: `B${i + 1}`, id: l.id, date: l.date, amount: money(l.credit - l.debit), ref: l.ref, key: cleanRef(l.ref), description: l.description, depts: l.dept ? [l.dept] : [] }));
 }
 
-/** GTech keeps most bank vouchers in whole rupees rounded (82,820.80 as 82,821) or with the paisa dropped (2,557.65 as 2,557), so a whole-rupee GL amount also equals those. */
+/** GTech keeps most bank vouchers in whole rupees rounded (82,820.80 as 82,821) or with the paisa dropped (2,557.65 as 2,557), so a whole-rupee GL amount also equals those. A deposit may also differ by up to 90 paisa either way. */
 export const sameAmount = (gl: number, bank: number) =>
-  Math.sign(gl) === Math.sign(bank) && (money(gl - bank) === 0 || (Number.isInteger(gl) && (Math.abs(gl - bank) <= 0.5 || Math.trunc(bank) === gl)));
+  Math.sign(gl) === Math.sign(bank) && (money(gl - bank) === 0 || (gl > 0 && Math.abs(money(gl - bank)) <= GL_RECON_DEPOSIT_GAP) || (Number.isInteger(gl) && (Math.abs(gl - bank) <= 0.5 || Math.trunc(bank) === gl)));
 
 const inside = (key: string, text: string) => key.length >= 4 && isNumbered(key) && flat(text).includes(key);
 
@@ -104,7 +104,7 @@ export function glReconcile(opts: {
   const known = glBalance && bankBalance.closing != null;
   return {
     pairs, buckets, likely,
-    reconciled: { count: pairs.length, in: sum(pairs.filter((p) => p.gl.amount > 0).map((p) => p.gl)), out: money(-sum(pairs.filter((p) => p.gl.amount < 0).map((p) => p.gl))) },
+    reconciled: { count: pairs.length, in: sum(pairs.filter((p) => p.gl.amount > 0).map((p) => p.gl)), out: Math.abs(sum(pairs.filter((p) => p.gl.amount < 0).map((p) => p.gl))) },
     likely_count: g.filter((r) => likely[r.row_id]).length + b.filter((r) => likely[r.row_id] && !inRange(likely[r.row_id])).length,
     gl_balance: glBalance, bank_balance: bankBalance,
     gl_only: glOnly, bank_only: bankOnly,

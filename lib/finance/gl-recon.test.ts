@@ -18,12 +18,19 @@ describe("normalising", () => {
   });
   it("allows GTech's rounded or dropped paisa only", () => {
     expect(sameAmount(82821, 82820.8)).toBe(true);
-    expect(sameAmount(82821, 82820.4)).toBe(false);
+    expect(sameAmount(-82821, -82820.4)).toBe(false);
     expect(sameAmount(2557, 2557.65)).toBe(true);
     expect(sameAmount(2556, 2557.65)).toBe(false);
-    expect(sameAmount(82820.5, 82820.8)).toBe(false);
+    expect(sameAmount(-82820.5, -82820.8)).toBe(false);
     expect(sameAmount(-100, 100)).toBe(false);
   });
+});
+
+it("lets a deposit differ by up to 90 paisa, either way", () => {
+  expect(sameAmount(100.5, 101.4)).toBe(true);
+  expect(sameAmount(101.4, 100.5)).toBe(true);
+  expect(sameAmount(100.5, 101.41)).toBe(false);
+  expect(sameAmount(-100.5, -101.4)).toBe(false);
 });
 
 describe("passes", () => {
