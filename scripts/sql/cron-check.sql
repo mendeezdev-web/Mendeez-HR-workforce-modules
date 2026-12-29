@@ -2,8 +2,7 @@
 -- Run in the Supabase SQL editor.
 --
 -- Why: on 2026-12-17 the app's logs showed the feed builds starting only right after a deploy, not every few minutes.
--- The dashboard's address changed around 2026-12-15 (the old one, mendeez-dashboard.vercel.app, now answers
--- "deployment not found"). If the jobs below still call the old address, nothing warms the feeds between deploys and
+-- The dashboard's address changed around 2026-12-15 (the one before it now answers "deployment not found"). If the jobs below still call the old address, nothing warms the feeds between deploys and
 -- the first person to open a heavy page waits for GTech.
 
 -- 1. The jobs and the address each one calls. Read-only.
@@ -23,5 +22,5 @@ from net._http_response
 order by created desc
 limit 20;
 
--- 4. The fix, if the replies are 404: the address lives inside the function the jobs call, not in the jobs.
---    Run scripts/sql/cron-build-feeds.sql, which recreates that function with the live address.
+-- 4. The fix, if the replies are 404: the address is a setting, app_config key dashboard_address. Change it with the
+--    line in part 3 of supabase/migrations/0022_dashboard_address.sql.

@@ -1459,6 +1459,7 @@ begin
 end;
 $fn$;
 
+-- As it was on 2026-12-18. Replaced by supabase/migrations/0022_dashboard_address.sql, which reads the address from a setting.
 create or replace function public.mendeez_build_feeds(tier text)
 returns void
 language sql
