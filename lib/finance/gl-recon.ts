@@ -1,11 +1,15 @@
 // Bank account vs its GTech GL code (Finance > Bank > GL reconciliation; spec of 28 Dec 2026). Pure, tested in
-// gl-recon.test.ts. Both sides become GlReconRow (signed amount, cleaned reference, own row id), then three passes:
+// gl-recon.test.ts. Both sides become GlReconRow (signed amount, cleaned reference, shop, own row id).
+// Deposits (money in) are matched on date, amount and shop, never on the reference: finance's deposits carry none
+// (their rule, 29 Dec 2026). The date may differ by up to 3 days, nearest first. That is pass 4.
+// Payments (money out) carry cheque and transfer numbers, so the date does not decide: a voucher
+// may be six months older than its cheque. Three passes:
 //   1. amount + reference, same date
-//   2. amount + reference, up to 180 days apart
-//   3. amount + one side's reference inside the other side's text, up to 180 days apart
-// What is left falls in four buckets. A left-over pair with the same amount within 3 days but no shared reference is
-// marked on both rows as a likely pair; it is NOT counted as reconciled.
-import { DATE_WINDOW, GL_RECON_DAYS } from "@/lib/constants";
+//   2. amount + reference, up to GL_RECON_DAYS apart
+//   3. amount + one side's reference inside the other side's text, up to GL_RECON_DAYS apart
+// What is left falls in four buckets. A left-over pair with the same amount within 3 days but another shop (deposits)
+// or no shared reference (payments) is marked on both rows as a likely pair; it is NOT counted as reconciled.
+import { DATE_WINDOW, DEPTS, GL_RECON_DAYS, GL_RECON_DEPOSIT_GAP, GTECH_PARTY_DEPTS, GTECH_PARTY_STORE } from "@/lib/constants";
 import type { BookEntry, GlRecon, GlReconBucket, GlReconPair, GlReconRow, GtechTxn, Opening, StatementLine } from "@/lib/types";
 import { days, money } from "@/lib/finance/bank-recon";
 
@@ -16,20 +20,26 @@ const flat = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
 // "Merchant" or "payfast" is on hundreds of lines, so a word alone never pairs lines on different dates
 const isNumbered = (ref: string) => /\d/.test(ref);
 
+/** The bank book departments a GTech customer's receipt may be entered under: its own shop, or the ecommerce ones. */
+export const partyDepts = (party: string): string[] => {
+  const store = GTECH_PARTY_STORE[party];
+  return store ? Object.keys(DEPTS).filter((d) => DEPTS[d].store === store) : GTECH_PARTY_DEPTS[party] || [];
+};
+
 export function glRows(txns: GtechTxn[]): GlReconRow[] {
   return txns.map((g, i) => ({
     row_id: `G${i + 1}`, id: g.id, date: g.date, amount: money(g.side === "in" ? g.amount : -g.amount), ref: g.ref, key: cleanRef(g.ref),
-    description: [g.party, g.party_name].filter(Boolean).join(" "),
+    description: [g.party, g.party_name].filter(Boolean).join(" "), depts: g.side === "in" ? partyDepts(g.party) : [],
   }));
 }
 
 export function bankRows(lines: StatementLine[]): GlReconRow[] {
-  return lines.map((l, i) => ({ row_id: `B${i + 1}`, id: l.id, date: l.date, amount: money(l.credit - l.debit), ref: l.ref, key: cleanRef(l.ref), description: l.description }));
+  return lines.map((l, i) => ({ row_id: `B${i + 1}`, id: l.id, date: l.date, amount: money(l.credit - l.debit), ref: l.ref, key: cleanRef(l.ref), description: l.description, depts: l.dept ? [l.dept] : [] }));
 }
 
-/** GTech keeps most bank vouchers in whole rupees (82,820.80 is posted as 82,821), so a whole-rupee GL amount also equals its unrounded one. */
+/** GTech keeps most bank vouchers in whole rupees rounded (82,820.80 as 82,821) or with the paisa dropped (2,557.65 as 2,557), so a whole-rupee GL amount also equals those. A deposit may also differ by up to 90 paisa either way. */
 export const sameAmount = (gl: number, bank: number) =>
-  Math.sign(gl) === Math.sign(bank) && (money(gl - bank) === 0 || (Number.isInteger(gl) && Math.abs(gl - bank) <= 0.5));
+  Math.sign(gl) === Math.sign(bank) && (money(gl - bank) === 0 || (gl > 0 && Math.abs(money(gl - bank)) <= GL_RECON_DEPOSIT_GAP) || (Number.isInteger(gl) && (Math.abs(gl - bank) <= 0.5 || Math.trunc(bank) === gl)));
 
 const inside = (key: string, text: string) => key.length >= 4 && isNumbered(key) && flat(text).includes(key);
 
@@ -70,11 +80,14 @@ export function glReconcile(opts: {
   const inRange = (r: GlReconRow) => r.date >= from && r.date <= to;
   const gl = [...opts.gl], bank = [...opts.bank];
   const all: GlReconPair[] = [];
-  const add = (n: 1 | 2 | 3, pairs: [GlReconRow, GlReconRow][]) => { for (const [g, b] of pairs) all.push({ pass: n, gl: g, bank: b, gap_days: days(g.date, b.date) }); };
-  const sameRef = (g: GlReconRow, b: GlReconRow) => !!g.key && g.key === b.key;
+  const add = (n: GlReconPair["pass"], pairs: [GlReconRow, GlReconRow][]) => { for (const [g, b] of pairs) all.push({ pass: n, gl: g, bank: b, gap_days: days(g.date, b.date) }); };
+  // both rows of a pair have the same sign (sameAmount), so testing one side is enough
+  const paid = (g: GlReconRow) => g.amount < 0;
+  const sameRef = (g: GlReconRow, b: GlReconRow) => paid(g) && !!g.key && g.key === b.key;
   add(1, pass(gl, bank, 0, sameRef));
   add(2, pass(gl, bank, GL_RECON_DAYS, (g, b) => sameRef(g, b) && isNumbered(g.key)));
-  add(3, pass(gl, bank, GL_RECON_DAYS, (g, b) => inside(g.key, `${b.description} ${b.ref}`) || inside(b.key, `${g.description} ${g.ref}`)));
+  add(3, pass(gl, bank, GL_RECON_DAYS, (g, b) => paid(g) && (inside(g.key, `${b.description} ${b.ref}`) || inside(b.key, `${g.description} ${g.ref}`))));
+  add(4, pass(gl, bank, DATE_WINDOW, (g, b) => !paid(g) && g.depts.some((d) => b.depts.includes(d))));
 
   const likely: GlRecon["likely"] = {};
   const glLeft = [...gl], bankLeft = [...bank];
@@ -91,7 +104,7 @@ export function glReconcile(opts: {
   const known = glBalance && bankBalance.closing != null;
   return {
     pairs, buckets, likely,
-    reconciled: { count: pairs.length, in: sum(pairs.filter((p) => p.gl.amount > 0).map((p) => p.gl)), out: money(-sum(pairs.filter((p) => p.gl.amount < 0).map((p) => p.gl))) },
+    reconciled: { count: pairs.length, in: sum(pairs.filter((p) => p.gl.amount > 0).map((p) => p.gl)), out: Math.abs(sum(pairs.filter((p) => p.gl.amount < 0).map((p) => p.gl))) },
     likely_count: g.filter((r) => likely[r.row_id]).length + b.filter((r) => likely[r.row_id] && !inRange(likely[r.row_id])).length,
     gl_balance: glBalance, bank_balance: bankBalance,
     gl_only: glOnly, bank_only: bankOnly,

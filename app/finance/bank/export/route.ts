@@ -1,4 +1,4 @@
-import { BANKS, DEPTS, GL_RECON_BUCKETS, TYPES } from "@/lib/constants";
+import { BANKS, DEPTS, GL_RECON_BUCKETS, GL_RECON_PASS, TYPES } from "@/lib/constants";
 import type { BankId, BankSide } from "@/lib/types";
 import { requireModule } from "@/lib/access";
 import { csvResponse } from "@/lib/services/csv";
@@ -42,7 +42,7 @@ export async function GET(req: Request) {
       total("GL opening balance", r.gl_balance?.opening), total("GL closing balance", r.gl_balance?.closing),
       total(`Bank opening balance (${bankLabel})`, r.bank_balance.opening), total("Bank closing balance", r.bank_balance.closing),
       total("Reconciled in", r.reconciled.in), total("Reconciled out", r.reconciled.out), total("Reconciled pairs", r.reconciled.count), total("Net unreconciled variance", r.variance),
-      ...r.pairs.map((p) => ["Reconciled", `Pass ${p.pass}`, ...cells(p.gl), ...cells(p.bank), ""]),
+      ...r.pairs.map((p) => ["Reconciled", GL_RECON_PASS[p.pass], ...cells(p.gl), ...cells(p.bank), ""]),
       ...GL_RECON_BUCKETS.flatMap((b) => r.buckets[b.id].map((x) => {
         const l = r.likely[x.row_id];
         const gl = b.id === "unpresented" || b.id === "transit";

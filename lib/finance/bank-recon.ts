@@ -567,7 +567,7 @@ export function bookLines(entries: BookEntry[]): StatementLine[] {
     id: e.id, seq: e.seq, account: e.account, date: e.date,
     description: [TYPES[e.type]?.label || e.type, DEPTS[e.dept]?.label || e.dept, e.note].filter(Boolean).join(" · "),
     ref: e.ref, debit: e.mode === "out" ? e.amount : 0, credit: e.mode === "in" ? e.amount : 0, balance: null,
-    category: e.gl_name ? `${e.gl_code} ${e.gl_name}` : e.gl_code, note: e.note,
+    category: e.gl_name ? `${e.gl_code} ${e.gl_name}` : e.gl_code, note: e.note, dept: e.dept,
   }));
 }
 
