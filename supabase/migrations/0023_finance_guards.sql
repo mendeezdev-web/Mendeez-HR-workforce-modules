@@ -25,9 +25,9 @@ revoke all on table public.app_courier_clear_log from anon, authenticated;
 
 -- 3. A hand decision and its record are saved together or not at all, and only if the item is still as the person saw it.
 -- Each row: { act, key, by, note, doc (the clear, for clear and approve), seen (the clear's own time, for the others) }.
--- Returns the keys that were really changed. A key left out was changed by somebody else first.
+-- Returns the list of keys that were really changed. A key left out was changed by somebody else first.
 create or replace function public.app_courier_clear_acts(p_rows jsonb)
-returns setof text
+returns jsonb
 language plpgsql
 security invoker
 set search_path = ''
@@ -38,6 +38,7 @@ declare
   v_key text;
   v_was jsonb;
   v_done boolean;
+  v_out jsonb := '[]'::jsonb;
 begin
   -- in key order, so two people working on the same items wait for each other instead of locking each other out
   for r in select t.x from jsonb_array_elements(p_rows) as t(x) order by t.x->>'key' loop
@@ -63,16 +64,17 @@ begin
     if v_done then
       insert into public.app_courier_clear_log (act, key, by, note, awaiting, was)
         values (v_act, v_key, r->>'by', left(coalesce(r->>'note', ''), 300), coalesce(r->'doc'->>'awaiting', '') = 'true', v_was);
-      return next v_key;
+      v_out := v_out || to_jsonb(v_key);
     -- the app asks again when the answer was lost on the way: its own first try counts as done, and is not recorded twice
     elsif v_act in ('clear', 'approve') and exists (select 1 from public.app_courier_clears c where c.key = v_key and c.doc = r->'doc') then
-      return next v_key;
+      v_out := v_out || to_jsonb(v_key);
     elsif v_act in ('reject', 'reopen') and exists (
       select 1 from public.app_courier_clear_log l where l.key = v_key and l.act = v_act and l.by = r->>'by' and l.was->>'at' = r->>'seen'
     ) then
-      return next v_key;
+      v_out := v_out || to_jsonb(v_key);
     end if;
   end loop;
+  return v_out;
 end;
 $$;
 revoke execute on function public.app_courier_clear_acts(jsonb) from public, anon, authenticated;

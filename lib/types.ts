@@ -1067,8 +1067,11 @@ export type RunMeta = { id: number; courier: string; label: string; file_name: s
 
 export type Clear = { by: string; name: string; at: string; reason: string; problem: string; amount: number | null; awaiting?: boolean; approved?: { by: string; at: string; name?: string; note?: string } };
 
-/** One hand decision on the courier pending list, as written to app_courier_clear_log. */
-export type ClearLogEntry = { act: "clear" | "approve" | "reject" | "reopen"; key: string; by: string; note: string; awaiting?: boolean; was?: Clear };
+/**
+ * One hand decision on the courier pending list, for app_courier_clear_acts (supabase/migrations/0023_finance_guards.sql).
+ * clear and approve carry the clear as it should be; approve, reject and reopen carry `seen`, the time of the clear on the screen.
+ */
+export type ClearAct = { act: "clear" | "approve" | "reject" | "reopen"; key: string; by: string; note: string; doc?: Clear; seen?: string };
 
 export type ItemStatus = "pending" | "resolved" | "clean";
 
