@@ -185,7 +185,7 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
             <p className="mt-2 text-sm text-muted-foreground">Nothing above {money(escalations.threshold)}, and no control card escalated to you in the last 14 days.</p>
           )}
           {escalations.unread.length ? <p className="mt-2 text-sm text-amber-700">Could not read: {escalations.unread.join(", ")}. Those are not checked here until they load.</p> : null}
-          <p className="mt-2 text-xs text-muted-foreground">Single items above {money(escalations.threshold)}: cash not deposited at a shop, a GiftKarte month not matched to a payment, a transfer stuck in the air. Nothing is sent to you; this list is the escalation.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Single items above {money(escalations.threshold)}: cash not deposited at a shop, a GiftKarte month not matched to a payment, a transfer stuck in the air. This list is the escalation. The same items go to you on WhatsApp only once you turn sending on.</p>
         </>
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">The escalation list could not be built just now. Reload in a minute.</p>
