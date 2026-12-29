@@ -4,29 +4,32 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { flagMessage, replyMessage } from "@/lib/actions/aisha";
+import { LinkTabs } from "@/components/link-tabs";
 import { Shell } from "@/components/shell";
 import { requireModule } from "@/lib/access";
+import { AISHA_REPLY_NOTES, AISHA_TABS } from "@/lib/constants";
 import { whatsappConfigured } from "@/lib/api/whatsapp";
 import { listMessages } from "@/lib/records/aisha";
 
 export const dynamic = "force-dynamic";
 
-export default async function AishaPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string }> }) {
+export default async function AishaPage({ searchParams }: { searchParams: Promise<{ e?: string; r?: string; page?: string }> }) {
   const email = await requireModule("aisha");
   const q = await searchParams;
   const messages = slicePage(await listMessages(), readPage(q.page));
   const ready = whatsappConfigured();
 
   return (
-    <Shell title="Aisha" email={email} info={<>WhatsApp read, send, and flags on this server. A message is sent only when you press Send. Numbers stay on the server. This screen is the two CEO logins only.</>}>
-      
+    <Shell title="Aisha" email={email} info={<>WhatsApp messages that came in. A reply you type goes to the WhatsApp outbox, which sends only when Ata has turned sending on. Numbers stay on the server.</>}>
+      <LinkTabs label="Aisha" items={AISHA_TABS.map((t) => ({ ...t, current: t.href === "/aisha" }))} />
       {ready ? (
         <p className="mt-4 text-sm text-muted-foreground">Point the Meta webhook at <span className="font-medium">/api/whatsapp/webhook</span> on the always-on server. Nothing arrives while this app is only on a laptop.</p>
       ) : (
         <Card className="mt-4">
-          <CardContent>Add the WhatsApp token, phone number id, app secret, and verify token. Until then this page does not call WhatsApp.</CardContent>
+          <CardContent>Messages cannot come in yet: the app secret and the verify token are not set on the server.</CardContent>
         </Card>
       )}
+      {q.r ? <Card className="mt-4"><CardContent>{Object.hasOwn(AISHA_REPLY_NOTES, q.r) ? AISHA_REPLY_NOTES[q.r] : "The reply was not saved. Try again in a minute."}</CardContent></Card> : null}
       {q.e ? <Card className="mt-4"><CardContent>That message was not sent. Reply to a message already on this page.</CardContent></Card> : null}
       <ul className="mt-6 grid gap-3">
         {messages.total === 0 ? <li className="text-sm text-muted-foreground">No messages yet.</li> : messages.rows.map((m) => (

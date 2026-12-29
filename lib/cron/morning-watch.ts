@@ -10,6 +10,7 @@
 import { MO, MORNING_KEY, WATCHER_SYSTEM, WD } from "@/lib/constants";
 import type { DailyShopRow, MorningWatchResult, Signals, WatchEcomDay } from "@/lib/types";
 import { notify } from "@/lib/cron/notify";
+import { queueWhatsApp } from "@/lib/whatsapp/outbox";
 import { geminiText } from "@/lib/api/gemini";
 import { readAppConfig, writeAppConfig } from "@/lib/live/app-config";
 import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
@@ -205,6 +206,8 @@ export async function runMorningWatch({ dryRun = false, now = new Date(), push =
 
   const title = `Mendeez - morning brief (${signals.report_day_label ?? "no day"})${degraded ? " - numbers only" : ""}`;
   const pushed = push ? await notify(title, brief, { tags: "sunrise" }) : false;
+  // The phone push stays while the WhatsApp outbox only previews. One brief a morning, also when the job runs twice.
+  if (push) await queueWhatsApp({ type: "morning_brief", key: String(signals.as_of_pkt), body: `${title}\n\n${brief}`, by });
 
   // Saving is not critical: the brief is already on the phone if it was pushed.
   let saved = false;

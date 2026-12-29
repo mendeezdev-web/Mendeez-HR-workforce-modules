@@ -11,6 +11,7 @@ import { saveTask } from "@/lib/actions/tasks";
 import { directory, person, requireModule } from "@/lib/access";
 import { editsTask, seesTask } from "@/lib/task-access";
 import { getTask } from "@/lib/records/tasks";
+import { repliesAbout } from "@/lib/whatsapp/replies";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   const task = await getTask(decodeURIComponent(id));
   if (!task || !seesTask(email, task)) notFound();
   const mayEdit = editsTask(email, task);
+  const replies = await repliesAbout("task", task.id);
   const people = directory().filter((p) => p.active && !p.shop).map((p) => ({ email: p.email, name: p.name }));
   const lines = [
     task.createdBy || task.assignedBy ? `Given by ${nameOf(task.createdBy || task.assignedBy)} on ${when(task.at)}` : `Made on ${when(task.at)}`,
@@ -58,6 +60,15 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
           </CardContent>
         </Card>
       </form>
+      {replies ? null : <p className="mt-4 text-sm text-red-700">WhatsApp replies to this task could not be read.</p>}
+      {replies?.map((m) => (
+        <Card key={m.id} size="sm" className="mt-4">
+          <CardContent>
+            <p className="wrap-anywhere whitespace-pre-wrap">{m.body}</p>
+            <p className="mt-1 text-xs text-muted-foreground">WhatsApp reply from {m.from_name || "a person"}, {when(m.received_at)}</p>
+          </CardContent>
+        </Card>
+      ))}
     </Shell>
   );
 }
