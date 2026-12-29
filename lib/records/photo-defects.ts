@@ -184,7 +184,8 @@ export async function defectAction(input: {
   note?: string;
   category?: string;
 }): Promise<Defect> {
-  if (!/^D-\d{3}-\d{4}$/.test(input.id)) throw new PhotoWalkError(400, "Unknown defect.");
+  // "-old": brought over from the old dashboard, whose number means another defect here (scripts/import-old).
+  if (!/^D-\d{3}-\d{4}(-old)?$/.test(input.id)) throw new PhotoWalkError(400, "Unknown defect.");
   if (input.action !== "fixed" && !input.canCloseDefects) {
     throw new PhotoWalkError(403, "Only head office closes, reopens or categorises a defect.");
   }

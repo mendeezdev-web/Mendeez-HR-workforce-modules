@@ -2314,6 +2314,7 @@ export const CONFIG_KEYS = [
 
   // Pay and money settings (restricted to the access screen; never shown to shop logins)
   { key: "rm_pay", label: "Regional manager pay: tiers and gate" },
+  { key: "commission_old_policy", label: "Till cash paid June to August 2026 under the old reward policy (a record; no page reads it)" },
 
   // E-commerce and marketing
   { key: "campaign_plan", label: "Campaign plan" },
