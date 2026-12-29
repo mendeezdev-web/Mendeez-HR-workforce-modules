@@ -94,21 +94,25 @@ Supabase and Vercel count in UTC. Pakistan is 5 hours ahead, so 00:10 in Pakista
 
 | Job, `/api/cron/...` | What it does | Pakistan time | UTC schedule | State |
 |---|---|---|---|---|
-| `build-feeds` | Rebuilds the saved figures, in tiers | Through the day | See query 1 | **Running** from Supabase |
-| `promote-month` | Starts the new month's approved targets | 00:10 | `10 19 * * *` | See query 1; `scripts/sql/cron-promote-month.sql` |
+| `build-feeds` | Rebuilds the saved figures, in tiers | 10:00 to 24:00 every 5 minutes, stock every 15; at night every hour | `*/5 5-18 * * *`, `0 19-23,0-4 * * *`, `*/15 5-18 * * *`, `7 * * * *` | **Running** from Supabase |
+| `promote-month` | Starts the new month's approved targets | 00:10 | `10 19 * * *` | **Not scheduled** on 29 December 2026. Run `scripts/sql/cron-promote-month.sql` once the app version with the check is live |
 | `promote-month-check` | Sends an alert when that did not happen | 00:20 | `20 19 * * *` | In `vercel.json` |
-| `pwalk-digest` | Daily summary of the photo walks | 17:00 | `0 12 * * *` | See query 1 |
-| `tie-out` | 12 checks, and old against new | 06:45, again 08:30 | `45 1 * * *`, `30 3 * * *` | Not scheduled |
-| `morning-watch` | The CEO's morning brief | 08:00 | `0 3 * * *` | Not scheduled |
-| `projection` | Next month's projection | 02:00 | `0 21 * * *` | Not scheduled |
-| `projection-15th` | Sends it to the CEO on the 15th | 09:00 on the 15th | `0 4 15 * *` | Not scheduled |
-| `feed-health` | Alert for a failed or old feed; Monday "all is well" | To be decided | To be decided | Not scheduled |
-| `product-list` | Day's products, to read | 18:00 | `0 13 * * *` | Not scheduled |
+| `pwalk-digest` | Daily summary of the photo walks | 17:00 | `0 12 * * *` | At the switch-off: the old dashboard sends it too |
+| `tie-out` | 12 checks, and old against new | 06:45, again 08:30 | `45 1 * * *`, `30 3 * * *` | In `cron-jobs.sql` |
+| `morning-watch` | The CEO's morning brief | 08:00 | `0 3 * * *` | At the switch-off: the old dashboard sends it too |
+| `projection` | Next month's projection | 02:00 | `0 21 * * *` | In `cron-jobs.sql` |
+| `projection-15th` | Sends it to the CEO on the 15th | 09:00 on the 15th | `0 4 15 * *` | At the switch-off: the old dashboard sends it too |
+| `feed-health` | Alert for a failed or old feed, and for a job that failed or did not run; "I am alive" every Monday morning | Every 30 minutes; again 09:00 from Vercel | `*/30 * * * *`; `0 4 * * *` | In `cron-jobs.sql` and in `vercel.json` |
+| `product-list` | Day's products, to read | 18:00 | `0 13 * * *` | At the switch-off |
 | `whatsapp-alerts` | Puts alerts in the outbox | Hourly, 09:00 to 22:00 | `0 4-17 * * *` | Not scheduled |
 | `whatsapp-send` | Sends the outbox | Every 5 minutes | `*/5 * * * *` | Not scheduled; no provider yet |
 | `ad-channels` | Receives TikTok and Snapchat figures; something must send them | | | Not scheduled |
 
 Query 1 is in `scripts/sql/promote-month-check.sql`. It lists what Supabase really runs. **Run it before you add any job**, or a job may run twice.
+
+The schedules are files in `scripts/sql/`: `cron-jobs.sql` (may run beside the old dashboard), `cron-promote-month.sql`, and `cron-jobs-after-switch-off.sql` (only when the old dashboard's jobs are off).
+
+**The alerts.** Every run is a row in `app_job_runs` (`0032_job_runs.sql`). `feed-health` reads it and sends one push a day for each problem: a run failed (feeds: three in a row), a job is late (limits in `JOB_WATCH`, `lib/constants.ts`), or no feed build has worked for 2 hours. A job is watched from the first time a schedule calls it. To stop a job on purpose, use the line at the end of `cron-jobs.sql`, or it is reported as missing. **No message on a Monday morning means the check itself has stopped.**
 
 The old dashboard has its own jobs in its `vercel.json`. They stop only when that project is switched off.
 

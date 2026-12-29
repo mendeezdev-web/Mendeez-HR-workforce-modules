@@ -1,14 +1,15 @@
 import { cronAuthorized } from "@/lib/cron/auth";
+import { logged } from "@/lib/cron/job-log";
 import { runTieOut } from "@/lib/cron/tie-out";
 
 export const dynamic = "force-dynamic";
 // it reads nine GTech feeds again, so that all of them come from one run
 export const maxDuration = 300;
 
-// The daily tie-out. Not scheduled yet; meant for 06:45 Pakistan time (01:45 UTC), after the old dashboard's 06:00 refresh.
+// The daily tie-out. Schedule: scripts/sql/cron-jobs.sql, 06:45 Pakistan time (01:45 UTC), after the old dashboard's 06:00 refresh.
 // A second run at 08:30 (03:30 UTC) catches a morning when that refresh was late. Not later: the office then books orders on past days.
 // ?dryRun=1 compares and answers without storing or queueing anything. Needs the Bearer CRON_SECRET header.
-export async function GET(req: Request) {
+export const GET = logged("tie-out", async (req) => {
   if (!cronAuthorized(req)) return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   const dryRun = new URL(req.url).searchParams.get("dryRun") === "1";
   try {
@@ -19,4 +20,4 @@ export async function GET(req: Request) {
   } catch (e) {
     return Response.json({ ok: false, error: e instanceof Error ? e.message : "tie-out failed" }, { status: 502 });
   }
-}
+});

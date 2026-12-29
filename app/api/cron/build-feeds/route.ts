@@ -2,6 +2,7 @@ import { BUILD_FEEDS_BUDGET_MS, BUILD_FEEDS_LOCK_MS, BUILD_FEEDS_MAX_CHAIN, BUIL
 import type { BuildFeedsOutcome, FeedTier } from "@/lib/types";
 import { after } from "next/server";
 import { cronAuthorized } from "@/lib/cron/auth";
+import { startRun } from "@/lib/cron/job-log";
 import { TIERS, isTier } from "@/lib/cron/feed-schedule";
 import { rebuildFeeds } from "@/lib/services/cache";
 import { kickAfterToday, kickFromSchedule } from "@/lib/cron/deploy-kick";
@@ -32,12 +33,13 @@ async function continueTier(req: Request, tier: FeedTier, chain: number) {
   }
 }
 
-async function runTier(tier: FeedTier, chain: number): Promise<{ jobs: BuildFeedsOutcome[]; left: number }> {
+async function runTier(req: Request, tier: FeedTier, chain: number): Promise<{ jobs: BuildFeedsOutcome[]; left: number }> {
   const { minAgeMinutes, jobs } = TIERS[tier];
   const list = jobs();
   const out: BuildFeedsOutcome[] = [];
   const began = Date.now();
   runningTiers.add(tier);
+  const finish = await startRun(`build-feeds:${tier}`, req);
   const saved = (await loadSaved(cursorKey(tier)))?.value as RoundCursor | undefined;
   // a chained call finishes the round the first call began; it does not wrap to the top and rebuild what that call just built
   const plan = planRound(saved, list.length, chain);
@@ -63,6 +65,7 @@ async function runTier(tier: FeedTier, chain: number): Promise<{ jobs: BuildFeed
     await releaseKey(lockKey(tier));
   }
   const failed = out.filter((o) => !o.ok);
+  await finish(!failed.length ? "ok" : failed.length < out.length ? "partial" : "failed", failed.map((f) => `${f.name}: ${f.error}`).join(", "));
   const total = out.reduce((sum, o) => sum + o.ms, 0);
   const left = plan.limit - out.length;
   console.log(
@@ -83,12 +86,12 @@ export async function GET(req: Request) {
   const chain = Math.max(0, Math.min(BUILD_FEEDS_MAX_CHAIN, Number(params.get("chain")) || 0));
 
   if (params.get("wait") === "1") {
-    const { jobs, left } = await runTier(tier, chain);
+    const { jobs, left } = await runTier(req, tier, chain);
     return Response.json({ ok: jobs.every((j) => j.ok), tier, jobs, left });
   }
   after(async () => {
     await kickFromSchedule(req, tier); // first call on a new data-code version starts the other tiers (lib/cron/deploy-kick.ts)
-    const { left } = await runTier(tier, chain);
+    const { left } = await runTier(req, tier, chain);
     // out of time with feeds still to build: go on in a new call (its own time budget) instead of waiting for the schedule
     if (left > 0 && chain < BUILD_FEEDS_MAX_CHAIN) await continueTier(req, tier, chain + 1);
     // the today tier is warm (or out of chained calls): now the tiers a deploy held back may start

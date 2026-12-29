@@ -1,36 +1,17 @@
-// Feed health, checked when a page asks instead of by a daily job. Server-only.
+// Feed health, checked when a page asks as well as by the scheduled job (lib/cron/feed-health.ts). Server-only.
 //
 // The check reads the retail and e-com feeds (their own caches decide whether that means a fresh GTech query) at most
 // once every five minutes. When a feed fails, the CEO's phone gets one push per feed per day: the feed's name is saved
 // in app_config 'feed_health_alerts' first, and the push goes out only if that save went through, so two servers that
-// find the same failure do not both push. Nothing is checked while nobody opens a page that shows the strip.
-import { FEED_HEALTH_LIVE_KEY, FEED_HEALTH_LIVE_TTL_S, FEED_PROBLEM_HINT } from "@/lib/constants";
-import type { AlertsDoc, FeedCheck, FeedHealth } from "@/lib/types";
-import { notify } from "@/lib/cron/notify";
-import { gatherChecks, pendingAlerts } from "@/lib/cron/feed-health";
-import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
+// find the same failure do not both push. The job and the pages share that list.
+import { FEED_HEALTH_LIVE_TTL_S } from "@/lib/constants";
+import type { FeedHealth } from "@/lib/types";
+import { alertOnce, gatherChecks } from "@/lib/cron/feed-health";
 import { cached } from "@/lib/services/cache";
-import { pktToday } from "@/lib/services/dates";
-
-async function alertOnce(failing: FeedCheck[]): Promise<string[]> {
-  if (!failing.length) return [];
-  try {
-    const row = await readAppConfigRow<AlertsDoc>(FEED_HEALTH_LIVE_KEY);
-    const { send, next } = pendingAlerts(row?.value ?? null, pktToday(), failing.map((c) => c.name));
-    if (!send.length) return [];
-    if (!(await writeAppConfigIf<AlertsDoc>(FEED_HEALTH_LIVE_KEY, next, "live:feed-health", row?.updated_at ?? null))) return [];
-    const body = failing.filter((c) => send.includes(c.name)).map((c) => `- ${c.name}: ${c.detail}`).join("\n") + "\n\n" + FEED_PROBLEM_HINT;
-    await notify("Mendeez live - feed problem", body, { priority: "high", tags: "warning" });
-    return send;
-  } catch (e) {
-    console.warn("[feed-health] alert failed:", e instanceof Error ? e.message : "unknown");
-    return [];
-  }
-}
 
 async function build(): Promise<FeedHealth> {
   const checks = await gatherChecks();
-  const pushed = await alertOnce(checks.filter((c) => !c.ok));
+  const { claimed: pushed } = await alertOnce(checks, "live:feed-health");
   const at = new Date(Date.now() + 5 * 3600_000).toISOString().slice(11, 16);
   return { checks, at, pushed };
 }

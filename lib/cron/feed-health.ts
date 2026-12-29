@@ -1,9 +1,12 @@
-// Feed health: the live GTech reads (retail and e-commerce) still answer, and their latest day is recent. Pushes to the
-// CEO's phone only when something is wrong, plus a test ping on request. Replaces the old health check, which watched the
+// Feed health: the live GTech reads (retail and e-commerce) still answer, their latest day is recent, and every scheduled
+// job ran and worked (job-log.ts). Pushes to the CEO's phone only when something is wrong, once a day for each problem. Replaces the old health check, which watched the
 // old app's GitHub commits; the live app has no nightly commits to watch.
-import { FEED_PROBLEM_HINT, SCHEDULE_LIMIT_MIN, SHOP_HOURS_PKT } from "@/lib/constants";
-import type { FeedCheck, FeedHealthResult } from "@/lib/types";
+import { FEED_HEALTH_LIVE_KEY, FEED_PROBLEM_HINT, JOB_LOG_DAYS, SCHEDULE_LIMIT_MIN, SHOP_HOURS_PKT } from "@/lib/constants";
+import type { AlertsDoc, FeedCheck, FeedHealthResult, NotifyOptions } from "@/lib/types";
+import { dbDelete } from "@/lib/api/db";
+import { jobChecks } from "@/lib/cron/job-log";
 import { notify } from "@/lib/cron/notify";
+import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { getEcomDaily } from "@/lib/live/ecom-report-snapshot";
 import { getRetailDaily } from "@/lib/live/retail-daily";
 import { addDays, pktToday } from "@/lib/services/dates";
@@ -59,12 +62,11 @@ export function judgeSchedule(now: number, saved: number[] | null, uptimeMin: nu
 }
 
 /**
- * The weekly heartbeat slot: a Monday morning in Pakistan time (before noon). Same rule as the old health check's
- * Monday push. The heartbeat is how the CEO learns the check itself still runs: no push on a Monday means it did not.
+ * The weekly heartbeat slot: a Monday between 08:00 and noon in Pakistan time. The heartbeat is how the CEO learns the check itself still runs: no push on a Monday means it did not.
  */
 export function isMondayMorningPkt(now: Date): boolean {
   const pkt = new Date(now.getTime() + 5 * 3600_000);
-  return pkt.getUTCDay() === 1 && pkt.getUTCHours() < 12;
+  return pkt.getUTCDay() === 1 && pkt.getUTCHours() >= 8 && pkt.getUTCHours() < 12;
 }
 
 /** Reads both feeds and judges them. Never throws: a feed that fails becomes a failing check. */
@@ -94,6 +96,7 @@ export async function gatherChecks(): Promise<FeedCheck[]> {
     const times = saved === null ? null : saved.filter((s) => !s.key.startsWith("build-feeds:")).map((s) => s.at).filter(Number.isFinite);
     checks.push(judgeSchedule(Date.now(), times, process.uptime() / 60));
   }
+  checks.push(...(await jobChecks()));
   return checks;
 }
 
@@ -107,7 +110,47 @@ export function pendingAlerts(prev: { date?: string; sent?: string[] } | null, t
   return { send, next: { date: today, sent: [...already, ...send] } };
 }
 
-export async function runFeedHealth(opts: { test?: boolean } = {}): Promise<FeedHealthResult> {
+const WEEKLY = "weekly check";
+
+/** Sends a push, twice if the first try fails: an alert that is lost is the one nobody can notice. */
+async function pushTwice(title: string, body: string, opts: NotifyOptions): Promise<boolean> {
+  const once = () => notify(title, body, opts).catch(() => false);
+  return (await once()) || (await once());
+}
+
+/**
+ * Of these names, the ones nobody was told about today. They are saved first, so two servers that find the same thing do
+ * not both push. Throws when Supabase cannot be read or written.
+ */
+async function claimAlerts(names: string[], by: string): Promise<string[]> {
+  if (!names.length) return [];
+  const row = await readAppConfigRow<AlertsDoc>(FEED_HEALTH_LIVE_KEY);
+  const { send, next } = pendingAlerts(row?.value ?? null, pktToday(), names);
+  if (!send.length) return [];
+  return (await writeAppConfigIf<AlertsDoc>(FEED_HEALTH_LIVE_KEY, next, by, row?.updated_at ?? null)) ? send : [];
+}
+
+/** One push per problem per day. `unsaved`: push even when the day's list cannot be read, because Supabase itself is down. */
+export async function alertOnce(checks: FeedCheck[], by: string, { unsaved = false } = {}): Promise<{ claimed: string[]; sent: boolean }> {
+  const failing = checks.filter((c) => !c.ok);
+  let claimed: string[];
+  try {
+    claimed = await claimAlerts(failing.map((c) => c.name), by);
+  } catch (e) {
+    console.warn("[feed-health] the day's alerts could not be read:", e instanceof Error ? e.message : "unknown");
+    claimed = unsaved ? failing.map((c) => c.name) : [];
+  }
+  if (!claimed.length) return { claimed, sent: false };
+  const lines = failing.filter((c) => claimed.includes(c.name)).map((c) => `- ${c.name}: ${c.detail}`);
+  const sent = await pushTwice("Mendeez live - needs attention", `${lines.join("\n")}\n\n${FEED_PROBLEM_HINT}`, { priority: "high", tags: "warning" });
+  return { claimed, sent };
+}
+
+/**
+ * The scheduled check: every 30 minutes from Supabase, and once a day from Vercel, which still speaks when the Supabase
+ * scheduler is the thing that stopped. On Monday morning it also says that it is alive, whatever it found.
+ */
+export async function runFeedHealth(opts: { test?: boolean; now?: Date } = {}): Promise<FeedHealthResult> {
   if (opts.test) {
     const sent = await notify("Mendeez live - TEST", "Test ping from the feed health check. If you can read this, alerts are working.", { priority: "default", tags: "white_check_mark" });
     return { ok: true, healthy: true, sent, heartbeat: false, checks: [] };
@@ -115,14 +158,22 @@ export async function runFeedHealth(opts: { test?: boolean } = {}): Promise<Feed
 
   const checks = await gatherChecks();
   const failing = checks.filter((c) => !c.ok);
-  let sent = false;
+  const alert = await alertOnce(checks, "cron:feed-health", { unsaved: true });
   let heartbeat = false;
-  if (failing.length) {
-    const body = failing.map((c) => `- ${c.name}: ${c.detail}`).join("\n") + "\n\n" + FEED_PROBLEM_HINT;
-    sent = await notify("Mendeez live - feed problem", body, { priority: "high", tags: "warning" });
-  } else if (isMondayMorningPkt(new Date())) {
-    heartbeat = await notify("Mendeez live - weekly check", "Both live feeds answered with recent data this week. Weekly heartbeat: the check itself ran. No action needed.", { priority: "default", tags: "white_check_mark" });
-    sent = heartbeat;
+  let due: string[] = [];
+  if (isMondayMorningPkt(opts.now ?? new Date())) {
+    due = await claimAlerts([WEEKLY], "cron:feed-health").catch(() => []);
+    if (due.length) {
+      const watched = checks.filter((c) => c.name.startsWith("Job: ")).map((c) => c.name.slice(5));
+      const body = [
+        failing.length ? `Needs attention: ${failing.map((c) => `${c.name} (${c.detail})`).join("; ")}.` : "Everything answered and every job ran.",
+        watched.length ? `Watched jobs: ${watched.join(", ")}.` : "No scheduled job is watched yet.",
+        "This message comes every Monday morning. If it does not come, the check itself has stopped.",
+      ].join("\n");
+      heartbeat = await pushTwice("Mendeez live - weekly: I am alive", body, { priority: "default", tags: failing.length ? "warning" : "white_check_mark" });
+      await dbDelete("app_job_runs", `started_at=lt.${new Date(Date.now() - JOB_LOG_DAYS * 86_400_000).toISOString()}`).catch(() => {}); // no log table yet: nothing to clear
+    }
   }
-  return { ok: true, healthy: failing.length === 0, sent, heartbeat, checks };
+  const lost = (alert.claimed.length > 0 && !alert.sent) || (due.length > 0 && !heartbeat);
+  return { ok: !lost, healthy: failing.length === 0, sent: alert.sent || heartbeat, heartbeat, checks };
 }

@@ -29,12 +29,12 @@ describe("judgeFeeds", () => {
 });
 
 describe("isMondayMorningPkt", () => {
-  // Pakistan is UTC+5 with no DST: 07:00 PKT Monday 7 Dec 2026 is 02:00 UTC that day.
+  // Pakistan is UTC+5 with no DST: 08:00 PKT Monday 7 Dec 2026 is 03:00 UTC that day.
   it("is true on a Monday morning in Pakistan time", () => {
-    expect(isMondayMorningPkt(new Date("2026-12-07T02:00:00Z"))).toBe(true);
+    expect(isMondayMorningPkt(new Date("2026-12-07T03:00:00Z"))).toBe(true);
   });
-  it("is true early on Monday PKT even though it is still Sunday in UTC", () => {
-    expect(isMondayMorningPkt(new Date("2026-12-06T21:00:00Z"))).toBe(true); // 02:00 PKT Monday
+  it("is false in the night, so nobody is woken by it", () => {
+    expect(isMondayMorningPkt(new Date("2026-12-06T21:00:00Z"))).toBe(false); // 02:00 PKT Monday
   });
   it("is false on a Monday afternoon, so the heartbeat sends once", () => {
     expect(isMondayMorningPkt(new Date("2026-12-07T08:00:00Z"))).toBe(false); // 13:00 PKT

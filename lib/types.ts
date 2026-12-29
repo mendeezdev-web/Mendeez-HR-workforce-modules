@@ -598,7 +598,15 @@ export type RowResult = { ok: true; value: CostDoc } | { ok: false; error: strin
 
 export type FeedCheck = { name: string; ok: boolean; detail: string };
 
-export type FeedHealthResult = { ok: true; healthy: boolean; sent: boolean; heartbeat: boolean; checks: FeedCheck[] };
+/** ok = false: a message was due and could not be sent. */
+export type FeedHealthResult = { ok: boolean; healthy: boolean; sent: boolean; heartbeat: boolean; checks: FeedCheck[] };
+
+// ---- lib/cron/job-log ----
+
+export type JobRunStatus = "running" | "ok" | "partial" | "failed";
+
+/** One job as app_job_state() gives it. recent = its last three finished runs, newest first. */
+export type JobState = { job: string; last_at: string; last_good_at: string | null; recent: JobRunStatus[]; detail: string };
 
 // ---- lib/cron/feed-schedule ----
 

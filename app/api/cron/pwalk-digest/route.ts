@@ -1,10 +1,11 @@
 import { cronAuthorized } from "@/lib/cron/auth";
+import { logged } from "@/lib/cron/job-log";
 import { runPwalkDigest } from "@/lib/cron/run-pwalk-digest";
 
 export const dynamic = "force-dynamic";
 
 // Scheduled daily at 17:00 Pakistan time (12:00 UTC). Reads the photo walks in the database, not the old JSON files.
-export async function GET(req: Request) {
+export const GET = logged("pwalk-digest", async (req) => {
   if (!cronAuthorized(req)) return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   try {
     const { digest, pushed } = await runPwalkDigest();
@@ -13,4 +14,4 @@ export async function GET(req: Request) {
     const error = e instanceof Error ? e.message : "pwalk-digest failed";
     return Response.json({ ok: false, error }, { status: 502 });
   }
-}
+});

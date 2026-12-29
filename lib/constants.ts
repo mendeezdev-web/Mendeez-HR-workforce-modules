@@ -1677,6 +1677,35 @@ export const SCHEDULE_LIMIT_MIN = { shop: 20, night: 90 };
 
 export const FEED_PROBLEM_HINT = "The dashboards show the last numbers they had until the feed answers again. Check the GTech connection and the feed's query.";
 
+// ---- lib/cron/job-log ----
+
+/**
+ * How long each scheduled job may stay silent before somebody is told, and how many bad runs in a row that takes (1 when
+ * not given: the feeds run so often that one failure mends itself). The schedules are in scripts/sql/cron-jobs*.sql,
+ * scripts/sql/cron-promote-month.sql and vercel.json. A job is watched from the first time a schedule calls it.
+ */
+export const JOB_WATCH: Record<string, { label: string; maxGapMin: number; badRuns?: number }> = {
+  "build-feeds:today": { label: "today's figures", maxGapMin: 130, badRuns: 3 },
+  "build-feeds:stock": { label: "stock figures", maxGapMin: 12 * 60, badRuns: 3 },
+  "build-feeds:slow": { label: "slower figures", maxGapMin: 130, badRuns: 3 },
+  "promote-month": { label: "new month's targets", maxGapMin: 26 * 60 },
+  "promote-month-check": { label: "check on the new month", maxGapMin: 26 * 60 },
+  projection: { label: "projection", maxGapMin: 26 * 60 },
+  "projection-15th": { label: "projection on the 15th", maxGapMin: 32 * 24 * 60 },
+  "tie-out": { label: "tie-out", maxGapMin: 26 * 60 },
+  "morning-watch": { label: "morning brief", maxGapMin: 26 * 60 },
+  "pwalk-digest": { label: "photo walk summary", maxGapMin: 26 * 60 },
+  "product-list": { label: "product list", maxGapMin: 26 * 60 },
+  "whatsapp-alerts": { label: "WhatsApp alerts", maxGapMin: 12 * 60 },
+  "whatsapp-send": { label: "WhatsApp sending", maxGapMin: 60, badRuns: 3 },
+};
+
+/** No feed build that worked for this long is a problem, whatever the single tiers say. */
+export const FEED_BUILD_LIMIT_MIN = 120;
+
+/** The log keeps this many days. Longer than the 15th's job needs. */
+export const JOB_LOG_DAYS = 60;
+
 // ---- lib/cron/morning-watch ----
 
 export const MORNING_KEY = "morning_watch";
