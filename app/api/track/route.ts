@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
 import { readSession, readSessionId } from "@/lib/services/auth";
+import { frontDoorOpen } from "@/lib/services/cf-access";
 import { clientIp } from "@/lib/services/login-log";
 import { cleanPath, firstSend, isSessionEnded, recordEvent } from "@/lib/services/user-activity";
 
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   const email = readSession(token);
-  if (!email) return done;
+  if (!email || !(await frontDoorOpen(headers))) return done;
   const sid = readSessionId(token);
   if (sid && isSessionEnded(sid)) return done;
   await refreshAccess();
@@ -48,6 +49,6 @@ export async function POST(request: Request) {
   const kind = body.leave === true ? "leave" : "page";
   if (!firstSend(sid || email, kind, path)) return done;
 
-  await recordEvent({ email, kind, sid, path, ip: clientIp(h), userAgent: h.get("user-agent") });
+  await recordEvent({ email, kind, sid, path, ip: await clientIp(h), userAgent: h.get("user-agent") });
   return done;
 }

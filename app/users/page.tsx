@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { RangeTabs, Status, Tiles, ago, currentSession, initials, placeOf, readDays, roleLabel, span, statusOf, when } from "@/components/user-activity";
 import { directory, requireModule } from "@/lib/access";
+import { userKey } from "@/lib/services/auth";
 import { loginsSince } from "@/lib/services/login-log";
 import { activeTimeSince, deviceOf, deviceText, pageLabel, recentEvents, sessionEnd } from "@/lib/services/user-activity";
 import { cn } from "@/lib/utils";
@@ -60,7 +61,7 @@ function requestTime() {
 }
 
 function personHref(email: string) {
-  return `/users/${encodeURIComponent(email)}`;
+  return `/users/${userKey(email)}`;
 }
 
 export default async function UsersPage({

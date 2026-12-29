@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assertAuthSecret, readConfig } from "@/lib/config";
+import { assertAuthSecret, readConfig, signInSettingProblems } from "@/lib/config";
 
 const GOOD_SECRET = "a-secret-of-sixteen-plus-chars";
 
@@ -87,5 +87,29 @@ describe("readConfig", () => {
     for (const port of ["1433x", "abc", "0", "65536", "-1", "14.5"]) {
       expect(readConfig({ ...base, DB_PORT: port }).db).toBeNull();
     }
+  });
+});
+
+describe("sign-in settings", () => {
+  it("are strict where that is safe, and off where they need a decision", () => {
+    expect(readConfig({})).toMatchObject({ blockHeadOfficePassword: true, shopPasswordUntil: "", accessTeam: "", accessAud: "", accessRequired: false, tokenSealKey: "" });
+  });
+  it("give head-office passwords back only for exactly false", () => {
+    expect(readConfig({ BLOCK_ADMIN_PASSWORD: " False " }).blockHeadOfficePassword).toBe(false);
+    for (const v of ["", "true", "no", "0", "off"]) expect(readConfig({ BLOCK_ADMIN_PASSWORD: v }).blockHeadOfficePassword, v).toBe(true);
+  });
+  it("take a real date only", () => {
+    expect(readConfig({ SHOP_PASSWORD_UNTIL: "2027-01-31" }).shopPasswordUntil).toBe("2027-01-31");
+    for (const v of ["31-01-2027", "2027-02-31", "soon"]) expect(readConfig({ SHOP_PASSWORD_UNTIL: v }).shopPasswordUntil, v).toBe("");
+  });
+  it("read the Access team in the ways people write it, and no other host", () => {
+    for (const v of ["mendeez", "Mendeez.cloudflareaccess.com", "https://mendeez.cloudflareaccess.com/"]) expect(readConfig({ CF_ACCESS_TEAM: v }).accessTeam, v).toBe("mendeez.cloudflareaccess.com");
+    for (const v of ["evil.example.com", "mendeez.cloudflareaccess.com.evil.com", "a/b"]) expect(readConfig({ CF_ACCESS_TEAM: v }).accessTeam, v).toBe("");
+  });
+  it("name what is set but does not work, never its value", () => {
+    expect(signInSettingProblems({})).toEqual([]);
+    const said = signInSettingProblems({ SHOP_PASSWORD_UNTIL: "soon", CF_ACCESS_TEAM: "x y", CF_ACCESS_REQUIRED: "true", TOKEN_SEAL_KEY: "tooshort" });
+    expect(said).toHaveLength(4);
+    expect(said.join(" ")).not.toMatch(/tooshort/);
   });
 });

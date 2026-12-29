@@ -588,7 +588,7 @@ export const LOGIN_MESSAGES: Record<string, string> = {
   email: "Enter a valid email address.",
   access: "This email does not have access. Ask the owner to add it on Access.",
   code: "That code is wrong, expired, or from an older email. Use the code in the newest email, or send a new one.",
-  rate: "Too many codes were requested. Wait a few minutes, then try again.",
+  rate: "Too many codes were requested. Use the newest code you have, or wait 15 minutes and try again.",
   locked: "Too many wrong attempts for this email. Wait 15 minutes, then try again.",
   config: "Email sign-in is not set up yet. The owner needs to add the Supabase keys.",
   send: "The code could not be sent. Try again in a minute.",
@@ -597,6 +597,8 @@ export const LOGIN_MESSAGES: Record<string, string> = {
   network: "This login can only sign in from the owner's approved network.",
   needkey: "This login needs a fingerprint or Face ID key added before it can sign in. Ask the tech master.",
   key: "The fingerprint or Face ID step did not work. Sign in again from the start.",
+  record: "Your sign-in could not be recorded, so you are not signed in. Try again in a minute.",
+  front: "Sign-in is closed at this address. Open the dashboard at its main address.",
   ended: "You were signed out because this session was ended from another screen. Sign in again.",
 };
 
@@ -1401,6 +1403,12 @@ export const RETURN: Record<string, string> = {
 export const CODE = /^\d{6}$/;
 
 export const STAMP = /^\d{1,15}$/;
+
+/** The signed cookie that carries the email from "Send code" to the code screen, so it is never in the address. */
+export const CODE_STEP_COOKIE = "mz_code_step";
+
+/** As long as an emailed code can live. */
+export const CODE_STEP_MS = 60 * 60_000;
 
 // ---- lib/actions/month-targets ----
 
@@ -5848,6 +5856,15 @@ export const MAX_ATTEMPTS_PER_LOGIN = 40;
 
 /** Attempts from one network address on every login together, in one window. */
 export const MAX_ATTEMPTS_PER_IP = 60;
+
+/** Codes one person may ask for from one network address in one window ("Send code" and "Resend code"). */
+export const MAX_SENDS = 5;
+
+/** Codes sent to one email in one window, whoever asks. */
+export const MAX_SENDS_PER_LOGIN = 15;
+
+/** Codes asked for from one network address in one window. The whole head office shares one address. */
+export const MAX_SENDS_PER_IP = 40;
 
 export const LOGIN_ATTEMPTS_TABLE = "login_attempts";
 

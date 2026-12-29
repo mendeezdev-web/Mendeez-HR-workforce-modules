@@ -25,6 +25,7 @@ import { getAttDoc, getFiles, getLeaveDoc, getPayDoc, getPolicy, getRecurring } 
 import { feedbackFor, isCeo } from "@/lib/live/hr-feedback";
 import { computeMonth, employeeOf } from "@/lib/live/hr-people";
 import { myPay } from "@/lib/live/my-pay";
+import { userKey } from "@/lib/services/auth";
 import { attendanceOfEmployee } from "@/lib/services/staff-attendance";
 import { emailOfEmployee } from "@/lib/services/staff-logins";
 import { cn } from "@/lib/utils";
@@ -76,7 +77,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {emp.left ? <Badge variant="destructive">Left the company</Badge> : null}
-          {user ? <Link href={`/users/${encodeURIComponent(user.email)}`} className="underline">Login: {user.name || user.email}</Link> : <Badge variant="outline">No login linked</Badge>}
+          {user ? <Link href={`/users/${userKey(user.email)}`} className="underline">Login: {user.name || user.email}</Link> : <Badge variant="outline">No login linked</Badge>}
         </div>
       </section>
 

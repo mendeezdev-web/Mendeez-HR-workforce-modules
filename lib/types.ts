@@ -556,6 +556,17 @@ export type AppConfig = {
   shopWritesOpen: boolean;
   /** Modules (or areas like "outlets:cash") closed for saving while the live dashboard still owns them. Empty by default. */
   readonlyModules: string[];
+  /** Head-office logins sign in with the emailed code only. On unless BLOCK_ADMIN_PASSWORD is exactly "false". */
+  blockHeadOfficePassword: boolean;
+  /** The last day (YYYY-MM-DD, Pakistan time) shop logins may use a password or mobile number. Empty = no end date. */
+  shopPasswordUntil: string;
+  /** Cloudflare Access: the team's address (name.cloudflareaccess.com) and the application's audience tag. Empty = not set up. */
+  accessTeam: string;
+  accessAud: string;
+  /** True when a request without a valid Cloudflare Access token is refused. Off by default. */
+  accessRequired: boolean;
+  /** The key that seals ad-platform tokens (TOKEN_SEAL_KEY). Empty = not set, or too short to use. */
+  tokenSealKey: string;
   /** Null when the SQL Server settings are incomplete; the reporting screens then show "not configured". */
   db: DbConfig | null;
 };

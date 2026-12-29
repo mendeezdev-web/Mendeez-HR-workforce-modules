@@ -19,16 +19,22 @@ function secret() {
   return assertAuthSecret(getConfig().authSecret);
 }
 
-/** `sid` is the login_sessions row for this sign-in (lib/services/login-log.ts). Absent when logging was unavailable. */
-export function signSession(email: string, sid?: string) {
+const SID = /^[0-9a-f-]{36}$/i;
+
+/**
+ * `sid` is the login_sessions row for this sign-in (lib/services/login-log.ts). A session without one is never made and
+ * never accepted: it could not be ended from the Users screen, and nobody would see it there.
+ */
+export function signSession(email: string, sid: string) {
+  if (!SID.test(sid)) throw new Error("a session needs the id of its sign-in record");
   const now = Date.now();
-  const payload = { email, iat: now, exp: now + SESSION_MS, ...(sid ? { sid } : {}) };
+  const payload = { email, iat: now, exp: now + SESSION_MS, sid };
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const sig = createHmac("sha256", secret()).update(body).digest("base64url");
   return `${body}.${sig}`;
 }
 
-/** The signed payload, or null when the token is missing, forged, or expired. */
+/** The signed payload, or null when the token is missing, forged, expired, or has no session id. */
 function openSession(token: string | undefined | null): Payload | null {
   if (!token || !token.includes(".")) return null;
   const dot = token.indexOf(".");
@@ -41,6 +47,7 @@ function openSession(token: string | undefined | null): Payload | null {
   try {
     const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as Payload;
     if (!payload.email || !payload.exp || payload.exp < Date.now()) return null;
+    if (typeof payload.sid !== "string" || !SID.test(payload.sid)) return null;
     // The 9-hour limit counts from sign-in, so it also ends older 12-hour tokens once they pass 9 hours.
     const signedIn = typeof payload.iat === "number" ? payload.iat : payload.exp - LEGACY_SESSION_MS;
     if (signedIn + SESSION_MS < Date.now()) return null;
@@ -54,10 +61,17 @@ export function readSession(token: string | undefined | null): string | null {
   return openSession(token)?.email ?? null;
 }
 
-/** The login_sessions id stored in the token, or null for a token without one. */
+/** The login_sessions id stored in the token, or null when the token is not a valid session. */
 export function readSessionId(token: string | undefined | null): string | null {
-  const sid = openSession(token)?.sid;
-  return typeof sid === "string" && /^[0-9a-f-]{36}$/i.test(sid) ? sid : null;
+  return openSession(token)?.sid ?? null;
+}
+
+/**
+ * A person's name in a web address (/users/<key>). Addresses end up in browser history, server logs and referrers, so
+ * they carry this instead of the email. Keyed with the session secret, so an email cannot be tested against it.
+ */
+export function userKey(email: string): string {
+  return createHmac("sha256", secret()).update(`user-link.${email.trim().toLowerCase()}`).digest("base64url").slice(0, 16);
 }
 
 /**
@@ -82,6 +96,17 @@ export function openShort(token: string | undefined | null, email: string, purpo
     const p = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { e?: string; p?: string; v?: string; x?: number };
     if (p.e !== email || p.p !== purpose || typeof p.v !== "string" || !p.x || p.x < Date.now()) return null;
     return p.v;
+  } catch {
+    return null;
+  }
+}
+
+/** Whose value a signShort token holds, with the value: for a step where the token itself says who the person is. */
+export function openShortOwner(token: string | undefined | null, purpose: string): { email: string; value: string } | null {
+  try {
+    const email = String(JSON.parse(Buffer.from(String(token || "").split(".")[0], "base64url").toString("utf8")).e || "");
+    const value = email ? openShort(token, email, purpose) : null;
+    return value === null ? null : { email, value };
   } catch {
     return null;
   }

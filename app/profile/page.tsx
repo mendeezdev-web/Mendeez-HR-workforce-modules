@@ -27,6 +27,7 @@ import { endMyOtherSessionsAction, saveMyProfileAction } from "@/lib/actions/use
 import { logout } from "@/lib/actions/login";
 import { requireUser } from "@/lib/session";
 import { readSessionId } from "@/lib/services/auth";
+import { passwordOpenFor } from "@/lib/services/password-rule";
 import { eventsOf, loginsOf, sessionViews } from "@/lib/services/user-activity";
 import { profileOf } from "@/lib/services/user-profiles";
 import { cn } from "@/lib/utils";
@@ -291,7 +292,7 @@ export default async function ProfilePage({
           </p>
           {!events.ready ? <p className={cn(card, "mt-3 p-4 text-sm text-muted-foreground")}>Failed sign-ins are not recorded yet.</p> : null}
           <SecurityList events={events.rows} ready={events.ready} />
-          {staff?.mobile ? (
+          {staff?.mobile && passwordOpenFor(email, "mobile") ? (
             <form action={changeMyPasswordAction} className={cn(card, "mt-4 grid max-w-md gap-3 p-4")}>
               <h2 className="text-sm font-medium">Mobile sign-in password</h2>
               <p className="text-xs text-muted-foreground">You sign in with {staff.mobile} and this password.</p>

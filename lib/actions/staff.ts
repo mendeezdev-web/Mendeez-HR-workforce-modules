@@ -14,6 +14,7 @@ import { hrFullAccess } from "@/lib/live/hr";
 import { requireUser } from "@/lib/session";
 import { logAccessChange, logPasswordReset } from "@/lib/services/access-log";
 import { clientIp } from "@/lib/services/login-log";
+import { passwordOpenFor } from "@/lib/services/password-rule";
 import { attendanceOf, changeOffices, openCheckIn, pktDay, placeFor, recordAttendance } from "@/lib/services/staff-attendance";
 import { emailOfEmployee, mayResetStaff, normMobile, resetPassword, saveStaffLogin, setOwnPassword, staffEmailFor, staffLoginOf } from "@/lib/services/staff-logins";
 import { authenticationOptions, registrationOptions, removePasskeys, saveRegistration, verifyAuthentication } from "@/lib/services/staff-passkeys";
@@ -24,7 +25,7 @@ const ATT = "/profile?tab=attendance";
 /** Where a Users form goes back to: only a Users page, never an address from outside. */
 function usersBack(formData: FormData) {
   const raw = String(formData.get("back") || "");
-  return /^\/users(\/[\w%.@-]*)?(\?[\w=&%.-]*)?$/.test(raw) ? raw : "/users/staff";
+  return /^\/users(\/[\w-]*)?(\?[\w=&%.-]*)?$/.test(raw) ? raw : "/users/staff";
 }
 
 function reason(e: unknown) {
@@ -125,7 +126,7 @@ export async function attendanceMarkAction(input: {
       lat: lat as number,
       lng: lng as number,
       acc,
-      ip: clientIp(h),
+      ip: await clientIp(h),
       userAgent: h.get("user-agent"),
     });
   } catch (e) {
@@ -139,6 +140,8 @@ export async function attendanceMarkAction(input: {
 
 export async function changeMyPasswordAction(formData: FormData) {
   const email = await requireUser({ own: true });
+  // A head-office login signs in with the emailed code only, so it gets no new password to keep.
+  if (!passwordOpenFor(email, "mobile")) redirect("/profile?tab=security");
   const password = String(formData.get("password") || "");
   if (password !== String(formData.get("confirm") || "")) redirect("/profile?tab=security&e=pw-match");
   try {
