@@ -8,16 +8,18 @@
 // One document in app_config (SUPERMETRICS_KEY). Server-only.
 import { AD_CHANNELS, SUPERMETRICS_KEY } from "@/lib/constants";
 import type { AdChannelId, AdChannelPeriod } from "@/lib/types";
+import { daysOf, type AdDay, type DayRange } from "@/lib/marketing/channel-math";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { openSealed, seal } from "@/lib/services/secret-box";
 
-export type SupermetricsSource = { on: boolean; ds_id: string; ds_user: string; spend: string; purchases: string; revenue: string };
+/** `currency` is typed in by a person: this query does not return it. Blank = not stated, and the figures are refused. */
+export type SupermetricsSource = { on: boolean; ds_id: string; ds_user: string; spend: string; purchases: string; revenue: string; currency: string };
 type Doc = { key?: { sealed: string; by: string; at: string }; sources?: Partial<Record<AdChannelId, SupermetricsSource>> };
 
 export const SUPERMETRICS_DEFAULTS: Record<AdChannelId, SupermetricsSource> = {
-  tiktok: { on: true, ds_id: "TIK", ds_user: "", spend: "cost", purchases: "complete_payment", revenue: "complete_payment_value" },
-  snapchat: { on: true, ds_id: "SCM", ds_user: "", spend: "spend", purchases: "conversion_purchases", revenue: "conversion_purchases_value" },
-  google: { on: true, ds_id: "AW", ds_user: "", spend: "Cost", purchases: "Conversions", revenue: "ConversionValue" },
+  tiktok: { on: true, ds_id: "TIK", ds_user: "", spend: "cost", purchases: "complete_payment", revenue: "complete_payment_value", currency: "" },
+  snapchat: { on: true, ds_id: "SCM", ds_user: "", spend: "spend", purchases: "conversion_purchases", revenue: "conversion_purchases_value", currency: "" },
+  google: { on: true, ds_id: "AW", ds_user: "", spend: "Cost", purchases: "Conversions", revenue: "ConversionValue", currency: "" },
 };
 
 const API = "https://api.supermetrics.com/enterprise/v2/query/data/json";
@@ -63,23 +65,27 @@ export async function saveSupermetricsSource(id: AdChannelId, source: Supermetri
   });
 }
 
-async function query(apiKey: string, src: SupermetricsSource, account: string, from: string, to: string): Promise<AdChannelPeriod> {
+async function rowsOf(apiKey: string, src: SupermetricsSource, account: string, from: string, to: string, byDay: boolean): Promise<unknown[][]> {
   const body: Record<string, unknown> = {
     api_key: apiKey,
     ds_id: src.ds_id,
     ds_accounts: account,
     start_date: from,
     end_date: to,
-    fields: [src.spend, src.purchases, src.revenue].join(","),
-    max_rows: 10,
+    fields: [...(byDay ? ["Date"] : []), src.spend, src.purchases, src.revenue].join(","),
+    max_rows: byDay ? 1000 : 10,
   };
   if (src.ds_user) body.ds_user = src.ds_user;
   const res = await fetch(`${API}?json=${encodeURIComponent(JSON.stringify(body))}`, { cache: "no-store", signal: AbortSignal.timeout(60_000) });
   const out = (await res.json().catch(() => null)) as { data?: unknown[][]; error?: { message?: string; description?: string } } | null;
   if (!res.ok || !out || out.error) throw new Error(`Supermetrics: ${out?.error?.description || out?.error?.message || `HTTP ${res.status}`}`);
-  const rows = Array.isArray(out.data) ? out.data : [];
   // the first row is the field names; the rest are values (one row of totals when there are no dimensions)
-  const sum = (i: number) => rows.slice(1).reduce((a, r) => a + (Number(r?.[i]) || 0), 0);
+  return (Array.isArray(out.data) ? out.data : []).slice(1);
+}
+
+async function query(apiKey: string, src: SupermetricsSource, account: string, from: string, to: string): Promise<AdChannelPeriod> {
+  const rows = await rowsOf(apiKey, src, account, from, to, false);
+  const sum = (i: number) => rows.reduce((a, r) => a + (Number(r?.[i]) || 0), 0);
   return { spend: sum(0), purchases: sum(1), revenue: sum(2) };
 }
 
@@ -87,14 +93,36 @@ async function query(apiKey: string, src: SupermetricsSource, account: string, f
  * Month to today and the 7 days before today through Supermetrics, or null when no key is saved or the channel is
  * switched off. Throws a plain message when Supermetrics refuses.
  */
-export async function supermetricsFigures(id: AdChannelId, today: string, weekFrom: string, weekTo: string): Promise<{ month: AdChannelPeriod; week: AdChannelPeriod } | null> {
+export async function supermetricsFigures(id: AdChannelId, today: string, weekFrom: string, weekTo: string): Promise<{ currency: string; month: AdChannelPeriod; week: AdChannelPeriod } | null> {
+  const s = await openSource(id);
+  if (!s) return null;
+  const [month, week] = await Promise.all([query(s.apiKey, s.src, s.account, today.slice(0, 8) + "01", today), query(s.apiKey, s.src, s.account, weekFrom, weekTo)]);
+  return { currency: s.src.currency, month, week };
+}
+
+/** One row per day through Supermetrics, or null when it is not set up for this channel. An empty answer leaves every day unknown. */
+export async function supermetricsDaily(id: AdChannelId, range: DayRange): Promise<{ currency: string; days: Record<string, AdDay> } | null> {
+  const s = await openSource(id);
+  if (!s) return null;
+  const rows = await rowsOf(s.apiKey, s.src, s.account, range.from, range.to, true);
+  const days: Record<string, AdDay> = rows.length ? Object.fromEntries(daysOf(range).map((d) => [d, { spend: 0, orders: 0, revenue: 0 }])) : {};
+  for (const r of rows) {
+    const day = String(r?.[0] ?? "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error("Supermetrics: the daily rows did not start with a date");
+    if (!(day in days)) continue;
+    days[day] = { spend: days[day].spend + (Number(r[1]) || 0), orders: days[day].orders + (Number(r[2]) || 0), revenue: days[day].revenue + (Number(r[3]) || 0) };
+  }
+  return { currency: s.src.currency, days };
+}
+
+/** The key and query settings for a channel; null when no key is saved, or the channel is switched off. */
+async function openSource(id: AdChannelId): Promise<{ apiKey: string; src: SupermetricsSource; account: string } | null> {
   const doc = (await readDoc())?.value || {};
   if (!doc.key) return null;
   const src = { ...SUPERMETRICS_DEFAULTS[id], ...(doc.sources?.[id] || {}) };
   if (!src.on) return null;
   const apiKey = openSealed(doc.key.sealed);
   if (!apiKey) throw new Error("the stored Supermetrics key can no longer be read: save it again");
-  const account = AD_CHANNELS.find((c) => c.id === id)!.accountId;
-  const [month, week] = await Promise.all([query(apiKey, src, account, today.slice(0, 8) + "01", today), query(apiKey, src, account, weekFrom, weekTo)]);
-  return { month, week };
+  if (!src.currency) throw new Error("say which currency this ad account bills in (Marketing > Ad accounts > Query per channel): Supermetrics does not, so its figures are not added until then");
+  return { apiKey, src, account: AD_CHANNELS.find((c) => c.id === id)!.accountId };
 }

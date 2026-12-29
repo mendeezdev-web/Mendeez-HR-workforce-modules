@@ -10,6 +10,7 @@ import { disconnectAdAction, removeSupermetricsKeyAction, saveSupermetricsKeyAct
 import { supermetricsState } from "@/lib/live/supermetrics";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { adConnections, callbackUrl } from "@/lib/live/ad-connect";
 import { adChannelViews } from "@/lib/live/ad-channels";
 import { money, pkr } from "./ui";
@@ -62,12 +63,13 @@ export async function ConnectTab({ ok, error }: { ok?: string; error?: string })
                 </CardDescription>
               </CardHeader>
               <CardContent className="grid gap-3 text-sm">
-                {view?.live ? (
+                {view?.live && view.month && view.week ? (
                   <p>
                     {money(view.month.spend)} this month · {money(view.week.spend)} last 7 days · {pkr.format(Math.round(view.month.purchases))} purchases · ROAS{" "}
                     {view.month.spend > 0 ? (view.month.revenue / view.month.spend).toFixed(2) : "0.00"}
                   </p>
                 ) : null}
+                {view?.refused ? <p className="text-red-700">Not added: {view.refused}</p> : null}
                 {view?.liveError ? <p className="text-red-700">The live read failed: {view.liveError}</p> : null}
                 <div className="flex flex-wrap items-center gap-2">
                   {c.appReady ? (
@@ -128,13 +130,13 @@ export async function ConnectTab({ ok, error }: { ok?: string; error?: string })
             <CardContent className="px-3">
               <Disclosure summary="Query per channel (data source and field IDs)" triggerClassName="py-3" contentClassName="flow-root pb-3">
                 <p className="text-xs text-muted-foreground">
-                  Copy the IDs from Supermetrics&apos; Query Manager if a channel shows an error. Leave a channel off to skip it. A channel connected directly above always uses its direct connection.
+                  Copy the IDs from Supermetrics&apos; Query Manager if a channel shows an error. Leave a channel off to skip it. Say which currency the ad account bills in: Supermetrics does not, and the figures are not added until it is stated. A channel connected directly above always uses its direct connection.
                 </p>
                 <div className="mt-3 grid gap-3">
                   {connections.map((c) => {
                     const src = sm.sources[c.id];
                     return (
-                      <form key={c.id} action={saveSupermetricsSourceAction} className="grid gap-2 rounded-md bg-background p-3 sm:grid-cols-[7rem_repeat(5,minmax(0,1fr))_auto] sm:items-end">
+                      <form key={c.id} action={saveSupermetricsSourceAction} className="grid gap-2 rounded-md bg-background p-3 sm:grid-cols-[7rem_repeat(6,minmax(0,1fr))_auto] sm:items-end">
                         <input type="hidden" name="channel" value={c.id} />
                         <Label className="leading-normal">
                           {/* key: the box keeps its own state, so it is drawn again when the saved value changes */}
@@ -154,6 +156,14 @@ export async function ConnectTab({ ok, error }: { ok?: string; error?: string })
                             <Input id={`${c.id}-${k}`} name={k} defaultValue={src[k]} required={k !== "ds_user"} maxLength={k === "ds_user" ? 120 : 80} className="h-8" />
                           </div>
                         ))}
+                        <div className="grid gap-1">
+                          <Label htmlFor={`${c.id}-currency`} className="text-xs text-muted-foreground">Billed in</Label>
+                          <NativeSelect key={src.currency} id={`${c.id}-currency`} name="currency" defaultValue={src.currency} className="h-8">
+                            <NativeSelectOption value="">Not stated</NativeSelectOption>
+                            <NativeSelectOption value="PKR">PKR</NativeSelectOption>
+                            <NativeSelectOption value="USD">USD</NativeSelectOption>
+                          </NativeSelect>
+                        </div>
                         <Button type="submit" size="sm" variant="outline">Save</Button>
                       </form>
                     );

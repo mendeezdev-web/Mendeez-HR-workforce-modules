@@ -2989,9 +2989,6 @@ export const SPEND_STATUSES = ["active", "upcoming", "forecast", "cancelled"] as
 
 export const SPEND_CURRENCIES = ["USD", "PKR"] as const;
 
-// Same FX assumption as the legacy billing rollup. Keep in step with that file.
-export const USD_TO_PKR = 278;
-
 // ---- lib/live/meta-ads-daily ----
 
 export const POLICY = {
@@ -6156,6 +6153,9 @@ export const AD_CHANNELS = [
 
 /** A stored figure older than this many days is marked as old on the page. */
 export const AD_CHANNEL_OLD_DAYS = 2;
+
+/** app_config key of the daily Google Ads rows kept from the script's sheet, which itself holds only 30 days (lib/live/channel-daily.ts). */
+export const GOOGLE_SCRIPT_ROWS_KEY = "marketing_google_script_rows";
 
 /** app_config key of the sealed TikTok / Snapchat tokens (lib/live/ad-connect.ts). Never shown on a page. */
 export const AD_TOKENS_KEY = "marketing_ad_tokens";

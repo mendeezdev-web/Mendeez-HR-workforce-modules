@@ -1,10 +1,11 @@
 // TikTok and Snapchat ad figures. Once a channel is connected on Marketing (lib/live/ad-connect.ts) its figures are read
 // live from the platform. Otherwise, or when the live read fails, the last stored snapshot is shown: a daily pull through
 // Supermetrics posts those to /api/cron/ad-channels, kept in app_config with the date they were pulled.
-import { AD_CHANNEL_OLD_DAYS, AD_CHANNELS, AD_CHANNELS_KEY, USD_TO_PKR } from "@/lib/constants";
+import { AD_CHANNEL_OLD_DAYS, AD_CHANNELS, AD_CHANNELS_KEY } from "@/lib/constants";
 import { readAppConfig, readAppConfigRow, writeAppConfig } from "@/lib/live/app-config";
 import type { AdChannelId, AdChannelPeriod, AdChannelSnapshot, AdChannelsDoc } from "@/lib/types";
 import { liveAdFigures } from "@/lib/live/ad-connect";
+import { rupeeRate } from "@/lib/live/ad-money";
 
 export type AdChannelView = {
   id: AdChannelId;
@@ -13,9 +14,14 @@ export type AdChannelView = {
   asOf: string | null;
   old: boolean;
   converted: boolean;
-  /** Figures in PKR (USD accounts converted at USD_TO_PKR). */
-  month: AdChannelPeriod;
-  week: AdChannelPeriod;
+  /**
+   * Figures in rupees (lib/live/ad-money.ts). `month` is null when the stored figure was pulled in another month: it is
+   * that month's total, not this one's. Both are null when the money could not be turned into rupees (see `refused`).
+   */
+  month: AdChannelPeriod | null;
+  week: AdChannelPeriod | null;
+  /** why the figures were not added: the account's currency is unknown or has no rate */
+  refused: string;
   /** read just now (the channel is connected, directly or through Supermetrics) */
   live: boolean;
   /** where the live figures came from */
@@ -23,8 +29,6 @@ export type AdChannelView = {
   /** the channel is connected but the live read failed; the stored snapshot (if any) is shown instead */
   liveError: string;
 };
-
-const ZERO: AdChannelPeriod = { spend: 0, purchases: 0, revenue: 0 };
 
 function pktToday() {
   return new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
@@ -37,37 +41,40 @@ function toPkr(p: AdChannelPeriod, rate: number): AdChannelPeriod {
 /** Every channel, in display order: live when connected, else the stored snapshot. Never throws. */
 export async function adChannelViews(): Promise<AdChannelView[]> {
   const doc = (await readAppConfig<AdChannelsDoc>(AD_CHANNELS_KEY)) || {};
-  const today = Date.parse(pktToday());
+  const today = pktToday();
   return Promise.all(
     AD_CHANNELS.map(async (c): Promise<AdChannelView> => {
+      const blank: AdChannelView = { id: c.id, label: c.label, asOf: null, old: false, converted: false, month: null, week: null, refused: "", live: false, source: "", liveError: "" };
       let liveError = "";
       try {
         const live = await liveAdFigures(c.id);
-        if (live) {
-          const rate = live.currency === "USD" ? USD_TO_PKR : 1;
-          return { id: c.id, label: c.label, asOf: pktToday(), old: false, converted: rate !== 1, month: toPkr(live.month, rate), week: toPkr(live.week, rate), live: true, source: live.source, liveError: "" };
-        }
+        if (live) return { ...blank, asOf: today, live: true, source: live.source, ...(await inRupees(live)) };
       } catch (e) {
         liveError = (e instanceof Error ? e.message : "the live read failed").slice(0, 200);
         console.warn(`[ad-channels] ${c.id} live read failed:`, liveError);
       }
       const s = doc[c.id];
-      if (!s) return { id: c.id, label: c.label, asOf: null, old: false, converted: false, month: ZERO, week: ZERO, live: false, source: "", liveError };
-      const rate = s.currency === "USD" ? USD_TO_PKR : 1;
+      if (!s) return { ...blank, liveError };
+      const money = await inRupees(s);
       return {
-        id: c.id,
-        label: c.label,
+        ...blank,
         asOf: s.asOf,
-        old: (today - Date.parse(s.asOf)) / 86_400_000 > AD_CHANNEL_OLD_DAYS,
-        converted: rate !== 1,
-        month: toPkr(s.month, rate),
-        week: toPkr(s.week, rate),
-        live: false,
-        source: "",
+        old: (Date.parse(today) - Date.parse(s.asOf)) / 86_400_000 > AD_CHANNEL_OLD_DAYS,
+        ...money,
+        month: s.asOf.slice(0, 7) === today.slice(0, 7) ? money.month : null,
         liveError,
       };
     }),
   );
+}
+
+async function inRupees(f: { currency: string; month: AdChannelPeriod; week: AdChannelPeriod }): Promise<Pick<AdChannelView, "month" | "week" | "converted" | "refused">> {
+  try {
+    const { rate, converted } = await rupeeRate(f.currency);
+    return { month: toPkr(f.month, rate), week: toPkr(f.week, rate), converted, refused: "" };
+  } catch (e) {
+    return { month: null, week: null, converted: false, refused: e instanceof Error ? e.message : "no exchange rate" };
+  }
 }
 
 function period(v: unknown, where: string): AdChannelPeriod {

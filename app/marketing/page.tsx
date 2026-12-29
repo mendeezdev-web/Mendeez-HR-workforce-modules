@@ -20,8 +20,8 @@ import { requireModule } from "@/lib/access";
 export const dynamic = "force-dynamic";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
-function money(n: number) {
-  return "Rs " + pkr.format(Math.round(n));
+function money(n: number | null | undefined) {
+  return n == null ? "—" : "Rs " + pkr.format(Math.round(n));
 }
 
 export default async function MarketingPage({
@@ -122,7 +122,7 @@ export default async function MarketingPage({
   return (
     <Shell title="Marketing" email={email}>
       {tabs}
-      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Meta spend is read when this page opens. TikTok, Snapchat and Google are read live once they are connected under Ad accounts; until then the last daily pull is shown with its date, or nothing. Snapchat is billed in dollars and shown in rupees.</Info></p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Meta spend is read when this page opens. TikTok, Snapchat and Google are read live once they are connected under Ad accounts; until then the last daily pull is shown with its date, or nothing. An account billed in another currency is converted at today's market rate, or left out if there is none. A figure pulled in an earlier month is not shown as this month's.</Info></p>
       {error ? (
         <Card className="mt-4">
           <CardContent>
@@ -175,9 +175,9 @@ export default async function MarketingPage({
           <li key={c.id}>
             <Card className="py-3">
               <CardContent>
-                <p>{c.label} · {money(c.month.spend)} this month · {money(c.week.spend)} last 7 days</p>
+                <p>{c.label} · {c.refused ? "not added" : `${money(c.month?.spend)} this month · ${money(c.week?.spend)} last 7 days`}</p>
                 <p className="mt-1 text-muted-foreground">
-                  {pkr.format(Math.round(c.month.purchases))} purchases · ROAS {c.month.spend > 0 ? (c.month.revenue / c.month.spend).toFixed(2) : "0.00"} · {c.live ? (c.source === "supermetrics" ? "live via Supermetrics" : "live") : `pulled ${c.asOf}${c.old ? ", so these figures are old" : ""}`}
+                  {c.refused ? `${c.refused} · ` : c.month ? `${pkr.format(Math.round(c.month.purchases))} purchases · ROAS ${c.month.spend > 0 ? (c.month.revenue / c.month.spend).toFixed(2) : "—"} · ` : "this month is blank: the last pull was in another month · "}{c.live ? (c.source === "supermetrics" ? "live via Supermetrics" : "live") : `pulled ${c.asOf}${c.old ? ", so these figures are old" : ""}`}
                 </p>
                 {c.liveError ? <p className="mt-1 text-red-700">The live read failed ({c.liveError}), so the last pulled figures are shown.</p> : null}
               </CardContent>

@@ -3847,7 +3847,7 @@ export type MetaCore = {
   file: MetaCampaignsFile;
   daily: MetaDailyRow[];
   info: Map<string, MetaCampaignInfo>;
-  accounts: { id: string; name: string }[];
+  accounts: { id: string; name: string; currency: string }[];
   yesterday: string;
 };
 

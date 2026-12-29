@@ -4,8 +4,8 @@ import { cn } from "cn";
 
 export const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
 
-export function money(n: number) {
-  return "Rs " + pkr.format(Math.round(n));
+export function money(n: number | null | undefined) {
+  return n == null ? "—" : "Rs " + pkr.format(Math.round(n));
 }
 
 // Result of the last save or delete, passed back through the URL by the server actions.

@@ -8,7 +8,7 @@ import { CAMPAIGN_PERIODS, INSIGHT_FIELDS, SERVE_STALE, TTL } from "@/lib/consta
 import type { MetaCampaignInfo, MetaCampaignSnap, MetaCampaignsFile, MetaCore, MetaDailyRow, RawRecord } from "@/lib/types";
 import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
-import { graphRows, metaAccounts, metaGate, purchases, scrubMeta } from "@/lib/api/meta";
+import { graphRows, metaAccounts, metaGate, metaRate, purchases, rowsInRupees, scrubMeta } from "@/lib/api/meta";
 
 export const r2 = (x: number) => Math.round(x * 100) / 100;
 export const num = (v: unknown) => {
@@ -49,7 +49,8 @@ export function pktStamp() {
   return new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
 }
 
-export async function campaignInfo(accountId: string): Promise<Map<string, MetaCampaignInfo>> {
+/** `rate` turns the account's own currency into rupees (metaRate). */
+export async function campaignInfo(accountId: string, rate: number): Promise<Map<string, MetaCampaignInfo>> {
   const rows = await graphRows(`/act_${accountId}/campaigns`, {
     fields: "id,name,objective,effective_status,start_time,stop_time,daily_budget",
   });
@@ -61,7 +62,7 @@ export async function campaignInfo(accountId: string): Promise<Map<string, MetaC
       status: String(c.effective_status || ""),
       since: dateOnly(c.start_time),
       until: dateOnly(c.stop_time),
-      daily_budget_pkr: c.daily_budget ? Math.round(num(c.daily_budget) / 100) : null,
+      daily_budget_pkr: c.daily_budget ? Math.round((num(c.daily_budget) / 100) * rate) : null,
     });
   }
   return out;
@@ -135,20 +136,24 @@ async function pullCore(): Promise<MetaCore> {
 
   for (const ac of accounts) {
     try {
-      const inf = await campaignInfo(ac.id);
+      const rate = await metaRate(ac);
+      const inf = await campaignInfo(ac.id, rate);
       const snaps: Record<string, MetaCampaignSnap[]> = {};
       let yDate: string | null = null;
       for (const p of CAMPAIGN_PERIODS) {
-        const rows = await graphRows(`/act_${ac.id}/insights`, { level: "campaign", date_preset: p.key, fields: INSIGHT_FIELDS });
+        const rows = rowsInRupees(await graphRows(`/act_${ac.id}/insights`, { level: "campaign", date_preset: p.key, fields: INSIGHT_FIELDS }), rate);
         snaps[p.key] = rows.map((r) => snapOf(r, inf.get(String(r.campaign_id)), ac));
         if (p.key === "yesterday" && rows[0]?.date_start) yDate = dateOnly(rows[0].date_start);
       }
-      const series = await graphRows(`/act_${ac.id}/insights`, {
-        level: "campaign",
-        date_preset: "last_14d",
-        time_increment: "1",
-        fields: INSIGHT_FIELDS,
-      });
+      const series = rowsInRupees(
+        await graphRows(`/act_${ac.id}/insights`, {
+          level: "campaign",
+          date_preset: "last_14d",
+          time_increment: "1",
+          fields: INSIGHT_FIELDS,
+        }),
+        rate,
+      );
       // The account is complete: commit it all at once.
       for (const p of CAMPAIGN_PERIODS) byPeriod[p.key].push(...snaps[p.key]);
       daily.push(...series.map((r) => dailyOf(r, inf.get(String(r.campaign_id)), ac)));
@@ -173,7 +178,7 @@ async function pullCore(): Promise<MetaCore> {
   const file: MetaCampaignsFile = {
     refreshed_at: new Date().toISOString(),
     data_source: "Meta Marketing API (live)",
-    data_source_note: `Live read with META_ACCESS_TOKEN from ${live.join(", ")}. Spend is in the account currency (PKR). Each campaign row names its account.`,
+    data_source_note: `Live read with META_ACCESS_TOKEN from ${live.join(", ")}. Spend is in rupees (an account in another currency is converted at today's rate). Each campaign row names its account.`,
     ad_accounts: adAccounts,
     period_options: CAMPAIGN_PERIODS.map((p) => ({ key: p.key, label: p.label, is_default: p.key === "yesterday" })),
     periods,

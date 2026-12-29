@@ -8,6 +8,7 @@
  * To add a feed: add its getter here, in the tier that matches how fast its numbers change.
  */
 
+import { keepGoogleSheetRows } from "@/lib/live/channel-daily";
 import { PERIODS, PERIOD_KEYS, SHOPS } from "@/lib/constants";
 import type { FeedTier, Job } from "@/lib/types";
 import { getBillSales } from "@/lib/api/bill-sales";
@@ -194,6 +195,8 @@ export const TIERS: Record<FeedTier, { minAgeMinutes: number; jobs: () => Job[] 
       ...PERIOD_KEYS.map((k) => job(`finance-sales:${k}`, () => getFinanceSales(k))),
       job("finance-giftkarte", getGiftkarte),
       job("contribution-margin", getContributionMargin),
+      // the daily Google Ads sheet holds 30 days: its rows are kept here so older days stay known
+      job("google-ads-sheet", keepGoogleSheetRows),
       job("addon-reports", getAddonReports),
       job("cat-sales", getCatSales),
       job("discount", getDiscountLive),

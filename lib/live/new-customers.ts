@@ -13,6 +13,7 @@
 // Month to YESTERDAY only (Pakistan time). Aggregates only: no order names, phones or addresses leave this file.
 import { BACKOFF_MS, GRAPH, NEW_CUSTOMERS_KEY, NEW_CUSTOMERS_LABEL, NEW_CUSTOMERS_MAX_ORDER_PAGES, ORDERS_Q, PAID, SERVE_STALE, TTL } from "@/lib/constants";
 import type { CampaignRow, ChannelRow, MetaCamp, MetaSpend, NewCustomersBuilt, NewCustomersFeed, NewCustomersOrderNode, NewCustomersOrdersPage, Order } from "@/lib/types";
+import { metaAccounts as sharedMetaAccounts, metaRate } from "@/lib/api/meta";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
@@ -118,32 +119,17 @@ export async function metaRows(path: string, params: Record<string, string>, max
   return out;
 }
 
-// Primary account from META_AD_ACCOUNT_ID, plus active Mendeez accounts the token can see (same rule as lib/api/meta.ts).
-export async function metaAccounts(): Promise<{ id: string; name: string }[]> {
-  const primary = String(process.env.META_AD_ACCOUNT_ID || "").trim().replace(/^act_/, "");
-  const exclude = new Set(
-    String(process.env.META_AD_ACCOUNT_EXCLUDE || "")
-      .split(",")
-      .map((s) => s.trim().replace(/^act_/, ""))
-      .filter(Boolean),
-  );
-  const found = new Map<string, string>();
+/** The Mendeez ad accounts (lib/api/meta.ts), or an empty list when there is none. */
+export async function metaAccounts(): Promise<{ id: string; name: string; currency: string }[]> {
   try {
-    const rows = await metaRows("/me/adaccounts", { fields: "id,name,account_status" }, 4);
-    for (const a of rows) {
-      const id = String(a.id || "").replace(/^act_/, "");
-      const name = String(a.name || "");
-      if (id && Number(a.account_status) === 1 && /mendeez/i.test(name)) found.set(id, name);
-    }
-  } catch {
-    /* the primary account alone */
+    return await sharedMetaAccounts();
+  } catch (e) {
+    if (e instanceof Error && e.message === "missing-account") return [];
+    throw e;
   }
-  if (primary && !found.has(primary)) found.set(primary, "");
-  for (const id of exclude) found.delete(id);
-  return [...found.entries()].map(([id, name]) => ({ id, name }));
 }
 
-async function addSpend(acct: string, since: string, until: string, into: Map<string, number>, camps: Map<string, MetaCamp>) {
+async function addSpend(acct: string, since: string, until: string, rate: number, into: Map<string, number>, camps: Map<string, MetaCamp>) {
   const rows = await metaRows(`/act_${acct}/insights`, {
     level: "campaign",
     time_range: JSON.stringify({ since, until }),
@@ -151,7 +137,7 @@ async function addSpend(acct: string, since: string, until: string, into: Map<st
   });
   for (const r of rows) {
     const id = String(r.campaign_id);
-    into.set(id, (into.get(id) || 0) + num(r.spend));
+    into.set(id, (into.get(id) || 0) + num(r.spend) * rate);
     if (!camps.has(id)) camps.set(id, { name: String(r.campaign_name || id), account: null, status: null });
   }
 }
@@ -163,12 +149,13 @@ async function loadMeta(from: string, to: string, prevFrom: string, prevTo: stri
   const out: MetaSpend = { camps: new Map(), thisSpend: new Map(), prevSpend: new Map() };
   for (const acct of accounts) {
     const label = acct.name || `act_${acct.id}`;
+    const rate = await metaRate(acct);
     const camps = await metaRows(`/act_${acct.id}/campaigns`, { fields: "id,name,effective_status" });
     for (const c of camps) {
       out.camps.set(String(c.id), { name: String(c.name || c.id), account: label, status: String(c.effective_status || "") || null });
     }
-    await addSpend(acct.id, from, to, out.thisSpend, out.camps);
-    await addSpend(acct.id, prevFrom, prevTo, out.prevSpend, out.camps);
+    await addSpend(acct.id, from, to, rate, out.thisSpend, out.camps);
+    await addSpend(acct.id, prevFrom, prevTo, rate, out.prevSpend, out.camps);
   }
   return out;
 }

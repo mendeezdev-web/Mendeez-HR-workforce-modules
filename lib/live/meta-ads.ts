@@ -4,7 +4,7 @@
 // Not ported: the landing-page funnel and the curated MENDEEZ directives (no source for them in this app yet).
 import { AD_FIELDS } from "@/lib/constants";
 import type { AdCreativesFile, AdSetInfo, MetaCore, PerfReport, RawRecord } from "@/lib/types";
-import { graphRows, metaAccounts, purchases, scrubMeta } from "@/lib/api/meta";
+import { graphRows, metaAccounts, metaRate, purchases, rowsInRupees, scrubMeta } from "@/lib/api/meta";
 import { loadMetaCore, metaCard, num, pktStamp, r2 } from "./meta-campaigns";
 
 // Creative tags. Order matters: the first rule that matches wins. Copied from build_ad_creatives.mjs.
@@ -26,13 +26,17 @@ async function adRows(): Promise<{ rows: RawRecord[]; skipped: string[] }> {
   let good = 0;
   for (const ac of accounts) {
     try {
+      const rate = await metaRate(ac);
       rows.push(
-        ...(await graphRows(`/act_${ac.id}/insights`, {
-          level: "ad",
-          date_preset: "last_14d",
-          time_increment: "1",
-          fields: AD_FIELDS,
-        })),
+        ...rowsInRupees(
+          await graphRows(`/act_${ac.id}/insights`, {
+            level: "ad",
+            date_preset: "last_14d",
+            time_increment: "1",
+            fields: AD_FIELDS,
+          }),
+          rate,
+        ),
       );
       good++;
     } catch (e) {
@@ -128,6 +132,7 @@ async function pullPerf(core: MetaCore): Promise<PerfReport> {
   for (const ac of core.accounts) {
     const isPrimary = ac.id === primary;
     try {
+      const rate = await metaRate(ac);
       const sets = await graphRows(`/act_${ac.id}/adsets`, {
         fields: "id,name,campaign_id,effective_status,daily_budget,optimization_goal,learning_stage_info,start_time,end_time,created_time",
       });
@@ -147,10 +152,10 @@ async function pullPerf(core: MetaCore): Promise<PerfReport> {
           learning: learning?.status ? String(learning.status) : null,
           start: dateOnly(s.start_time || s.created_time),
           end: dateOnly(s.end_time),
-          budget: minorToPkr(s.daily_budget),
+          budget: minorToPkr(num(s.daily_budget) * rate),
         });
       }
-      adsetRows.push(...daily);
+      adsetRows.push(...rowsInRupees(daily, rate));
     } catch (e) {
       if (isPrimary) throw e;
       skipped.push(`act_${ac.id} ad sets (${scrubMeta(e instanceof Error ? e.message : "error")})`);

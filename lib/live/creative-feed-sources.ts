@@ -1,3 +1,4 @@
+import { metaRate } from "@/lib/api/meta";
 import { CREATIVE_FEED_SOURCES_MAX_PAGES, GRAPH, PRODUCTS_PAGE, SALES_ALL, SELL_FILTER, TTL } from "@/lib/constants";
 import type { ImageIndex, MetaAd, MetaTree, NewArrival, ProductsPage } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
@@ -78,7 +79,8 @@ async function queryMetaTree(): Promise<MetaTree> {
   const acct = str(process.env.META_AD_ACCOUNT_ID).trim().replace(/^act_/, "");
   if (!acct) throw new Error("META_AD_ACCOUNT_ID is not set");
   const base = `/act_${acct}`;
-  const [campaigns, adsets, ads, insights] = await Promise.all([
+  const [rate, campaigns, adsets, ads, insights] = await Promise.all([
+    metaRate({ id: acct, name: "", currency: "" }),
     graphRows(`${base}/campaigns`, { fields: "id,name,status,start_time,stop_time" }),
     graphRows(`${base}/adsets`, { fields: "id,name,status,campaign_id,end_time" }),
     graphRows(`${base}/ads`, { fields: "id,name,status,adset_id,campaign_id" }),
@@ -96,7 +98,7 @@ async function queryMetaTree(): Promise<MetaTree> {
   // campaign id -> ad set id -> ads
   const tree = new Map<string, { name: string; sets: Map<string, { name: string; ads: MetaAd[] }> }>();
   for (const r of insights) {
-    const spend = num(r.spend);
+    const spend = num(r.spend) * rate;
     if (spend <= 0) continue; // the legacy tree only kept what spent money in the window
     const cid = str(r.campaign_id);
     const sid = str(r.adset_id);
@@ -111,7 +113,7 @@ async function queryMetaTree(): Promise<MetaTree> {
       status: str(adById.get(aid)?.status),
       metrics: {
         spend: Math.round(spend),
-        roas: spend > 0 ? purchaseValue(r.action_values) / spend : 0,
+        roas: spend > 0 ? (purchaseValue(r.action_values) * rate) / spend : 0,
         ctr: num(r.ctr),
         freq: num(r.frequency),
       },

@@ -62,8 +62,8 @@ export async function saveSupermetricsSourceAction(formData: FormData) {
   const id = String(formData.get("channel") || "");
   if (!isAdChannel(id)) redirect("/marketing?view=connect&e=connect-forbidden");
   const v = (k: string) => String(formData.get(k) || "").trim();
-  const src = { on: formData.get("on") === "on", ds_id: v("ds_id"), ds_user: v("ds_user"), spend: v("spend"), purchases: v("purchases"), revenue: v("revenue") };
-  if (![src.ds_id, src.spend, src.purchases, src.revenue].every((x) => FIELD.test(x)) || (src.ds_user && src.ds_user.length > 120)) redirect("/marketing?view=connect&e=sm-bad");
+  const src = { on: formData.get("on") === "on", ds_id: v("ds_id"), ds_user: v("ds_user"), spend: v("spend"), purchases: v("purchases"), revenue: v("revenue"), currency: v("currency") };
+  if (![src.ds_id, src.spend, src.purchases, src.revenue].every((x) => FIELD.test(x)) || (src.ds_user && src.ds_user.length > 120) || !["", "PKR", "USD"].includes(src.currency)) redirect("/marketing?view=connect&e=sm-bad");
   let flag = "ok=sm-source";
   try {
     await saveSupermetricsSource(id, src, email);

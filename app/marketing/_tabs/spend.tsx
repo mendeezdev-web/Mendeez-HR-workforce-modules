@@ -1,5 +1,5 @@
 import { Info } from "@/components/info";
-import { CATEGORY_LABEL, CYCLE_LABEL, SECTION, SPEND_CATEGORIES, SPEND_CURRENCIES, SPEND_CYCLES, SPEND_STATUSES, SPEND_STATUS_LABEL, USD_TO_PKR } from "@/lib/constants";
+import { CATEGORY_LABEL, CYCLE_LABEL, SECTION, SPEND_CATEGORIES, SPEND_CURRENCIES, SPEND_CYCLES, SPEND_STATUSES, SPEND_STATUS_LABEL } from "@/lib/constants";
 import type { SpendItem } from "@/lib/types";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { deleteSpendItemAction, saveSpendItemAction } from "@/lib/actions/marketing";
 import { getMeta, metaConfigured, metaProblem } from "@/lib/api/meta";
 import { adChannelViews } from "@/lib/live/ad-channels";
+import { usdRates } from "@/lib/api/fx";
 import { loadSpend, monthlyPkr, spendSummary } from "@/lib/live/marketing-spend";
 import { Field, money, Notice, pkr } from "./ui";
 
@@ -24,14 +25,14 @@ function amountText(it: SpendItem) {
 }
 
 export async function SpendTab({ edit, ok, error }: { edit?: string; ok?: string; error?: string }) {
-  const doc = await loadSpend();
-  const s = spendSummary(doc.items);
+  const [doc, fx] = await Promise.all([loadSpend(), usdRates()]);
+  const s = spendSummary(doc.items, fx.pkr);
   const adding = edit === "new";
   const selected = edit && !adding ? doc.items.find((i) => String(i.id) === edit) ?? null : null;
 
   return (
     <>
-      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Every platform, subscription and ad-spend line for marketing, with the card that pays it and upcoming charges. FX assumption: 1 USD = {USD_TO_PKR} PKR. Saves are kept in the app database; the legacy dashboard keeps its own copy.</Info></p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Every platform, subscription and ad-spend line for marketing, with the card that pays it and upcoming charges. {fx.pkr ? `Dollar lines are converted at today's market rate: 1 USD = ${fx.pkr.toFixed(2)} PKR.` : "Today's exchange rate could not be read, so dollar lines are not in the rupee totals."} Saves are kept in the app database; the legacy dashboard keeps its own copy.</Info></p>
       <Notice ok={ok} error={error} />
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -39,7 +40,7 @@ export async function SpendTab({ edit, ok, error }: { edit?: string; ok?: string
           <CardContent>
             <p className="text-xs uppercase tracking-wide text-muted-foreground">Monthly run-rate</p>
             <p className="mt-1 text-2xl font-semibold tabular-nums">{money(s.monthly)}</p>
-            <p className="mt-1 text-sm text-muted-foreground">about ${pkr.format(Math.round(s.monthly / USD_TO_PKR))} a month</p>
+            <p className="mt-1 text-sm text-muted-foreground">{s.unconverted ? `without ${s.unconverted} dollar line${s.unconverted === 1 ? "" : "s"}: no exchange rate` : fx.pkr ? `about $${pkr.format(Math.round(s.monthly / fx.pkr))} a month` : "all lines are in rupees"}</p>
           </CardContent>
         </Card>
         <Card>
@@ -71,7 +72,7 @@ export async function SpendTab({ edit, ok, error }: { edit?: string; ok?: string
         </Link>
       </div>
 
-      {adding || selected ? <SpendEditor item={selected} /> : null}
+      {adding || selected ? <SpendEditor item={selected} usdRate={fx.pkr} /> : null}
 
       <Card className="mt-2 py-0">
         <CardContent className="px-0">
@@ -123,7 +124,7 @@ export async function SpendTab({ edit, ok, error }: { edit?: string; ok?: string
   );
 }
 
-function SpendEditor({ item }: { item: SpendItem | null }) {
+function SpendEditor({ item, usdRate }: { item: SpendItem | null; usdRate: number | null }) {
   return (
     <section className="mt-4">
       <Card className="text-base">
@@ -204,7 +205,7 @@ function SpendEditor({ item }: { item: SpendItem | null }) {
               </Button>
             </form>
           ) : null}
-          {item ? <p className="mt-3 text-xs text-muted-foreground">Monthly cost in PKR: {money(monthlyPkr(item))}</p> : null}
+          {item ? <p className="mt-3 text-xs text-muted-foreground">Monthly cost in PKR: {money(monthlyPkr(item, usdRate))}</p> : null}
         </CardContent>
       </Card>
     </section>
@@ -267,12 +268,14 @@ async function AdSpendLedger() {
               {channels.map((c) => (
                 <TableRow key={c.id}>
                   <TableCell>{c.label}{c.live ? <span className="text-muted-foreground"> · {c.source === "supermetrics" ? "live via Supermetrics" : "live"}</span> : c.asOf ? <span className="text-muted-foreground"> · pulled {c.asOf}{c.old ? " (old)" : ""}</span> : null}</TableCell>
-                  {c.asOf ? (
+                  {c.asOf && c.refused ? (
+                    <TableCell className="text-right text-muted-foreground" colSpan={4}>not added: {c.refused}</TableCell>
+                  ) : c.asOf ? (
                     <>
-                      <TableCell className="text-right tabular-nums">{money(c.month.spend)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{money(c.week.spend)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{pkr.format(Math.round(c.month.purchases))}</TableCell>
-                      <TableCell className="text-right tabular-nums">{c.month.spend > 0 ? (c.month.revenue / c.month.spend).toFixed(2) : "0.00"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(c.month?.spend)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(c.week?.spend)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{c.month ? pkr.format(Math.round(c.month.purchases)) : "—"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{c.month && c.month.spend > 0 ? (c.month.revenue / c.month.spend).toFixed(2) : "—"}</TableCell>
                     </>
                   ) : (
                     <TableCell className="text-right text-muted-foreground" colSpan={4}>{c.liveError ? "live read failed" : "not connected"}</TableCell>

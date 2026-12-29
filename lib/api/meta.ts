@@ -1,5 +1,6 @@
 import { FRESH_MS_10_MIN, GRAPH, META_TOKEN_MISSING, PURCHASE_ACTION_TYPES } from "@/lib/constants";
 import type { MetaPeriod } from "@/lib/types";
+import { rupeeRate } from "@/lib/live/ad-money";
 
 let cache: { at: number; month: MetaPeriod; week: MetaPeriod } | null = null;
 
@@ -47,6 +48,7 @@ export class MetaError extends Error {
 
 /** One plain sentence saying why Meta figures are missing, from whatever getMeta threw. */
 export function metaProblem(e: unknown): string {
+  if (e instanceof AdMoneyError) return `${e.message}.`;
   if (e instanceof Error && e.message === "missing-account") return "The Meta token is set, but META_AD_ACCOUNT_ID is blank and no Mendeez ad account was found.";
   if (e instanceof MetaError) {
     if (e.code === 190) return "Meta rejected the saved token: it is expired, withdrawn, or was pasted wrongly. Save a working META_ACCESS_TOKEN where this site is hosted, then redeploy.";
@@ -87,9 +89,10 @@ export async function graphRows(path: string, params: Record<string, string>, ma
 
 /**
  * The Mendeez ad accounts to read. META_AD_ACCOUNT_ID is always included; other active accounts named Mendeez
- * are added from /me/adaccounts, minus META_AD_ACCOUNT_EXCLUDE. Throws "missing-account" when none is found.
+ * are added from /me/adaccounts, minus META_AD_ACCOUNT_EXCLUDE. Throws "missing-account" when none is found. `currency` is blank when
+ * Meta did not say: metaRate() then asks the account itself, and refuses if there is still no answer.
  */
-export async function metaAccounts(): Promise<{ id: string; name: string }[]> {
+export async function metaAccounts(): Promise<{ id: string; name: string; currency: string }[]> {
   const primary = String(process.env.META_AD_ACCOUNT_ID || "").trim().replace(/^act_/, "");
   const exclude = new Set(
     String(process.env.META_AD_ACCOUNT_EXCLUDE || "")
@@ -97,24 +100,62 @@ export async function metaAccounts(): Promise<{ id: string; name: string }[]> {
       .map((s) => s.trim().replace(/^act_/, ""))
       .filter(Boolean),
   );
-  let found: { id: string; name: string }[] = [];
+  let found: { id: string; name: string; currency: string }[] = [];
   try {
-    const data = await graphRows("/me/adaccounts", { fields: "id,name,account_status", limit: "100" }, 4);
+    const data = await graphRows("/me/adaccounts", { fields: "id,name,account_status,currency", limit: "100" }, 4);
     found = data
       .map((a) => ({
         id: String(a.id || "").replace(/^act_/, ""),
         name: String(a.name || ""),
+        currency: String(a.currency || ""),
         status: n(a.account_status),
       }))
       .filter((a) => a.id && !exclude.has(a.id))
       .filter((a) => a.id === primary || (a.status === 1 && /mendeez/i.test(a.name)))
-      .map((a) => ({ id: a.id, name: a.name }));
+      .map((a) => ({ id: a.id, name: a.name, currency: a.currency }));
   } catch {
     found = [];
   }
-  if (primary && !found.some((a) => a.id === primary)) found.unshift({ id: primary, name: "" });
+  if (primary && !found.some((a) => a.id === primary)) found.unshift({ id: primary, name: "", currency: "" });
   if (!found.length) throw new Error("missing-account");
   return found;
+}
+
+const currencyOf = new Map<string, string>();
+
+/** Rupees per unit of this ad account's own currency. Throws a plain sentence when it cannot be converted. */
+export async function metaRate(account: { id: string; name: string; currency: string }): Promise<number> {
+  let code = account.currency || currencyOf.get(account.id) || "";
+  if (!code) {
+    const token = metaToken();
+    if (!token) throw new Error("missing-meta");
+    const url = new URL(`${GRAPH}/act_${account.id}`);
+    url.searchParams.set("fields", "currency");
+    url.searchParams.set("access_token", token);
+    const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) throw new MetaError(`Meta account answered HTTP ${res.status}`, 0, "");
+    code = String(((await res.json()) as { currency?: string }).currency || "");
+  }
+  if (code) currencyOf.set(account.id, code);
+  try {
+    return (await rupeeRate(code)).rate;
+  } catch (e) {
+    throw new AdMoneyError(`Meta${account.name ? ` (${account.name})` : ""}: ${e instanceof Error ? e.message : "no exchange rate"}`);
+  }
+}
+
+/** An account whose money cannot be turned into rupees. The message is written for the page. */
+export class AdMoneyError extends Error {}
+
+/** Insight rows with spend and purchase value turned into rupees, so rows of two accounts can be added. Counts are untouched. */
+export function rowsInRupees(rows: Record<string, unknown>[], rate: number): Record<string, unknown>[] {
+  if (rate === 1) return rows;
+  return rows.map((r) => ({
+    ...r,
+    spend: n(r.spend) * rate,
+    ...(r.cpc == null ? {} : { cpc: n(r.cpc) * rate }),
+    action_values: Array.isArray(r.action_values) ? r.action_values.map((a) => ({ ...(a as object), value: n((a as { value?: unknown }).value) * rate })) : r.action_values,
+  }));
 }
 
 function period(data: Record<string, unknown>[]): MetaPeriod {
@@ -148,17 +189,18 @@ export async function getMeta() {
   const monthRows: Record<string, unknown>[] = [];
   const weekRows: Record<string, unknown>[] = [];
   for (const ac of list) {
+    const rate = await metaRate(ac);
     monthRows.push(
-      ...(await graphRows(
+      ...rowsInRupees(await graphRows(
         `/act_${ac.id}/insights`,
         { level: "campaign", date_preset: "this_month", fields: "campaign_name,spend,actions,action_values", limit: "100" },
-      )),
+      ), rate),
     );
     weekRows.push(
-      ...(await graphRows(
+      ...rowsInRupees(await graphRows(
         `/act_${ac.id}/insights`,
         { level: "campaign", date_preset: "last_7d", fields: "campaign_name,spend,actions,action_values", limit: "100" },
-      )),
+      ), rate),
     );
   }
   const month = period(monthRows);

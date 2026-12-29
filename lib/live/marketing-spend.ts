@@ -1,4 +1,4 @@
-import { SPEND_CATEGORIES, SPEND_CURRENCIES, SPEND_CYCLES, SPEND_STATUSES, SUPABASE_PAGE, USD_TO_PKR } from "@/lib/constants";
+import { SPEND_CATEGORIES, SPEND_CURRENCIES, SPEND_CYCLES, SPEND_STATUSES, SUPABASE_PAGE } from "@/lib/constants";
 import type { SpendDoc, SpendInput, SpendItem, SpendRow } from "@/lib/types";
 import { dbDelete, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 
@@ -46,34 +46,40 @@ export async function loadSpend(): Promise<SpendDoc> {
   return { items: rows.map(fromRow) };
 }
 
-export function toPkr(amount: number, currency: string): number {
-  return currency.toUpperCase() === "PKR" ? amount : amount * USD_TO_PKR;
+/** Rupees, or null for a dollar line when there is no exchange rate (lib/api/fx.ts usdRates). Never a dollar added as a rupee. */
+export function toPkr(amount: number, currency: string, usdRate: number | null): number | null {
+  if (currency.toUpperCase() === "PKR") return amount;
+  return usdRate ? amount * usdRate : null;
 }
 
 // A line's cost per month. Annual lines are spread over 12; one-time lines do not recur.
-export function monthlyPkr(item: SpendItem): number {
+export function monthlyPkr(item: SpendItem, usdRate: number | null): number | null {
   const amt = Number(item.amount) || 0;
   const monthly = item.billing_cycle === "annual" ? amt / 12 : item.billing_cycle === "one_time" ? 0 : amt;
-  return toPkr(monthly, item.currency);
+  return toPkr(monthly, item.currency, usdRate);
 }
 
-export function spendSummary(items: SpendItem[]) {
+export function spendSummary(items: SpendItem[], usdRate: number | null) {
   const today = new Date();
   const in30 = new Date(today.getTime() + 30 * 864e5);
   let monthly = 0;
   let active = 0;
   let cashDue = 0;
   let unpriced = 0;
+  // lines with an amount in dollars and no rate to convert it: left out of the totals and counted here
+  let unconverted = 0;
   for (const it of items) {
-    monthly += monthlyPkr(it);
+    const inRupees = monthlyPkr(it, usdRate);
+    if (inRupees == null) unconverted += it.amount ? 1 : 0;
+    else monthly += inRupees;
     if (it.status === "active") active++;
     if (it.amount === null || it.amount === undefined) unpriced++;
     if (it.next_charge_date) {
       const d = new Date(it.next_charge_date);
-      if (!Number.isNaN(d.getTime()) && d >= today && d <= in30) cashDue += toPkr(Number(it.amount) || 0, it.currency);
+      if (!Number.isNaN(d.getTime()) && d >= today && d <= in30) cashDue += toPkr(Number(it.amount) || 0, it.currency, usdRate) ?? 0;
     }
   }
-  return { monthly, active, cashDue, unpriced, total: items.length };
+  return { monthly, active, cashDue, unpriced, unconverted, total: items.length };
 }
 
 function clean(value: string, max: number): string | null {

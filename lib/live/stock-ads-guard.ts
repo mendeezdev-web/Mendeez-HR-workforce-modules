@@ -14,6 +14,7 @@ import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getCatalogTriage } from "@/lib/live/catalog-triage";
 import { getOmniSync } from "@/lib/live/site-health-snapshot";
+import { metaRate } from "@/lib/api/meta";
 import { metaAccounts, metaRows, metaToken, reasonOf } from "@/lib/live/new-customers";
 
 // ---- output shape (the same shape the legacy builder wrote to data/marketing/stock_ads_guard.json) ----------------------
@@ -105,6 +106,7 @@ async function buildWeak(): Promise<WeakParts> {
   type Agg = { name: string; campaign: string | null; spend: number; purchases: number; revenue: number; clicks: number };
   const byAd = new Map<string, Agg>();
   for (const acct of accounts) {
+    const rate = await metaRate(acct);
     const rows = await metaRows(`/act_${acct.id}/insights`, {
       level: "ad",
       time_range: JSON.stringify({ since: from, until: to }),
@@ -113,9 +115,9 @@ async function buildWeak(): Promise<WeakParts> {
     for (const r of rows) {
       const id = String(r.ad_id);
       const o = byAd.get(id) || { name: String(r.ad_name || id), campaign: r.campaign_name ? String(r.campaign_name) : null, spend: 0, purchases: 0, revenue: 0, clicks: 0 };
-      o.spend += num(r.spend);
+      o.spend += num(r.spend) * rate;
       o.purchases += pickAction(r.actions, PURCH);
-      o.revenue += pickAction(r.action_values, PURCH);
+      o.revenue += pickAction(r.action_values, PURCH) * rate;
       o.clicks += num(r.inline_link_clicks);
       byAd.set(id, o);
     }
