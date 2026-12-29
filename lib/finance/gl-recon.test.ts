@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { GlReconRow } from "@/lib/types";
-import { bookBalanceOn, cleanRef, glReconcile, glRows, sameAmount } from "./gl-recon";
+import { bookBalanceOn, cleanRef, glReconcile, glRows, partyDepts, sameAmount } from "./gl-recon";
 
-const row = (row_id: string, date: string, amount: number, ref = "", description = ""): GlReconRow => ({ row_id, id: row_id, date, amount, ref, key: cleanRef(ref), description });
+const row = (row_id: string, date: string, amount: number, ref = "", description = "", depts: string[] = []): GlReconRow => ({ row_id, id: row_id, date, amount, ref, key: cleanRef(ref), description, depts });
 const run = (gl: GlReconRow[], bank: GlReconRow[], glB = { opening: 0, closing: 0 }, bankB: { opening: number | null; closing: number | null } = { opening: 0, closing: 0 }) =>
   glReconcile({ gl, bank, from: "2026-12-01", to: "2026-12-31", glBalance: glB, bankBalance: bankB });
 
@@ -16,9 +16,11 @@ describe("normalising", () => {
     const g = { account: "hbl" as const, date: "2026-12-01", amount: 10, party: "", party_name: "", gl_code: "", ref: "" };
     expect(glRows([{ ...g, id: "a", side: "in" }, { ...g, id: "b", side: "out" }]).map((r) => r.amount)).toEqual([10, -10]);
   });
-  it("allows GTech's whole-rupee rounding only", () => {
+  it("allows GTech's rounded or dropped paisa only", () => {
     expect(sameAmount(82821, 82820.8)).toBe(true);
     expect(sameAmount(82821, 82820.4)).toBe(false);
+    expect(sameAmount(2557, 2557.65)).toBe(true);
+    expect(sameAmount(2556, 2557.65)).toBe(false);
     expect(sameAmount(82820.5, 82820.8)).toBe(false);
     expect(sameAmount(-100, 100)).toBe(false);
   });
@@ -27,15 +29,15 @@ describe("normalising", () => {
 describe("passes", () => {
   it("puts each pair in the first pass that finds it", () => {
     const r = run(
-      [row("G1", "2026-12-01", -500, "0001234"), row("G2", "2026-12-02", -600, "5678"), row("G3", "2026-12-03", 700, "998877")],
-      [row("B1", "2026-12-01", -500, "1234"), row("B2", "2027-03-01", -600, "05678"), row("B3", "2026-12-05", 700, "", "IBFT 998877 from customer")],
+      [row("G1", "2026-12-01", -500, "0001234"), row("G2", "2026-12-02", -600, "5678"), row("G3", "2026-12-03", -700, "998877")],
+      [row("B1", "2026-12-01", -500, "1234"), row("B2", "2027-03-01", -600, "05678"), row("B3", "2026-12-05", -700, "", "IBFT 998877 to vendor")],
     );
     expect(r.pairs.map((p) => [p.pass, p.gl.row_id, p.bank.row_id])).toEqual([[1, "G1", "B1"], [2, "G2", "B2"], [3, "G3", "B3"]]);
-    expect(r.reconciled).toEqual({ count: 3, in: 700, out: 1100 });
+    expect(r.reconciled).toEqual({ count: 3, in: 0, out: 1800 });
   });
-  it("stops at 180 days", () => {
-    expect(run([row("G1", "2026-12-01", -5, "5678")], [row("B1", "2027-05-30", -5, "5678")]).pairs).toHaveLength(1);
-    expect(run([row("G1", "2026-12-01", -5, "5678")], [row("B1", "2027-05-31", -5, "5678")]).pairs).toHaveLength(0);
+  it("reaches six months, whatever the date", () => {
+    expect(run([row("G1", "2026-12-01", -5, "5678")], [row("B1", "2027-06-03", -5, "5678")]).pairs).toHaveLength(1);
+    expect(run([row("G1", "2026-12-01", -5, "5678")], [row("B1", "2027-06-04", -5, "5678")]).pairs).toHaveLength(0);
   });
   it("uses each row once and prefers the nearest date", () => {
     const r = run([row("G1", "2026-12-01", -5, "5678"), row("G2", "2026-12-10", -5, "5678")], [row("B1", "2026-12-11", -5, "5678")]);
@@ -43,8 +45,37 @@ describe("passes", () => {
     expect(r.buckets.unpresented.map((x) => x.row_id)).toEqual(["G1"]);
   });
   it("does not pair a plain word across dates", () => {
-    expect(run([row("G1", "2026-12-01", 5, "payfast")], [row("B1", "2026-12-01", 5, "Payfast")]).pairs).toHaveLength(1);
-    expect(run([row("G1", "2026-12-01", 5, "payfast")], [row("B1", "2026-12-20", 5, "Payfast")]).pairs).toHaveLength(0);
+    expect(run([row("G1", "2026-12-01", -5, "transfer")], [row("B1", "2026-12-01", -5, "Transfer")]).pairs).toHaveLength(1);
+    expect(run([row("G1", "2026-12-01", -5, "transfer")], [row("B1", "2026-12-20", -5, "Transfer")]).pairs).toHaveLength(0);
+  });
+});
+
+describe("deposits: date, amount and shop", () => {
+  const gl = (date: string, amount: number, depts: string[], id = "G1", ref = "Cash deposit") => row(id, date, amount, ref, "", depts);
+  const bk = (date: string, amount: number, dept: string, id = "B1", ref = "") => row(id, date, amount, ref, "", [dept]);
+  it("knows the shop or department behind a GTech customer", () => {
+    expect(partyDepts("0060015")).toEqual(["dolmen"]);
+    expect(partyDepts("0060006")).toEqual(["ocean"]);
+    expect(partyDepts("0010017")).toEqual(["ecommerce", "advance"]);
+    expect(partyDepts("0099999")).toEqual([]);
+  });
+  it("reconciles without a reference, up to 3 days apart", () => {
+    expect(run([gl("2026-12-01", 11464, ["tariq"])], [bk("2026-12-01", 11464, "tariq")]).pairs.map((p) => p.pass)).toEqual([4]);
+    expect(run([gl("2026-12-01", 11464, ["tariq"])], [bk("2026-12-04", 11464, "tariq")]).pairs).toHaveLength(1);
+    expect(run([gl("2026-12-01", 11464, ["tariq"])], [bk("2026-12-05", 11464, "tariq")]).pairs).toHaveLength(0);
+  });
+  it("takes a courier receipt under Ecommerce or Advance Customer", () => {
+    for (const d of ["ecommerce", "advance"]) expect(run([gl("2026-12-01", 900, partyDepts("0010017"))], [bk("2026-12-01", 900, d)]).pairs).toHaveLength(1);
+    expect(run([gl("2026-12-01", 900, partyDepts("0010017"))], [bk("2026-12-01", 900, "tariq")]).pairs).toHaveLength(0);
+  });
+  it("leaves another shop's deposit as likely, even when the reference agrees", () => {
+    const r = run([gl("2026-12-01", 5992, ["luckyone"], "G1", "778899")], [bk("2026-12-01", 5992, "atrium", "B1", "778899")]);
+    expect(r.pairs).toHaveLength(0);
+    expect(r.likely.G1.row_id).toBe("B1");
+  });
+  it("gives each of two equal amounts to its own shop", () => {
+    const r = run([gl("2026-12-01", 500, ["tariq"], "G1"), gl("2026-12-01", 500, ["ocean"], "G2")], [bk("2026-12-01", 500, "ocean", "B1"), bk("2026-12-01", 500, "tariq", "B2")]);
+    expect(r.pairs.map((p) => [p.gl.row_id, p.bank.row_id]).sort()).toEqual([["G1", "B2"], ["G2", "B1"]]);
   });
 });
 
@@ -62,7 +93,7 @@ describe("exceptions and variance", () => {
     expect(r.reconciled.count).toBe(1);
     expect(r.variance).toBe(0);
   });
-  it("marks a same-amount pair without a reference as likely, not reconciled", () => {
+  it("marks a same-amount deposit with no known shop as likely, not reconciled", () => {
     const r = run([row("G1", "2026-12-02", 82821, "Merchant")], [row("B1", "2026-12-03", 82820.8)]);
     expect(r.pairs).toHaveLength(0);
     expect(r.likely_count).toBe(1);
