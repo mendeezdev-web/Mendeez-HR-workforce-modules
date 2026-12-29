@@ -261,6 +261,12 @@ export type AppSidebarItem = { id: string; title: string; href: string };
 
 export type AuditedImportSummary = { months: number; first: string; last: string; source: string; asOf: string };
 
+/** What saving an upload of the audited accounts would do. */
+export type AuditedPlan = AuditedImportSummary & { added: string[]; changed: string[]; dropped: string[] };
+
+/** One saved upload (app_audited_uploads, supabase/migrations/0024_finance_imports.sql). */
+export type AuditedUpload = { id: number; at: string; by: string; file: string; months: number; first: string; last: string; added: string[]; changed: string[]; dropped: string[] };
+
 // ---- components/card-entries-panel ----
 
 export type Props = {

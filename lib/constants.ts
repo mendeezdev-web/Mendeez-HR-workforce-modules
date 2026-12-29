@@ -454,6 +454,11 @@ export const CARD_TONE: Record<CardStatus, string> = { red: "text-red-700", ambe
 
 export const IMPORT_ERRORS: Record<string, string> = {
   check: "The file did not pass the check when it was saved. Choose it again.",
+  signed: "Nothing was saved. Tick that Shoaib has signed these accounts first.",
+  drop: "Nothing was saved. The file leaves out months that are stored now. Choose it again, and tick the box if that is what you want.",
+  changed: "Nothing was saved. Someone else saved the accounts after you checked the file. Choose it again.",
+  "not-ready": "Nothing was saved. The upload history is not set up yet: the SQL file 0024_finance_imports.sql has to be run first.",
+  save: "Nothing was saved. The database did not answer. Try again in a minute.",
 };
 
 // ---- app/finance/pl/inputs/page ----
@@ -1750,6 +1755,22 @@ export const FIELD_GROUPS: { title: string; fields: FieldDef[] }[] = [
 export const MONTH_RE = /^\d{4}-\d{2}$/;
 
 export const REQUIRED_LINES = ["net_sales", "gross_profit", "operating_profit", "net"];
+
+/** The column headings a sheet of audited months may use (letters and digits only, lower case), and the line each one is. */
+export const AUDITED_COLUMNS: Record<string, string> = {
+  month: "month",
+  sale: "sales", sales: "sales", saleinclgst: "sales", salesinclgst: "sales", saleincludinggst: "sales",
+  discount: "discount", discounts: "discount",
+  return: "returns", returns: "returns", salesreturn: "returns", salesreturns: "returns",
+  salestax: "sales_tax",
+  netsales: "net_sales", netsale: "net_sales",
+  grossprofit: "gross_profit",
+  operatingprofit: "operating_profit",
+  otherincome: "other_income",
+  financialcost: "financial_cost", financecost: "financial_cost",
+  tax: "tax", taxation: "tax",
+  net: "net", netprofit: "net",
+};
 
 // ---- lib/finance-pl ----
 
