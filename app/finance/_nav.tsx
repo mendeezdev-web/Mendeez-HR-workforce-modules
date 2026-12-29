@@ -42,6 +42,7 @@ export const FINANCE_GROUPS = [
       { id: "controls", href: "/finance/controls", label: "Control cards" },
       { id: "questions", href: "/finance/questions", label: "Questions" },
       { id: "rm-pay", href: "/finance/rm-pay", label: "RM pay" },
+      { id: "admin-expenses", href: "/admin-desk/expenses", label: "Admin expenses" },
       { id: "costs", href: "/finance/cost-overrides", label: "Barcode costs" },
     ],
   },

@@ -109,6 +109,7 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
           </CardContent>
         </Card>
       ) : null}
+      {approvesExpenses(email) && !expenses ? <Alert variant="error" className="mt-4"><AlertDescription className="text-inherit">The admin expense sheets could not be read, so what waits for you there is not shown. Reload in a minute.</AlertDescription></Alert> : null}
       {expenses?.length ? (
         <section className="mt-6">
           <Card>

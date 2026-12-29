@@ -6382,7 +6382,8 @@ export const ADMIN_EXPENSES_PAGE = "/admin-desk/expenses";
 /** How far back an entry may be dated. */
 export const ADMIN_EXPENSE_BACK_DAYS = 120;
 
-export const ADMIN_EXPENSE_MAX_AMOUNT = 10_000_000;
+/** The most one line may be. */
+export const ADMIN_EXPENSE_MAX_AMOUNT = 5_000_000;
 
 export const ADMIN_EXPENSE_MESSAGES: Record<string, [ok: boolean, text: string]> = {
   added: [true, "Saved to your list below. Nothing is sent yet: save as many as you need, then tick them and press Send for approval at the bottom."],
@@ -6395,8 +6396,12 @@ export const ADMIN_EXPENSE_MESSAGES: Record<string, [ok: boolean, text: string]>
   "approved-all": [true, "Every waiting entry of this month is approved."],
   date: [false, "Pick a date that is not in the future and not more than 120 days back."],
   title: [false, "Write the account title and what the expense was for (at least 3 letters)."],
-  amount: [false, "Type the amount in whole rupees, above 0."],
+  amount: [false, "Type the amount in whole rupees, above 0 and at most Rs 5,000,000 a line. Nothing was sent or saved."],
   head: [false, "Pick the expense head."],
+  decision: [false, "Press Approve or Reject. Nothing was decided."],
+  posted: [true, "Marked as posted to GTech."],
+  voucher: [false, "Type the GTech voucher number (3 to 40 letters, digits, - or /)."],
+  "finance-only": [false, "Only finance marks an expense as posted to GTech."],
   forbidden: [false, "You cannot do that here."],
   gone: [false, "That entry is no longer there, or it was already decided."],
   "reject-note": [false, "Say why it is rejected."],

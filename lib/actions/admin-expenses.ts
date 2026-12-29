@@ -1,13 +1,13 @@
 "use server";
 
 // Admin expense sheet actions (bug doc tabs 79 and 83). Anyone who may use the sheet adds entries (drafts), then sends them all together; only Ata Sb (APPROVERS)
-// approves or rejects them; the person who entered a waiting entry may remove it. Every action re-checks who is signed in.
+// approves or rejects them; the person who entered a waiting entry may remove it; finance marks an approved one as posted to GTech. Every action re-checks who is signed in.
 import { ADMIN_EXPENSE_BACK_DAYS, ADMIN_EXPENSE_MAX_AMOUNT, ADMIN_EXPENSES_PAGE } from "@/lib/constants";
 import { redirect } from "next/navigation";
-import { person } from "@/lib/access";
+import { decidesFinance, person, requireFinanceWrite } from "@/lib/access";
 import { requireUser } from "@/lib/session";
 import { addDays, isDay, pktToday } from "@/lib/services/dates";
-import { addExpense, approveAllWaiting, approvesExpenses, decideExpense, isHead, isMonth, removeExpense, sendDrafts, usesExpenses } from "@/lib/services/admin-expenses";
+import { addExpense, approveAllWaiting, approvesExpenses, decideExpense, isHead, isMonth, postExpense, removeExpense, sendDrafts, usesExpenses } from "@/lib/services/admin-expenses";
 
 function text(value: FormDataEntryValue | null, max: number) {
   return String(value ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -21,7 +21,7 @@ function back(month: string, flag: string, page = ADMIN_EXPENSES_PAGE): never {
   redirect(`${page}?${m}${flag}`);
 }
 
-const known = new Set(["gone", "forbidden", "busy"]);
+const known = new Set(["gone", "forbidden", "busy", "amount"]);
 const failFlag = (e: unknown) => {
   const code = e instanceof Error ? e.message : "";
   if (known.has(code)) return `e=${code}`;
@@ -77,7 +77,9 @@ export async function decideExpenseAction(formData: FormData) {
   const page = pageOf(formData);
   if (!approvesExpenses(email)) back(month, "e=forbidden", page);
   const id = text(formData.get("id"), 20);
-  const status = formData.get("decision") === "rejected" ? "rejected" : "approved";
+  // only the two words the buttons send: anything else used to count as an approval
+  const status = formData.get("decision");
+  if (status !== "approved" && status !== "rejected") return back(month, "e=decision", page);
   const note = text(formData.get("note"), 200);
   if (status === "rejected" && note.length < 3) back(month, "e=reject-note", page);
   let flag = `ok=${status}`;
@@ -101,6 +103,22 @@ export async function approveAllExpensesAction(formData: FormData) {
     flag = failFlag(e);
   }
   back(month, flag, page);
+}
+
+/** Finance marks an approved entry as posted to GTech, with the voucher number it has there. */
+export async function postExpenseAction(formData: FormData) {
+  const email = await requireFinanceWrite();
+  const month = text(formData.get("month"), 7);
+  if (!decidesFinance(email) || !isMonth(month)) back(month, "e=finance-only");
+  const voucher = text(formData.get("voucher"), 60).toUpperCase();
+  if (!/^[A-Z0-9][A-Z0-9 /-]{2,39}$/.test(voucher)) back(month, "e=voucher");
+  let flag = "ok=posted";
+  try {
+    await postExpense(month, text(formData.get("id"), 20), voucher, email);
+  } catch (e) {
+    flag = failFlag(e);
+  }
+  back(month, flag);
 }
 
 export async function removeExpenseAction(formData: FormData) {

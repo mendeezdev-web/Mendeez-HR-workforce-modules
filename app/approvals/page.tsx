@@ -32,7 +32,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
   const all = await listApprovals();
   const items = all.filter((a) => maySee(a, me));
   // Ata Sb also approves the admin expense sheet (bug doc tab 78): show what is waiting there
-  const expenses = approvesExpenses(email) ? await waitingCount() : null;
+  const expenses = approvesExpenses(email) ? await waitingCount(email) : null;
   const signed = new Set(all.filter((a) => a.status !== "cancelled").map((a) => a.gtechPo).filter(Boolean));
   const pos: PendingPo[] | null = ata ? await getPendingPos().then((rows) => rows.filter((p) => !signed.has(p.po)), () => null) : [];
   const open = slicePage(items.filter((a) => a.status === "pending"), readPage(q.page));
@@ -41,6 +41,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
 
   return (
     <Shell title="Approvals" email={email}>
+      {approvesExpenses(email) && !expenses ? <Alert variant="error" className="mb-3"><AlertDescription className="text-inherit">The admin expense sheets could not be read, so what waits there is not shown. Reload in a minute.</AlertDescription></Alert> : null}
       {expenses?.n ? (
         <Alert variant="warning" className="mb-3">
           <AlertDescription className="text-inherit">

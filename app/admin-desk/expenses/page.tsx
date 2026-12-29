@@ -12,11 +12,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { homeFor } from "@/lib/access";
-import { addExpenseAction, approveAllExpensesAction, decideExpenseAction, removeExpenseAction, sendDraftsAction } from "@/lib/actions/admin-expenses";
+import { decidesFinance, homeFor, person } from "@/lib/access";
+import { addExpenseAction, approveAllExpensesAction, decideExpenseAction, postExpenseAction, removeExpenseAction, sendDraftsAction } from "@/lib/actions/admin-expenses";
 import { requireUser } from "@/lib/session";
 import { monthStart, pktToday } from "@/lib/services/dates";
-import { approvesExpenses, draftsOf, expensesOf, isMonth, usesExpenses } from "@/lib/services/admin-expenses";
+import { approvesExpenses, draftsOf, expensesOf, isMonth, seesAllExpenses, seesExpense, usesExpenses, waitingEntries } from "@/lib/services/admin-expenses";
 import { userMessage } from "@/lib/services/errors";
 import { cn } from "@/lib/utils";
 
@@ -44,17 +44,21 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
   const thisMonth = today.slice(0, 7);
   const month = sp.month && isMonth(sp.month) && sp.month <= thisMonth ? sp.month : thisMonth;
   const approver = approvesExpenses(email);
+  const finance = decidesFinance(email);
+  const all = seesAllExpenses(email);
 
   let rows: AdminExpense[] = [];
   let drafts: AdminExpense[] = [];
   let readError = "";
   try {
     // drafts are the author's own and stay off the sheet until they are sent
-    [rows, drafts] = await Promise.all([expensesOf(month).then((l) => l.filter((r) => r.status !== "draft")), draftsOf(email)]);
+    [rows, drafts] = await Promise.all([expensesOf(month).then((l) => l.filter((r) => r.status !== "draft" && seesExpense(r, email))), draftsOf(email)]);
   } catch (e) {
     readError = userMessage(e, "The sheet could not be read.");
   }
   const formDate = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) && sp.date <= today ? sp.date : today;
+  // Ata's queue has no age limit: months other than the one on show are linked, however old
+  const elsewhere = approver ? await waitingEntries().then((l) => [...new Set(l.map((e) => e.date.slice(0, 7)))].filter((m) => m !== month), () => null) : [];
   const counted = rows.filter((r) => r.status !== "rejected");
   const waiting = rows.filter((r) => r.status === "waiting");
   const sumOf = (list: AdminExpense[]) => list.reduce((a, r) => a + r.amount, 0);
@@ -69,7 +73,7 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
     <Shell
       title="Admin expenses"
       email={email}
-      info={<>The admin expense sheet. Save your entries (any days, as many as you need), then tick them and press Send for approval at the bottom: they go to Ata Sb together, who approves or rejects each one. Totals count the approved and waiting entries; rejected ones stay on the sheet but are left out.</>}
+      info={<>The admin expense sheet. Save your entries (any days, as many as you need), then tick them and press Send for approval at the bottom: they go to Ata Sb together, who approves or rejects each one. Totals count the approved and waiting entries; rejected ones stay on the sheet but are left out. {all ? "You see everybody's entries." : "You see your own entries; Ata Sb and finance see them too."}</>}
     >
       <p className="text-sm">
         <Link href="/admin-desk" className="text-muted-foreground underline">Back to Admin and IT</Link>
@@ -83,6 +87,16 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
       {readError ? (
         <Alert variant="error" className="mt-3">
           <AlertDescription className="text-inherit">The sheet could not be read, so it is not shown. Nothing has been lost. Reload in a minute. ({readError.slice(0, 200)})</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {elsewhere === null ? (
+        <Alert variant="error" className="mt-3"><AlertDescription className="text-inherit">The other months could not be read, so entries waiting there are not listed. Reload in a minute.</AlertDescription></Alert>
+      ) : elsewhere.length ? (
+        <Alert variant="warning" className="mt-3">
+          <AlertDescription className="text-inherit">
+            Also waiting for you in {elsewhere.map((m, i) => <span key={m}>{i ? ", " : ""}<Link href={href(m)} className="underline">{monthName(m)}</Link></span>)}.
+          </AlertDescription>
         </Alert>
       ) : null}
 
@@ -102,7 +116,7 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="x-amount">Amount (Rs)</Label>
-              <Input id="x-amount" name="amount" required inputMode="numeric" pattern="[0-9,]+" placeholder="0" />
+              <Input id="x-amount" name="amount" required inputMode="numeric" pattern="[0-9,]+" placeholder="at most 5,000,000" />
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="x-head">Head</Label>
@@ -169,6 +183,15 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
                   <TableCell className="whitespace-normal">
                     <Badge variant={STATUS[r.status].variant}>{STATUS[r.status].label}</Badge>
                     {r.decided_at ? <span className="mt-1 block text-xs text-muted-foreground">{r.decided_at.slice(0, 10)}{r.note ? ` · ${r.note}` : ""}</span> : null}
+                    {r.posted ? <span className="mt-1 block text-xs text-emerald-700">In GTech: {r.posted.voucher}<span className="block text-muted-foreground">{person(r.posted.by)?.name || r.posted.by}, {r.posted.at.slice(0, 10)}{r.posted_before?.length ? ` · was ${r.posted_before.map((x) => x.voucher).join(", ")}` : ""}</span></span> : r.status === "approved" ? <span className="mt-1 block text-xs text-muted-foreground">Not posted to GTech yet</span> : null}
+                    {finance && r.status === "approved" ? (
+                      <form action={postExpenseAction} className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <input type="hidden" name="month" value={month} />
+                        <input type="hidden" name="id" value={r.id} />
+                        <Input name="voucher" required minLength={3} maxLength={40} placeholder="GTech voucher no." aria-label={`GTech voucher number for ${r.title}`} className="h-8 w-36" />
+                        <Button type="submit" size="sm" variant="outline">{r.posted ? "Correct" : "Posted"}</Button>
+                      </form>
+                    ) : null}
                     {approver && r.status === "waiting" ? (
                       <form action={decideExpenseAction} className="mt-2 flex flex-wrap items-center gap-1.5">
                         <input type="hidden" name="month" value={month} />

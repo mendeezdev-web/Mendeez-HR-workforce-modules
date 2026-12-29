@@ -9471,7 +9471,13 @@ export type AdminExpense = {
   decided_by?: string;
   decided_at?: string;
   note?: string;
+  /** posted to GTech by finance: the voucher number there, who typed it and when */
+  posted?: ExpensePosting;
+  /** voucher numbers typed before and corrected, oldest first */
+  posted_before?: ExpensePosting[];
 };
+
+export type ExpensePosting = { voucher: string; by: string; at: string };
 
 /** One month of the sheet, keyed by entry id. */
 export type AdminExpenseMonth = Record<string, AdminExpense>;
