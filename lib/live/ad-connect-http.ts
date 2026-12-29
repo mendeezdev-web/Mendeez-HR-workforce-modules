@@ -16,7 +16,7 @@ export function originOf(req: Request): string {
 
 /** The signed-in person who may connect ad accounts (the Marketing screen, not a shop login), or null. */
 export async function connector(): Promise<string | null> {
-  const email = await sessionEmail({ write: true });
+  const email = await sessionEmail({ write: true, module: "marketing" });
   if (!email || !canOpen(email, "marketing") || shopLock(email)) return null;
   return email;
 }

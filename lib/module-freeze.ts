@@ -1,6 +1,7 @@
 // The per-module write switch of the cutover plan. A module the new dashboard does not own yet can be closed for saving:
 // every screen of it still opens, but a save from it is refused with "nothing was saved", so the same record is never
-// written in the new dashboard and the live one at once. This is the mirror of FROZEN_MODULES in the live dashboard.
+// written in the new dashboard and the live one at once. The old dashboard has no such switch (checked 29 December 2026): closing it
+// there means closing the site. HANDOVER.md lists which module writes where.
 // Pure: no I/O. Set in NEW_APP_READONLY_MODULES (comma list), empty by default, so nothing is closed until it is chosen.
 
 import { MODULES } from "@/lib/constants";

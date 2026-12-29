@@ -6,10 +6,11 @@ import { canUseUploader } from "@/lib/uploader-access";
 
 /**
  * The signed-in person's email when they may open Creative, otherwise null. Pass { write: true } from a route that makes or
- * keeps something: a login that may only look (the ad agency) then gets null too.
+ * keeps something: a login that may only look (the ad agency) then gets null too, and so
+ * does everyone while saving in Creative is closed.
  */
 export async function studioUser(opts?: { write?: boolean }): Promise<string | null> {
-  const email = await sessionEmail(opts);
+  const email = await sessionEmail({ ...opts, module: "creative" });
   if (!email) return null;
   if (!canOpen(email, "creative")) return null;
   return email;

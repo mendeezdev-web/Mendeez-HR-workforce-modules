@@ -31,7 +31,7 @@ function whole(value: FormDataEntryValue | null): number | null | "bad" {
  * shop keeps the target it already has. Each shop's target is split equally over the sellers on that month's roster.
  */
 export async function saveMonthTargets(formData: FormData) {
-  const email = await requireUser();
+  const email = await requireUser({ module: "retail" });
   const month = String(formData.get("month") ?? "");
   const ceo = canOpen(email, "ceo");
   const allowed = canSetMonthTargets(ceo, person(email)?.role, await scopedCodes(email));
