@@ -31,7 +31,7 @@ const monthName = (month: string) => `${MONTH_NAMES[Number(month.slice(5, 7)) - 
 export function waitingLines(input: WaitingInput): Waiting {
   const lines: WaitingLine[] = [];
   const unread: string[] = [];
-  const read = <T,>(value: T | null | undefined, name: string, use: (value: T) => void) => (value === null ? unread.push(name) : value !== undefined && use(value));
+  const read = <T,>(value: T | null | undefined, name: string, then: (value: T) => void) => (value === null ? unread.push(name) : value !== undefined && then(value));
   read(input.targets, "sales targets", (months) => {
     const now = input.today.slice(0, 7);
     const next = monthStart(input.today, 1).slice(0, 7);
