@@ -233,7 +233,7 @@ export default async function FinancePlPage({ searchParams }: { searchParams: Pr
         </>
       ) : null}
 
-      <h2 id="bridge" className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">From sale including GST to net sales{" "}<Info>Audited net sales = sale including GST − output GST + input GST. Finance types the two GST figures for each month, here and nowhere else. A month without audited accounts uses GTech's own sale; until its GST is typed, net sales are that sale less the saved share for GST and are marked estimate. The last columns show how far the ledger&apos;s revenue is from the audited net sales; the last two columns test the idea that the ledger leaves out GST and the audited figure has it in: for May 2026 the ledger plus 18% GST is within 0.4% of the audited net sales. Confirm with Shoaib before relying on it.</Info></h2>
+      <h2 id="bridge" className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">From sale including GST to net sales{" "}<Info>Audited net sales = sale including GST − output GST + input GST. Finance types the two GST figures for each month, here and nowhere else. A month without audited accounts uses GTech&apos;s own sale; until its GST is typed, net sales are that sale less the saved share for GST and are marked estimate. The last columns show how far the ledger&apos;s revenue is from the audited net sales; the last two columns test the idea that the ledger leaves out GST and the audited figure has it in: for May 2026 the ledger plus 18% GST is within 0.4% of the audited net sales. Confirm with Shoaib before relying on it.</Info></h2>
       <Card className="mt-2 py-0">
         <CardContent className="px-0">
         <Table>
