@@ -17,7 +17,7 @@ function str(v: unknown, max: number): string {
 //   { kind: "take", frame, model_id, outfit_url, outfit_title, direction, background, quality }   a new picture for a frame
 //   { kind: "model", model, view: "portrait" | "full", quality }                                  a picture of a model
 export async function POST(request: Request) {
-  const email = await studioUser();
+  const email = await studioUser({ write: true });
   if (!email) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
   if (!(await sameSite(request))) return NextResponse.json({ error: "Not allowed." }, { status: 403 });
 

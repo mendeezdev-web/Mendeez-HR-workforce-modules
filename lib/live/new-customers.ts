@@ -5,16 +5,24 @@
 //     New = first ONLINE order (customerOrderIndex = 1). Channel = last visit before the order. Cancelled orders are left out.
 //   Meta campaign spend (Marketing API GET, read-only): this month to yesterday, and last month. Needs META_ACCESS_TOKEN.
 //
-// NOT LIVE YET (blank and flagged, never filled in): Google, Snapchat and TikTok spend (no live feed), the first-order
-// return rate (courier cohorts), the break-even ROAS (margin feed) and the new-customer target.
+//   Google, Snapchat and TikTok spend, month to yesterday (lib/live/channel-daily.ts); blank unless every day is known.
+//   The ceiling: average first order x margin (lib/marketing/ad-figures.ts). The target: E-com targets.
+// The return rate is that of ALL online orders of the channel, not only first orders: first orders are not split out yet.
 //
 // No snapshot fallback: when Shopify is not configured or the build fails, the feed is null and the page says so.
 //   - no META_ACCESS_TOKEN -> the Shopify counts stay live, the Meta cost fields are blank and the feed says why.
 // Month to YESTERDAY only (Pakistan time). Aggregates only: no order names, phones or addresses leave this file.
-import { BACKOFF_MS, GRAPH, NEW_CUSTOMERS_KEY, NEW_CUSTOMERS_LABEL, NEW_CUSTOMERS_MAX_ORDER_PAGES, ORDERS_Q, PAID, SERVE_STALE, TTL } from "@/lib/constants";
+import { BACKOFF_MS, GRAPH, ECOM_TARGETS_KEY, NEW_CUSTOMERS_KEY, NEW_CUSTOMERS_LABEL, NEW_CUSTOMERS_MAX_ORDER_PAGES, ORDERS_Q, PAID, SERVE_STALE, TTL } from "@/lib/constants";
 import type { CampaignRow, ChannelRow, MetaCamp, MetaSpend, NewCustomersBuilt, NewCustomersFeed, NewCustomersOrderNode, NewCustomersOrdersPage, Order } from "@/lib/types";
 import { metaAccounts as sharedMetaAccounts, metaRate } from "@/lib/api/meta";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
+import { readAppConfig } from "@/lib/live/app-config";
+import { getChannelDaily } from "@/lib/live/channel-daily";
+import { getContributionMargin } from "@/lib/live/contribution-margin";
+import { loadReturns } from "@/lib/live/ecom-returns";
+import { breakEvenRoas, CEILING_WATCH, ceilingStatus, newCustomerCeiling } from "@/lib/marketing/ad-figures";
+import { channelTotal } from "@/lib/marketing/channel-math";
+import { goalsFor } from "@/lib/marketing/cockpit-rules";
 import { cached } from "@/lib/services/cache";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 
@@ -191,22 +199,50 @@ async function build(): Promise<NewCustomersBuilt> {
   const last7 = orders.filter((o) => o.day >= addDays(to, -6) && o.day <= to);
   const newMtd = mtd.filter(isNew);
 
-  // spend per channel: Meta is exact; the other paid channels have no live feed yet
+  const [daily, margin, returns, targetsDoc] = await Promise.all([
+    getChannelDaily({ from, to }),
+    getContributionMargin(),
+    loadReturns(),
+    readAppConfig<Record<string, unknown>>(ECOM_TARGETS_KEY),
+  ]);
+  const marginPct = margin?.ecom_margin_pct ?? null;
+  const goal = goalsFor(targetsDoc, month)?.newCustomers ?? { target: null, status: "" };
+  const blendedReturn = returns.metrics?.rto_pct ?? null;
+  const returnOf = (key: string): { pct: number | null; basis: string | null } => {
+    const own = returns.byChannel?.available ? returns.byChannel.by_channel.find((c) => c.channel === key && !c.low_n) : undefined;
+    return own?.rto_pct != null ? { pct: own.rto_pct, basis: "this channel, all online orders" } : { pct: blendedReturn, basis: blendedReturn == null ? null : "all channels, all online orders" };
+  };
+  const delivered = (n: number, pct: number | null) => (pct == null ? null : n * (1 - pct / 100));
+  const spendDaily = (key: "google" | "snapchat" | "tiktok") => {
+    const t = channelTotal(daily.book.platforms[key], { from, to });
+    const state = daily.states.find((s) => s.key === key);
+    if (t.full) return { spend: t.spend, basis: `${state?.state === "sheet" ? "daily Google Ads sheet" : "read from the platform"}, ${from}..${to}` };
+    return { spend: null, basis: t.none ? (state?.state === "failed" ? "connected, but not read" : "not connected") : `only ${t.known} of ${t.days} days known` };
+  };
+  const others = { google: spendDaily("google"), snapchat: spendDaily("snapchat"), tiktok: spendDaily("tiktok") };
+
+  // spend per channel: Meta from its campaigns, the others from their day rows; unknown stays blank
   const metaSpendMtd = meta ? sumMap(meta.thisSpend) : null;
   const metaSpendPrev = meta ? sumMap(meta.prevSpend) : null;
-  const spendOf: Record<string, number | null> = { meta: metaSpendMtd, google: null, snapchat: null, tiktok: null };
+  const spendOf: Record<string, number | null> = { meta: metaSpendMtd, google: others.google.spend, snapchat: others.snapchat.spend, tiktok: others.tiktok.spend };
   const basisOf: Record<string, string | null> = {
     meta: meta ? `exact, Meta campaigns ${from}..${to} (Meta Marketing API)` : null,
-    google: "no live feed yet",
-    snapchat: "no live feed yet",
-    tiktok: "no live feed yet",
+    google: others.google.basis,
+    snapchat: others.snapchat.basis,
+    tiktok: others.tiktok.basis,
   };
+
+  const firstVal = newMtd.length ? newMtd.reduce((a, o) => a + o.value, 0) / newMtd.length : null;
+  const ceiling = newCustomerCeiling(firstVal, marginPct);
 
   const chRow = (key: string, rows: Order[]): ChannelRow => {
     const nw = rows.filter(isNew);
     const n = nw.length;
     const paid = PAID.includes(key);
     const spend = paid ? spendOf[key] ?? null : null;
+    const ret = returnOf(key);
+    const dn = delivered(n, ret.pct);
+    const perDelivered = paid ? div(spend, dn) : null;
     const row: ChannelRow = {
       key,
       label: NEW_CUSTOMERS_LABEL[key] || key,
@@ -219,14 +255,14 @@ async function build(): Promise<NewCustomersBuilt> {
       spend_basis: paid ? basisOf[key] ?? null : null,
       spend_estimated: false,
       cost_per_new: r0(paid ? div(spend, n) : null),
-      return_pct_used: null,
-      return_basis: null,
-      delivered_new_est: null,
-      cost_per_delivered_new: null,
-      status: null,
+      return_pct_used: ret.pct,
+      return_basis: ret.basis,
+      delivered_new_est: r0(dn),
+      cost_per_delivered_new: r0(perDelivered),
+      status: spend ? (n === 0 ? "none" : ceilingStatus(perDelivered, n, ceiling)) : null,
     };
     if (key === "google") {
-      row.note = "Shopify cannot split paid Google from free search, so when Google spend is live this cost is spend over ALL Google new customers.";
+      row.note = "Shopify cannot split paid Google from free search, so this cost is spend over ALL Google new customers.";
     }
     if (key === "snapchat" || key === "tiktok") {
       row.note = "Counted on last visit only. The platform claims far more orders than land here, so judge it on the Budget by results table as well.";
@@ -267,9 +303,9 @@ async function build(): Promise<NewCustomersBuilt> {
         new: n,
         new_pct: pc(n, rows.length),
         cost_per_new: r0(div(spend, n)),
-        delivered_new_est: null,
-        cost_per_delivered_new: null,
-        status: spend && n === 0 ? "none" : null,
+        delivered_new_est: r0(delivered(n, returnOf("meta").pct)),
+        cost_per_delivered_new: r0(div(spend, delivered(n, returnOf("meta").pct))),
+        status: spend ? (n === 0 ? "none" : ceilingStatus(div(spend, delivered(n, returnOf("meta").pct)), n, ceiling)) : null,
       };
     });
     for (const [key, name] of [
@@ -307,17 +343,21 @@ async function build(): Promise<NewCustomersBuilt> {
   const knownSpend = PAID.map((k) => spendOf[k]).filter((x): x is number => x != null);
   const spendMissing = PAID.filter((k) => spendOf[k] == null);
   const paidSpend = knownSpend.length ? knownSpend.reduce((a, b) => a + b, 0) : null;
-  const firstVal = newMtd.length ? newMtd.reduce((a, o) => a + o.value, 0) / newMtd.length : null;
 
   const prevMeta = prev.filter((o) => o.channel === "meta");
   const prevMetaNew = prevMeta.filter(isNew).length;
 
   const flags: string[] = [];
   if (!meta) flags.push(`Meta spend is not live (${metaReason}): the Meta cost columns and the blended cost are blank.`);
-  flags.push("Google, Snapchat and TikTok spend has no live feed yet, so their cost per new customer and the blended cost are blank.");
-  flags.push("The first-order return rate is not live yet (courier cohorts): delivered new customers and cost per delivered new customer are blank.");
-  flags.push("The break-even ROAS is not live yet (margin feed): the cost ceiling and the statuses are blank.");
-  flags.push("No new-customer target is loaded: target and pace against target are blank.");
+  for (const k of ["google", "snapchat", "tiktok"] as const) {
+    if (others[k].spend == null) flags.push(`${NEW_CUSTOMERS_LABEL[k]} spend is ${others[k].basis}: its cost per new customer, and the blended cost, are blank.`);
+  }
+  if (blendedReturn == null) flags.push("The courier return rate could not be read: delivered new customers are blank.");
+  if (ceiling == null) flags.push("The margin could not be read: the cost ceiling and the statuses are blank.");
+  if (goal.target == null) flags.push("No new-customer target is saved for this month in E-com targets.");
+  const allSpend = spendMissing.length ? null : paidSpend;
+  const deliveredNew = delivered(n, blendedReturn);
+  const pctOfTarget = goal.target ? (100 * n) / goal.target : null;
 
   return {
     metaReason,
@@ -347,32 +387,31 @@ async function build(): Promise<NewCustomersBuilt> {
           basis:
             "Month pace = new per day so far x days in month. Low = the rest of the month at last month's daily rate. High = the rest at the last 7 days' rate.",
         },
-        target: null,
-        target_status: null,
-        pct_of_target: null,
-        needed_per_day: null,
+        target: goal.target,
+        target_status: goal.status || null,
+        pct_of_target: r1(pctOfTarget),
+        needed_per_day: goal.target && daysLeft ? r1(Math.max(0, goal.target - n) / daysLeft) : null,
         ad_spend: r0(paidSpend),
         ad_spend_missing: spendMissing,
-        cost_per_new: r0(spendMissing.length ? null : div(paidSpend, n)),
-        delivered_new_est: null,
-        cost_per_delivered_new: null,
-        status: null,
+        cost_per_new: r0(div(allSpend, n)),
+        delivered_new_est: r0(deliveredNew),
+        cost_per_delivered_new: r0(div(allSpend, deliveredNew)),
+        status: allSpend == null ? null : ceilingStatus(div(allSpend, deliveredNew), n, ceiling),
       },
       ceiling: {
         first_order_value_avg: r0(firstVal),
-        breakeven_roas: null,
-        breakeven_cost_per_delivered_new: null,
-        watch_up_to: null,
-        basis:
-          "Average first order value this month divided by break-even ROAS. The break-even ROAS is not live yet (margin feed), so the ceiling is blank.",
+        breakeven_roas: breakEvenRoas(marginPct),
+        breakeven_cost_per_delivered_new: r0(ceiling),
+        watch_up_to: r0(ceiling == null ? null : ceiling * CEILING_WATCH),
+        basis: "Average first order this month x online margin: the most an ad may cost per delivered new customer before the first order loses money.",
       },
       first_order_return: {
-        available: false,
-        blended_pct: null,
-        n: 0,
+        available: blendedReturn != null,
+        blended_pct: blendedReturn,
+        n: returns.metrics?.sample_n ?? 0,
         settled_cut: null,
         by_channel: {},
-        basis: "First-order return rates need courier returns on settled cohorts, which are not live yet. Delivered figures are blank.",
+        basis: "The courier return rate of all online orders old enough to have settled. First orders are not split out.",
       },
       last_month: {
         month: prevMonth,
@@ -387,7 +426,7 @@ async function build(): Promise<NewCustomersBuilt> {
         meta_cost_per_delivered_new: null,
         other_spend: null,
         other_spend_note:
-          "Google, Snapchat and TikTok spend for a past calendar month is not in the live feeds yet, so it is left blank.",
+          "Google, Snapchat and TikTok spend for last month is not read here. See the Overview for past dates.",
       },
       by_channel,
       by_campaign,
@@ -409,7 +448,7 @@ async function build(): Promise<NewCustomersBuilt> {
         "Cost per new customer divides ad spend by new customers only, although the same ads also bring repeat orders. " +
         "Month to yesterday only (Pakistan time). Cancelled orders are left out. The sale calendar is not checked live, so in_sale is false.",
       source:
-        "Shopify Admin orders and customerJourneySummary (read-only) x Meta Marketing API campaign insights (read-only). Google, Snapchat, TikTok, the courier return rate and the break-even ROAS are not live yet.",
+        "Shopify Admin orders and customerJourneySummary (read-only) x Meta Marketing API campaign insights (read-only). Other channels' day rows, GTech margin and courier returns.",
     },
   };
 }

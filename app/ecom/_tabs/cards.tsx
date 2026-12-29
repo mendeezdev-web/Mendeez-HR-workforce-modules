@@ -1,5 +1,5 @@
 import { Info } from "@/components/info";
-import { ISO_DATE_STRICT_RE } from "@/lib/constants";
+import { ISO_DATE_STRICT_RE, VIEW_ONLY_ROLES } from "@/lib/constants";
 import type { Store } from "@/lib/types";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ReadMore } from "@/components/read-more";
 import { CardEntriesPanel } from "@/components/card-entries-panel";
-import { canOpen, shopLock } from "@/lib/access";
+import { canOpen, person, shopLock } from "@/lib/access";
 import { activeCards, canEnterCard, canManageCards, canReviewCard, cardLabel } from "@/lib/live/card-entries";
 import { cardBalances, cardStore, readStore, summarize } from "@/lib/live/card-ledger";
 import { PayCardPicker } from "@/components/pay-cards";
@@ -31,9 +31,10 @@ const DATE_LABEL = "grid justify-items-start gap-1 text-xs leading-normal font-n
 const DATE_INPUT = "h-9 w-auto bg-card text-foreground";
 
 // Who sees the Card Balances tab: finance, and the e-commerce team (the card pays their ad platforms).
-// A shop-locked login never does (cost data stays away from shop sessions).
+// A shop-locked login never does (cost data stays away from shop sessions), and neither does the outside ad agency,
+// whatever screens its role is given later. The AED card vendors tab and its CSV use this same rule.
 export function canSeeCardBalances(email: string) {
-  if (shopLock(email)) return false;
+  if (shopLock(email) || VIEW_ONLY_ROLES.has(person(email)?.role || "")) return false;
   return canOpen(email, "finance") || canOpen(email, "ecom");
 }
 

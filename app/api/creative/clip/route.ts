@@ -15,7 +15,7 @@ function str(v: unknown, max: number): string {
 
 // POST /api/creative/clip   JSON { frame, model, seconds, resolution, movement, camera, note }   asks for a clip of the frame's chosen picture
 export async function POST(request: Request) {
-  const email = await studioUser();
+  const email = await studioUser({ write: true });
   if (!email) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
   if (!(await sameSite(request))) return NextResponse.json({ error: "Not allowed." }, { status: 403 });
   let body: Record<string, unknown>;

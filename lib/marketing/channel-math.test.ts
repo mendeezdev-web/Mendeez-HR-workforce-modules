@@ -24,7 +24,10 @@ const book = bookOf(golden.days as unknown as Record<string, Day>);
 function same(now: OldTotal, was: OldTotal) {
   for (const k of ["known", "days", "full", "none"] as const) expect(now[k], k).toBe(was[k]);
   for (const k of ["spend", "orders", "revenue"] as const) expect(now[k], k).toBeCloseTo(was[k], 4);
-  for (const k of ["cpa", "roas"] as const) (was[k] == null ? expect(now[k], k).toBeNull() : expect(now[k], k).toBeCloseTo(was[k]!, 8));
+  for (const k of ["cpa", "roas"] as const) {
+    if (was[k] == null) expect(now[k], k).toBeNull();
+    else expect(now[k], k).toBeCloseTo(was[k]!, 8);
+  }
 }
 
 describe("the Overview gives the old report's figures for closed periods", () => {

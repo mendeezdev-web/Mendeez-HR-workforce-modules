@@ -3,9 +3,12 @@ import { headers } from "next/headers";
 import { canOpen } from "@/lib/access";
 import { sessionEmail } from "@/lib/session";
 
-/** The signed-in person's email when they may open Creative, otherwise null. */
-export async function studioUser(): Promise<string | null> {
-  const email = await sessionEmail();
+/**
+ * The signed-in person's email when they may open Creative, otherwise null. Pass { write: true } from a route that makes or
+ * keeps something: a login that may only look (the ad agency) then gets null too.
+ */
+export async function studioUser(opts?: { write?: boolean }): Promise<string | null> {
+  const email = await sessionEmail(opts);
   if (!email) return null;
   if (!canOpen(email, "creative")) return null;
   return email;
@@ -13,7 +16,7 @@ export async function studioUser(): Promise<string | null> {
 
 /**
  * The signed-in person's email when they may LOOK at studio pictures and clips: people with Creative, and people with
- * the CEO room (its Creative tab shows the work). Looking only: making and changing things needs studioUser().
+ * the CEO room (its Creative tab shows the work). Looking only: making and changing things needs studioUser({ write: true }).
  */
 export async function studioViewer(): Promise<string | null> {
   const email = await sessionEmail();

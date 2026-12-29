@@ -122,7 +122,7 @@ export default async function MarketingPage({
   return (
     <Shell title="Marketing" email={email}>
       {tabs}
-      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Meta spend is read when this page opens. TikTok, Snapchat and Google are read live once they are connected under Ad accounts; until then the last daily pull is shown with its date, or nothing. An account billed in another currency is converted at today's market rate, or left out if there is none. A figure pulled in an earlier month is not shown as this month's.</Info></p>
+      <p className="mt-4 text-sm text-muted-foreground"><Info label="How this works">Meta spend is read when this page opens. TikTok, Snapchat and Google are read live once they are connected under Ad accounts; until then the last daily pull is shown with its date, or nothing. An account billed in another currency is converted at today&apos;s market rate, or left out if there is none. A figure pulled in an earlier month is not shown as this month&apos;s.</Info></p>
       {error ? (
         <Card className="mt-4">
           <CardContent>

@@ -1,6 +1,6 @@
-import { FEEDBACK_SHOT_MAX_BYTES, FEEDBACK_SHOTS_PER_HOUR } from "@/lib/constants";
+import { FEEDBACK_SHOT_MAX_BYTES, FEEDBACK_SHOTS_PER_HOUR, READ_ONLY_ROLE_NOTE } from "@/lib/constants";
 import { getFile, putFile } from "@/lib/api/storage";
-import { sessionEmail } from "@/lib/session";
+import { isViewOnlyLogin, sessionEmail } from "@/lib/session";
 import { mayOpenShot, newShotPath } from "@/lib/services/feedback";
 import { sameSite } from "@/lib/services/studio-auth";
 
@@ -17,6 +17,7 @@ const recent = new Map<string, number[]>();
 export async function POST(req: Request) {
   const email = await sessionEmail();
   if (!email) return Response.json({ ok: false, error: "Sign in again, then try." }, { status: 401 });
+  if (isViewOnlyLogin(email)) return Response.json({ ok: false, error: READ_ONLY_ROLE_NOTE }, { status: 403 });
   if (!(await sameSite(req))) return Response.json({ ok: false, error: "Not allowed." }, { status: 403 });
   const now = Date.now();
   const mine = (recent.get(email) || []).filter((t) => now - t < 3_600_000);

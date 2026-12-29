@@ -15,6 +15,7 @@ import { getAppBill, getEcomExtras, getOmniSync, getSeoGsc, getSiteHealth, getSi
 import type { ReactNode } from "react";
 import { CampaignsView } from "./_views/campaigns";
 import { CockpitView } from "./_views/cockpit";
+import { OverviewView } from "./_views/overview";
 import { PlanView } from "./_views/plan";
 import { ReturnsView } from "./_views/returns";
 import { SpendView } from "./_views/spend";
@@ -334,7 +335,8 @@ export default async function EcomReportPage({ searchParams }: { searchParams: P
 
   let body: ReactNode;
   if (view === "health") body = <HealthView email={email} />;
-  else if (view === "cockpit") body = <CockpitView />;
+  else if (view === "cockpit") body = <CockpitView profit={canOpen(email, "performance")} />;
+  else if (view === "overview") body = <OverviewView q={q} base="/ecom-report?view=overview" profit={canOpen(email, "performance")} />;
   else if (view === "campaigns") body = <CampaignsView period={q.period} />;
   else if (view === "returns") body = <ReturnsView cut={q.cut} />;
   else if (view === "spend") body = <SpendView email={email} />;

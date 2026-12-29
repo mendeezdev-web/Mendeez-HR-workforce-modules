@@ -292,20 +292,6 @@ export const CALL_TONE: Record<string, Tone> = { scale: "good", fix: "bad", cut:
 
 export const CREATIVE_TONE: Record<string, Tone> = { SCALE: "good", HOLD: "info", WATCH: "warn", CUT: "bad", FATIGUE: "warn", LOW: "dim" };
 
-// ---- app/ecom-report/_views/cockpit ----
-
-export const MOVE_LABEL: Record<string, string> = {
-  mode: "Mode",
-  pace: "Pace",
-  scale: "Scale",
-  cut: "Cut",
-  category: "Category",
-  channel: "Channel",
-  creative: "Creative",
-  stock: "Stock",
-  calendar: "Calendar",
-};
-
 // ---- app/ecom-report/_views/common ----
 
 export const ECOM_REPORT_TABLE_WRAP = "mt-2 overflow-x-auto rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10";
@@ -354,11 +340,19 @@ export const CARD = "rounded-xl bg-card text-card-foreground ring-1 ring-foregro
 
 export const ECOM_REPORT_VIEWS = [
   { id: "plan", label: "Plan" },
+  { id: "overview", label: "Ads overview" },
   { id: "cockpit", label: "Cockpit" },
   { id: "campaigns", label: "Campaigns" },
   { id: "returns", label: "Returns & optimisation" },
   { id: "spend", label: "Spend & budgets" },
   { id: "health", label: "Site health" },
+] as const;
+
+// ---- app/performance/page ----
+
+export const PERFORMANCE_VIEWS = [
+  { id: "overview", label: "Overview" },
+  { id: "cockpit", label: "Cockpit" },
 ] as const;
 
 // ---- app/ecom/_tabs/tabs ----
@@ -976,7 +970,7 @@ export const NAV_GROUPS = [
   { label: "Retail", ids: ["today", "retail", "outlets"] },
   { label: "Stock", ids: ["warehouse", "production", "planning", "audit"] },
   { label: "Money", ids: ["finance", "cheques", "approvals"] },
-  { label: "Online", ids: ["ecom", "ecom-ops", "marketing", "creative"] },
+  { label: "Online", ids: ["ecom", "ecom-ops", "performance", "marketing", "creative"] },
   { label: "People", ids: ["customers", "hr", "admin-desk", "tasks", "policy"] },
   { label: "Office", ids: ["ceo", "access", "users", "notices", "aisha", "app"] },
 ] as const;
@@ -1199,7 +1193,13 @@ export const ROLES = {
   },
   ecom_finance: {
     label: "E-com finance",
-    modules: ["ecom-ops", "finance", "cheques", "admin-desk", "outlets", "ecom"],
+    modules: ["ecom-ops", "finance", "cheques", "admin-desk", "outlets", "ecom", "performance"],
+  },
+  // The outside ad agency: the ads figures with cost and margin, and the creative pages to look at. It saves nothing
+  // anywhere (VIEW_ONLY_ROLES) and has no e-commerce or finance screen, so no card or AED vendor rows.
+  agency: {
+    label: "Ad agency (looks only, no changes)",
+    modules: ["performance", "creative"],
   },
   auditor: {
     label: "External auditor",
@@ -1207,14 +1207,14 @@ export const ROLES = {
   },
   manager: {
     label: "Senior manager",
-    modules: ["today", "retail", "outlets", "warehouse", "planning", "finance", "cheques", "marketing", "creative", "ecom", "ecom-ops", "hr", "admin-desk", "tasks"],
+    modules: ["today", "retail", "outlets", "warehouse", "planning", "finance", "cheques", "marketing", "performance", "creative", "ecom", "ecom-ops", "hr", "admin-desk", "tasks"],
   },
   // Head-office read across departments (old system: "like Asher"). Every screen except the approvals, the CEO room,
   // Aisha and access: these people look at everything but do not decide or administer.
   head_read: {
     label: "Head office (read across departments)",
     modules: [
-      "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "marketing",
+      "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "marketing", "performance",
       "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "finance", "cheques",
     ],
   },
@@ -1232,7 +1232,7 @@ export const ROLES = {
     label: "Tech master (complete access)",
     modules: [
       "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "approvals", "ceo",
-      "marketing", "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "finance", "cheques", "access",
+      "marketing", "performance", "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "finance", "cheques", "access",
       "users", "notices", "aisha",
     ],
   },
@@ -1271,6 +1271,8 @@ export const MODULES = [
   { id: "approvals", title: "Approvals", href: "/approvals" },
   { id: "ceo", title: "CEO", href: "/ceo" },
   { id: "marketing", title: "Marketing", href: "/marketing" },
+  // before Creative: it is the ad agency's home page. Not "/ads", which ad blockers stop.
+  { id: "performance", title: "Ads performance", href: "/performance" },
   { id: "creative", title: "Creative", href: "/creative" },
   { id: "customers", title: "Customers", href: "/customers" },
   { id: "hr", title: "HR", href: "/hr" },
@@ -1289,7 +1291,7 @@ export const MODULES = [
 ] as const;
 
 /** Screens a shop-locked login may never open, whatever its role says. */
-export const SENSITIVE = new Set(["today", "retail", "finance", "ceo", "hr", "audit", "marketing", "customers", "aisha", "cheques", "notices"]);
+export const SENSITIVE = new Set(["today", "retail", "finance", "ceo", "hr", "audit", "marketing", "customers", "aisha", "cheques", "notices", "performance"]);
 
 // ---- lib/actions/admin-desk ----
 
@@ -3052,7 +3054,7 @@ export const INSIGHT_FIELDS =
 
 // ---- lib/live/new-customers ----
 
-export const NEW_CUSTOMERS_KEY = "marketing:new-customers";
+export const NEW_CUSTOMERS_KEY = "marketing:new-customers:v2"; // v2: every channel's spend and the ceiling
 
 export const PAID = ["meta", "google", "snapchat", "tiktok"];
 
@@ -5615,7 +5617,10 @@ export const INTERNAL_ERROR_NAMES = new Set(["DbError", "StorageError", "Connect
 export const INTERNAL_ERROR_TEXT = /https?:\/\/|\b\d{1,3}(?:\.\d{1,3}){3}\b|supabase|postgrest|relation "|column "[^"]*" (?:does not exist|of relation)|violates [\s\S]*constraint|duplicate key|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|getaddrinfo|socket hang up|fetch failed|\b(?:read|write|insert|update|upsert|delete) failed \(\d+\)|\n\s+at /i;
 
 /** Roles that open screens to look, never to change money or pay records (lib/access.ts requireWrite). */
-export const READ_ONLY_ROLES = new Set(["head_read"]);
+export const READ_ONLY_ROLES = new Set(["head_read", "agency"]);
+
+/** Roles refused on every save in the app, their own account included (lib/session.ts). Outside people. */
+export const VIEW_ONLY_ROLES = new Set(["agency"]);
 
 export const READ_ONLY_ROLE_NOTE = "Your login can look at this screen but cannot change it. Ask finance, or the person who owns this record.";
 

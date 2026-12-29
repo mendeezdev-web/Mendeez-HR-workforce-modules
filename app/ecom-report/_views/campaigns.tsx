@@ -14,7 +14,6 @@ import { getEcomSnapshot } from "@/lib/live/ecom-report-snapshot";
 import { loadRtoMetrics } from "@/lib/live/ecom-returns";
 import { Banner, DataTable, Kpi, NoWindow, Panel, int, money, pct, rsC, x } from "./common";
 import { ReadMore } from "@/components/read-more";
-import { PoasTrendChart } from "./poas-trend-chart";
 
 // A card whose live source is not connected. The reason is recorded by the loader that found it missing.
 function NotLive({ name, reason }: { name: string; reason: string | null }) {
@@ -113,7 +112,6 @@ export async function CampaignsView({ period }: { period?: string }) {
   const perf = d.perf;
   const think = d.think;
   const stock = d.stock;
-  const trend = d.trend;
   const directives = perf?.directives ?? null;
   const adsDaily = d.adsDaily;
   const dailyCalls = (adsDaily?.campaigns ?? [])
@@ -339,25 +337,6 @@ export async function CampaignsView({ period }: { period?: string }) {
         </>
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">No campaigns in this window.</p>
-      )}
-
-      {trend?.available && trend.series?.length ? (
-        <Panel title="Profit per Rs 1 of ads · last 14 days" sub={`delivered, after courier RTO · 7-day rolling · ${trend.window}`}>
-          <PoasTrendChart series={trend.series} floor={trend.target_floor_poas ?? null} breakeven={trend.breakeven_roas ?? null} />
-          <p className="mt-3 text-sm">
-            <b>{trend.latest?.delivered_poas_7d != null ? `${trend.latest.delivered_poas_7d.toFixed(2)}×` : "—"}</b> now vs{" "}
-            <b>{trend.latest?.prior_7d != null ? `${trend.latest.prior_7d.toFixed(2)}×` : "—"}</b> the prior week
-            {trend.latest?.change_7d_pct != null ? ` (${trend.latest.change_7d_pct > 0 ? "+" : ""}${trend.latest.change_7d_pct}%)` : ""}
-            {trend.flags?.decaying ? <span className="text-red-700"> · decaying</span> : null}
-            {trend.flags?.below_target ? <span className="text-red-700"> · below the floor</span> : null}
-            {trend.flags?.in_sale ? <span className="text-muted-foreground"> · in sale: reads high until sale margins land</span> : null}.
-          </p>
-          <ReadMore text={trend.note ?? ""} lines={2} className="mt-1 text-xs text-muted-foreground" />
-        </Panel>
-      ) : (
-        <Panel title="Profit per Rs 1 of ads · last 14 days" sub="delivered, after courier RTO · 7-day rolling">
-          <NotLive name="Profit per Rs 1 trend" reason={fallbackFor(FALLBACK_KEYS.poas)} />
-        </Panel>
       )}
 
       {creatives?.top?.length ? (

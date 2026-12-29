@@ -21,7 +21,7 @@ import { canOpen, person, shopLock } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 
 /** The e-commerce team enters top-ups and spends. A shop-locked login never does, nor head office (read across, never enters). */
-export const canEnterCard = (email: string) => !shopLock(email) && canOpen(email, "ecom") && person(email)?.role !== "head_read";
+export const canEnterCard = (email: string) => !shopLock(email) && canOpen(email, "ecom") && !READ_ONLY_ROLES.has(person(email)?.role || "");
 /** Finance reviews the entries. The read-only head-office role opens finance pages but decides nothing. */
 export const canReviewCard = (email: string) => !shopLock(email) && canOpen(email, "finance") && !READ_ONLY_ROLES.has(person(email)?.role || "");
 /** The payment cards are set up by the people who enter on them, and by finance. */

@@ -1,15 +1,16 @@
-import { COCKPIT_FALLBACK_KEYS, MOVE_LABEL } from "@/lib/constants";
-import type { CockpitMove } from "@/lib/types";
+import { COCKPIT_FALLBACK_KEYS } from "@/lib/constants";
 import { Disclosure } from "@/components/disclosure";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { metaConfigured } from "@/lib/api/meta";
 import { loadCockpit } from "@/lib/live/ecom-cockpit";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { getNewCustomers } from "@/lib/live/new-customers";
 import { getStockAdsGuard } from "@/lib/live/stock-ads-guard";
 import { ReadMore } from "@/components/read-more";
-import { Banner, DataTable, Kpi, Panel, int, money, pct, rsC, x } from "./common";
+import type { ScoreRow } from "@/lib/marketing/cockpit-rules";
+import type { Tone } from "@/lib/types";
+import { Banner, DataTable, Kpi, Panel, int, money, pct, rsC, toneText, x } from "./common";
+import { ChannelStates, FigureGuide } from "./overview";
 import { PoasTrendChart } from "./poas-trend-chart";
 
 // A card whose live source is not connected. The reason is recorded by the loader that found it missing.
@@ -21,135 +22,131 @@ function NotLive({ name, reason }: { name: string; reason: string | null }) {
   );
 }
 
-function moveText(m: CockpitMove) {
-  return typeof m === "string" ? { text: m, label: "" } : { text: m.text, label: MOVE_LABEL[m.src] || "" };
-}
-
 function statusTone(s: string | null | undefined) {
   const v = (s || "").toLowerCase();
   if (["on", "ahead", "ok", "scale", "good"].includes(v)) return "text-emerald-700";
-  if (["behind", "cut", "over", "bad", "low", "out"].includes(v)) return "text-red-700";
+  if (["behind", "cut", "over", "bad", "low", "out", "none"].includes(v)) return "text-red-700";
   if (["hold", "watch", "warn"].includes(v)) return "text-amber-700";
   return "";
 }
+const NEW_STATUS: Record<string, string> = { good: "Under the ceiling", watch: "Watch", over: "Over the ceiling", low_n: "Too few to judge", none: "Spend, no new customer" };
+const CALL_TONE: Record<ScoreRow["call"], Tone> = { Scale: "good", Hold: "", Deploy: "info", Test: "info", Trim: "warn", Cut: "bad", "No figures": "dim" };
+const MODE_NAME = { PROFIT: "Protect profit", GROWTH: "Grow", STEADY: "Hold steady", UNKNOWN: "No call yet" } as const;
 
-// Current month in PKT, as YYYY-MM.
-function pktMonth() {
-  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 7);
-}
-
-export async function CockpitView() {
-  const d = await loadCockpit();
-  const c = d.cockpit;
-  const t = d.targets;
-  const sb = d.scoreboard;
-  const [nc, stock] = await Promise.all([getNewCustomers(), getStockAdsGuard()]);
-  const trend = d.trend;
-  const cats = d.categories;
-  const metaOff = !metaConfigured();
-
-  // These files are built for one month. Once the month rolls over they still describe the old month, so say so.
-  const now = pktMonth();
-  const staleMonths = [...new Set([c?.month, t?.month, nc?.month, sb?.month, cats?.month].filter((m): m is string => Boolean(m) && m !== now))];
-  const builtAt = c?.refreshed_at ?? t?.refreshed_at ?? nc?.generated ?? null;
-  const trendSeries = trend?.series ?? [];
+/** `profit`: this person may see margin, profit and break-even (the "performance" screen). */
+export async function CockpitView({ profit }: { profit: boolean }) {
+  const [d, nc, stock] = await Promise.all([loadCockpit(), getNewCustomers(), getStockAdsGuard()]);
+  const { cockpit: c, scoreboard: sb, trend, targets: t, categories: cats } = d;
+  const now = c.month;
+  // these saved documents are written for one month; the live figures above them always are this month's
+  const staleMonths = [...new Set([t?.month, cats?.month].filter((m): m is string => Boolean(m) && m !== now))];
+  const reads = c.gaps.length ? " · reads high" : "";
 
   return (
     <>
-      <p className="mt-4 text-sm text-muted-foreground">
-        Where we stand this month, how much to give each platform, and the profit-safe moves. Figures are read live
-        {builtAt ? `, last saved ${builtAt}` : ""}. A card that cannot be read says why.
-      </p>
-
-      {metaOff ? (
+      <p className="mt-4 text-sm text-muted-foreground">Where we stand this month and what to do with each platform&apos;s budget. Profit and spend are the 30 full days {c.window.from} to {c.window.to}.</p>
+      {d.missing.map((m) => <Banner key={m}>{m}</Banner>)}
+      {c.gaps.length ? (
         <Banner>
-          Live Meta is off: META_ACCESS_TOKEN is not set in this app. Meta spend and cost per new customer show as not available until it is set.
+          <b>Spend is missing for {c.gaps.join(", ")}.</b> It is left out, not counted as zero, so figures per rupee of ads read high. The sources are listed at the bottom.
         </Banner>
       ) : null}
 
-      {staleMonths.length ? (
-        <Banner>
-          These figures are for {staleMonths.join(", ")}, but this month is {now}. They do not cover {now} yet, so read them as the last build, not today.
-        </Banner>
+      <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi
+          label="Sales · month to yesterday"
+          value={rsC(c.pace.booked)}
+          sub={c.pace.target ? `of ${rsC(c.pace.target)} · ${pct(c.pace.pacePct, 0)} of pace` : "no target for this month"}
+          tone={c.pace.pacePct == null ? "" : c.pace.pacePct >= 100 ? "good" : c.pace.pacePct >= 90 ? "warn" : "bad"}
+        />
+        <Kpi label="At this rate by month end" value={rsC(c.pace.projected)} sub={`${c.pace.daysLeft} days left, today included`} />
+        <Kpi label="Needed per day" value={rsC(c.pace.neededPerDay)} sub={`so far ${rsC(c.pace.perDay)} a day`} />
+        <Kpi
+          label="Sales per Rs 1 of ads · 30 days"
+          value={x(c.spend.mer)}
+          sub={`${c.spend.merTarget ? `target ${x(c.spend.merTarget)}` : "no target"} · spent ${rsC(c.spend.last30)}${reads}`}
+          tone={c.spend.mer == null || !c.spend.merTarget ? "" : c.spend.mer < c.spend.merTarget ? "warn" : c.gaps.length ? "" : "good"}
+        />
+      </section>
+
+      {profit ? (
+        <Card className="mt-4">
+          <CardContent>
+            <h3 className="flex flex-wrap items-center gap-2 text-sm font-medium">
+              Profit after ads · 30 days <Badge variant={c.mode === "PROFIT" ? "destructive" : "secondary"}>{MODE_NAME[c.mode]}</Badge>
+            </h3>
+            <p className="mt-1 text-sm text-muted-foreground">{c.modeWhy}</p>
+            <section className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <Kpi label="Profit after ads" value={rsC(c.profit.afterAds)} sub={`product sales ${rsC(c.profit.productSales)}${reads}`} tone={c.profit.afterAds == null ? "" : c.profit.afterAds < 0 ? "bad" : c.gaps.length ? "" : "good"} />
+              <Kpi
+                label="Profit per Rs 1 of ads"
+                value={x(c.profit.deliveredPoas)}
+                sub={`target ${x(c.profit.targetPoas)} · break-even 1.00×${reads}`}
+                tone={c.profit.deliveredPoas == null || c.profit.targetPoas == null ? "" : c.profit.deliveredPoas < c.profit.targetPoas ? "bad" : c.gaps.length ? "" : "good"}
+              />
+              <Kpi label="Delivered ROAS" value={x(c.profit.deliveredRoas)} sub={`break-even ${x(c.profit.breakEvenRoas)}${reads}`} />
+              <Kpi label="Margin" value={pct(c.profit.marginPct)} sub={`${d.marginWindow ?? "not read"} · ${c.profit.deliveredShare == null ? "delivered share not read" : `${pct(c.profit.deliveredShare * 100, 0)} of orders delivered`}`} />
+            </section>
+            <p className="mt-3 text-xs text-muted-foreground">Courier charges, COD fees and overheads are not taken off, so the true profit is lower.{d.returnsWindow ? ` Delivered share is from orders sent ${d.returnsWindow}.` : ""}</p>
+          </CardContent>
+        </Card>
       ) : null}
 
-      {!c ? (
-        <div className="mt-4">
-          <NotLive name="Performance cockpit" reason={fallbackFor(COCKPIT_FALLBACK_KEYS.cockpit)} />
-        </div>
-      ) : (
-        <>
-          <section className="mt-4">
-            <Card>
-              <CardContent>
-                <p className="text-xs uppercase tracking-wide text-muted-foreground">Mode · {c.month}</p>
-                <p className="mt-1 text-lg font-semibold">{c.mode}</p>
-                <ReadMore text={c.mode_why ?? ""} lines={2} className="mt-1 text-sm text-muted-foreground" />
-              </CardContent>
-            </Card>
-          </section>
+      <Panel title="Budget by results · plan against actual" sub={sb.planPerDay == null ? "There is no plan for this month to compare with." : `Plan ${money(sb.planPerDay)} a day${sb.monthPlan ? ` · ${rsC(sb.monthPlan)} for the month` : ""}`}>
+        <DataTable
+          cols={[
+            { label: "Platform" },
+            { label: "Call" },
+            { label: "Delivered ROAS, 30 days", right: true },
+            { label: "Plan a day", right: true },
+            { label: "Spent a day, last 7", right: true },
+            { label: "Of plan", right: true },
+            { label: "Spent this month", right: true },
+            { label: "Next week a day", right: true },
+          ]}
+          rows={[
+            ...sb.rows.map((r) => [
+              r.label,
+              <span key="c" className={toneText(CALL_TONE[r.call])}>{r.call}</span>,
+              x(r.roas30),
+              money(r.planPerDay),
+              money(r.spendPerDay7),
+              pct(r.spentPct, 0),
+              rsC(r.spendMtd),
+              r.nextPerDay == null ? "—" : `${money(r.nextPerDay)}${r.changePct ? ` (${r.changePct > 0 ? "+" : ""}${Math.round(r.changePct)}%)` : ""}`,
+            ]),
+            [<b key="t">Total{sb.gaps.length ? ` without ${sb.gaps.join(", ")}` : ""}</b>, "", "", money(sb.planPerDay), money(sb.spendPerDay7), sb.gaps.length || !sb.planPerDay || sb.spendPerDay7 == null ? "—" : pct((100 * sb.spendPerDay7) / sb.planPerDay, 0), rsC(sb.spendMtd), ""],
+          ]}
+        />
+        <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
+          {sb.rows.map((r) => <li key={r.key}><b>{r.label}:</b> {r.reason}</li>)}
+        </ul>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Bars on delivered ROAS: floor {x(sb.bars.floor)}, gate {x(sb.bars.gate)}, scale {x(sb.bars.scale)}. ROAS is each platform&apos;s own claim less the share couriers bring back. A whole channel is judged: new campaigns and Google brand search are not taken out.
+        </p>
+      </Panel>
 
-          <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Kpi
-              label="Booked sales · month to date"
-              value={rsC(c.pace.booked_mtd)}
-              sub={`of ${rsC(c.pace.sales_target_booked)} target · pace ${pct(c.pace.pace_pct, 0)}`}
-              tone={c.pace.pace_pct >= 100 ? "good" : c.pace.pace_pct >= 90 ? "warn" : "bad"}
-            />
-            <Kpi label="Projected month end" value={rsC(c.pace.projected_eom)} sub={`gap to target ${rsC(c.pace.gap_to_target)}`} />
-            <Kpi label="Needed per day" value={rsC(c.pace.required_per_day)} sub={`run rate ${rsC(c.pace.run_rate_per_day)} a day · ${c.pace.days_left} days left`} />
-            <Kpi label="Delivered sales if target hit" value={rsC(c.pace.delivered_sales_if_hit)} sub={`after ${pct(100 - c.pace.delivered_factor * 100, 0)} courier RTO`} />
-          </section>
+      {profit ? (
+        <Panel title="Profit per Rs 1 of ads · last 14 days" sub={`delivered, 7-day rolling${trend.channels.length ? ` · ${trend.channels.join(" + ")}` : ""}${trend.left_out.length ? ` · without ${trend.left_out.join(", ")}, so it reads high` : ""}`}>
+          {trend.series.some((r) => r.delivered_poas != null) ? (
+            <>
+              {trend.belowTarget ? <p className="mb-3 text-sm text-red-700">Below target: {x(trend.latest7)} against {x(trend.target)}.</p> : null}
+              {trend.decaying ? <p className="mb-3 text-sm text-amber-700">Falling: {x(trend.latest7)} over the last 7 days, {x(trend.prior7)} over the 7 before.</p> : null}
+              <PoasTrendChart series={trend.series} floor={trend.target} breakeven={trend.breakEven} />
+              <Disclosure summary="Daily numbers" className="mt-3" triggerClassName="py-1 text-xs font-normal text-muted-foreground" contentClassName="flow-root pb-px">
+                <DataTable
+                  cols={[{ label: "Day" }, { label: "Ad spend", right: true }, { label: "Product sales", right: true }, { label: "Profit per Rs 1", right: true }, { label: "7-day rolling", right: true }]}
+                  rows={trend.series.slice().reverse().map((r) => [r.date, money(r.spend), money(r.products), x(r.delivered_poas), x(r.delivered_poas_7d)])}
+                />
+              </Disclosure>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">Not available: it needs every day of one ad channel, Shopify sales, the margin and the courier return rate.</p>
+          )}
+        </Panel>
+      ) : null}
 
-          <section className="mt-4">
-            <Card className="border-amber-300">
-              <CardContent>
-                <h3 className="text-sm font-medium">Profit guardrail</h3>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  Delivered profit after the {Math.round((1 - c.pace.delivered_factor) * 100)}% courier RTO
-                </p>
-                <section className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  <Kpi
-                    label="Profit per Rs 1 of ads · delivered"
-                    value={x(c.profit.delivered_poas)}
-                    sub={`target ≥ ${x(c.profit.target_delivered_poas)} · floor ${x(c.profit.breakeven_roas)}`}
-                    tone={c.profit.delivered_poas >= c.profit.target_delivered_poas ? "good" : "bad"}
-                  />
-                  <Kpi
-                    label="Booked revenue per Rs 1 of ads"
-                    value={x(c.spend.booked_mer_actual)}
-                    sub={`target ${x(c.spend.booked_mer_target, 1)}`}
-                    tone={c.spend.booked_mer_actual >= c.spend.booked_mer_target ? "good" : "warn"}
-                  />
-                  <Kpi label="Spend · 30 day rate" value={rsC(c.spend.spend_30d_rate)} sub={`of ${rsC(c.spend.spend_target)} target · ${pct(c.spend.spend_pace_pct, 0)} pace`} />
-                </section>
-                {c.note ? <ReadMore text={c.note} lines={2} className="mt-3 text-xs text-muted-foreground" /> : null}
-              </CardContent>
-            </Card>
-          </section>
-
-          <Panel title="Today's moves" sub="profit-safe, ranked · each names its source">
-            {(c.moves ?? []).length ? (
-              <ul className="space-y-2 text-sm">
-                {(c.moves ?? []).map((m, i) => {
-                  const { text, label } = moveText(m);
-                  return (
-                    <li key={i} className="flex gap-2">
-                      <span aria-hidden>→</span>
-                      <div className="flex min-w-0 flex-1 items-start">
-                        {label ? <Badge className="mr-2 bg-sky-100 text-sky-800">{label}</Badge> : null}
-                        <ReadMore text={text ?? ""} lines={2} className="min-w-0 flex-1" />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted-foreground">No moves for today in the last build.</p>
-            )}
-          </Panel>
-        </>
-      )}
+      {staleMonths.length ? <Banner>The saved focus and category lists below are for {staleMonths.join(", ")}, not {now}.</Banner> : null}
 
       {nc ? (
         <Panel title="New customers · month to yesterday" sub={`${nc.month} · ${nc.days_elapsed} of ${nc.days_in_month} days · Shopify orders live`}>
@@ -172,11 +169,17 @@ export async function CockpitView() {
               value={money(nc.totals.cost_per_new)}
               sub={`${
                 nc.totals.cost_per_new == null
-                  ? "blended needs live Google, Snapchat and TikTok spend"
+                  ? `needs ${nc.totals.ad_spend_missing.join(", ")} spend`
                   : `ad spend ${rsC(nc.totals.ad_spend)}`
-              } · ${nc.ceiling.watch_up_to == null ? "watch-up-to needs the margin feed" : `watch up to ${money(nc.ceiling.watch_up_to)}`}`}
+              } · per delivered ${money(nc.totals.cost_per_delivered_new)}`}
             />
           </section>
+          {profit ? (
+            <p className="mt-3 text-sm">
+              <b>Ceiling: {money(nc.ceiling.breakeven_cost_per_delivered_new)}</b> per delivered new customer
+              {nc.ceiling.breakeven_cost_per_delivered_new == null ? " (the margin could not be read)" : ` · watch up to ${money(nc.ceiling.watch_up_to)}`}. <span className="text-muted-foreground">{nc.ceiling.basis}</span>
+            </p>
+          ) : null}
           {nc.totals.projection && nc.totals.projection.low != null && nc.totals.projection.high != null ? (
             <p className="mt-3 text-xs text-muted-foreground">
               Month projection: {int(nc.totals.projection.low)} to {int(nc.totals.projection.high)} new
@@ -213,7 +216,7 @@ export async function CockpitView() {
                 rsC(r.spend),
                 money(r.cost_per_new),
                 money(r.cost_per_delivered_new),
-                <span key="s" className={statusTone(r.status)}>{r.status}</span>,
+                <span key="s" className={statusTone(r.status)}>{NEW_STATUS[r.status ?? ""] ?? "—"}</span>,
               ])}
               empty="No orders this month yet."
             />
@@ -241,7 +244,7 @@ export async function CockpitView() {
                   rsC(r.spend),
                   int(r.new),
                   money(r.cost_per_new),
-                  <span key="r" className={statusTone(r.status)}>{r.status}</span>,
+                  <span key="r" className={statusTone(r.status)}>{NEW_STATUS[r.status ?? ""] ?? "—"}</span>,
                 ])}
               empty="No Meta campaign spend in this window. Meta spend needs META_ACCESS_TOKEN."
             />
@@ -252,103 +255,6 @@ export async function CockpitView() {
           <p className="text-sm text-muted-foreground">
             No new-customer data: the live Shopify build failed or SHOPIFY_API_KEY is not set. It shows again once the live build works.
           </p>
-        </Panel>
-      )}
-
-      {sb ? (
-        <Panel title="Budget by results · plan vs actual by platform" sub={sb.headline}>
-          <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Kpi
-              label="Deployed vs plan · this week"
-              value={pct(sb.deployment.deployed_pct, 0)}
-              sub={`${rsC(sb.deployment.actual_7d_per_day)} a day actual · plan ${rsC(sb.deployment.plan_per_day_this_week)} a day`}
-              tone={sb.deployment.deployed_pct >= 95 ? "good" : sb.deployment.deployed_pct >= 80 ? "warn" : "bad"}
-            />
-            <Kpi label="Gap per day" value={rsC(sb.deployment.gap_per_day)} sub={`plan to date ${rsC(sb.deployment.plan_to_date)}`} />
-            <Kpi label="Month plan" value={rsC(sb.plan.month_total)} sub={`spent ${rsC(sb.deployment.actual_mtd)} so far`} />
-            <Kpi label="Break-even ROAS" value={x(sb.margin.breakeven_roas)} sub={`ROAS gate ${x(sb.thresholds.roas_gate)} · scale ${x(sb.thresholds.roas_scale)}`} />
-          </section>
-          <div className="mt-4">
-            <DataTable
-              cols={[
-                { label: "Platform" },
-                { label: "Call" },
-                { label: "ROAS 30d (returns-adjusted)", right: true },
-                { label: "Plan per day, this week", right: true },
-                { label: "Spend per day, last 7", right: true },
-                { label: "Deployed", right: true },
-                { label: "Spend month to date", right: true },
-                { label: "Next move", right: true },
-              ]}
-              rows={sb.platforms.map((p) => [
-                p.label,
-                <span key="c" className={statusTone(p.status_label)}>{p.status_label}</span>,
-                x(p.returns_adjusted_roas_30d),
-                money(p.plan_per_day_this_week),
-                money(p.spend_7d_per_day),
-                pct(p.deployed_pct, 0),
-                rsC(p.spend_mtd),
-                p.suggested_delta_pct == null ? "—" : `${p.suggested_delta_pct > 0 ? "+" : ""}${p.suggested_delta_pct}%`,
-              ])}
-            />
-          </div>
-          {sb.platforms.length ? (
-            <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
-              {sb.platforms.map((p) => (
-                <li key={p.key} className="flex min-w-0 gap-1">
-                  <b className="shrink-0">{p.label}:</b>
-                  <ReadMore text={p.reason_short ?? ""} lines={2} className="min-w-0 flex-1" />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {sb.notes?.length ? (
-            <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-              {sb.notes.map((n, i) => (
-                <li key={i}>
-                  <ReadMore text={n} lines={2} />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </Panel>
-      ) : (
-        <Panel title="Budget by results · plan vs actual by platform">
-          <NotLive name="Channel scoreboard" reason={fallbackFor(COCKPIT_FALLBACK_KEYS.scoreboard)} />
-        </Panel>
-      )}
-
-      {trend && trend.available !== false && trendSeries.length ? (
-        <Panel title="Profit per Rs 1 of ads · last 14 days" sub="delivered, after courier RTO · 7-day rolling">
-          {trend.flags.below_target ? (
-            <p className="mb-3 text-sm text-red-700">
-              Below target: delivered profit per Rs 1 is {x(trend.latest?.delivered_poas_7d ?? trend.latest?.delivered_poas ?? null)} against a {x(trend.target_floor_poas)} target.
-            </p>
-          ) : null}
-          {trend.flags.decaying ? (
-            <p className="mb-3 text-sm text-amber-700">Decaying: the 7-day figure is more than 15% below the week before.</p>
-          ) : null}
-          <PoasTrendChart series={trendSeries} floor={trend.target_floor_poas} breakeven={trend.breakeven_roas} />
-          <ReadMore text={trend.note ?? ""} lines={2} className="mt-2 text-xs text-muted-foreground" />
-          <Disclosure summary="Daily numbers" className="mt-3" triggerClassName="py-1 text-xs font-normal text-muted-foreground" contentClassName="flow-root pb-px">
-            <DataTable
-              cols={[
-                { label: "Day" },
-                { label: "Ad spend", right: true },
-                { label: "Shopify net", right: true },
-                { label: "Delivered per Rs 1", right: true },
-                { label: "7-day rolling", right: true },
-              ]}
-              rows={trendSeries
-                .slice()
-                .reverse()
-                .map((r) => [r.date, money(r.spend), money(r.shop_net), x(r.delivered_poas), x(r.delivered_poas_7d)])}
-            />
-          </Disclosure>
-        </Panel>
-      ) : (
-        <Panel title="Profit per Rs 1 of ads · last 14 days">
-          <NotLive name="Profit per Rs 1 trend" reason={fallbackFor(COCKPIT_FALLBACK_KEYS.trend)} />
         </Panel>
       )}
 
@@ -366,46 +272,12 @@ export async function CockpitView() {
           ) : (
             <NotLive name="Focus categories" reason={fallbackFor(COCKPIT_FALLBACK_KEYS.targets)} />
           )}
-          {c?.channel_headroom?.length ? (
-            <div className="mt-4">
-              <p className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">Headroom by bucket</p>
-              <DataTable
-                cols={[{ label: "Bucket" }, { label: "Spend", right: true }, { label: "ROAS", right: true }, { label: "Target", right: true }, { label: "Headroom", right: true }]}
-                rows={c.channel_headroom.map((h) => [h.bucket, rsC(h.spend_pkr), x(h.roas), x(h.target_roas, 1), pct(h.headroom_pct)])}
-              />
-            </div>
-          ) : null}
         </Panel>
 
-        <Panel title="Guards" sub="before you scale">
-          {c ? (
-            <ul className="space-y-2 text-sm">
-              <li>
-                Creative: {int(c.guards.creative.live_winners)} winners live of {int(c.guards.creative.live_total)}, {int(c.guards.creative.fatiguing)} fatiguing.
-                {c.guards.creative.pipeline_stale ? (
-                  <span className="text-amber-700"> Pipeline is stale (last updated {c.guards.creative.pipeline_last_updated}).</span>
-                ) : null}
-              </li>
-              {c.guards.live_sale ? (
-                <li>
-                  Sale: {c.guards.live_sale.label}, ends {c.guards.live_sale.end} ({c.guards.live_sale.days_left} days left).
-                </li>
-              ) : null}
-              {c.guards.next_moment ? (
-                <li>
-                  Next moment: {c.guards.next_moment.label} on {c.guards.next_moment.date} ({c.guards.next_moment.in_days} days).
-                </li>
-              ) : null}
-              <li className="text-xs text-muted-foreground">
-                ROAS gate {x(t?.roas_targets.gate, 1)}, scale {x(t?.roas_targets.scale, 1)}, floor {x(t?.roas_targets.floor, 1)}.
-              </li>
-            </ul>
-          ) : (
-            <NotLive name="Guards" reason={fallbackFor(COCKPIT_FALLBACK_KEYS.cockpit)} />
-          )}
+        <Panel title="Stock before ads" sub="before you scale">
           {stock ? (
-            <div className="mt-4 border-t pt-3">
-              <p className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">Stock before ads · {stock.weak_landings?.window ?? "last 7 days"}</p>
+            <div>
+              <p className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">{stock.weak_landings?.window ?? "last 7 days"}</p>
               <ul className="space-y-2 text-sm">
                 <li>
                   Publish gap:{" "}
@@ -429,7 +301,7 @@ export async function CockpitView() {
               {stock.reason ? <ReadMore text={stock.reason} lines={2} className="mt-2 text-xs text-amber-700" /> : null}
             </div>
           ) : (
-            <p className="mt-4 border-t pt-3 text-sm text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Stock before ads: none of its checks could be read right now. It shows again once the live checks work.
             </p>
           )}
@@ -469,6 +341,8 @@ export async function CockpitView() {
           <NotLive name="Category targets" reason={fallbackFor(COCKPIT_FALLBACK_KEYS.categories)} />
         </Panel>
       )}
+      <ChannelStates states={d.states} />
+      <FigureGuide profit={profit} />
     </>
   );
 }

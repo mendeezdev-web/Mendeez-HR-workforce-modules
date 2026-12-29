@@ -3,10 +3,9 @@
 // Any card whose source is not live returns null and records the plain reason with markFallback; the view shows it.
 // Nothing here reads a bundled or saved file.
 import { CHANNEL_REASONS, FALLBACK_KEYS } from "@/lib/constants";
-import type { MergnFile, OtherChannelFile, PoasTrend, ThinkActions } from "@/lib/types";
+import type { MergnFile, OtherChannelFile, ThinkActions } from "@/lib/types";
 import { markFallback } from "@/lib/live/fallback-state";
 import { getStockAdsGuard } from "./stock-ads-guard";
-import { loadPoasTrend } from "./ecom-cockpit";
 import { buildAdsDaily } from "./meta-ads-daily";
 import { loadMetaCore } from "./meta-campaigns";
 import { loadMetaCreatives, loadMetaPerfReport } from "./meta-ads";
@@ -20,7 +19,6 @@ function notConnected<T>(key: string, reason: string): T | null {
 export async function loadCampaigns() {
   const core = await loadMetaCore();
   const [creatives, perf, stock] = await Promise.all([loadMetaCreatives(), loadMetaPerfReport(), getStockAdsGuard()]);
-  const trend: PoasTrend | null = loadPoasTrend();
   return {
     meta: core?.file ?? null,
     adsDaily: core ? buildAdsDaily(core) : null,
@@ -35,6 +33,5 @@ export async function loadCampaigns() {
       "The think log needs a saved history of the daily calls and what the agency did after each one. This app does not keep that history yet.",
     ),
     stock,
-    trend,
   };
 }

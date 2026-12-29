@@ -1,4 +1,4 @@
-import { SESSION_COOKIE, SHOPS } from "@/lib/constants";
+import { SESSION_COOKIE, SHOPS, VIEW_ONLY_ROLES } from "@/lib/constants";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { readSession, readSessionId } from "@/lib/services/auth";
@@ -16,6 +16,12 @@ export function isReadOnlyLogin(email: string) {
   if (getConfig().shopWritesOpen) return false;
   const row = usersSnapshot().find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
   return !!row && SHOPS.some((s) => s.code === row.shop_code);
+}
+
+/** True for a role that may look and never save, such as the outside ad agency. Call refreshAccess() first. */
+export function isViewOnlyLogin(email: string) {
+  const row = usersSnapshot().find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+  return !!row && VIEW_ONLY_ROLES.has(row.role);
 }
 
 /** True while saving is closed for this module, or this area of it (NEW_APP_READONLY_MODULES). */
@@ -40,6 +46,8 @@ export async function requireUser(opts?: { own?: boolean; module?: string; area?
   if (!email) redirect("/login");
   await refreshAccess();
   if (!isSignInAllowed(email)) redirect("/login?e=access");
+  // every server action, { own: true } ones too: this role saves nothing at all. Signing out does not come through here.
+  if (isViewOnlyLogin(email) && (await headers()).has("next-action")) redirect("/read-only?why=role");
   if (!opts?.own && isReadOnlyLogin(email) && (await headers()).has("next-action")) redirect("/read-only");
   if (opts?.module && !opts.own && isModuleClosed(opts.module, opts.area) && (await headers()).has("next-action")) {
     redirect(`/read-only?why=module&m=${encodeURIComponent(opts.area && isFrozen(getConfig().readonlyModules, "", opts.area) ? opts.area : opts.module)}`);
@@ -66,7 +74,7 @@ export async function sessionEmail(opts?: { write?: boolean; module?: string; ar
   if (!isSignInAllowed(email)) return null;
   const sid = readSessionId(token);
   if (sid && (await sessionEnded(sid))) return null;
-  if (opts?.write && isReadOnlyLogin(email)) return null;
+  if (opts?.write && (isReadOnlyLogin(email) || isViewOnlyLogin(email))) return null;
   if (opts?.write && opts.module && isModuleClosed(opts.module, opts.area)) return null;
   return email;
 }

@@ -2,7 +2,7 @@ import { ASK_DEPTS, ASK_MAX_CHARS } from "@/lib/constants";
 import type { AskDept } from "@/lib/types";
 import { NextResponse } from "next/server";
 import { canOpen } from "@/lib/access";
-import { sessionEmail } from "@/lib/session";
+import { isViewOnlyLogin, sessionEmail } from "@/lib/session";
 import { askDept } from "@/lib/live/assistant";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
 
   const email = await sessionEmail();
   if (!email) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
-  if (!canOpen(email, dept)) {
+  if (isViewOnlyLogin(email) || !canOpen(email, dept)) {
     return NextResponse.json({ error: "This login cannot ask about this screen." }, { status: 403 });
   }
 

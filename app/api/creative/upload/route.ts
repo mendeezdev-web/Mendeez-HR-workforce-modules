@@ -14,7 +14,7 @@ export const maxDuration = 60;
 //   ?kind=outfit&frame=<id>                  an outfit photo for one frame; answers with its path, the form keeps it
 //   ?kind=ad&frame=<id>&size=<4:5>&headline= a finished photo ad for one frame; it then shows in the Studio and the CEO room
 export async function POST(request: Request) {
-  const email = await studioUser();
+  const email = await studioUser({ write: true });
   if (!email) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
   if (!(await sameSite(request))) return NextResponse.json({ error: "Not allowed." }, { status: 403 });
 

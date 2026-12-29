@@ -1,6 +1,6 @@
-import { FEEDBACK_VOICE_MAX_BYTES, FEEDBACK_VOICE_PER_HOUR, FEEDBACK_VOICE_PROMPT } from "@/lib/constants";
+import { FEEDBACK_VOICE_MAX_BYTES, FEEDBACK_VOICE_PER_HOUR, FEEDBACK_VOICE_PROMPT, READ_ONLY_ROLE_NOTE } from "@/lib/constants";
 import { geminiGenerate } from "@/lib/api/gemini";
-import { sessionEmail } from "@/lib/session";
+import { isViewOnlyLogin, sessionEmail } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -13,6 +13,7 @@ const recent = new Map<string, number[]>();
 export async function POST(req: Request) {
   const email = await sessionEmail();
   if (!email) return Response.json({ ok: false, error: "Sign in again, then try." }, { status: 401 });
+  if (isViewOnlyLogin(email)) return Response.json({ ok: false, error: READ_ONLY_ROLE_NOTE }, { status: 403 });
   const now = Date.now();
   const mine = (recent.get(email) || []).filter((t) => now - t < 3_600_000);
   if (mine.length >= FEEDBACK_VOICE_PER_HOUR) return Response.json({ ok: false, error: "Too many voice notes this hour. Type it, or try again later." }, { status: 429 });
