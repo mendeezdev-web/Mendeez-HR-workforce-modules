@@ -15,7 +15,7 @@ import { AD_CHANNELS, AD_TOKENS_KEY } from "@/lib/constants";
 import type { AdChannelId, AdChannelPeriod } from "@/lib/types";
 import { addDays, daysOf, type AdDay, type DayRange } from "@/lib/marketing/channel-math";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
-import { openSealed, seal } from "@/lib/services/secret-box";
+import { onOldKey, openSealed, resealed, seal } from "@/lib/services/secret-box";
 import { supermetricsDaily, supermetricsFigures } from "@/lib/live/supermetrics";
 
 type StoredToken = { sealed: string; by: string; at: string; account?: string };
@@ -31,7 +31,7 @@ export type AdConnection = {
   connected: boolean;
   by: string;
   at: string;
-  /** the stored token can no longer be opened (AUTH_SECRET changed): connect again */
+  /** the stored token can no longer be opened (its key changed, see secret-box.ts): connect again */
   broken: boolean;
 };
 
@@ -84,6 +84,11 @@ async function changeTokens(by: string, edit: (doc: TokenDoc) => void) {
     const row = await readTokens();
     const doc: TokenDoc = { ...(row?.value || {}) };
     edit(doc);
+    // Every save moves the other channels' tokens to the new key too.
+    for (const c of AD_CHANNELS) {
+      const t = doc[c.id];
+      if (t) doc[c.id] = { ...t, sealed: resealed(t.sealed) };
+    }
     if (await writeAppConfigIf(AD_TOKENS_KEY, doc, by, row?.updated_at ?? null)) return;
   }
   throw new Error("busy");
@@ -392,6 +397,9 @@ async function connectedKey(id: AdChannelId): Promise<{ secret: string; by: stri
   if (!t) return null;
   const secret = openSealed(t.sealed);
   if (!secret) throw new Error("the stored key can no longer be read: press Connect again");
+  // TikTok and Google tokens are never saved again on their own, so using one moves it to the new key. If the save
+  // fails the old token still works, and the next use tries again.
+  if (onOldKey(t.sealed)) await changeTokens(t.by, () => {}).catch(() => undefined);
   const gone = app(id).keys.filter((k) => !env(k));
   if (gone.length) throw new Error(`${gone.join(" and ")} missing in Vercel`);
   return { secret, by: t.by };
