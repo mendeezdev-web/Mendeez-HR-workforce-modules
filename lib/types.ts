@@ -3410,7 +3410,8 @@ export type FinanceControlState = {
 
 // ---- lib/live/finance-giftkarte ----
 
-export type GiftkarteFeed = { generated: string; since: string; bills: number; months: GiftkarteMonth[] };
+/** `lines`: one per bill. A copy saved before the tie-out was built has none. */
+export type GiftkarteFeed = { generated: string; since: string; bills: number; lines?: { d: string; shop: string; net: number }[]; months: GiftkarteMonth[] };
 
 // ---- lib/live/finance-inventory ----
 
@@ -5238,7 +5239,8 @@ export type PlanningPricesPack = { at: number; rules: PlanningPricesRules; rows:
 
 export type SellThroughRow = { cobrand: string; category: string; sold_90d: number; on_hand: number; sell_through_pct: number; net_sales_90d: number };
 
-export type DailySalesRow = { date: string; units: number; net_sales: number; discount_pkr: number; discount_pct: number };
+/** `net_ecom`: the online part of net_sales. A copy saved before the tie-out was built has none. */
+export type DailySalesRow = { date: string; units: number; net_sales: number; net_ecom?: number; discount_pkr: number; discount_pct: number };
 
 export type BestSellerRow = { cobrand: string; category: string; design_desc: string; units: number; revenue: number };
 
@@ -10060,3 +10062,68 @@ export type PublicNotice = Pick<Notice, "id" | "title" | "body" | "pinned" | "cr
 export type PayScope = { all: boolean; shops: string[]; regions: "all" | string[]; file: boolean };
 
 export type DeskLevel = "team" | "finance" | "ceo" | "view";
+
+// ---- tie-out (lib/finance/tie-out, lib/finance/old-new) ----
+
+export type TieFigure = "retailDay" | "retailMonth" | "onlineDay" | "onlineMonth" | "allDay" | "allMonth";
+
+/** One figure of one feed. `by` holds every shop the feed knows, with 0 for a shop that sold nothing. */
+export type TieValue = { total: number; by?: Record<string, number> };
+
+/** What one feed says, or why it cannot be compared now. */
+export type TieFeed = { name: string; at: string; figures: Partial<Record<TieFigure, TieValue>>; why?: string };
+
+export type TieStatus = "ok" | "amber" | "red" | "skipped";
+
+export type TieSide = { name: string; at: string; value: number | null };
+
+export type TieCheck = {
+  id: string;
+  title: string;
+  status: TieStatus;
+  left: TieSide;
+  /** `value` has the GiftKarte bills added, so the two sides can be read against each other. */
+  right: TieSide;
+  gift: number;
+  diff: number | null;
+  /** The shops over the limit, largest first. */
+  shops: { name: string; left: number; right: number; diff: number }[];
+  note: string;
+};
+
+export type TieReport = { yesterday: string; checks: TieCheck[] };
+
+export type OldNewItem = "shops_day" | "shops_month" | "online_day" | "online_month" | "all_day" | "all_month";
+
+/** One side of the old-against-new comparison: sales by day (and shop), or why there are none. */
+export type OldNewSide = { at: string; rows: { d: string; shop: string; v: number }[] } | { why: string };
+
+/** One row of app_tieout_lines, as it is written. */
+export type TieoutLineNew = {
+  line_key: string;
+  day: string;
+  item: OldNewItem;
+  shop_code: string;
+  shop_name: string;
+  status: "same" | "different" | "not_compared";
+  old_value: number | null;
+  new_value: number | null;
+  difference: number | null;
+  /** Over the limit, so a person has to explain it. */
+  counts: boolean;
+  why: string;
+  old_as_of: string;
+  new_as_of: string;
+};
+
+export type TieoutReason = { id: number; reason: string; by_name: string; by_email: string; at: string };
+
+export type TieoutLine = TieoutLineNew & { id: number; reasons: TieoutReason[] };
+
+/** clean = compared, nothing to explain; explained = every difference has a reason; open = one has none. */
+export type TieoutDayState = "clean" | "explained" | "open" | "not_compared" | "missing";
+
+export type TieoutDay = { day: string; working: boolean; state: TieoutDayState; lines: TieoutLine[] };
+
+/** `full`: the comparison has been running for the whole 14 days. */
+export type TieoutRun = { from: string; to: string; since: string; clean: number; full: boolean; passed: boolean; days: TieoutDay[] };
