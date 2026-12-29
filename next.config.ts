@@ -68,6 +68,10 @@ const nextConfig: NextConfig = {
   turbopack: { root: path.join(__dirname) },
   poweredByHeader: false,
   env: { FEED_FORMAT: dataCodeFingerprint() },
+  // My Outlet > Today used to live here; old links and bookmarks keep working, with their ?shop=.
+  async redirects() {
+    return [{ source: "/outlets/red-november", destination: "/outlets/today", permanent: false }];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

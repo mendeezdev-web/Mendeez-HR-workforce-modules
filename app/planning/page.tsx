@@ -40,6 +40,7 @@ import { BUY_POLICY_KEY, PO_DRAFTS_KEY, READ_ONLY_ROLES } from "@/lib/constants"
 import type { PoDraftsDoc } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { draftsDoc } from "@/lib/buy-order";
+import { withoutPastSale } from "@/lib/sale-campaign";
 import { AskPanel } from "@/components/ask-panel";
 
 export const dynamic = "force-dynamic";
@@ -474,7 +475,7 @@ async function Prices({ page, show, q, email, flag }: { page: number; show?: str
               {data.promos.map((row) => (
                 <TableRow key={row.code}>
                   <TableCell>{row.code}</TableCell>
-                  <TableCell>{row.name}<span className="block text-muted-foreground">{row.type}</span></TableCell>
+                  <TableCell>{withoutPastSale(row.name)}<span className="block text-muted-foreground">{row.type}</span></TableCell>
                   <TableCell>{offer(row.offer)}</TableCell>
                   <TableCell>{row.starts} → {row.ends}<span className="block text-muted-foreground">{row.days < 0 ? "Ended" : row.days === 0 ? "Ends today" : `Ends in ${row.days} days`}</span></TableCell>
                   <TableCell className="text-right tabular-nums">{num.format(row.stores)}</TableCell>

@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dbConfigured } from "@/lib/api/gtech";
 import { getRetailShelf } from "@/lib/live/retail-shelf";
+import { withoutPastSale } from "@/lib/sale-campaign";
 import { shopByCode } from "@/lib/shops";
 import { retailShop } from "@/lib/access-shops";
 import { requireModule } from "@/lib/access";
@@ -185,7 +186,7 @@ function Board({
       <p className="mt-1 text-sm text-muted-foreground">Every design on the sale list against the promotions keyed for {data.checkDay}. <Info>A design whose ticket is already at the table price needs no promotion.</Info></p>
       {data.promos.map((promo) => (
         <p key={promo.entry} className="mt-2 text-sm text-amber-700">
-          {num.format(promo.designs)} designs are still on promotion {promo.entry}{promo.name ? ` “${promo.name}”` : ""}{promo.type ? ` (${promo.type}` : ""}{promo.ends ? `, ends ${promo.ends}` : ""}{promo.type ? ")" : ""}. End it, or take these designs off it.
+          {num.format(promo.designs)} designs are still on promotion {promo.entry}{withoutPastSale(promo.name) ? ` “${withoutPastSale(promo.name)}”` : ""}{promo.type ? ` (${promo.type})` : ""}. End it, or take these designs off it.
         </p>
       ))}
       <Card className="mt-2 py-0"><CardContent className="px-0">

@@ -7,6 +7,7 @@ import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
+import { campaignName } from "@/lib/sale-campaign";
 import { addDays } from "@/lib/services/dates";
 
 /**
@@ -110,12 +111,12 @@ async function build(): Promise<AddonFeed> {
   let clearance = new Set<string>();
   let clearanceName = "";
   if (!sale) {
-    markFallback(ADDON_REPORTS_FEED_CLEARANCE_KEY, "The Red November sale list is not available from the app store, so the discounted flags in the stock reports are not set.");
+    markFallback(ADDON_REPORTS_FEED_CLEARANCE_KEY, "The sale list is not available from the app store, so the discounted flags in the stock reports are not set.");
   } else {
     clearFallback(ADDON_REPORTS_FEED_CLEARANCE_KEY);
     if (today >= String(sale.launch || sale.from || "") && today <= String(sale.to || "")) {
       clearance = new Set(Object.keys(sale.red_prices || {}));
-      clearanceName = String(sale.name || "the current sale");
+      clearanceName = campaignName(sale.name) || "the current sale";
     }
   }
 
