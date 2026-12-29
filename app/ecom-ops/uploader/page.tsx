@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { checkSheetAction, createDraftsAction, publishBatchAction, rejectBatchAction, teachCheckerAction } from "@/lib/actions/uploader";
+import { ShopifyChanges } from "@/components/shopify-changes";
 import { getBatch, listBatches } from "@/lib/live/product-uploader";
 import { readAppConfig } from "@/lib/live/app-config";
 import { UPLOAD_REJECTIONS_KEY, rejectionOf, rejectionsDoc, shownStatus } from "@/lib/upload-rejections";
@@ -17,8 +18,10 @@ import { canPublish } from "@/lib/live/shopify-publish";
 import { requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
+// a batch is written product by product, each with a read before and after
+export const maxDuration = 300;
 
-export default async function UploaderPage({ searchParams }: { searchParams: Promise<{ batch?: string; error?: string; done?: string; taught?: string; rejected?: string }> }) {
+export default async function UploaderPage({ searchParams }: { searchParams: Promise<{ batch?: string; error?: string; done?: string; taught?: string; rejected?: string; undone?: string }> }) {
   const email = await requireModule("ecom-ops");
   const q = await searchParams;
   const batchId = Number(q.batch);
@@ -225,6 +228,7 @@ export default async function UploaderPage({ searchParams }: { searchParams: Pro
               </Table>
             </CardContent>
           </Card>
+          <ShopifyChanges email={email} batch={batch.id} back={`/ecom-ops/uploader?batch=${batch.id}`} undone={q.undone} />
         </>
       ) : null}
     </Shell>

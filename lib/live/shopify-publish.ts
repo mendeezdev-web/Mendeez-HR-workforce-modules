@@ -1,37 +1,13 @@
-import { APPROVERS, CENTRAL_CODES, TTL } from "@/lib/constants";
-import type { ImageMedia, PublishLogEntry } from "@/lib/types";
-import { dbInsert } from "@/lib/api/db";
-import { shopifyGraph } from "@/lib/api/shopify";
-import { cached, invalidatePrefix } from "@/lib/services/cache";
+import { APPROVERS, CENTRAL_CODES } from "@/lib/constants";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
-import { userMessage } from "@/lib/services/errors";
+import { mayWriteShopify } from "@/lib/live/shopify-write";
 
-// Shared by the catalog sorter and the product uploader. Publishing is a Shopify write, so it is Ata-only and every
-// write is logged to the app_publish_log table.
+// Shared by the catalog sorter and the product uploader: who publishes, and the central stock a product must have first.
+// The write itself, and its log, are in lib/live/shopify-write.ts.
 
 export const isApprover = (email: string) => APPROVERS.has(String(email || "").trim().toLowerCase());
-// Publishing to the website is for the approvers only (APPROVERS in lib/constants.ts). The pages hide the buttons and
-// the actions refuse everyone else.
-export const canPublish = (email: string) => isApprover(email);
-
-/**
- * Appends one row to app_publish_log. Throws when the row cannot be written: the log is the record of who published what,
- * so a failed write is reported to the caller, never dropped. The Shopify write has already happened when this runs.
- */
-export async function logPublish(entry: PublishLogEntry): Promise<void> {
-  const row =
-    entry.kind === "uploader_drafts"
-      ? { kind: entry.kind, by: entry.by, batch_id: entry.batch, ok_count: entry.ok, failed_count: entry.failed }
-      : entry.kind === "uploader_publish"
-        ? { kind: entry.kind, by: entry.by, batch_id: entry.batch, product_id: entry.product ?? null, handle: entry.handle ?? null, title: entry.title }
-        : { kind: entry.kind, by: entry.by, product_id: entry.product, handle: entry.handle, title: entry.title, central_units: entry.central_units };
-  await dbInsert("app_publish_log", [row]);
-}
-
-export const uErr = (x: { userErrors?: { field?: string[] | null; message: string }[] } | null | undefined) => {
-  const e = x?.userErrors || [];
-  if (e.length) throw new Error("Shopify: " + e.map((y) => (y.field ? y.field.join(".") + ": " : "") + y.message).join("; "));
-};
+// The pages hide the buttons, the actions refuse, and the write engine checks once more.
+export const canPublish = (email: string) => mayWriteShopify(email, "publish");
 
 // Central units per barcode, from the live GTech feed. Barcodes not found in the feed map to 0.
 export async function centralUnitsByBarcode(barcodes: string[]): Promise<Map<string, number>> {
@@ -49,49 +25,4 @@ export async function centralUnitsByBarcode(barcodes: string[]): Promise<Map<str
     }
   }
   return out;
-}
-
-export async function onlineStorePublicationId(): Promise<string> {
-  return cached("catalog:publication:online-store", TTL.config, queryOnlineStorePublicationId);
-}
-
-async function queryOnlineStorePublicationId(): Promise<string> {
-  const d = await shopifyGraph<{ publications: { nodes: { id: string; name: string }[] } }>("{publications(first:20){nodes{id name}}}");
-  const online = (d.publications.nodes || []).find((x) => x.name === "Online Store");
-  if (!online) throw new Error("Online Store channel not found in Shopify");
-  return online.id;
-}
-
-// Alt text on every picture ("<Title>-MENDEEZ-<Type>", the store pattern). Needs the write_files permission.
-export async function fillMissingAlt(images: ImageMedia[], title: string, productType: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const missing = images.filter((m) => !m.alt);
-  if (!missing.length) return { ok: true };
-  try {
-    const u = await shopifyGraph<{ fileUpdate: { userErrors: { field?: string[]; message: string }[] } }>(
-      "mutation($f:[FileUpdateInput!]!){fileUpdate(files:$f){userErrors{field message}}}",
-      { f: missing.map((m) => ({ id: m.id, alt: `${title}-MENDEEZ-${productType}` })) },
-    );
-    uErr(u.fileUpdate);
-    invalidatePrefix("catalog:");
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: `${missing.length} picture(s) have no alt text and the dashboard could not add it (${userMessage(e, "error", 120)}). Add it in Shopify, or Ata enables write_files.` };
-  }
-}
-
-export async function setActiveAndPublishOnline(productId: string, makeActive: boolean): Promise<void> {
-  const pid = await onlineStorePublicationId();
-  if (makeActive) {
-    const a = await shopifyGraph<{ productUpdate: { userErrors: { field?: string[]; message: string }[] } }>(
-      "mutation($p:ProductUpdateInput!){productUpdate(product:$p){userErrors{field message}}}",
-      { p: { id: productId, status: "ACTIVE" } },
-    );
-    uErr(a.productUpdate);
-  }
-  const pb = await shopifyGraph<{ publishablePublish: { userErrors: { field?: string[]; message: string }[] } }>(
-    "mutation($id:ID!,$i:[PublicationInput!]!){publishablePublish(id:$id,input:$i){userErrors{field message}}}",
-    { id: productId, i: [{ publicationId: pid }] },
-  );
-  uErr(pb.publishablePublish);
-  invalidatePrefix("catalog:");
 }

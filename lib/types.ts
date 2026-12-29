@@ -8,6 +8,7 @@ import type {
   AISHA_FLAGS,
   APPROVAL_TYPES,
   POWERS,
+  SHOPIFY_KINDS,
   ASK_DEPTS,
   CARDS,
   CASH_TYPES,
@@ -5450,6 +5451,9 @@ export type BatchRow = {
   drafted_by: string | null;
   approval_by: string | null;
   approval_at: string | null;
+  /** set while one press is publishing the batch (migration 0025) */
+  publishing_at?: string | null;
+  publishing_by?: string | null;
 };
 
 export type ProductRow = {
@@ -7415,10 +7419,46 @@ export type ShopLedger = {
 
 // ---- lib/live/shopify-publish ----
 
-export type PublishLogEntry =
-  | { kind: "uploader_drafts"; batch: number; by: string; ok: number; failed: number }
-  | { kind: "uploader_publish"; batch: number; product?: string; handle?: string; title: string; by: string }
-  | { kind: "catalog_publish"; handle: string; product: string; title: string; by: string; central_units: number };
+export type ShopifyKind = keyof typeof SHOPIFY_KINDS;
+
+/** What the write engine reads from Shopify before and after a change. Only the fields a change can touch or must show. */
+export type ShopifySnap = { exists: boolean } & Record<string, unknown>;
+
+/** One row of app_shopify_changes: a change this app made, or tried to make, in Shopify. */
+export type ShopifyChange = {
+  id: number;
+  key: string;
+  kind: ShopifyKind;
+  target: string;
+  title: string;
+  batch_id: number | null;
+  undo_of: number | null;
+  status: "planned" | "done" | "skipped" | "failed" | "undone";
+  plan: Record<string, unknown>;
+  before: ShopifySnap | null;
+  live: ShopifySnap | null;
+  error: string;
+  by: string;
+  by_role: string;
+  created_at: string;
+  finished_at: string | null;
+};
+
+/** `note` is something to tell the person although the change went through. `repeat` = the same change was already done. */
+export type ShopifyResult =
+  | { ok: true; id: number; target: string; changed: boolean; live: ShopifySnap | null; note: string }
+  | { ok: false; id: number | null; error: string; repeat?: boolean };
+
+export type DraftInput = {
+  title: string;
+  productType: string;
+  tags: string[];
+  descriptionHtml: string;
+  seo: { title: string; description: string };
+  metafields: { namespace: string; key: string; type: string; value: string }[];
+  /** one entry per size; `size` is empty for a product with no sizes */
+  variants: { size: string; barcode: string; price: number; compareAt: number | null }[];
+};
 
 export type ImageMedia = { id: string; alt: string | null; mediaContentType: string };
 

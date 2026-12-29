@@ -1439,6 +1439,8 @@ export const TREASURY_PAGE = "/finance/treasury";
 
 export const UPLOADER_PAGE = "/ecom-ops/uploader";
 
+export const PUBLISH_TAKEN_NOTE = "This batch is being published right now, by this press or another one. Nothing was started twice. Open the batch again in a minute.";
+
 // ---- lib/actions/warehouse ----
 
 export const WAREHOUSE_PAGE = "/warehouse/inbox";
@@ -4539,6 +4541,28 @@ export const MAX_IMAGE_PAGES = 80; // 20,000 products: far above the ~3,500 list
 
 // Ata only (same two approvers as the old shopify_changes.js)
 export const APPROVERS = new Set<string>(POWERS.ceo_approver.emails);
+
+// ---- lib/live/shopify-write ----
+
+/** What this app can change in Shopify, the permission each needs (one of the list is enough), and if it can be undone. */
+export const SHOPIFY_KINDS = {
+  publish: { label: "Put a product on the website", scopes: [["write_products"], ["write_publications"], ["write_files", "write_images", "write_themes"]], undo: true },
+  draft_create: { label: "Create a draft product", scopes: [["write_products"]], undo: true },
+  draft_delete: { label: "Delete a draft product", scopes: [["write_products"]], undo: false },
+} as const satisfies Record<string, { label: string; scopes: readonly (readonly string[])[]; undo: boolean }>;
+
+/** Any permission to change orders. The app refuses to write anything while its Shopify key has one. */
+export const SHOPIFY_ORDER_WRITE = /^write_.*order/;
+
+export const SHOPIFY_CHANGES_TABLE = "app_shopify_changes";
+
+/** A change still marked "planned" after this long belongs to a run that died; the next try takes over from it. */
+export const SHOPIFY_STUCK_MS = 15 * 60_000;
+
+/** Shopify can show the old copy for a moment after a write, so the read-back looks again before it says "failed". */
+export const SHOPIFY_READ_BACK_WAITS_MS = [0, 1_000, 2_500];
+
+export const SHOPIFY_SETUP_NOTE = "Nothing was written to Shopify: the change could not be logged. If this is new, run supabase/migrations/0025_shopify_changes.sql once in Supabase.";
 
 // Central holdings: Factory, E-commerce, TWH inventory (the same three locations as the warehouse inbox)
 export const CENTRAL_CODES = ["00100020001", "00100010019", "00100010005"] as const;

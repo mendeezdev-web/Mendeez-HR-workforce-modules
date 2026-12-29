@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { publishCatalogAction } from "@/lib/actions/catalog";
+import { ShopifyChanges } from "@/components/shopify-changes";
 import { checkCatalogProduct } from "@/lib/live/catalog-publish";
 import { canPublish } from "@/lib/live/shopify-publish";
 import { getCatalogTriage } from "@/lib/live/catalog-triage";
@@ -35,7 +36,7 @@ async function load(): Promise<Triage | null> {
   }
 }
 
-export default async function CatalogSorterPage({ searchParams }: { searchParams: Promise<{ handle?: string; error?: string; done?: string }> }) {
+export default async function CatalogSorterPage({ searchParams }: { searchParams: Promise<{ handle?: string; error?: string; done?: string; undone?: string }> }) {
   const email = await requireModule("ecom-ops");
   const q = await searchParams;
   const t = await load();
@@ -123,6 +124,8 @@ export default async function CatalogSorterPage({ searchParams }: { searchParams
             <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Network value (retail)</p><p className="mt-1 text-2xl font-semibold tabular-nums">{money(t.est_network_value_rs)}</p><p className="mt-1 text-sm text-muted-foreground">Barcode match {t.match.match_rate_pct}%</p></CardContent></Card>
           </section>
           <ReadMore text={t.note} lines={2} className="mt-3 text-xs text-muted-foreground" />
+
+          <ShopifyChanges email={email} kinds={["publish"]} back="/ecom-ops/catalog" undone={q.undone} />
 
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">By category</h2>
           <Card className="mt-2 py-0">

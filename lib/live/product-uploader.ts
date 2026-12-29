@@ -1,5 +1,5 @@
-import { BANNED_TEXT, DRAFTS_TAKEN_NOTE, HTML_ESCAPE, MENDEEZ_BRAND_GUARDRAILS, NO_OPTION, PRODUCT_RULES, PRODUCT_UPLOADER_MAX_ROWS, PRODUCT_UPLOADER_SIZE_ORDER, SUPABASE_PAGE, TEMPLATE_COLUMNS } from "@/lib/constants";
-import type { AiCheck, AiRaw, Batch, BatchRow, ImageMedia, LookupVariant, ProductRow, ProductUploaderSizeRow, StoreMeta, UploadProduct } from "@/lib/types";
+import { BANNED_TEXT, DRAFTS_TAKEN_NOTE, HTML_ESCAPE, MENDEEZ_BRAND_GUARDRAILS, NO_OPTION, PRODUCT_RULES, PRODUCT_UPLOADER_MAX_ROWS, PRODUCT_UPLOADER_SIZE_ORDER, PUBLISH_TAKEN_NOTE, SHOPIFY_SETUP_NOTE, SHOPIFY_STUCK_MS, SUPABASE_PAGE, TEMPLATE_COLUMNS } from "@/lib/constants";
+import type { AiCheck, AiRaw, Batch, BatchRow, DraftInput, ImageMedia, LookupVariant, ProductRow, ProductUploaderSizeRow, ShopifyKind, StoreMeta, UploadProduct } from "@/lib/types";
 import { DbError, dbInsert, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { shopifyGraph } from "@/lib/api/shopify";
 import { invalidatePrefix } from "@/lib/services/cache";
@@ -8,12 +8,13 @@ import { readAppConfig } from "@/lib/live/app-config";
 import { UPLOAD_LESSONS_KEY, lessonsDoc, lessonsForChecker } from "@/lib/upload-lessons";
 import { UPLOAD_REJECTIONS_KEY, rejectionOf, rejectionsDoc } from "@/lib/upload-rejections";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
-import { centralUnitsByBarcode, fillMissingAlt, logPublish, setActiveAndPublishOnline, uErr } from "@/lib/live/shopify-publish";
+import { centralUnitsByBarcode } from "@/lib/live/shopify-publish";
+import { createDraft, listChanges, publishProduct } from "@/lib/live/shopify-write";
 
 // Product uploader: check (fixed rules + Shopify clashes + the AI checker, which runs on Gemini), create DRAFTS, and Ata-only publish.
 // Nothing is written to Shopify by checkSheet. createDrafts writes DRAFT products only (after a confirm tick).
-// publishBatch (Ata only) makes a draft ACTIVE and puts it on the Online Store, only when it has a picture,
-// central stock in GTech, and alt text.
+// publishBatch makes a draft ACTIVE and puts it on the Online Store, only when it has a picture, central stock in GTech
+// and alt text. Every write goes through lib/live/shopify-write.ts, which checks the person and keeps the log.
 
 const pkt = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
 const clean = (v: unknown, max = 300) => String(v == null ? "" : v).trim().slice(0, max);
@@ -330,11 +331,11 @@ async function insertBatch(batch: Omit<Batch, "id">): Promise<number> {
 // Saves the batch header and every product row (the product rows are updated in place, by batch and sheet position).
 async function saveBatch(batch: Batch): Promise<void> {
   await dbUpdate<BatchRow>("app_upload_batches", `id=${eq(batch.id)}`, batchValues(batch));
-  for (let i = 0; i < batch.products.length; i++) {
-    await dbUpdate<ProductRow>("app_upload_products", `batch_id=${eq(batch.id)}&position=${eq(i)}`, productValues(batch.products[i]));
-  }
+  for (let i = 0; i < batch.products.length; i++) await saveProduct(batch.id, i, batch.products[i]);
   invalidateBatchCaches();
 }
+const saveProduct = (batchId: number, position: number, p: UploadProduct) =>
+  dbUpdate<ProductRow>("app_upload_products", `batch_id=${eq(batchId)}&position=${eq(position)}`, productValues(p));
 
 // every batch write here follows Shopify draft or publish writes, so the product state cached by the catalog moves too
 function invalidateBatchCaches() {
@@ -396,6 +397,8 @@ export async function createDrafts(batchId: number, by: string): Promise<{ ok: n
   if (!batch) return { error: "Batch not found." };
   if (await batchRejection(batch.id)) return { error: REJECTED_NOTE };
   if (batch.status !== "checked") return { error: `This batch is already ${batch.status}.` };
+  // Without the log no draft can be made, and a batch whose drafts were started cannot be started again: look first.
+  if (!(await listChanges({ limit: 1 }))) return { error: SHOPIFY_SETUP_NOTE };
   // Take the batch before writing anything to Shopify: only one request can set drafted_at on a checked batch, so a
   // second press (or a second person) is refused here and cannot create the same drafts again. A run that stops half
   // way keeps the mark on purpose: some drafts may already be in Shopify, so the sheet has to be checked again.
@@ -404,7 +407,7 @@ export async function createDrafts(batchId: number, by: string): Promise<{ ok: n
   if (!claimed.length) return { error: DRAFTS_TAKEN_NOTE };
   let ok = 0;
   let failed = 0;
-  for (const p of batch.products) {
+  for (const [i, p] of batch.products.entries()) {
     if (p.status !== "ready" || p.shopify_id) continue;
     try {
       const clash = await shopifyClashes(p);
@@ -415,128 +418,121 @@ export async function createDrafts(batchId: number, by: string): Promise<{ ok: n
       failed++;
       continue;
     }
-    let createdId: string | null = null;
-    try {
-      const withOption = !(p.sizes.length === 1 && NO_OPTION.test(p.sizes[0].size));
-      const metafields: { namespace: string; key: string; type: string; value: string }[] = [{ namespace: "my_fields", key: "design_code", type: "single_line_text_field", value: p.design }];
-      if (p.fabric) metafields.push({ namespace: "custom", key: "fabric", type: "single_line_text_field", value: p.fabric });
-      const desc = p.ai?.description || p.description_in || "";
-      const seoDesc = p.ai?.seo_description || "";
-      const c = await shopifyGraph<{ productCreate: { product: { id: string; handle: string; variants: { nodes: { id: string }[] } } | null; userErrors: { field?: string[]; message: string }[] } }>(
-        "mutation($p:ProductCreateInput!){productCreate(product:$p){product{id handle variants(first:1){nodes{id}}} userErrors{field message}}}",
-        {
-          p: {
-            title: p.title,
-            vendor: "MENDEEZ",
-            productType: p.product_type,
-            tags: p.tags,
-            status: "DRAFT",
-            descriptionHtml: desc ? "<p>" + desc.replace(/[<>&]/g, (ch) => HTML_ESCAPE[ch] ?? ch) + "</p>" : "",
-            seo: { title: clean("Buy " + p.title + " Online in Pakistan from Mendeez", 255), description: clean(seoDesc, 320) },
-            metafields,
-            ...(withOption ? { productOptions: [{ name: "Size", values: p.sizes.map((x) => ({ name: x.size })) }] } : {}),
-          },
-        },
-      );
-      uErr(c.productCreate);
-      const prod = c.productCreate.product;
-      if (!prod) throw new Error("Shopify did not return the product");
-      createdId = prod.id;
-      const vin = (x: { barcode: string }) => ({
-        price: String(p.price),
-        ...(p.compare_at ? { compareAtPrice: String(p.compare_at) } : {}),
-        barcode: x.barcode,
-        inventoryPolicy: "DENY",
-        inventoryItem: { sku: x.barcode, tracked: true },
-      });
-      if (withOption) {
-        const v = await shopifyGraph<{ productVariantsBulkCreate: { userErrors: { field?: string[]; message: string }[] } }>(
-          "mutation($id:ID!,$v:[ProductVariantsBulkInput!]!){productVariantsBulkCreate(productId:$id,variants:$v,strategy:REMOVE_STANDALONE_VARIANT){userErrors{field message}}}",
-          { id: prod.id, v: p.sizes.map((x) => ({ ...vin(x), optionValues: [{ optionName: "Size", name: x.size }] })) },
-        );
-        uErr(v.productVariantsBulkCreate);
-      } else {
-        const v = await shopifyGraph<{ productVariantsBulkUpdate: { userErrors: { field?: string[]; message: string }[] } }>(
-          "mutation($id:ID!,$v:[ProductVariantsBulkInput!]!){productVariantsBulkUpdate(productId:$id,variants:$v){userErrors{field message}}}",
-          { id: prod.id, v: [{ id: prod.variants.nodes[0].id, ...vin(p.sizes[0]) }] },
-        );
-        uErr(v.productVariantsBulkUpdate);
-      }
-      p.shopify_id = prod.id;
-      p.handle = prod.handle;
+    const oneSize = p.sizes.length === 1 && NO_OPTION.test(p.sizes[0].size);
+    const metafields: DraftInput["metafields"] = [{ namespace: "my_fields", key: "design_code", type: "single_line_text_field", value: p.design }];
+    if (p.fabric) metafields.push({ namespace: "custom", key: "fabric", type: "single_line_text_field", value: p.fabric });
+    const desc = p.ai?.description || p.description_in || "";
+    const made = await createDraft(by, {
+      batch: batch.id,
+      row: p.key,
+      draft: {
+        title: p.title,
+        productType: p.product_type,
+        tags: p.tags,
+        descriptionHtml: desc ? "<p>" + desc.replace(/[<>&]/g, (ch) => HTML_ESCAPE[ch] ?? ch) + "</p>" : "",
+        seo: { title: clean("Buy " + p.title + " Online in Pakistan from Mendeez", 255), description: clean(p.ai?.seo_description || "", 320) },
+        metafields,
+        variants: p.sizes.map((x) => ({ size: oneSize ? "" : x.size, barcode: x.barcode, price: p.price, compareAt: p.compare_at })),
+      },
+    });
+    if (made.ok) {
+      p.shopify_id = made.target;
+      p.handle = String(made.live?.handle || "") || undefined;
       p.status = "draft";
+      p.note = made.note;
       ok++;
-    } catch (e) {
+    } else {
       p.status = "failed";
-      p.error = errText(e);
+      p.error = made.error;
       failed++;
-      // never leave a half-made draft: remove the draft this run just created
-      if (createdId) {
-        try {
-          const del = await shopifyGraph<{ productDelete: { userErrors: { field?: string[]; message: string }[] } }>(
-            "mutation($i:ProductDeleteInput!){productDelete(input:$i,synchronous:true){deletedProductId userErrors{field message}}}",
-            { i: { id: createdId } },
-          );
-          uErr(del.productDelete);
-          p.error += " (the half-made draft was removed)";
-        } catch {
-          p.error += ` (the half-made draft could not be removed: delete "${p.title}" in Shopify)`;
-        }
-      }
     }
+    // saved one by one: a run that stops half way still knows which drafts it made
+    await saveProduct(batch.id, i, p);
   }
   batch.status = "drafts";
   batch.drafted_at = stamp;
   batch.drafted_by = by;
   await saveBatch(batch);
-  await logPublish({ kind: "uploader_drafts", batch: batch.id, by, ok, failed });
   return { ok, failed };
 }
 
-// ---- PUBLISH (Ata only, checked by the action): each draft needs a picture, central stock and alt text ----------------------
+// ---- PUBLISH (the engine checks who may): each draft needs a picture, central stock and alt text ----------------------------
 export async function publishBatch(batchId: number, by: string): Promise<{ published: number; left: number } | { error: string }> {
+  const first = await getBatch(batchId);
+  if (!first) return { error: "Batch not found." };
+  if (await batchRejection(first.id)) return { error: REJECTED_NOTE };
+  if (first.status !== "drafts") return { error: `This batch is ${first.status}, not waiting for publishing.` };
+
+  // Take the batch before anything is written: one press holds it until it is finished, so a second press (or a second
+  // person) is refused. A run that died lets go after SHOPIFY_STUCK_MS.
+  const free = `(publishing_at.is.null,publishing_at.lt."${new Date(Date.now() - SHOPIFY_STUCK_MS).toISOString()}")`;
+  let claimed: BatchRow[];
+  try {
+    claimed = await dbUpdate<BatchRow>("app_upload_batches", `id=${eq(batchId)}&status=eq.drafts&or=${encodeURIComponent(free)}`, { publishing_at: new Date().toISOString(), publishing_by: by });
+  } catch (e) {
+    console.error("[uploader] batch not claimed:", errText(e));
+    return { error: SHOPIFY_SETUP_NOTE };
+  }
+  if (!claimed.length) return { error: PUBLISH_TAKEN_NOTE };
+  try {
+    return await publishClaimed(batchId, by);
+  } finally {
+    await dbUpdate("app_upload_batches", `id=${eq(batchId)}`, { publishing_at: null, publishing_by: null }).catch((e) => console.error("[uploader] batch not let go:", errText(e)));
+  }
+}
+
+async function publishClaimed(batchId: number, by: string): Promise<{ published: number; left: number } | { error: string }> {
+  // read again now that nobody else can publish it: the first read may be from before another press finished
   const batch = await getBatch(batchId);
-  if (!batch) return { error: "Batch not found." };
-  if (await batchRejection(batch.id)) return { error: REJECTED_NOTE };
-  if (batch.status !== "drafts") return { error: `This batch is ${batch.status}, not waiting for publishing.` };
-  const drafts = batch.products.filter((p) => p.status === "draft" && p.shopify_id);
-  if (!drafts.length) return { error: "No drafts are left to publish in this batch." };
+  const drafts = [...(batch?.products.entries() ?? [])].filter(([, p]) => p.status === "draft" && p.shopify_id);
+  if (!batch || !drafts.length) return { error: "No drafts are left to publish in this batch." };
 
   let central: Map<string, number>;
   try {
-    central = await centralUnitsByBarcode(drafts.flatMap((p) => p.sizes.map((x) => x.barcode)));
+    central = await centralUnitsByBarcode(drafts.flatMap(([, p]) => p.sizes.map((x) => x.barcode)));
   } catch (e) {
     return { error: "GTech central stock could not be read, so nothing was published: " + errText(e) };
   }
 
   let live = 0;
-  for (const p of drafts) {
+  for (const [i, p] of drafts) {
     try {
-      const d = await shopifyGraph<{ product: { status: string; title: string; productType: string; media: { nodes: ImageMedia[] } } | null }>(
-        "query($id:ID!){product(id:$id){status title productType media(first:20){nodes{id alt mediaContentType}}}}",
-        { id: p.shopify_id },
-      );
-      const pr = d.product;
-      if (!pr) throw new Error("No longer in Shopify");
-      const imgs = pr.media.nodes.filter((m) => m.mediaContentType === "IMAGE");
-      if (!imgs.length) { p.note = "No picture yet: add it in Shopify, then publish again"; continue; }
-      const units = p.sizes.reduce((a, x) => a + (central.get(x.barcode) || 0), 0);
-      if (units < 1) { p.note = "No central stock in GTech for these sizes: publish again when the stock is in"; continue; }
-      const alt = await fillMissingAlt(imgs, pr.title, pr.productType);
-      if (!alt.ok) { p.note = alt.error; continue; }
-      await setActiveAndPublishOnline(p.shopify_id!, true);
-      p.status = "live";
-      p.live_at = pkt();
-      p.note = "";
-      live++;
-      await logPublish({ kind: "uploader_publish", batch: batch.id, product: p.shopify_id, handle: p.handle, title: pr.title, by });
+      p.note = await publishRow(batch.id, p, central, by);
+      if (p.status === "live") live++;
     } catch (e) {
       p.note = errText(e);
     }
+    await saveProduct(batch.id, i, p);
   }
   const left = batch.products.filter((p) => p.status === "draft").length;
   batch.status = left ? "drafts" : "live";
-  batch.approval = { by, at: pkt() };
+  // the stamp says who put something on the website, so a press that published nothing leaves it as it was
+  if (live) batch.approval = { by, at: pkt() };
   await saveBatch(batch);
   return { published: live, left };
+}
+
+/** Publishes one draft and marks it live. Returns the note to show on its row: why it stayed a draft, or "". */
+async function publishRow(batchId: number, p: UploadProduct, central: Map<string, number>, by: string): Promise<string> {
+  const d = await shopifyGraph<{ product: { title: string; updatedAt: string; media: { nodes: ImageMedia[] } } | null }>(
+    "query($id:ID!){product(id:$id){title updatedAt media(first:20){nodes{id alt mediaContentType}}}}",
+    { id: p.shopify_id },
+  );
+  if (!d.product) return "No longer in Shopify";
+  if (!d.product.media.nodes.some((m) => m.mediaContentType === "IMAGE")) return "No picture yet: add it in Shopify, then publish again";
+  if (p.sizes.reduce((a, x) => a + (central.get(x.barcode) || 0), 0) < 1) return "No central stock in GTech for these sizes: publish again when the stock is in";
+  const done = await publishProduct(by, { id: p.shopify_id!, title: d.product.title, seen: d.product.updatedAt, batch: batchId });
+  if (!done.ok) return done.error;
+  p.status = "live";
+  p.live_at = pkt();
+  return done.note;
+}
+
+/** After an undo in Shopify, the row in the batch says so too: a product taken off the website is a draft again. */
+export async function markUndone(change: { kind: ShopifyKind; target: string; batch_id: number | null }): Promise<void> {
+  if (!change.batch_id) return;
+  const back = change.kind === "publish" ? { status: "draft", live_at: null, note: "Taken off the website again (undo)" } : { status: "failed", error: "The draft was deleted again (undo)" };
+  await dbUpdate("app_upload_products", `batch_id=${eq(change.batch_id)}&shopify_id=${eq(change.target)}`, back);
+  if (change.kind === "publish") await dbUpdate("app_upload_batches", `id=${eq(change.batch_id)}&status=eq.live`, { status: "drafts" });
+  invalidateBatchCaches();
 }
