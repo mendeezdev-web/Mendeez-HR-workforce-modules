@@ -1,16 +1,12 @@
 import { cronAuthorized } from "@/lib/cron/auth";
-import { runPromoteMonth } from "@/lib/cron/run-promote-month";
+import { promoteMonthReply } from "@/lib/cron/run-promote-month";
 
 export const dynamic = "force-dynamic";
 
-// Scheduled daily at 00:10 Pakistan time (19:10 UTC). Idempotent, so a missed day heals on the next run.
+// Supabase Cron calls this every day at 00:10 Pakistan time, 19:10 UTC (scripts/sql/cron-promote-month.sql). It writes
+// only on the first run of a month; every later run finds the month active. Runbook: docs/promote-month-runbook.md.
 export async function GET(req: Request) {
   if (!cronAuthorized(req)) return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  try {
-    const result = await runPromoteMonth();
-    return Response.json({ ok: true, ...result });
-  } catch (e) {
-    const error = e instanceof Error ? e.message : "promote-month failed";
-    return Response.json({ ok: false, error }, { status: 502 });
-  }
+  const { status, body } = await promoteMonthReply();
+  return Response.json(body, { status });
 }

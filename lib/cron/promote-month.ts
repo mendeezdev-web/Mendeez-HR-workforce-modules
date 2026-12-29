@@ -48,6 +48,25 @@ export function planPromotion(targets: Targets, month: string, stamp: string): P
   };
 }
 
+/**
+ * What is wrong with a month's targets, in plain sentences for the phone. Empty when the month is approved and every shop
+ * and online has a target. scripts/sql/promote-month-check.sql shows the same thing shop by shop.
+ */
+export function monthProblems(targets: Targets, month: string): string[] {
+  const row = targets.months?.[month];
+  if (!row) return [`There are no targets for ${month}.`];
+  const problems: string[] = [];
+  if (!monthUsable(row)) problems.push(`${month} is not approved, and nobody has set it.`);
+  else if (row.approved !== true) problems.push(`${month} is set but not approved.`);
+  else if (row.ecom?.status === "set") problems.push("The online target is set but not approved.");
+
+  const has = new Set((row.retail?.stores ?? []).filter((s) => Number(s.target) > 0).map((s) => s.code));
+  const missing = Object.entries(targets.store_map ?? {}).filter(([code]) => !has.has(code)).map(([, name]) => name);
+  if (!(Number(row.ecom?.target) > 0)) missing.push("Online");
+  if (missing.length) problems.push(`No target for: ${missing.join(", ")}.`);
+  return problems;
+}
+
 // Pakistan time is UTC+5 with no daylight saving.
 export function pakistanNow(now: Date): { month: string; stamp: string } {
   const pk = new Date(now.getTime() + 5 * 3600_000).toISOString();
