@@ -70,7 +70,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
       <ReadMore
         className="mt-3 text-sm text-muted-foreground"
         lines={2}
-        text="HBL and HMB, reconciled three ways. The bank statement (uploaded under Statements; until one covers the dates, finance's bank book stands in for it, and says so) against GTech's bank ledger (receipt vouchers, payment vouchers, and journal lines on 01020110020002 and 01020110020005, with the GTech customer each receipt was credited to), against the shops' Cash Deposits and Card Settlements from My Outlet > Cash, and against finance's own bank book. Nothing is posted to GTech. A side that cannot be read shows blank, never an estimate."
+        text="Each bank, reconciled three ways. The bank statement (uploaded under Statements; until one covers the dates, finance's bank book stands in for it, and says so) against GTech's bank ledger (receipt vouchers, payment vouchers, and journal lines on 01020110020002 and 01020110020005, with the GTech customer each receipt was credited to), against the shops' Cash Deposits and Card Settlements from My Outlet > Cash, and against finance's own bank book. Nothing is posted to GTech. A side that cannot be read shows blank, never an estimate."
       />
       <LinkTabs label="Bank views" items={BANK_VIEWS.map((v) => ({ href: href({ view: v.id, page: undefined }), label: v.label, current: v.id === view }))} />
       {q.error ? <Alert variant="error" className="mt-4"><AlertDescription className="text-inherit">{q.error}</AlertDescription></Alert> : null}
@@ -752,7 +752,7 @@ async function OldDashboardPreview({ href }: { href: (x: Record<string, string |
             ) : p.statements.map((x) => (
               <TableRow key={x.file}>
                 <TableCell>{x.file}</TableCell>
-                <TableCell>{x.account ? bankOf(x.account)?.short : <span className="text-red-700">not HBL or HMB: left out</span>}</TableCell>
+                <TableCell>{x.account ? bankOf(x.account)?.short : <span className="text-red-700">not one of our banks: left out</span>}</TableCell>
                 <TableCell>{x.from}</TableCell><TableCell>{x.to}</TableCell>
                 <TableCell className="text-right tabular-nums">{x.rows.length}</TableCell>
                 <TableCell className="text-right tabular-nums">{x.account ? x.fresh : ""}</TableCell>

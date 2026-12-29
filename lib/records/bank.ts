@@ -2,7 +2,7 @@
 // and bankbook.js). Server-only. Every read throws when Supabase cannot be read, so a page shows an error, not zeros.
 // The columns ref / balance / note / seq and the table app_bank_book were added later: until they are
 // set up, the reads below fail with a message that says so.
-import { BANKS, BANK_OPENING_KEY, SUPABASE_PAGE } from "@/lib/constants";
+import { BANKS, BANK_IMPORT_MAX, BANK_OPENING_KEY, SUPABASE_PAGE } from "@/lib/constants";
 import type { AccountRow, BankId, BankOpenings, BookEntry, BookRow, LineRow, ParsedRow, StatementLine } from "@/lib/types";
 import { createHash } from "node:crypto";
 import { dbInsert, dbInsertIgnore, dbSelect, dbUpdate, eq } from "@/lib/api/db";
@@ -98,7 +98,9 @@ export function fingerprints(rows: Pick<ParsedRow, "date" | "credit" | "debit" |
 
 /** Adds the statement rows not already kept (fingerprint), in file order. Returns what was added and skipped. */
 export async function importStatementRows(account: BankId, rows: (ParsedRow & { note?: string })[], file: string, by: string) {
-  if (!bankOf(account)) throw new Error("Pick HBL or HMB");
+  if (!bankOf(account)) throw new Error("Pick the bank");
+  // saying so is better than quietly leaving the last lines out
+  if (rows.length > BANK_IMPORT_MAX) throw new Error(`The file has ${rows.length.toLocaleString("en-PK")} lines and one import takes ${BANK_IMPORT_MAX.toLocaleString("en-PK")}. Split it by month. Nothing was saved`);
   return guarded(async () => {
     const existing = await allRows<{ id: string; seq: number }>("app_bank_lines", `select=id,seq&account_id=${eq(account)}&order=id.asc`);
     const seen = new Set(existing.map((l) => l.id));
@@ -106,9 +108,8 @@ export async function importStatementRows(account: BankId, rows: (ParsedRow & { 
     const fresh: object[] = [];
     let dup = 0;
     const now = new Date().toISOString();
-    const kept = rows.slice(0, 5000);
-    const ids = fingerprints(kept);
-    for (const [i, r] of kept.entries()) {
+    const ids = fingerprints(rows);
+    for (const [i, r] of rows.entries()) {
       const id = ids[i];
       if (seen.has(id)) { dup++; continue; }
       seen.add(id);

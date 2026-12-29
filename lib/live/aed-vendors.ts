@@ -13,7 +13,7 @@
 import { AED_KEY, AED_MAX_ROWS, AED_PER_USD, MERCHANTS } from "@/lib/constants";
 import type { AedDoc, AedLine, AedPlatform, AedRate, AedRow, AedVendor, AedVendorSummary, ReviewAction } from "@/lib/types";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
-import { isDay } from "@/lib/live/card-entries";
+import { isDay, isOwnEntry } from "@/lib/live/card-entries";
 
 export class AedConflict extends Error {}
 
@@ -190,22 +190,26 @@ export async function importStatement(vendor: string, lines: StatementLine[], by
   return { added, skipped, refused };
 }
 
-export async function reviewRows(ids: string[], action: ReviewAction, by: string, question = ""): Promise<number> {
+/** Finance's decision on rows. A row this person entered, uploaded or changed is left for somebody else, as on the card entries. */
+export async function reviewRows(ids: string[], action: ReviewAction, by: string, email: string, question = ""): Promise<{ n: number; own: number }> {
   const want = new Set(ids);
   const q = text(question, 200);
   if (action === "query" && !q) throw new Error("Write the question for the e-commerce team.");
   let n = 0;
+  let own = 0;
   await change(by, (doc) => {
+    n = own = 0;
     const rows = doc.rows.map((x) => {
       if (!want.has(x.id) || x.deleted_at) return x;
+      if (isOwnEntry(x, email)) { own++; return x; }
       if (action === "review" && !x.reviewed_at) { n++; return { ...x, reviewed_by: by, reviewed_at: now(), query: undefined, query_by: undefined }; }
       if (action === "reopen" && x.reviewed_at) { n++; return { ...x, reviewed_by: undefined, reviewed_at: undefined }; }
       if (action === "query" && !x.reviewed_at) { n++; return { ...x, query: q, query_by: by }; }
       return x;
     });
-    return n ? { ...doc, rows } : "Nothing to change: the row is already in that state.";
+    return n ? { ...doc, rows } : own ? "You entered or changed this, so somebody else in finance reviews it." : "Nothing to change: the row is already in that state.";
   });
-  return n;
+  return { n, own };
 }
 
 // ---------- the ledger ----------

@@ -78,6 +78,7 @@ describe("checkAuditedDoc", () => {
   it("refuses a repeated month and a malformed month", () => {
     expect(checkAuditedDoc({ ...good, monthly: { ...good.monthly, month: ["2026-05", "2026-05"] } }).ok).toBe(false);
     expect(checkAuditedDoc({ ...good, monthly: { ...good.monthly, month: ["May 2026", "2026-05"] } }).ok).toBe(false);
+    expect(checkAuditedDoc({ ...good, monthly: { ...good.monthly, month: ["2026-13", "2026-05"] } }).ok).toBe(false);
   });
 });
 

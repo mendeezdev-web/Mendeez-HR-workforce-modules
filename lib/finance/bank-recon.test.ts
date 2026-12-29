@@ -189,6 +189,8 @@ describe("bank book", () => {
     const base = { account: "hbl", date: "2026-11-05", mode: "in", type: "cash_deposit", dept: "atrium", gl_code: "01020030010001", amount: "1,000" };
     expect(checkEntry(base, {}, gl, "2026-12-01")).toMatchObject({ entry: { amount: 1000, gl_name: "Trade Debtors" } });
     expect(checkEntry({ ...base, mode: "out" }, {}, gl, "2026-12-01")).toHaveProperty("error");
+    expect(checkEntry({ ...base, type: "constructor" }, {}, gl, "2026-12-01")).toHaveProperty("error");
+    expect(checkEntry({ ...base, dept: "constructor" }, {}, gl, "2026-12-01")).toHaveProperty("error");
     expect(checkEntry({ ...base, date: "2026-12-02" }, {}, gl, "2026-12-01")).toHaveProperty("error");
     expect(checkEntry(base, { hbl: { date: "2026-11-06", amount: 1 } }, gl, "2026-12-01")).toHaveProperty("error");
     expect(checkEntry({ ...base, gl_code: "01020110020002" }, {}, [], "2026-12-01")).toHaveProperty("error");

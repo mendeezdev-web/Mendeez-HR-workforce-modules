@@ -30,9 +30,11 @@ export function bridgeDoc(raw: unknown): BridgeDoc {
 export type SaveError = "month" | "money";
 
 export function saveBridge(doc: BridgeDoc, month: string, output: unknown, input: unknown, by: string, at: string): { ok: true; doc: BridgeDoc } | { ok: false; error: SaveError } {
-  if (!/^\d{4}-\d{2}$/.test(month)) return { ok: false, error: "month" };
-  const o = Number(String(output ?? "").replace(/,/g, ""));
-  const i = Number(String(input ?? "").replace(/,/g, ""));
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { ok: false, error: "month" };
+  // a box left blank is not a zero: it would be saved as a real figure and end the estimate
+  const typed = (v: unknown) => { const t = String(v ?? "").replace(/[,\s]/g, ""); return t === "" ? NaN : Number(t); };
+  const o = typed(output);
+  const i = typed(input);
   if (!Number.isFinite(o) || !Number.isFinite(i) || o < 0 || i < 0) return { ok: false, error: "money" };
   return { ok: true, doc: { ...doc, months: { ...doc.months, [month]: { output: Math.round(o), input: Math.round(i), updated_by: by, updated_at: at, source: "typed on the dashboard" } } } };
 }
@@ -97,5 +99,5 @@ export function bridgeRows(audited: AuditedMonth[], doc: BridgeDoc, ledger: Reco
 
 export const SAVE_ERROR_TEXT: Record<SaveError, string> = {
   month: "That is not a month.",
-  money: "Output GST and input GST must be amounts of zero or more.",
+  money: "Type both output GST and input GST: amounts of zero or more. Nothing was saved.",
 };

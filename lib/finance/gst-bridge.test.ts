@@ -41,6 +41,10 @@ describe("gst bridge", () => {
     const r = saveBridge(bridgeDoc(null), "2026-06", "3,097,137", "1724037", "finance1", "t");
     expect(r.ok && r.doc.months["2026-06"]).toMatchObject({ output: 3097137, input: 1724037, updated_by: "finance1" });
     expect(saveBridge(bridgeDoc(null), "June", 1, 1, "f", "t")).toEqual({ ok: false, error: "month" });
+    expect(saveBridge(bridgeDoc(null), "2026-13", 1, 1, "f", "t")).toEqual({ ok: false, error: "month" });
+    // a blank box is not a zero
+    expect(saveBridge(bridgeDoc(null), "2026-06", "", "5", "f", "t")).toEqual({ ok: false, error: "money" });
+    expect(saveBridge(bridgeDoc(null), "2026-06", "0", "5", "f", "t").ok).toBe(true);
     expect(saveBridge(bridgeDoc(null), "2026-06", -1, 1, "f", "t")).toEqual({ ok: false, error: "money" });
     expect(saveBridge(bridgeDoc(null), "2026-06", "abc", 1, "f", "t")).toEqual({ ok: false, error: "money" });
   });

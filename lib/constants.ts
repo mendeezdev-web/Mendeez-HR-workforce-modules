@@ -1889,6 +1889,9 @@ export const SIDE_LABEL: Record<BankSide, string> = {
   gtech: `${NO_STATEMENT} (shown from GTech's bank ledger vouchers)`,
 };
 
+/** The most statement lines one import takes. */
+export const BANK_IMPORT_MAX = 5000;
+
 /** app_config document: the opening balance of each bank. */
 export const BANK_OPENING_KEY = "bank_opening";
 

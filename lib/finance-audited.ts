@@ -86,7 +86,7 @@ export function checkAuditedDoc(doc: unknown): AuditedCheck {
   const seen = new Set<string>();
   for (const m of months) {
     const s = String(m ?? "");
-    if (!/^\d{4}-\d{2}$/.test(s)) return { ok: false, error: `A month is not YYYY-MM: "${s}".` };
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(s)) return { ok: false, error: `A month is not YYYY-MM: "${s}".` };
     if (seen.has(s)) return { ok: false, error: `The month ${s} appears twice.` };
     seen.add(s);
   }

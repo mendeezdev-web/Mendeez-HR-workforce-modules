@@ -25,7 +25,7 @@ export async function importStatementAction(formData: FormData) {
   const email = await requireFinanceWrite();
   const back = keep(formData);
   const account = String(formData.get("bank") || "") as BankId;
-  if (!bankOf(account)) go({ ...back, error: "Pick HBL or HMB." });
+  if (!bankOf(account)) go({ ...back, error: "Pick the bank." });
   const parsed = parseStatement(String(formData.get("csv") || ""));
   if (!parsed.rows.length) go({ ...back, error: "No usable lines: the statement needs its header row, then lines with a date and a debit or credit." });
   let r = { added: 0, duplicates: 0 };

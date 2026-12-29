@@ -226,13 +226,13 @@ export function checkEntry(
   const open = opening[bank.id];
   if (open && date < open.date) return { error: `${bank.short} opens on ${open.date}: an earlier date is before the opening balance` };
   const mode = s(b.mode, 4) as Mode;
-  if (!(mode in MODES)) return { error: "Pick Incoming Receipt or Outgoing Payment" };
+  if (!Object.hasOwn(MODES, mode)) return { error: "Pick Incoming Receipt or Outgoing Payment" };
   const type = s(b.type, 24);
-  const td = TYPES[type];
+  const td = Object.hasOwn(TYPES, type) ? TYPES[type] : undefined;
   if (!td) return { error: "Pick the transaction type" };
   if (td.mode && td.mode !== mode) return { error: `${td.label} is ${td.mode === "in" ? "an Incoming Receipt" : "an Outgoing Payment"}: check the mode` };
   const dept = s(b.dept, 16);
-  if (!DEPTS[dept]) return { error: "Pick the department" };
+  if (!Object.hasOwn(DEPTS, dept)) return { error: "Pick the department" };
   const code = s(b.gl_code, 20).match(/^\d{6,}/)?.[0] || "";
   const acc = gl.find((x) => x.code === code);
   if (gl.length && !acc) return { error: `Pick the ${mode === "in" ? "Incoming Receipt" : "Outgoing"} GL from the GTech list` };
