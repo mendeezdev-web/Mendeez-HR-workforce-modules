@@ -604,12 +604,13 @@ export type MonthRow = {
   approved?: boolean;
   set_by?: string;
   activated_at?: string;
-  retail?: { total?: number };
-  ecom?: { target?: number };
+  retail?: { total?: number; stores?: { code: string; target?: number }[] };
+  ecom?: { target?: number; status?: string };
   [key: string]: unknown;
 };
 
 export type Targets = {
+  store_map?: Record<string, string>;
   months?: Record<string, MonthRow>;
   updated?: string;
   [key: string]: unknown;
@@ -675,7 +676,10 @@ export type Digest = {
 
 export type PromoteResult =
   | { action: "none"; reason: string }
-  | { action: "activated"; month: string; retail_total: number; ecom: number; closed: string[]; pushed: boolean };
+  | { action: "activated"; month: string; retail_total: number; ecom: number; closed: string[]; problems: string[]; pushed: boolean };
+
+/** What a cron route answers: the HTTP status and the JSON body. */
+export type CronReply = { status: number; body: Record<string, unknown> };
 
 // ---- lib/demand-rules ----
 
