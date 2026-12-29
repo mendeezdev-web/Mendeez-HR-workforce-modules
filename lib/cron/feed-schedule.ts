@@ -29,7 +29,8 @@ import { getGtechStockSummary } from "@/lib/live/gtech-demand";
 import { getNewCustomers } from "@/lib/live/new-customers";
 import { customerWindow, getRetailCustomers, readCustomerPeriod } from "@/lib/live/retail-customers";
 import { discountWindow, getRetailDiscount, readDiscountPeriod } from "@/lib/live/retail-discount";
-import { getRetailReport, readReportQuery } from "@/lib/live/retail-reports";
+import { getOnlineMonth } from "@/lib/live/online-days";
+import { getBillHours, getRetailReport, readReportQuery } from "@/lib/live/retail-reports";
 import { getRetailStock, readStockQuery } from "@/lib/live/retail-stock";
 import { getSelfAuditIndex } from "@/lib/live/self-audit-feed";
 import { getShopCash } from "@/lib/live/shop-cash-feed";
@@ -43,7 +44,7 @@ import { getBoard } from "@/lib/live/ecom-board";
 import { getCustomers } from "@/lib/live/customers";
 import { gtechBankTxns, gtechLedgerTotals } from "@/lib/live/bank-recon";
 import { loadCampaigns } from "@/lib/live/ecom-campaigns";
-import { getEcomSnapshot } from "@/lib/live/ecom-report-snapshot";
+import { getEcomSnapshot, getOnlineHours } from "@/lib/live/ecom-report-snapshot";
 import { loadReturns } from "@/lib/live/ecom-returns";
 import { getSiteHealth } from "@/lib/live/site-health-snapshot";
 import { getFinanceInventory } from "@/lib/live/finance-inventory";
@@ -108,6 +109,9 @@ export const TIERS: Record<FeedTier, { minAgeMinutes: number; jobs: () => Job[] 
       ...PERIODS.map((p) => job(`retail-period:${p}`, () => getRetailPeriod(p))),
       job("retail-compare", getRetailCompare),
       job("retail-today", getRetailToday),
+      job("bill-hours", () => getBillHours(pktToday())),
+      job("online-month", getOnlineMonth),
+      job("online-hours", getOnlineHours),
       job("retail-daily", getRetailDaily),
       job("retail-month", getRetailMonth),
       job("target-progress", getTargetProgress),

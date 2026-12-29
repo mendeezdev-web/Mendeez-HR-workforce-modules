@@ -1,5 +1,5 @@
 import { sqlText } from "@/lib/services/sql";
-import { FRESH_MS_1_MIN, PERIODS, PERIOD_LABEL, SERVE_STALE } from "@/lib/constants";
+import { FRESH_MS_1_MIN, PERIODS, PERIOD_LABEL, SERVE_STALE, SHOPS } from "@/lib/constants";
 import type { CompareShop, RetailCompare, RetailPeriod, RetailPeriodKey, RetailShopDay, ShopRaw, StaffRaw } from "@/lib/types";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
@@ -84,6 +84,8 @@ async function buildPeriod(period: RetailPeriodKey): Promise<RetailPeriod> {
     if (!byLoc.has(loc)) byLoc.set(loc, { loc, b: 0, u: 0, s: 0, disc: 0, bcd: 0, ret: 0 });
     return byLoc.get(loc)!;
   };
+  // a shop that has not sold in the period is listed with 0, not left out
+  for (const s of SHOPS) shop(s.code);
   for (const r of sets[0] || []) {
     const row = shop(String(r.loc));
     row.b = n(r.b);
@@ -117,7 +119,7 @@ async function buildPeriod(period: RetailPeriodKey): Promise<RetailPeriod> {
   const shops = [...byLoc.values()]
     .map((r) => ({
       loc: r.loc,
-      name: names[r.loc] || r.loc,
+      name: names[r.loc] || shopByCode(r.loc)?.name || r.loc,
       bills: r.b,
       units: r.u,
       gross: r.s,

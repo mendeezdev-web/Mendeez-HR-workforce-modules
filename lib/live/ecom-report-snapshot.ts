@@ -1,9 +1,10 @@
-import { BASELINE, CATALOG_NOTE, CUSTOMERS_NOTE, DAY_MS, ECOM_REPORT_SNAPSHOT_BUDGET_MS, EDIT_NOTE, FAIL_TTL_MS, FUNNEL_NOTE, LIVE_TTL_MS, NO_PII_NOTE, NO_SESSIONS_NOTE, PARALLEL, PKT_MS, QB, QL_VERSION, RECON_NOTE, SALES_NOTE, SERVE_STALE, STAGES_NOTE } from "@/lib/constants";
-import type { EcomDaily, EcomDailyRow, EcomFunnel, EcomPeriod, EcomReportSnapshotAgg, EcomReportSnapshotConn, EcomReportSnapshotRow, EcomReportSnapshotTotals, EcomSnapshot, FunnelStage, OrderA, OrderB, OrdersA, SalesQuality } from "@/lib/types";
+import { BASELINE, CATALOG_NOTE, CUSTOMERS_NOTE, DAY_MS, ECOM_REPORT_SNAPSHOT_BUDGET_MS, EDIT_NOTE, FAIL_TTL_MS, FRESH_MS_5_MIN, FUNNEL_NOTE, LIVE_TTL_MS, NO_PII_NOTE, NO_SESSIONS_NOTE, PARALLEL, PKT_MS, QB, QL_VERSION, RECON_NOTE, SALES_NOTE, SERVE_STALE, STAGES_NOTE, TODAY_PATTERN_WEEKS } from "@/lib/constants";
+import type { EcomDaily, EcomDailyRow, OnlineHours, EcomFunnel, EcomPeriod, EcomReportSnapshotAgg, EcomReportSnapshotConn, EcomReportSnapshotRow, EcomReportSnapshotTotals, EcomSnapshot, FunnelStage, OrderA, OrderB, OrdersA, SalesQuality } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
 import { shopifyGraph } from "@/lib/api/shopify";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { cached } from "@/lib/services/cache";
+import { addDays, pktToday } from "@/lib/services/dates";
 
 // E-com report data, built live.
 // Live: Shopify Admin API (120d orders, 30d line items, catalog counts, ShopifyQL sales, sessions and channels) and a
@@ -445,6 +446,32 @@ export async function getEcomDaily(): Promise<EcomDaily | null> {
     console.warn("[ecom-daily] order pull failed:", e instanceof Error ? e.message.slice(0, 160) : "error");
     return null;
   }
+}
+
+/**
+ * Placed orders by the hour they were placed, for today and the same weekday of the eight weeks before it: the same order
+ * pages and the same rule (cancelled orders left out) as the daily totals above, for nine days instead of 120, so it can be
+ * read every few minutes. Throws when Shopify cannot be read.
+ */
+export async function getOnlineHours(): Promise<OnlineHours> {
+  const today = pktToday();
+  return cached(
+    `online-hours:${today}`,
+    FRESH_MS_5_MIN / 1000,
+    async () => {
+      const dates = Array.from({ length: TODAY_PATTERN_WEEKS + 1 }, (_, week) => addDays(today, -7 * week));
+      const days: OnlineHours["days"] = Object.fromEntries(dates.map((d) => [d, { orders: 0, hours: Array<number>(24).fill(0) }]));
+      const searches = dates.map((d) => `test:false created_at:>=${d} created_at:<=${d}`);
+      await eachPageParallel<OrderA>(QA(false), searches, Date.now() + ECOM_REPORT_SNAPSHOT_BUDGET_MS, (o) => {
+        const day = days[pktDayOf(o.createdAt)];
+        if (o.cancelledAt || !day) return;
+        day.orders += 1;
+        day.hours[new Date(Date.parse(o.createdAt) + PKT_MS).getUTCHours()] += Number(o.totalPriceSet?.shopMoney?.amount) || 0;
+      });
+      return { generated: pktStamp(), days };
+    },
+    SERVE_STALE,
+  );
 }
 
 // Builds the full shape. Pass A failing throws, so the whole report is null. Every other source is null by section.

@@ -6,6 +6,7 @@ import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
+import { onlineDaysSql } from "@/lib/live/online-days";
 import { campaignName } from "@/lib/sale-campaign";
 import { addDays, pktToday } from "@/lib/services/dates";
 import { createHash } from "node:crypto";
@@ -75,11 +76,25 @@ function designOk(value: string) {
   return /^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$/.test(value);
 }
 
+function weekdayWeights(raw: Record<string, unknown>) {
+  return Array.from({ length: 7 }, (_, index) => n((raw.weekday_weights as Record<string, unknown> | undefined)?.[String(index)]) || 1);
+}
+
+/**
+ * How much each weekday sells against the others (Sunday first), as this board spreads a month's target over its days.
+ * Today spreads it with the same weights, so both show the same day target. The sale's dates are not used. Null when the
+ * setting could not be read.
+ */
+export async function readWeekdayWeights(): Promise<number[] | null> {
+  const raw = await readAppConfig<Record<string, unknown>>("red_november");
+  return raw ? weekdayWeights(raw) : null;
+}
+
 async function loadConfig(): Promise<RetailSaleConfig | null> {
   const raw = await readAppConfig<Record<string, unknown>>("red_november");
   if (!raw) return null;
   if (!isDay(raw.from) || !isDay(raw.launch) || !isDay(raw.to)) return null;
-  const weights = Array.from({ length: 7 }, (_, index) => n((raw.weekday_weights as Record<string, unknown> | undefined)?.[String(index)]) || 1);
+  const weights = weekdayWeights(raw);
   const months: RetailSaleConfig["months"] = {};
   for (const [month, row] of Object.entries((raw.months || {}) as Record<string, { shops?: unknown; online?: unknown }>)) {
     if (/^\d{4}-\d{2}$/.test(month)) months[month] = { shops: n(row?.shops), online: n(row?.online) };
@@ -243,10 +258,7 @@ async function build(all: RetailSaleConfig, codes?: string[]): Promise<RetailSal
     WHERE s.BillDate>=${sqlText(start)} AND s.BillDate<${sqlText(end)} AND s.Location IN (${shopIn}) ${RETAIL_SALE_GIFT}
     GROUP BY CONVERT(char(10), s.BillDate, 126), s.Location, LTRIM(RTRIM(m.design));
 
-    SELECT CONVERT(char(10), BookingDate, 126) d, COUNT(DISTINCT order_id) orders, CAST(SUM(ISNULL(ItemNetSale,0)) AS bigint) net
-    FROM tbl_oe_orders
-    WHERE BookingDate>=${sqlText(start)} AND BookingDate<${sqlText(end)} ${codes ? "AND 1=0" : ""}
-    GROUP BY CONVERT(char(10), BookingDate, 126);
+    ${onlineDaysSql(start, end, codes ? "AND 1=0" : "")};
   `);
   // assemble() reads the sets in the order sales per day, sales per design, stock, online orders.
   const got = (batch.recordsets || []) as Record<string, unknown>[][];

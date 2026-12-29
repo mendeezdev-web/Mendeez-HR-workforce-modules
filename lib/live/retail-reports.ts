@@ -1,6 +1,6 @@
 import { sqlText } from "@/lib/services/sql";
 import { DATA_FROM, FRESH_MS_1_MIN, MONTH_NAMES, PACK, REPORT_CMPS, REPORT_PERIODS, REPORT_VIEWS, SERVE_STALE, SHOPS, SLOTS } from "@/lib/constants";
-import type { CatRow, DayMetrics, DayShop, HourlyRow, KpiRow, ReportCmp, ReportPeriod, ReportQuery, ReportView, RetailReportsCell, RetailReportsFeed, ScoreRow, ShopMonth, Space, SpaceRow, TargetRow } from "@/lib/types";
+import type { BillHour, CatRow, DayMetrics, DayShop, HourlyRow, KpiRow, ReportCmp, ReportPeriod, ReportQuery, ReportView, RetailReportsCell, RetailReportsFeed, ScoreRow, ShopDaySales, ShopMonth, Space, SpaceRow, TargetRow } from "@/lib/types";
 import { dbSelect } from "@/lib/api/db";
 import { getPool } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
@@ -242,6 +242,40 @@ async function buildFeed(): Promise<RetailReportsFeed> {
   return feed;
 }
 
+/** Every shop's sales by day, from the same feed as the reports. For the day bars on Today, which read nothing of their own. */
+export async function getShopDays(from: string, to: string): Promise<ShopDaySales[]> {
+  const { index } = await loadFeed();
+  const out: ShopDaySales[] = [];
+  for (const [loc, days] of index) for (const [day, row] of days) if (day >= from && day <= to) out.push({ day, loc, net: row.s, bills: row.b });
+  return out;
+}
+
+/**
+ * Every shop's bills by the hour they were rung, for one day and the same weekday of the eight weeks before it. The hourly
+ * report and Today both read this one copy, so GTech is asked once.
+ */
+export async function getBillHours(date: string): Promise<BillHour[]> {
+  if (!isDay(date)) throw new Error("bad-day");
+  return cached(`retail-reports:hours:${date}`, FRESH_MS_1_MIN / 1000, () => buildBillHours(date), SERVE_STALE);
+}
+
+async function buildBillHours(date: string): Promise<BillHour[]> {
+  const list = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((week) => sqlText(addDays(date, -7 * week))).join(",");
+  const db = await getPool();
+  const names = await loadShopNames(db);
+  const request = db.request();
+  request.timeout = 90000;
+  const batch = await request.query(`
+    SELECT CONVERT(varchar(10), CAST(s.BillDate AS date), 23) d, s.Location loc, DATEPART(hour, p.EntryDatetime) h,
+      CAST(SUM(s.NetSale) AS bigint) sales
+    FROM SalesBI s JOIN tblPosMst p ON p.BillNo = s.BillNo
+    WHERE CAST(s.BillDate AS date) IN (${list}) AND p.EntryDatetime IS NOT NULL
+      AND s.Location IN (${LOC_IN}) ${retailExclusion(names)}
+    GROUP BY CONVERT(varchar(10), CAST(s.BillDate AS date), 23), s.Location, DATEPART(hour, p.EntryDatetime)
+  `);
+  return ((batch.recordset || []) as Record<string, unknown>[]).map((row) => ({ day: String(row.d || "").slice(0, 10), loc: String(row.loc || ""), hour: num(row.h), sales: num(row.sales) }));
+}
+
 function codesOf(shop: string, within: string[] | null) {
   return shop ? [shop] : within ?? SHOPS.map((row) => row.code);
 }
@@ -439,26 +473,12 @@ function scoreRows(q: ReportQuery, feed: RetailReportsFeed, targets: Record<stri
 
 async function hourlyRows(q: ReportQuery, feed: RetailReportsFeed, targets: Record<string, Record<string, ShopMonth>>) {
   const date = q.from === q.to ? q.from : q.today;
-  const dates = [date];
-  for (let week = 1; week <= 8; week++) dates.push(addDays(date, -7 * week));
-  const list = dates.filter(isDay).map((day) => sqlText(day)).join(",");
-  const db = await getPool();
-  const names = await loadShopNames(db);
-  const request = db.request();
-  request.timeout = 90000;
-  const batch = await request.query(`
-    SELECT CONVERT(varchar(10), CAST(s.BillDate AS date), 23) d, s.Location loc, DATEPART(hour, p.EntryDatetime) h,
-      CAST(SUM(s.NetSale) AS bigint) sales
-    FROM SalesBI s JOIN tblPosMst p ON p.BillNo = s.BillNo
-    WHERE CAST(s.BillDate AS date) IN (${list}) AND p.EntryDatetime IS NOT NULL
-      AND s.Location IN (${locIn(q)}) ${retailExclusion(names)}
-    GROUP BY CONVERT(varchar(10), CAST(s.BillDate AS date), 23), s.Location, DATEPART(hour, p.EntryDatetime)
-  `);
+  // every shop's hours; the rows below are built only for the shops this report covers
   const byKey = new Map<string, [number, number][]>();
-  for (const row of (batch.recordset || []) as Record<string, unknown>[]) {
-    const key = `${String(row.d || "").slice(0, 10)}|${String(row.loc || "")}`;
+  for (const row of await getBillHours(date)) {
+    const key = `${row.day}|${row.loc}`;
     const listForDay = byKey.get(key) || [];
-    listForDay.push([num(row.h), num(row.sales)]);
+    listForDay.push([row.hour, row.sales]);
     byKey.set(key, listForDay);
   }
   const cum = (rows: [number, number][] | undefined, slot: number) => (rows || []).reduce((total, [hour, sales]) => (hour < slot ? total + sales : total), 0);
