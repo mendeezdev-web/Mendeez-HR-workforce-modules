@@ -750,7 +750,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
       <p className="text-sm text-muted-foreground">Payroll cycle {monthLabel(hr.period)} ({d.meta.scope || "all staff"}),{" "}{uploaded ? `uploaded ${d.meta.generated_at || hr.importedAt} from ${d.meta.file || "the payroll file"}` : `from the payroll file the old dashboard showed, built ${d.meta.generated_at || "—"}`}. {uploaded ? ` Exits and final settlements are not in a payroll file: the exit list stops at ${monthLabel(d.fnf_monthly.at(-1)?.period || "") || "the old file"}.` : ""}{d.meta.edited_at ? ` Changed on this page ${d.meta.edited_at}${d.meta.edited_by ? ` by ${d.meta.edited_by}` : ""}.` : ""}{full ? (
           <>
             {" "}
-            <Link href="/hr/upload" className="underline">Upload payroll</Link>
+            <Link href="/hr/upload" className="underline">Upload payroll</Link> · <Link href="/outlets/commission" className="underline">Commission</Link>
           </>
         ) : null} <Info>{" "}There is no live HR or TimeTrax connection, so this changes when HR uploads the next month. CNIC is not on this page, and bank details are for the HR role only.</Info></p>
       {full ? (

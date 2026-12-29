@@ -1,5 +1,5 @@
 import { rewardNeedsNumber } from "@/lib/shop-cash-rules";
-import { FRESH_MS_5_MIN, NAME_PLACEHOLDERS, PURCHASE_WINDOW_MIN, RM_PAY_KEY, SERVE_STALE } from "@/lib/constants";
+import { FRESH_MS_5_MIN, NAME_PLACEHOLDERS, RM_PAY_KEY, SERVE_STALE } from "@/lib/constants";
 import type { BountyLedgerRow, CommissionBountyRules, CommissionFeed, CommissionFeedBill, CommissionFeedModel, CommissionFeedPack, CommissionManager, CommissionStaff, Meta, Purchase, RawRecord, RmPayDoc, Seller, TillLedgerRow, V2 } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
@@ -29,6 +29,12 @@ import { activeMonth, pakistanNow } from "@/lib/cron/promote-month";
  * The tier is computed on the RAW achievement; the stored `achievement` is floored to 1 dp so a screen can
  * never round up and imply a rung the person was not paid.
  */
+
+/**
+ * Kept here, not in lib/constants.ts, and never sent to a screen: a shop that knows the window can split or time bills
+ * around it.
+ */
+const PURCHASE_WINDOW_MIN = 10;
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -1039,7 +1045,6 @@ export async function getBillsRecent(): Promise<{
   generated: string;
   from: string;
   to: string;
-  window_min: number;
   slabs: { min_bill: number; bonus: number }[];
   purchases: {
     loc: string; shop: string; d: string; cust: string; phone: string; match: string; code: string; name: string; shared: boolean;
@@ -1106,7 +1111,6 @@ FROM tblPosMst WHERE BillDate >= ${sqlText(fmtR)} AND BillDate < ${sqlText(tomor
     generated: pktNow().stamp,
     from: fmtR,
     to: today,
-    window_min: PURCHASE_WINDOW_MIN,
     slabs: (v2.cash_reward?.slabs || []).map((slab) => ({ min_bill: n(slab.min_bill), bonus: n(slab.bonus) })),
     purchases: purchases.map((purchase) => {
       // a purchase is rewarded at the rates of its own month (the archive, when that month has one), not today's

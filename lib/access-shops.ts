@@ -1,9 +1,9 @@
 // Server-side helpers that apply the outlet scope (lib/access-scope.ts) to a signed-in person. They load the regional
 // territories from the targets document. If that config cannot be read, the scope is empty (fails closed).
-import { SHOPS } from "@/lib/constants";
+import { CASH_WRITE_ROLES, SHOPS } from "@/lib/constants";
 import type { AccessShopsShop, Scope } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { shopScopeOf } from "@/lib/access";
+import { person, shopScopeOf } from "@/lib/access";
 
 import { inScope } from "@/lib/access-scope";
 import { readTerritories } from "@/lib/live/targets-config";
@@ -25,6 +25,14 @@ export async function scopeFor(email: string, view = false): Promise<Scope> {
 /** True when this person may see and change the rows of this shop. */
 export async function canSeeShop(email: string, code: string): Promise<boolean> {
   return inScope(await scopeFor(email), code);
+}
+
+/** True when this person writes in this shop's cash book: the shop itself, its area or regional manager, or finance. */
+export async function mayWriteCash(email: string, code: string): Promise<boolean> {
+  const me = person(email);
+  if (!me || !me.active) return false;
+  if (me.shop) return me.role === "outlet" && me.shop === code;
+  return CASH_WRITE_ROLES.has(me.role) && (await canSeeShop(email, code));
 }
 
 /** The shops this person may see, in shop order. If there are none, the person is sent to their phone page. */

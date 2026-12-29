@@ -92,6 +92,7 @@ export function CashNotice({ flag }: { flag: string | undefined }) {
     saved: ["emerald", "Saved to the cash book."],
     "1": ["red", "Check the form. Something was missing or not valid."],
     "2": ["red", "Could not save. Try again in a minute."],
+    cashwho: ["red", "Only the shop itself, its area or regional manager, and finance write in a shop's cash book. Nothing was saved."],
     date: ["red", "The day must be a date, not in the future."],
     amount: ["red", "The amount must be a whole number of rupees."],
     ref: ["red", "A deposit needs its bank reference."],

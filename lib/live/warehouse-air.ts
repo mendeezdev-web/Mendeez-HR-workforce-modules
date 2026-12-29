@@ -1,5 +1,5 @@
 import { ECOM, FRESH_MS_1_MIN, SERVE_STALE, WAREHOUSE_AIR_FLAGS, WAREHOUSE_AIR_LOOKBACK } from "@/lib/constants";
-import type { Saved, WarehouseAirPack, WarehouseAirRow } from "@/lib/types";
+import type { Saved, SavedAirRow, WarehouseAirPack, WarehouseAirRow } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
 import { loadShopNames } from "@/lib/live/retail-scope";
@@ -79,10 +79,25 @@ function flagOf(age: number): WarehouseAirRow["flag"] {
   return "transit";
 }
 
+/** The rows without what the pieces cost: the warehouse and the shops see pieces only. */
+function piecesOnly(rows: SavedAirRow[]): Saved[] {
+  return rows.map((row) => {
+    const seen: Partial<SavedAirRow> = { ...row };
+    delete seen.cost;
+    return seen as Saved;
+  });
+}
+
 /** the raw in-air rows, shared with the outlet transfer tab */
 export async function getAirRows() {
   const pack = await load();
-  return { refreshed: pack?.refreshed || "", lookback: pack?.lookback || WAREHOUSE_AIR_LOOKBACK, rows: pack?.rows || ([] as Saved[]) };
+  return { refreshed: pack?.refreshed || "", lookback: pack?.lookback || WAREHOUSE_AIR_LOOKBACK, rows: piecesOnly(pack?.rows || []) };
+}
+
+/** What each transfer in the air cost, by issue number. For the CEO's escalation list only; null when GTech could not be read. */
+export async function getAirCosts(): Promise<Map<string, number> | null> {
+  const pack = await load();
+  return pack ? new Map(pack.rows.map((row) => [row.issue, row.cost || 0])) : null;
 }
 
 function options(rows: Saved[], key: "fromCode" | "toCode", label: "from" | "to") {
@@ -105,12 +120,12 @@ export async function getWarehouseAir(raw: { flag?: string; from?: string; to?: 
   const flag = (WAREHOUSE_AIR_FLAGS as readonly string[]).includes(raw.flag || "") ? raw.flag as (typeof WAREHOUSE_AIR_FLAGS)[number] : "all";
   const q = text(raw.q, 80).toLowerCase();
   const today = pktToday();
-  const empty = { flag, from: "", to: "", q, today, refreshed: "", lookback: 365, error: "", count: 0, pieces: 0, cost: 0, stuckCost: 0, stuck: 0, watch: 0, transit: 0, oldest: 0, froms: [] as { code: string; name: string }[], tos: [] as { code: string; name: string }[], rows: [] as WarehouseAirRow[] };
+  const empty = { flag, from: "", to: "", q, today, refreshed: "", lookback: 365, error: "", count: 0, pieces: 0, stuck: 0, watch: 0, transit: 0, oldest: 0, froms: [] as { code: string; name: string }[], tos: [] as { code: string; name: string }[], rows: [] as WarehouseAirRow[] };
   const pack = await load();
   if (!pack) return { ...empty, error: "The in-air list is not on this server." };
   const from = pack.rows.some((row) => row.fromCode === raw.from) ? String(raw.from) : "";
   const to = pack.rows.some((row) => row.toCode === raw.to) ? String(raw.to) : "";
-  const aged = pack.rows.map((row) => {
+  const aged = piecesOnly(pack.rows).map((row) => {
     const age = ageDays(row.date, today);
     const note = row.toCode === ECOM || row.to.toUpperCase() === "E-COMMERCE" ? "E-com is not a destination." : "";
     return { ...row, age, flag: flagOf(age), note };
@@ -130,8 +145,6 @@ export async function getWarehouseAir(raw: { flag?: string; from?: string; to?: 
     lookback: pack.lookback,
     count: aged.length,
     pieces: aged.reduce((sum, row) => sum + row.units, 0),
-    cost: aged.reduce((sum, row) => sum + (row.cost || 0), 0),
-    stuckCost: aged.filter((row) => row.flag === "stuck").reduce((sum, row) => sum + (row.cost || 0), 0),
     stuck: aged.filter((row) => row.flag === "stuck").length,
     watch: aged.filter((row) => row.flag === "watch").length,
     transit: aged.filter((row) => row.flag === "transit").length,

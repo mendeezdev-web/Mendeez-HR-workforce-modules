@@ -18,7 +18,8 @@ import { addCashEntry, reviewReward, voidCashEntry } from "@/lib/actions/shop-ca
 import { cardRecon, cashRecon, expenseRecon, readPeriod, rewardAudit } from "@/lib/cash-period";
 import { getCommissionLedger } from "@/lib/live/commission-feed";
 import { person, requireModule, shopLock } from "@/lib/access";
-import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
+import { mayWriteCash, pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
+import { flagsFor } from "@/lib/bill-flags";
 import { canReviewRewards, getOutletCash } from "@/lib/live/outlet-cash";
 import { pktToday } from "@/lib/services/dates";
 
@@ -80,6 +81,7 @@ export default async function OutletCashPage({
   const rewardExpenses = expenses.rows.filter((row) => row.reward);
   const otherExpenses = expenses.rows.filter((row) => !row.reward);
   const reviewer = canReviewRewards(email);
+  const writes = await mayWriteCash(email, shop.code);
   const notFiled = data.allDays.filter((day) => day.date >= period.from && day.date <= period.to && !day.filed && day.net > 0).length;
   const inPeriod = data.allEntries
     .filter((entry) => (entry.date >= period.from && entry.date <= period.to) || (entry.at.slice(0, 10) >= period.from && entry.at.slice(0, 10) <= period.to))
@@ -106,18 +108,22 @@ export default async function OutletCashPage({
         className="mt-4 text-sm text-muted-foreground"
       />
       <CashNotice flag={raw.saved ? "saved" : raw.e} />
-      <CashEntryForm
-        key={shop.code}
-        action={addCashEntry}
-        shops={shops}
-        lockedCode={locked || null}
-        defaultCode={shop.code}
-        today={pktToday()}
-        openDays={data.openDays}
-        latestDay={data.latest?.date || ""}
-        finance={!locked && CASH_FINANCE_ROLES.has(person(email)?.role || "")}
-      />
-      <VoidEntryForm action={voidCashEntry} />
+      {writes ? (
+        <>
+          <CashEntryForm
+            key={shop.code}
+            action={addCashEntry}
+            shops={shops}
+            lockedCode={locked || null}
+            defaultCode={shop.code}
+            today={pktToday()}
+            openDays={data.openDays}
+            latestDay={data.latest?.date || ""}
+            finance={!locked && CASH_FINANCE_ROLES.has(person(email)?.role || "")}
+          />
+          <VoidEntryForm action={voidCashEntry} />
+        </>
+      ) : null}
       {data.error ? <Card className="mt-4"><CardContent><ReadMore text={`${data.error} This is not a zero balance.`} lines={2} /></CardContent></Card> : null}
       {data.needsGolive ? (
         <Card className="mt-4">
@@ -450,7 +456,7 @@ export default async function OutletCashPage({
                       <TableCell className="align-top tabular-nums">{row.bills.join(" + ")}{row.bills.length > 1 ? <span className="text-amber-700"> split</span> : null}</TableCell>
                       <TableCell className="max-w-72 whitespace-normal align-top">
                         {/* the review notes say how bills were joined, so only the people who review rewards see them */}
-                        {reviewer ? row.flags.map((flag) => <p key={flag} className="text-amber-700">⚑ {flag}</p>) : null}
+                        {reviewer ? flagsFor(email, row.flags).map((flag) => <p key={flag} className="text-amber-700">⚑ {flag}</p>) : null}
                         {row.review ? (
                           <p className={row.review.ok ? "text-emerald-700" : "text-red-700"}>
                             {row.review.ok ? "Looks right" : "Not right"}{row.review.note ? `: ${row.review.note}` : ""} · {row.review.by}

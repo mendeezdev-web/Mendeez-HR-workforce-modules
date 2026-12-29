@@ -4,7 +4,7 @@ import { CASH_FINANCE_ROLES, SHOPS } from "@/lib/constants";
 import type { CashDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { person, requireModule, shopLock } from "@/lib/access";
-import { canSeeShop } from "@/lib/access-shops";
+import { canSeeShop, mayWriteCash } from "@/lib/access-shops";
 import { canReviewRewards, forgetOutletCash } from "@/lib/live/outlet-cash";
 import { getCashDoc, insertCashDoc, listCashStore, markCashVoid, nextCashId, replaceCashDoc } from "@/lib/records/shop-cash";
 import { pktToday } from "@/lib/services/dates";
@@ -12,7 +12,7 @@ import { cashRuleEntry, voidRefusal } from "@/lib/shop-cash-rules";
 import { pettyBoxEntry, voidWouldShort } from "@/lib/petty-box";
 import { cashText, pktStamp, saveCashEntry } from "@/lib/shop-cash-save";
 
-/** Finance and the admins are exempt from the shop rules (age, type, reviewed entries). Never a shop-locked login. */
+/** Finance and the owner are exempt from the shop rules (age, type, reviewed entries). Never a shop-locked login. */
 function cashFinance(email: string) {
   return !shopLock(email) && CASH_FINANCE_ROLES.has(person(email)?.role || "");
 }
@@ -29,6 +29,7 @@ export async function addCashEntry(formData: FormData) {
   const shop = SHOPS.find((s) => s.code === code);
   if (shop && !(await canSeeShop(email, shop.code))) redirect("/outlets/cash");
   if (!shop) redirect(`/outlets/cash?shop=${encodeURIComponent(code)}&e=1`);
+  if (!(await mayWriteCash(email, code))) redirect(`/outlets/cash?shop=${encodeURIComponent(code)}&e=cashwho`);
   const flag = await saveCashEntry(formData, email, code, text(formData.get("type"), 30));
   if (flag !== "saved") redirect(`/outlets/cash?shop=${encodeURIComponent(code)}&e=${flag}`);
   forgetOutletCash();
@@ -53,6 +54,7 @@ export async function voidCashEntry(formData: FormData) {
   const shopCode = String(doc!.store);
   if (locked && shopCode !== locked) back(locked, "1");
   if (!(await canSeeShop(email, shopCode))) back("", "1");
+  if (!(await mayWriteCash(email, shopCode))) back(shopCode, "cashwho");
   if (doc!.void || doc!.type === "void") back(shopCode, "void");
   if (!reason) back(shopCode, "reason");
 

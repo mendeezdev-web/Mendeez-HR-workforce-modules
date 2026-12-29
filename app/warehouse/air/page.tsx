@@ -52,8 +52,8 @@ export default async function WarehouseAirPage({
       ) : null}
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">In the air</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.count)}</p></CardContent></Card>
-        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Stuck</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.stuck)}</p><p className="mt-1 text-xs text-muted-foreground">Rs {num.format(data.stuckCost)} at cost</p></CardContent></Card>
-        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Pieces</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.pieces)}</p><p className="mt-1 text-xs text-muted-foreground">Rs {num.format(data.cost)} at cost</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Stuck</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.stuck)}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Pieces</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.pieces)}</p></CardContent></Card>
         <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Oldest</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.oldest)}<span className="ml-1 text-base font-normal text-muted-foreground">days</span></p></CardContent></Card>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -79,7 +79,6 @@ export default async function WarehouseAirPage({
               <TableHead>From</TableHead>
               <TableHead>To</TableHead>
               <TableHead className="text-right">Pieces</TableHead>
-              <TableHead className="text-right">At cost (Rs)</TableHead>
               <TableHead>Flag</TableHead>
             </TableRow>
           </TableHeader>
@@ -95,7 +94,6 @@ export default async function WarehouseAirPage({
                   {row.note ? <span className="block text-muted-foreground">{row.note}</span> : null}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{num.format(row.units)}</TableCell>
-                <TableCell className="text-right tabular-nums">{row.cost ? num.format(row.cost) : "—"}</TableCell>
                 <TableCell className={tone(row.flag)}>{row.flag === "stuck" ? "Stuck" : row.flag === "watch" ? "Watch" : "In transit"}</TableCell>
               </TableRow>
             ))}

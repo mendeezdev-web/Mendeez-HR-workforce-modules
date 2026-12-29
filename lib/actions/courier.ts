@@ -4,6 +4,7 @@ import { APPROVAL_PROBLEM, COURIERS, COURIER_BACK } from "@/lib/constants";
 import type { Clear, ClearLogEntry, FileRow } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { person, requireFinanceWrite, requireModule } from "@/lib/access";
+import { deskLevel } from "@/lib/desk-level";
 import { holdsPower } from "@/lib/powers";
 import { acceptRun, courierShipments, deleteClear, getRun, importOldRuns, logClearActs, pendingItems, readClears, removeRun, saveRun, waitedKeys, writeClears } from "@/lib/live/courier-recon";
 import { COURIER_LINKS_KEY, LINK_ERROR_TEXT, linkCn, linksDoc, removeLink, setLink, type CnLinksDoc } from "@/lib/courier-links";
@@ -46,6 +47,7 @@ export async function runCourierAction(formData: FormData) {
  */
 export async function importCourierFileAction(formData: FormData) {
   const email = await requireModule("ecom-ops");
+  if (!["team", "finance"].includes(deskLevel(email))) redirect("/read-only?why=role");
   const back = (params: Record<string, string>): never => redirect(`/ecom-ops?${new URLSearchParams({ view: "couriers", ...params }).toString()}#import`);
   const courier = clean(formData.get("courier"), 40);
   if (!COURIERS.includes(courier)) back({ err: "Pick the courier." });

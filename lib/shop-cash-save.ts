@@ -3,6 +3,7 @@
 import { CASH_FINANCE_ROLES, CASH_TYPES, EXPENSE_CATEGORIES, EXPENSE_PHOTO_REQUIRED, MAX_CASH_AMOUNT, REWARD_CATEGORY, SLIP_TYPES } from "@/lib/constants";
 import type { CashDoc } from "@/lib/types";
 import { person, shopLock } from "@/lib/access";
+import { flagsFor } from "@/lib/bill-flags";
 import { checkSlip, saveCashSlip } from "@/lib/records/cash-slips";
 import { getBillsRecent } from "@/lib/live/commission-feed";
 import { insertCashDoc, listCashDay, listCashOfType, listCashStore, nextCashId } from "@/lib/records/shop-cash";
@@ -108,7 +109,7 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
     details.seller_name = purchase.name;
     details.sellers = purchase.sellers;
     details.customer = purchase.cust;
-    details.flags = purchase.flags;
+    details.flags = flagsFor("", purchase.flags);
     details.invoice = "";
   } else if (type === "count") {
     const drawer = whole(cashText(formData.get("drawer"), 12), 0, MAX_CASH_AMOUNT);

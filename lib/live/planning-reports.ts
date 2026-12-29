@@ -26,6 +26,8 @@ function name(list: Map<string, string>, loc: string) {
   return loc || "?";
 }
 
+const GROSS_PROFIT = "Gross profit, 12 months";
+
 async function load(): Promise<PlanningReportsPack | null> {
   try {
     const data = await getMoveFeed() as unknown as RawRecord;
@@ -74,7 +76,7 @@ async function load(): Promise<PlanningReportsPack | null> {
         note: `${int.format(num(totals.suggested_production_pcs))} pieces suggested for ${int.format(num(totals.designs_to_produce))} designs`,
       },
       {
-        label: "Gross profit, 12 months",
+        label: GROSS_PROFIT,
         value: num(totals.gross_profit_12mo_pkr),
         kind: "rs",
         note: `Blended margin ${Number(totals.blended_margin_pct) || 0}% on ${int.format(num(totals.revenue_12mo_pkr))} sold`,
@@ -184,9 +186,10 @@ async function load(): Promise<PlanningReportsPack | null> {
   }
 }
 
-export async function getPlanningReports(): Promise<ReportPack | ReportFail> {
+/** `margin`: whether the reader sees the company's gross profit, which only finance and the CEO module do. */
+export async function getPlanningReports(margin: boolean): Promise<ReportPack | ReportFail> {
   const pack = await load();
   if (!pack) return { error: "The planning report could not be read." };
   if (!pack.tiles.length) return { error: "The planning report has no totals in it yet." };
-  return { error: "", ...pack };
+  return { error: "", ...pack, tiles: margin ? pack.tiles : pack.tiles.filter((t) => t.label !== GROSS_PROFIT) };
 }

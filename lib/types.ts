@@ -7733,15 +7733,16 @@ export type WarehouseAirRow = {
   toCode: string;
   to: string;
   units: number;
-  /** The pieces at cost (GTech MasterData.PrimeCost), in rupees. */
-  cost: number;
   flag: "stuck" | "watch" | "transit";
   note: string;
 };
 
 export type Saved = Omit<WarehouseAirRow, "age" | "flag" | "note">;
 
-export type WarehouseAirPack = { refreshed: string; lookback: number; rows: Saved[] };
+/** A transfer as kept on the server, with its pieces at cost (GTech MasterData.PrimeCost) for the CEO's escalation list. */
+export type SavedAirRow = Saved & { cost: number };
+
+export type WarehouseAirPack = { refreshed: string; lookback: number; rows: SavedAirRow[] };
 
 // ---- lib/live/warehouse-inbox ----
 
@@ -9793,3 +9794,10 @@ export type Notice = NoticeFields & { id: string; created_by: string; created_at
 
 /** What the login page gets: no names or emails of the people who wrote it. */
 export type PublicNotice = Pick<Notice, "id" | "title" | "body" | "pinned" | "created_at">;
+
+// ---- lib/pay-scope, lib/desk-level ----
+
+/** Whose commission pay a login sees. `regions`: the regional managers' own pay; `file`: may download it. */
+export type PayScope = { all: boolean; shops: string[]; regions: "all" | string[]; file: boolean };
+
+export type DeskLevel = "team" | "finance" | "ceo" | "view";

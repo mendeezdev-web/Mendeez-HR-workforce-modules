@@ -2394,11 +2394,20 @@ export const MENDEEZ_BRAND_GUARDRAILS = `### MENDEEZ BRAND GUARDRAILS (always ob
 - No emoji spam. Max 1 emoji per piece, only if it earns its place.
 - Mendeez does NOT do: discount-driven branding, women's/kids' segments, loud fashion, celebrity stunts.`;
 
+// ---- lib/pay-scope, lib/desk-level (who sees pay, and customers) ----
+
+/** Sees everyone's commission pay: the owner, finance, HR and the retail head. Ata's logins are added by name. */
+export const PAY_ALL_ROLES: ReadonlySet<string> = new Set(["owner", "finance", "ecom_finance", "hr", "retail"]);
+/** May download the pay file. */
+export const PAY_FILE_ROLES: ReadonlySet<string> = new Set(["owner", "finance", "ecom_finance"]);
+
+/** Calls the customers of online orders, so sees their names and phones and records what they said. */
+export const DESK_TEAM_ROLES: ReadonlySet<string> = new Set(["ecom_ops"]);
+export const DESK_FINANCE_ROLES: ReadonlySet<string> = new Set(["finance", "ecom_finance"]);
+
 // ---- lib/live/commission-feed ----
 
 export const FRESH_MS_5_MIN = 5 * 60_000;
-
-export const PURCHASE_WINDOW_MIN = 10;
 
 export const NAME_PLACEHOLDERS = new Set([
   "na", "n/a", "nil", "none", "walk in", "walkin", "walk-in", "cash", "customer", "guest", "test", "ok", "mr", "ms", "sir", "no", "xx", "abc",
@@ -4972,14 +4981,18 @@ export const CASH_BOOK_FROM = "2026-03-01";
 export const CASH_ADD_TYPES_NEED_COUNT = new Set(["deposit", "petty_topup", "petty_in", "petty_deposit", "expense"]);
 
 /** Exempt from the shop rules: they record catch-up entries and corrections. Never a shop-locked login. */
-export const CASH_FINANCE_ROLES = new Set(["finance", "ecom_finance", "owner", "techmaster"]);
+export const CASH_FINANCE_ROLES = new Set(["finance", "ecom_finance", "owner"]);
+
+/** Head-office roles that write in a shop's cash book: finance, and the area and regional managers for their own shops.
+ *  A shop login writes in its own. Nobody else does, the tech master included. */
+export const CASH_WRITE_ROLES: ReadonlySet<string> = new Set(["finance", "ecom_finance", "area_manager", "regional_manager"]);
 
 /**
- * Who may set a shop's standard float: finance, the owner and tech master, senior managers, and the area and regional
+ * Who may set a shop's standard float: finance, and the area and regional
  * managers (a regional manager only for the shops of their territory, checked by the caller). Never a shop login, and
  * never the read-only head-office role, even though it opens the finance screens.
  */
-export const FLOAT_ROLES = new Set(["owner", "techmaster", "finance", "ecom_finance", "manager", "area_manager", "regional_manager"]);
+export const FLOAT_ROLES = new Set(["finance", "ecom_finance", "area_manager", "regional_manager"]);
 
 // ---- lib/photo-walk/defs-data ----
 
@@ -5665,6 +5678,8 @@ export const READ_ONLY_ROLES = new Set(["head_read", "agency", "retail_consultan
 export const VIEW_ONLY_ROLES = new Set(["agency"]);
 
 export const READ_ONLY_ROLE_NOTE = "Your login can look at this screen but cannot change it. Ask finance, or the person who owns this record.";
+
+export const NO_PAY_NOTE = "Commission pay is open to finance, HR, the retail head and the CEO, to area and regional managers for their shops, and to a shop for its own staff.";
 
 export const READ_ONLY_MODULE_NOTE = "This part is still entered in the live dashboard (dashboard.mendeez.com), so saving is closed here. It opens again here once it has been moved over.";
 export const READ_ONLY_NOTE = "Shop logins are read-only in this dashboard for now. Enter this in the live dashboard (dashboard.mendeez.com).";

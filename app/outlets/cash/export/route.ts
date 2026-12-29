@@ -1,6 +1,7 @@
 import { ENTRY_LABELS } from "@/lib/constants";
 import { requireModule } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
+import { flagsFor } from "@/lib/bill-flags";
 import { cardRecon, cashRecon, expenseRecon, readPeriod, rewardAudit } from "@/lib/cash-period";
 import { getCommissionLedger } from "@/lib/live/commission-feed";
 import { canReviewRewards, getOutletCash } from "@/lib/live/outlet-cash";
@@ -58,7 +59,7 @@ export async function GET(req: Request) {
       ...(rewards
         ? [
             ["day", "seller", "customer", "bills", "purchase net", "loyalty points", "reward", "recorded", "entry", "flags", "review", "review note", "reviewed by"],
-            ...rewards.rows.map((r) => [r.d, r.seller, r.customer, r.bills.join(" + "), r.net, r.redeem, r.reward, r.paid ? r.paid.amount : "not recorded", r.paid?.id || "", reviewer ? r.flags.join("; ") : "", r.review ? (r.review.ok ? "looks right" : "not right") : "", r.review?.note || "", r.review?.by || ""]),
+            ...rewards.rows.map((r) => [r.d, r.seller, r.customer, r.bills.join(" + "), r.net, r.redeem, r.reward, r.paid ? r.paid.amount : "not recorded", r.paid?.id || "", reviewer ? flagsFor(email, r.flags).join("; ") : "", r.review ? (r.review.ok ? "looks right" : "not right") : "", r.review?.note || "", r.review?.by || ""]),
             ["Total", "", "", "", "", "", rewards.earned, rewards.recorded],
           ]
         : [["the commission ledger could not be read, so the purchases are not listed"]]),

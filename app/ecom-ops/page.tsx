@@ -1,5 +1,5 @@
 import { BOARD_WAIT_MS, COURIER_HISTORY_FROM, ECOM_OPS_VIEWS, OUTCOMES } from "@/lib/constants";
-import type { Board, CourierHistory, EcomOpsView, OlderParcel, OpsOrder, OpsQuery } from "@/lib/types";
+import type { Board, CourierHistory, DeskLevel, EcomOpsView, OlderParcel, OpsOrder, OpsQuery } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
 import { FieldSelect } from "@/components/field-select";
@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { finishIssue, recordIssue, recordOutcome } from "@/lib/actions/ecom-ops";
 import { Shell } from "@/components/shell";
+import { boardFor, deskLevel, ordersFor } from "@/lib/desk-level";
 import { getEcomOps } from "@/lib/live/ecom-ops";
 import { shopifyConfigured } from "@/lib/api/shopify";
 import { canOpen, shopLock, requireModule } from "@/lib/access";
@@ -30,11 +31,11 @@ const FIELD_LABEL = "grid justify-items-start gap-1 leading-normal font-normal";
 
 // The board's first build reads 60 days of Shopify orders and every PostEx parcel, which can take a minute. Past the
 // wait the page says so; the build keeps going and the next load shows it.
-async function loadBoard(): Promise<{ board: Board | null; note: string }> {
+async function loadBoard(level: DeskLevel): Promise<{ board: Board | null; note: string }> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const board = await Promise.race([getBoard(), new Promise<null>((r) => { timer = setTimeout(() => r(null), BOARD_WAIT_MS); })]);
-    return board ? { board, note: "" } : { board: null, note: "The board is still being read from Shopify, PostEx and GTech (the first read after a restart takes a minute or two). Reload this page shortly." };
+    return board ? { board: boardFor(board, level), note: "" } : { board: null, note: "The board is still being read from Shopify, PostEx and GTech (the first read after a restart takes a minute or two). Reload this page shortly." };
   } catch {
     return { board: null, note: "Shopify did not answer, so the board could not be built. Try again in a minute." };
   } finally {
@@ -49,7 +50,7 @@ export default async function EcomOpsPage({ searchParams }: { searchParams: Prom
   const view = (ECOM_OPS_VIEWS.some((v) => v[0] === q.view) ? q.view : "today") as EcomOpsView;
 
   return (
-    <Shell title="E-com Ops" email={email} info={<>Orders from checkout to cash. Fulfilling, booking a courier, and cancelling still happen in XStak and Shopify. This desk does not change them. The delivery name and phone are shown so the desk can call the customer; do not copy them elsewhere.</>}>
+    <Shell title="E-com Ops" email={email} info={<>Orders from checkout to cash. Fulfilling, booking a courier, and cancelling still happen in XStak and Shopify. This desk does not change them. The delivery name and phone are shown only to the people who call the customer; do not copy them elsewhere.</>}>
       
       <div className="mt-3">
         <NavMenu
@@ -72,6 +73,8 @@ export default async function EcomOpsPage({ searchParams }: { searchParams: Prom
 /** The desk's figures: the board for Today and Couriers, the Shopify lists for the rest. */
 async function OpsBody({ view, q, page, email }: { view: EcomOpsView; q: OpsQuery; page: number; email: string }) {
   const boardView = view === "today" || view === "couriers" || view === "delayed";
+  const level = deskLevel(email);
+  const records = level === "team";
   let error = "";
   let data = null as Awaited<ReturnType<typeof getEcomOps>> | null;
   let board: Board | null = null;
@@ -85,7 +88,7 @@ async function OpsBody({ view, q, page, email }: { view: EcomOpsView; q: OpsQuer
   if (!shopifyConfigured()) error = "Add SHOPIFY_API_KEY to mendeez-live/.env.local, then restart.";
   else if (boardView) {
     // the older-courier totals are a small GTech read; a failure only hides that block
-    const [got, older] = await Promise.all([loadBoard(), view === "couriers" && !q.courier ? getCourierHistory(range.from, range.to).catch(() => []) : Promise.resolve([])]);
+    const [got, older] = await Promise.all([loadBoard(level), view === "couriers" && !q.courier ? getCourierHistory(range.from, range.to).catch(() => []) : Promise.resolve([])]);
     board = got.board;
     history = older;
     error = got.note;
@@ -96,7 +99,7 @@ async function OpsBody({ view, q, page, email }: { view: EcomOpsView; q: OpsQuer
     }
   } else {
     try {
-      data = await getEcomOps();
+      data = ordersFor(await getEcomOps(), level);
     } catch {
       error = "Shopify did not answer. The key is saved. Try again in a minute.";
     }
@@ -109,9 +112,9 @@ async function OpsBody({ view, q, page, email }: { view: EcomOpsView; q: OpsQuer
           <CardContent>{error}</CardContent>
         </Card>
       ) : null}
-      {board && view === "today" ? <TodayView board={board} card={q.card} clock={q.clock} page={page} /> : null}
+      {board && view === "today" ? <TodayView records={records} board={board} card={q.card} clock={q.clock} page={page} /> : null}
       {board && view === "delayed" ? <DelayedView board={board} courier={q.courier} page={page} /> : null}
-      {board && view === "couriers" ? <CouriersView board={board} courier={q.courier} state={q.state} page={page} showMoney={!shopLock(email)} history={history} range={range} older={olderParcels} imported={{ id: q.imported, rows: q.rows, courier: q.co, error: q.err?.slice(0, 300), finance: canOpen(email, "finance") }} /> : null}
+      {board && view === "couriers" ? <CouriersView imports={level === "team" || level === "finance"} board={board} courier={q.courier} state={q.state} page={page} showMoney={!shopLock(email)} history={history} range={range} older={olderParcels} imported={{ id: q.imported, rows: q.rows, courier: q.co, error: q.err?.slice(0, 300), finance: canOpen(email, "finance") }} /> : null}
       {data && !data.postex ? (
         <Card className="mt-4">
           <CardContent>
@@ -119,21 +122,21 @@ async function OpsBody({ view, q, page, email }: { view: EcomOpsView; q: OpsQuer
           </CardContent>
         </Card>
       ) : null}
-      {data && view === "confirm" ? <Orders rows={data.confirm} view="confirm" page={page} note={`${data.confirm.length} cash-on-delivery orders from the last 7 days that are still open and not confirmed.`} /> : null}
+      {data && view === "confirm" ? <Orders records={records} rows={data.confirm} view="confirm" page={page} note={`${data.confirm.length} cash-on-delivery orders from the last 7 days that are still open and not confirmed.`} /> : null}
       {data && view === "dispatch" ? (
         <>
-          <Orders rows={data.dispatch} view="dispatch" page={page} note={`${data.dispatch.length} still unfulfilled after 24 hours.`} />
-          {data.stop.length ? <Orders rows={data.stop} view="dispatch" page={page} note="Marked cancel or do-not-ship here, and still open in Shopify. Stop them in XStak." /> : null}
+          <Orders records={records} rows={data.dispatch} view="dispatch" page={page} note={`${data.dispatch.length} still unfulfilled after 24 hours.`} />
+          {data.stop.length ? <Orders records={records} rows={data.stop} view="dispatch" page={page} note="Marked cancel or do-not-ship here, and still open in Shopify. Stop them in XStak." /> : null}
         </>
       ) : null}
-      {data && view === "returns" ? <Orders rows={data.refunds} view="returns" page={page} note="Shopify refunds from the last 21 days. A courier return that Shopify has not refunded yet needs PostEx." /> : null}
-      {data && view === "cod" ? <Orders rows={data.cod} view="cod" page={page} note="Fulfilled cash-on-delivery orders still unpaid in Shopify after 5 days. Whether PostEx has settled them waits on the courier token." /> : null}
-      {data && view === "issues" ? <Issues rows={data.issues} page={page} view={view} /> : null}
+      {data && view === "returns" ? <Orders records={records} rows={data.refunds} view="returns" page={page} note="Shopify refunds from the last 21 days. A courier return that Shopify has not refunded yet needs PostEx." /> : null}
+      {data && view === "cod" ? <Orders records={records} rows={data.cod} view="cod" page={page} note="Fulfilled cash-on-delivery orders still unpaid in Shopify after 5 days. Whether PostEx has settled them waits on the courier token." /> : null}
+      {data && view === "issues" ? <Issues records={records} rows={data.issues} page={page} view={view} /> : null}
     </>
   );
 }
 
-function Orders({ rows, view, note, page }: { rows: OpsOrder[]; view: string; note: string; page: number }) {
+function Orders({ records, rows, view, note, page }: { records: boolean; rows: OpsOrder[]; view: string; note: string; page: number }) {
   const list = slicePage(rows, page);
   return (
     <>
@@ -166,7 +169,7 @@ function Orders({ rows, view, note, page }: { rows: OpsOrder[]; view: string; no
                         {o.outcomeHist.map((h) => <span key={h} className="block">{h}</span>)}
                       </Disclosure>
                     ) : null}
-                    {view === "returns" || view === "cod" ? o.fulfillment : (
+                    {view === "returns" || view === "cod" ? o.fulfillment : !records ? null : (
                       <form id={`order-${o.name.replace(/[^a-zA-Z0-9]/g, "")}`} action={recordOutcome}>
                         <input type="hidden" name="order" value={o.name} />
                         <input type="hidden" name="view" value={view} />
@@ -186,19 +189,19 @@ function Orders({ rows, view, note, page }: { rows: OpsOrder[]; view: string; no
   );
 }
 
-function Issues({ rows, page, view }: { rows: { id: number; order: string; type: string; note: string; at: string }[]; page: number; view: string }) {
+function Issues({ records, rows, page, view }: { records: boolean; rows: { id: number; order: string; type: string; note: string; at: string }[]; page: number; view: string }) {
   const list = slicePage(rows, page);
   return (
     <>
       <p className="mt-4 text-sm text-muted-foreground">A note for the team. It does not open a courier ticket.</p>
-      <form action={recordIssue} className="mt-3 flex flex-wrap items-end gap-3">
+      {records ? <form action={recordIssue} className="mt-3 flex flex-wrap items-end gap-3">
         <Label className={FIELD_LABEL}><span className="block text-muted-foreground">Order</span><Input name="order" className="w-32" /></Label>
         <Label className={FIELD_LABEL}><span className="block text-muted-foreground">Type</span>
           <FieldSelect name="type" defaultValue="late" options={[{ value: "late", label: "Late delivery" }, { value: "wrong", label: "Wrong or missing" }, { value: "quality", label: "Quality" }, { value: "size", label: "Size or exchange" }, { value: "refund", label: "Refund" }, { value: "rider", label: "Rider" }, { value: "other", label: "Other" }]} />
         </Label>
         <Label className={FIELD_LABEL}><span className="block text-muted-foreground">Note</span><Input name="note" className="w-64" /></Label>
         <Button type="submit">Add</Button>
-      </form>
+      </form> : null}
       <Card className="mt-3 py-0">
         <CardContent className="px-0">
           <Table>
@@ -211,7 +214,7 @@ function Issues({ rows, page, view }: { rows: { id: number; order: string; type:
                   <TableCell>{i.type}</TableCell>
                   <TableCell>{i.note}</TableCell>
                   <TableCell>
-                    <form action={finishIssue}><input type="hidden" name="id" value={i.id} /><Button variant="outline" size="sm" type="submit">Close</Button></form>
+                    {records ? <form action={finishIssue}><input type="hidden" name="id" value={i.id} /><Button variant="outline" size="sm" type="submit">Close</Button></form> : null}
                   </TableCell>
                 </TableRow>
               ))}

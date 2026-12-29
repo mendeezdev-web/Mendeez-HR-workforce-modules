@@ -7,7 +7,7 @@ import { ReadMore } from "@/components/read-more";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { getPlanningReports } from "@/lib/live/planning-reports";
-import { requireModule } from "@/lib/access";
+import { canOpen, requireModule } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +25,7 @@ function value(tile: Tile) {
 
 export default async function PlanningReportsPage() {
   const email = await requireModule("planning");
-  const data = await getPlanningReports();
+  const data = await getPlanningReports(canOpen(email, "finance") || canOpen(email, "ceo"));
   const pack = "tiles" in data && !data.error ? data : null;
 
   return (

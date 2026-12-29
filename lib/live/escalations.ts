@@ -5,7 +5,7 @@ import { giftkarteRows } from "@/lib/finance/giftkarte";
 import { getCashRecon } from "@/lib/live/finance-cash-recon";
 import { readFinanceControls } from "@/lib/live/finance-controls-config";
 import { getGiftkarte } from "@/lib/live/finance-giftkarte";
-import { getWarehouseAir } from "@/lib/live/warehouse-air";
+import { getAirCosts, getWarehouseAir } from "@/lib/live/warehouse-air";
 import { listGiftkarteSettlements } from "@/lib/records/giftkarte";
 import { readControlReviews } from "@/lib/records/control-reviews";
 
@@ -13,12 +13,13 @@ const settle = <T,>(p: Promise<T>) => p.then((v) => v, () => null);
 
 export async function getEscalations() {
   const today = pktToday();
-  const [{ controls }, cash, gk, settlements, air, reviews] = await Promise.all([
+  const [{ controls }, cash, gk, settlements, air, airCosts, reviews] = await Promise.all([
     readFinanceControls(),
     settle(getCashRecon()),
     settle(getGiftkarte()),
     settle(listGiftkarteSettlements()),
     settle(getWarehouseAir({})),
+    settle(getAirCosts()),
     settle(readControlReviews()),
   ]);
   const gift = gk && settlements ? giftkarteRows(gk.months, settlements.map((s) => s.doc), today, controls.giftkarte).rows.map((r) => ({ month: r.month, open: r.open, age: r.age })) : null;
@@ -26,7 +27,7 @@ export async function getEscalations() {
     threshold: controls.escalation_pkr,
     shops: cash ? cash.shops.map((s) => ({ code: s.code, name: s.name, unbanked: s.unbanked })) : null,
     gift,
-    air: air && !air.error ? air.rows.map((r) => ({ issue: r.issue, from: r.from, to: r.to, cost: r.cost, age: r.age, flag: r.flag })) : null,
+    air: air && !air.error && airCosts ? air.rows.map((r) => ({ issue: r.issue, from: r.from, to: r.to, cost: airCosts.get(r.issue) || 0, age: r.age, flag: r.flag })) : null,
     escalated: (reviews?.doc.escalations ?? []).map((e) => ({ at: e.at, by: e.by_name || e.by, card: e.card, title: e.title, value: e.value, note: e.note })),
     today,
   });

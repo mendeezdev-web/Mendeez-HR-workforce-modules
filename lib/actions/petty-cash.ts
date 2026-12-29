@@ -5,15 +5,14 @@
 // and falls with each expense and staff till reward. The old app's separate float book (finance-dashboard/api/petty/save.js)
 // was never used (every float was 0 and it had no entries), so an expense here does not need a float: the old Cash tab
 // never asked for one either. A shop without a float is warned, and the people who may set it can do so on the page.
-//  - record an expense: anyone who may see the shop (its own login, its area or regional manager, finance)
-//  - set the standard float (the low-balance reference, no money entry): finance, owner, tech master, senior manager,
-//    area manager, and a regional manager for the shops of their territory (lib/petty-cash-rules.ts maySetFloat)
+//  - record an expense: the shop's own login, its area or regional manager, finance (mayWriteCash)
+//  - set the standard float (the low-balance reference, no money entry): finance, area manager, and a regional manager for the shops of their territory (lib/petty-cash-rules.ts maySetFloat)
 // Every action re-checks who is signed in and which shop it may touch. A shop login always gets its own shop.
 import { SHOPS } from "@/lib/constants";
 import type { PettyConfig, PettyStore } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { canOpen, person, shopLock } from "@/lib/access";
-import { canSeeShop } from "@/lib/access-shops";
+import { canSeeShop, mayWriteCash } from "@/lib/access-shops";
 import { forgetOutletCash } from "@/lib/live/outlet-cash";
 import { maySetFloat, parseWhole } from "@/lib/petty-cash-rules";
 import { readPettyConfig, savePettyConfig } from "@/lib/records/petty-cash";
@@ -33,6 +32,7 @@ async function who(formData: FormData, floatOnly: boolean) {
   const requested = locked || text(formData.get("store"), 20);
   const shop = shopByCode(requested);
   if (!shop || !(await canSeeShop(email, shop.code))) return back(requested, "forbidden");
+  if (!(await mayWriteCash(email, shop.code))) return back(shop.code, "forbidden");
   if (floatOnly && !maySetFloat(person(email))) return back(shop.code, "forbidden");
   return { email, shop };
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { READ_ONLY_MODULE_NOTE, READ_ONLY_NOTE, READ_ONLY_ROLE_NOTE } from "@/lib/constants";
+import { NO_PAY_NOTE, READ_ONLY_MODULE_NOTE, READ_ONLY_NOTE, READ_ONLY_ROLE_NOTE } from "@/lib/constants";
 import { homeFor } from "@/lib/access";
 import { requireUser } from "@/lib/session";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,16 +12,17 @@ export default async function ReadOnlyPage({ searchParams }: { searchParams: Pro
   const email = await requireUser();
   const q = await searchParams;
   const role = q.why === "role";
+  const pay = q.why === "pay";
   const closed = q.why === "module";
   return (
     <main className="mx-auto max-w-xl p-6">
       <Card>
         <CardHeader>
-          <CardTitle>Nothing was saved</CardTitle>
+          <CardTitle>{pay ? "This page is not open to your login" : "Nothing was saved"}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
-          <p>{closed ? READ_ONLY_MODULE_NOTE : role ? READ_ONLY_ROLE_NOTE : READ_ONLY_NOTE}</p>
-          {role ? null : <p className="text-muted-foreground">You can still open every screen here to look at the numbers.</p>}
+          <p>{pay ? NO_PAY_NOTE : closed ? READ_ONLY_MODULE_NOTE : role ? READ_ONLY_ROLE_NOTE : READ_ONLY_NOTE}</p>
+          {role || pay ? null : <p className="text-muted-foreground">You can still open every screen here to look at the numbers.</p>}
           <Link href={homeFor(email)} className="inline-block font-medium underline underline-offset-4">
             Back to my screens
           </Link>

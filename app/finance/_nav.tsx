@@ -41,6 +41,7 @@ export const FINANCE_GROUPS = [
     screens: [
       { id: "controls", href: "/finance/controls", label: "Control cards" },
       { id: "questions", href: "/finance/questions", label: "Questions" },
+      { id: "commission", href: "/outlets/commission", label: "Commission" },
       { id: "rm-pay", href: "/finance/rm-pay", label: "RM pay" },
       { id: "costs", href: "/finance/cost-overrides", label: "Barcode costs" },
     ],

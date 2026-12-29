@@ -1,28 +1,25 @@
 import type { StaffRow } from "@/lib/types";
-import { requireModule, shopLock } from "@/lib/access";
+import { payFeed, payScope } from "@/lib/pay-scope";
+import { requireUser } from "@/lib/session";
 import { csvResponse } from "@/lib/services/csv";
 import { getCommissionV2 } from "@/lib/live/commission-feed";
 import { shopByCode } from "@/lib/shops";
-import { inScope } from "@/lib/access-scope";
-import { scopeFor } from "@/lib/access-shops";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const who = await requireModule("outlets");
-  // The pay file is for managers and head office. A shop login sees its own shop's table on the page, not a download.
-  if (shopLock(who)) return new Response("Not allowed", { status: 403 });
+  // The pay file is for finance and the owner. Everyone else with a right to pay reads the page.
+  const pay = await payScope(await requireUser());
+  if (!pay?.file) return new Response("Not allowed", { status: 403 });
   const url = new URL(request.url);
   const type = url.searchParams.get("type") === "managers" ? "managers" : "staff";
 
-  // Only the shops this person may see. A shop login gets its own shop; a regional manager gets their territory.
-  const reach = await scopeFor(who);
   const requested = url.searchParams.get("shop") || "";
   const chosen = requested && requested !== "all" ? shopByCode(requested) : undefined;
-  if (chosen && !inScope(reach, chosen.code)) return new Response("Not allowed", { status: 403 });
+  if (chosen && !pay.shops.includes(chosen.code)) return new Response("Not allowed", { status: 403 });
 
-  const feed = await getCommissionV2();
-  const visible = (code: string) => inScope(reach, code) && (!chosen || code === chosen.code);
+  const feed = payFeed(await getCommissionV2(), pay);
+  const visible = (code: string) => !chosen || code === chosen.code;
 
   let rows: unknown[][];
   let name: string;

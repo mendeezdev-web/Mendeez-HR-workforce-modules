@@ -11,7 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { canOpen, homeFor, person } from "@/lib/access";
-import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
+import { mayWriteCash, pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { getOutletCash } from "@/lib/live/outlet-cash";
 import { maySetFloat } from "@/lib/petty-cash-rules";
 import { readPettyConfig, triggerSettings } from "@/lib/records/petty-cash";
@@ -85,8 +85,12 @@ export default async function PettyCashPage({
         </Alert>
       ) : null}
 
-      <h2 className="mt-6 text-sm font-medium">Record</h2>
-      <ExpenseForm key={shop.code} code={shop.code} today={pktToday()} />
+      {(await mayWriteCash(email, shop.code)) ? (
+        <>
+          <h2 className="mt-6 text-sm font-medium">Record</h2>
+          <ExpenseForm key={shop.code} code={shop.code} today={pktToday()} />
+        </>
+      ) : null}
       {setsFloat ? (
         <FloatForm
           key={`float-${shop.code}-${float}`}

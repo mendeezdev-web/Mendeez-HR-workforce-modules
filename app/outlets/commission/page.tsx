@@ -1,11 +1,12 @@
-import { CASH_FINANCE_ROLES } from "@/lib/constants";
+import { CASH_FINANCE_ROLES, SHOPS } from "@/lib/constants";
 import type { ClosedMonth, ClosedMonthHead, CommissionFeed, CommissionRow, CommissionTerritory, Rewards } from "@/lib/types";
 import { LinkTabs } from "@/components/link-tabs";
 import { NavMenu } from "@/components/nav-menu";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { person, requireModule, shopLock } from "@/lib/access";
+import { redirect } from "next/navigation";
+import { person, shopLock } from "@/lib/access";
 import { closeCommissionMonth } from "@/lib/actions/commission-close";
 import { monthsToClose } from "@/lib/commission-close";
 import { getClosedMonth, listClosedMonths } from "@/lib/records/commission-history";
@@ -15,7 +16,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { pickShop, scopedShopsOrLeave, scopeFor } from "@/lib/access-shops";
+import { pickShop } from "@/lib/access-shops";
+import { payFeed, payScope } from "@/lib/pay-scope";
+import { requireUser } from "@/lib/session";
 import { getCommissionV2 } from "@/lib/live/commission-feed";
 import { shopByCode } from "@/lib/shops";
 
@@ -61,13 +64,15 @@ const SORTS = [
 ] as const;
 
 export default async function CommissionPage({ searchParams }: { searchParams: Promise<{ shop?: string; month?: string; e?: string; closed?: string; sort?: string }> }) {
-  const email = await requireModule("outlets");
+  // not requireModule("outlets"): finance and HR see pay without having the shop screens
+  const email = await requireUser();
+  const pay = await payScope(email);
+  if (!pay) redirect("/read-only?why=pay");
   const raw = await searchParams;
-  const scope = await scopeFor(email);
-  const shops = await scopedShopsOrLeave(email);
+  const shops = SHOPS.filter((s) => pay.shops.includes(s.code));
   // "All shops" is every shop for head office, and for an area or regional manager their own shops together. It is
   // the default for anyone with more than one shop; a shop login keeps its one shop.
-  const many = scope.all || shops.length > 1;
+  const many = pay.all || shops.length > 1;
   const asked = shops.find((shop) => shop.code === raw.shop);
   const chosen = asked || (many ? undefined : pickShop(shops, raw.shop));
   const own = new Set<string>(shops.map((shop) => shop.code));
@@ -81,10 +86,10 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
   try {
     if (askedMonth) {
       stored = await getClosedMonth(askedMonth);
-      feed = stored?.feed || null;
+      feed = stored ? payFeed(stored.feed, pay) : null;
       if (!feed) error = "That closed month could not be read.";
     } else {
-      feed = await getCommissionV2();
+      feed = payFeed(await getCommissionV2(), pay);
     }
   } catch {
     error = askedMonth ? "That closed month could not be read just now." : "The commission feed did not answer. The GTech SQL login may be blocked from this PC.";
@@ -93,7 +98,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
   const toClose = finance && closedList ? monthsToClose(pktToday().slice(0, 7), closedList.map((row) => row.month), Object.keys(((await readTargetsConfig().catch(() => null))?.months || {}) as Record<string, unknown>)) : [];
   const monthQuery = askedMonth ? `&month=${askedMonth}` : "";
 
-  const inScope = (code: string) => (chosen ? code === chosen.code : scope.all || own.has(code));
+  const inScope = (code: string) => (chosen ? code === chosen.code : pay.all || own.has(code));
   // Highest sales first by default (bug doc tab 74); the Sort by tabs above the table pick another order.
   const sort = SORTS.some((s) => s.id === raw.sort) ? String(raw.sort) : "sales";
   const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0);
@@ -109,7 +114,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
   const managers = (feed?.managers || []).filter((row) => inScope(row.store_code)).sort((a, b) => n(b.shop_net) - n(a.shop_net) || a.name.localeCompare(b.name));
   const warnings = (feed?.roster_warnings || []).filter((row) => inScope(row.shop_code));
   const rewards = (feed?.rewards || {}) as unknown as Rewards;
-  const territories = scope.all && feed?.regions ? Object.entries(feed.regions as unknown as Record<string, CommissionTerritory>) : [];
+  const territories = feed?.regions ? Object.entries(feed.regions as unknown as Record<string, CommissionTerritory>) : [];
 
   const headOffice = sum(staff.map((row) => row.head_office));
   const bounty = sum(staff.map((row) => row.bounty));
@@ -123,7 +128,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
           <NavMenu
             label="Shop"
             items={[
-              { href: `/outlets/commission?shop=all${monthQuery}`, label: scope.all ? "All shops" : `All shops (${shops.length})`, current: !chosen },
+              { href: `/outlets/commission?shop=all${monthQuery}`, label: pay.all ? "All shops" : `All shops (${shops.length})`, current: !chosen },
               ...shops.map((shop) => ({ href: `/outlets/commission?shop=${shop.code}${monthQuery}`, label: shop.name, current: chosen?.code === shop.code })),
             ]}
           />
@@ -145,7 +150,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
       {stored ? (
         <Card className="mt-4">
           <CardContent>
-            <span className="font-medium">Final statement of {stored.month}.</span> Closed {String(stored.closed_at).slice(0, 10)} by {stored.closed_by}, on {stored.rates_from === "archive" ? "the rates kept for that month" : "the rates in force at the close"}. Ladder {money(stored.summary.ladder)}, old-stock bounty {money(stored.summary.bounty)}, managers {money(stored.summary.manager_pay)}, till cash {money(stored.summary.till_cash)}. These figures do not change.
+            <span className="font-medium">Final statement of {stored.month}.</span> Closed {String(stored.closed_at).slice(0, 10)} by {stored.closed_by}, on {stored.rates_from === "archive" ? "the rates kept for that month" : "the rates in force at the close"}.{pay.all ? ` Ladder ${money(stored.summary.ladder)}, old-stock bounty ${money(stored.summary.bounty)}, managers ${money(stored.summary.manager_pay)}, till cash ${money(stored.summary.till_cash)}.` : ""} These figures do not change.
           </CardContent>
         </Card>
       ) : null}
@@ -175,8 +180,8 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
             lines={2}
             className="mt-4 text-sm text-muted-foreground"
           />
-          {/* the pay files are for managers and head office; a shop login reads its own table here */}
-          {shopLock(email) || stored ? null : (
+          {/* the pay files are for finance and the owner; everyone else reads the table here */}
+          {!pay.file || stored ? null : (
             <p className="mt-2 flex flex-wrap gap-3 text-sm">
               <a className="underline underline-offset-4" href={`/outlets/commission/export?type=staff&shop=${chosen?.code || "all"}`}>Download salespeople CSV</a>
               <a className="underline underline-offset-4" href={`/outlets/commission/export?type=managers&shop=${chosen?.code || "all"}`}>Download managers CSV</a>
@@ -358,8 +363,6 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
                     <li key={slab.min_bill}>Purchase from {money(slab.min_bill)}: {money(slab.bonus)}</li>
                   ))}
                 </ul>
-                {/* The bill-merge rule is for head office only: shown to shop staff it invites splitting bills. */}
-                {scope.all ? <p className="mt-1 text-xs text-muted-foreground">Several bills from one customer within 10 minutes count as one purchase.</p> : null}
               </CardContent>
             </Card>
             <Card>

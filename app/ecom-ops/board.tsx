@@ -57,8 +57,8 @@ function Sources({ board }: { board: Board }) {
   );
 }
 
-export function TodayView({ board, card, clock, page }: { board: Board; card?: string; clock?: string; page: number }) {
-  if (card) return <CardList board={board} card={card} clock={clock} page={page} />;
+export function TodayView({ records, board, card, clock, page }: { records: boolean; board: Board; card?: string; clock?: string; page: number }) {
+  if (card) return <CardList records={records} board={board} card={card} clock={clock} page={page} />;
   const late = board.cards.filter((c) => c.late).sort((a, b) => b.late - a.late);
   const soon = board.cards.filter((c) => c.soon).sort((a, b) => b.soon - a.soon);
   const href = (k: string, cl?: string) => `/ecom-ops?card=${k}${cl ? `&clock=${cl}` : ""}`;
@@ -104,7 +104,7 @@ export function TodayView({ board, card, clock, page }: { board: Board; card?: s
   );
 }
 
-function CardList({ board, card, clock, page }: { board: Board; card: string; clock?: string; page: number }) {
+function CardList({ records, board, card, clock, page }: { records: boolean; board: Board; card: string; clock?: string; page: number }) {
   const cl = clock === "late" || clock === "soon" ? clock : undefined;
   const got = cardRows(board, card, cl);
   if (!got) return (
@@ -147,7 +147,7 @@ function CardList({ board, card, clock, page }: { board: Board; card: string; cl
             <TableBody>
               {list.rows.length === 0 ? (
                 <TableRow><TableCell colSpan={8} className="text-muted-foreground">Nothing in this list.</TableCell></TableRow>
-              ) : list.rows.map((r) => <Row key={`${r.n}-${r.cn}`} r={r} card={card} back={backHref} withOutcome={withOutcome} />)}
+              ) : list.rows.map((r) => <Row key={`${r.n}-${r.cn}`} records={records} r={r} card={card} back={backHref} withOutcome={withOutcome} />)}
             </TableBody>
           </Table>
         </CardContent>
@@ -158,7 +158,7 @@ function CardList({ board, card, clock, page }: { board: Board; card: string; cl
   );
 }
 
-function Row({ r, card, back, withOutcome }: { r: BoardRow; card: string; back: string; withOutcome: boolean }) {
+function Row({ records, r, card, back, withOutcome }: { records: boolean; r: BoardRow; card: string; back: string; withOutcome: boolean }) {
   const formId = `o-${card}-${r.n.replace(/[^a-zA-Z0-9]/g, "")}`;
   const c = r.clock;
   return (
@@ -212,11 +212,11 @@ function Row({ r, card, back, withOutcome }: { r: BoardRow; card: string; back: 
                 {r.outcomeHist.map((h) => <span key={h} className="block">{h}</span>)}
               </Disclosure>
             ) : null}
-            <form id={formId} action={recordOutcome}>
+            {records ? <form id={formId} action={recordOutcome}>
               <input type="hidden" name="order" value={r.n} />
               <input type="hidden" name="back" value={back} />
               <SubmitMenu form={formId} label="Outcome" name="outcome" items={OUTCOMES.map(([value, label]) => ({ value, label }))} />
-            </form>
+            </form> : null}
           </>
         ) : r.owner}
       </TableCell>
@@ -303,7 +303,7 @@ function CouriersByRange({ history, from, to, live, showMoney }: { history: Cour
   );
 }
 
-export function CouriersView({ board, courier, state, page, showMoney, history = [], range, older = null, imported }: { board: Board; courier?: string; state?: string; page: number; showMoney: boolean; history?: CourierHistory[]; range: { from: string; to: string }; older?: OlderParcel[] | null; imported?: ImportNote }) {
+export function CouriersView({ imports, board, courier, state, page, showMoney, history = [], range, older = null, imported }: { imports: boolean; board: Board; courier?: string; state?: string; page: number; showMoney: boolean; history?: CourierHistory[]; range: { from: string; to: string }; older?: OlderParcel[] | null; imported?: ImportNote }) {
   if (courier && older) return <OlderCourierList courier={courier} rows={older} state={state} page={page} range={range} />;
   if (courier) return <CourierList board={board} courier={courier} state={state} page={page} />;
   const olderLink = (c: string, s?: string) => `/ecom-ops?view=couriers&courier=${encodeURIComponent(c)}${s ? `&state=${s}` : ""}&from=${range.from}&to=${range.to}`;
@@ -408,7 +408,7 @@ export function CouriersView({ board, courier, state, page, showMoney, history =
       </div>
 
       <CouriersByRange history={history} from={range.from} to={range.to} live={board.couriers.map((c) => c.courier)} showMoney={showMoney} />
-      <ImportCourierFile note={imported} />
+      {imports ? <ImportCourierFile note={imported} /> : null}
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">PostEx money (PostEx system, live)</h2>
       {!p ? (

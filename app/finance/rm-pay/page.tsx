@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
+import { payScope } from "@/lib/pay-scope";
 import { saveRmPay } from "@/lib/actions/rm-pay";
 import { readAppConfigRow } from "@/lib/live/app-config";
 import { rmPayError } from "@/lib/rm-pay-form";
@@ -64,6 +66,9 @@ export const dynamic = "force-dynamic";
 // page does not show the amounts to anyone else.
 export default async function RmPayPage({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string }> }) {
   const email = await requireModule("finance");
+  // the finance screens are open to more people than pay is
+  const pay = await payScope(email);
+  if (!pay?.all) redirect("/read-only?why=pay");
   const q = await searchParams;
 
   let row: { value: RmPayDoc; updated_at: string; updated_by: string | null } | null = null;
@@ -103,7 +108,7 @@ export default async function RmPayPage({ searchParams }: { searchParams: Promis
       <p className="mt-2 text-sm">
         <Link href="/finance" className="underline">Back to finance</Link>
       </p>
-      <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">Regional sales manager commission. A manager is paid the highest tier their achievement reaches. Finance pays it from the monthly close. Only the finance screens show these figures.</Info></p>
+      <p className="mt-3 text-sm text-muted-foreground"><Info label="How this works">Regional sales manager commission. A manager is paid the highest tier their achievement reaches. Finance pays it from the monthly close. Finance, HR, the retail head and the CEO see everyone; a regional manager sees their own territory on Commission.</Info></p>
       {row ? (
         <p className="mt-2 text-xs text-muted-foreground">
           Last saved {new Date(row.updated_at).toLocaleString("en-GB", { timeZone: "Asia/Karachi" })} by {row.updated_by ?? "unknown"}.
