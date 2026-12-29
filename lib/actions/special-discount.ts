@@ -7,6 +7,7 @@ import { changeLog } from "@/lib/live/special-discount";
 import { saveCashSlip } from "@/lib/records/cash-slips";
 import { pktToday } from "@/lib/services/dates";
 import { userMessage } from "@/lib/services/errors";
+import { isCeoApprover } from "@/lib/powers";
 import { buildEntry, checkApprovalPicture, reviewEntry } from "@/lib/special-discount";
 
 const stamp = () => new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19);
@@ -53,6 +54,7 @@ export async function recordSpecialDiscount(formData: FormData) {
 /** The CEO confirms an entry, or disputes it with a reason. Only people who may open the CEO screen. */
 export async function reviewSpecialDiscount(formData: FormData) {
   const email = await requireWrite("ceo");
+  if (!isCeoApprover(email)) redirect("/read-only?why=role");
   const shop = String(formData.get("shop") ?? "");
   const status = formData.get("status") === "disputed" ? "disputed" : "confirmed";
   const id = String(formData.get("id") ?? "");

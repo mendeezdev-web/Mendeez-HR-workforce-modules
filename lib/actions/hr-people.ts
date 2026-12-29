@@ -7,6 +7,7 @@
 import { HR_ADD_TYPES, HR_ATT_STATUSES, HR_CUT_TYPES, HR_FEEDBACK_KEY, HR_FEEDBACK_KINDS, HR_FILES_KEY, HR_POLICY_KEY, HR_RECURRING_KEY, hrAttKey, hrLeaveKey, hrPayKey } from "@/lib/constants";
 import type { HrFeedback, HrAttDoc, HrAttStatus, HrFile, HrLeaveDoc, HrLeaveType, HrPayDoc, HrPolicy, HrRecurringDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
+import { samePerson } from "@/lib/powers";
 import { person, requireModule } from "@/lib/access";
 import { requireUser } from "@/lib/session";
 import { checkLeave, isDay, newId, pktToday } from "@/lib/hr/leave";
@@ -134,6 +135,7 @@ export async function decideLeaveAction(fd: FormData) {
       const r = doc.requests.find((x) => x.id === id);
       if (!r) return refuse("That request was not found.");
       if (r.status !== "pending") return refuse(`It is already ${r.status}.`);
+      if (samePerson(r.email, email)) return refuse("You cannot decide your own leave. Ask Ata or the owner.");
       if (decision === "reject" && !note) return refuse("Write a short reason when you say no.");
       if (decision === "approve" && asUnpaid) {
         const unpaid = policy.leave_types.find((t) => !t.paid);

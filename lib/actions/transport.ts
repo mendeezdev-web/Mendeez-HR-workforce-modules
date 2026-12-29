@@ -4,7 +4,7 @@ import { BILL_LINE_ROWS, RATE_ROWS, TRIP_KINDS } from "@/lib/constants";
 import type { BillDoc, BillHistory, BillLineRow, RateRow, TripDoc } from "@/lib/types";
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
-import { canOpen, person, requireModule } from "@/lib/access";
+import { canOpen, canWriteFinance, person, requireModule } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { recordConfigChange } from "@/lib/live/config-history";
 import { forgetTransport } from "@/lib/live/warehouse-transport";
@@ -224,7 +224,7 @@ export async function setBillStatus(formData: FormData) {
     const m = /^\d{4}-\d{2}$/.test(backMonth) ? `&month=${backMonth}` : "";
     redirect(`/finance/transport?e=${flag}${m}${message ? `&m=${encodeURIComponent(message.slice(0, 200))}` : ""}`);
   };
-  const actor = { canPay: canOpen(email, "finance"), canDispute: canOpen(email, "finance") || canOpen(email, "warehouse") };
+  const actor = { canPay: canWriteFinance(email), canDispute: canWriteFinance(email) || canOpen(email, "warehouse") };
   if (!actor.canDispute) fail("status", "Your login cannot change bills.");
   const id = text(formData.get("id"), 40);
   const target = text(formData.get("status"), 20);

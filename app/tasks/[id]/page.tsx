@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { saveTask } from "@/lib/actions/tasks";
 import { directory, person, requireModule } from "@/lib/access";
+import { editsTask, seesTask } from "@/lib/task-access";
 import { getTask } from "@/lib/records/tasks";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,8 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   const { id } = await params;
   const q = await searchParams;
   const task = await getTask(decodeURIComponent(id));
-  if (!task) notFound();
+  if (!task || !seesTask(email, task)) notFound();
+  const mayEdit = editsTask(email, task);
   const people = directory().filter((p) => p.active && !p.shop).map((p) => ({ email: p.email, name: p.name }));
   const lines = [
     task.createdBy || task.assignedBy ? `Given by ${nameOf(task.createdBy || task.assignedBy)} on ${when(task.at)}` : `Made on ${when(task.at)}`,
@@ -52,7 +54,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
               <p className="text-sm"><span className="text-muted-foreground">Answer: </span>{task.answer}</p>
             ) : null}
             <div className="text-xs text-muted-foreground">{lines.map((l) => <p key={l}>{l}</p>)}</div>
-            <Button className="w-fit" type="submit">Save task</Button>
+            {mayEdit ? <Button className="w-fit" type="submit">Save task</Button> : <p className="text-sm text-muted-foreground">Only the person who gave this task, or the person it is assigned to, can change it.</p>}
           </CardContent>
         </Card>
       </form>

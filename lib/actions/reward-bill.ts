@@ -12,7 +12,7 @@ import type { RewardCheck } from "@/lib/types";
  * Reads only. Saving works the reward out again, so nothing shown here can change the amount that is recorded.
  */
 export async function checkRewardBill(store: string, billNo: string): Promise<RewardCheck> {
-  const email = await requireUser();
+  const email = await requireUser({ reads: true });
   const code = shopLock(email) || String(store || "");
   const shop = shopByCode(code);
   if (!shop || (!canOpen(email, "outlets") && !canOpen(email, "finance")) || !(await canSeeShop(email, shop.code))) return { flag: "forbidden" };

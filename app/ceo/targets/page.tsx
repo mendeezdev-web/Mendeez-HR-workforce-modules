@@ -14,6 +14,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { requireModule } from "@/lib/access";
+import { isCeoApprover } from "@/lib/powers";
 import { approvePlan, approveSetMonth, withdrawPlan } from "@/lib/actions/ceo-targets";
 import { pakistanNow } from "@/lib/cron/promote-month";
 import { monthTargetsWindow } from "@/lib/month-targets";
@@ -34,6 +35,7 @@ function errorText(code: string | undefined): string {
 
 export default async function CeoTargetsPage({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string; w?: string }> }) {
   const email = await requireModule("ceo");
+  const canApprove = isCeoApprover(email);
   const q = await searchParams;
   let projection: LiveProjection | null = null;
   try {
@@ -91,7 +93,7 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
                     {row?.approval_withdrawn ? ` It was approved before${row.approval_withdrawn.approved_by ? ` by ${row.approval_withdrawn.approved_by}` : ""}; a number changed after that.` : ""} The shops already see these numbers.
                   </p>
                   <Link href={`/retail/targets?month=${month}`} className="underline">See each shop</Link>
-                  <Button type="submit" size="sm">Approve {monthLabel(month)} as set</Button>
+                  {canApprove ? <Button type="submit" size="sm">Approve {monthLabel(month)} as set</Button> : <span>Waiting for Ata.</span>}
                 </AlertDescription>
               </Alert>
             </form>
@@ -190,7 +192,7 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
               </CardContent>
             </Card>
             <div>
-              <Button type="submit">Approve {proposal.label}</Button>
+              {canApprove ? <Button type="submit">Approve {proposal.label}</Button> : <span className="text-sm text-muted-foreground">Only Ata approves.</span>}
             </div>
           </form>
         </>
@@ -214,7 +216,7 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
                 {d.withdrawn_at ? <Badge variant="secondary" className="ml-2 rounded px-1.5 font-normal">withdrawn</Badge> : null}
                 <span className="text-muted-foreground"> · {d.by} · {d.at}</span>
                 {d.note ? <p className="mt-1 text-muted-foreground">{d.note}</p> : null}
-                {d.kind === "plan" && !d.withdrawn_at ? (
+                {canApprove && d.kind === "plan" && !d.withdrawn_at ? (
                   <form action={withdrawPlan} className="mt-3 flex flex-wrap items-center gap-2">
                     <input type="hidden" name="period" value={d.period} />
                     <Input name="note" maxLength={1000} placeholder="Why withdrawn (optional)" aria-label={`Why ${monthLabel(d.period)} is withdrawn`} className="w-72" />

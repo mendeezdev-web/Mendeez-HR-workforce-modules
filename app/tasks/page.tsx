@@ -12,6 +12,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { createTask, moveTask } from "@/lib/actions/tasks";
 import { directory, person, requireModule } from "@/lib/access";
+import { editsTask, seesTask } from "@/lib/task-access";
 import { listTasks } from "@/lib/records/tasks";
 import { DEFAULT_TASK_VIEW, filterTasks, isOverdue, orderTasks, pktDay, taskKpis } from "@/lib/tasks-rules";
 
@@ -31,7 +32,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const email = await requireModule("tasks");
   const q = await searchParams;
   const me = email.toLowerCase();
-  const all = await listTasks();
+  const all = (await listTasks()).filter((t) => seesTask(email, t));
   const now = requestTime();
   const today = pktDay(now);
   const people = directory().filter((p) => p.active && !p.shop).map((p) => ({ email: p.email, name: p.name }));
@@ -56,7 +57,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
 
   return (
     <Shell title="Tasks" email={email} info={<>One list for every team. Saved on this server.</>}>
-      {q.e ? <Card><CardContent className="text-destructive">That task was not saved. It needs a title and a person it is assigned to.</CardContent></Card> : null}
+      {q.e ? <Card><CardContent className="text-destructive">{q.e === "who" ? "Only the person who gave a task, or the person it is assigned to, can change it." : "That task was not saved. It needs a title and a person it is assigned to."}</CardContent></Card> : null}
       {q.saved ? <Card><CardContent>Saved.</CardContent></Card> : null}
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -144,6 +145,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                   return (
                     <TableRow key={t.id} className={done ? "opacity-60" : ""}>
                       <TableCell>
+                        {editsTask(email, t) ? (
                         <form action={moveTask}>
                           <input type="hidden" name="id" value={t.id} />
                           <input type="hidden" name="status" value={done ? "todo" : "done"} />
@@ -152,6 +154,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                             {done ? "✓" : ""}
                           </Button>
                         </form>
+                        ) : null}
                       </TableCell>
                       <TableCell className="max-w-md whitespace-normal">
                         <Link href={`/tasks/${encodeURIComponent(t.id)}`} className="font-medium underline-offset-4 hover:underline">{t.title}</Link>

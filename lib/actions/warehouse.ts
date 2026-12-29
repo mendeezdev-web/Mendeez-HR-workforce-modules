@@ -1,6 +1,6 @@
 "use server";
 
-import { DEMAND_ADMIN_ROLES, DEMAND_STATUSES, WAREHOUSE_PAGE } from "@/lib/constants";
+import { DEMAND_ADMIN_ROLES, DEMAND_DECIDER_ROLES, DEMAND_STATUSES, WAREHOUSE_PAGE } from "@/lib/constants";
 import type { DemandStatus } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { person, requireWrite } from "@/lib/access";
@@ -17,6 +17,7 @@ function back(flag: string): never {
 // reference), or mark received. Warehouse module only. Refused when the request changed since the screen was opened.
 export async function decideDemand(formData: FormData) {
   const email = await requireWrite("warehouse");
+  if (!DEMAND_DECIDER_ROLES.has(person(email)?.role || "")) redirect("/read-only?why=role");
   const id = Number(formData.get("id"));
   const seen = Number(formData.get("seen"));
   const to = String(formData.get("to") ?? "") as DemandStatus;

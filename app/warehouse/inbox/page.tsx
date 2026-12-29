@@ -1,4 +1,4 @@
-import { DEMAND_ADMIN_ROLES, DEMAND_ERROR_TEXT, READ_ONLY_ROLES, INBOX_KINDS, INBOX_KIND_LABEL, INBOX_STATUS, INBOX_VIEWS, INBOX_VIEW_LABEL } from "@/lib/constants";
+import { DEMAND_ADMIN_ROLES, DEMAND_DECIDER_ROLES, DEMAND_ERROR_TEXT, INBOX_KINDS, INBOX_KIND_LABEL, INBOX_STATUS, INBOX_VIEWS, INBOX_VIEW_LABEL } from "@/lib/constants";
 import { InboxItems } from "@/components/inbox-items";
 import { NavMenu } from "@/components/nav-menu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -10,9 +10,8 @@ import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { canOpen, person } from "@/lib/access";
+import { canOpen, person, requireModule } from "@/lib/access";
 import { decideDemand } from "@/lib/actions/warehouse";
-import { requireUser } from "@/lib/session";
 import { getWarehouseInbox, inboxHref, inboxShops } from "@/lib/live/warehouse-inbox";
 
 export const dynamic = "force-dynamic";
@@ -36,10 +35,10 @@ export default async function WarehouseInboxPage({
 }: {
   searchParams: Promise<{ view?: string; kind?: string; shop?: string; q?: string; page?: string; e?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("warehouse");
   const raw = await searchParams;
   const data = await getWarehouseInbox(raw);
-  const canDecide = canOpen(email, "warehouse") && !READ_ONLY_ROLES.has(person(email)?.role || "");
+  const canDecide = DEMAND_DECIDER_ROLES.has(person(email)?.role || "");
   const canClose = DEMAND_ADMIN_ROLES.has(person(email)?.role || "");
   const flag = raw.e === "moved" ? "Request updated." : raw.e ? DEMAND_ERROR_TEXT[raw.e] ?? "" : "";
   const rows = slicePage(data.rows, readPage(raw.page));

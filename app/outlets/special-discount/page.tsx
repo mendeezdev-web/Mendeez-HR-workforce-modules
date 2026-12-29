@@ -12,6 +12,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { canOpen, requireModule } from "@/lib/access";
+import { isCeoApprover } from "@/lib/powers";
 import { requireUser } from "@/lib/session";
 import { pickShop, scopedCodes, scopedShopsOrLeave } from "@/lib/access-shops";
 import { recordSpecialDiscount, reviewSpecialDiscount } from "@/lib/actions/special-discount";
@@ -138,7 +139,7 @@ export default async function SpecialDiscountPage({ searchParams }: { searchPara
                           <span className="block text-xs text-muted-foreground">{e.review.by} · {e.review.at}{e.review.note ? ` · ${e.review.note}` : ""}</span>
                         </span>
                       ) : <span className="text-amber-700">Waiting</span>}
-                      {isCeo ? (
+                      {isCeoApprover(email) ? (
                         <form action={reviewSpecialDiscount} className="mt-2 flex flex-wrap items-center gap-2">
                           <input type="hidden" name="id" value={e.id} />
                           <input type="hidden" name="shop" value={shop.code} />

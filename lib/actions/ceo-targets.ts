@@ -4,6 +4,7 @@ import { CEO_TARGETS_PAGE } from "@/lib/constants";
 import type { DecisionsDoc, LiveProjection, PlanRecs, TargetsDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/access";
+import { isCeoApprover } from "@/lib/powers";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { recordConfigChange } from "@/lib/live/config-history";
 import { pakistanNow } from "@/lib/cron/promote-month";
@@ -15,12 +16,19 @@ function back(flag: string, extra = ""): never {
   redirect(`${CEO_TARGETS_PAGE}?e=${encodeURIComponent(flag)}${extra}`);
 }
 
+/** The CEO screen, and Ata (POWERS.ceo_approver). A tech login opens the screen and may not approve on it. */
+async function requireApprover() {
+  const email = await requireModule("ceo");
+  if (!isCeoApprover(email)) back("not-ata");
+  return email;
+}
+
 // Approves one month's sales plan for every shop and e-com, from the projection's tiers, with per-shop edits. Module
 // ceo only. The record of the decision is saved first, then the month is written into the targets document; both writes
 // refuse to go through when the document changed since the page was opened. The shops' recommended numbers come from the
 // live projection (the same cached computation the page showed), never from the form.
 export async function approvePlan(formData: FormData) {
-  const email = await requireModule("ceo");
+  const email = await requireApprover();
   let projection: LiveProjection | null = null;
   try {
     projection = await getLiveProjection();
@@ -83,7 +91,7 @@ export async function approvePlan(formData: FormData) {
 // Approves a month exactly as it stands: for targets somebody set on a targets screen without being an approver. No
 // number changes; the month gets the approval stamp and the decision log gets the approval. Module ceo only.
 export async function approveSetMonth(formData: FormData) {
-  const email = await requireModule("ceo");
+  const email = await requireApprover();
   const period = String(formData.get("period") ?? "");
   if (!/^\d{4}-\d{2}$/.test(period)) back("period");
   // The total the page showed. If someone changed a number since, the approval must not cover it unseen.
@@ -130,7 +138,7 @@ export async function approveSetMonth(formData: FormData) {
 // Withdraws an approved plan from the decision log: marked withdrawn with who and why, and kept in the log. The targets
 // document is NOT changed, so the month keeps the numbers it was approved with. Module ceo only.
 export async function withdrawPlan(formData: FormData) {
-  const email = await requireModule("ceo");
+  const email = await requireApprover();
   const period = String(formData.get("period") ?? "");
   if (!/^\d{4}-\d{2}$/.test(period)) back("period");
   const note = String(formData.get("note") ?? "");

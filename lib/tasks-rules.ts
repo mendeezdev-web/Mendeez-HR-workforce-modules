@@ -16,6 +16,22 @@ export function splitTasks(tasks: Task[]): { open: Task[]; done: Task[] } {
   return { open: tasks.filter((t) => t.status !== "done"), done: tasks.filter((t) => t.status === "done") };
 }
 
+/** Who is looking at a task. `shop` is the shop a login is locked to, `admin` whether they manage access. */
+export type TaskViewer = { email: string; shop: string; admin: boolean };
+
+const people = (t: Task) => [t.owner, t.assignedBy, t.createdBy].map((e) => e.trim().toLowerCase()).filter(Boolean);
+
+/** Head office sees every task. A shop login sees only its own shop's: given to, or given by, a login of that shop. */
+export function canSeeTask(t: Task, me: TaskViewer, shopOf: (email: string) => string): boolean {
+  if (!me.shop) return true;
+  return people(t).some((e) => e === me.email.toLowerCase() || shopOf(e) === me.shop);
+}
+
+/** Only the person who gave a task, the person it is assigned to, or an admin changes it. */
+export function canEditTask(t: Task, me: TaskViewer): boolean {
+  return me.admin || people(t).includes(me.email.toLowerCase());
+}
+
 /** Today's date in Pakistan (UTC+5) as YYYY-MM-DD. */
 export function pktDay(nowMs: number): string {
   return new Date(nowMs + 5 * 3600000).toISOString().slice(0, 10);

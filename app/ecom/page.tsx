@@ -8,9 +8,8 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 import { getEcomReport } from "@/lib/live/ecom-report";
 import { shopifyConfigured } from "@/lib/api/shopify";
 import Link from "next/link";
-import { canOpen } from "@/lib/access";
+import { canOpen, requireModule } from "@/lib/access";
 import { canSeeCardBalances } from "./_tabs/cards";
-import { requireUser } from "@/lib/session";
 import { CardsTab } from "./_tabs/cards";
 import { AedTab } from "./_tabs/aed";
 import { GtechTab } from "./_tabs/gtech";
@@ -26,7 +25,7 @@ function money(n: number) {
 }
 
 export default async function EcomPage({ searchParams }: { searchParams: Promise<EcomQuery> }) {
-  const email = await requireUser();
+  const email = await requireModule("ecom");
   const q = await searchParams;
   const tab = ecomTab(q.tab);
 

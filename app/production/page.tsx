@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { decidePo } from "@/lib/actions/production";
+import { isCeoApprover } from "@/lib/powers";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { dbConfigured } from "@/lib/api/gtech";
@@ -92,7 +93,7 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
           }))}
         />
       </div>
-      {q.e ? <Problem>That could not be saved. Check the shop, the item, or the purchase order number.</Problem> : null}
+      {q.e === "own" ? <Problem>You made that order in GTech, so you cannot also approve it. Nothing was saved.</Problem> : q.e ? <Problem>That could not be saved. Check the shop, the item, or the purchase order number.</Problem> : null}
       {error ? <Problem>{error}</Problem> : null}
       {/* keyed on the view: the header and the view menu show at once, and a new view shows its own loading block */}
       <Suspense key={view} fallback={<BlockLoading label={PRODUCTION_VIEWS.find((v) => v[0] === view)?.[1] || "this view"} kind="dashboard" />}>
@@ -102,8 +103,8 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
       {view === "complaints" ? <Complaints page={page} show={q.show} shop={q.shop} /> : null}
       {view === "approval" ? <Approvals page={page} stage={q.stage} /> : null}
       {view === "approved" ? <Approved page={page} receipt={q.receipt} /> : null}
-      {view === "fabric" ? <Purchase kind="fabric" page={page} supplier={q.supplier} state={q.state} decision={q.decision} q={q.q} line={q.line} /> : null}
-      {view === "trims" ? <Purchase kind="trims" page={page} supplier={q.supplier} state={q.state} decision={q.decision} q={q.q} line={q.line} /> : null}
+      {view === "fabric" ? <Purchase kind="fabric" canDecide={isCeoApprover(email)} page={page} supplier={q.supplier} state={q.state} decision={q.decision} q={q.q} line={q.line} /> : null}
+      {view === "trims" ? <Purchase kind="trims" canDecide={isCeoApprover(email)} page={page} supplier={q.supplier} state={q.state} decision={q.decision} q={q.q} line={q.line} /> : null}
       {view === "fabricstock" ? <FabricStock page={page} loc={q.loc} show={q.show} q={q.q} line={q.line} /> : null}
       {view === "trimsstock" ? <TrimsStock page={page} section={q.section} grp={q.grp} show={q.show} q={q.q} line={q.line} /> : null}
       {view === "cheques" ? <Cheques page={page} show={q.show} /> : null}
@@ -524,7 +525,7 @@ function cloth(n: number) {
   return n.toLocaleString("en-PK", { maximumFractionDigits: 2 });
 }
 
-async function Purchase({ kind, page, supplier, state, decision, q, line }: { kind: PurchaseKind; page: number; supplier?: string; state?: string; decision?: string; q?: string; line?: string }) {
+async function Purchase({ kind, canDecide, page, supplier, state, decision, q, line }: { kind: PurchaseKind; canDecide: boolean; page: number; supplier?: string; state?: string; decision?: string; q?: string; line?: string }) {
   const data = await getPurchaseOrders(kind, { supplier, state, decision, q, line });
   if (data.error) return <Problem>{data.error}</Problem>;
   const rows = slicePage(data.rows, page);
@@ -597,9 +598,9 @@ async function Purchase({ kind, page, supplier, state, decision, q, line }: { ki
                   <TableCell className="capitalize">{row.status || "—"}{row.overdue ? " · overdue" : ""}{row.last ? <span className="block text-muted-foreground">last in {row.last}</span> : null}</TableCell>
                   <TableCell>{row.finalized ? (row.stage === "approved" ? `Approved${row.approvedOn ? ` · ${row.approvedOn}` : ""}` : row.stage ? row.stage.charAt(0).toUpperCase() + row.stage.slice(1) : "—") : "Not finalised"}</TableCell>
                   <TableCell>
-                    {row.decision ? <span className="block">{FABRIC_DECISION_LABEL[row.decision.status as keyof typeof FABRIC_DECISION_LABEL] || row.decision.status}{row.decision.at ? ` · ${row.decision.at}` : ""}</span> : row.status === "open" || row.status === "partly received" ? <span className="block text-muted-foreground">Awaiting decision</span> : null}
+                    {row.decision ? <span className="block">{FABRIC_DECISION_LABEL[row.decision.status as keyof typeof FABRIC_DECISION_LABEL] || row.decision.status}{row.decision.by ? ` by ${row.decision.by}` : ""}{row.decision.at ? ` · ${row.decision.at}` : ""}</span> : row.status === "open" || row.status === "partly received" ? <span className="block text-muted-foreground">Awaiting decision</span> : null}
                     {row.decision?.note ? <span className="block text-muted-foreground">{row.decision.note}</span> : null}
-                    {row.status !== "cancelled" ? (
+                    {canDecide && row.status !== "cancelled" ? (
                       <form id={`po-${kind}-${row.po}`} action={decidePo} className="mt-2 flex flex-wrap items-center gap-2">
                         <input type="hidden" name="kind" value={kind} />
                         <input type="hidden" name="po" value={row.po} />

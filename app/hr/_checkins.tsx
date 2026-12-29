@@ -1,21 +1,22 @@
 // HR > Check-ins: who checked in and out on a day, where, and for how long; who has a staff login but did not check
 // in; and the office pins (shops use their photo-walk pin). Only for the people who see per-person pay (hrFullAccess):
 // the page shows this tab to them only.
-import { ATTENDANCE_RADIUS_M } from "@/lib/constants";
+import { ATTENDANCE_RADIUS_M, STAFF_PASSWORD_MIN } from "@/lib/constants";
 import type { HrEmployee } from "@/lib/types";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PinHere } from "@/components/staff/pin-here";
 import { byDay, hours } from "@/components/staff/my-records";
 import { card } from "@/components/user-activity";
 import { directory } from "@/lib/access";
-import { deleteOfficeAction, saveOfficeAction } from "@/lib/actions/staff";
+import { deleteOfficeAction, resetStaffPasswordAction, saveOfficeAction } from "@/lib/actions/staff";
 import { allPlaces, attendanceOn, pktDay } from "@/lib/services/staff-attendance";
-import { readStaffLogins } from "@/lib/services/staff-logins";
+import { mayResetStaff, readStaffLogins } from "@/lib/services/staff-logins";
 import { cn } from "@/lib/utils";
 
 const ERRORS: Record<string, string> = {
@@ -23,6 +24,10 @@ const ERRORS: Record<string, string> = {
   "pin-name": "Give the place a name.",
   "pin-coords": "The location is not valid. Use the button while standing inside, or type the numbers.",
   "pin-radius": "The radius must be between 30 and 1000 metres.",
+  "reset-who": "HR can reset the password of a staff login only.",
+  "short-password": `The password must be at least ${STAFF_PASSWORD_MIN} characters.`,
+  "long-password": "The password is too long.",
+  "no-login": "That login has no mobile number.",
   busy: "Someone else was saving at the same moment. Try again.",
 };
 
@@ -30,7 +35,7 @@ function hhmm(iso: string | null) {
   return iso ? new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Asia/Karachi", hour: "2-digit", minute: "2-digit" }) : "–";
 }
 
-export async function CheckIns({ day, e, ok, employees }: { day?: string; e?: string; ok?: string; employees: HrEmployee[] }) {
+export async function CheckIns({ me, day, e, ok, employees }: { me: string; day?: string; e?: string; ok?: string; employees: HrEmployee[] }) {
   const today = pktDay();
   const date = day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= today ? day : today;
   const [att, places, logins] = await Promise.all([attendanceOn(date), allPlaces(), readStaffLogins()]);
@@ -50,10 +55,14 @@ export async function CheckIns({ day, e, ok, employees }: { day?: string; e?: st
     .filter(([email, l]) => l.mobile && !byPerson.has(email) && people.get(email)?.active)
     .map(([email, l]) => ({ email, name: people.get(email)?.name || email, emp: l.employee_id }));
 
+  const myRole = people.get(me.toLowerCase())?.role || "";
+  const resettable = [...people.values()].filter((p) => p.active && logins[p.email]?.mobile && mayResetStaff(myRole, p.role));
+
   return (
     <div className="mt-4 grid gap-4">
       {e && ERRORS[e] ? <p className={cn(card, "p-4 text-sm text-destructive")}>{ERRORS[e]}</p> : null}
       {ok === "pin" ? <p className={cn(card, "p-4 text-sm")}>Office pins saved.</p> : null}
+      {ok === "reset" ? <p className={cn(card, "p-4 text-sm")}>New password saved. Give it to the person; they can change it on My profile &gt; Security.</p> : null}
 
       <form className="flex flex-wrap items-end gap-3" action="/hr">
         <input type="hidden" name="tab" value="checkins" />
@@ -162,6 +171,29 @@ export async function CheckIns({ day, e, ok, employees }: { day?: string; e?: st
           <Button type="submit" className="w-fit">Add office</Button>
         </form>
       </section>
+
+      {resettable.length ? (
+        <form action={resetStaffPasswordAction} className={cn(card, "grid gap-3 p-4")}>
+          <h2 className="text-sm font-medium">Reset a staff password</h2>
+          <p className="text-xs text-muted-foreground">For someone who forgot theirs. Staff logins only. Every reset is logged.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="rs-email">Person</Label>
+              <NativeSelect id="rs-email" name="email" required defaultValue="" className="w-full">
+                <NativeSelectOption value="" disabled>Pick a person</NativeSelectOption>
+                {resettable.map((p) => (
+                  <NativeSelectOption key={p.email} value={p.email}>{`${p.name || p.email} (${logins[p.email].mobile})`}</NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="rs-pw">New password</Label>
+              <Input id="rs-pw" name="password" type="text" required minLength={STAFF_PASSWORD_MIN} autoComplete="off" />
+            </div>
+          </div>
+          <Button type="submit" className="w-fit">Reset password</Button>
+        </form>
+      ) : null}
     </div>
   );
 }

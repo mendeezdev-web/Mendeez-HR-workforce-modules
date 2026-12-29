@@ -16,19 +16,20 @@ const text = (value: FormDataEntryValue | null, max: number) => String(value ?? 
 
 const refused = (problem: string): PettySheetCheck => ({ ok: false, problems: [problem], lines: [], total: 0 });
 
-async function upload(formData: FormData) {
-  const email = await requireUser({ module: "admin-desk" });
-  if (!preparesPettySheets(email)) return { email, error: "You cannot upload petty cash sheets." } as const;
+async function upload(email: string, formData: FormData) {
+  if (!preparesPettySheets(email)) return { error: "You cannot upload petty cash sheets." } as const;
   const file = formData.get("file");
-  if (!(file instanceof File)) return { email, error: "Choose a file." } as const;
+  if (!(file instanceof File)) return { error: "Choose a file." } as const;
   const replaces = text(formData.get("replaces"), 16);
-  return { email, file, replaces, check: await checkPettyFile(file, email, replaces) } as const;
+  return { file, replaces, check: await checkPettyFile(file, email, replaces) } as const;
 }
 
 /** The preview: what the file says and what is wrong with it. Nothing is saved. */
 export async function checkPettySheetAction(formData: FormData): Promise<PettySheetCheck> {
+  // outside the try: a refusal is a redirect, which the catch below would turn into an error text
+  const email = await requireUser({ module: "admin-desk" });
   try {
-    const u = await upload(formData);
+    const u = await upload(email, formData);
     if ("error" in u) return refused(u.error!);
     const { ok, problems, lines, total } = u.check;
     return { ok, problems, lines, total };
@@ -38,10 +39,11 @@ export async function checkPettySheetAction(formData: FormData): Promise<PettySh
 }
 
 export async function submitPettySheetAction(formData: FormData): Promise<{ id: string } | { error: string }> {
+  const email = await requireUser({ module: "admin-desk" });
   try {
-    const u = await upload(formData);
+    const u = await upload(email, formData);
     if ("error" in u) return { error: u.error! };
-    const { email, file, replaces, check } = u;
+    const { file, replaces, check } = u;
     if (!check.ok) return { error: check.problems[0] };
     const at = new Date().toISOString();
     const by_name = person(email)?.name || email;

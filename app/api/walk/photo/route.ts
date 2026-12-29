@@ -1,10 +1,10 @@
-import { DUP_BITS, FINGERPRINT, READ_ONLY_MODULE_NOTE, READ_ONLY_NOTE, SYSTEM_PROMPT } from "@/lib/constants";
+import { DUP_BITS, FINGERPRINT, READ_ONLY_MODULE_NOTE, READ_ONLY_NOTE, READ_ONLY_ROLE_NOTE, SYSTEM_PROMPT } from "@/lib/constants";
 import type { Attempt } from "@/lib/types";
 import { NextResponse } from "next/server";
 import { canOpen, person, shopLock } from "@/lib/access";
 import { scopeFor } from "@/lib/access-shops";
 import { inScope } from "@/lib/access-scope";
-import { isModuleClosed, isReadOnlyLogin, sessionEmail } from "@/lib/session";
+import { isModuleClosed, isReadOnlyLogin, isReadOnlyRole, sessionEmail } from "@/lib/session";
 import { notify } from "@/lib/cron/notify";
 import { profileFor } from "@/lib/photo-walk/defs";
 import { hamming, needsRetake, parseVerdict, rubricFor, stationScore } from "@/lib/photo-walk/verdict";
@@ -56,6 +56,7 @@ export async function POST(request: Request) {
   const email = await signedInEmail();
   if (!email) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
   if (isReadOnlyLogin(email)) return NextResponse.json({ error: READ_ONLY_NOTE }, { status: 403 });
+  if (isReadOnlyRole(email)) return NextResponse.json({ error: READ_ONLY_ROLE_NOTE }, { status: 403 });
   if (isModuleClosed("outlets")) return NextResponse.json({ error: READ_ONLY_MODULE_NOTE }, { status: 403 });
 
   // A browser sends Origin on a cross-site POST: refuse one that is not this site (the cookie is SameSite=Lax as well).

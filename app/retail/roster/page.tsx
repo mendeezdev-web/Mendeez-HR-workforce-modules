@@ -8,9 +8,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { RosterForm, RosterNotice } from "@/components/roster-form";
 import { getRetailRoster, monthLabel, scopedRoster } from "@/lib/live/retail-roster";
-import { requireUser } from "@/lib/session";
 import { scopedCodes } from "@/lib/access-shops";
-import { canOpen, person } from "@/lib/access";
+import { canOpen, person, requireModule } from "@/lib/access";
 import { rosterLock, rosterPowers } from "@/lib/roster-rules";
 
 import { ReadMore } from "@/components/read-more";
@@ -47,7 +46,7 @@ function personMeta(person: RosterPerson, windowDays: number) {
 }
 
 export default async function RetailRosterPage({ searchParams }: { searchParams: Promise<{ month?: string; page?: string; saved?: string; e?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("retail");
   const query = await searchParams;
   const within = await scopedCodes(email);
   const full = await getRetailRoster(query.month);

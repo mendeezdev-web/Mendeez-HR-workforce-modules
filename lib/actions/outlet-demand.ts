@@ -174,7 +174,7 @@ async function matchBarcodes(email: string, requested: string, lines: unknown) {
 // up in the stock list on the server; names, sizes and what the warehouse holds come from there, never from the browser.
 // A barcode the warehouse has none of is left out, and a quantity above what it holds is cut down to that.
 export async function checkBarcodeDemand(requestedShop: string, lines: unknown): Promise<BarcodeCheck> {
-  const email = await requireModule("outlets");
+  const email = await requireModule("outlets", undefined, { reads: true });
   const res = await matchBarcodes(email, String(requestedShop ?? ""), lines);
   if ("error" in res) return { ok: false, error: res.error ?? "", left: res.left };
   return { ok: true, rows: res.found.rows, left: res.found.left, designs: res.found.picks.length, pieces: res.found.rows.reduce((n, r) => n + r.qty, 0) };

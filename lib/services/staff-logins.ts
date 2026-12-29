@@ -123,6 +123,23 @@ export async function setOwnPassword(email: string, password: string): Promise<v
   });
 }
 
+/** HR (or the owner) may reset the password of a staff-role login, and of nobody else. */
+export function mayResetStaff(actorRole: string, targetRole: string): boolean {
+  return (actorRole === "hr" || actorRole === "owner") && targetRole === "staff";
+}
+
+/** Sets a new password on a login that already signs in by mobile. Who may ask is the caller's check (mayResetStaff). */
+export async function resetPassword(email: string, password: string, by: string): Promise<void> {
+  checkStaffPassword(password);
+  const hash = await hashPassword(password);
+  const addr = email.toLowerCase();
+  const now = new Date().toISOString();
+  await change(by, (doc) => {
+    if (!doc[addr]?.mobile) throw new Error("no-login");
+    doc[addr] = { ...doc[addr], hash, pass_at: now, updated_at: now, updated_by: by };
+  });
+}
+
 /** Mobile sign-in check: the email for this number when the password matches, else "". Read fresh: no lag. */
 export async function mobileSignIn(mobile: string, password: string): Promise<string> {
   const m = normMobile(mobile);

@@ -32,11 +32,11 @@ import { getMovementPlan, moveHref, moveScope } from "@/lib/live/planning-moves"
 import { getRecentTransfers } from "@/lib/live/planning-transfers";
 import { getPlanning } from "@/lib/live/planning";
 import { getProduction } from "@/lib/live/production";
-import { requireUser } from "@/lib/session";
-import { canOpen, person, shopLock } from "@/lib/access";
+import { isCeoApprover } from "@/lib/powers";
+import { canOpen, person, requireModule, shopLock } from "@/lib/access";
 import { BuyBuilder, BuyDrafts } from "./_buy-builder";
 import { markPricePlanApplied, savePricePlan } from "@/lib/actions/discount-plan";
-import { BUY_POLICY_KEY, BUY_POLICY_ROLES, PO_DRAFTS_KEY, READ_ONLY_ROLES } from "@/lib/constants";
+import { BUY_POLICY_KEY, PO_DRAFTS_KEY, READ_ONLY_ROLES } from "@/lib/constants";
 import type { PoDraftsDoc } from "@/lib/types";
 import { readAppConfig } from "@/lib/live/app-config";
 import { draftsDoc } from "@/lib/buy-order";
@@ -71,7 +71,7 @@ function TableBox({ children, className = "mt-3" }: { children: React.ReactNode;
 }
 
 export default async function PlanningPage({ searchParams }: { searchParams: Promise<{ view?: string; page?: string; q?: string; stage?: string; shop?: string; sort?: string; dir?: string; offer?: string; gap?: string; rank?: string; cat?: string; sup?: string; show?: string; group?: string; cut?: string; sku?: string; when?: string; under?: string; band?: string; win?: string; lead?: string; cover?: string; e?: string; ok?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("planning");
   const q = await searchParams;
   const view = (PLANNING_VIEWS.some((v) => v[0] === q.view) ? q.view : "command") as PlanningPlanningView;
   let error = "";
@@ -951,7 +951,7 @@ async function Buy({ page, supPage, rank, cat, q, lead, cover, flag, email }: { 
         </Card>
       ) : <p className="mt-4 text-sm text-muted-foreground">Open a category to see the working.</p>}
       {picked ? <BuyBuilder row={picked} keep={keep} canWrite={canDraft} /> : null}
-      <BuyDrafts drafts={drafts.drafts} otb={otb} otbMonth={otbMonth} keep={keep} canWrite={canDraft} canSetCeiling={canDraft && BUY_POLICY_ROLES.has(person(email)?.role || "")} flag={flag} />
+      <BuyDrafts drafts={drafts.drafts} otb={otb} otbMonth={otbMonth} keep={keep} canWrite={canDraft} canSetCeiling={canDraft && isCeoApprover(email)} flag={flag} />
       <h2 className="mt-8 text-sm font-medium">Who makes it</h2>
       <ReadMore className="mt-1 text-sm text-muted-foreground" lines={2} text="From recent receipts and the open orders. A star is the main source for that category. The buy lines are categories below lead-time cover whose main source is this supplier." />
       <TableBox>

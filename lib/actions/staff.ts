@@ -12,9 +12,10 @@ import { person, requireModule } from "@/lib/access";
 import { saveUser } from "@/lib/access-store";
 import { hrFullAccess } from "@/lib/live/hr";
 import { requireUser } from "@/lib/session";
+import { logAccessChange, logPasswordReset } from "@/lib/services/access-log";
 import { clientIp } from "@/lib/services/login-log";
 import { attendanceOf, changeOffices, openCheckIn, pktDay, placeFor, recordAttendance } from "@/lib/services/staff-attendance";
-import { normMobile, saveStaffLogin, setOwnPassword, staffEmailFor, staffLoginOf } from "@/lib/services/staff-logins";
+import { emailOfEmployee, mayResetStaff, normMobile, resetPassword, saveStaffLogin, setOwnPassword, staffEmailFor, staffLoginOf } from "@/lib/services/staff-logins";
 import { authenticationOptions, registrationOptions, removePasskeys, saveRegistration, verifyAuthentication } from "@/lib/services/staff-passkeys";
 import { userMessage } from "@/lib/services/errors";
 
@@ -151,43 +152,34 @@ export async function changeMyPasswordAction(formData: FormData) {
 // ---- Users > Staff logins ----
 
 /**
- * Adds a staff login, or changes one. With `email` it links an existing login; without, it creates a login for the
- * mobile number (role "staff", a made-up email) and links that.
+ * Adds a staff login: a new person with a mobile number and a first password (role "staff", a made-up email). It never
+ * touches a login that exists: the Users screen may not set another person's number or password. HR resets a staff
+ * password (resetStaffPasswordAction) and links payroll records (HR > the person's page).
  */
 export async function saveStaffLoginAction(formData: FormData) {
   const by = await requireModule("users");
-  const given = String(formData.get("email") || "").trim().toLowerCase();
   const back = usersBack(formData);
   const to = (flag: string) => `${back}${back.includes("?") ? "&" : "?"}${flag}`;
   const mobile = normMobile(String(formData.get("mobile") || ""));
-  const employeeId = String(formData.get("employee_id") || "");
+  const employeeId = String(formData.get("employee_id") || "").trim();
   const password = String(formData.get("password") || "");
   if (!mobile) redirect(to("e=bad-mobile"));
-
-  let email = given;
-  if (!email) {
-    // A new staff login: a name, a shop (optional) and a first password are required.
-    const name = String(formData.get("name") || "").trim();
-    if (!name) redirect(to("e=no-name"));
-    if (!password) redirect(to("e=short-password"));
-    email = staffEmailFor(mobile);
-    if (person(email)) redirect(to("e=mobile-taken"));
-    try {
-      await saveStaffLogin(email, { mobile, employee_id: employeeId, password }, by);
-      await saveUser({ email, name, role: "staff", shop: String(formData.get("shop") || ""), active: true }, by);
-    } catch (e) {
-      redirect(to(`e=${encodeURIComponent(reason(e))}`));
-    }
-    redirect(to("ok=added"));
-  }
-
-  if (!person(email)) redirect(to("e=unknown"));
+  const name = String(formData.get("name") || "").trim();
+  if (!name) redirect(to("e=no-name"));
+  if (!password) redirect(to("e=short-password"));
+  const email = staffEmailFor(mobile);
+  // the second check covers a login whose Access row was removed: its old number and password must not be taken over
+  if (person(email) || (await staffLoginOf(email))) redirect(to("e=mobile-taken"));
+  // a second login on one payroll record would show that person's pay to someone else
+  if (employeeId && (await emailOfEmployee(employeeId))) redirect(to("e=id-taken"));
   try {
-    await saveStaffLogin(email, { mobile, employee_id: employeeId, password: password || undefined }, by);
+    await saveStaffLogin(email, { mobile, employee_id: employeeId, password }, by);
+    await saveUser({ email, name, role: "staff", shop: String(formData.get("shop") || ""), active: true }, by);
   } catch (e) {
     redirect(to(`e=${encodeURIComponent(reason(e))}`));
   }
-  redirect(to("ok=1"));
+  await logAccessChange(email, by, "users", null);
+  redirect(to("ok=added"));
 }
 
 /** Users: remove a person's phone keys (a lost or changed phone). They add the new phone themselves. */
@@ -206,6 +198,20 @@ export async function resetStaffKeysAction(formData: FormData) {
 // ---- HR > Check-ins: office pins ----
 
 const PIN_BACK = "/hr?tab=checkins";
+
+/** HR gives a staff login a new password, for someone who forgot theirs. Staff-role logins only; a tech login may not. */
+export async function resetStaffPasswordAction(formData: FormData) {
+  const by = await requireModule("hr");
+  const email = String(formData.get("email") || "").trim().toLowerCase();
+  if (!mayResetStaff(person(by)?.role || "", person(email)?.role || "")) redirect(`${PIN_BACK}&e=reset-who`);
+  try {
+    await resetPassword(email, String(formData.get("password") || ""), by);
+  } catch (e) {
+    redirect(`${PIN_BACK}&e=${encodeURIComponent(reason(e))}`);
+  }
+  await logPasswordReset(email, by, "hr");
+  redirect(`${PIN_BACK}&ok=reset`);
+}
 
 export async function saveOfficeAction(formData: FormData) {
   const email = await requireModule("hr");

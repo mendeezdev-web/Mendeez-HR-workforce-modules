@@ -7,6 +7,7 @@ import type {
   PO_ANSWER_STATUSES,
   AISHA_FLAGS,
   APPROVAL_TYPES,
+  POWERS,
   ASK_DEPTS,
   CARDS,
   CASH_TYPES,
@@ -326,6 +327,8 @@ export type AreaLink = { href: string; label: string; current: boolean };
 // ---- lib/access-roles ----
 
 export type RoleId = keyof typeof ROLES;
+
+export type PowerId = keyof typeof POWERS;
 
 // ---- lib/access-scope ----
 
@@ -1054,7 +1057,7 @@ export type RunLine = {
   dc: string; gtech_date: string; gtech_courier: string; days: number | null; ret_dc: string; ret_date: string; courier_mismatch: boolean;
 };
 
-export type RunSummary = { rows: number; found: number; matched: number; red: number; amber: number; other: number; counts: Record<string, number>; window: { from: string; to: string } };
+export type RunSummary = { rows: number; found: number; matched: number; red: number; amber: number; other: number; counts: Record<string, number>; window: { from: string; to: string }; /** Sent in by E-com Ops and not accepted by finance yet: it counts nowhere. */ proposed?: boolean; accepted?: { by: string; name: string; at: string } };
 
 export type RunResult = { lines: RunLine[]; gtech_only: Pick<Shipment, "dc" | "date" | "order" | "cn" | "courier" | "ret_dc">[]; courier_blank: Pick<Shipment, "dc" | "date" | "order" | "cn" | "ret_dc">[] };
 
@@ -1993,7 +1996,7 @@ export type RunRow = { id: number; courier: string; label: string; file_name: st
 
 export type RunListItem = RunRow & { rechecked_as: number | null };
 
-export type CompactRow = { id: number; courier: string; label: string; file_name: string; at: string; recheck_of: number | null; removed: unknown; compact: [string, string, CourierCat, string, Flag][] };
+export type CompactRow = { id: number; courier: string; label: string; file_name: string; at: string; recheck_of: number | null; removed: unknown; proposed?: unknown; compact: [string, string, CourierCat, string, Flag][] };
 
 export type OldRunPlan = { id: number; courier: string; label: string; file_name: string; at: string; rows: number; state: "new" | "here" | "conflict"; removed: boolean; recheck_of: number | null };
 
@@ -5751,7 +5754,7 @@ export type PurchaseKind = "fabric" | "trims";
 
 export type ProductionPurchaseLine = { code: string; name: string; kind: string; colour: string; size: string; ordered: number; received: number; left: number; unit: string };
 
-export type Decision = { status: string; at: string; note: string };
+export type Decision = { status: string; at: string; note: string; by: string };
 
 export type ProductionPurchaseRow = {
   po: string;
@@ -8265,6 +8268,14 @@ export type Approval = {
   decidedBy: string;
   decidedAt: string;
   decisionNote: string;
+  /** The role of the raiser when they raised it: a refund raised by production goes to Ata. */
+  raisedByRole: string;
+  /** The first of two approvers (purchase orders), once they said yes. */
+  firstBy: string;
+  firstAt: string;
+  /** Pictures given with the request: paths in the private file store. */
+  evidence: string[];
+  gtechPo: string;
 };
 
 export type ApprovalRow = {
@@ -8279,6 +8290,12 @@ export type ApprovalRow = {
   decided_by: string;
   decided_at: string | null;
   decision_note: string;
+  // added by supabase/migrations/0021_approval_chain.sql; missing until it is run
+  raised_by_role?: string;
+  first_by?: string;
+  first_at?: string | null;
+  evidence?: string[];
+  gtech_po?: string;
 };
 
 // ---- lib/records/bank ----

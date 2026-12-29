@@ -768,7 +768,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
           {tab === "requests" ? <Requests employees={d.employees} year={q.year} status={q.status} e={q.e} ok={q.ok} /> : null}
           {tab === "attendance" ? <MonthSheet employees={d.employees} month={/^\d{4}-(0[1-9]|1[0-2])$/.test(q.month || "") ? q.month! : pktToday().slice(0, 7)} q={q.q} e={q.e} ok={q.ok} /> : null}
           {tab === "policy" ? <Policies e={q.e} ok={q.ok} /> : null}
-          {tab === "checkins" ? <CheckIns day={q.day} e={q.e} ok={q.ok} employees={d.employees} /> : null}
+          {tab === "checkins" ? <CheckIns me={email} day={q.day} e={q.e} ok={q.ok} employees={d.employees} /> : null}
         </>
       ) : (
         <>

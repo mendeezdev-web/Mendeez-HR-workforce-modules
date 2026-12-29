@@ -1,8 +1,9 @@
 "use server";
 
-import { BUY_ERRORS, BUY_POLICY_KEY, BUY_POLICY_ROLES, PO_DRAFTS_KEY } from "@/lib/constants";
+import { BUY_ERRORS, BUY_POLICY_KEY, PO_DRAFTS_KEY } from "@/lib/constants";
 import type { PoDraftsDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
+import { isCeoApprover } from "@/lib/powers";
 import { person, requireWrite, shopLock } from "@/lib/access";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { recordConfigChange } from "@/lib/live/config-history";
@@ -10,7 +11,7 @@ import { getBuyRow } from "@/lib/live/planning-buy";
 import { addDraftLine, draftsDoc, moqCheck, orderFor, removeDraftLine, setDraftStatus, splitSizes } from "@/lib/buy-order";
 
 // The Buy tab's writes: add a category to a supplier's PO draft, take it out, move a draft along, and set the
-// open-to-buy. Planning writes drafts; the owner and tech admin set the ceiling. Nothing here writes to GTech: a draft
+// open-to-buy. Planning writes drafts; Ata sets the ceiling. Nothing here writes to GTech: a draft
 // is what planning enters in GTech by hand. The cost, the size curve and the need are recomputed here from the stock
 // picture, never taken from the form.
 
@@ -61,6 +62,7 @@ const clamp = (value: FormDataEntryValue | null, min: number, max: number): numb
 };
 
 export async function addBuyLine(formData: FormData) {
+  await requireWrite("planning");
   const cat = String(formData.get("cat") ?? "");
   const row = await getBuyRow(cat);
   const keep = keepOf(formData);
@@ -90,11 +92,11 @@ export async function setBuyStatus(formData: FormData) {
   await saveDrafts(formData, () => `ok=${encodeURIComponent(`${id} ${status}`)}`, (doc, who) => setDraftStatus(doc, id, status, who));
 }
 
-/** The month's open-to-buy ceiling, at cost. Blank clears it. Owner and tech admin only. */
+/** The month's open-to-buy ceiling, at cost. Blank clears it. Ata only. */
 export async function setOpenToBuy(formData: FormData) {
   const email = await requireWrite("planning");
   const keep = keepOf(formData);
-  if (shopLock(email) || !BUY_POLICY_ROLES.has(person(email)?.role || "")) back(keep, "e=policy");
+  if (shopLock(email) || !isCeoApprover(email)) back(keep, "e=policy");
   const text = String(formData.get("amount") ?? "").replace(/[,\s]/g, "");
   if (text && !/^\d{1,12}$/.test(text)) back(keep, "e=amount");
   let row: Awaited<ReturnType<typeof readAppConfigRow<Record<string, unknown>>>>;

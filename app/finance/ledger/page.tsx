@@ -7,7 +7,7 @@ import { saveFinanceInputs } from "@/lib/actions/finance";
 import { classifyAccountsAction } from "@/lib/actions/gl-classify";
 import { CLASS_CHOICES, CLASSIFY_ERROR_TEXT } from "@/lib/gl-classify";
 import { CASH_FINANCE_ROLES } from "@/lib/constants";
-import { person } from "@/lib/access";
+import { person, requireModule } from "@/lib/access";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -17,7 +17,6 @@ import { ReadMore } from "@/components/read-more";
 import { getBillSales } from "@/lib/api/bill-sales";
 import { inputsFor } from "@/lib/records/finance-inputs";
 import { getGlMonth, glConfigured } from "@/lib/api/gl";
-import { requireUser } from "@/lib/session";
 import { canOpen } from "@/lib/access";
 import { AskPanel } from "@/components/ask-panel";
 import { FinanceNav } from "../_nav";
@@ -31,7 +30,7 @@ function money(n: number) {
 }
 
 export default async function FinanceLedgerPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; bill?: string; classify?: string; n?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("finance");
   const q = await searchParams;
   let error = "";
   let salesError = "";

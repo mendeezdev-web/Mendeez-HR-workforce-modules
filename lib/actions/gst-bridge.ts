@@ -42,6 +42,7 @@ export async function saveGstBridge(formData: FormData) {
 }
 
 export async function importOldGstBridge(formData: FormData) {
+  await requireWrite("finance");
   const month = String(formData.get("month") || "");
   let incoming: BridgeDoc | null = null;
   try {

@@ -76,6 +76,19 @@ import type {
 } from "./types";
 import type { loadRows } from "@/lib/live/retail-requests";
 
+// ---- lib/powers ----
+
+/**
+ * What only named people may do, and their logins. These are not roles: opening a screen never gives one of them, and
+ * the tech logins hold none of the approvals. Change a person here and every check in the app changes.
+ */
+export const POWERS = {
+  ceo_approver: { label: "Approves for the company (Ata)", emails: ["ata@mendeez.com", "xsatta@gmail.com"] },
+  finance_head: { label: "Finance head (Shoaib)", emails: ["finance1@mendeez.com"] },
+  roster_editor: { label: "Edits the shop roster (Asher)", emails: ["systems@mendeez.com"] },
+  cheque_editor: { label: "Enters and clears cheques (Waqar, Salar)", emails: ["waqar.ansari@mendeez.com", "techmaster@mendeez.com", "mendeezdev@gmail.com"] },
+} as const;
+
 // ---- shared (used by several modules below) ----
 
 export const DATA_FROM = "2025-05-15";
@@ -101,7 +114,29 @@ export const ACCESS_ERRORS: Record<string, string> = {
   "bad-role": "Choose a role from the list.",
   "outlet-needs-shop": "An outlet role must be locked to one shop.",
   owner: "The owner account is set by LOGIN_EMAIL and cannot be changed here.",
+  "owner-only": "Only Ata or the owner can give or change the Tech master role, or any role that opens Access.",
   save: "That change was not saved. Try again.",
+};
+
+// ---- app/approvals/page ----
+
+export const APPROVAL_ERRORS: Record<string, string> = {
+  save: "That request was not saved. It needs a type and a title.",
+  reason: "A refund needs a reason.",
+  photo: "A refund needs a photo. Nothing was saved.",
+  picture: "That photo could not be used. Take it again as a normal photo.",
+  amount: "The amount must be a number.",
+  "own-type": "You are one of the approvers for that type, so you cannot raise it. Ask someone else to raise it.",
+  "not-yours": "You cannot decide that request. Nobody approves their own, and each type has its own approver.",
+  cancel: "Only the person who raised a request can cancel it.",
+  closed: "That request was already decided, or it moved on. The list below is up to date.",
+  setup: "The database is not ready for this yet: run supabase/migrations/0021_approval_chain.sql once in Supabase.",
+};
+
+export const APPROVAL_OKS: Record<string, string> = {
+  raised: "Sent for approval.",
+  decided: "Saved.",
+  next: "Approved. It now waits for the finance head.",
 };
 
 // ---- app/admin-desk/page ----
@@ -162,6 +197,7 @@ export const BRIEF_FLAGS: Record<string, string> = {
 // ---- app/ceo/targets/page ----
 
 export const TARGETS_ERRORS: Record<string, string> = {
+  "not-ata": "Only Ata approves targets. Nothing was changed.",
   noprojection: "There is no projection to approve. The sales feed could not be read, so the projection could not be computed. Try again in a minute.",
   save: "The save failed. Nothing was changed. Check that Supabase is reachable and try again.",
   changed: "Someone saved the targets or the decisions after you opened this page. Nothing was saved. Reload and check the numbers.",
@@ -180,6 +216,7 @@ export const ECOM_TARGETS_INPUT = "mt-1 w-full rounded-md border bg-background p
 // ---- app/config/page ----
 
 export const CONFIG_ERRORS: Record<string, string> = {
+  "ceo-only": "Only Ata can change this one: it holds approved targets, buying limits or CEO decisions. Nothing was saved.",
   key: "That setting does not exist.",
   json: "The JSON is not valid. Nothing was saved. Fix the text and save again.",
   changed: "Someone saved this setting after you opened it. Nothing was saved. Reload the page, check the new values, and apply your change again.",
@@ -1154,6 +1191,11 @@ export const ROLES = {
     label: "Retail manager",
     modules: ["retail", "outlets", "admin-desk", "tasks"],
   },
+  // An outside retail adviser: looks at retail, the shops and their stock. No approvals, no cash entries, no pay.
+  retail_consultant: {
+    label: "Retail consultant (looks only)",
+    modules: ["retail", "outlets"],
+  },
   warehouse: {
     label: "Warehouse",
     modules: ["outlets", "approvals", "admin-desk", "tasks", "warehouse"],
@@ -1184,7 +1226,7 @@ export const ROLES = {
   },
   finance: {
     label: "Finance",
-    modules: ["planning", "finance", "cheques", "admin-desk"],
+    modules: ["planning", "finance", "cheques", "approvals", "admin-desk"],
   },
   // Enters the cheques and nothing else. Changing one also needs the login to be in CHEQUE_EDITORS.
   cheques: {
@@ -4496,7 +4538,7 @@ export const MAX_IMAGE_PAGES = 80; // 20,000 products: far above the ~3,500 list
 // ---- lib/live/shopify-publish ----
 
 // Ata only (same two approvers as the old shopify_changes.js)
-export const APPROVERS = new Set(["ata@mendeez.com", "xsatta@gmail.com"]);
+export const APPROVERS = new Set<string>(POWERS.ceo_approver.emails);
 
 // Central holdings: Factory, E-commerce, TWH inventory (the same three locations as the warehouse inbox)
 export const CENTRAL_CODES = ["00100020001", "00100010019", "00100010005"] as const;
@@ -5586,7 +5628,7 @@ export const LOCK_DAY = 5;
 export const ROSTER_RULES_EDIT_ROLES = new Set(["area_manager", "regional_manager", "retail", "head_read"]);
 
 /** The only logins that may edit the roster or sync it from the old app (bug doc tab 68: "restricted to Asher only"). */
-export const ROSTER_EDITORS = new Set(["systems@mendeez.com"]);
+export const ROSTER_EDITORS = new Set<string>(POWERS.roster_editor.emails);
 
 /** Head office: the old app's department 'all' (Asher, Ata). Here the head-office read role and the retail manager. */
 export const HEAD_OFFICE_ROLES = new Set(["head_read", "retail"]);
@@ -5617,7 +5659,7 @@ export const INTERNAL_ERROR_NAMES = new Set(["DbError", "StorageError", "Connect
 export const INTERNAL_ERROR_TEXT = /https?:\/\/|\b\d{1,3}(?:\.\d{1,3}){3}\b|supabase|postgrest|relation "|column "[^"]*" (?:does not exist|of relation)|violates [\s\S]*constraint|duplicate key|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|getaddrinfo|socket hang up|fetch failed|\b(?:read|write|insert|update|upsert|delete) failed \(\d+\)|\n\s+at /i;
 
 /** Roles that open screens to look, never to change money or pay records (lib/access.ts requireWrite). */
-export const READ_ONLY_ROLES = new Set(["head_read", "agency"]);
+export const READ_ONLY_ROLES = new Set(["head_read", "agency", "retail_consultant"]);
 
 /** Roles refused on every save in the app, their own account included (lib/session.ts). Outside people. */
 export const VIEW_ONLY_ROLES = new Set(["agency"]);
@@ -6279,7 +6321,6 @@ export const PO_DRAFTS_KEY = "po_drafts";
 export const BUY_POLICY_KEY = "buy_policy";
 
 /** Who sets the open-to-buy ceiling: the owner and the tech admin, as the live dashboard's admins. */
-export const BUY_POLICY_ROLES = new Set(["owner", "techmaster"]);
 
 export const BUY_ERRORS: Record<string, string> = {
   who: "Only planning can draft orders. Nothing was saved.",
@@ -6297,7 +6338,13 @@ export const BUY_ERRORS: Record<string, string> = {
 };
 
 /** Who may close a shop's request for it (confirm it arrived), as the live dashboard's admins can. */
-export const DEMAND_ADMIN_ROLES = new Set(["owner", "techmaster"]);
+export const DEMAND_ADMIN_ROLES = new Set(["owner"]);
+
+/** Who accepts, declines and sends a shop's demand. */
+export const DEMAND_DECIDER_ROLES = new Set(["warehouse", "owner"]);
+
+/** Who marks a staff till reward right or wrong: finance, or the area or regional manager of that shop. */
+export const REWARD_REVIEW_ROLES = new Set(["finance", "ecom_finance", "area_manager", "regional_manager", "owner"]);
 
 // ---- admin expenses (bug doc tab 78) -------------------------------------------------------------------------------------
 // The admin expense sheet: one app_config document per month (key + "YYYY-MM"), approved by Ata (APPROVERS).
@@ -6506,7 +6553,7 @@ export const CHEQUE_PHOTO_KEY = "cheque_photo:";
 export const CHEQUES_PAGE = "/cheques";
 
 /** The only logins that may add, edit or clear a cheque: Waqar Ansar, and Salar (two logins). Everyone else looks, the other tech masters included. */
-export const CHEQUE_EDITORS = new Set(["waqar.ansari@mendeez.com", "techmaster@mendeez.com", "mendeezdev@gmail.com"]);
+export const CHEQUE_EDITORS = new Set<string>(POWERS.cheque_editor.emails);
 
 export const CHEQUE_SHOWS = [
   ["", "All cheques"],

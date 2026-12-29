@@ -10,9 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getWarehouseTransport, transportHref } from "@/lib/live/warehouse-transport";
 import { BillActions, BillForm, RateCardForm, RemoveTripForm, TransportNotice, TripForm } from "@/components/transport-forms";
-import { canOpen } from "@/lib/access";
+import { canOpen, canWriteFinance, requireModule } from "@/lib/access";
 import { getTransportBill } from "@/lib/records/transport-bills";
-import { requireUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -36,11 +35,11 @@ export default async function WarehouseTransportPage({
 }: {
   searchParams: Promise<{ month?: string; view?: string; status?: string; kind?: string; q?: string; page?: string; gap?: string; trip?: string; log?: string; saved?: string; e?: string; m?: string; edit?: string }>;
 }) {
-  const email = await requireUser();
+  const email = await requireModule("warehouse");
   const raw = await searchParams;
   const data = await getWarehouseTransport(raw);
   // Finance verifies and pays; the warehouse or finance can dispute. Edits open on the bill view with ?edit=<id>.
-  const canPay = canOpen(email, "finance");
+  const canPay = canWriteFinance(email);
   const canDispute = canPay || canOpen(email, "warehouse");
   const editing = raw.edit && data.view === "bill" ? await getTransportBill(raw.edit).catch(() => null) : null;
   const moves = slicePage(data.moves, readPage(raw.page));

@@ -2,7 +2,6 @@ import { SHOPS, STAFF_PASSWORD_MIN } from "@/lib/constants";
 import type { StaffLogin } from "@/lib/types";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
-import { Disclosure } from "@/components/disclosure";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,6 +26,7 @@ const ERRORS: Record<string, string> = {
   "short-password": `The password must be at least ${STAFF_PASSWORD_MIN} characters.`,
   "long-password": "The password is too long.",
   "no-name": "Enter the person's name.",
+  "id-taken": "That employee ID is already linked to another login.",
   unknown: "That login was not found.",
   busy: "Someone else was saving at the same moment. Try again.",
   "outlet-needs-shop": "Pick a shop.",
@@ -38,7 +38,8 @@ const OKS: Record<string, string> = {
 };
 
 // Users > Staff logins: who signs in by mobile number, and which HR employee record each login reads its pay and
-// leave from. Accounts are added here; access on/off and role stay on Access.
+// leave from. Accounts are added here; an
+// existing login's number and password are never changed here.
 export default async function StaffLoginsPage({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string }> }) {
   const me = await requireModule("users");
   const sp = await searchParams;
@@ -49,7 +50,6 @@ export default async function StaffLoginsPage({ searchParams }: { searchParams: 
   const listed = people
     .filter((p) => logins[p.email.toLowerCase()] || p.role === "staff")
     .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
-  const unlinked = people.filter((p) => !logins[p.email.toLowerCase()] && p.role !== "staff");
   const error = sp.e ? ERRORS[sp.e] || "That was not saved." : "";
   const okText = sp.ok ? OKS[sp.ok] || "Saved." : "";
 
@@ -78,7 +78,7 @@ export default async function StaffLoginsPage({ searchParams }: { searchParams: 
         ))}
       </datalist>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 max-w-2xl">
         <form action={saveStaffLoginAction}>
           <Card className="h-full">
             <CardContent className="grid gap-3">
@@ -113,40 +113,6 @@ export default async function StaffLoginsPage({ searchParams }: { searchParams: 
                 </div>
               </div>
               <Button type="submit" className="w-fit">Add staff login</Button>
-            </CardContent>
-          </Card>
-        </form>
-
-        <form action={saveStaffLoginAction}>
-          <Card className="h-full">
-            <CardContent className="grid gap-3">
-              <h2 className="text-sm font-medium">Give an existing login a mobile number</h2>
-              <p className="text-xs text-muted-foreground">For someone who already signs in by email: they can then also sign in by mobile, check in, and see their pay.</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="grid gap-1.5 sm:col-span-2">
-                  <Label htmlFor="x-email">Login</Label>
-                  <NativeSelect id="x-email" name="email" required defaultValue="" className="w-full">
-                    <NativeSelectOption value="" disabled>Pick a person</NativeSelectOption>
-                    {unlinked.map((p) => (
-                      <NativeSelectOption key={p.email} value={p.email}>{`${p.name || p.email} (${p.email})`}</NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="x-mobile">Mobile number</Label>
-                  <Input id="x-mobile" name="mobile" type="tel" required placeholder="0300 1234567" />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="x-emp">Employee ID (payroll)</Label>
-                  <Input id="x-emp" name="employee_id" list="employees" maxLength={30} />
-                </div>
-                <div className="grid gap-1.5 sm:col-span-2">
-                  <Label htmlFor="x-pw">Mobile password</Label>
-                  <Input id="x-pw" name="password" type="text" minLength={STAFF_PASSWORD_MIN} autoComplete="off" />
-                  <span className="text-xs text-muted-foreground">Leave empty if they will keep signing in by email only.</span>
-                </div>
-              </div>
-              <Button type="submit" className="w-fit">Save</Button>
             </CardContent>
           </Card>
         </form>
@@ -203,23 +169,13 @@ export default async function StaffLoginsPage({ searchParams }: { searchParams: 
                         </TableCell>
                         <TableCell className="tabular-nums">{keys[p.email.toLowerCase()] || 0}</TableCell>
                         <TableCell>
-                          <Disclosure summary="Edit" triggerClassName="flex-none justify-start gap-1 py-0 font-normal underline" contentClassName="px-1 pb-1">
-                            <form action={saveStaffLoginAction} className="mt-2 grid min-w-56 gap-2">
-                              <input type="hidden" name="email" value={p.email} />
-                              <input type="hidden" name="back" value={back} />
-                              <Input name="mobile" type="tel" required defaultValue={s.mobile} aria-label="Mobile number" placeholder="Mobile number" />
-                              <Input name="employee_id" list="employees" defaultValue={s.employee_id} aria-label="Employee ID" placeholder="Employee ID" />
-                              <Input name="password" type="text" minLength={STAFF_PASSWORD_MIN} autoComplete="off" aria-label="New password" placeholder="New password (optional)" />
-                              <Button type="submit" size="sm" className="w-fit">Save</Button>
-                            </form>
-                            {keys[p.email.toLowerCase()] ? (
+                          {keys[p.email.toLowerCase()] ? (
                               <form action={resetStaffKeysAction} className="mt-2">
                                 <input type="hidden" name="email" value={p.email} />
                                 <input type="hidden" name="back" value={back} />
                                 <Button type="submit" size="sm" variant="outline">Remove their phones</Button>
                               </form>
                             ) : null}
-                          </Disclosure>
                         </TableCell>
                       </TableRow>
                     );
@@ -228,7 +184,7 @@ export default async function StaffLoginsPage({ searchParams }: { searchParams: 
               </Table>
             )}
             <p className="mt-3 text-xs text-muted-foreground">
-              To stop someone signing in, turn their access off on <Link href="/access" className="underline">Access</Link>. Check-ins are on HR &gt; Check-ins.
+              A forgotten password is reset by HR on HR &gt; Check-ins, and HR links a login to its payroll record on the person&apos;s page. To stop someone signing in, turn their access off on <Link href="/access" className="underline">Access</Link>. Check-ins are on HR &gt; Check-ins.
             </p>
           </CardContent>
         </Card>

@@ -1,4 +1,4 @@
-import { FRESH_MS_1_MIN, GOLIVE_FROM } from "@/lib/constants";
+import { FRESH_MS_1_MIN, GOLIVE_FROM, REWARD_REVIEW_ROLES } from "@/lib/constants";
 import type { CashDay, OutletCashFeedDay, OutletCashPack, ShopPack, SlimEntry } from "@/lib/types";
 import { canOpen, person, shopLock } from "@/lib/access";
 import { getShopCash, getShopCashEarly } from "@/lib/live/shop-cash-feed";
@@ -16,12 +16,11 @@ function money(value: unknown) {
 
 /**
  * Who may mark a staff till reward "looks right" or "not right": finance and the area or regional managers (the old
- * app's rule: finance or the ASM), and the owner and tech admin. Never a shop-locked login.
+ * app's rule: finance or the ASM), and the owner. Never a tech login or a shop-locked login.
  */
 export function canReviewRewards(email: string) {
   if (shopLock(email)) return false;
-  const role = person(email)?.role || "";
-  return canOpen(email, "finance") || ["area_manager", "regional_manager", "owner", "techmaster"].includes(role);
+  return REWARD_REVIEW_ROLES.has(person(email)?.role || "");
 }
 
 /** Drops the cached book so the next read shows a save made just now. */

@@ -7,7 +7,7 @@
 import { MODULES, READ_ONLY_ROLES, SENSITIVE, SHOPS } from "@/lib/constants";
 import type { Person, Scope, Territories } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/session";
+import { requireUser, type WriteOpts } from "@/lib/session";
 import { modulesOf } from "@/lib/access-roles";
 import { salesViewScope, shopScope } from "@/lib/access-scope";
 import { isSignInAllowed, refreshAccess, usersSnapshot } from "@/lib/access-store";
@@ -112,8 +112,20 @@ export async function requireWrite(moduleId: string, area?: string) {
   return email;
 }
 
-export async function requireModule(moduleId: string, area?: string) {
-  const email = await requireUser({ module: moduleId, area });
+/** May change finance records: the finance screen, not a shop login, not a role that only looks. */
+export function canWriteFinance(email: string) {
+  return canOpen(email, "finance") && !shopLock(email) && !READ_ONLY_ROLES.has(person(email)?.role || "");
+}
+
+/** The guard of every action that changes a finance record. */
+export async function requireFinanceWrite() {
+  const email = await requireWrite("finance");
+  if (!canWriteFinance(email)) redirect("/read-only?why=role");
+  return email;
+}
+
+export async function requireModule(moduleId: string, area?: string, opts?: WriteOpts) {
+  const email = await requireUser({ ...opts, module: moduleId, area });
   if (!canOpen(email, moduleId)) {
     const shop = shopLock(email);
     redirect(shop ? `/outlets?shop=${shop}` : homeFor(email));

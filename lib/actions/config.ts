@@ -8,6 +8,8 @@ import { isConfigKey } from "@/lib/live/app-config-keys";
 import { withRateArchive } from "@/lib/commission-close";
 import { activeMonth } from "@/lib/cron/promote-month";
 import { pktToday } from "@/lib/services/dates";
+import { isCeoApprover } from "@/lib/powers";
+import { CEO_DOCS, sameMonths } from "@/lib/config-owners";
 
 // Saves one app_config document from the /config editor. Two guards:
 // - the JSON must parse (a broken document is never written);
@@ -28,10 +30,14 @@ export async function saveConfig(formData: FormData) {
     redirect(`/config?key=${key}&e=json`);
   }
 
+  // the approvals themselves live in these documents, so editing the text must not get around who may approve
+  if (CEO_DOCS.has(key) && !isCeoApprover(email)) redirect(`/config?key=${key}&e=ceo-only`);
+
   let error = "";
   let archived: string[] = [];
   try {
     const current = await readAppConfigRow(key);
+    if (key === "targets" && !isCeoApprover(email) && !sameMonths(current?.value, value)) error = "ceo-only";
     // A change to the pay rates never reprices a month already running or finished: the old rates are kept for those
     // months inside the document (commission_v2.archive), so the change applies from the next month on.
     if (key === "targets" && current?.value) {
@@ -40,7 +46,9 @@ export async function saveConfig(formData: FormData) {
       value = kept.doc;
       archived = kept.archived;
     }
-    if ((current?.updated_at ?? "") !== seen) {
+    if (error) {
+      // refused above: nothing is written
+    } else if ((current?.updated_at ?? "") !== seen) {
       error = "changed";
     } else if (!(await writeAppConfigIf(key, value, email, current?.updated_at ?? null))) {
       // someone saved between the read above and this write: the database refused it

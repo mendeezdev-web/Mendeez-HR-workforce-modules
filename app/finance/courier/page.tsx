@@ -17,7 +17,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { FinanceNav } from "../_nav";
-import { approveClearAction, clearPendingAction, importOldRunsAction, importOldStatementsAction, linkSecondCnAction, markUnpaidAction, removeStatementAction, setChargeRateAction, uploadStatementAction, recheckRunAction, removeRunAction, reopenAction, runCourierAction } from "@/lib/actions/courier";
+import { approveClearAction, clearPendingAction, importOldRunsAction, importOldStatementsAction, linkSecondCnAction, markUnpaidAction, removeStatementAction, setChargeRateAction, uploadStatementAction, recheckRunAction, removeRunAction, reopenAction, acceptRunAction, runCourierAction } from "@/lib/actions/courier";
 import { getRun, listRuns, oldCourierPlan, pendingItems, readLinks } from "@/lib/live/courier-recon";
 import { listStatements, oldStatementPlan } from "@/lib/live/courier-statements";
 import { STATEMENT_COURIERS } from "@/lib/courier-statements";
@@ -25,8 +25,8 @@ import { getCourierMoney } from "@/lib/live/courier-money";
 import { MARK_STATES } from "@/lib/courier-money";
 import { CourierFileUpload } from "@/components/courier-file-upload";
 import { runStatus } from "@/lib/finance/courier-recon";
-import { requireUser } from "@/lib/session";
-import { canOpen } from "@/lib/access";
+import { holdsPower } from "@/lib/powers";
+import { requireModule } from "@/lib/access";
 import { LinkTabs } from "@/components/link-tabs";
 import { userMessage } from "@/lib/services/errors";
 
@@ -44,7 +44,7 @@ async function attempt<T>(fn: () => Promise<T>): Promise<{ data: T | null; error
 }
 
 export default async function CourierPage({ searchParams }: { searchParams: Promise<CourierQ> }) {
-  const email = await requireUser();
+  const email = await requireModule("finance");
   const q = await searchParams;
   const view = q.view === "pending" ? "pending" : q.view === "old" ? "old" : q.view === "statements" ? "statements" : q.view === "money" ? "money" : "runs";
   const [runs, pend, links] = await Promise.all([attempt(() => listRuns()), attempt(() => pendingItems()), view === "pending" ? readLinks() : Promise.resolve(null)]);
@@ -126,7 +126,13 @@ async function RunsView({ q, runs, perRun }: { q: CourierQ; runs: RunListItem[];
                   <TableCell>#{r.id}</TableCell>
                   <TableCell className="whitespace-nowrap text-xs">{String(r.at).slice(0, 16).replace("T", " ")}</TableCell>
                   <TableCell>{r.courier}</TableCell>
-                  <TableCell className="max-w-64">{r.label}<div className="text-xs text-muted-foreground">{r.file_name}</div>{r.rechecked_as ? <div className="text-xs text-amber-700">old result: re-checked as #{r.rechecked_as}</div> : null}</TableCell>
+                  <TableCell className="max-w-64">{r.label}<div className="text-xs text-muted-foreground">{r.file_name}</div>{r.summary.proposed ? (
+                    <form action={acceptRunAction} className="mt-1 flex flex-wrap items-center gap-2 text-xs text-amber-700">
+                      <input type="hidden" name="id" value={r.id} />
+                      Sent in by {r.by_name || r.by_email}. It counts nowhere until you accept it.
+                      <Button type="submit" size="sm" variant="outline">Accept</Button>
+                    </form>
+                  ) : null}{r.rechecked_as ? <div className="text-xs text-amber-700">old result: re-checked as #{r.rechecked_as}</div> : null}</TableCell>
                   <TableCell className="text-right tabular-nums">{r.summary.rows}</TableCell>
                   <TableCell className="text-right tabular-nums">{r.summary.matched}</TableCell>
                   <TableCell className="text-right tabular-nums text-red-700">{r.summary.red}</TableCell>
@@ -210,7 +216,7 @@ function PendingView({ q, items, email, links }: { q: CourierQ; items: PendingIt
   const has = (v: string) => v.replace(/[\s#-]/g, "").toLowerCase().includes(find);
   const shown = items.filter((i) => i.status === status && (!problem || i.now === problem || i.problem === problem) && (!courier || i.courier === courier) && (!find || has(i.cn) || has(i.order))).sort((a, b) => (b.amount || 0) - (a.amount || 0));
   const pg = slicePage(shown, readPage(q.page), 100);
-  const approver = email === "finance1@mendeez.com" || canOpen(email, "access");
+  const approver = holdsPower(email, "finance_head");
   const awaiting = items.filter((i) => i.awaiting);
   return (
     <>

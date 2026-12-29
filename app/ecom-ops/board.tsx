@@ -226,12 +226,12 @@ function Row({ r, card, back, withOutcome }: { r: BoardRow; card: string; back: 
 
 export type ImportNote = { id?: string; rows?: string; courier?: string; error?: string; finance: boolean };
 
-/** Import a courier's own status file (Excel or CSV): saved as a run, the same as Finance > Courier. */
+/** Import a courier's own status file (Excel or CSV): saved as a proposed run, which finance accepts on Finance > Courier. */
 function ImportCourierFile({ note }: { note?: ImportNote }) {
   const run = note?.id && /^\d+$/.test(note.id) ? note.id : "";
   return (
     <>
-      <h2 id="import" className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Import a courier file{" "}<Info>For couriers with no live feed (blueEX, M&amp;P, TCS, Leopards…): upload the courier&apos;s own status file as Excel or CSV. Check the four columns it found and what the statuses read as, then import. The file is checked against GTech and saved as a courier run, the same as in Finance &gt; Courier, so its delivered and returned show on the cards above (the live cards within about 2 minutes).</Info></h2>
+      <h2 id="import" className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Import a courier file{" "}<Info>For couriers with no live feed (blueEX, M&amp;P, TCS, Leopards…): upload the courier&apos;s own status file as Excel or CSV. Check the four columns it found and what the statuses read as, then import. The file is checked against GTech and sent to finance as a proposed run. Its delivered and returned show on the cards above once finance accepts it on Finance &gt; Courier.</Info></h2>
       {note?.error ? (
         <Alert variant="error" className="mt-2">
           <AlertDescription className="text-inherit">Not imported: {note.error}</AlertDescription>
@@ -240,8 +240,8 @@ function ImportCourierFile({ note }: { note?: ImportNote }) {
       {run ? (
         <Alert variant="success" className="mt-2">
           <AlertDescription className="text-inherit">
-            Imported {note?.rows ? `${Number(note.rows).toLocaleString()} rows` : "the file"}{note?.courier ? ` for ${note.courier}` : ""} as run #{run}.{" "}
-            {note?.finance ? <Link href={`/finance/courier?run=${run}`} className="underline">See the per-parcel check</Link> : "Finance can see the per-parcel check in Finance > Courier."}
+            Sent to finance: {note?.rows ? `${Number(note.rows).toLocaleString()} rows` : "the file"}{note?.courier ? ` for ${note.courier}` : ""} as run #{run}. It counts once finance accepts it.{" "}
+            {note?.finance ? <Link href={`/finance/courier?run=${run}`} className="underline">Check and accept it</Link> : null}
           </AlertDescription>
         </Alert>
       ) : null}

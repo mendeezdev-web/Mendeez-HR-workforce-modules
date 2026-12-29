@@ -3,7 +3,7 @@
 import { ACTIONS_FINANCE_CONTROLS_KEY, FINANCE_CONTROLS_PAGE, TEAMS } from "@/lib/constants";
 import type { ControlReviewDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { directory, person, requireModule } from "@/lib/access";
+import { directory, person, requireFinanceWrite } from "@/lib/access";
 import { readControlReviews, saveControlReviews } from "@/lib/records/control-reviews";
 import { addTask } from "@/lib/records/tasks";
 
@@ -31,7 +31,7 @@ function ownerEmail() {
 
 // Marks a card reviewed with a note of what was checked. Finance module only.
 export async function reviewCard(formData: FormData) {
-  const email = await requireModule("finance");
+  const email = await requireFinanceWrite();
   const card = String(formData.get("card") ?? "");
   const note = String(formData.get("note") ?? "").trim().slice(0, 500);
   if (!ACTIONS_FINANCE_CONTROLS_KEY.test(card)) redirect(FINANCE_CONTROLS_PAGE);
@@ -47,7 +47,7 @@ export async function reviewCard(formData: FormData) {
 // Escalates a card to the owner: logged on the card and added to the owner's tasks as high priority.
 // Nothing is sent on WhatsApp from here.
 export async function escalateCard(formData: FormData) {
-  const email = await requireModule("finance");
+  const email = await requireFinanceWrite();
   const card = String(formData.get("card") ?? "");
   const title = String(formData.get("title") ?? "").slice(0, 120);
   const value = String(formData.get("value") ?? "").slice(0, 400);
@@ -55,7 +55,7 @@ export async function escalateCard(formData: FormData) {
   if (!ACTIONS_FINANCE_CONTROLS_KEY.test(card)) redirect(FINANCE_CONTROLS_PAGE);
   const owner = ownerEmail();
   try {
-    await addTask({ title: `Escalated: ${title}${note ? `: ${note}` : ""}`, team: "finance", owner: owner || "Ata", due: "", priority: "high" });
+    await addTask({ title: `Escalated: ${title}${note ? `: ${note}` : ""}`, team: "finance", owner: owner || "Ata", due: "", priority: "high" }, email);
   } catch {
     back(card, "save");
   }
@@ -69,7 +69,7 @@ export async function escalateCard(formData: FormData) {
 
 // Turns a card into a task for a named person.
 export async function assignCard(formData: FormData) {
-  await requireModule("finance");
+  const email = await requireFinanceWrite();
   const card = String(formData.get("card") ?? "");
   const title = String(formData.get("title") ?? "").slice(0, 120);
   const to = String(formData.get("to") ?? "").trim().toLowerCase();
@@ -82,7 +82,7 @@ export async function assignCard(formData: FormData) {
   if (!(TEAMS as readonly string[]).includes(team)) back(card, "team");
   if (!what) back(card, "what");
   try {
-    await addTask({ title: `${title}: ${what}`, team, owner: to, due, priority: status === "red" ? "high" : "medium" });
+    await addTask({ title: `${title}: ${what}`, team, owner: to, due, priority: status === "red" ? "high" : "medium" }, email);
   } catch {
     back(card, "save");
   }

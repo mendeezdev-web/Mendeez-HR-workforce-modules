@@ -5,7 +5,7 @@
 // order value from its CN index, which this app does not have).
 import { sqlText } from "@/lib/services/sql";
 import { COURIER_RECON_FRESH_S, FEED_FROM } from "@/lib/constants";
-import type { ClearLogEntry, Clear, CompactRow, CourierCat, FileRow, OldRun, OldRunPlan, PendingItem, RunLine, RunListItem, RunMeta, RunResult, RunRow, Shipment } from "@/lib/types";
+import type { ClearLogEntry, Clear, CompactRow, CourierCat, FileRow, OldRun, OldRunPlan, PendingItem, RunLine, RunListItem, RunMeta, RunResult, RunRow, RunSummary, Shipment } from "@/lib/types";
 import { gtechRows } from "@/lib/api/gtech";
 import { dbInsert, dbSelect, dbUpdate, dbUpsert, dbDelete, eq } from "@/lib/api/db";
 import { cached, invalidatePrefix } from "@/lib/services/cache";
@@ -65,7 +65,7 @@ export async function getRun(id: number): Promise<(RunRow & { result: RunResult 
 const compactOf = (lines: RunLine[]) => lines.map((l) => [l.cn, l.order, l.cat, l.date, l.flag]);
 
 /** Reconciles a file against today's GTech and saves it as the next run. */
-export async function saveRun(courier: string, label: string, fileName: string, rows: FileRow[], by: string, byName: string, recheckOf: number | null) {
+export async function saveRun(courier: string, label: string, fileName: string, rows: FileRow[], by: string, byName: string, recheckOf: number | null, proposed = false) {
   const [shipments, links] = await Promise.all([courierShipments(), readLinks()]);
   // the feed starts at the oldest challan GTech holds (Feb 2025): a file row older than that is "not checked", not red
   const { summary, result } = reconcileFile(rows, courier, shipments, pktToday(), feedStart(shipments), linkMap(links));
@@ -73,7 +73,7 @@ export async function saveRun(courier: string, label: string, fileName: string, 
     const last = await dbSelect<{ id: number }>("app_courier_runs", "select=id&order=id.desc&limit=1");
     const id = (last[0]?.id || 0) + 1;
     try {
-      await dbInsert("app_courier_runs", [{ id, courier, label: label.slice(0, 80), file_name: fileName.slice(0, 120), by_email: by, by_name: byName, at: new Date().toISOString(), recheck_of: recheckOf, removed: null, summary, result, compact: compactOf(result.lines) }]);
+      await dbInsert("app_courier_runs", [{ id, courier, label: label.slice(0, 80), file_name: fileName.slice(0, 120), by_email: by, by_name: byName, at: new Date().toISOString(), recheck_of: recheckOf, removed: null, summary: proposed ? { ...summary, proposed: true } : summary, result, compact: compactOf(result.lines) }]);
       invalidatePrefix("courier:pending");
       return { id, summary };
     } catch (e) {
@@ -82,6 +82,18 @@ export async function saveRun(courier: string, label: string, fileName: string, 
     }
   }
   throw new Error("Could not allocate a run number. Try again.");
+}
+
+/** Finance takes a proposed run (a file E-com Ops uploaded) into the evidence. */
+export async function acceptRun(id: number, by: string, byName: string) {
+  const [row] = await dbSelect<{ summary: RunSummary }>("app_courier_runs", `select=summary&id=${eq(id)}&removed=is.null`);
+  if (!row?.summary?.proposed) throw new Error("That run is not waiting to be accepted.");
+  const rest: RunSummary = { ...row.summary, accepted: { by, name: byName, at: new Date().toISOString() } };
+  delete rest.proposed;
+  // the filter repeats "still proposed", so two people accepting at once cannot both be recorded
+  const rows = await dbUpdate("app_courier_runs", `id=${eq(id)}&removed=is.null&summary->>proposed=eq.true`, { summary: rest });
+  if (!rows.length) throw new Error("Someone accepted or removed that run a moment ago.");
+  invalidatePrefix("courier:pending");
 }
 
 export async function removeRun(id: number, reason: string, by: string, byName: string) {
@@ -149,7 +161,7 @@ export async function pendingItems(): Promise<{ items: PendingItem[]; live: bool
   return cached("courier:pending", 5 * 60, async () => {
     const runs: CompactRow[] = [];
     for (;;) {
-      const batch = await dbSelect<CompactRow>("app_courier_runs", `select=id,courier,label,file_name,at,recheck_of,removed,compact&order=id.asc&limit=5&offset=${runs.length}`);
+      const batch = await dbSelect<CompactRow>("app_courier_runs", `select=id,courier,label,file_name,at,recheck_of,removed,compact,proposed:summary->proposed&order=id.asc&limit=5&offset=${runs.length}`);
       runs.push(...batch);
       if (batch.length < 5) break;
     }
@@ -157,7 +169,8 @@ export async function pendingItems(): Promise<{ items: PendingItem[]; live: bool
     let error = "";
     try { shipments = await courierShipments(); } catch (e) { error = e instanceof Error ? e.message : "GTech could not be read"; }
     const [clears, links, evidence] = await Promise.all([readClears(), readLinks(), readEvidence()]);
-    const input = runs.map((r) => ({
+    // a file E-com Ops sent in is not evidence until finance accepts it
+    const input = runs.filter((r) => r.proposed !== true).map((r) => ({
       meta: { id: r.id, courier: r.courier, label: r.label, file_name: r.file_name, at: r.at, recheck_of: r.recheck_of, removed: !!r.removed } satisfies RunMeta,
       lines: (r.compact || []).map(([cn, order, cat, date, flag]) => ({ cn, order, cat, date, flag })),
     }));

@@ -8,7 +8,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { saveUserAction, setActiveAction } from "@/lib/actions/access";
 import { Shell } from "@/components/shell";
-import { directory, requireModule } from "@/lib/access";
+import { directory, person, requireModule } from "@/lib/access";
+import { mayGrant } from "@/lib/access-grants";
 import { ASSIGNABLE_ROLES } from "@/lib/access-store";
 
 export const dynamic = "force-dynamic";
@@ -24,10 +25,13 @@ export default async function AccessPage({
   const email = await requireModule("access");
   const q = await searchParams;
   const people = slicePage(directory(), readPage(q.page));
+  const me = { email, role: person(email)?.role || "" };
+  // a role that opens this screen is offered only to the people who may give it
+  const roles = ASSIGNABLE_ROLES.filter((r) => mayGrant(me, null, r));
   const error = q.e ? ACCESS_ERRORS[q.e] || "That change was not saved." : "";
 
   return (
-    <Shell title="Access" email={email} info={<>Who can sign in, and which screens they open. Each person has one role, and the role decides the screens. An outlet login is locked to its shop and never sees head-office screens. A change applies right away.</>}>
+    <Shell title="Access" email={email} info={<>Who can sign in, and which screens they open. Each person has one role, and the role decides the screens. An outlet login is locked to its shop and never sees head-office screens. A change applies right away, is written to the change log, and is sent to Ata. Only Ata or the owner gives or changes a role that opens this screen.</>}>
       
       <p className="mt-2 text-sm">
         <Link href="/config" className="underline">Edit the saved settings (targets, capacity, policies, planning inputs)</Link>
@@ -42,7 +46,7 @@ export default async function AccessPage({
             <div className="grid gap-3 sm:grid-cols-3">
               <Input name="email" type="email" required placeholder="Email" />
               <Input name="name" placeholder="Name (optional)" />
-              <FieldSelect name="role" defaultValue={ASSIGNABLE_ROLES[0]} options={ASSIGNABLE_ROLES.map((r) => ({ value: r, label: ROLES[r].label }))} />
+              <FieldSelect name="role" defaultValue={roles[0]} options={roles.map((r) => ({ value: r, label: ROLES[r].label }))} />
             </div>
             <FieldSelect name="shop" defaultValue="head" options={[{ value: "head", label: "Head office" }, ...SHOPS.map((s) => ({ value: s.code, label: `${s.name} only` }))]} />
             <Button className="w-fit" type="submit">Save</Button>
@@ -63,7 +67,7 @@ export default async function AccessPage({
                     </p>
                     <p className="text-muted-foreground mt-1 text-xs">{p.modules.map(titleOf).join(", ") || "No screens"}</p>
                   </div>
-                  {p.role === "owner" ? null : (
+                  {p.role === "owner" || !mayGrant(me, p.role, null) ? null : (
                     <form action={setActiveAction}>
                       <input type="hidden" name="email" value={p.email} />
                       <input type="hidden" name="active" value={p.active ? "off" : "on"} />
@@ -71,12 +75,12 @@ export default async function AccessPage({
                     </form>
                   )}
                 </div>
-                {p.role === "owner" || p.role === "aisha" ? null : (
+                {p.role === "owner" || p.role === "aisha" || !mayGrant(me, p.role, null) ? null : (
                   <form action={saveUserAction} className="mt-3 flex flex-wrap items-center gap-2">
                     <input type="hidden" name="email" value={p.email} />
                     <input type="hidden" name="name" value={p.name} />
                     <input type="hidden" name="active" value={p.active ? "on" : "off"} />
-                    <FieldSelect name="role" defaultValue={p.role} options={ASSIGNABLE_ROLES.map((r) => ({ value: r, label: ROLES[r].label }))} />
+                    <FieldSelect name="role" defaultValue={p.role} options={roles.map((r) => ({ value: r, label: ROLES[r].label }))} />
                     <FieldSelect name="shop" defaultValue={p.shop || "head"} options={[{ value: "head", label: "Head office" }, ...SHOPS.map((s) => ({ value: s.code, label: `${s.name} only` }))]} />
                     <Button type="submit" variant="outline" size="sm">Change</Button>
                   </form>

@@ -8,7 +8,7 @@ import { requireModule } from "@/lib/access";
 // Read-only: looks one barcode up in GTech and adds it to the demand list the browser holds. Nothing is written
 // to GTech or to disk. The list comes back in the result and is kept in the page's state.
 export async function addDemandLine(list: unknown, barcode: unknown, pieces: unknown): Promise<DemandResult> {
-  await requireModule("ecom");
+  await requireModule("ecom", undefined, { reads: true });
   const current = sanitizeDemandList(list);
   const bc = String(barcode ?? "").trim();
   const pcs = Number(pieces);

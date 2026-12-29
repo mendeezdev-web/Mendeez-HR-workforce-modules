@@ -1,5 +1,6 @@
 import { DECISIONS, FRESH_MS_1_MIN, STATES } from "@/lib/constants";
 import type { Decision, LivePurchaseOrder, PoDecision, ProductionPurchasePack, ProductionPurchaseRow, PurchaseKind } from "@/lib/types";
+import { person } from "@/lib/access";
 import { allDecisions } from "@/lib/records/po-decisions";
 import { getPurchaseOrderPack } from "@/lib/live/purchase-orders";
 
@@ -19,7 +20,7 @@ function decisionFor(decisions: Record<string, PoDecision>, kind: PurchaseKind, 
   const row = decisions[`${kind}|${po}`];
   if (!row) return null;
   if (row.status !== "approved" && row.status !== "on_hold" && row.status !== "rejected") return null;
-  return { status: row.status, at: text(row.at, 16), note: text(row.note, 200) };
+  return { status: row.status, at: text(row.at, 16), note: text(row.note, 200), by: person(row.by)?.name || text(String(row.by || "").split("@")[0], 40) };
 }
 
 function mapRows(list: LivePurchaseOrder[]): ProductionPurchaseRow[] {

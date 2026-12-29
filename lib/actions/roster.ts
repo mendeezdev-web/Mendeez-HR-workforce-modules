@@ -25,7 +25,7 @@ function pktStamp(at = new Date()) {
  * logged in the month's document. The commission calculator and the outlet reports read the saved month.
  */
 export async function saveRoster(formData: FormData) {
-  const who = await requireModule("retail");
+  const who = await requireModule("retail", undefined, { power: "roster_editor" });
   const powers = rosterPowers(person(who)?.role, canOpen(who, "ceo"), who);
   if (!powers.canEdit) redirect("/retail/roster");
   const month = String(formData.get("month") || "");
@@ -99,7 +99,7 @@ export async function saveRoster(formData: FormData) {
  * moved in between, nothing is saved and the page asks for a fresh look. Only a roster editor (Asher) may sync.
  */
 export async function syncRosterFromOldApp(formData: FormData) {
-  const who = await requireModule("retail");
+  const who = await requireModule("retail", undefined, { power: "roster_editor" });
   if (await scopedCodes(who)) redirect("/retail/roster");
   if (!rosterPowers(person(who)?.role, canOpen(who, "ceo"), who).canEdit) redirect("/retail/roster");
   const back = (flag: string): never => redirect(`/retail/roster/sync?e=${flag}`);

@@ -11,14 +11,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { canOpen, person } from "@/lib/access";
+import { canOpen, person, requireModule } from "@/lib/access";
 import { scopedCodes } from "@/lib/access-shops";
 import { saveMonthTargets } from "@/lib/actions/month-targets";
 import { pakistanNow } from "@/lib/cron/promote-month";
 import { readAppConfigRow } from "@/lib/live/app-config";
 import { getRetailRoster, monthLabel } from "@/lib/live/retail-roster";
 import { canSetMonthTargets, equalShare, monthTargetsWindow } from "@/lib/month-targets";
-import { requireUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +30,7 @@ function errorText(code: string | undefined, map: Record<string, string>) {
 }
 
 export default async function MonthTargetsPage({ searchParams }: { searchParams: Promise<{ month?: string; e?: string; ok?: string }> }) {
-  const email = await requireUser();
+  const email = await requireModule("retail");
   const q = await searchParams;
   const allowed = canSetMonthTargets(canOpen(email, "ceo"), person(email)?.role, await scopedCodes(email));
   const now = pakistanNow(new Date()).month;

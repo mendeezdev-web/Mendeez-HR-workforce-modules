@@ -24,9 +24,9 @@ vi.mock("@/lib/access-store", () => ({
   isSignInAllowed: () => true,
 }));
 
-const { canOpen, homeFor, requireModule } = await import("@/lib/access");
+const { canOpen, canWriteFinance, homeFor, requireModule, requireWrite } = await import("@/lib/access");
 const { modulesOf } = await import("@/lib/access-roles");
-const { MODULES, ROLES, ROLE_IDS, SHOPS } = await import("@/lib/constants");
+const { CASH_FINANCE_ROLES, DEMAND_DECIDER_ROLES, FLOAT_ROLES, MODULES, READ_ONLY_ROLES, REWARD_REVIEW_ROLES, ROLES, ROLE_IDS, SHOPS } = await import("@/lib/constants");
 
 const SHOP = SHOPS[0].code;
 const MODULE_IDS = MODULES.map((m) => m.id as string);
@@ -106,6 +106,33 @@ describe("every role against every screen", () => {
   });
 });
 
+describe("every role against every power", () => {
+  const who = (allowed: (email: string) => boolean) => ROLE_IDS.filter((r) => allowed(office(r)));
+
+  it("finance records are changed by the finance roles and the tech master, never by a shop login or a role that looks", () => {
+    expect(who(canWriteFinance).sort()).toEqual(ROLE_IDS.filter((r) => modulesOf(r).includes("finance") && !READ_ONLY_ROLES.has(r)).sort());
+    expect(who(canWriteFinance)).not.toContain("head_read");
+    expect(ROLE_IDS.filter((r) => canWriteFinance(shop(r)))).toEqual([]);
+  });
+
+  it("a role that looks is refused on every screen it opens, one by one", async () => {
+    for (const role of READ_ONLY_ROLES) {
+      signedIn = office(role);
+      for (const id of modulesOf(role)) await expect(requireWrite(id), `${role} ${id}`).rejects.toThrow("/read-only?why=role");
+    }
+  });
+
+  it("shop demands and reward reviews: not the tech master, not a role that looks", () => {
+    expect(ROLE_IDS.filter((r) => DEMAND_DECIDER_ROLES.has(r))).toEqual(["warehouse"]);
+    expect(ROLE_IDS.filter((r) => REWARD_REVIEW_ROLES.has(r)).sort()).toEqual(["area_manager", "ecom_finance", "finance", "regional_manager"]);
+  });
+
+  it("the retail consultant opens retail and shops, and no approvals, cash or pay", () => {
+    expect([...modulesOf("retail_consultant")].sort()).toEqual(["outlets", "retail"]);
+    expect([DEMAND_DECIDER_ROLES, REWARD_REVIEW_ROLES, CASH_FINANCE_ROLES, FLOAT_ROLES].some((set) => set.has("retail_consultant"))).toBe(false);
+  });
+});
+
 // ---------------------------------------------------------------- the code scan
 
 const ROOT = path.resolve(__dirname, "..");
@@ -125,7 +152,7 @@ function stripComments(src: string): string {
 const rel = (f: string) => path.relative(ROOT, f).split(path.sep).join("/");
 const read = (f: string) => (fs.existsSync(f) ? stripComments(fs.readFileSync(f, "utf8")) : "");
 // requireWrite is requireModule plus the read-only-role refusal; requireUser may take { own: true }.
-const GUARD = /require(?:Module|Write|User)\(/;
+const GUARD = /require(?:Module|Write|User|FinanceWrite)\(/;
 const appFiles = walk(path.join(ROOT, "app"));
 
 // Pages anyone may open: the sign-in page.
