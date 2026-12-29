@@ -1881,11 +1881,16 @@ export const DEP_FWD = 1; // or a day before (value date)
 
 export const FEE_MAX = 0.035; // the acquirer keeps 0 - 3.5% of a card slip
 
+export const NO_STATEMENT = "not reconciled: no statement";
+
 export const SIDE_LABEL: Record<BankSide, string> = {
   statement: "bank statement",
-  book: "bank book (finance's entries; no statement for these dates)",
-  gtech: "GTech bank ledger vouchers (no statement or bank book for these dates)",
+  book: `${NO_STATEMENT} (shown from finance's bank book)`,
+  gtech: `${NO_STATEMENT} (shown from GTech's bank ledger vouchers)`,
 };
+
+/** app_config document: the opening balance of each bank. */
+export const BANK_OPENING_KEY = "bank_opening";
 
 // ---- lib/finance/controls-config ----
 

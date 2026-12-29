@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BookEntry, GtechTxn, LineMatch, ShopRecord, StatementLine } from "@/lib/types";
-import { balanceBreaks, bookBalances, cashFlow, categorise, checkEntry, duplicateOf, matchGtech, matchShop, parseStatement, reconcile, toIsoDate, withLedgerTotals, withPostexReceipts } from "./bank-recon";
+import { balanceBreaks, bookBalances, cashFlow, categorise, checkEntry, duplicateOf, matchGtech, matchShop, isMoneyOut, parseStatement, reconcile, sideLabel, toIsoDate, withLedgerTotals, withPostexReceipts } from "./bank-recon";
 
 let seq = 0;
 const line = (p: Partial<StatementLine> & { date: string }): StatementLine => ({
@@ -137,6 +137,41 @@ describe("cashFlow", () => {
     const cf = cashFlow(lines, new Map(), "hbl", "2026-11-03", "2026-11-30", { hbl: { date: "2026-11-01", amount: 1000 } });
     expect(cf).toMatchObject({ opening: 1010, closing: 1030, statement_closing: null });
     expect(cashFlow(lines, new Map(), "hbl", "2026-11-03", "2026-11-30", {}).opening).toBeNull();
+  });
+});
+
+describe("the way a line went", () => {
+  it("reads Deposit as money in, though it starts with a D", () => {
+    const r = parseStatement("Date,Narration,Amount,Type\n2026-11-05,Cash,500,Deposit\n2026-11-05,Transfer,70,Direct Credit\n2026-11-06,Cheque,50,Withdrawal\n2026-11-06,Fee,5,D\n2026-11-07,Fee,-6,");
+    expect(r.rows.map((x) => [x.credit, x.debit])).toEqual([[500, 0], [70, 0], [0, 50], [0, 5], [0, 6]]);
+    expect(parseStatement("Date,Narration,Amount,Transaction Type\n2026-11-05,Rent,500,Debit").rows[0]).toMatchObject({ debit: 500, credit: 0 });
+  });
+  it.each<[string, number, boolean]>([
+    ["CR", 5, false], ["Cr.", 5, false], ["C", 5, false], ["Cash Deposit", 5, false], ["Receipt", 5, false], ["IN", 5, false],
+    ["DR", 5, true], ["Dr.", 5, true], ["Debit", 5, true], ["Direct Debit", 5, true], ["Payment", 5, true], ["OUT", 5, true],
+    ["IBFT", 5, false], ["IBFT", -5, true], ["", -5, true], ["", 5, false],
+  ])("%s %d", (type, amount, out) => expect(isMoneyOut(type, amount)).toBe(out));
+});
+
+describe("a bank with no movement, and a bank with no statement", () => {
+  const lines = [
+    line({ date: "2026-11-02", credit: 500, balance: 1500 }),
+    line({ date: "2026-10-20", account: "hmb", credit: 5, balance: 700 }),
+  ];
+  const openings = { hbl: { date: "2026-11-01", amount: 1000 }, postex: { date: "2026-11-01", amount: 30 }, dex: { date: "2026-11-01", amount: 4 } };
+  it("carries the quiet banks forward, so the all-banks totals are not blank", () => {
+    const cf = cashFlow(lines, new Map(), "all", "2026-11-01", "2026-11-30", openings);
+    expect(cf).toMatchObject({ opening: 1734, closing: 2234, statement_closing: 2234, difference: 0 });
+    // a bank nobody knows a balance for still leaves the total blank: it is not zero
+    expect(cashFlow(lines, new Map(), "all", "2026-11-01", "2026-11-30", { ...openings, dex: undefined })).toMatchObject({ opening: null, closing: null, statement_closing: null });
+  });
+  it("is labelled not reconciled wherever no statement covers the dates", () => {
+    const at = (side: "statement" | "book" | "gtech", b: "hbl" | "hmb" | "dex") => sideLabel(side, b, "2026-11-01", "2026-11-30", lines);
+    expect(at("statement", "hbl")).toBe("bank statement");
+    expect(at("statement", "dex")).toBe("not reconciled: no statement");
+    expect(at("statement", "hmb")).toBe("not reconciled: no statement line in these dates (the last one is 2026-10-20)");
+    expect(at("book", "hbl")).toMatch(/^not reconciled: no statement/);
+    expect(at("gtech", "hbl")).toMatch(/^not reconciled: no statement/);
   });
 });
 

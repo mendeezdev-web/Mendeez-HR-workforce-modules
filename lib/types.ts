@@ -882,6 +882,8 @@ export type ShopRecord = {
 
 export type Opening = { date: string; amount: number; source?: string };
 
+export type BankOpenings = Partial<Record<BankId, Opening>>;
+
 export type StatementCols = { date: number; description: number; ref: number; debit: number; credit: number; balance: number; amount: number; type: number; comment: number };
 
 export type ParsedRow = { date: string; description: string; ref: string; debit: number; credit: number; balance: number | null; comment: string };
@@ -1493,6 +1495,7 @@ export type OldBankPlan = {
   files: string[];
   statements: OldStatement[];
   book: { total: number; add: BookEntry[]; update: BookEntry[]; conflicts: { old: BookEntry; here: BookEntry }[]; same: number } | null;
+  openings: { add: BankOpenings; differ: { bank: BankId; old: Opening; here: Opening }[]; bad: string[] };
 };
 
 // ---- lib/live/bank-recon ----

@@ -1,5 +1,5 @@
 import { Info } from "@/components/info";
-import { BANKS, BANK_STATUS, BANK_VIEWS, DEPTS, GL_RECON_BUCKETS, H2, MODES, SIDE_LABEL, TYPES } from "@/lib/constants";
+import { BANKS, BANK_STATUS, BANK_VIEWS, DEPTS, GL_RECON_BUCKETS, H2, MODES, NO_STATEMENT, SIDE_LABEL, TYPES } from "@/lib/constants";
 import type { BankId, BankQ, BankSide, BookEntry, GlReconRow, GtechTxn, LineMatch, LineStatus, Opening, ShopRecord, StatementLine } from "@/lib/types";
 import { Suspense } from "react";
 import { BlockLoading } from "@/components/block-loading";
@@ -20,12 +20,12 @@ import { cn } from "cn";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { FinanceNav } from "../_nav";
-import { addEntryAction, importOldBankAction, importStatementAction, lineNoteAction, voidEntryAction } from "@/lib/actions/bank";
+import { addEntryAction, importOldBankAction, importStatementAction, lineNoteAction, saveOpeningsAction, voidEntryAction } from "@/lib/actions/bank";
 import { listBook, readOpening, statementLines } from "@/lib/records/bank";
 import { oldBankPlan } from "@/lib/live/bank-old-import";
 import { BankStatementUpload } from "@/components/bank-statement-upload";
 import { glAccountList, gtechBankTxns, gtechLedgerTotals, shopBankRecords } from "@/lib/live/bank-recon";
-import { bankOf, bankSide, balanceBreaks, bookBalances, cashFlow, matchBook, pickSides, withLedgerTotals, withPostexReceipts } from "@/lib/finance/bank-recon";
+import { bankOf, bankSide, balanceBreaks, bookBalances, cashFlow, matchBook, pickSides, sideLabel, withLedgerTotals, withPostexReceipts } from "@/lib/finance/bank-recon";
 import { loadGlRecon } from "@/lib/live/gl-recon";
 import { postexReceipts } from "@/lib/live/postex-receipts";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
@@ -136,6 +136,7 @@ async function ReconView({ account, from, to, side, status, page, href }: { acco
     banks, from, to, sides, statement: lines.data || [], book: book.data || [],
     gtech: (gtech.data || []).filter((g) => banks.includes(g.account)), shop: (shop.data || []).filter((r) => r.date <= to),
   });
+  const label = (b: BankId) => sideLabel(sides[b], b, from, to, lines.data || []);
   const inRange = recon.lines.map((x) => x.line);
   const breaks = balanceBreaks(inRange);
   const shown = recon.lines.filter((x) => {
@@ -163,8 +164,8 @@ async function ReconView({ account, from, to, side, status, page, href }: { acco
       {[lines, gtech, shop, book].map((x, i) => x.error ? <Card key={i} className="mt-4"><CardContent>{["Statement lines", "GTech bank ledger (SQL)", "Shop cash records", "Bank book"][i]} could not be read: {x.error}</CardContent></Card> : null)}
       <Card className="mt-4">
         <CardContent>
-          Bank side: {banks.map((b) => `${bankOf(b)?.short} - ${SIDE_LABEL[sides[b]]}`).join("; ")}.
-          {banks.some((b) => sides[b] !== "statement") ? <> Upload the statement under <Link className="underline" href={href({ view: "import", status: undefined })}>Statements</Link> to reconcile against the bank&apos;s own record.</> : null}
+          Bank side: {banks.map((b) => `${bankOf(b)?.short} - ${label(b)}`).join("; ")}.
+          {banks.some((b) => label(b) !== SIDE_LABEL.statement) ? <> Upload the statement under <Link className="underline" href={href({ view: "import", status: undefined })}>Statements</Link> to reconcile against the bank&apos;s own record.</> : null}
         </CardContent>
       </Card>
       {!inRange.length && !lines.error ? <Card className="mt-4"><CardContent>No statement lines and no bank book entries for these dates, so every GTech voucher has nothing to pair with. The vouchers are listed below.</CardContent></Card> : null}
@@ -192,7 +193,7 @@ async function ReconView({ account, from, to, side, status, page, href }: { acco
               const t = gl.data?.find((x) => x.account === b.id);
               return (
                 <TableRow key={b.id}>
-                  <TableCell>{b.label}<div className="text-xs text-muted-foreground">GL {b.gl_code} · {sides[b.id] === "statement" ? "statement" : "bank book"}</div></TableCell>
+                  <TableCell>{b.label}<div className="text-xs text-muted-foreground">GL {b.gl_code} · {label(b.id)}</div></TableCell>
                   <TableCell className="text-right tabular-nums">{mine.length ? rs(mine.reduce((s, l) => s + l.credit, 0)) : ""}</TableCell>
                   <TableCell className="text-right tabular-nums">{gtech.error ? "" : rs(v.filter((g) => g.side === "in").reduce((s, g) => s + g.amount, 0))}</TableCell>
                   <TableCell className="text-right tabular-nums">{t ? rs(t.debit) : ""}</TableCell>
@@ -336,7 +337,7 @@ const rs2 = (v: number | null | undefined) => (v == null ? "—" : `Rs ${v.toLoc
 async function GlReconView({ account, from, to, side, show, page, href }: { account: BankId; from: string; to: string; side?: BankSide; show?: string; page: number; href: (x: Record<string, string | undefined>) => string }) {
   const { data, error } = await attempt(() => loadGlRecon(account, from, to, side));
   if (!data) return <Card className="mt-4"><CardContent>The reconciliation could not be read: {error}</CardContent></Card>;
-  const { recon: r, side: used, ledgerError, lastBank } = data;
+  const { recon: r, bankLabel, ledgerError, lastBank } = data;
   const bank = bankOf(account)!;
   const picked = GL_RECON_BUCKETS.find((b) => b.id === show);
   const tab = picked ? picked.id : "reconciled";
@@ -355,7 +356,7 @@ async function GlReconView({ account, from, to, side, show, page, href }: { acco
   return (
     <>
       <p className="mt-4 text-sm text-muted-foreground">
-        {bank.label}, GL {bank.gl_code}, against the {SIDE_LABEL[used]}.
+        {bank.label}, GL {bank.gl_code}. Bank side: {bankLabel}.
         {lastBank && lastBank < to ? ` The bank side stops on ${lastBank}, so later GTech vouchers show as missing in the bank.` : ""}
         {!lastBank ? " There are no bank entries around these dates." : ""}
       </p>
@@ -467,6 +468,7 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
   const ledgerNotes = led.adjusted.map((b) => bankOf(b)?.short || b);
   const glName = new Map((glList.data || []).map((g) => [g.code, g.name]));
   const { all, map, coverage } = bankSide({ banks, from, to, sides, statement: everything, book: bookLive, gtech: gt, shop: shop.data || [], glName });
+  const label = (b: BankId) => sideLabel(sides[b], b, from, to, everything);
   const short = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const gaps = banks.filter((b) => sides[b] === "book" && coverage[b]?.lastBook && coverage[b].lastBook < to);
   const cf = cashFlow(all, map, account, from, to, open);
@@ -489,8 +491,8 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
       {book.error ? <Card className="mt-4"><CardContent>The bank book could not be read: {book.error}</CardContent></Card> : null}
       <Card className="mt-4">
         <CardContent>
-          Built from: {banks.map((b) => `${bankOf(b)?.short} - ${SIDE_LABEL[sides[b]]}`).join("; ")}.
-          {banks.some((b) => sides[b] !== "statement") ? " Once a statement covering these dates is uploaded, it is used instead." : ""}
+          Built from: {banks.map((b) => `${bankOf(b)?.short} - ${label(b)}`).join("; ")}.
+          {banks.some((b) => label(b) !== SIDE_LABEL.statement) ? " Once a statement covering these dates is uploaded, it is used instead." : ""}
           {ledgerNotes.length ? ` ${ledgerNotes.join(", ")}: some entries are posted straight into GTech's accounts, which this app cannot read line by line; they are shown as one "Other ... posted in GTech accounts" line, so the totals match GTech's ledger.` : ""}
           {banks.includes("postex") && sides.postex === "gtech" && pxReceipts.data ? (pxReceipts.data ? ` PostEx money in is PostEx's own receipts paid from ${pxReceipts.data.since} on (gross COD, with PostEx's charges as money out); before that, GTech's vouchers.` : ` PostEx could not be read (${pxReceipts.error}), so PostEx money in is GTech's vouchers only, which lag.`) : ""}
         </CardContent>
@@ -507,7 +509,7 @@ async function CashFlowView({ account, from, to, side }: { account: BankId | "al
       <Card className="mt-4 py-0">
         <CardContent className="px-0">
         <Table>
-          <TableHeader><TableRow><TableHead>Cash flow · {account === "all" ? "HBL + HMB" : bankOf(account)?.label} · {from} to {to} · {banks.every((b) => sides[b] === "statement") ? "statement" : banks.map((b) => `${bankOf(b)?.short}: ${sides[b] === "statement" ? "statement" : sides[b] === "book" ? "bank book" : "GTech vouchers"}`).join(", ")}</TableHead><TableHead className="text-right">Gross</TableHead><TableHead className="text-right">Deductions</TableHead><TableHead className="text-right">Net (PKR)</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Cash flow · {account === "all" ? BANKS.map((b) => b.short).join(" + ") : bankOf(account)?.label} · {from} to {to} · {banks.every((b) => label(b) === SIDE_LABEL.statement) ? "statement" : banks.map((b) => `${bankOf(b)?.short}: ${label(b)}`).join(", ")}</TableHead><TableHead className="text-right">Gross</TableHead><TableHead className="text-right">Deductions</TableHead><TableHead className="text-right">Net (PKR)</TableHead></TableRow></TableHeader>
           <TableBody>
             {row("Opening balance", cf.opening, true)}
             <TableRow><TableCell colSpan={4} className="text-xs text-muted-foreground">{cf.opening_source}</TableCell></TableRow>
@@ -559,11 +561,31 @@ async function BookView({ q, today, href }: { q: BankQ; today: string; href: (x:
               <p className="mt-1 text-sm">Opening {b.opening ? `${b.opening.date}: ${rs(b.opening.amount)}` : <span className="text-red-700">not set</span>}</p>
               <p className="text-sm">In {rs(b.in)} · Out {rs(b.out)} · {b.entries} entries{b.last_date ? `, last ${b.last_date}` : ""}</p>
               <p className="mt-1 text-xl font-semibold tabular-nums">{b.balance == null ? "" : rs(b.balance)}</p>
-              <p className="text-xs text-muted-foreground">Book balance now · statement {hasStatement.has(b.id) ? "pasted: entries pair with its lines" : "not pasted yet"}</p>
+              <p className="text-xs text-muted-foreground">Book balance now · {hasStatement.has(b.id) ? "statement uploaded: entries pair with its lines" : NO_STATEMENT}</p>
             </CardContent>
           </Card>
         ))}
       </section>
+
+      {opening.error ? <Card className="mt-4"><CardContent>The opening balances could not be read: {opening.error}</CardContent></Card> : (
+        <Disclosure summary="Set the opening balances" className="mt-3" triggerClassName="py-0 font-normal text-muted-foreground" contentClassName="px-1 pt-2 pb-1">
+          <form action={saveOpeningsAction} className="grid gap-3">
+            <p className="text-xs text-muted-foreground">What the bank held at the start of the day. Bank book entries before that day no longer count. Leave a bank blank to keep it as it is. Every change is kept in the settings history.</p>
+            {BANKS.map((b) => {
+              const o = opening.data?.[b.id];
+              return (
+                <div key={b.id} className="flex flex-wrap items-end gap-2">
+                  <span className="w-20 pb-2 text-sm font-medium">{b.short}</span>
+                  <Label className="grid gap-1 text-xs leading-normal font-normal text-muted-foreground">Date<Input type="date" name={`date_${b.id}`} defaultValue={o?.date || ""} max={today} /></Label>
+                  <Label className="grid gap-1 text-xs leading-normal font-normal text-muted-foreground">Balance (Rs)<Input name={`amount_${b.id}`} inputMode="decimal" defaultValue={o ? String(o.amount) : ""} className="w-40" /></Label>
+                  <Label className="grid gap-1 text-xs leading-normal font-normal text-muted-foreground">Where it comes from<Input name={`source_${b.id}`} maxLength={120} defaultValue={o?.source || ""} placeholder="bank statement, page 1" className="w-64" /></Label>
+                </div>
+              );
+            })}
+            <div><Button type="submit" size="sm">Save opening balances</Button></div>
+          </form>
+        </Disclosure>
+      )}
 
       <h2 className={H2}>{re ? `Re-enter ${re.id} (voided)` : "New entry"}</h2>
       <form action={addEntryAction} className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -674,7 +696,7 @@ async function ImportView({ href, old }: { href: (x: Record<string, string | und
       <h2 className={H2}>From the old dashboard</h2>
       {old ? <OldDashboardPreview href={href} /> : (
         <p className="mt-1 text-sm text-muted-foreground">
-          Statements and bank book entries saved in the old dashboard (dashboard.mendeez.com) can be brought here.{" "}
+          Statements, bank book entries and opening balances saved in the old dashboard (dashboard.mendeez.com) can be brought here.{" "}
           <Link className="underline" href={href({ view: "import", old: "1" })}>Check what the old dashboard holds</Link> (nothing is saved until you confirm).
         </p>
       )}
@@ -697,7 +719,7 @@ async function ImportView({ href, old }: { href: (x: Record<string, string | und
                   <TableCell>{last?.date || ""}</TableCell>
                   <TableCell className="text-right tabular-nums">{mine.length ? rs(mine.reduce((s, l) => s + l.credit, 0)) : ""}</TableCell>
                   <TableCell className="text-right tabular-nums">{mine.length ? rs(mine.reduce((s, l) => s + l.debit, 0)) : ""}</TableCell>
-                  <TableCell className="text-right tabular-nums">{last?.balance != null ? rs(last.balance) : ""}</TableCell>
+                  <TableCell className="text-right tabular-nums">{last?.balance != null ? rs(last.balance) : ""}{last ? null : <span className="text-xs text-muted-foreground">{NO_STATEMENT}</span>}</TableCell>
                   <TableCell>{mine.length ? <Link className="text-sm underline" href={href({ view: "recon", account: b.id, from: mine[0].date, to: last.date })}>reconcile</Link> : null}</TableCell>
                 </TableRow>
               );
@@ -716,6 +738,7 @@ async function OldDashboardPreview({ href }: { href: (x: Record<string, string |
   const p = plan.data!;
   const lines = p.statements.reduce((s, x) => s + x.fresh, 0);
   const book = p.book;
+  const openAdd = Object.keys(p.openings.add) as BankId[];
   const bookChanges = book ? book.add.length + book.update.length : 0;
   return (
     <div className="mt-2 grid gap-3">
@@ -754,10 +777,21 @@ async function OldDashboardPreview({ href }: { href: (x: Record<string, string |
           </CardContent>
         </Card>
       ) : <Card className="mt-4"><CardContent>The old dashboard has no bank book file.</CardContent></Card>}
-      {lines || bookChanges ? (
+      {openAdd.length || p.openings.differ.length || p.openings.bad.length ? (
+        <Card className="text-base">
+          <CardContent className="grid gap-1 text-sm">
+            <p className="font-medium text-base">Opening balances in the old dashboard</p>
+            {openAdd.map((b) => <p key={b}>{bankOf(b)?.short}: {rs(p.openings.add[b]!.amount)} on {p.openings.add[b]!.date}, not set here yet</p>)}
+            {p.openings.differ.map((d) => <p key={d.bank} className="text-amber-700">{bankOf(d.bank)?.short}: {rs(d.old.amount)} on {d.old.date} there, {rs(d.here.amount)} on {d.here.date} here. The one here is kept.</p>)}
+            {p.openings.bad.map((x) => <p key={x} className="text-amber-700">Left out. {x}</p>)}
+          </CardContent>
+        </Card>
+      ) : null}
+      {lines || bookChanges || openAdd.length ? (
         <form action={importOldBankAction} className="flex flex-wrap items-center gap-3">
           {lines ? <Label className="leading-normal font-normal"><Checkbox name="statements" value="yes" defaultChecked /> {lines} statement lines</Label> : null}
           {bookChanges ? <Label className="leading-normal font-normal"><Checkbox name="book" value="yes" defaultChecked /> {book!.add.length} bank book entries{book!.update.length ? ` and ${book!.update.length} voids` : ""}</Label> : null}
+          {openAdd.length ? <Label className="leading-normal font-normal"><Checkbox name="opening" value="yes" defaultChecked /> opening balance of {openAdd.map((b) => bankOf(b)?.short).join(" and ")}</Label> : null}
           <Button type="submit">Bring these across</Button>
           <Link className="text-sm underline" href={href({ view: "import", old: undefined })}>cancel</Link>
         </form>

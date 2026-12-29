@@ -3,7 +3,9 @@
 // this preview.
 import type { BookEntry, OldAccount, OldBankPlan, OldStatement, OldTx } from "@/lib/types";
 import { oldJson, oldList } from "@/lib/live/old-dashboard";
-import { listBook, previewStatementRows } from "@/lib/records/bank";
+import { listBook, previewStatementRows, readOpening } from "@/lib/records/bank";
+import { planOpenings } from "@/lib/finance/bank-opening";
+import { pktToday } from "@/lib/services/dates";
 import { oldAccountBank, oldTxRows, planBook } from "@/lib/finance/bank-old";
 import { bankOf } from "@/lib/finance/bank-recon";
 
@@ -22,10 +24,12 @@ export async function oldBankPlan(): Promise<OldBankPlan> {
     statements.push({ file: f, account, rows, skipped, from: dates[0] || "", to: dates[dates.length - 1] || "", fresh: pv.fresh, duplicates: pv.duplicates });
   }
   let book: OldBankPlan["book"] = null;
+  let openings: OldBankPlan["openings"] = { add: {}, differ: [], bad: [] };
   if (files.includes("book.json")) {
-    const doc = await oldJson<{ entries?: BookEntry[] }>("data/app/bank/book.json");
+    const doc = await oldJson<{ opening?: unknown; entries?: BookEntry[] }>("data/app/bank/book.json");
     const old = doc?.entries || [];
     book = { total: old.length, ...planBook(old, await listBook()) };
+    openings = planOpenings(doc?.opening, await readOpening(), pktToday());
   }
-  return { files, statements, book };
+  return { files, statements, book, openings };
 }

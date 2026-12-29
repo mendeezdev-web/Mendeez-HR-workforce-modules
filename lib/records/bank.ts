@@ -2,11 +2,12 @@
 // and bankbook.js). Server-only. Every read throws when Supabase cannot be read, so a page shows an error, not zeros.
 // The columns ref / balance / note / seq and the table app_bank_book were added later: until they are
 // set up, the reads below fail with a message that says so.
-import { BANKS, SUPABASE_PAGE } from "@/lib/constants";
-import type { AccountRow, BankId, BookEntry, BookRow, LineRow, Opening, ParsedRow, StatementLine } from "@/lib/types";
+import { BANKS, BANK_OPENING_KEY, SUPABASE_PAGE } from "@/lib/constants";
+import type { AccountRow, BankId, BankOpenings, BookEntry, BookRow, LineRow, ParsedRow, StatementLine } from "@/lib/types";
 import { createHash } from "node:crypto";
 import { dbInsert, dbInsertIgnore, dbSelect, dbUpdate, eq } from "@/lib/api/db";
-import { readAppConfig } from "@/lib/live/app-config";
+import { readAppConfig, readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
+import { recordConfigChange } from "@/lib/live/config-history";
 import { bankOf, categorise, duplicateOf, money } from "@/lib/finance/bank-recon";
 
 // PostgREST caps each response, so keep asking for the next page until one comes back empty.
@@ -157,8 +158,19 @@ export async function bankDebitsSince(since: string): Promise<{ id: string; date
 
 // ---------------------------------------------------------------- opening balances and the bank book
 
-export async function readOpening(): Promise<Partial<Record<BankId, Opening>>> {
-  return (await readAppConfig<Partial<Record<BankId, Opening>>>("bank_opening", { fresh: true })) || {};
+export async function readOpening(): Promise<BankOpenings> {
+  return (await readAppConfig<BankOpenings>(BANK_OPENING_KEY, { fresh: true })) || {};
+}
+
+/** Changes the opening balances through `change` (which sees them as stored now) and keeps the change in the settings history. */
+export async function saveOpenings(change: (now: BankOpenings) => BankOpenings, by: string): Promise<"saved" | "changed" | "same"> {
+  const row = await readAppConfigRow<BankOpenings>(BANK_OPENING_KEY);
+  const before = row?.value || {};
+  const after = change(before);
+  if (JSON.stringify(after) === JSON.stringify(before)) return "same";
+  if (!(await writeAppConfigIf(BANK_OPENING_KEY, after, by, row?.updated_at ?? null))) return "changed";
+  await recordConfigChange({ key: BANK_OPENING_KEY, by, screen: "finance/bank", before, after });
+  return "saved";
 }
 
 export async function listBook(): Promise<BookEntry[]> {

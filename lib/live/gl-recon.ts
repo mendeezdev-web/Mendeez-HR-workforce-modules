@@ -1,7 +1,7 @@
 // Loads both sides of the GL reconciliation for one bank (matching: lib/finance/gl-recon.ts). Read-only.
 import { GL_RECON_DAYS } from "@/lib/constants";
 import type { BankId, BankSide } from "@/lib/types";
-import { bookLines, byDateSeq, pickSides } from "@/lib/finance/bank-recon";
+import { bookLines, byDateSeq, pickSides, sideLabel } from "@/lib/finance/bank-recon";
 import { bankRows, bookBalanceOn, glReconcile, glRows, statementBalanceOn } from "@/lib/finance/gl-recon";
 import { gtechBankTxns, gtechLedgerTotals } from "@/lib/live/bank-recon";
 import { listBook, readOpening, statementLines } from "@/lib/records/bank";
@@ -25,5 +25,5 @@ export async function loadGlRecon(account: BankId, from: string, to: string, for
     glBalance: ledger?.find((x) => x.account === account) || null,
     bankBalance: side === "book" ? bookBalanceOn(book, opening[account], from, to) : statementBalanceOn(st, from, to),
   });
-  return { recon, side, ledgerError, lastBank: lines[lines.length - 1]?.date || "" };
+  return { recon, side, bankLabel: sideLabel(side, account, from, to, st), ledgerError, lastBank: lines[lines.length - 1]?.date || "" };
 }

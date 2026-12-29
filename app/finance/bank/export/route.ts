@@ -1,10 +1,10 @@
-import { BANKS, DEPTS, GL_RECON_BUCKETS, SIDE_LABEL, TYPES } from "@/lib/constants";
+import { BANKS, DEPTS, GL_RECON_BUCKETS, TYPES } from "@/lib/constants";
 import type { BankId, BankSide } from "@/lib/types";
 import { requireModule } from "@/lib/access";
 import { csvResponse } from "@/lib/services/csv";
 import { listBook, readOpening, statementLines } from "@/lib/records/bank";
 import { glAccountList, gtechBankTxns, gtechLedgerTotals, shopBankRecords } from "@/lib/live/bank-recon";
-import { bankOf, bankSide, cashFlow, pickSides, withLedgerTotals } from "@/lib/finance/bank-recon";
+import { bankOf, bankSide, cashFlow, pickSides, sideLabel, withLedgerTotals } from "@/lib/finance/bank-recon";
 import { loadGlRecon } from "@/lib/live/gl-recon";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 
@@ -34,13 +34,13 @@ export async function GET(req: Request) {
 
   if (kind === "gl") {
     const one: BankId = account === "all" ? "hbl" : account;
-    const { recon: r, side } = await loadGlRecon(one, from, to, force);
+    const { recon: r, bankLabel } = await loadGlRecon(one, from, to, force);
     const cells = (x?: { id: string; date: string; ref: string; description: string; amount: number }) => (x ? [x.id, x.date, x.ref, x.description, x.amount] : ["", "", "", "", ""]);
     const total = (label: string, v: number | null | undefined) => ["Summary", label, "", "", "", "", v ?? "", "", "", "", "", "", ""];
     return csvResponse([
       ["group", "item", "gl_voucher", "gl_date", "gl_ref", "gl_description", "gl_amount", "bank_entry", "bank_date", "bank_ref", "bank_description", "bank_amount", "likely_pair"],
       total("GL opening balance", r.gl_balance?.opening), total("GL closing balance", r.gl_balance?.closing),
-      total(`Bank opening balance (${SIDE_LABEL[side]})`, r.bank_balance.opening), total("Bank closing balance", r.bank_balance.closing),
+      total(`Bank opening balance (${bankLabel})`, r.bank_balance.opening), total("Bank closing balance", r.bank_balance.closing),
       total("Reconciled in", r.reconciled.in), total("Reconciled out", r.reconciled.out), total("Reconciled pairs", r.reconciled.count), total("Net unreconciled variance", r.variance),
       ...r.pairs.map((p) => ["Reconciled", `Pass ${p.pass}`, ...cells(p.gl), ...cells(p.bank), ""]),
       ...GL_RECON_BUCKETS.flatMap((b) => r.buckets[b.id].map((x) => {
@@ -77,7 +77,7 @@ export async function GET(req: Request) {
     banks, from, to, sides, statement: lines, book, gtech: gtech.filter((g) => banks.includes(g.account)), shop: shop.filter((r) => r.date <= to),
     glName: new Map(gl.map((g) => [g.code, g.name])),
   });
-  const source = banks.map((b) => `${bankOf(b)?.short}: ${SIDE_LABEL[sides[b]]}${sides[b] === "book" && coverage[b]?.lastBook && coverage[b].lastBook < to ? ` (not complete: no entries after ${coverage[b].lastBook})` : ""}`).join("; ");
+  const source = banks.map((b) => `${bankOf(b)?.short}: ${sideLabel(sides[b], b, from, to, lines)}${sides[b] === "book" && coverage[b]?.lastBook && coverage[b].lastBook < to ? ` (not complete: no entries after ${coverage[b].lastBook})` : ""}`).join("; ");
 
   if (kind === "cashflow") {
     const cf = cashFlow(all, map, account, from, to, open);
@@ -96,6 +96,7 @@ export async function GET(req: Request) {
 
   return csvResponse([
     ["kind", "date", "bank", "narration", "ref", "in", "out", "balance", "status", "gtech_voucher", "gtech_date", "gtech_amount", "gtech_customer_or_payee", "shop_records", "shop_how", "book_entry", "book_gl", "note"],
+    ["source", "", "", source, "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
     ...recon.lines.map((x) => [sides[x.line.account] === "statement" ? "statement" : "bank_book", x.line.date, bankOf(x.line.account)?.short, x.line.description, x.line.ref, x.line.credit || "", x.line.debit || "", x.line.balance ?? "", x.status,
       x.gtech?.id || "", x.gtech?.date || "", x.gtech?.amount ?? "", x.gtech ? `${x.gtech.party} ${x.gtech.party_name}`.trim() : "",
       x.shop ? x.shop.records.map((r) => `${r.id} ${r.store_name} ${r.date} ${r.amount}`).join(" + ") : "", x.shop?.how || "", x.book?.id || "", x.book ? `${x.book.gl_code} ${x.book.gl_name}` : "", x.line.note]),
