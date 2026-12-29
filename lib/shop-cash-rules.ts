@@ -1,7 +1,7 @@
 // What a shop can record in its cash book, and which fields each kind of entry needs. Plain data, no server imports,
 // so the client form and the server action read the same list.
 
-import { CARD_SLIP_ONLY_FROM, CASH_ADD_TYPES_NEED_COUNT, CASH_FIX_DAYS, CASH_FIX_TYPES, CASH_PETTY_TYPES, PETTY_GRACE_DAYS, REWARD_NUMBER_FROM } from "@/lib/constants";
+import { CARD_SLIP_ONLY_FROM, CASH_ADD_TYPES_NEED_COUNT, CASH_FIX_DAYS, CASH_FIX_TYPES, CASH_PETTY_TYPES, PETTY_GRACE_DAYS, REWARD_NUMBER_FROM, REWARD_WORDS } from "@/lib/constants";
 import type { CashDoc, CashRuleEntry, DupEntry, RewardEntry } from "@/lib/types";
 
 /**
@@ -33,6 +33,18 @@ export function openDeposits(days: { date: string; still: number }[]) {
     sorted[i].still = -excess;
   }
   return sorted.filter((day) => day.still >= 10).reverse();
+}
+
+/** True when what was typed for another expense head says it is a staff reward: rewards go through the bill check only. */
+export function readsLikeReward(...typed: unknown[]) {
+  return typed.some((text) => REWARD_WORDS.test(String(text ?? "")));
+}
+
+/** The photos a staff till reward must carry: one of every bill, and the card slip when any of it was paid by card. */
+export function rewardPhotos(bills: { no: string; card: number }[]) {
+  const list = bills.map((bill) => ({ field: `photo:${bill.no}`, of: bill.no, label: `Photo of bill ${bill.no}` }));
+  if (bills.some((bill) => bill.card > 0)) list.push({ field: "photo:card", of: "card", label: "Photo of the card slip" });
+  return list;
 }
 
 /** Is this expense a staff till-cash reward. */

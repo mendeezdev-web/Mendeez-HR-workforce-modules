@@ -1,5 +1,6 @@
 import { ENTRY_LABELS } from "@/lib/constants";
 import type { SlimEntry } from "@/lib/types";
+import { SlipLinks } from "@/components/slip-links";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { isReward } from "@/lib/shop-cash-rules";
 
@@ -66,13 +67,7 @@ export function CashEntriesTable({ entries, empty }: { entries: SlimEntry[]; emp
               <TableCell className="max-w-80 whitespace-normal">{detail(entry)}</TableCell>
               <TableCell>{entry.by || "—"}</TableCell>
               <TableCell>
-                {entry.slipId ? (
-                  <a href={`/api/cash/slip?id=${encodeURIComponent(entry.slipId)}`} target="_blank" rel="noopener" className="underline">View</a>
-                ) : entry.oldPhotos ? (
-                  <span className="text-muted-foreground">In the old app</span>
-                ) : (
-                  "—"
-                )}
+                <SlipLinks slips={entry.slips} oldPhotos={entry.oldPhotos} />
               </TableCell>
             </TableRow>
           ))}

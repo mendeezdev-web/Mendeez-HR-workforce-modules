@@ -1,7 +1,7 @@
 // Closed pay months in Supabase (app_commission_history, scripts/sql/commission-history.sql): one row per month, the
-// final statement, written once. Server-only.
-import type { ClosedMonth, ClosedMonthHead, CommissionTerritory } from "@/lib/types";
-import { dbInsert, dbSelect, eq } from "@/lib/api/db";
+// final statement. Closing the newest month again replaces it and keeps the old one in app_commission_recloses. Server-only.
+import type { ClosedMonth, ClosedMonthHead, CommissionTerritory, ReclosedMonth } from "@/lib/types";
+import { dbInsert, dbRpc, dbSelect, eq } from "@/lib/api/db";
 
 const TABLE = "app_commission_history";
 
@@ -24,6 +24,21 @@ export async function getClosedMonth(month: string): Promise<ClosedMonth | null>
 /** Stores a month's final statement. The month is the primary key, so a second close of the same month throws. */
 export async function insertClosedMonth(row: Omit<ClosedMonth, "closed_at">): Promise<void> {
   await dbInsert(TABLE, [row]);
+}
+
+/** Replaces a closed month's statement and keeps the old one. False when someone else closed it again since `was`. */
+export async function replaceClosedMonth(row: Omit<ClosedMonth, "closed_at">, was: string, reason: string): Promise<boolean> {
+  return dbRpc<boolean>("app_commission_reclose", { p_month: row.month, p_was: was, p_by: row.closed_by, p_reason: reason, p_rates_from: row.rates_from, p_summary: row.summary, p_feed: row.feed, p_ledger: row.ledger });
+}
+
+/** Every time this month was closed again, newest first, with the totals before. Empty when the log cannot be read. */
+export async function listRecloses(month: string): Promise<ReclosedMonth[]> {
+  try {
+    return await dbSelect<ReclosedMonth>("app_commission_recloses", `select=replaced_at,replaced_by,reason,closed_at,closed_by,summary&month=${eq(month)}&order=replaced_at.desc&limit=20`);
+  } catch (e) {
+    console.warn("[commission-history] second closes not read:", e instanceof Error ? e.message : e);
+    return [];
+  }
 }
 
 /** The regional results of each closed month, newest first, without the rest of the statement. Null when unreadable. */

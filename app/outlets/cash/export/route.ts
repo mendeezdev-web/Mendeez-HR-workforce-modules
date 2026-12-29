@@ -1,9 +1,9 @@
 import { ENTRY_LABELS } from "@/lib/constants";
-import { requireModule } from "@/lib/access";
+import { requireCash } from "@/lib/access";
 import { pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { flagsFor } from "@/lib/bill-flags";
 import { cardRecon, cashRecon, expenseRecon, readPeriod, rewardAudit } from "@/lib/cash-period";
-import { getCommissionLedger } from "@/lib/live/commission-feed";
+import { getRewardLedger } from "@/lib/live/reward-ledger";
 import { canReviewRewards, getOutletCash } from "@/lib/live/outlet-cash";
 import { csvResponse } from "@/lib/services/csv";
 import { isReward } from "@/lib/shop-cash-rules";
@@ -13,17 +13,17 @@ export const dynamic = "force-dynamic";
 // The Cash tab's period, all sections in one file (the old app's "CSV — all sections"): cash reconciliation, card
 // reconciliation, expenses, staff till rewards and the entries. Only the shops this person may see.
 export async function GET(req: Request) {
-  const email = await requireModule("outlets");
+  const email = await requireCash();
   const u = new URL(req.url);
   const shops = await scopedShopsOrLeave(email);
   const shop = pickShop(shops, u.searchParams.get("shop") || undefined);
-  const [data, ledger] = await Promise.all([getOutletCash(shop.code), getCommissionLedger().catch(() => null)]);
+  const [data, ledger] = await Promise.all([getOutletCash(shop.code), getRewardLedger().catch(() => null)]);
   const period = readPeriod({ p: u.searchParams.get("p") || undefined, from: u.searchParams.get("from") || undefined, to: u.searchParams.get("to") || undefined }, data.today, data.feedFrom);
   const { from, to } = period;
   const cash = cashRecon(data.allDays, from, to);
   const card = cardRecon(data.allDays, from, to);
   const exp = expenseRecon(data.allEntries, data.allDays, from, to);
-  const rewards = ledger ? rewardAudit(ledger.till, shop.code, data.allEntries, from, to) : null;
+  const rewards = ledger ? rewardAudit(ledger, shop.code, data.allEntries, from, to) : null;
   const entries = data.allEntries.filter((e) => e.date >= from && e.date <= to).sort((a, b) => (a.date + a.at).localeCompare(b.date + b.at));
   const blank: string[] = [];
   // The review notes say how bills were joined; only the people who review rewards get them in the file.
@@ -53,7 +53,7 @@ export async function GET(req: Request) {
       blank,
       ["EXPENSES, DAY BY DAY"],
       ["day", "entry", "head", "what", "amount", "by", "receipt"],
-      ...exp.rows.map((r) => [r.d, r.id, r.head, r.what, r.amount, r.by, r.slipId ? "yes" : r.oldPhotos ? "in the old app" : "no"]),
+      ...exp.rows.map((r) => [r.d, r.id, r.head, r.what, r.amount, r.by, r.slips.length ? "yes" : r.oldPhotos ? "in the old app" : "no"]),
       blank,
       ["STAFF TILL-CASH REWARDS"],
       ...(rewards

@@ -3,7 +3,7 @@
 import { CASH_FINANCE_ROLES, SHOPS } from "@/lib/constants";
 import type { CashDoc } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { person, requireModule, shopLock } from "@/lib/access";
+import { person, requireCash, shopLock } from "@/lib/access";
 import { canSeeShop, mayWriteCash } from "@/lib/access-shops";
 import { canReviewRewards, forgetOutletCash } from "@/lib/live/outlet-cash";
 import { getCashDoc, insertCashDoc, listCashStore, markCashVoid, nextCashId, replaceCashDoc } from "@/lib/records/shop-cash";
@@ -23,7 +23,7 @@ function text(value: FormDataEntryValue | null, max: number) {
 
 /** Records one cash-book entry for a shop. The fields used depend on the type chosen; the others are ignored. */
 export async function addCashEntry(formData: FormData) {
-  const email = await requireModule("outlets", "outlets:cash");
+  const email = await requireCash();
   const locked = shopLock(email);
   const code = locked || text(formData.get("store"), 20);
   const shop = SHOPS.find((s) => s.code === code);
@@ -38,7 +38,7 @@ export async function addCashEntry(formData: FormData) {
 
 /** Voids an entry. The entry stays in the book, marked void, and a void record says who did it and why. */
 export async function voidCashEntry(formData: FormData) {
-  const email = await requireModule("outlets", "outlets:cash");
+  const email = await requireCash();
   const locked = shopLock(email);
   const id = text(formData.get("id"), 20);
   const reason = text(formData.get("reason"), 200);
@@ -110,7 +110,7 @@ export async function voidCashEntry(formData: FormData) {
  * A later review of the same entry replaces the earlier one on the page; both stay in the book.
  */
 export async function reviewReward(formData: FormData) {
-  const email = await requireModule("outlets", "outlets:cash");
+  const email = await requireCash();
   const id = text(formData.get("id"), 20);
   const back = String(formData.get("back") || "");
   const ok = formData.get("ok") === "1";

@@ -6,7 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SlipField } from "@/components/slip-field";
 import { checkRewardBill } from "@/lib/actions/reward-bill";
+import { REWARD_PHOTOS_MAX_BYTES } from "@/lib/constants";
+import { rewardPhotos } from "@/lib/shop-cash-rules";
 import type { RewardCheck } from "@/lib/types";
 
 const FIELD = "flex-col items-stretch gap-1 leading-normal font-normal";
@@ -52,6 +55,7 @@ export function RewardBillFields({ store }: { store: string }) {
 
   const found = result?.purchase;
   const payable = found && !result.flag ? found : null;
+  const photos = payable ? rewardPhotos(payable.bills) : [];
   return (
     <>
       <Label className={FIELD}>
@@ -132,6 +136,15 @@ export function RewardBillFields({ store }: { store: string }) {
           ) : null}
           {result?.flag ? <p className="mt-2 text-sm text-red-700">{REASONS[result.flag] || REASONS["2"]}</p> : null}
         </div>
+        {photos.length ? (
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {photos.map((photo) => (
+              <SlipField key={photo.field} name={photo.field} label={photo.label} required maxBytes={Math.floor(REWARD_PHOTOS_MAX_BYTES / photos.length)} />
+            ))}
+          </div>
+        ) : (
+          <p className="mt-2 text-xs text-muted-foreground">Check the bill first. The photos it needs are asked for here: one of each bill, and the card slip if any of it was paid by card.</p>
+        )}
       </div>
     </>
   );

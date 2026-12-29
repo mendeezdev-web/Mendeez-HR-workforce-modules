@@ -6,8 +6,8 @@ export type EscalationItem = { key: string; kind: "unbanked" | "giftkarte" | "tr
 
 export type EscalationInput = {
   threshold: number;
-  /** cash collected and not banked, per shop */
-  shops: { code: string; name: string; unbanked: number }[] | null;
+  /** cash of earlier sales days with no deposit recorded in the dashboard, per shop */
+  shops: { code: string; name: string; unbanked: number; days: number; oldest: string }[] | null;
   /** GiftKarte months already closed, with what is still open */
   gift: { month: string; open: number; age: number }[] | null;
   /** transfers in the air */
@@ -26,7 +26,7 @@ export function escalationItems(i: EscalationInput): { items: EscalationItem[]; 
   const items: EscalationItem[] = [];
   const unread: string[] = [];
   if (!i.shops) unread.push("shop cash");
-  else for (const s of i.shops) if (s.unbanked > i.threshold) items.push({ key: `unbanked:${s.code}`, kind: "unbanked", title: `${s.name}: cash not banked`, amount: s.unbanked, detail: `${rs(s.unbanked)} collected in the last 30 days and not banked`, href: "/finance/recon" });
+  else for (const s of i.shops) if (s.unbanked > i.threshold) items.push({ key: `unbanked:${s.code}`, kind: "unbanked", title: `${s.name}: cash not deposited`, amount: s.unbanked, detail: `${rs(s.unbanked)} from ${s.days} sales ${s.days === 1 ? "day" : "days"} with no deposit recorded, oldest ${s.oldest}`, href: `/outlets/cash?shop=${s.code}` });
   if (!i.gift) unread.push("GiftKarte");
   else for (const g of i.gift) if (g.age >= 0 && g.open > i.threshold) items.push({ key: `gift:${g.month}`, kind: "giftkarte", title: `GiftKarte ${g.month}: not matched to a payment`, amount: g.open, detail: `${rs(g.open)} redeemed, ${g.age} days after the month closed`, href: "/finance/giftkarte" });
   if (!i.air) unread.push("transfers in the air");

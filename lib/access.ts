@@ -112,6 +112,21 @@ export async function requireWrite(moduleId: string, area?: string) {
   return email;
 }
 
+/**
+ * May open the shop cash book and the petty box: everyone with the outlet screens, and finance, who has no other outlet
+ * screen. Which shops they see and whether they write is decided by lib/access-shops.ts.
+ */
+export function canOpenCash(email: string) {
+  return canOpen(email, "outlets") || (canOpen(email, "finance") && !shopLock(email));
+}
+
+/** The guard of the cash pages and their actions. Saving stops while the cash switch is closed (lib/module-freeze.ts). */
+export async function requireCash(opts?: WriteOpts) {
+  const email = await requireUser({ ...opts, module: "outlets", area: "outlets:cash" });
+  if (!canOpenCash(email)) redirect(homeFor(email));
+  return email;
+}
+
 /** May change finance records: the finance screen, not a shop login, not a role that only looks. */
 export function canWriteFinance(email: string) {
   return canOpen(email, "finance") && !shopLock(email) && !READ_ONLY_ROLES.has(person(email)?.role || "");

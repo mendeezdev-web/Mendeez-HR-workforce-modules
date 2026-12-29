@@ -27,6 +27,8 @@ export const FINANCE_GROUPS = [
     screens: [
       { id: "treasury", href: "/finance/treasury", label: "Treasury" },
       { id: "cheques", href: "/cheques", label: "Cheques" },
+      { id: "shop-cash", href: "/outlets/cash", label: "Shop cash" },
+      { id: "petty", href: "/outlets/petty", label: "Petty cash" },
       { id: "recon", href: "/finance/recon", label: "Reconciliation" },
       { id: "vendor-aging", href: "/finance/vendor-aging", label: "Vendor aging" },
       { id: "shop-ledger", href: "/finance/shop-ledger", label: "Shop ledger" },

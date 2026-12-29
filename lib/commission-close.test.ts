@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CommissionFeed } from "@/lib/types";
-import { closeRefusal, closeSummary, monthsToClose, withRateArchive } from "@/lib/commission-close";
+import { closeRefusal, closeSummary, monthBefore, monthsToClose, payChanges, recloseRefusal, withRateArchive } from "@/lib/commission-close";
 
 describe("closeSummary", () => {
   it("gives the totals in the live dashboard's words (closed November 2026)", () => {
@@ -16,16 +16,43 @@ describe("closeSummary", () => {
 describe("closeRefusal / monthsToClose", () => {
   const targets = ["2026-09", "2026-10", "2026-11", "2026-12", "2027-01"];
   it("closes only a finished month that has targets and is not closed yet", () => {
-    expect(closeRefusal("2026-11", "2026-12", ["2026-10"], targets)).toBe("");
-    expect(closeRefusal("2026-12", "2026-12", [], targets)).toBe("notover");
-    expect(closeRefusal("2027-01", "2026-12", [], targets)).toBe("notover");
-    expect(closeRefusal("2026-10", "2026-12", ["2026-10"], targets)).toBe("closed");
-    expect(closeRefusal("2026-08", "2026-12", [], targets)).toBe("notargets");
-    expect(closeRefusal("11-2026", "2026-12", [], targets)).toBe("month");
+    expect(closeRefusal("2026-11", "2026-12-02", ["2026-10"], targets)).toBe("");
+    expect(closeRefusal("2026-12", "2026-12-31", [], targets)).toBe("notover");
+    expect(closeRefusal("2027-01", "2026-12-31", [], targets)).toBe("notover");
+    expect(closeRefusal("2026-10", "2026-12-02", ["2026-10"], targets)).toBe("closed");
+    expect(closeRefusal("2026-08", "2026-12-02", [], targets)).toBe("notargets");
+    expect(closeRefusal("11-2026", "2026-12-02", [], targets)).toBe("month");
   });
   it("offers the finished months still open, newest first", () => {
-    expect(monthsToClose("2026-12", ["2026-10"], targets)).toEqual(["2026-11", "2026-09"]);
-    expect(monthsToClose("2026-09", [], targets)).toEqual([]);
+    expect(monthsToClose("2026-12-02", ["2026-10"], targets)).toEqual(["2026-11", "2026-09"]);
+    expect(monthsToClose("2026-09-15", [], targets)).toEqual([]);
+  });
+  it("opens last month on the 2nd, not the 1st, across a year end too; older months are not held back", () => {
+    expect(closeRefusal("2026-11", "2026-12-01", [], targets)).toBe("early");
+    expect(closeRefusal("2026-12", "2027-01-01", [], targets)).toBe("early");
+    expect(closeRefusal("2026-12", "2027-01-02", [], targets)).toBe("");
+    expect(monthsToClose("2026-12-01", [], targets)).toEqual(["2026-10", "2026-09"]);
+    expect(monthBefore("2027-01-31")).toBe("2026-12");
+  });
+});
+
+describe("closing a month again", () => {
+  it("needs the newest closed month and a written reason", () => {
+    expect(recloseRefusal("2026-11", ["2026-10", "2026-11"], "wrong shop in roster")).toBe("");
+    expect(recloseRefusal("2026-10", ["2026-10", "2026-11"], "wrong shop in roster")).toBe("old");
+    expect(recloseRefusal("2026-12", ["2026-10", "2026-11"], "wrong shop in roster")).toBe("month");
+    expect(recloseRefusal("2026-11", ["2026-11"], "  fix    ")).toBe("reason");
+  });
+  it("lists only the people whose pay moves, someone added or dropped included", () => {
+    const feed = (staff: unknown[], managers: unknown[] = []) => ({ staff, managers }) as unknown as CommissionFeed;
+    const a = { code: "1", name: "A", head_office: 8000, till_cash: 500 };
+    const b = { code: "2", name: "B", head_office: 5000, till_cash: 0 };
+    const m = { code: "9", name: "M", store_code: "s", manager_pay: 10000 };
+    expect(payChanges(feed([a, b], [m]), feed([a, b], [m]))).toEqual([]);
+    expect(payChanges(feed([a, b], [m]), feed([{ ...a, till_cash: 1000 }], [m]))).toEqual([
+      { name: "B", was: 5000, now: 0 },
+      { name: "A (till cash)", was: 500, now: 1000 },
+    ]);
   });
 });
 

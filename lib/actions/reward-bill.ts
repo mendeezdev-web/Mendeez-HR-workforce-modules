@@ -1,6 +1,6 @@
 "use server";
 
-import { canOpen, shopLock } from "@/lib/access";
+import { canOpenCash, shopLock } from "@/lib/access";
 import { canSeeShop } from "@/lib/access-shops";
 import { requireUser } from "@/lib/session";
 import { shopByCode } from "@/lib/shops";
@@ -15,7 +15,7 @@ export async function checkRewardBill(store: string, billNo: string): Promise<Re
   const email = await requireUser({ reads: true });
   const code = shopLock(email) || String(store || "");
   const shop = shopByCode(code);
-  if (!shop || (!canOpen(email, "outlets") && !canOpen(email, "finance")) || !(await canSeeShop(email, shop.code))) return { flag: "forbidden" };
+  if (!shop || !canOpenCash(email) || !(await canSeeShop(email, shop.code))) return { flag: "forbidden" };
   const bill = String(billNo || "").trim().toUpperCase().replace(/\s+/g, "").slice(0, 40);
   if (!bill) return { flag: "bill" };
   const found = await findReward(shop.code, bill);

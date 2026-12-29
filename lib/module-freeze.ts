@@ -6,13 +6,16 @@
 import { MODULES } from "@/lib/constants";
 
 /**
- * Parts of a module that can be closed on their own, with the screen each one lives on. A token is a module id
- * ("outlets" closes every save in My Outlet) or one of these ("outlets:cash" closes only the shop cash book).
+ * Parts of a module that can be closed on their own, with the screens each one lives on. A token is a module id
+ * ("outlets" closes every save in My Outlet) or one of these. The Cash and Petty cash pages write in the same book, so
+ * they have one switch: "outlets:cash" closes both.
  */
-export const FREEZE_AREAS: Record<string, { label: string; href: string }> = {
-  "outlets:cash": { label: "Shop cash book", href: "/outlets/cash" },
-  "outlets:petty": { label: "Petty cash", href: "/outlets/petty" },
+export const FREEZE_AREAS: Record<string, { label: string; hrefs: string[] }> = {
+  "outlets:cash": { label: "Shop cash book and petty cash", hrefs: ["/outlets/cash", "/outlets/petty"] },
 };
+
+/** The petty page's own switch, from before the two were one. Setting it closes both. */
+const SAME_SWITCH: Record<string, string> = { "outlets:petty": "outlets:cash" };
 
 const MODULE_IDS = new Set<string>(MODULES.map((m) => m.id));
 
@@ -21,7 +24,7 @@ export function parseFrozen(value: string | undefined): string[] {
   const seen = new Set<string>();
   for (const part of (value || "").split(/[,\s]+/)) {
     const t = part.trim().toLowerCase();
-    if (t) seen.add(t);
+    if (t) seen.add(SAME_SWITCH[t] || t);
   }
   return [...seen];
 }
@@ -34,12 +37,12 @@ export function unknownFrozen(tokens: string[]): string[] {
 /** True when saving is closed for this module, or for this area of it. */
 export function isFrozen(tokens: readonly string[], moduleId: string, area?: string): boolean {
   if (tokens.includes(moduleId)) return true;
-  return !!area && tokens.includes(area);
+  return !!area && tokens.includes(SAME_SWITCH[area] || area);
 }
 
 /** A screen path and the closed token that covers it: the whole module first, then the area. Longest area path wins. */
 export function frozenOnPath(tokens: readonly string[], pathname: string): string | null {
-  const area = Object.entries(FREEZE_AREAS).find(([t, a]) => tokens.includes(t) && (pathname === a.href || pathname.startsWith(`${a.href}/`)));
+  const area = Object.entries(FREEZE_AREAS).find(([t, a]) => tokens.includes(t) && a.hrefs.some((href) => pathname === href || pathname.startsWith(`${href}/`)));
   if (area) return area[0];
   const mod = MODULES.filter((m) => m.href !== "/" && tokens.includes(m.id) && (pathname === m.href || pathname.startsWith(`${m.href}/`)));
   if (mod.length) return mod.sort((a, b) => b.href.length - a.href.length)[0].id;

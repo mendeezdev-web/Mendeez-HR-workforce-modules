@@ -23,6 +23,7 @@ import { TargetBanner } from "./_target-banner";
 import { CeoTabs } from "./_tabs";
 import { FeedStrip } from "@/components/feed-strip";
 import { requireModule } from "@/lib/access";
+import { CashAlerts } from "@/components/cash-alerts";
 import { getEscalations } from "@/lib/live/escalations";
 import { logSummary } from "@/lib/live/special-discount";
 import { getSpecialDiscountCheck } from "@/lib/live/special-discount-check";
@@ -162,6 +163,8 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
           <SpecialCheckLine />
         </Suspense>
       ) : null}
+      <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Cash in the shops</h2>
+      <CashAlerts alerts={escalations?.cashAlerts ?? null} />
       <h2 className="mt-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">Needs your attention</h2>
       {escalations ? (
         <>
@@ -182,7 +185,7 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
             <p className="mt-2 text-sm text-muted-foreground">Nothing above {money(escalations.threshold)}, and no control card escalated to you in the last 14 days.</p>
           )}
           {escalations.unread.length ? <p className="mt-2 text-sm text-amber-700">Could not read: {escalations.unread.join(", ")}. Those are not checked here until they load.</p> : null}
-          <p className="mt-2 text-xs text-muted-foreground">Single items above {money(escalations.threshold)}: cash not banked at a shop, a GiftKarte month not matched to a payment, a transfer stuck in the air. Nothing is sent to you; this list is the escalation.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Single items above {money(escalations.threshold)}: cash not deposited at a shop, a GiftKarte month not matched to a payment, a transfer stuck in the air. Nothing is sent to you; this list is the escalation.</p>
         </>
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">The escalation list could not be built just now. Reload in a minute.</p>

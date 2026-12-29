@@ -973,6 +973,9 @@ export const CASH_FORMS_MAX_SIDE = 1600;   // px. The phone shrinks the picture 
 
 export const CASH_FORMS_MAX_BYTES = 880 * 1024;
 
+/** All the photos of one staff till reward together. A save may carry 4 MB (next.config.ts), so each picture gets a share. */
+export const REWARD_PHOTOS_MAX_BYTES = 3_400_000;
+
 export const SELECT_SM = "rounded-md border bg-background px-2 py-1.5 text-sm";
 
 // ---- components/courier-file-upload ----
@@ -4948,7 +4951,9 @@ export const PETTY_MESSAGES: Record<string, [tone: "red" | "emerald", text: stri
   nonumber: ["red", "A bill in that purchase has no valid customer number in GTech, so it earns no staff till reward (rule from 1 December 2026). Nothing was saved."],
   noreward: ["red", "That purchase is below the lowest reward slab, so it earns no till reward."],
   paid: ["red", "The reward on that purchase is already recorded in full."],
-  rewardphoto: ["red", "A staff till reward needs a photo of the bill. Attach the photo, then save again. Nothing was saved."],
+  rewardphoto: ["red", "A staff till reward needs a photo of every bill in the purchase, and the card slip when any of it was paid by card. Press Check the bill, attach each photo, then save again. Nothing was saved."],
+  rewardtwice: ["red", "A staff till reward is already recorded on that bill. To change its amount, void that entry and record it again. Nothing was saved."],
+  rewardtext: ["red", "That reads like a staff reward. Choose Staff till-cash reward as the category, with the bill number. Nothing was saved."],
   receiptphoto: ["red", "Alteration needs the receipt photo. Take a picture of the tailor's slip and attach it, then save again. Nothing was saved."],
   backdate: ["red", "That day is more than 31 days back. Ask finance to record it."],
   closed: ["red", "That month's petty cash record is closed. Ask finance to record it."],
@@ -4967,6 +4972,15 @@ export const CASH_PETTY_TYPES = new Set(["petty_topup", "petty_in", "expense"]);
 
 /** A month's petty record closes this many days after the month ends. */
 export const PETTY_GRACE_DAYS = 3;
+
+/** On these first days of a month last month's staff till rewards are still being paid, so they are checked too. */
+export const REWARD_LAST_MONTH_DAYS = 3;
+
+/** The day of the next month a pay month can first be closed: on the 1st GTech is still taking the last day's bills. */
+export const PAY_CLOSE_FROM_DAY = 2;
+
+/** Letters needed in the reason for closing a pay month again. */
+export const RECLOSE_REASON_MIN = 8;
 // The petty box by month (finance's rule, in force on the live dashboard from this day): what the box holds at the end
 // of a month goes to the bank. From here the box is two figures: this month's cash, and last month's leftover still to
 // be deposited. See lib/petty-box.ts.
@@ -5885,6 +5899,7 @@ export const TIMING_EMAIL = /[\w.+%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+/gi;
 export const CASH_TYPES = [
   { id: "deposit", label: "Bank deposit" },
   { id: "petty_topup", label: "Petty cash top-up" },
+  { id: "petty_in", label: "Cash into petty, not from sales" },
   { id: "petty_deposit", label: "Pending petty cash deposit (last month's leftover to the bank)" },
   { id: "expense", label: "Expense from the petty box" },
   { id: "card_settlement", label: "Card settlement batch" },
@@ -5948,6 +5963,17 @@ export const ENTRY_LABELS: Record<string, string> = {
 /** The staff till-cash reward, recorded as a petty-box expense that names the purchase's bills. */
 /** From this sales day a purchase earns a staff till reward only when a valid customer number is on every one of its bills. */
 export const REWARD_NUMBER_FROM = "2026-12-01";
+
+/** Words that say an expense is a staff reward. Under any other head the entry is refused, so no reward skips the bill check. */
+export const REWARD_WORDS = /\brew[ao]?r?ds?\b|\bbonus(es)?\b|\bincentives?\b|\btill[\s-]*cash\b/i;
+
+/** Days without a Daily Sales Report before the DSR alert turns amber, then red. */
+export const DSR_AMBER_DAYS = 1;
+export const DSR_RED_DAYS = 3;
+
+/** The deposit alert is red when cash this many days old is not deposited and the shop's total is at least this much; less is amber. */
+export const DEPOSIT_RED_DAYS = 3;
+export const DEPOSIT_RED_PKR = 5000;
 
 export const REWARD_CATEGORY = { code: "reward", name: "Staff till-cash reward (bill)" };
 

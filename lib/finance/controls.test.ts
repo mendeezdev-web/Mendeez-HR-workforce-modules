@@ -3,7 +3,7 @@ import type { ControlInputs } from "@/lib/types";
 import { DEFAULT_FINANCE_CONTROLS } from "@/lib/constants";
 import { controlCards, unsettledCardDays } from "./controls";
 
-const none: ControlInputs = { cash: null, cardDays: null, transfers: null, targets: null, giftkarte: null, orders: null, audit: null, walk: null, rewards: null, voids: null, outliers: null };
+const none: ControlInputs = { dsr: null, cash: null, cardDays: null, transfers: null, targets: null, giftkarte: null, orders: null, audit: null, walk: null, rewards: null, voids: null, outliers: null };
 const card = (cards: ReturnType<typeof controlCards>, key: string) => cards.find((c) => c.key === key)!;
 
 describe("controlCards", () => {
@@ -18,6 +18,14 @@ describe("controlCards", () => {
     expect(card(controlCards({ ...none, cash: cash(55) }, DEFAULT_FINANCE_CONTROLS), "unbanked").status).toBe("red");
     expect(card(controlCards({ ...none, cash: cash(70) }, DEFAULT_FINANCE_CONTROLS), "unbanked").status).toBe("amber");
     expect(card(controlCards({ ...none, cash: cash(90) }, DEFAULT_FINANCE_CONTROLS), "unbanked").status).toBe("green");
+  });
+
+  it("shows missing daily sales reports and undeposited cash as two cards", () => {
+    const cash = { cash_collected: 100, banked: 100, unbanked: 0, deposit_pct: 100, float_now: 0, stores_reporting: 0 };
+    const cards = controlCards({ ...none, cash, dsr: { shops: 1, worst: 9, names: ["Ocean 9"] } }, DEFAULT_FINANCE_CONTROLS);
+    expect(card(cards, "dsr")).toMatchObject({ status: "red", value: expect.stringContaining("Ocean 9") });
+    expect(card(cards, "unbanked").status).toBe("green");
+    expect(card(controlCards({ ...none, dsr: { shops: 0, worst: 0, names: [] } }, DEFAULT_FINANCE_CONTROLS), "dsr").status).toBe("green");
   });
 
   it("does not judge the trajectory before the set day", () => {

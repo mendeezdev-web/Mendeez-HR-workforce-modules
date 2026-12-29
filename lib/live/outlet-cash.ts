@@ -1,14 +1,16 @@
-import { FRESH_MS_1_MIN, GOLIVE_FROM, REWARD_REVIEW_ROLES } from "@/lib/constants";
-import type { CashDay, OutletCashFeedDay, OutletCashPack, ShopPack, SlimEntry } from "@/lib/types";
+import { FRESH_MS_1_MIN, GOLIVE_FROM, REWARD_REVIEW_ROLES, SHOPS } from "@/lib/constants";
+import type { CashAlert, CashDay, OutletCashFeedDay, OutletCashPack, ShopPack, SlimEntry } from "@/lib/types";
 import { canOpen, person, shopLock } from "@/lib/access";
 import { getShopCash, getShopCashEarly } from "@/lib/live/shop-cash-feed";
-import { listCashStores } from "@/lib/records/shop-cash";
+import { listCashStores, newestCashStamp } from "@/lib/records/shop-cash";
 import { cardSettled, depositFigure, openDeposits, rewardTotals } from "@/lib/shop-cash-rules";
 import { pettyRun } from "@/lib/petty-box";
 import { shopByCode } from "@/lib/shops";
 import { pktToday } from "@/lib/services/dates";
+import { depositAlert, dsrAlert } from "@/lib/cash-alerts";
 
-let cache: OutletCashPack | null = null;
+let cache: (OutletCashPack & { stamp: string | null }) | null = null;
+let loading: Promise<OutletCashPack | null> | null = null;
 
 function money(value: unknown) {
   return Math.round(Number(value) || 0);
@@ -26,10 +28,27 @@ export function canReviewRewards(email: string) {
 /** Drops the cached book so the next read shows a save made just now. */
 export function forgetOutletCash() {
   cache = null;
+  loading = null;
+}
+
+/**
+ * The book of every shop. Each server keeps its own copy for a minute, and a save on one server cannot clear the copy
+ * on another, so the copy is used only while the newest entry in the database is still the one it was made from. Every
+ * save and every void adds an entry. Readers that ask at the same moment share one read.
+ */
+export function loadOutletCash(): Promise<OutletCashPack | null> {
+  if (loading) return loading;
+  const mine: Promise<OutletCashPack | null> = load().finally(() => {
+    if (loading === mine) loading = null;
+  });
+  loading = mine;
+  return mine;
 }
 
 async function load(): Promise<OutletCashPack | null> {
-  if (cache && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
+  // asked before the book is read: an entry saved in between makes the next reader read again
+  const stamp = await newestCashStamp().catch(() => null);
+  if (cache && stamp !== null && cache.stamp === stamp && Date.now() - cache.at < FRESH_MS_1_MIN) return cache;
   const records = await listCashStores().catch((e) => {
     console.warn("[outlet-cash] records:", e instanceof Error ? e.message : "read failed");
     return null;
@@ -54,6 +73,7 @@ async function load(): Promise<OutletCashPack | null> {
       if (row.void || row.type === "void") continue;
       const details = (row.details || {}) as Record<string, unknown>;
       const slip = (row.slip || {}) as Record<string, unknown>;
+      const pics = (Array.isArray(row.slips) ? (row.slips as Record<string, unknown>[]) : []).filter((p) => typeof p?.id === "string").map((p) => ({ id: String(p.id), of: String(p.of || "") }));
       const photos = Array.isArray(row.photos) ? row.photos.length : row.photo ? 1 : 0;
       entries.push({
         id: String(row.id || ""),
@@ -74,7 +94,7 @@ async function load(): Promise<OutletCashPack | null> {
         batch: String(details.batch || ""),
         by: String(row.by_name || row.by || ""),
         note: String(row.note || details.note || ""),
-        slipId: typeof slip.id === "string" ? slip.id : "",
+        slips: pics.length ? pics : typeof slip.id === "string" ? [{ id: slip.id, of: "" }] : [],
         oldPhotos: photos,
         bills: Array.isArray(details.bills) ? details.bills.map(String) : details.bill ? [String(details.bill)] : [],
         ofId: String(details.of_id || ""),
@@ -105,8 +125,9 @@ async function load(): Promise<OutletCashPack | null> {
       legacy: legacy && legacy.net_avail != null ? { lastFiled: String(legacy.last_filed || ""), net: money(legacy.net_avail) } : null,
     };
   }
-  cache = { at: Date.now(), saved: feed.generated, from: feed.from, to: feed.to, shops };
-  return cache;
+  const pack = { at: Date.now(), stamp, saved: feed.generated, from: feed.from, to: feed.to, shops };
+  cache = pack;
+  return pack;
 }
 
 function sumType(list: SlimEntry[], type: string) {
@@ -117,7 +138,8 @@ function corrections(list: SlimEntry[], target: string) {
   return list.filter((row) => row.type === "correction" && row.target === target).reduce((sum, row) => sum + row.amount, 0);
 }
 
-export async function getOutletCash(code: string) {
+/** `held`: the book already loaded, for a caller that goes through several shops. */
+export async function getOutletCash(code: string, held?: OutletCashPack | null) {
   const shop = shopByCode(code);
   const today = pktToday();
   const month = today.slice(0, 7);
@@ -152,6 +174,8 @@ export async function getOutletCash(code: string) {
     openDays: [] as { date: string; still: number }[],
     /** this month's cash still to deposit, after netting deposits recorded on another day */
     monthStill: 0,
+    /** Daily Sales Report and deposits, as two separate alerts (lib/cash-alerts.ts) */
+    alert: null as CashAlert | null,
     /** deposits and petty top-ups dated a day the till has no full figures for yet (usually today): they count once it has */
     waiting: [] as { id: string; type: string; date: string; amount: number }[],
     days: [] as CashDay[],
@@ -162,33 +186,33 @@ export async function getOutletCash(code: string) {
     notFiled: 0,
     legacy: null as null | { lastFiled: string; net: number },
   };
-  const pack = await load();
+  const pack = held === undefined ? await loadOutletCash() : held;
   if (!pack) return { ...base, error: "The cash book could not be read just now. Refresh in a minute." };
-  const held = pack.shops[code];
-  if (!held) return { ...base, saved: pack.saved, feedTo: pack.to, error: "No cash record for this shop yet." };
+  const mine = pack.shops[code];
+  if (!mine) return { ...base, saved: pack.saved, feedTo: pack.to, error: "No cash record for this shop yet." };
 
   const byDate = new Map<string, SlimEntry[]>();
-  for (const entry of held.entries) {
+  for (const entry of mine.entries) {
     const list = byDate.get(entry.date) || [];
     list.push(entry);
     byDate.set(entry.date, list);
   }
-  const golive = held.entries.filter((row) => row.type === "count").sort((a, b) => (a.date + a.at).localeCompare(b.date + b.at))[0] || null;
+  const golive = mine.entries.filter((row) => row.type === "count").sort((a, b) => (a.date + a.at).localeCompare(b.date + b.at))[0] || null;
   const afterCount = (entry: SlimEntry, day: string) => !!golive && (day > golive.date || entry.at > golive.at);
-  const feedBy = new Map(held.days.map((day) => [day.d, day]));
-  const dayKeys = [...new Set([...held.days.map((day) => day.d), ...byDate.keys(), ...Object.keys(held.early || {})])].sort();
+  const feedBy = new Map(mine.days.map((day) => [day.d, day]));
+  const dayKeys = [...new Set([...mine.days.map((day) => day.d), ...byDate.keys(), ...Object.keys(mine.early || {})])].sort();
   // A first count older than the feed needs the earlier days' till cash too. Without it the figure would be wrong by
   // every deposit of those days (hundreds of thousands below zero), so then there is no drawer figure at all.
-  const drawerKnown = !!golive && (golive.date >= pack.from || held.early != null);
+  const drawerKnown = !!golive && (golive.date >= pack.from || mine.early != null);
   const drawerAt = new Map<string, number>();
   // the petty box runs by month from PETTY_MONTHLY_FROM: this month's cash, and last month's leftover waiting for the bank
-  const box = pettyRun(held.entries, from, today, held.days.map((day) => day.d));
+  const box = pettyRun(mine.entries, from, today, mine.days.map((day) => day.d));
   if (golive && drawerKnown) {
     let drawer = golive.drawer;
     for (const day of dayKeys) {
       const list = (byDate.get(day) || []).filter((entry) => afterCount(entry, day));
       const feed = feedBy.get(day);
-      if (day > golive.date) drawer += feed ? feed.cash - feed.refund : held.early?.[day] ?? 0;
+      if (day > golive.date) drawer += feed ? feed.cash - feed.refund : mine.early?.[day] ?? 0;
       drawer += corrections(list, "drawer") - sumType(list, "petty_topup") - sumType(list, "deposit");
       drawerAt.set(day, drawer);
     }
@@ -237,7 +261,7 @@ export async function getOutletCash(code: string) {
     };
   };
 
-  const figured = [...held.days].sort((a, b) => a.d.localeCompare(b.d)).map(figure);
+  const figured = [...mine.days].sort((a, b) => a.d.localeCompare(b.d)).map(figure);
   const latest = figured.length ? figured[figured.length - 1] : null;
   const monthDays = figured.filter((day) => day.date >= from && day.date <= today).reverse();
   const earlier = figured
@@ -248,15 +272,27 @@ export async function getOutletCash(code: string) {
   // A deposit recorded on a later day than its sales day (or one slip for several days) is netted against the days before it.
   const netted = openDeposits(figured.filter((day) => day.date >= from || (!!golive && day.date > golive.date)).map((day) => ({ date: day.date, still: day.still })));
   const openDays = netted.slice(0, 14);
+  const recent = figured.slice(-31, -1); // 30 full days, without the newest one: its cash is not late yet
+  const recentOpen = new Map(netted.map((day) => [day.date, day.still]));
+  const alert: CashAlert = {
+    code,
+    name: base.name,
+    dsr: dsrAlert(figured),
+    deposit: golive ? depositAlert(netted, latest?.date || "", today) : null,
+    month: {
+      due: recent.filter((day) => !!golive && day.date > golive.date).reduce((sum, day) => sum + Math.max(0, day.expected), 0),
+      open: recent.reduce((sum, day) => sum + (recentOpen.get(day.date) || 0), 0),
+    },
+  };
   const monthStill = netted.filter((day) => day.date >= from).reduce((sum, day) => sum + day.still, 0);
-  const feedDays = new Set(held.days.map((day) => day.d));
-  const waiting = held.entries
+  const feedDays = new Set(mine.days.map((day) => day.d));
+  const waiting = mine.entries
     .filter((entry) => (entry.type === "deposit" || entry.type === "petty_topup") && entry.date <= today && !feedDays.has(entry.date) && entry.date > (latest?.date || ""))
     .map((entry) => ({ id: entry.id, type: entry.type, date: entry.date, amount: entry.amount }))
     .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
 
 
-  const lastCountEntry = held.entries.filter((row) => row.type === "count" && row.date <= today).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at))[0] || null;
+  const lastCountEntry = mine.entries.filter((row) => row.type === "count" && row.date <= today).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at))[0] || null;
   const lastCountDay = lastCountEntry ? figured.find((day) => day.date === lastCountEntry.date) : null;
   const variance = lastCountEntry && lastCountDay && lastCountDay.drawer != null && lastCountEntry.date !== golive?.date ? lastCountEntry.drawer - lastCountDay.drawer : null;
 
@@ -286,7 +322,7 @@ export async function getOutletCash(code: string) {
           loyalty: latest.loyalty,
         }
       : null,
-    partial: held.today && held.today.d ? held.today : null,
+    partial: mine.today && mine.today.d ? mine.today : null,
     petty:
       box?.now && box.month && box.pendingMonth
         ? {
@@ -307,17 +343,26 @@ export async function getOutletCash(code: string) {
           }
         : null,
     drawer: drawerNow,
-    rewards: rewardTotals(held.days, held.entries, from, today),
-    entries: held.entries.filter((entry) => (entry.date >= from || entry.at.slice(0, 10) >= from) && entry.date <= today).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at)),
+    rewards: rewardTotals(mine.days, mine.entries, from, today),
+    entries: mine.entries.filter((entry) => (entry.date >= from || entry.at.slice(0, 10) >= from) && entry.date <= today).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at)),
     lastCount: lastCountEntry ? { date: lastCountEntry.date, drawer: lastCountEntry.drawer, petty: lastCountEntry.petty, variance } : null,
     earlier,
     openDays,
     monthStill,
+    alert,
     waiting,
     days: monthDays,
     allDays: figured,
-    allEntries: held.entries,
+    allEntries: mine.entries,
     notFiled: monthDays.filter((day) => !day.filed && day.net > 0).length,
-    legacy: held.legacy,
+    legacy: mine.legacy,
   };
+}
+
+/** The two cash alerts of every shop that has a cash record, or null when the cash book could not be read. */
+export async function getCashAlerts(): Promise<CashAlert[] | null> {
+  const pack = await loadOutletCash();
+  if (!pack) return null;
+  const all = await Promise.all(SHOPS.map((shop) => getOutletCash(shop.code, pack)));
+  return all.flatMap((data) => (data.alert ? [data.alert] : []));
 }

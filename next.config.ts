@@ -67,6 +67,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["mssql", "tedious"],
   turbopack: { root: path.join(__dirname) },
   poweredByHeader: false,
+  // a staff till reward is saved with a photo of every bill and the card slip; each photo is shrunk on the phone first
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
   env: { FEED_FORMAT: dataCodeFingerprint() },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

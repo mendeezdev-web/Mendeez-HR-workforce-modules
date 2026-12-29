@@ -7,7 +7,7 @@ import { flagsFor } from "@/lib/bill-flags";
 import { checkSlip, saveCashSlip } from "@/lib/records/cash-slips";
 import { getBillsRecent } from "@/lib/live/commission-feed";
 import { insertCashDoc, listCashDay, listCashOfType, listCashStore, nextCashId } from "@/lib/records/shop-cash";
-import { addRefusal, cashRuleEntry, duplicateKind, rewardDue, slipFarFromTill, tillCard } from "@/lib/shop-cash-rules";
+import { addRefusal, cashRuleEntry, duplicateKind, readsLikeReward, rewardDue, rewardPhotos, slipFarFromTill, tillCard } from "@/lib/shop-cash-rules";
 import { getShopCash, shopCashShop } from "@/lib/live/shop-cash-feed";
 import { pktToday } from "@/lib/services/dates";
 import { countBeforeBaseline, pettyBoxEntry, pettyPendingNow, pettyShort } from "@/lib/petty-box";
@@ -27,6 +27,14 @@ function whole(value: string, min: number, max: number) {
   if (value === "") return null;
   const n = Number(value);
   return Number.isInteger(n) && n >= min && n <= max ? n : null;
+}
+
+/** A picture from the form: its bytes, "none" when the field is empty, "bad" when it is not a picture we keep. */
+async function readPicture(file: FormDataEntryValue | null): Promise<{ bytes: Buffer; contentType: string } | "none" | "bad"> {
+  if (!file || typeof file !== "object" || !("arrayBuffer" in file) || file.size <= 0) return "none";
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const contentType = String(file.type || "").toLowerCase();
+  return checkSlip(contentType, bytes) ? "bad" : { bytes, contentType };
 }
 
 function isDay(value: string) {
@@ -75,6 +83,7 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
   // "Save anyway": the person has read the warning (a slip far from the till, or what looks like a repeat) and confirms
   const confirmed = cashText(formData.get("ack"), 3) === "1";
   let amount = 0;
+  const pictures: { of: string; bytes: Buffer; contentType: string }[] = [];
   const reward = type === "expense" && cashText(formData.get("category"), 10) === REWARD_CATEGORY.code;
   if (reward) {
     // A till-cash reward names a bill. The amount is not typed: it is the reward the till says the purchase earned, less
@@ -111,6 +120,14 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
     details.customer = purchase.cust;
     details.flags = flagsFor("", purchase.flags);
     details.invoice = "";
+    // One photo of every bill, and the card slip when any of it was paid by card. The bills are the ones the server found,
+    // so a photo the form did not ask for (the bill was never checked) is missed here and the entry is refused.
+    for (const photo of rewardPhotos(purchase.bills)) {
+      const picture = await readPicture(formData.get(photo.field));
+      if (picture === "none") return "rewardphoto";
+      if (picture === "bad") return "photo";
+      pictures.push({ of: photo.of, ...picture });
+    }
   } else if (type === "count") {
     const drawer = whole(cashText(formData.get("drawer"), 12), 0, MAX_CASH_AMOUNT);
     const petty = whole(cashText(formData.get("petty"), 12), 0, MAX_CASH_AMOUNT);
@@ -131,7 +148,7 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
     // last month's leftover petty cash going to the bank: the bank and the slip number, and the slip photo (checked below)
     details.bank = cashText(formData.get("bank"), 60);
     details.slip_no = cashText(formData.get("bank_ref"), 40);
-  } else if (type === "petty_topup") {
+  } else if (type === "petty_topup" || type === "petty_in") {
     const source = cashText(formData.get("source"), 40);
     if (!source) return "source";
     details.source = source;
@@ -139,6 +156,7 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
     const category = EXPENSE_CATEGORIES.find((c) => c.code === cashText(formData.get("category"), 4));
     const what = cashText(formData.get("what"), 80);
     if (!category || !what) return "1";
+    if (readsLikeReward(what, formData.get("invoice"), formData.get("note"))) return "rewardtext";
     details.category = category.code;
     details.category_name = category.name;
     details.what = what;
@@ -167,16 +185,12 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
   }
 
   // The slip picture is optional, except on a card settlement, a staff till reward, an alteration and a petty cash deposit. A picture that cannot be read is refused rather than dropped, so nobody believes it was kept.
-  const file = formData.get("slip");
-  let slip: Buffer | null = null;
-  let slipType = "";
-  if (SLIP_TYPES.has(type) && file && typeof file === "object" && "arrayBuffer" in file && file.size > 0) {
-    slip = Buffer.from(await file.arrayBuffer());
-    slipType = String(file.type || "").toLowerCase();
-    if (checkSlip(slipType, slip)) return "photo";
+  if (SLIP_TYPES.has(type) && !reward) {
+    const picture = await readPicture(formData.get("slip"));
+    if (picture === "bad") return "photo";
+    if (picture !== "none") pictures.push({ of: "", ...picture });
   }
-  // A staff till reward is paid out of the till, so it must carry a photo of the bill as evidence.
-  if (reward && !slip) return "rewardphoto";
+  const slip = pictures.length > 0;
   if (type === "expense" && !reward && EXPENSE_PHOTO_REQUIRED.has(String(details.category || "")) && !slip) return "receiptphoto";
   if (type === "petty_deposit" && !slip) return "pettyslip";
   if (type === "card_settlement" && !slip) return "cardslip";
@@ -224,17 +238,21 @@ export async function saveCashEntry(formData: FormData, email: string, code: str
       details,
       note: cashText(formData.get("note"), 200),
     };
-    if (slip) {
+    if (pictures.length) {
       try {
-        const saved = await saveCashSlip({ shopCode: code, entryId: id, bytes: slip, contentType: slipType, by: email });
-        doc.slip = { id: saved.id };
+        const slips: { id: string; of: string }[] = [];
+        for (const [i, p] of pictures.entries()) slips.push({ id: (await saveCashSlip({ shopCode: code, entryId: id, bytes: p.bytes, contentType: p.contentType, by: email, no: pictures.length > 1 ? i : undefined })).id, of: p.of });
+        doc.slip = { id: slips[0].id };
+        if (reward) doc.slips = slips;
       } catch (e) {
         console.warn("[shop-cash] slip not stored:", e instanceof Error ? e.message : "unknown error");
         return "slip";
       }
     }
     await insertCashDoc(doc);
-  } catch {
+  } catch (e) {
+    // the database's own rule (migration 0027): this bill's reward was recorded by another save a moment ago
+    if (e instanceof Error && e.message.includes("reward_bill_taken")) return "rewardtwice";
     return "2";
   }
   return "saved";

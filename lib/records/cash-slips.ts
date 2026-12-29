@@ -11,8 +11,9 @@ export function checkSlip(contentType: string, bytes: Buffer): string | null {
   return checkPhoto(contentType, bytes);
 }
 
-export async function saveCashSlip(input: { shopCode: string; entryId: string; bytes: Buffer; contentType: string; by: string }): Promise<{ id: string }> {
-  const id = `CS-${input.shopCode}-${Date.now()}`;
+export async function saveCashSlip(input: { shopCode: string; entryId: string; bytes: Buffer; contentType: string; by: string; no?: number }): Promise<{ id: string }> {
+  // `no` tells apart the pictures of one entry, which are stored in the same moment
+  const id = `CS-${input.shopCode}-${Date.now()}${input.no == null ? "" : String(input.no).padStart(2, "0")}`;
   await dbInsert(SLIP_TABLE, [
     {
       id,

@@ -7,7 +7,7 @@ describe("escalationItems", () => {
   it("lists only items above the amount, biggest first", () => {
     const r = escalationItems({
       ...base,
-      shops: [{ code: "1", name: "Ocean", unbanked: 80000 }, { code: "2", name: "Atrium", unbanked: 50000 }],
+      shops: [{ code: "1", name: "Ocean", unbanked: 80000, days: 2, oldest: "2026-12-12" }, { code: "2", name: "Atrium", unbanked: 50000, days: 1, oldest: "2026-12-14" }],
       gift: [{ month: "2026-10", open: 120000, age: 47 }, { month: "2026-12", open: 900000, age: -5 }],
       air: [{ issue: "AIR-1", from: "WH", to: "Ocean", cost: 70000, age: 20, flag: "stuck" }, { issue: "AIR-2", from: "WH", to: "Atrium", cost: 90000, age: 6, flag: "watch" }],
     });

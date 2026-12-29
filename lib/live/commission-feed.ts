@@ -450,7 +450,6 @@ async function build(replay?: string): Promise<CommissionFeedPack> {
   const dataEnd = today < monthEnd ? today : monthEnd;
   const inList = `(${storeCodes.map((code) => sqlText(code)).join(",")})`;
   const exGift = " AND s.BillNo NOT IN (SELECT BillNo FROM tblPosMst WHERE Description LIKE 'Sales From GiftKarte%')";
-  const fmtR = today.slice(0, 8) + "01";
   const lastMonthStart = (() => {
     const date = new Date(Date.UTC(year, monthNo - 2, 1));
     return isoDay(date);
@@ -487,7 +486,7 @@ async function build(replay?: string): Promise<CommissionFeedPack> {
     bountyPaying = false;
   }
 
-  const [staffRows, billRows, metaRows, recentRows, shopRows] = await gtechBatch(
+  const [staffRows, billRows, metaRows, shopRows] = await gtechBatch(
     `
 SELECT LTRIM(RTRIM(s.SalesPerson)) AS code, CAST(SUM(s.NetSale) AS float) AS net,
   COUNT(DISTINCT CASE WHEN s.NetSale>0 THEN s.BillNo END) AS bills, CAST(SUM(s.Qty) AS float) AS units
@@ -509,15 +508,6 @@ SELECT BillNo AS bill, Location AS loc, CAST(BillDate AS DATE) AS d, EntryDateti
   LTRIM(RTRIM(ISNULL(ContactNo,''))) AS phone, ISNULL(CashAmount,0)-ISNULL(ChangeDue,0) AS cash, ISNULL(DRCRAmount,0) AS card,
   ISNULL(AmountRedeem,0) AS redeem, ISNULL(OnAccountAmount,0) AS onacct, ISNULL(NetReceivableAmount,0) AS net_hdr, ISNULL(RadioReturn,'') AS is_return
 FROM tblPosMst WHERE BillDate >= ${sqlText(lastMonthStart < monthStart ? lastMonthStart : monthStart)} AND BillDate < ${sqlText(tomorrow)} AND Location IN ${inList};
-
-SELECT s.BillNo AS bill, MIN(s.BillDate) AS dt, MIN(s.Location) AS loc, LTRIM(RTRIM(s.SalesPerson)) AS code, sm.Name AS name,
-  CAST(SUM(s.NetSale) AS float) AS bill_net,
-  CAST(SUM(CASE WHEN s.ActPrice > 1 AND s.Qty > 0 THEN s.Qty ELSE 0 END) AS float) AS items,
-  CAST(SUM(CASE WHEN s.ActPrice > 1 AND s.Qty > 0 AND ISNULL(s.NetSale,0) <= 0.5 THEN s.Qty ELSE 0 END) AS float) AS free_items
-FROM SalesBI s LEFT JOIN tblSalesman sm ON LTRIM(RTRIM(s.SalesPerson))=LTRIM(RTRIM(sm.Code))
-WHERE s.BillDate >= ${sqlText(fmtR < monthStart ? fmtR : monthStart)} AND s.BillDate < ${sqlText(tomorrow)}${exGift} AND s.Location IN ${inList}
-  AND s.SalesPerson IS NOT NULL AND LTRIM(RTRIM(s.SalesPerson)) <> ''
-GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), sm.Name;
 
 SELECT s.Location AS loc, CAST(SUM(s.NetSale) AS float) AS net
 FROM SalesBI s WHERE s.BillDate >= ${sqlText(monthStart)} AND s.BillDate < ${sqlText(dataEnd)}${exGift} AND s.Location IN ${inList}

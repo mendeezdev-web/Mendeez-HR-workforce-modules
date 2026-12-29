@@ -24,7 +24,7 @@ vi.mock("@/lib/access-store", () => ({
   isSignInAllowed: () => true,
 }));
 
-const { canOpen, canWriteFinance, homeFor, requireModule, requireWrite } = await import("@/lib/access");
+const { canOpen, canWriteFinance, homeFor, requireCash, requireModule, requireWrite } = await import("@/lib/access");
 const { modulesOf } = await import("@/lib/access-roles");
 const { CASH_FINANCE_ROLES, DEMAND_DECIDER_ROLES, FLOAT_ROLES, MODULES, READ_ONLY_ROLES, REWARD_REVIEW_ROLES, ROLES, ROLE_IDS, SHOPS } = await import("@/lib/constants");
 
@@ -65,6 +65,21 @@ async function guard(email: string, moduleId: string): Promise<string> {
     return msg;
   }
 }
+
+describe("the shop cash book and petty box", () => {
+  it("open for the outlet screens and for head-office finance, and for nobody else", async () => {
+    for (const role of ROLE_IDS)
+      for (const locked of [false, true]) {
+        signedIn = locked ? shop(role) : office(role);
+        const mods = expectedFor(role, locked);
+        const want = mods.includes("outlets") || (mods.includes("finance") && !locked);
+        const got = await requireCash().then(() => true, () => false);
+        expect(got, `${role} ${locked ? "shop" : "office"}`).toBe(want);
+      }
+    signedIn = office("finance");
+    await expect(requireCash()).resolves.toBe(signedIn);
+  });
+});
 
 describe("every role against every screen", () => {
   for (const role of ROLE_IDS) {
@@ -151,8 +166,8 @@ function stripComments(src: string): string {
 
 const rel = (f: string) => path.relative(ROOT, f).split(path.sep).join("/");
 const read = (f: string) => (fs.existsSync(f) ? stripComments(fs.readFileSync(f, "utf8")) : "");
-// requireWrite is requireModule plus the read-only-role refusal; requireUser may take { own: true }.
-const GUARD = /require(?:Module|Write|User|FinanceWrite)\(/;
+// requireCash is requireUser on the cash switch plus canOpenCash. requireWrite is requireModule plus the read-only-role refusal; requireUser may take { own: true }.
+const GUARD = /require(?:Module|Write|User|FinanceWrite|Cash)\(/;
 const appFiles = walk(path.join(ROOT, "app"));
 
 // Pages anyone may open: the sign-in page.

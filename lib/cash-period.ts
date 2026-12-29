@@ -92,7 +92,7 @@ export function expenseRecon(entries: SlimEntry[], days: CashDay[], from: string
   const rows: ExpenseRow[] = entries
     .filter((e) => e.type === "expense" && e.date >= from && e.date <= to)
     .sort((a, b) => (a.date + a.at).localeCompare(b.date + b.at))
-    .map((e) => ({ id: e.id, d: e.date, head: isReward(e) ? "Staff till-cash reward" : e.categoryName || e.category || "Expense", what: e.what, amount: e.amount, by: e.by, slipId: e.slipId, oldPhotos: e.oldPhotos, reward: isReward(e) }));
+    .map((e) => ({ id: e.id, d: e.date, head: isReward(e) ? "Staff till-cash reward" : e.categoryName || e.category || "Expense", what: e.what, amount: e.amount, by: e.by, slips: e.slips, oldPhotos: e.oldPhotos, reward: isReward(e) }));
   const byHead = new Map<string, { head: string; n: number; amount: number }>();
   for (const row of rows) {
     const held = byHead.get(row.head) || { head: row.head, n: 0, amount: 0 };
@@ -111,7 +111,7 @@ const norm = (bill: string) => bill.trim().toUpperCase();
 /**
  * F) staff till-cash rewards, purchase by purchase: every purchase the commission ledger says earned a reward against
  * the reward entries recorded here on its bills, with the area manager's or finance's review. Ledger rows exist for the
- * commission month only; `detailFrom`/`detailTo` say which days have them.
+ * commission month (and for last month on the 1st to the 3rd); `detailFrom`/`detailTo` say which days have them.
  */
 export function rewardAudit(till: TillLedgerRow[], code: string, entries: SlimEntry[], from: string, to: string) {
   const rewards = entries.filter(isReward);
@@ -135,7 +135,7 @@ export function rewardAudit(till: TillLedgerRow[], code: string, entries: SlimEn
         redeem: row.redeem,
         reward: row.reward,
         flags: row.flags,
-        paid: first ? { id: first.id, amount: paidAll.reduce((s, e) => s + e.amount, 0), slipId: paidAll.find((e) => e.slipId)?.slipId || "", oldPhotos: paidAll.reduce((s, e) => s + e.oldPhotos, 0), by: first.by } : null,
+        paid: first ? { id: first.id, amount: paidAll.reduce((s, e) => s + e.amount, 0), slips: paidAll.flatMap((e) => e.slips), oldPhotos: paidAll.reduce((s, e) => s + e.oldPhotos, 0), by: first.by } : null,
         review: review ? { ok: review.ok !== false, note: review.note, by: review.by, at: review.at } : null,
       };
     })

@@ -1,7 +1,6 @@
 import { Info } from "@/components/info";
 import { PETTY_KINDS } from "@/lib/constants";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { CashEntriesTable } from "@/components/cash-entries";
 import { ExpenseForm, FloatForm, PettyNotice } from "@/components/petty-forms";
 import { NavMenu } from "@/components/nav-menu";
@@ -10,12 +9,11 @@ import { Shell } from "@/components/shell";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { canOpen, homeFor, person } from "@/lib/access";
+import { person, requireCash } from "@/lib/access";
 import { mayWriteCash, pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { getOutletCash } from "@/lib/live/outlet-cash";
 import { maySetFloat } from "@/lib/petty-cash-rules";
 import { readPettyConfig, triggerSettings } from "@/lib/records/petty-cash";
-import { requireUser } from "@/lib/session";
 import { pktToday } from "@/lib/services/dates";
 
 export const dynamic = "force-dynamic";
@@ -34,8 +32,7 @@ export default async function PettyCashPage({
 }) {
   // Open to everyone with the outlet screens (a shop login, its area or regional manager) and to finance, each for the
   // shops they may see.
-  const email = await requireUser();
-  if (!canOpen(email, "outlets") && !canOpen(email, "finance")) redirect(homeFor(email));
+  const email = await requireCash();
   const raw = await searchParams;
   const shops = await scopedShopsOrLeave(email);
   const shop = pickShop(shops, raw.shop);

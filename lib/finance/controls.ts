@@ -3,7 +3,7 @@
 // `finance_controls` config (lib/finance/controls-config.ts). A card whose source is not available, or not built on the
 // new app yet, is grey and says why. Nothing is estimated. Pure functions.
 
-import { STATUS_ORDER } from "@/lib/constants";
+import { DSR_AMBER_DAYS, DSR_RED_DAYS, STATUS_ORDER } from "@/lib/constants";
 import type { ControlCard, ControlInputs, FinanceControls } from "@/lib/types";
 
 const pkr = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
@@ -13,18 +13,33 @@ const pct = (part: number, base: number) => (base > 0 ? Math.round((100 * part) 
 export function controlCards(input: ControlInputs, c: FinanceControls): ControlCard[] {
   const cards: ControlCard[] = [];
 
-  // 1 cash collected but not banked (daily sales reports, 30 days)
+  // 1a daily sales reports the shops have not punched in GTech. It says nothing about the cash: that is the next card.
+  {
+    const d = input.dsr;
+    const base = { key: "dsr", title: "DSR not entered in GTech", owner: "Shop managers, then Faraz", href: "/outlets/cash" };
+    const rule = `amber from ${DSR_AMBER_DAYS} sales day without a Daily Sales Report, red from ${DSR_RED_DAYS}`;
+    if (!d) cards.push({ ...base, status: "grey", value: "The shop cash book could not be read.", rule });
+    else
+      cards.push({
+        ...base,
+        rule,
+        status: d.worst >= DSR_RED_DAYS ? "red" : d.worst >= DSR_AMBER_DAYS ? "amber" : "green",
+        value: d.shops ? `${d.shops} ${d.shops === 1 ? "shop is" : "shops are"} behind, in days: ${d.names.join(", ")}` : "Every shop has entered its Daily Sales Report up to the last full day",
+      });
+  }
+
+  // 1b cash collected but not deposited (deposits recorded in the dashboard, 30 days)
   {
     const t = input.cash;
-    const base = { key: "unbanked", title: "Cash collected but not banked", owner: "Shop managers, then Waqar; Shoaib signs off", href: "/finance/recon" };
+    const base = { key: "unbanked", title: "Cash not deposited", owner: "Shop managers, then Waqar; Shoaib signs off", href: "/outlets/cash" };
     const rule = `red under ${c.unbanked.red_deposit_pct}% banked, amber under ${c.unbanked.amber_deposit_pct}%`;
-    if (!t) cards.push({ ...base, status: "grey", value: "The daily sales reports could not be read.", rule });
+    if (!t) cards.push({ ...base, status: "grey", value: "The shop cash book could not be read.", rule });
     else
       cards.push({
         ...base,
         rule,
         status: t.cash_collected <= 0 ? "grey" : t.deposit_pct < c.unbanked.red_deposit_pct ? "red" : t.deposit_pct < c.unbanked.amber_deposit_pct ? "amber" : "green",
-        value: `${rs(t.float_now)} sitting in ${t.stores_reporting} shops · 30 days: ${rs(t.cash_collected)} collected, ${t.deposit_pct}% banked, ${rs(t.unbanked)} not banked`,
+        value: `${rs(t.float_now)} waiting in ${t.stores_reporting} ${t.stores_reporting === 1 ? "shop" : "shops"} · 30 days: ${rs(t.cash_collected)} to deposit, ${t.deposit_pct}% deposited, ${rs(t.unbanked)} not deposited (deposits recorded in the dashboard)`,
       });
   }
 

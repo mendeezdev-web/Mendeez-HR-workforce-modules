@@ -16,8 +16,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { addCashEntry, reviewReward, voidCashEntry } from "@/lib/actions/shop-cash";
 import { cardRecon, cashRecon, expenseRecon, readPeriod, rewardAudit } from "@/lib/cash-period";
-import { getCommissionLedger } from "@/lib/live/commission-feed";
-import { person, requireModule, shopLock } from "@/lib/access";
+import { checksLastMonth, getRewardLedger } from "@/lib/live/reward-ledger";
+import { monthBefore } from "@/lib/commission-close";
+import { CashAlerts } from "@/components/cash-alerts";
+import { SlipLinks } from "@/components/slip-links";
+import { person, requireCash, shopLock } from "@/lib/access";
 import { mayWriteCash, pickShop, scopedShopsOrLeave } from "@/lib/access-shops";
 import { flagsFor } from "@/lib/bill-flags";
 import { canReviewRewards, getOutletCash } from "@/lib/live/outlet-cash";
@@ -59,14 +62,14 @@ export default async function OutletCashPage({
 }: {
   searchParams: Promise<{ shop?: string; page?: string; open?: string; list?: string; exp?: string; rw?: string; saved?: string; e?: string; p?: string; from?: string; to?: string }>;
 }) {
-  const email = await requireModule("outlets");
+  const email = await requireCash();
   const raw = await searchParams;
   const locked = shopLock(email);
   const shops = await scopedShopsOrLeave(email);
   const shop = pickShop(shops, raw.shop);
   const [data, ledger] = await Promise.all([
     getOutletCash(shop.code),
-    getCommissionLedger().catch((e) => {
+    getRewardLedger().catch((e) => {
       console.warn("[outlets/cash] commission ledger:", e instanceof Error ? e.message : "read failed");
       return null;
     }),
@@ -77,7 +80,10 @@ export default async function OutletCashPage({
   const cash = cashRecon(data.allDays, period.from, period.to);
   const card = cardRecon(data.allDays, period.from, period.to);
   const expenses = expenseRecon(data.allEntries, data.allDays, period.from, period.to);
-  const rewards = ledger ? rewardAudit(ledger.till, shop.code, data.allEntries, period.from, period.to) : null;
+  const rewards = ledger ? rewardAudit(ledger, shop.code, data.allEntries, period.from, period.to) : null;
+  // on the 1st to the 3rd last month's rewards are still being recorded, so what is missing is said whatever the period
+  const lastMonth = monthBefore(data.today);
+  const lastRewards = ledger && checksLastMonth(data.today) ? rewardAudit(ledger, shop.code, data.allEntries, `${lastMonth}-01`, `${lastMonth}-31`) : null;
   const rewardExpenses = expenses.rows.filter((row) => row.reward);
   const otherExpenses = expenses.rows.filter((row) => !row.reward);
   const reviewer = canReviewRewards(email);
@@ -125,6 +131,15 @@ export default async function OutletCashPage({
         </>
       ) : null}
       {data.error ? <Card className="mt-4"><CardContent><ReadMore text={`${data.error} This is not a zero balance.`} lines={2} /></CardContent></Card> : null}
+      {data.alert ? <CashAlerts alerts={[data.alert]} one /> : null}
+      {lastRewards?.notRecordedCount ? (
+        <Card className="mt-4">
+          <CardContent>
+            {lastRewards.notRecordedCount} staff till {lastRewards.notRecordedCount === 1 ? "reward" : "rewards"} of {monthLabel(lastMonth)} ({money(lastRewards.notRecorded)}) {lastRewards.notRecordedCount === 1 ? "is" : "are"} not recorded yet.{" "}
+            <Link href={`/outlets/cash?shop=${shop.code}&p=last#rewards`} className="underline">See them</Link>.
+          </CardContent>
+        </Card>
+      ) : null}
       {data.needsGolive ? (
         <Card className="mt-4">
           <CardContent>
@@ -411,7 +426,7 @@ export default async function OutletCashPage({
                   <TableCell className="max-w-80 whitespace-normal">{row.what || "—"}</TableCell>
                   <TableCell className="text-right tabular-nums">{num(row.amount)}</TableCell>
                   <TableCell>{row.by || "—"}</TableCell>
-                  <TableCell>{row.slipId ? <a href={`/api/cash/slip?id=${encodeURIComponent(row.slipId)}`} target="_blank" rel="noopener" className="underline">View</a> : row.oldPhotos ? <span className="text-muted-foreground">In the old app</span> : "—"}</TableCell>
+                  <TableCell><SlipLinks slips={row.slips} oldPhotos={row.oldPhotos} /></TableCell>
                 </TableRow>
               ))}
               {!expenseRows.total ? <TableRow><TableCell colSpan={7} className="text-muted-foreground">No expenses recorded in this period.</TableCell></TableRow> : null}
@@ -425,7 +440,7 @@ export default async function OutletCashPage({
           <>
             <p className="mt-1 text-sm text-muted-foreground">
               Earned on the till against recorded here, purchase by purchase.{rewards.flagged ? ` ${rewards.flagged} flagged for review (${rewards.flaggedOpen} recorded and not yet reviewed).` : ""}
-              {rewards.detailFrom && (period.from < rewards.detailFrom || period.to > rewards.detailTo) ? ` Purchase detail is kept for the commission month only (${dayLabel(rewards.detailFrom)} to ${dayLabel(rewards.detailTo)}); other days are not listed.` : ""}
+              {rewards.detailFrom && (period.from < rewards.detailFrom || period.to > rewards.detailTo) ? ` Purchase detail is kept for the commission month, and for last month until the 3rd (${dayLabel(rewards.detailFrom)} to ${dayLabel(rewards.detailTo)}); other days are not listed.` : ""}
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <Tile label="Earned (till, purchase rule)" value={money(rewards.earned)} detail={`${rewards.rows.length} ${rewards.rows.length === 1 ? "purchase" : "purchases"}`} />
@@ -480,10 +495,10 @@ export default async function OutletCashPage({
                         {row.paid ? (
                           <>
                             <span className={row.paid.amount < row.reward ? "text-amber-700" : ""}>{num(row.paid.amount)}</span>
-                            <p className="text-xs text-muted-foreground">
+                            <div className="text-xs text-muted-foreground">
                               {row.paid.id}
-                              {row.paid.slipId ? <> · <a href={`/api/cash/slip?id=${encodeURIComponent(row.paid.slipId)}`} target="_blank" rel="noopener" className="underline">photo</a></> : row.paid.oldPhotos ? " · photo in the old app" : " · no photo"}
-                            </p>
+                              {row.paid.slips.length ? <SlipLinks slips={row.paid.slips} oldPhotos={0} /> : row.paid.oldPhotos ? " · photo in the old app" : " · no photo"}
+                            </div>
                           </>
                         ) : (
                           <span className="font-medium text-red-700">Not recorded</span>

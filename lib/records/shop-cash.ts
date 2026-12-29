@@ -24,6 +24,12 @@ export async function listCashStores(): Promise<{ stores: Record<string, { entri
   return { stores };
 }
 
+/** When the newest entry was saved, "" for an empty book. Every save and every void adds an entry, so this moves with both. */
+export async function newestCashStamp(): Promise<string> {
+  const rows = await dbSelect<{ created_at: string }>(CASH_TABLE, "select=created_at&order=created_at.desc&limit=1");
+  return rows[0]?.created_at ?? "";
+}
+
 /** The next id for a shop: '017-00042' after '017-00041'. The suffix is the last three digits of the shop code. */
 export async function nextCashId(store: string): Promise<string> {
   const suffix = store.slice(-3);

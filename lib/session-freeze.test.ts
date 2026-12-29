@@ -43,7 +43,12 @@ describe("requireUser with a module", () => {
   });
   it("leaves the other areas of the module open", async () => {
     closed = "outlets:cash";
-    await expect(requireUser({ module: "outlets", area: "outlets:petty" })).resolves.toBe("a@x.com");
+    await expect(requireUser({ module: "outlets", area: "outlets:walk" })).resolves.toBe("a@x.com");
+    await expect(requireUser({ module: "outlets" })).resolves.toBe("a@x.com");
+  });
+  it("closes the petty box with the cash book: they are one book with one switch", async () => {
+    closed = "outlets:cash";
+    await expect(requireUser({ module: "outlets", area: "outlets:petty" })).rejects.toThrow("/read-only?why=module");
   });
   it("leaves other modules open", async () => {
     closed = "outlets";

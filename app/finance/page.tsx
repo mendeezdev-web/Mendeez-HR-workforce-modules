@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent } from "@/components/ui/card";
 import { requireModule } from "@/lib/access";
 import { Suspense } from "react";
+import { CashAlerts } from "@/components/cash-alerts";
 import { FeedStrip } from "@/components/feed-strip";
 import { pktToday } from "@/lib/finance/periods";
 import { isSunday, paceAgainstTarget, salesSummary, shopsYesterday, todayDates } from "@/lib/finance/today";
@@ -31,7 +32,7 @@ export default async function FinanceTodayPage() {
   const d = todayDates(pktToday());
 
   const [feed, state] = await Promise.all([getFinanceToday().then((v) => v as FinanceToday | null, () => null), loadFinanceControls()]);
-  const { cards, cash, shopCash, targets, controls } = state;
+  const { cards, cashAlerts, shopCash, targets } = state;
   const sales = feed ? salesSummary(feed.daily, d) : null;
   // Targets are on the retail feed's basis (no gift-card bills); the pace uses that feed's own month to date.
   const retailPace = targets ? paceAgainstTarget(targets.retail_mtd, targets.retail_target, targets.days_elapsed, targets.days_in_month) : null;
@@ -39,7 +40,6 @@ export default async function FinanceTodayPage() {
   const shops = shopCash ? shopsYesterday(shopCash.shops, d.yesterday) : null;
   const flagged = cards.filter((c) => c.status === "red" || c.status === "amber");
   const count = (s: CardStatus) => cards.filter((c) => c.status === s).length;
-  const t = cash?.totals;
   // GTech books e-commerce by data-entry date, so a day nobody entered orders (often a Sunday) reads zero.
   const ecomNotBooked = sales != null && sales.yesterday.ecom === 0 && sales.mtd.ecom > 0;
   const sunday = isSunday(d.yesterday);
@@ -90,19 +90,10 @@ export default async function FinanceTodayPage() {
       </section>
 
       <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Cash in the shops</h2>
-      {!t ? <Alert variant="error" className="mt-2"><AlertDescription className="text-inherit">The daily sales reports could not be read.</AlertDescription></Alert> : null}
-      {t ? (
-        <section className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-3">
-          <Kpi label="Cash sitting in shops" value={money(t.float_now)} sub={`latest closing float · ${t.stores_reporting} shops reporting`} />
-          <Kpi
-            label="Banked in 30 days"
-            value={`${t.deposit_pct.toFixed(1)}%`}
-            sub={`${money(t.banked)} of ${money(t.cash_collected)} collected · ${money(t.unbanked)} not banked · ${t.stores_investigate} shops to investigate`}
-            tone={t.deposit_pct < controls.unbanked.red_deposit_pct ? "bad" : t.deposit_pct < controls.unbanked.amber_deposit_pct ? "warn" : "good"}
-          />
-          <Kpi label="Details" value="Reconciliation" sub="per shop: collected, deposited, sent to head office, float" href="/finance/recon" />
-        </section>
-      ) : null}
+      <CashAlerts alerts={cashAlerts} />
+      <p className="mt-2 text-sm">
+        <Link href="/finance/recon" className="underline">Reconciliation from the Daily Sales Reports</Link>
+      </p>
 
       <h3 className="mt-4 text-sm font-medium">Yesterday by shop</h3>
       {!shops ? (

@@ -507,7 +507,10 @@ export type CashRow = { d: string; sales: number; refunds: number; topups: numbe
 
 export type CardRow = { d: string; sales: number; settled: number; diff: number; source: "here" | "gtech" | "" };
 
-export type ExpenseRow = { id: string; d: string; head: string; what: string; amount: number; by: string; slipId: string; oldPhotos: number; reward: boolean };
+/** A picture of a cash entry: its id, and what it shows (a bill number, "card" for the card slip, "" for a single slip). */
+export type SlipPic = { id: string; of: string };
+
+export type ExpenseRow = { id: string; d: string; head: string; what: string; amount: number; by: string; slips: SlipPic[]; oldPhotos: number; reward: boolean };
 
 export type RewardRow = {
   d: string;
@@ -519,7 +522,7 @@ export type RewardRow = {
   reward: number;
   flags: string[];
   /** the reward entries recorded here against the purchase's bills */
-  paid: { id: string; amount: number; slipId: string; oldPhotos: number; by: string } | null;
+  paid: { id: string; amount: number; slips: SlipPic[]; oldPhotos: number; by: string } | null;
   /** the latest review of the first reward entry */
   review: { ok: boolean; note: string; by: string; at: string } | null;
 };
@@ -1016,7 +1019,21 @@ export type ControlCard = {
   href: string;
 };
 
+/** Two separate questions about one shop: is its Daily Sales Report in GTech, and is its cash in the bank. */
+export type CashAlert = {
+  code: string;
+  name: string;
+  /** sales days since the last report punched in GTech, and that last day ("" when none is held) */
+  dsr: { days: number; last: string; level: "red" | "amber" | "green" };
+  /** cash of earlier sales days with no deposit recorded in the dashboard; null until the shop has saved its first count */
+  deposit: { amount: number; days: number; oldest: string; level: "red" | "amber" | "green" } | null;
+  /** the last 30 full days in the dashboard's own cash book: what should have been banked, and what was */
+  month: { due: number; open: number };
+};
+
 export type ControlInputs = {
+  /** sales days not punched in the Daily Sales Report, per shop */
+  dsr: { shops: number; worst: number; names: string[] } | null;
   cash: { cash_collected: number; banked: number; unbanked: number; deposit_pct: number; float_now: number; stores_reporting: number } | null;
   cardDays: { days: number; amount: number } | null;
   transfers: { count: number; pieces: number; oldest: number } | null;
@@ -1950,6 +1967,9 @@ export type ClosedMonthHead = {
   rates_from: string;
   summary: { ladder: number; bounty: number; manager_pay: number; till_cash: number; head_office_total: number; staff: number; managers: number };
 };
+
+/** A statement that was replaced when its month was closed again. */
+export type ReclosedMonth = { replaced_at: string; replaced_by: string; reason: string; closed_at: string; closed_by: string; summary: ClosedMonthHead["summary"] };
 
 /** A closed pay month: the final statement and its bill-level ledger, stored once. */
 export type ClosedMonth = ClosedMonthHead & { feed: CommissionFeed; ledger: CommissionFeedPack["ledger"] };
@@ -3336,6 +3356,7 @@ export type FinanceControlState = {
   source: "saved" | "defaults";
   /** The sources the cards were built from, for screens that show them too. Null when a source failed. */
   cash: CashRecon | null;
+  cashAlerts: CashAlert[] | null;
   shopCash: ShopCashFeed | null;
   targets: TargetProgress | null;
 };
@@ -3973,8 +3994,8 @@ export type SlimEntry = {
   batch: string;
   by: string;
   note: string;
-  /** a slip picture stored in this app (app_cash_slips) */
-  slipId: string;
+  /** the pictures stored in this app (app_cash_slips): one slip, or for a staff till reward one per bill and the card slip */
+  slips: SlipPic[];
   /** pictures the old app stored in its own file store; they are not served from here */
   oldPhotos: number;
   /** a staff till reward: the bills of the purchase it pays */

@@ -11,13 +11,12 @@
 import { SHOPS } from "@/lib/constants";
 import type { PettyConfig, PettyStore } from "@/lib/types";
 import { redirect } from "next/navigation";
-import { canOpen, person, shopLock } from "@/lib/access";
+import { person, requireCash, shopLock } from "@/lib/access";
 import { canSeeShop, mayWriteCash } from "@/lib/access-shops";
 import { forgetOutletCash } from "@/lib/live/outlet-cash";
 import { maySetFloat, parseWhole } from "@/lib/petty-cash-rules";
 import { readPettyConfig, savePettyConfig } from "@/lib/records/petty-cash";
 import { saveCashEntry } from "@/lib/shop-cash-save";
-import { requireUser } from "@/lib/session";
 import { shopByCode } from "@/lib/shops";
 
 function text(value: FormDataEntryValue | null, max: number) {
@@ -26,8 +25,7 @@ function text(value: FormDataEntryValue | null, max: number) {
 
 /** Who is acting, and on which shop. Shop logins are always locked to their own shop. */
 async function who(formData: FormData, floatOnly: boolean) {
-  const email = await requireUser({ module: "outlets", area: "outlets:petty" });
-  if (!canOpen(email, "outlets") && !canOpen(email, "finance")) return back("", "forbidden");
+  const email = await requireCash();
   const locked = shopLock(email);
   const requested = locked || text(formData.get("store"), 20);
   const shop = shopByCode(requested);

@@ -1,4 +1,4 @@
-import { CASH_FINANCE_ROLES, SHOPS } from "@/lib/constants";
+import { CASH_FINANCE_ROLES, RECLOSE_REASON_MIN, SHOPS } from "@/lib/constants";
 import type { ClosedMonth, ClosedMonthHead, CommissionFeed, CommissionRow, CommissionTerritory, Rewards } from "@/lib/types";
 import { LinkTabs } from "@/components/link-tabs";
 import { NavMenu } from "@/components/nav-menu";
@@ -7,13 +7,14 @@ import { Shell } from "@/components/shell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { redirect } from "next/navigation";
 import { person, shopLock } from "@/lib/access";
-import { closeCommissionMonth } from "@/lib/actions/commission-close";
+import { closeCommissionMonth, recloseCommissionMonth } from "@/lib/actions/commission-close";
 import { monthsToClose } from "@/lib/commission-close";
-import { getClosedMonth, listClosedMonths } from "@/lib/records/commission-history";
+import { getClosedMonth, listClosedMonths, listRecloses } from "@/lib/records/commission-history";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { pktToday } from "@/lib/services/dates";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { pickShop } from "@/lib/access-shops";
@@ -51,9 +52,16 @@ const CLOSE_NOTES: Record<string, string> = {
   closetable: "The closed-months table is not set up yet (scripts/sql/commission-history.sql). Nothing was closed.",
   closemonth: "Choose the month to close.",
   closenotover: "That month is not over yet. A month is closed after its last day.",
-  closeclosed: "That month is already closed. A closed month is not worked out again.",
+  closeearly: "Last month can be closed from the 2nd. On the 1st GTech is still taking the last day’s bills.",
+  closeclosed: "That month is already closed. To work it out again, open it and use Close again.",
   closenotargets: "The targets setting has no such month, so there is nothing to close.",
   closefail: "The month could not be worked out or stored just now. Nothing was closed; try again in a minute.",
+  reclosemonth: "Choose a closed month to close again.",
+  recloseold: "Only the newest closed month can be closed again.",
+  reclosereason: "Write why the month is closed again, in a few words. Nothing was changed.",
+  reclosesame: "Worked out again, nobody’s pay changes, so the stored statement stays as it is.",
+  recloserace: "Someone else closed this month again a moment ago. Nothing was changed; read the new statement first.",
+  reclosefail: "The month could not be worked out or stored just now. The stored statement is unchanged; try again in a minute.",
 };
 
 const SORTS = [
@@ -95,7 +103,10 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
     error = askedMonth ? "That closed month could not be read just now." : "The commission feed did not answer. The GTech SQL login may be blocked from this PC.";
   }
   const finance = !shopLock(email) && CASH_FINANCE_ROLES.has(person(email)?.role || "");
-  const toClose = finance && closedList ? monthsToClose(pktToday().slice(0, 7), closedList.map((row) => row.month), Object.keys(((await readTargetsConfig().catch(() => null))?.months || {}) as Record<string, unknown>)) : [];
+  const toClose = finance && closedList ? monthsToClose(pktToday(), closedList.map((row) => row.month), Object.keys(((await readTargetsConfig().catch(() => null))?.months || {}) as Record<string, unknown>)) : [];
+  // only the newest closed month can be closed again; every earlier statement of it is listed with the reason
+  const mayReclose = finance && !!stored && closedList?.map((row) => row.month).sort().pop() === stored.month;
+  const recloses = finance && stored ? await listRecloses(stored.month) : [];
   const monthQuery = askedMonth ? `&month=${askedMonth}` : "";
 
   const inScope = (code: string) => (chosen ? code === chosen.code : pay.all || own.has(code));
@@ -146,13 +157,37 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
         </div>
       ) : null}
       {raw.e && CLOSE_NOTES[raw.e] ? <Card className="mt-4 text-red-700"><CardContent>{CLOSE_NOTES[raw.e]}</CardContent></Card> : null}
-      {raw.closed && stored ? <Card className="mt-4"><CardContent>{stored.month} is closed. This is its final statement.</CardContent></Card> : null}
+      {raw.closed && stored ? <Card className="mt-4"><CardContent>{raw.closed === "2" ? `${stored.month} was closed again. This is the new statement; the one it replaced is kept below.` : `${stored.month} is closed. This is its final statement.`}</CardContent></Card> : null}
       {stored ? (
         <Card className="mt-4">
           <CardContent>
-            <span className="font-medium">Final statement of {stored.month}.</span> Closed {String(stored.closed_at).slice(0, 10)} by {stored.closed_by}, on {stored.rates_from === "archive" ? "the rates kept for that month" : "the rates in force at the close"}.{pay.all ? ` Ladder ${money(stored.summary.ladder)}, old-stock bounty ${money(stored.summary.bounty)}, managers ${money(stored.summary.manager_pay)}, till cash ${money(stored.summary.till_cash)}.` : ""} These figures do not change.
+            <span className="font-medium">Final statement of {stored.month}.</span> Closed {String(stored.closed_at).slice(0, 10)} by {stored.closed_by}, on {stored.rates_from === "archive" ? "the rates kept for that month" : "the rates in force at the close"}.{pay.all ? ` Ladder ${money(stored.summary.ladder)}, old-stock bounty ${money(stored.summary.bounty)}, managers ${money(stored.summary.manager_pay)}, till cash ${money(stored.summary.till_cash)}.` : ""} These figures do not change unless finance closes the month again.
+            {recloses.length ? (
+              <ul className="mt-3 grid gap-1 text-muted-foreground">
+                {recloses.map((row) => (
+                  <li key={row.replaced_at}>
+                    Closed again {String(row.replaced_at).slice(0, 10)} by {row.replaced_by}: {row.reason}. Before: head office {money(row.summary.head_office_total)}, till cash {money(row.summary.till_cash)}.
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </CardContent>
         </Card>
+      ) : null}
+      {mayReclose && stored ? (
+        <form action={recloseCommissionMonth} className="mt-4">
+          <input type="hidden" name="month" value={stored.month} />
+          <Card>
+            <CardContent className="flex flex-wrap items-end gap-3">
+              <Label className="grid min-w-64 flex-1 gap-1 leading-normal font-normal">
+                Close {stored.month} again: why
+                <Input name="reason" required minLength={RECLOSE_REASON_MIN} maxLength={300} placeholder="e.g. a seller was on the wrong shop in the roster" />
+              </Label>
+              <Button type="submit" variant="outline">Close again</Button>
+              <p className="basis-full text-muted-foreground">Works the month out again from GTech and replaces the statement above. The old statement is kept with your name and the reason. If anyone was already paid, settle the difference with them.</p>
+            </CardContent>
+          </Card>
+        </form>
       ) : null}
       {toClose.length ? (
         <form action={closeCommissionMonth} className="mt-4">
@@ -167,7 +202,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
                 </NativeSelect>
               </Label>
               <Button type="submit" variant="outline">Close month</Button>
-              <p className="basis-full text-muted-foreground">Closing works the month out one last time and stores it as the final statement. It cannot be closed again or changed afterwards, so check the roster and the targets of that month first.</p>
+              <p className="basis-full text-muted-foreground">Closing works the month out one last time and stores it as the final statement. Check the roster and the targets of that month first: closing it again afterwards needs a reason, and both statements are kept.</p>
             </CardContent>
           </Card>
         </form>

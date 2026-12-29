@@ -65,7 +65,7 @@ export function ExpenseForm({ code, today }: { code: string; today: string }) {
               </Field>
             </>
           )}
-          {reward ? <SlipField key="reward" required label="Photo of the bill (required)" /> : <SlipField key="other" label="Photo of the receipt (optional)" />}
+          {reward ? null : <SlipField label="Photo of the receipt (optional)" />}
           <Label className="leading-normal font-normal text-muted-foreground sm:col-span-2">
             <Checkbox name="ack" value="1" />
             Save anyway (only after a warning: this is a second, separate expense)
