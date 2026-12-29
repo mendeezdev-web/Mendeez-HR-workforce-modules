@@ -18,6 +18,8 @@ export type WaitingInput = {
   ceo: boolean;
   /** undefined: not this person's to decide. null: could not be read. */
   targets?: Months | null;
+  /** months somebody proposed other targets for (targets.proposed) */
+  proposed?: string[];
   expenses?: Pick<AdminExpense, "amount">[] | null;
   petty?: Pick<PettySheet, "total">[] | null;
   specials?: { waiting: number; amount: number } | null;
@@ -37,6 +39,9 @@ export function waitingLines(input: WaitingInput): Waiting {
     const next = monthStart(input.today, 1).slice(0, 7);
     if (!months[now] || !monthUsable(months[now])) lines.push({ key: `targets:${now}`, title: `No approved target for ${monthName(now)}`, detail: "The shops have nothing to be measured against", href: "/ceo/targets" });
     if (Number(input.today.slice(8)) >= TARGETS_DUE_DAY && !months[next]?.approved) lines.push({ key: `targets:${next}`, title: `Approve the targets for ${monthName(next)}`, detail: "The month cannot start without them", href: "/ceo/targets" });
+    for (const month of [...(input.proposed ?? [])].sort()) {
+      if (month >= now && !lines.some((line) => line.key === `targets:${month}`)) lines.push({ key: `proposed:${month}`, title: `New targets proposed for ${monthName(month)}`, detail: "They count only when you approve them", href: "/ceo/targets" });
+    }
   });
   read(input.expenses, "admin expenses", (rows) => {
     if (rows.length) lines.push({ key: "expenses", title: `${rows.length} admin expense${rows.length === 1 ? "" : "s"} to approve`, detail: `Rs ${pkr.format(rows.reduce((sum, row) => sum + row.amount, 0))}`, href: "/admin-desk/expenses" });
@@ -62,11 +67,11 @@ export async function getWaiting(email: string): Promise<Waiting | null> {
   if (!ceo && !expenses && !petty) return null;
   const today = pktToday();
   const [targets, waiting, sheets, specials, escalations] = await Promise.all([
-    ceo ? soon(readTargetsConfig()).then((doc) => (doc ? ((doc.months || {}) as Months) : null)) : undefined,
+    ceo ? soon(readTargetsConfig()) : undefined,
     expenses ? soon(waitingEntries()) : undefined,
     petty ? soon(listPettySheets()).then((list) => list?.filter((sheet) => sheet.status === "waiting") ?? null) : undefined,
     ceo ? soon(logSummary(today.slice(0, 7))) : undefined,
     ceo ? soon(getEscalations()) : undefined,
   ]);
-  return waitingLines({ today, ceo, targets, expenses: waiting, petty: sheets, specials, escalations });
+  return waitingLines({ today, ceo, targets: targets && ((targets.months || {}) as Months), proposed: Object.keys(targets?.proposed || {}), expenses: waiting, petty: sheets, specials, escalations });
 }

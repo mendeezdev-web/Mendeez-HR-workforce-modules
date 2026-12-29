@@ -35,6 +35,11 @@ describe("waiting for you", () => {
     expect(keys("2027-01-01", {})).toEqual(["targets:2027-01"]);
   });
 
+  it("lists targets somebody proposed for an approved month, once, and not for a past month", () => {
+    const keys = (proposed: string[]) => waitingLines({ today: "2026-12-29", ceo: true, targets: { "2026-12": { approved: true } }, proposed }).lines.map((line) => line.key);
+    expect(keys(["2027-01", "2026-12", "2026-11"])).toEqual(["targets:2027-01", "proposed:2026-12"]);
+  });
+
   it("names a list that could not be read instead of leaving it out", () => {
     expect(waitingLines({ today: "2026-12-29", ceo: true, targets: null, expenses: null, petty: undefined, escalations: { items: [], unread: ["cheques"] } })).toMatchObject({ lines: [], unread: ["sales targets", "admin expenses", "cheques"] });
   });
