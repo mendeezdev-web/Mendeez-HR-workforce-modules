@@ -61,7 +61,7 @@ Stack [V from package.json]:
 
 ### 3a. Pages and routes [V]
 About 120 `page.tsx` files, one per dashboard area:
-`app/` contains: `access`, `admin-desk`, `aisha`, `app`, `approvals`, `audit`, `ceo`, `config`, `creative` (+ `looks`, `plan`), `customers`, `ecom`, `ecom-ops` (+ `catalog`, `intake`, `uploader`), `ecom-report`, `finance` (+ `bank`, `card`, `courier`, `reports`), `hr`, `login`, `marketing`, `outlets` (+ 15 subpages: audit, bonus, cash, commission, complaints, demand, find, inventory, red-november, reports, requests, stock, team, transfers, walk), `planning` (+ reports), `policy`, `production` (+ reports), `retail` (+ audit, customers, discount, month, moves, ops, reports, requests, roster, sale, staff, stock, visits), `tasks`, `warehouse` (+ air, inbox, merges, policies, reports, transport).
+`app/` contains: `access`, `admin-desk`, `aisha`, `app`, `approvals`, `audit`, `ceo`, `config`, `creative` (+ `looks`, `plan`), `customers`, `ecom`, `ecom-ops` (+ `catalog`, `intake`, `uploader`), `ecom-report`, `finance` (+ `bank`, `card`, `courier`, `reports`), `hr`, `login`, `marketing`, `outlets` (+ 15 subpages: audit, bonus, cash, commission, complaints, demand, find, inventory, reports, requests, stock, team, today, transfers, walk), `planning` (+ reports), `policy`, `production` (+ reports), `retail` (+ audit, customers, discount, month, moves, ops, reports, requests, roster, sale, staff, stock, visits), `tasks`, `warehouse` (+ air, inbox, merges, policies, reports, transport).
 
 Route handlers (`route.ts`) [V]:
 - `app/api/whatsapp/webhook/route.ts`

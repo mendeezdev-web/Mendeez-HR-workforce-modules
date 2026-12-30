@@ -231,7 +231,9 @@ export async function activeTimeSince(since: Date): Promise<{ by: Map<string, { 
 
 /** "Retail month › Daily ops · aed" for /retail/ops?tab=aed. Falls back to the path itself. */
 export function pageLabel(path: string): string {
-  const [pathname, query = ""] = path.split("?");
+  const [visited, query = ""] = path.split("?");
+  // Visits recorded under the page's old address read as the page they now open.
+  const pathname = visited === "/outlets/red-november" ? "/outlets/today" : visited;
   const params = new URLSearchParams(query);
   const extra = ["tab", "view", "panel"].map((k) => params.get(k)).filter(Boolean).join(" · ");
   let label = "";

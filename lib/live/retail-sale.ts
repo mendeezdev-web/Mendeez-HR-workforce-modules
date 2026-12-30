@@ -6,6 +6,7 @@ import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
+import { campaignName } from "@/lib/sale-campaign";
 import { addDays, pktToday } from "@/lib/services/dates";
 import { createHash } from "node:crypto";
 
@@ -129,7 +130,7 @@ async function loadConfig(): Promise<RetailSaleConfig | null> {
     if (designOk(design) && n(price) > 0) prices.set(design, n(price));
   }
   return {
-    name: String(raw.name || "Red November"),
+    name: campaignName(raw.name),
     from: String(raw.from),
     launch: String(raw.launch),
     to: String(raw.to),
@@ -165,7 +166,7 @@ export async function getRetailSale(codes?: string[]): Promise<RetailSale | null
   // The setup read is itself cached (app-config), so it runs per call: a missing setup is reported and never cached.
   const all = await loadConfig();
   if (!all || !all.stores.length) {
-    markFallback(RETAIL_SALE_FALLBACK_KEY, "The Red November sale setup is not available from the app store (or has no shops), so the sale numbers are not shown.");
+    markFallback(RETAIL_SALE_FALLBACK_KEY, "The sale setup is not available from the app store (or has no shops), so the sale numbers are not shown.");
     return null;
   }
   clearFallback(RETAIL_SALE_FALLBACK_KEY);

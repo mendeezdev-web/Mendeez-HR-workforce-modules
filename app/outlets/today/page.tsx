@@ -3,7 +3,7 @@ import { NavMenu } from "@/components/nav-menu";
 import { FallbackNote } from "@/components/fallback-note";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
-import { SaleByShop, SaleShopCard } from "@/components/sale-board";
+import { SaleByShop, SaleShopCard, SaleStopped } from "@/components/sale-board";
 import { Card, CardContent } from "@/components/ui/card";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedCodes, scopedShopsOrLeave } from "@/lib/access-shops";
@@ -11,6 +11,7 @@ import { dbConfigured } from "@/lib/api/gtech";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { combinedShop, getRetailSale } from "@/lib/live/retail-sale";
 import { getShopTables } from "@/lib/live/red-november-tables";
+import { campaignLive } from "@/lib/sale-campaign";
 import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ function money(value: number | null | undefined) {
 }
 
 
-export default async function OutletRedNovemberPage({ searchParams }: { searchParams: Promise<{ shop?: string }> }) {
+export default async function OutletTodayPage({ searchParams }: { searchParams: Promise<{ shop?: string }> }) {
   const email = await requireModule("outlets");
   const raw = await searchParams;
   const locked = shopLock(email);
@@ -37,11 +38,11 @@ export default async function OutletRedNovemberPage({ searchParams }: { searchPa
   let data: RetailSale | null = null;
   let combined: SaleShop | undefined;
   let error = "";
-  if (!dbConfigured()) error = "The GTech SQL login is not set. Red November numbers stay blank until it is.";
+  if (!dbConfigured()) error = "The GTech SQL login is not set. The numbers stay blank until it is.";
   else {
     try {
       data = await getRetailSale();
-      if (!data) error = "The Red November sale setup is not available.";
+      if (!data) error = "The sale setup is not available.";
       else if (allView) {
         // Head office adds up the whole board; anyone narrower gets a board of only their own shops.
         const codes = await scopedCodes(email, true);
@@ -49,38 +50,38 @@ export default async function OutletRedNovemberPage({ searchParams }: { searchPa
         if (board && board.shops.length) combined = combinedShop(board);
       }
     } catch {
-      error = "GTech did not answer. Red November numbers are not shown.";
+      error = "GTech did not answer. The numbers are not shown.";
     }
   }
 
+  // The red tables belong to the campaign: with none live (or its setup unread) the page leaves them out.
+  const live = data ? campaignLive(data) : false;
   const mine: SaleShop | undefined = allView ? combined : data?.shops.find((s) => s.code === chosen?.code);
 
   return (
-    <Shell title="Red November" email={email}>
-      <FallbackNote text={fallbackFor("red-november-tables")} />
+    <Shell title="Today" email={email}>
+      <FallbackNote text={live ? fallbackFor("red-november-tables") : null} />
       {shops.length > 1 ? (
         <div className="flex flex-wrap items-center gap-3">
           <NavMenu
             label="Shop"
             items={[
-              { href: "/outlets/red-november?shop=all", label: `All shops (${shops.length})`, current: allView },
-              ...shops.map((s) => ({ href: `/outlets/red-november?shop=${s.code}`, label: s.name, current: chosen?.code === s.code })),
+              { href: "/outlets/today?shop=all", label: `All shops (${shops.length})`, current: allView },
+              ...shops.map((s) => ({ href: `/outlets/today?shop=${s.code}`, label: s.name, current: chosen?.code === s.code })),
             ]}
           />
         </div>
       ) : null}
       {error ? <Card className="mt-4"><CardContent>{error}</CardContent></Card> : null}
-      {data && data.preview ? (
-        <p className="mt-4 text-sm text-muted-foreground">Preview. The sale starts {data.launch}. Targets begin {data.from}.</p>
-      ) : null}
-      {data && !mine ? <p className="mt-4 text-sm text-muted-foreground">{allView ? "No Red November rows for your shops yet." : "No Red November row for this shop yet."}</p> : null}
+      {data ? <SaleStopped data={data} /> : null}
+      {data && !mine ? <p className="mt-4 text-sm text-muted-foreground">{allView ? "No figures for your shops yet." : "No figures for this shop yet."}</p> : null}
       {data && mine ? (
         <>
           <SaleShopCard data={data} shop={mine} ranked={data.shops.filter((s) => s.rank).length} />
-          <SaleByShop shops={data.shops} highlight={mine.code} />
+          <SaleByShop shops={data.shops} live={live} highlight={mine.code} />
         </>
       ) : null}
-      {chosen ? <TablesSection shop={chosen.code} /> : <p className="mt-8 text-sm text-muted-foreground">Pick a shop in the Shop menu to see its red tables.</p>}
+      {!live ? null : chosen ? <TablesSection shop={chosen.code} /> : <p className="mt-8 text-sm text-muted-foreground">Pick a shop in the Shop menu to see its red tables.</p>}
     </Shell>
   );
 }
@@ -89,7 +90,7 @@ export default async function OutletRedNovemberPage({ searchParams }: { searchPa
 // hidden until the stock count is ported (the legacy lock rule), and the warehouse incoming plan is not read live yet.
 async function TablesSection({ shop }: { shop: string }) {
   const tables = await getShopTables(shop);
-  if (!tables) return <p className="mt-8 text-sm text-muted-foreground">The Red November tables are not available right now. The note at the top says why.</p>;
+  if (!tables) return <p className="mt-8 text-sm text-muted-foreground">The red tables are not available right now. The note at the top says why.</p>;
   return (
     <section className="mt-8">
       <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Your red tables</h2>

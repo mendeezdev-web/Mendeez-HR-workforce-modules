@@ -114,7 +114,7 @@ export async function getRetailShelf(shop = ""): Promise<RetailShelf | null> {
   // The lists come from app-config (itself cached), so this runs per call: a missing list is reported and never cached.
   const lists = await loadLists();
   if (!lists) {
-    markFallback(RETAIL_SHELF_FALLBACK_KEY, "The Red November sale list is not available from the app store, so the sale tables are not shown.");
+    markFallback(RETAIL_SHELF_FALLBACK_KEY, "The sale list is not available from the app store, so the sale tables are not shown.");
     return null;
   }
   clearFallback(RETAIL_SHELF_FALLBACK_KEY);

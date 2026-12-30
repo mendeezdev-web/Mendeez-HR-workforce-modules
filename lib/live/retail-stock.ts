@@ -8,6 +8,7 @@ import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { shopTarget } from "@/lib/records/outlet-targets";
+import { campaignName } from "@/lib/sale-campaign";
 import { shopByCode } from "@/lib/shops";
 import { addDays, pktToday } from "@/lib/services/dates";
 
@@ -63,14 +64,14 @@ async function discontinued() {
 async function clearance(today: string) {
   const raw = await readAppConfig<{ name?: string; from?: string; launch?: string; to?: string; red_prices?: Record<string, unknown> }>("red_november");
   if (!raw) {
-    markFallback(RETAIL_STOCK_CLEARANCE_KEY, "The Red November sale list is not available from the app store, so the discounted and new lines are not told apart.");
+    markFallback(RETAIL_STOCK_CLEARANCE_KEY, "The sale list is not available from the app store, so the discounted and new lines are not told apart.");
     return { name: "", designs: new Set<string>() };
   }
   clearFallback(RETAIL_STOCK_CLEARANCE_KEY);
   const start = String(raw.launch || raw.from || "");
   const end = String(raw.to || "");
   if (today < start || today > end) return { name: "", designs: new Set<string>() };
-  return { name: String(raw.name || "the current sale"), designs: new Set(Object.keys(raw.red_prices || {})) };
+  return { name: campaignName(raw.name) || "the current sale", designs: new Set(Object.keys(raw.red_prices || {})) };
 }
 
 function segmentOf(cat: string, cobrand: string, map: Record<string, string>) {
