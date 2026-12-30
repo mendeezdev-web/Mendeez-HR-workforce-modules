@@ -128,7 +128,7 @@ export type EcomQuery = { tab?: string; cur?: string; card?: string; cat?: strin
 
 // ---- app/finance/bank/page ----
 
-export type BankQ = { view?: string; account?: string; from?: string; to?: string; status?: string; page?: string; error?: string; done?: string; re?: string; month?: string; side?: string; old?: string };
+export type BankQ = { view?: string; account?: string; from?: string; to?: string; status?: string; page?: string; error?: string; done?: string; re?: string; edit?: string; month?: string; side?: string; old?: string };
 
 // ---- app/finance/cost-overrides/page ----
 
@@ -831,7 +831,14 @@ export type BookEntry = {
   void_at?: string;
   replaces?: string;
   replaced_by?: string;
+  edited_at?: string; // the last edit; also the version stamp an edit or void checks before it saves
+  edits?: BookEdit[]; // every edit, oldest first
 };
+
+/** One edit of a bank book entry: who, when, and each changed field with its value before and after. */
+export type BookEdit = { at: string; by: string; by_name: string; changes: BookChange[] };
+export type BookChange = { field: BookField; from: string | number; to: string | number };
+export type BookField = "account" | "date" | "mode" | "type" | "dept" | "gl_code" | "amount" | "ref" | "note";
 
 export type GtechTxn = {
   id: string; // voucher no (or entry no); a journal line adds #p/#s and a line number, because one JV has many lines

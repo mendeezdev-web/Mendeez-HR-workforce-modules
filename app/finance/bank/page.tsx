@@ -20,12 +20,12 @@ import { cn } from "cn";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { FinanceNav } from "../_nav";
-import { addEntryAction, importOldBankAction, importStatementAction, lineNoteAction, voidEntryAction } from "@/lib/actions/bank";
+import { addEntryAction, editEntryAction, importOldBankAction, importStatementAction, lineNoteAction, voidEntryAction } from "@/lib/actions/bank";
 import { listBook, readOpening, statementLines } from "@/lib/records/bank";
 import { oldBankPlan } from "@/lib/live/bank-old-import";
 import { BankStatementUpload } from "@/components/bank-statement-upload";
 import { glAccountList, gtechBankTxns, gtechLedgerTotals, shopBankRecords } from "@/lib/live/bank-recon";
-import { bankOf, bankSide, balanceBreaks, bookBalances, cashFlow, matchBook, pickSides, withLedgerTotals, withPostexReceipts } from "@/lib/finance/bank-recon";
+import { bankOf, bankSide, balanceBreaks, bookBalances, bookChangeText, cashFlow, matchBook, pickSides, withLedgerTotals, withPostexReceipts } from "@/lib/finance/bank-recon";
 import { loadGlRecon } from "@/lib/live/gl-recon";
 import { postexReceipts } from "@/lib/live/postex-receipts";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
@@ -545,7 +545,10 @@ async function BookView({ q, today, href }: { q: BankQ; today: string; href: (x:
   const months = [...new Set(entries.map((e) => e.date.slice(0, 7)))].sort().reverse();
   const shown = entries.filter((e) => (!month || e.date.startsWith(month)) && (!bank || e.account === bank));
   const pg = slicePage(shown, readPage(q.page));
-  const re = q.re ? entries.find((e) => e.id === q.re && e.void && !e.replaced_by) : undefined;
+  const ed = q.edit ? entries.find((e) => e.id === q.edit && !e.void) : undefined;
+  const re = !ed && q.re ? entries.find((e) => e.id === q.re && e.void && !e.replaced_by) : undefined;
+  const f = ed || re; // the entry the form starts from
+  const list = { view: "book", account: bank || undefined, month: month || undefined, page: q.page };
   const tin = shown.filter((e) => !e.void && e.mode === "in").reduce((s, e) => s + e.amount, 0);
   const tout = shown.filter((e) => !e.void && e.mode === "out").reduce((s, e) => s + e.amount, 0);
 
@@ -565,32 +568,42 @@ async function BookView({ q, today, href }: { q: BankQ; today: string; href: (x:
         ))}
       </section>
 
-      <h2 className={H2}>{re ? `Re-enter ${re.id} (voided)` : "New entry"}</h2>
-      <form action={addEntryAction} className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <h2 id="entry" className={H2}>{ed ? `Edit ${ed.id}` : re ? `Re-enter ${re.id} (voided)` : "New entry"}</h2>
+      {/* keyed on the entry, so its values fill the boxes when Edit or re-enter is clicked */}
+      <form key={`${ed ? "edit" : "new"}:${f?.id || ""}:${ed?.edited_at || ""}`} action={ed ? editEntryAction : addEntryAction} className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <input type="hidden" name="view" value="book" />
         {re ? <input type="hidden" name="replaces" value={re.id} /> : null}
-        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Date<Input type="date" name="date" defaultValue={re?.date || today} max={today} /></Label>
+        {ed ? (
+          <>
+            <input type="hidden" name="id" value={ed.id} />
+            <input type="hidden" name="seen" value={ed.edited_at || ""} />
+            <input type="hidden" name="list_account" value={bank} />
+            <input type="hidden" name="list_month" value={month} />
+            <input type="hidden" name="list_page" value={q.page || ""} />
+          </>
+        ) : null}
+        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Date<Input type="date" name="date" defaultValue={f?.date || today} max={today} /></Label>
         <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Bank
-          <NativeSelect name="account" defaultValue={re?.account || "hbl"}>{BANKS.map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.label}</NativeSelectOption>)}</NativeSelect>
+          <NativeSelect name="account" defaultValue={f?.account || "hbl"}>{BANKS.map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.label}</NativeSelectOption>)}</NativeSelect>
         </Label>
         <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Mode
-          <NativeSelect name="mode" defaultValue={re?.mode || "in"}>{Object.entries(MODES).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v}</NativeSelectOption>)}</NativeSelect>
+          <NativeSelect name="mode" defaultValue={f?.mode || "in"}>{Object.entries(MODES).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v}</NativeSelectOption>)}</NativeSelect>
         </Label>
         <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Transaction type
-          <NativeSelect name="type" defaultValue={re?.type || "cash_deposit"}>{Object.entries(TYPES).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v.label}</NativeSelectOption>)}</NativeSelect>
+          <NativeSelect name="type" defaultValue={f?.type || "cash_deposit"}>{Object.entries(TYPES).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v.label}</NativeSelectOption>)}</NativeSelect>
         </Label>
         <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Department
-          <NativeSelect name="dept" defaultValue={re?.dept || "khadda"}>{Object.entries(DEPTS).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v.label}</NativeSelectOption>)}</NativeSelect>
+          <NativeSelect name="dept" defaultValue={f?.dept || "khadda"}>{Object.entries(DEPTS).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v.label}</NativeSelectOption>)}</NativeSelect>
         </Label>
         <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground sm:col-span-2">GL on the other side (GTech code)
-          <Input name="gl_code" list="bank-gl" defaultValue={re?.gl_code || ""} placeholder="type a code or a name" autoComplete="off" />
+          <Input name="gl_code" list="bank-gl" defaultValue={f?.gl_code || ""} placeholder="type a code or a name" autoComplete="off" />
           <datalist id="bank-gl">{(gl.data || []).map((g) => <option key={g.code} value={`${g.code} ${g.name}`} />)}</datalist>
         </Label>
-        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Amount (Rs)<Input name="amount" inputMode="decimal" defaultValue={re ? String(re.amount) : ""} /></Label>
-        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Reference<Input name="ref" maxLength={60} defaultValue={re?.ref || ""} placeholder="slip / cheque no" /></Label>
-        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground sm:col-span-2">Note<Input name="note" maxLength={200} defaultValue={re?.note || ""} /></Label>
+        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Amount (Rs)<Input name="amount" inputMode="decimal" defaultValue={f ? String(f.amount) : ""} /></Label>
+        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground">Reference<Input name="ref" maxLength={60} defaultValue={f?.ref || ""} placeholder="slip / cheque no" /></Label>
+        <Label className="grid content-start gap-1 text-xs leading-normal font-normal text-muted-foreground sm:col-span-2">Note<Input name="note" maxLength={200} defaultValue={f?.note || ""} /></Label>
         <Label className="text-xs leading-normal font-normal text-muted-foreground"><Checkbox name="confirm_duplicate" value="yes" /> save anyway if it looks like a double entry</Label>
-        <div><Button type="submit">Save entry</Button></div>
+        <div className="flex items-center gap-3"><Button type="submit">{ed ? "Save changes" : "Save entry"}</Button>{f ? <Link className="text-sm underline" href={pageHref("/finance/bank", list, readPage(q.page))}>Cancel</Link> : null}</div>
       </form>
       {gl.error || !(gl.data || []).length ? <p className="mt-1 text-xs text-muted-foreground">The GTech chart of accounts is not available, so the GL code is not checked against it.</p> : null}
 
@@ -607,7 +620,7 @@ async function BookView({ q, today, href }: { q: BankQ; today: string; href: (x:
           <Table>
             <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Bank</TableHead><TableHead className="text-right">In</TableHead><TableHead className="text-right">Out</TableHead><TableHead>Type · department</TableHead><TableHead>GL (other side)</TableHead><TableHead>Ref · note</TableHead><TableHead>Statement</TableHead><TableHead>By</TableHead><TableHead /></TableRow></TableHeader>
             <TableBody>
-              {!pg.total ? <TableRow><TableCell colSpan={10} className="text-muted-foreground">No entries.</TableCell></TableRow> : pg.rows.map((e) => <BookRow key={e.id} e={e} stmt={stmtOf.get(e.id)} hasStatement={hasStatement.has(e.account)} reHref={href({ view: "book", re: e.id })} />)}
+              {!pg.total ? <TableRow><TableCell colSpan={10} className="text-muted-foreground">No entries.</TableCell></TableRow> : pg.rows.map((e) => <BookRow key={e.id} e={e} stmt={stmtOf.get(e.id)} hasStatement={hasStatement.has(e.account)} reHref={href({ view: "book", re: e.id })} editHref={`${pageHref("/finance/bank", { ...list, edit: e.id }, pg.page)}#entry`} />)}
             </TableBody>
           </Table>
         </CardContent>
@@ -617,7 +630,7 @@ async function BookView({ q, today, href }: { q: BankQ; today: string; href: (x:
   );
 }
 
-function BookRow({ e, stmt, hasStatement, reHref }: { e: BookEntry; stmt?: StatementLine; hasStatement: boolean; reHref: string }) {
+function BookRow({ e, stmt, hasStatement, reHref, editHref }: { e: BookEntry; stmt?: StatementLine; hasStatement: boolean; reHref: string; editHref: string }) {
   const strike = e.void ? "opacity-60 line-through" : "";
   return (
     <TableRow>
@@ -633,15 +646,20 @@ function BookRow({ e, stmt, hasStatement, reHref }: { e: BookEntry; stmt?: State
           : stmt ? <Pill tone="bg-emerald-100 text-emerald-800">{stmt.date} {stmt.description.slice(0, 30)}</Pill>
           : hasStatement ? <Pill tone="bg-red-100 text-red-800">not on statement</Pill> : <span className="text-muted-foreground">statement not pasted</span>}
       </TableCell>
-      <TableCell className="text-xs text-muted-foreground">{e.by_name || e.by}<div>{String(e.at || "").slice(0, 16).replace("T", " ")}</div></TableCell>
+      <TableCell className="text-xs text-muted-foreground">{e.by_name || e.by}<div>{String(e.at || "").slice(0, 16).replace("T", " ")}</div>
+        {(e.edits || []).map((x) => <div key={x.at} className="mt-1 max-w-56 whitespace-normal text-amber-700">Edited by {x.by_name || x.by}, {x.at.slice(0, 16).replace("T", " ")}: {x.changes.map(bookChangeText).join("; ")}</div>)}
+      </TableCell>
       <TableCell className="text-xs">
         {e.void ? (e.replaced_by ? null : <Link className="underline" href={reHref}>re-enter</Link>) : (
+          <div className="flex items-center gap-2">
+          <Link className="underline" href={editHref}>Edit</Link>
           <form action={voidEntryAction} className="flex gap-1">
             <input type="hidden" name="view" value="book" />
             <input type="hidden" name="id" value={e.id} />
             <Input name="reason" placeholder="why void (8+ chars)" className="h-7 w-36 text-xs" />
             <Button type="submit" size="sm" variant="outline">Void</Button>
           </form>
+          </div>
         )}
       </TableCell>
     </TableRow>
