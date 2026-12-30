@@ -1779,9 +1779,10 @@ export const GTECH_PARTY_STORE: Record<string, string> = {
 };
 
 // The GTech customers that are not a shop -> the departments finance may pick for their receipts in the bank book.
-// Courier and Payfast money is entered under Ecommerce or Advance Customer (finance's rule, 29 Dec 2026).
+// Courier and Payfast money is entered under Ecommerce or Advance Customer (finance's rule, 29 Dec 2026). Payfast was
+// also entered under Head Office ("online sale ecommerce", early November 2026), so that counts for it too.
 export const GTECH_PARTY_DEPTS: Record<string, string[]> = {
-  "0010028": ["ecommerce", "advance"], // Payfast
+  "0010028": ["ecommerce", "advance", "ho"], // Payfast
   "0010017": ["ecommerce", "advance"], // PostEx
   "0070017": ["ecommerce", "advance"], // Dex courier
   "0010019": ["advance"], // Advance Customer
