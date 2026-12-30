@@ -8,8 +8,6 @@ import Link from "next/link";
 import { ReadMore } from "@/components/read-more";
 import { DayChart } from "@/components/retail-day-chart";
 import { LinkTabs } from "@/components/link-tabs";
-import { SaleStopped } from "@/components/sale-board";
-import { campaignLive } from "@/lib/sale-campaign";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
 import { Card, CardContent } from "@/components/ui/card";
@@ -58,7 +56,7 @@ export function RetailTodayBoard({ sale, error, areas = [] }: { sale: RetailSale
   }
   const network = sale.network;
   // the zone split and the red tables belong to the campaign: they go when none is live
-  const live = campaignLive(sale);
+  const live = sale.sale.tables;
   const span = sale.preview ? "last 14 days" : "month so far";
   const lastDays = sale.days.slice(-7).reverse();
   return (
@@ -68,7 +66,6 @@ export function RetailTodayBoard({ sale, error, areas = [] }: { sale: RetailSale
         <Link href="/retail/sale" className="text-sm underline">Full sale board</Link>
       </div>
       <ReadMore text="Sales are after returns and include GST. Gift-card redemptions are out. Pace is the month so far against the target up to yesterday." lines={2} className="mt-1 text-sm text-muted-foreground" />
-      <SaleStopped data={sale} />
       {areas.length ? <LinkTabs label="Area" items={areas} className="mt-3" /> : null}
       <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-3">
         <Tile label="All shops · today" value={money(network.todayNet)} detail={network.todayTarget == null ? "No target yet" : `of ${money(network.todayTarget)} · ${rate(network.todayPct)}`} tone={tone(network.todayPct)} />

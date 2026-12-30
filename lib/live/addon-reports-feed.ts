@@ -7,7 +7,7 @@ import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
 import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
-import { campaignName } from "@/lib/sale-campaign";
+import { saleOn } from "@/lib/sale-campaign";
 import { addDays } from "@/lib/services/dates";
 
 /**
@@ -107,7 +107,7 @@ async function build(): Promise<AddonFeed> {
   }
   const reference = await readAppConfig<{ discontinue?: string[] }>("planning_reference");
   const discontinued = new Set((reference?.discontinue || []).map(lc));
-  const sale = await readAppConfig<{ launch?: string; from?: string; to?: string; name?: string; red_prices?: Record<string, unknown> }>("red_november");
+  const sale = await readAppConfig<{ launch?: string; from?: string; to?: string; name?: string; sales?: unknown; red_prices?: Record<string, unknown> }>("red_november");
   let clearance = new Set<string>();
   let clearanceName = "";
   if (!sale) {
@@ -116,7 +116,7 @@ async function build(): Promise<AddonFeed> {
     clearFallback(ADDON_REPORTS_FEED_CLEARANCE_KEY);
     if (today >= String(sale.launch || sale.from || "") && today <= String(sale.to || "")) {
       clearance = new Set(Object.keys(sale.red_prices || {}));
-      clearanceName = campaignName(sale.name) || "the current sale";
+      clearanceName = saleOn(sale, today).name || "the current sale";
     }
   }
 

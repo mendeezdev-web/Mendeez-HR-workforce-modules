@@ -1377,6 +1377,17 @@ export const ECOM_TARGETS_KEY = "ecom_targets";
 
 export const ECOM_TARGETS_PAGE = "/config/ecom-targets";
 
+// ---- lib/sale-campaign, app/config/sales ----
+
+export const SALE_SETUP_KEY = "red_november";
+
+export const SALES_PAGE = "/config/sales";
+
+/** Rows on the sale list form: a year of sales with room to spare. */
+export const SALE_LIST_MAX = 24;
+
+export const SALE_NAME_MAX = 40;
+
 // ---- lib/actions/finance-controls ----
 
 export const FINANCE_CONTROLS_PAGE = "/finance/controls";

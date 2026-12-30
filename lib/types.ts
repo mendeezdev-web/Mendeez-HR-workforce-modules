@@ -6818,11 +6818,16 @@ export type RetailSaleStore = { code: string; name: string; targets: Record<stri
 
 export type RetailSaleTerritory = { key: string; label: string; shops: string[] };
 
+/** One line of the sale list. first and last are both sale days, YYYY-MM-DD, Pakistan time. */
+export type SaleRow = { name: string; first: string; last: string };
+
+/** The sale of a day. tables = the red tables, zones and prices in the setup were made for this day. */
+export type SaleNow = { name: string; live: boolean; tables: boolean };
+
 export type RetailSaleConfig = {
-  name: string;
+  sale: SaleNow;
   from: string;
   launch: string;
-  to: string;
   factor: number;
   weights: number[];
   months: Record<string, { shops: number; online: number }>;
@@ -6861,13 +6866,12 @@ export type SaleDesign ={ design: string; name: string; price: number | null; so
 export type SaleVisit = { area: string; days: string[] };
 
 export type RetailSale = {
-  name: string;
+  /** the sale of today; its last day is never sent to a screen */
+  sale: SaleNow;
   today: string;
   from: string;
   launch: string;
-  to: string;
   preview: boolean;
-  closed: boolean;
   daysToLaunch: number;
   daysLeft: number | null;
   network: {

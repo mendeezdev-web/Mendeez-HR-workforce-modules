@@ -5,7 +5,7 @@ import { NavMenu } from "@/components/nav-menu";
 import { FallbackNote } from "@/components/fallback-note";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
-import { SaleByShop, SaleShopCard, SaleStopped } from "@/components/sale-board";
+import { SaleByShop, SaleShopCard } from "@/components/sale-board";
 import { Card, CardContent } from "@/components/ui/card";
 import { requireModule, shopLock } from "@/lib/access";
 import { pickShop, scopedCodes, scopedShopsOrLeave } from "@/lib/access-shops";
@@ -13,7 +13,6 @@ import { dbConfigured } from "@/lib/api/gtech";
 import { fallbackFor } from "@/lib/live/fallback-state";
 import { combinedShop, getRetailSale } from "@/lib/live/retail-sale";
 import { getShopTables } from "@/lib/live/red-november-tables";
-import { campaignLive } from "@/lib/sale-campaign";
 import { shopByCode } from "@/lib/shops";
 
 export const dynamic = "force-dynamic";
@@ -56,8 +55,8 @@ export default async function OutletTodayPage({ searchParams }: { searchParams: 
     }
   }
 
-  // The red tables belong to the campaign: with none live (or its setup unread) the page leaves them out.
-  const live = data ? campaignLive(data) : false;
+  // The red tables belong to one sale: with none on, or a sale they were not set up for, the page leaves them out.
+  const live = data?.sale.tables ?? false;
   const mine: SaleShop | undefined = allView ? combined : data?.shops.find((s) => s.code === chosen?.code);
 
   return (
@@ -74,7 +73,6 @@ export default async function OutletTodayPage({ searchParams }: { searchParams: 
         </div>
       ) : null}
       {error ? <Card className="mt-4"><CardContent>{error}</CardContent></Card> : null}
-      {data ? <SaleStopped data={data} /> : null}
       {data && !mine ? <p className="mt-4 text-sm text-muted-foreground">{allView ? "No figures for your shops yet." : "No figures for this shop yet."}</p> : null}
       {data && mine ? (
         <>

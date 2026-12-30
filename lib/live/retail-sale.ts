@@ -6,7 +6,7 @@ import { cached } from "@/lib/services/cache";
 import { readAppConfig } from "@/lib/live/app-config";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
-import { campaignName } from "@/lib/sale-campaign";
+import { saleOn } from "@/lib/sale-campaign";
 import { addDays, pktToday } from "@/lib/services/dates";
 import { createHash } from "node:crypto";
 
@@ -97,7 +97,7 @@ async function loadConfig(): Promise<RetailSaleConfig | null> {
   try {
     const doc = (await readTargetsConfig()) as { months?: Record<string, { ecom?: { target?: unknown }; retail?: { total?: unknown; stores?: { code?: unknown; target?: unknown }[] } }> } | null;
     for (const [month, row] of Object.entries(doc?.months || {})) {
-      if (!/^\d{4}-\d{2}$/.test(month) || month < String(raw.from).slice(0, 7) || month > String(raw.to).slice(0, 7)) continue;
+      if (!/^\d{4}-\d{2}$/.test(month) || month < String(raw.from).slice(0, 7)) continue;
       const set = new Map((row?.retail?.stores || []).map((s) => [String(s?.code || ""), n(s?.target)] as const).filter(([, target]) => target > 0));
       if (!set.size) continue;
       let shops = 0;
@@ -130,10 +130,9 @@ async function loadConfig(): Promise<RetailSaleConfig | null> {
     if (designOk(design) && n(price) > 0) prices.set(design, n(price));
   }
   return {
-    name: campaignName(raw.name),
+    sale: saleOn(raw),
     from: String(raw.from),
     launch: String(raw.launch),
-    to: String(raw.to),
     factor: n(raw.pre_launch_factor) || 1,
     weights,
     months,
@@ -153,7 +152,7 @@ function weight(cfg: RetailSaleConfig, day: string) {
 function shopDayTarget(cfg: RetailSaleConfig, store: RetailSaleStore, day: string) {
   const month = day.slice(0, 7);
   const target = store.targets[month];
-  if (!target || day < cfg.from || day > cfg.to) return null;
+  if (!target || day < cfg.from) return null;
   const total = monthDays(month).reduce((sum, item) => sum + weight(cfg, item), 0);
   return total ? (target * weight(cfg, day)) / total : null;
 }
@@ -172,7 +171,7 @@ export async function getRetailSale(codes?: string[]): Promise<RetailSale | null
   clearFallback(RETAIL_SALE_FALLBACK_KEY);
   // One cached board per shop scope ("all" for head office, or the sorted shop codes for a scoped board).
   const key = codes ? [...codes].sort().join(",") : "all";
-  return cached(`retail-sale:v2:${key}:${pktToday()}`, FRESH_MS_1_MIN / 1000, () => build(all, codes), SERVE_STALE);
+  return cached(`retail-sale:v3:${key}:${pktToday()}`, FRESH_MS_1_MIN / 1000, () => build(all, codes), SERVE_STALE);
 }
 
 /**
@@ -210,14 +209,14 @@ async function build(all: RetailSaleConfig, codes?: string[]): Promise<RetailSal
   const cfg = codes ? scopedConfig(all, codes) : all;
   const today = pktToday();
   const preview = today < cfg.from;
-  const closed = today > cfg.to;
-  const asOf = closed ? cfg.to : today;
-  const month = (preview ? cfg.from : asOf).slice(0, 7);
+  // The figures follow the calendar: they go on after the last day of a sale, with that month's approved targets.
+  const month = (preview ? cfg.from : today).slice(0, 7);
   const start = preview ? addDays(today, -13) : month + "-01" < cfg.from ? cfg.from : month + "-01";
-  const end = addDays(asOf, 1);
+  const readFrom = start < addDays(today, -1) ? start : addDays(today, -1); // on the 1st, yesterday is in the month before
+  const end = addDays(today, 1);
   const days: string[] = [];
-  for (let day = start; day <= asOf; day = addDays(day, 1)) days.push(day);
-  const left = preview || closed ? null : monthDays(month).filter((day) => day > today && day <= cfg.to).length;
+  for (let day = start; day <= today; day = addDays(day, 1)) days.push(day);
+  const left = preview ? null : monthDays(month).filter((day) => day > today).length;
   const shopIn = cfg.stores.map((store) => sqlText(store.code)).join(",");
   // Stock on hand: a scoped board counts only its shops, not the central warehouse or e-com.
   const stockIn = codes ? shopIn : `${shopIn},${sqlText(CENTRAL_WAREHOUSE)},${sqlText(ECOM)}`;
@@ -233,19 +232,19 @@ async function build(all: RetailSaleConfig, codes?: string[]): Promise<RetailSal
       CAST(SUM(s.Qty) AS float) units,
       CAST(SUM(s.NetSale) AS bigint) net
     FROM SalesBI s
-    WHERE s.BillDate>=${sqlText(start)} AND s.BillDate<${sqlText(end)} AND s.Location IN (${shopIn}) ${RETAIL_SALE_GIFT}
+    WHERE s.BillDate>=${sqlText(readFrom)} AND s.BillDate<${sqlText(end)} AND s.Location IN (${shopIn}) ${RETAIL_SALE_GIFT}
     GROUP BY CONVERT(char(10), s.BillDate, 126), s.Location;
 
     SELECT CONVERT(char(10), s.BillDate, 126) d, s.Location loc, LTRIM(RTRIM(m.design)) dn,
       CAST(SUM(s.NetSale) AS bigint) net, CAST(SUM(s.Qty) AS float) units
     FROM SalesBI s
     JOIN (SELECT Barcode, MAX(NULLIF(LTRIM(RTRIM(DesignNo)),'')) design FROM MasterData GROUP BY Barcode) m ON m.Barcode=s.Barcode
-    WHERE s.BillDate>=${sqlText(start)} AND s.BillDate<${sqlText(end)} AND s.Location IN (${shopIn}) ${RETAIL_SALE_GIFT}
+    WHERE s.BillDate>=${sqlText(readFrom)} AND s.BillDate<${sqlText(end)} AND s.Location IN (${shopIn}) ${RETAIL_SALE_GIFT}
     GROUP BY CONVERT(char(10), s.BillDate, 126), s.Location, LTRIM(RTRIM(m.design));
 
     SELECT CONVERT(char(10), BookingDate, 126) d, COUNT(DISTINCT order_id) orders, CAST(SUM(ISNULL(ItemNetSale,0)) AS bigint) net
     FROM tbl_oe_orders
-    WHERE BookingDate>=${sqlText(start)} AND BookingDate<${sqlText(end)} ${codes ? "AND 1=0" : ""}
+    WHERE BookingDate>=${sqlText(readFrom)} AND BookingDate<${sqlText(end)} ${codes ? "AND 1=0" : ""}
     GROUP BY CONVERT(char(10), BookingDate, 126);
   `);
   // assemble() reads the sets in the order sales per day, sales per design, stock, online orders.
@@ -253,7 +252,7 @@ async function build(all: RetailSaleConfig, codes?: string[]): Promise<RetailSal
   const sets: Record<string, unknown>[][] = [got[0] || [], got[1] || [], await stockRows, got[2] || []];
   const stamp = new Date(Date.now() + 5 * 3600 * 1000).toISOString();
   const data: RetailSale = {
-    ...assemble(cfg, today, asOf, preview, closed, month, days, left, sets),
+    ...assemble(cfg, today, preview, month, days, left, sets),
     scoped: Boolean(codes),
     generated: `${stamp.slice(0, 10)} ${stamp.slice(11, 16)}`,
   };
@@ -263,9 +262,7 @@ async function build(all: RetailSaleConfig, codes?: string[]): Promise<RetailSal
 function assemble(
   cfg: RetailSaleConfig,
   today: string,
-  asOf: string,
   preview: boolean,
-  closed: boolean,
   month: string,
   days: string[],
   left: number | null,
@@ -285,7 +282,7 @@ function assemble(
     const bag = zones.get(key) || { R: 0, B: 0, F: 0, O: 0, G: 0 };
     bag[zone] += n(row.net);
     zones.set(key, bag);
-    if (zone === "R" && day >= cfg.launch) {
+    if (zone === "R" && day >= cfg.launch && day >= days[0]) {
       redSold.set(design, (redSold.get(design) || 0) + n(row.units));
       redSoldShop.set(loc, (redSoldShop.get(loc) || 0) + n(row.units));
     }
@@ -306,8 +303,8 @@ function assemble(
   const online = new Map<string, { net: number; orders: number }>();
   for (const row of sets[3] || []) online.set(String(row.d).slice(0, 10), { net: n(row.net), orders: n(row.orders) });
 
-  const yesterday = addDays(asOf, -1);
-  const beforeToday = days.filter((day) => day < asOf);
+  const yesterday = addDays(today, -1);
+  const beforeToday = days.filter((day) => day < today);
   const fact = (code: string, day: string) => shopDay.get(`${day}|${code}`) || { net: 0, bills: 0, units: 0 };
   const sum = (code: string, list: string[]) => list.reduce((total, day) => {
     const row = fact(code, day);
@@ -319,11 +316,11 @@ function assemble(
   const targetOf = (store: RetailSaleStore, list: string[]) => (preview ? null : list.reduce((total, day) => total + (shopDayTarget(cfg, store, day) || 0), 0));
 
   const shops: SaleShop[] = cfg.stores.map((store) => {
-    const now = fact(store.code, asOf);
+    const now = fact(store.code, today);
     const prior = fact(store.code, yesterday);
     const monthSales = sum(store.code, days);
     const toYesterday = sum(store.code, beforeToday);
-    const todayTarget = preview ? null : shopDayTarget(cfg, store, asOf);
+    const todayTarget = preview ? null : shopDayTarget(cfg, store, today);
     const yesterdayTarget = preview ? null : shopDayTarget(cfg, store, yesterday);
     const monthTarget = preview ? null : store.targets[month] || null;
     const zone = { R: 0, B: 0, F: 0, O: 0, G: 0 };
@@ -384,24 +381,25 @@ function assemble(
 
   const add = (pick: (shop: SaleShop) => number) => shops.reduce((total, shop) => total + pick(shop), 0);
   const todayNet = add((shop) => shop.today.net);
-  const todayTarget = preview ? null : add((shop) => shop.today.target || 0);
   const monthNet = add((shop) => shop.month.net);
   const monthTarget = preview ? null : cfg.months[month]?.shops || null;
+  // a month with no approved target has none for the day either: not a target of zero
+  const todayTarget = monthTarget ? add((shop) => shop.today.target || 0) : null;
   const toYesterdayNet = monthNet - todayNet;
   const paceTarget = preview ? null : cfg.stores.reduce((total, store) => total + (targetOf(store, beforeToday) || 0), 0);
   const todayBills = add((shop) => shop.today.bills);
-  const todayUnits = cfg.stores.reduce((total, store) => total + fact(store.code, asOf).units, 0);
+  const todayUnits = cfg.stores.reduce((total, store) => total + fact(store.code, today).units, 0);
   const onlineNet = days.reduce((total, day) => total + (online.get(day)?.net || 0), 0);
   const onlineOrders = days.reduce((total, day) => total + (online.get(day)?.orders || 0), 0);
   const onlineMonth = preview ? null : cfg.months[month]?.online || null;
   const onlineToDate = preview ? null : days.reduce((total, day) => {
-    if (day < cfg.from || day > cfg.to || !onlineMonth) return total;
+    if (day < cfg.from || !onlineMonth) return total;
     return total + onlineMonth / monthDays(day.slice(0, 7)).length;
   }, 0);
   const series = days.map((day) => ({
     day,
     net: Math.round(cfg.stores.reduce((total, store) => total + fact(store.code, day).net, 0)),
-    target: preview ? null : Math.round(cfg.stores.reduce((total, store) => total + (shopDayTarget(cfg, store, day) || 0), 0)),
+    target: !monthTarget ? null : Math.round(cfg.stores.reduce((total, store) => total + (shopDayTarget(cfg, store, day) || 0), 0)),
     bills: cfg.stores.reduce((total, store) => total + fact(store.code, day).bills, 0),
   }));
   const designs: SaleDesign[] = [];
@@ -413,13 +411,11 @@ function assemble(
   }
   const visits = cfg.territories.map((area) => ({ area: area.label, days: visitDays(area, shops, preview) }));
   return {
-    name: cfg.name,
-    today: asOf,
+    sale: cfg.sale,
+    today,
     from: cfg.from,
     launch: cfg.launch,
-    to: cfg.to,
     preview,
-    closed,
     daysToLaunch: today < cfg.launch ? Math.round((Date.parse(cfg.launch) - Date.parse(today)) / 86400000) : 0,
     daysLeft: left,
     network: {
@@ -444,7 +440,7 @@ function assemble(
     territories: cfg.territories.map((area) => {
       const rows = shops.filter((shop) => shop.territory === area.key);
       const net = rows.reduce((total, shop) => total + shop.month.net, 0);
-      const target = preview ? null : rows.reduce((total, shop) => total + (shop.month.target || 0), 0);
+      const target = preview ? null : rows.reduce((total, shop) => total + (shop.month.target || 0), 0) || null;
       const prior = rows.reduce((total, shop) => total + shop.month.net - shop.today.net, 0);
       const priorTarget = preview ? null : cfg.stores.filter((store) => area.shops.includes(store.code)).reduce((total, store) => total + (targetOf(store, beforeToday) || 0), 0);
       return { key: area.key, label: area.label, shops: rows.length, monthNet: net, monthTarget: target, pace: pct(prior, priorTarget) };
