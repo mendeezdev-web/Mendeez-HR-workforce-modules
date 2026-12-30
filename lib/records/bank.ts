@@ -3,11 +3,11 @@
 // The columns ref / balance / note / seq and the table app_bank_book were added later: until they are
 // set up, the reads below fail with a message that says so.
 import { BANKS, SUPABASE_PAGE } from "@/lib/constants";
-import type { AccountRow, BankId, BookEntry, BookRow, LineRow, Opening, ParsedRow, StatementLine } from "@/lib/types";
+import type { AccountRow, BankId, BookEntry, BookField, BookRow, LineRow, Opening, ParsedRow, StatementLine } from "@/lib/types";
 import { createHash } from "node:crypto";
 import { dbInsert, dbInsertIgnore, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { readAppConfig } from "@/lib/live/app-config";
-import { bankOf, categorise, duplicateOf, money } from "@/lib/finance/bank-recon";
+import { bankOf, bookChanges, categorise, duplicateOf, money } from "@/lib/finance/bank-recon";
 
 // PostgREST caps each response, so keep asking for the next page until one comes back empty.
 // The query must carry an order so the pages line up.
@@ -176,6 +176,8 @@ export class DuplicateEntry extends Error {
 // statement: a void only lands on an entry that is not void yet, and a re-entry claim only lands on a void entry nobody
 // has claimed. Two people doing the same thing at the same moment cannot both win; the second is told.
 const NOT_VOID = "or=(doc->>void.is.null,doc->>void.eq.false)";
+// ... and an edit or a void only lands on the version it was made from, so neither can wipe out an edit saved meanwhile
+const sameVersion = (editedAt: string | undefined) => `doc->>edited_at=${editedAt ? eq(editedAt) : "is.null"}`;
 
 /** Claims a void entry for a re-entry: sets replaced_by to `to` if it is still `from` (null = nobody). True when it took. */
 async function claimReplaced(old: BookEntry, from: string | null, to: string | null): Promise<boolean> {
@@ -228,6 +230,28 @@ export async function addBookEntry(e: Omit<BookEntry, "id" | "seq" | "by" | "by_
   });
 }
 
+/** Corrects an entry under its own number. `seen` is the edited_at the form was opened with ("" = never edited). The values before and after are kept on the entry. */
+export async function editBookEntry(id: string, seen: string, e: Pick<BookEntry, BookField | "gl_name">, by: string, byName: string, confirmDuplicate: boolean) {
+  return guarded(async () => {
+    const all = await listBook();
+    const old = all.find((x) => x.id === id);
+    if (!old) throw new Error("Entry not found");
+    if (old.void) throw new Error(`${id} is void, so it cannot be edited. Use "re-enter".`);
+    const taken = `${id} was changed by someone else since you opened it. Check it and edit again.`;
+    if ((old.edited_at || "") !== seen) throw new Error(taken);
+    const changes = bookChanges(old, e);
+    if (!changes.length) throw new Error(`Nothing was changed on ${id}`);
+    if (!confirmDuplicate) { const d = duplicateOf(e, all.filter((x) => x.id !== id)); if (d) throw new DuplicateEntry(d.id); }
+    const at = new Date().toISOString();
+    // the name is blank when the GL list could not be read: keep the one already there for the same code
+    const gl_name = e.gl_name || (e.gl_code === old.gl_code ? old.gl_name : "");
+    const doc: BookEntry = { ...old, ...e, gl_name, edited_at: at, edits: [...(old.edits || []), { at, by, by_name: byName, changes }] };
+    const done = await dbUpdate("app_bank_book", `id=${eq(id)}&${NOT_VOID}&${sameVersion(old.edited_at)}`, { account: e.account, entry_date: e.date, doc });
+    if (!done.length) throw new Error(taken);
+    return changes;
+  });
+}
+
 export async function voidBookEntry(id: string, reason: string, by: string, byName: string) {
   const why = reason.replace(/\s+/g, " ").trim().slice(0, 300);
   if (why.length < 8) throw new Error("Say what was wrong (at least 8 characters)");
@@ -237,8 +261,8 @@ export async function voidBookEntry(id: string, reason: string, by: string, byNa
     if (!e) throw new Error("Entry not found");
     if (e.void) throw new Error(`${id} is already void`);
     // lands only if the entry is still not void: a second person voiding it at the same moment cannot overwrite the first reason
-    const done = await dbUpdate("app_bank_book", `id=${eq(id)}&${NOT_VOID}`, { doc: { ...e, id, void: true, void_at: new Date().toISOString(), void_by: by, void_by_name: byName, void_reason: why } });
-    if (!done.length) throw new Error(`${id} was just voided by someone else`);
+    const done = await dbUpdate("app_bank_book", `id=${eq(id)}&${NOT_VOID}&${sameVersion(e.edited_at)}`, { doc: { ...e, id, void: true, void_at: new Date().toISOString(), void_by: by, void_by_name: byName, void_reason: why } });
+    if (!done.length) throw new Error(`${id} was just voided or edited by someone else. Check it and try again.`);
   });
 }
 

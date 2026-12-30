@@ -71,6 +71,12 @@ describe("deposits: date, amount and shop", () => {
     expect(run([gl("2026-12-01", 11464, ["tariq"])], [bk("2026-12-04", 11464, "tariq")]).pairs).toHaveLength(1);
     expect(run([gl("2026-12-01", 11464, ["tariq"])], [bk("2026-12-05", 11464, "tariq")]).pairs).toHaveLength(0);
   });
+  it("takes a Payfast receipt under Head Office too, with the paisa GTech dropped, but not under a shop", () => {
+    expect(run([gl("2026-12-02", 7151, partyDepts("0010028"))], [bk("2026-12-02", 7151.21, "ho")]).pairs).toHaveLength(1);
+    expect(run([gl("2026-12-06", 13588, partyDepts("0010028"))], [bk("2026-12-06", 13587.86, "squareone")]).pairs).toHaveLength(0);
+    expect(run([gl("2026-12-02", 900, partyDepts("0010017"))], [bk("2026-12-02", 900, "ho")]).pairs).toHaveLength(0);
+  });
+
   it("takes a courier receipt under Ecommerce or Advance Customer", () => {
     for (const d of ["ecommerce", "advance"]) expect(run([gl("2026-12-01", 900, partyDepts("0010017"))], [bk("2026-12-01", 900, d)]).pairs).toHaveLength(1);
     expect(run([gl("2026-12-01", 900, partyDepts("0010017"))], [bk("2026-12-01", 900, "tariq")]).pairs).toHaveLength(0);

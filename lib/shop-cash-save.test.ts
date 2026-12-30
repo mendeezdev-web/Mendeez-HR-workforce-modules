@@ -35,7 +35,7 @@ describe("card settlement photo", () => {
 });
 
 describe("staff till reward needs a customer number", () => {
-  const purchase = (reward: number, number_missing: boolean) => ({ purchases: [{ loc: "00100010023", d: "2026-12-26", reward, number_missing, bills: [{ no: "SMAT-261226-0009" }], name: "Test", sellers: [], flags: [] }] });
+  const purchase = (reward: number, number_missing: boolean) => ({ gift_bills: [{ no: "SMMC-221226-0002", loc: "00100010023" }], purchases: [{ loc: "00100010023", d: "2026-12-26", reward, number_missing, bills: [{ no: "SMAT-261226-0009" }], name: "Test", sellers: [], flags: [] }] });
   const reward = () => {
     const form = new FormData();
     form.set("date", pktToday());
@@ -62,5 +62,10 @@ describe("staff till reward needs a customer number", () => {
     bills.mockResolvedValue(purchase(750, false));
     expect(await findReward("00100010023", "SMAT-261226-0009")).toMatchObject({ flag: "", owed: { due: 750, paid: 0 } });
     expect((await findReward("00100010017", "SMAT-261226-0009")).flag).toBe("nobill");
+  });
+  it("says a gift card bill earns no reward, only to the shop it belongs to", async () => {
+    bills.mockResolvedValue(purchase(750, false));
+    expect((await findReward("00100010023", "SMMC-221226-0002")).flag).toBe("giftcard");
+    expect((await findReward("00100010017", "SMMC-221226-0002")).flag).toBe("nobill");
   });
 });

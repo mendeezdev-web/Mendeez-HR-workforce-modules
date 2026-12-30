@@ -147,7 +147,7 @@ export async function importAedStatementAction(formData: FormData) {
   } catch (e) {
     go(back, "error", msg(e));
   }
-  go(back, "done", `Statement added: ${res.added} new line${res.added === 1 ? "" : "s"}${res.skipped ? `, ${res.skipped} already there` : ""}${res.refused ? `, ${res.refused} could not be read` : ""}. Top-ups from a statement have no rupees paid: add them on the row.`);
+  go(back, "done", `Statement added: ${res.added} new line${res.added === 1 ? "" : "s"}${res.skipped ? `, ${res.skipped} already there` : ""}${res.refused ? `, ${res.refused} could not be read` : ""}. A top-up described like "(PKR 500,000 @ 76.5)" sets the rate; for any other, add the rupees paid on its row.`);
 }
 
 export async function reviewAedAction(formData: FormData) {

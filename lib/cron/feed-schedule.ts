@@ -71,6 +71,7 @@ import { getRetailMonth } from "@/lib/live/retail-month";
 import { getRetailMoves } from "@/lib/live/retail-moves";
 import { getRetailPeople } from "@/lib/live/retail-people-feed";
 import { getRetailCompare, getRetailPeriod } from "@/lib/live/retail-period";
+import { getRedTables } from "@/lib/live/red-november-tables";
 import { getRetailSale } from "@/lib/live/retail-sale";
 import { getRetailShelf } from "@/lib/live/retail-shelf";
 import { getRetailToday } from "@/lib/live/retail-today";
@@ -78,6 +79,7 @@ import { getStiClosed } from "@/lib/live/sti-closed-feed";
 import { getStockExplorer } from "@/lib/live/stock-explorer-feed";
 import { getStockLookup } from "@/lib/live/stock-lookup-feed";
 import { getStockPicture } from "@/lib/live/stock-picture-feed";
+import { readTerritories } from "@/lib/live/targets-config";
 import { getTargetProgress } from "@/lib/live/target-progress";
 import { getTransportFeed } from "@/lib/live/transport-moves-feed";
 import { getWarehouse } from "@/lib/live/warehouse";
@@ -96,6 +98,13 @@ function discountDefault() {
   return "from" in w && w.from && w.end ? { from: w.from, end: w.end } : null;
 }
 
+/** The sale board regional managers open: the shops of every territory together (salesViewScope in lib/access-scope.ts). */
+async function regionalSale() {
+  const covered = new Set(Object.values((await readTerritories()) || {}).flatMap((area) => area?.shops || []));
+  const codes = SHOPS.map((s) => s.code).filter((code) => covered.has(code));
+  return codes.length ? getRetailSale(codes) : null;
+}
+
 export const TIERS: Record<FeedTier, { minAgeMinutes: number; jobs: () => Job[] }> = {
   // Sales of the day: shop boards, retail, finance today. Schedule every 5 minutes in shop hours.
   today: {
@@ -104,6 +113,7 @@ export const TIERS: Record<FeedTier, { minAgeMinutes: number; jobs: () => Job[] 
     // the page the shops open is warm before the rest of the tier is.
     jobs: () => [
       job("retail-sale", () => getRetailSale()),
+      job("retail-sale-regional", regionalSale),
       ...PERIODS.map((p) => job(`retail-period:${p}`, () => getRetailPeriod(p))),
       job("retail-compare", getRetailCompare),
       job("retail-today", getRetailToday),
@@ -132,6 +142,7 @@ export const TIERS: Record<FeedTier, { minAgeMinutes: number; jobs: () => Job[] 
       job("outlet-inventory", getOutletInventoryFeed),
       job("retail-moves", getRetailMoves),
       job("retail-shelf", () => getRetailShelf()),
+      job("red-november-tables", getRedTables),
       job("policy-checks", policyChecks),
       job("warehouse-merges", () => getWarehouseMerges({})),
       job("retail-stock", () => getRetailStock(readStockQuery({}))),
