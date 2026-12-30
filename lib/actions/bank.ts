@@ -4,11 +4,11 @@ import { BANK_BACK, BANKS } from "@/lib/constants";
 import type { BankId, BankOpenings } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { person, requireFinanceWrite } from "@/lib/access";
-import { addBookEntry, DuplicateEntry, importBookEntries, importStatementRows, readOpening, saveOpenings, setLineNote, voidBookEntry } from "@/lib/records/bank";
+import { addBookEntry, DuplicateEntry, editBookEntry, importBookEntries, importStatementRows, readOpening, saveOpenings, setLineNote, voidBookEntry } from "@/lib/records/bank";
 import { oldBankPlan } from "@/lib/live/bank-old-import";
 import { glAccountList } from "@/lib/live/bank-recon";
 import { checkOpening } from "@/lib/finance/bank-opening";
-import { bankOf, checkEntry, parseStatement } from "@/lib/finance/bank-recon";
+import { bankOf, bookChangeText, checkEntry, parseStatement } from "@/lib/finance/bank-recon";
 import { pktToday } from "@/lib/services/dates";
 import { userMessage } from "@/lib/services/errors";
 
@@ -95,13 +95,18 @@ export async function saveOpeningsAction(formData: FormData) {
   return go({ ...back, done: r === "same" ? "Nothing changed in the opening balances." : "Opening balances saved." });
 }
 
-export async function addEntryAction(formData: FormData) {
-  const email = await requireFinanceWrite();
-  const back = keep(formData);
+/** The bank book form checked: the entry it describes, or what is wrong with it. */
+async function readEntry(formData: FormData) {
   const body = Object.fromEntries(["account", "date", "mode", "type", "dept", "gl_code", "amount", "ref", "note"].map((k) => [k, String(formData.get(k) || "")]));
   let gl: { code: string; name: string }[] = [];
   try { gl = await glAccountList(); } catch { gl = []; }
-  const chk = checkEntry(body, await readOpening(), gl, pktToday());
+  return checkEntry(body, await readOpening(), gl, pktToday());
+}
+
+export async function addEntryAction(formData: FormData) {
+  const email = await requireFinanceWrite();
+  const back = keep(formData);
+  const chk = await readEntry(formData);
   if ("error" in chk) go({ ...back, error: chk.error });
   const entry = (chk as Exclude<typeof chk, { error: string }>).entry;
   let id = "";
@@ -113,6 +118,27 @@ export async function addEntryAction(formData: FormData) {
     go({ ...back, error: msg(e) });
   }
   go({ ...back, done: `Saved ${id}.` });
+}
+
+/** Corrects an entry in place; the page keeps the list it was opened from (month, bank, page). */
+export async function editEntryAction(formData: FormData) {
+  const email = await requireFinanceWrite();
+  const back: Record<string, string> = { view: "book" };
+  for (const [k, from] of [["account", "list_account"], ["month", "list_month"], ["page", "list_page"]]) { const v = String(formData.get(from) || ""); if (v) back[k] = v; }
+  const id = String(formData.get("id") || "");
+  const retry = { ...back, edit: id };
+  const chk = await readEntry(formData);
+  if ("error" in chk) go({ ...retry, error: `${id} was not changed. ${chk.error}` });
+  const entry = (chk as Exclude<typeof chk, { error: string }>).entry;
+  let what = "";
+  try {
+    const changes = await editBookEntry(id, String(formData.get("seen") || ""), entry, email, person(email)?.name || email, formData.get("confirm_duplicate") === "yes");
+    what = changes.map(bookChangeText).join("; ");
+  } catch (e) {
+    if (e instanceof DuplicateEntry) go({ ...retry, error: `${id} was not changed. ${e.message} Tick "save anyway" only if it really is a second transaction.` });
+    go({ ...retry, error: msg(e) });
+  }
+  go({ ...back, done: `${id} changed: ${what}.` });
 }
 
 export async function voidEntryAction(formData: FormData) {

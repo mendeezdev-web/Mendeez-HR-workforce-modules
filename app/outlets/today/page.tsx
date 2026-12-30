@@ -15,7 +15,6 @@ import { fallbackFor } from "@/lib/live/fallback-state";
 import { combinedShop, getRetailSale } from "@/lib/live/retail-sale";
 import { getShopTables } from "@/lib/live/red-november-tables";
 import { getShopChecklist, getTodayBoard } from "@/lib/live/today";
-import { campaignLive } from "@/lib/sale-campaign";
 import type { TodayBoard } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -94,11 +93,12 @@ async function ChecklistPart({ code }: { code: string }) {
   return <Checklist lines={await getShopChecklist(code)} />;
 }
 
-/** The sale's banner, zone split, table of shops and red tables. Nothing at all when no campaign is live. */
+/** The sale's banner, zone split, table of shops and red tables. Nothing at all when no sale is on; the zones and red tables
+ *  only when they were set up for that sale. */
 async function SalePart({ email, chosen }: { email: string; chosen: string | null }) {
   const data = await getRetailSale().catch(() => null);
   if (!data) return <p className="mt-8 text-sm text-muted-foreground">The sale setup is not available. If a sale is on, its tables are not shown.</p>;
-  if (!campaignLive(data)) return null;
+  if (!data.sale.live) return null;
   let mine: SaleShop | undefined = data.shops.find((s) => s.code === chosen);
   if (!chosen) {
     // Head office adds up the whole board; anyone narrower gets a board of only their own shops.
@@ -110,8 +110,8 @@ async function SalePart({ email, chosen }: { email: string; chosen: string | nul
     <>
       <FallbackNote text={fallbackFor("red-november-tables")} />
       {mine ? <SaleShopCard data={data} shop={mine} /> : null}
-      <SaleByShop shops={data.shops} live highlight={mine?.code} />
-      {chosen ? <TablesSection shop={chosen} /> : <p className="mt-8 text-sm text-muted-foreground">Pick a shop in the Shop menu to see its red tables.</p>}
+      <SaleByShop shops={data.shops} live={data.sale.tables} highlight={mine?.code} />
+      {!data.sale.tables ? null : chosen ? <TablesSection shop={chosen} /> : <p className="mt-8 text-sm text-muted-foreground">Pick a shop in the Shop menu to see its red tables.</p>}
     </>
   );
 }
@@ -120,7 +120,13 @@ async function SalePart({ email, chosen }: { email: string; chosen: string | nul
 // hidden until the stock count is ported (the legacy lock rule), and the warehouse incoming plan is not read live yet.
 async function TablesSection({ shop }: { shop: string }) {
   const tables = await getShopTables(shop);
-  if (!tables) return <p className="mt-8 text-sm text-muted-foreground">The red tables are not available right now. The note at the top says why.</p>;
+  if (!tables) {
+    return (
+      <div className="mt-8">
+        <FallbackNote text={fallbackFor("red-november-tables") || "The red tables are not available right now."} />
+      </div>
+    );
+  }
   return (
     <section className="mt-8">
       <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Your red tables</h2>

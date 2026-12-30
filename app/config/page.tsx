@@ -1,4 +1,4 @@
-import { CONFIG_ERRORS, CONFIG_KEYS } from "@/lib/constants";
+import { CONFIG_ERRORS, CONFIG_KEYS, ECOM_TARGETS_PAGE, SALES_PAGE, SALE_SETUP_KEY } from "@/lib/constants";
 import Link from "next/link";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -83,7 +83,7 @@ export default async function ConfigPage({
           <CardContent>
             <section>
           {!key ? (
-            <p className="text-sm text-muted-foreground">Pick a setting on the left.</p>
+            <p className="text-sm text-muted-foreground">Pick a setting on the left, or open a form: <Link href={SALES_PAGE} className="underline">sale list</Link>, <Link href={ECOM_TARGETS_PAGE} className="underline">e-com targets</Link>.</p>
           ) : loadError ? (
             <p className="text-sm">{label} could not be loaded: {loadError}</p>
           ) : (
@@ -92,6 +92,13 @@ export default async function ConfigPage({
                 <Alert className="bg-muted">
                   <AlertDescription className="text-inherit">
                     Prefer the form for these targets: <Link href="/config/ecom-targets" className="underline">open the e-com targets form</Link>.
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+              {key === SALE_SETUP_KEY ? (
+                <Alert className="bg-muted">
+                  <AlertDescription className="text-inherit">
+                    For the names and days of the sales, use the form: <Link href={SALES_PAGE} className="underline">open the sale list</Link>. Below are the zones, prices and red tables.
                   </AlertDescription>
                 </Alert>
               ) : null}

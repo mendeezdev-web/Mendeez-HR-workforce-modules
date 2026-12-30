@@ -19,6 +19,7 @@ const dayText = (day: string) => new Date(day + "T00:00:00Z").toLocaleDateString
 const REASONS: Record<string, string> = {
   bill: "Type the bill number first.",
   nobill: "That bill was not found for this shop since the 1st of last month. Check the number, or try again in a few minutes.",
+  giftcard: "Gift card bills do not earn a reward.",
   nonumber: "A bill in this purchase has no valid customer number in GTech, so it earns no staff till reward (rule from 1 December 2026).",
   noreward: "This purchase is below the lowest reward slab, so it earns no till reward.",
   paid: "The reward on this purchase is already recorded in full.",

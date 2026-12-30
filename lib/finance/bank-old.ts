@@ -42,6 +42,7 @@ const core = (e: BookEntry) => [e.account, e.date, e.mode, money(e.amount), e.ty
  *   add       - not here yet
  *   update    - here, but the old dashboard voided it or re-entered it since
  *   conflicts - the same number holds a different transaction (both apps took the number): left alone, shown
+ * An entry edited here is never overwritten: it is left alone, and shown only if the old dashboard voided it since.
  */
 export function planBook(old: BookEntry[], have: BookEntry[]) {
   const here = new Map(have.map((e) => [e.id, e]));
@@ -51,6 +52,7 @@ export function planBook(old: BookEntry[], have: BookEntry[]) {
     if (!/^BB-\d+$/.test(String(e?.id ?? "")) || !BANKS.some((b) => b.id === e.account) || !isDay(e.date)) continue;
     const h = here.get(e.id);
     if (!h) { add.push(e); continue; }
+    if (h.edited_at) { if (e.void && !h.void) conflicts.push({ old: e, here: h }); else same++; continue; }
     if (core(h) !== core(e)) { conflicts.push({ old: e, here: h }); continue; }
     if ((!!e.void && !h.void) || (e.replaced_by && !h.replaced_by)) update.push({ ...h, ...e });
     else same++;

@@ -29,6 +29,8 @@ const setup = {
 };
 let stored: Record<string, unknown> | null = setup;
 let tablesRead = 0;
+let rows31 = false;
+let asked = "";
 
 vi.mock("@/lib/services/cache", () => ({ cached: async (_key: string, _ttl: number, fn: () => Promise<unknown>) => fn() }));
 vi.mock("@/lib/live/app-config", () => ({ readAppConfig: async () => stored }));
@@ -48,7 +50,9 @@ vi.mock("@/lib/api/gtech", () => ({
       query: async (text: string) =>
         text.includes("FinishGoodsStockBalance")
           ? { recordset: [{ loc: SHOP, dn: "D1", units: 7 }] }
-          : {
+          : ((asked = text), rows31)
+            ? { recordsets: [[{ d: "2026-12-31", loc: SHOP, bills: 9, units: 18, net: 70_000 }], [], []] }
+            : {
               recordsets: [
                 [{ d: "2026-12-29", loc: SHOP, bills: 10, units: 20, net: 50_000 }, { d: "2026-12-30", loc: SHOP, bills: 12, units: 24, net: 60_000 }],
                 [{ d: "2026-12-29", loc: SHOP, dn: "D1", net: 20_000, units: 5 }],
@@ -72,7 +76,7 @@ vi.mock("@/lib/access-shops", () => {
 vi.mock("@/components/shell", () => ({ Shell: (p: { title: string; children: unknown }) => createElement("main", null, createElement("h1", null, p.title), p.children as ReactElement) }));
 vi.mock("@/components/link-tabs", () => ({ LinkTabs: () => null }));
 
-const { campaignLive, campaignName, withoutPastSale } = await import("@/lib/sale-campaign");
+const { campaignLive, campaignName, readSaleForm, saleOn, withoutPastSale } = await import("@/lib/sale-campaign");
 const { getRetailSale } = await import("@/lib/live/retail-sale");
 const { SaleBoard } = await import("@/components/sale-board");
 const { RetailTodayBoard } = await import("@/components/retail-today");
@@ -113,6 +117,7 @@ async function screens() {
 beforeEach(() => {
   stored = setup;
   tablesRead = 0;
+  rows31 = false;
   vi.useFakeTimers({ toFake: ["Date"] });
 });
 afterEach(() => vi.useRealTimers());
@@ -176,7 +181,7 @@ describe("the screens", () => {
     expect(s.retail).toContain("Each shop today");
   });
 
-  it("the day after it ends: the three parts are gone, the rest stays, and it says the figures are not today's", async () => {
+  it("the day after it ends: the three parts are gone and the figures go on with the new day", async () => {
     vi.setSystemTime(new Date(DAY_AFTER));
     const s = await screens();
     expect(tablesRead).toBe(0);
@@ -185,9 +190,6 @@ describe("the screens", () => {
       expect(html).not.toContain("End of Year Sale");
       expect(html).not.toMatch(/\bended\b/i);
     }
-    // the sale's own board stops with the sale and says so; the shop's page runs on the calendar and carries on
-    for (const html of [s.sale, s.retail]) expect(html).toContain("These are not today");
-    expect(s.outlet).not.toContain("These are not today");
     expect(s.outlet).toContain("Month so far");
     expect(s.sale).toContain("By shop");
   });
@@ -208,9 +210,65 @@ describe("the figures do not depend on the name", () => {
     const now = await board();
     stored = { ...setup, name: "Red November Clearance" };
     const before = await board();
-    expect({ ...before, name: "" }).toEqual({ ...now, name: "" });
+    expect(before.sale.name).toBe("");
+    expect({ ...before, sale: null }).toEqual({ ...now, sale: null });
     expect(now.network.todayNet).toBe(50_000);
     expect(now.shops[0].redLeft).toBe(7);
+  });
+});
+
+describe("the sale list", () => {
+  const sales = [{ name: "End of Year Sale", first: "2026-12-10", last: "2026-12-30" }, { name: "Eid Sale", first: "2027-03-01", last: "2027-03-10" }];
+  const on = (day: string, extra: object = { sales }) => saleOn({ ...setup, ...extra }, day);
+
+  it("changes the name by itself, day by day", () => {
+    expect(["2026-12-09", "2026-12-10", "2026-12-30", "2026-12-31", "2027-03-01", "2027-03-10", "2027-03-11"].map((d) => on(d).name)).toEqual(["", "End of Year Sale", "End of Year Sale", "", "Eid Sale", "Eid Sale", ""]);
+  });
+  it("a new sale shows its name but never the red tables of the one before", () => {
+    expect(on("2026-12-20")).toEqual({ name: "End of Year Sale", live: true, tables: true });
+    expect(on("2027-03-05")).toEqual({ name: "Eid Sale", live: true, tables: false });
+  });
+  it("without a list the setup's own sale is used, and an empty list means no sale", () => {
+    expect(on("2026-12-20", {}).name).toBe("End of Year Sale");
+    expect(on("2026-12-20", { sales: [] })).toEqual({ name: "", live: false, tables: false });
+  });
+  it("a name that is typed in the list is shown as typed", () => {
+    expect(on("2027-12-05", { sales: [{ name: "Winter Sale", first: "2027-12-01", last: "2027-12-31" }] }).name).toBe("Winter Sale");
+  });
+
+  const form = (...rows: string[][]) => readSaleForm(Object.fromEntries(rows.flatMap(([n, f, l], i) => [[`name-${i}`, n], [`first-${i}`, f], [`last-${i}`, l]])));
+  it("reads the form, leaves empty rows out and puts the list in order", () => {
+    expect(form(["Eid  Sale ", "2027-03-01", "2027-03-10"], ["", "", ""], ["New Year Sale", "2027-01-01", "2027-01-05"])).toEqual({
+      ok: true,
+      rows: [{ name: "New Year Sale", first: "2027-01-01", last: "2027-01-05" }, { name: "Eid Sale", first: "2027-03-01", last: "2027-03-10" }],
+    });
+  });
+  it.each([
+    [[["", "2027-01-01", "2027-01-02"]], "no name"],
+    [[["A", "2027-02-30", "2027-03-02"]], "needs a first day"],
+    [[["A", "2027-01-05", "2027-01-01"]], "ends before it starts"],
+    [[["A", "2027-01-01", "2027-01-05"], ["B", "2027-01-05", "2027-01-09"]], "share a day"],
+  ])("refuses %j", (rows, why) => {
+    expect(form(...rows)).toEqual({ ok: false, error: expect.stringContaining(why) });
+  });
+});
+
+describe("the figures follow the calendar", () => {
+  it("the day after the sale is a new day with its own target, in the same month", async () => {
+    vi.setSystemTime(new Date(DAY_AFTER));
+    const b = await board();
+    expect([b.today, b.network.todayNet, b.shops[0].yesterday.net, b.network.monthNet]).toEqual(["2026-12-31", 0, 60_000, 110_000]);
+    expect(b.shops[0].today.target).toBeGreaterThan(0);
+    // every day of the month has a target, and together they make the month's target
+    expect(Math.abs(b.days.reduce((t, d) => t + (d.target || 0), 0) - 3_100_000)).toBeLessThan(31);
+  });
+  it("a new month with no approved target: no target is shown, not a target of zero, and yesterday is still there", async () => {
+    vi.setSystemTime(new Date("2026-12-31T19:00:00Z"));
+    rows31 = true;
+    const b = await board();
+    expect([b.today, b.network.todayTarget, b.network.monthTarget, b.shops[0].month.target, b.days[0].target, b.territories[0].monthTarget]).toEqual(["2027-01-01", null, null, null, null, null]);
+    expect([b.shops[0].yesterday.net, b.network.monthNet]).toEqual([70_000, 0]);
+    expect(asked).toContain("BillDate>='2026-12-31'");
   });
 });
 

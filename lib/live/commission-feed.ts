@@ -1044,6 +1044,8 @@ export async function getBillsRecent(): Promise<{
     bills: { no: string; t: string; net: number; cash: number; card: number; redeem: number; items: number; free: number; sellers: { code: string; name: string; net: number }[] }[];
     net: number; cash: number; card: number; span_min: number; reward: number; number_missing: boolean; paid_base: number; redeem: number; flags: string[]; max_gap_min: number;
   }[];
+  /** gift card (GiftKarte) bills: never in `purchases`, because they earn no reward. Listed so the shop is told why. */
+  gift_bills: { no: string; loc: string }[];
   not_combined: { loc: string; d: string; key: string; cust: string; bills: { no: string; t: string; net: number }[]; net: number; would_reward: number; now_reward: number; gap_min: number }[];
 }> {
   const targets = (await readTargetsConfig()) || {};
@@ -1079,7 +1081,8 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), sm.Name;
 
 SELECT BillNo AS bill, Location AS loc, CAST(BillDate AS DATE) AS d, EntryDatetime AS et, LTRIM(RTRIM(ISNULL(Customer,''))) AS cust,
   LTRIM(RTRIM(ISNULL(ContactNo,''))) AS phone, ISNULL(CashAmount,0)-ISNULL(ChangeDue,0) AS cash, ISNULL(DRCRAmount,0) AS card,
-  ISNULL(AmountRedeem,0) AS redeem, ISNULL(OnAccountAmount,0) AS onacct, ISNULL(NetReceivableAmount,0) AS net_hdr, ISNULL(RadioReturn,'') AS is_return
+  ISNULL(AmountRedeem,0) AS redeem, ISNULL(OnAccountAmount,0) AS onacct, ISNULL(NetReceivableAmount,0) AS net_hdr, ISNULL(RadioReturn,'') AS is_return,
+  CASE WHEN Description LIKE 'Sales From GiftKarte%' THEN 1 ELSE 0 END AS gift
 FROM tblPosMst WHERE BillDate >= ${sqlText(fmtR)} AND BillDate < ${sqlText(tomorrow)} AND Location IN ${inList};
 `,
     180_000,
@@ -1146,6 +1149,7 @@ FROM tblPosMst WHERE BillDate >= ${sqlText(fmtR)} AND BillDate < ${sqlText(tomor
         max_gap_min: purchase.max_gap_min,
       };
     }),
+    gift_bills: (metaRows || []).filter((row) => n(row.gift) === 1).map((row) => ({ no: text(row.bill), loc: text(row.loc) })),
     not_combined: findNotCombined(model, purchases),
   };
 }

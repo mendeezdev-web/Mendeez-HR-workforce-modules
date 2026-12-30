@@ -19,7 +19,7 @@ function pktStamp(at = new Date()) {
 
 /**
  * Saves who is at which shop for one month, from the roster form, under the old app's rules (lib/roster-rules.ts):
- * only a roster editor (Asher, ROSTER_EDITORS) may save; a regional manager saves only the shops of
+ * only a roster editor (Asher or Ata, ROSTER_EDITORS) may save; a regional manager saves only the shops of
  * that territory and every other shop keeps what was saved; the current month locks after the 5th except for head
  * office; a past month is admin-only. Each person has one shop (or none) and may be that shop's manager. Every save is
  * logged in the month's document. The commission calculator and the outlet reports read the saved month.
@@ -96,7 +96,7 @@ export async function saveRoster(formData: FormData) {
 /**
  * Copies the ticked months from the old app's roster file into mendeez-live. GitHub is read again here, and a month is
  * saved only if it still matches the preview the person ticked (the form carries each month's stamp). If anything
- * moved in between, nothing is saved and the page asks for a fresh look. Only a roster editor (Asher) may sync.
+ * moved in between, nothing is saved and the page asks for a fresh look. Only a roster editor (Asher or Ata) may sync.
  */
 export async function syncRosterFromOldApp(formData: FormData) {
   const who = await requireModule("retail", undefined, { power: "roster_editor" });

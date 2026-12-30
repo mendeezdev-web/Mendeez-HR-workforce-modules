@@ -89,7 +89,7 @@ import type { loadRows } from "@/lib/live/retail-requests";
 export const POWERS = {
   ceo_approver: { label: "Approves for the company (Ata)", emails: ["ata@mendeez.com", "xsatta@gmail.com"] },
   finance_head: { label: "Finance head (Shoaib)", emails: ["finance1@mendeez.com"] },
-  roster_editor: { label: "Edits the shop roster (Asher)", emails: ["systems@mendeez.com"] },
+  roster_editor: { label: "Edits the shop roster (Asher, Ata)", emails: ["systems@mendeez.com", "ata@mendeez.com", "xsatta@gmail.com"] },
   cheque_editor: { label: "Enters and clears cheques (Waqar, Salar)", emails: ["waqar.ansari@mendeez.com", "techmaster@mendeez.com", "mendeezdev@gmail.com"] },
   product_approver: { label: "Approves products for the website (Sufyan)", emails: ["planning@mendeez.com"] },
   phone_approver: { label: "Approves check-in phones, with HR (Asher, systems coordinator)", emails: ["systems@mendeez.com"] },
@@ -1449,6 +1449,17 @@ export const ECOM_TARGETS_KEY = "ecom_targets";
 
 export const ECOM_TARGETS_PAGE = "/config/ecom-targets";
 
+// ---- lib/sale-campaign, app/config/sales ----
+
+export const SALE_SETUP_KEY = "red_november";
+
+export const SALES_PAGE = "/config/sales";
+
+/** Rows on the sale list form: a year of sales with room to spare. */
+export const SALE_LIST_MAX = 24;
+
+export const SALE_NAME_MAX = 40;
+
 // ---- lib/actions/finance-controls ----
 
 export const FINANCE_CONTROLS_PAGE = "/finance/controls";
@@ -1957,9 +1968,10 @@ export const GTECH_PARTY_STORE: Record<string, string> = {
 };
 
 // The GTech customers that are not a shop -> the departments finance may pick for their receipts in the bank book.
-// Courier and Payfast money is entered under Ecommerce or Advance Customer (finance's rule, 29 Dec 2026).
+// Courier and Payfast money is entered under Ecommerce or Advance Customer (finance's rule, 29 Dec 2026). Payfast was
+// also entered under Head Office ("online sale ecommerce", early November 2026), so that counts for it too.
 export const GTECH_PARTY_DEPTS: Record<string, string[]> = {
-  "0010028": ["ecommerce", "advance"], // Payfast
+  "0010028": ["ecommerce", "advance", "ho"], // Payfast
   "0010017": ["ecommerce", "advance"], // PostEx
   "0070017": ["ecommerce", "advance"], // Dex courier
   "0010019": ["advance"], // Advance Customer
@@ -4244,7 +4256,8 @@ export const PWALK_DIGEST_LIVE_TTL_S = 120;
 
 export const RED_NOVEMBER_TABLES_FALLBACK_KEY = "red-november-tables";
 
-export const LIVE_MS = 5 * 60_000;
+/** How long the red tables are kept before they are read again. The schedule refreshes them with the stock feeds. */
+export const LIVE_MS = 15 * 60_000;
 
 export const RED_NOVEMBER_TABLES_RETRY_MS = 60_000;
 
@@ -5161,6 +5174,7 @@ export const PETTY_MESSAGES: Record<string, [tone: "red" | "emerald", text: stri
   slip: ["red", "The photo could not be stored, so nothing was saved. Try again, or save without the photo."],
   bill: ["red", "A staff till reward needs the bill number."],
   nobill: ["red", "That bill is not in this shop's till figures for this month. Check the number, or try after the next refresh. A bill from an earlier month is recorded by finance."],
+  giftcard: ["red", "Gift card bills do not earn a reward. Nothing was saved."],
   nonumber: ["red", "A bill in that purchase has no valid customer number in GTech, so it earns no staff till reward (rule from 1 December 2026). Nothing was saved."],
   noreward: ["red", "That purchase is below the lowest reward slab, so it earns no till reward."],
   paid: ["red", "The reward on that purchase is already recorded in full."],
@@ -5959,7 +5973,7 @@ export const LOCK_DAY = 5;
 /** Roles that used to edit the roster. Kept for reference: since 2026-12-16 only ROSTER_EDITORS may edit. */
 export const ROSTER_RULES_EDIT_ROLES = new Set(["area_manager", "regional_manager", "retail", "head_read"]);
 
-/** The only logins that may edit the roster or sync it from the old app (bug doc tab 68: "restricted to Asher only"). */
+/** The only logins that may edit the roster or sync it from the old app (Asher, and Ata since the 23 Dec 2026 decision). */
 export const ROSTER_EDITORS = new Set<string>(POWERS.roster_editor.emails);
 
 /** Head office: the old app's department 'all' (Asher, Ata). Here the head-office read role and the retail manager. */

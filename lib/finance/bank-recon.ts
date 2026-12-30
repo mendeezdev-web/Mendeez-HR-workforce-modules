@@ -11,8 +11,8 @@
 // Highlights per line: matched, amount mismatch, date mismatch, missing in GTech; per GTech voucher: extra in GTech;
 // per shop record: unmatched cash deposit / card settlement. Nothing is estimated: a missing side shows blank.
 
-import { AMOUNT_TOLERANCE, BANKS, BUILTIN, DATE_WINDOW, DEPTS, DEP_BACK, DEP_FWD, FEE_MAX, GTECH_PARTY_STORE, MODES, MON, NO_STATEMENT, SIDE_LABEL, TYPES } from "@/lib/constants";
-import type { BankId, BankSide, BookEntry, CashFlow, DirectBillRow, GtechTxn, LineMatch, LineStatus, Mode, Opening, ParsedRow, Recon, ShopMatch, ShopRecord, StatementCols, StatementLine } from "@/lib/types";
+import { AMOUNT_TOLERANCE, BANKS, BUILTIN, DATE_WINDOW, DEP_BACK, DEP_FWD, DEPTS, FEE_MAX, GTECH_PARTY_STORE, MODES, MON, NO_STATEMENT, SIDE_LABEL, TYPES } from "@/lib/constants";
+import type { BankId, BankSide, BookChange, BookEntry, BookField, CashFlow, DirectBillRow, GtechTxn, LineMatch, LineStatus, Mode, Opening, ParsedRow, Recon, ShopMatch, ShopRecord, StatementCols, StatementLine } from "@/lib/types";
 
 export const bankOf = (id: string) => BANKS.find((b) => b.id === id) || null;
 export const bankByGl = (code: string) => (code ? BANKS.find((b) => b.gl_code === code) || null : null);
@@ -247,6 +247,25 @@ export function checkEntry(
 /** A second entry with the same bank, day, direction, amount, department and reference is almost always a double tap. */
 export function duplicateOf(e: Pick<BookEntry, "account" | "date" | "mode" | "amount" | "dept" | "ref">, entries: BookEntry[]) {
   return entries.find((x) => !x.void && x.account === e.account && x.date === e.date && x.mode === e.mode && x.amount === e.amount && x.dept === e.dept && (x.ref || "") === (e.ref || "")) || null;
+}
+
+const BOOK_FIELDS: Record<BookField, string> = { account: "bank", date: "date", mode: "mode", type: "type", dept: "department", gl_code: "GL", amount: "amount", ref: "reference", note: "note" };
+
+/** What an edit changes in a bank book entry, field by field; empty when nothing does. */
+export function bookChanges(was: Pick<BookEntry, BookField>, now: Pick<BookEntry, BookField>): BookChange[] {
+  return (Object.keys(BOOK_FIELDS) as BookField[]).filter((f) => (was[f] ?? "") !== (now[f] ?? "")).map((field) => ({ field, from: was[field] ?? "", to: now[field] ?? "" }));
+}
+
+/** One change in words: "amount Rs 1,000 to Rs 1,200", "reference blank to 195162808". */
+export function bookChangeText({ field, from, to }: BookChange): string {
+  const say = (v: string | number) =>
+    v === "" ? "blank"
+      : field === "amount" ? `Rs ${Number(v).toLocaleString("en-PK")}`
+        : field === "account" ? bankOf(String(v))?.short || String(v)
+          : field === "mode" ? MODES[v as Mode] || String(v)
+            : field === "type" ? TYPES[v]?.label || String(v)
+              : field === "dept" ? DEPTS[v]?.label || String(v) : String(v);
+  return `${BOOK_FIELDS[field]} ${say(from)} to ${say(to)}`;
 }
 
 /** Opening + in - out per bank from the book (entries before the opening date are not counted). */

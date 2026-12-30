@@ -5,7 +5,6 @@
 import type { CSSProperties } from "react";
 import type { RetailSale, SaleShop } from "@/lib/types";
 import { LinkTabs } from "@/components/link-tabs";
-import { campaignLive } from "@/lib/sale-campaign";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -114,22 +113,12 @@ export function ZoneBar({ zones }: { zones: SaleShop["zones"] }) {
 
 /** The campaign's banner: only while it is live, and never with its end date. */
 export function SaleBanner({ data }: { data: RetailSale }) {
-  if (!campaignLive(data)) return null;
+  if (!data.sale.live) return null;
   return (
     <Alert className="mb-3 border-red-500/35 bg-red-500/10 px-3">
       <AlertDescription className="text-[13px] text-inherit">
-        <b className="text-red-600 dark:text-red-400">{data.name || "The sale"}</b> — {dayLabel(data.today)}
+        <b className="text-red-600 dark:text-red-400">{data.sale.name || "The sale"}</b> — {dayLabel(data.today)}
       </AlertDescription>
-    </Alert>
-  );
-}
-
-/** The board holds its day at the setup's last day once that has passed, so the figures under "Today" are not today's. */
-export function SaleStopped({ data }: { data: RetailSale }) {
-  if (!data.closed) return null;
-  return (
-    <Alert variant="warning" role="status" className="mt-3 mb-3 px-3">
-      <AlertDescription className="text-[13px] text-inherit">These are not today&apos;s figures. The page stands still until head office renews the sale setup.</AlertDescription>
     </Alert>
   );
 }
@@ -286,7 +275,7 @@ export function SaleDayPanel({ data }: { data: RetailSale }) {
 const TH = "h-auto whitespace-nowrap border-b border-foreground/10 px-1.5 py-1.5 text-right text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground";
 const TD = "whitespace-nowrap border-b border-foreground/10 px-1.5 py-1 text-right tabular-nums";
 
-/** `live`: a campaign is running, so the zone split and the red-table columns are shown. */
+/** `live`: a sale is on and its tables are set up, so the zone split and the red-table columns are shown. */
 export function SaleByShop({ shops, live, highlight }: { shops: SaleShop[]; live: boolean; highlight?: string }) {
   return (
     <Panel
@@ -417,10 +406,9 @@ export function SaleFooter({ data }: { data: RetailSale }) {
 /** The whole head-office board, as the old Red November tab. */
 export function SaleBoard({ data, area, href }: { data: RetailSale; area: string; href: (key: string) => string }) {
   const shops = area ? data.shops.filter((shop) => shop.territory === area) : data.shops;
-  const live = campaignLive(data);
+  const live = data.sale.tables;
   return (
     <div className="text-[13px]">
-      <SaleStopped data={data} />
       <SaleBanner data={data} />
       <SaleNetworkTiles data={data} />
       <SaleTerritories data={data} current={area} href={href} />
@@ -435,19 +423,23 @@ export function SaleBoard({ data, area, href }: { data: RetailSale; area: string
 /** The sale's own part of a shop's page (or "All shops" added up): the banner, the zone split and the red tables line. The
  *  sales figures are on the page's board above it, so they are not repeated here. Nothing when no campaign is live. */
 export function SaleShopCard({ data, shop }: { data: RetailSale; shop: SaleShop }) {
-  if (!campaignLive(data)) return null;
+  if (!data.sale.live) return null;
   return (
     <section className="mt-7 text-[13px]">
       <Card className="py-0">
         <CardContent className="px-4 py-3.5">
           <SaleBanner data={data} />
-          <div className="mb-1.5 text-xs text-muted-foreground">
-            What sold this month, {shop.name}: <ZoneKey zones={shop.zones} />
-          </div>
-          <ZoneBar zones={shop.zones} />
-          <div className="mt-2.5 text-xs text-muted-foreground">
-            Red tables: {shop.redSold} sold since launch, {shop.redLeft} left in the shop. Refill the tables at opening and at 4 pm; ask for sizes through Demand before 6 pm.
-          </div>
+          {data.sale.tables ? (
+            <>
+              <div className="mb-1.5 text-xs text-muted-foreground">
+                What sold this month, {shop.name}: <ZoneKey zones={shop.zones} />
+              </div>
+              <ZoneBar zones={shop.zones} />
+              <div className="mt-2.5 text-xs text-muted-foreground">
+                Red tables: {shop.redSold} sold since launch, {shop.redLeft} left in the shop. Refill the tables at opening and at 4 pm; ask for sizes through Demand before 6 pm.
+              </div>
+            </>
+          ) : null}
         </CardContent>
       </Card>
     </section>

@@ -103,7 +103,7 @@ function rowStatus(r: AedLine) {
 
 function Overview({ sums, enter, back }: { sums: AedVendorSummary[]; enter: boolean; back: string }) {
   const total = sums.reduce((a, s) => a + s.balance, 0);
-  const totalPkr = sums.reduce((a, s) => (a == null || !s.rate ? null : a + s.balance * s.rate.rate), 0 as number | null);
+  const totalPkr = sums.reduce((a, s) => (a == null || (!s.rate && s.balance) ? null : a + s.balance * (s.rate?.rate ?? 0)), 0 as number | null);
   const mtd = sums.reduce((a, s) => a + s.mtd.aed, 0);
   const open = sums.reduce((a, s) => a + s.open, 0);
   return (

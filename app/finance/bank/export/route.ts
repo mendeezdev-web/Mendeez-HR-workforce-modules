@@ -4,7 +4,7 @@ import { requireModule } from "@/lib/access";
 import { csvResponse } from "@/lib/services/csv";
 import { listBook, readOpening, statementLines } from "@/lib/records/bank";
 import { glAccountList, gtechBankTxns, gtechLedgerTotals, shopBankRecords } from "@/lib/live/bank-recon";
-import { bankOf, bankSide, cashFlow, pickSides, sideLabel, withLedgerTotals } from "@/lib/finance/bank-recon";
+import { bankOf, bankSide, bookChangeText, cashFlow, pickSides, sideLabel, withLedgerTotals } from "@/lib/finance/bank-recon";
 import { loadGlRecon } from "@/lib/live/gl-recon";
 import { addDays, isDay, monthStart, pktToday } from "@/lib/services/dates";
 
@@ -27,8 +27,8 @@ export async function GET(req: Request) {
     const month = /^\d{4}-\d{2}$/.test(u.searchParams.get("month") || "") ? u.searchParams.get("month")! : "";
     const rows = (await listBook()).filter((e) => banks.includes(e.account) && (!month || e.date.startsWith(month))).sort((a, b) => a.seq - b.seq);
     return csvResponse([
-      ["id", "date", "bank", "mode", "in", "out", "type", "department", "gl_code", "gl_name", "ref", "note", "void", "void_reason", "replaces", "by", "at"],
-      ...rows.map((e) => [e.id, e.date, bankOf(e.account)?.short, e.mode === "in" ? "Incoming Receipt" : "Outgoing Payment", e.mode === "in" ? e.amount : "", e.mode === "out" ? e.amount : "", TYPES[e.type]?.label || e.type, DEPTS[e.dept]?.label || e.dept, e.gl_code, e.gl_name, e.ref, e.note, e.void ? "yes" : "", e.void_reason || "", e.replaces || "", e.by_name || e.by, e.at]),
+      ["id", "date", "bank", "mode", "in", "out", "type", "department", "gl_code", "gl_name", "ref", "note", "void", "void_reason", "replaces", "by", "at", "edited"],
+      ...rows.map((e) => [e.id, e.date, bankOf(e.account)?.short, e.mode === "in" ? "Incoming Receipt" : "Outgoing Payment", e.mode === "in" ? e.amount : "", e.mode === "out" ? e.amount : "", TYPES[e.type]?.label || e.type, DEPTS[e.dept]?.label || e.dept, e.gl_code, e.gl_name, e.ref, e.note, e.void ? "yes" : "", e.void_reason || "", e.replaces || "", e.by_name || e.by, e.at, (e.edits || []).map((x) => `${x.at} ${x.by_name || x.by}: ${x.changes.map(bookChangeText).join("; ")}`).join(" | ")]),
     ], `bank-book${month ? "-" + month : ""}.csv`);
   }
 
