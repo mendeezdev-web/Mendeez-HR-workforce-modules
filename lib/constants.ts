@@ -85,7 +85,7 @@ import type { loadRows } from "@/lib/live/retail-requests";
 export const POWERS = {
   ceo_approver: { label: "Approves for the company (Ata)", emails: ["ata@mendeez.com", "xsatta@gmail.com"] },
   finance_head: { label: "Finance head (Shoaib)", emails: ["finance1@mendeez.com"] },
-  roster_editor: { label: "Edits the shop roster (Asher)", emails: ["systems@mendeez.com"] },
+  roster_editor: { label: "Edits the shop roster (Asher, Ata)", emails: ["systems@mendeez.com", "ata@mendeez.com", "xsatta@gmail.com"] },
   cheque_editor: { label: "Enters and clears cheques (Waqar, Salar)", emails: ["waqar.ansari@mendeez.com", "techmaster@mendeez.com", "mendeezdev@gmail.com"] },
 } as const;
 
@@ -5660,7 +5660,7 @@ export const LOCK_DAY = 5;
 /** Roles that used to edit the roster. Kept for reference: since 2026-12-16 only ROSTER_EDITORS may edit. */
 export const ROSTER_RULES_EDIT_ROLES = new Set(["area_manager", "regional_manager", "retail", "head_read"]);
 
-/** The only logins that may edit the roster or sync it from the old app (bug doc tab 68: "restricted to Asher only"). */
+/** The only logins that may edit the roster or sync it from the old app (Asher, and Ata since the 23 Dec 2026 decision). */
 export const ROSTER_EDITORS = new Set<string>(POWERS.roster_editor.emails);
 
 /** Head office: the old app's department 'all' (Asher, Ata). Here the head-office read role and the retail manager. */

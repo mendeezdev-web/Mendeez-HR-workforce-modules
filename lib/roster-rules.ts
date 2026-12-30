@@ -1,6 +1,6 @@
 // Who may change the roster, and when. Pure, so it can be checked on its own. Port of the rules in
 // finance-dashboard/api/roster/save.js (Ata 2026-11-16, after the round-8 audit):
-//  * since 2026-12-16 only ROSTER_EDITORS (Asher) may edit; it was the area manager, a regional manager, head
+//  * since 2026-12-16 only ROSTER_EDITORS (Asher, and Ata on either login) may edit; it was the area manager, a regional manager, head
 //    office or an admin;
 //  * a regional manager changes only the shops of that territory; the other shops keep what was saved;
 //  * the current month locks after the 5th (PKT): from the 6th only head office or an admin can save it;
@@ -14,12 +14,12 @@ import type { RosterChange, RosterPowers, ShopPlacement } from "@/lib/types";
 export function rosterPowers(role: string | null | undefined, admin: boolean, email = ""): RosterPowers {
   const r = String(role ?? "");
   const headOffice = admin || HEAD_OFFICE_ROLES.has(r);
-  // Only Asher edits the roster (bug doc tab 68). Everyone else who opens the page sees it read-only.
+  // Only Asher and Ata edit the roster (bug doc tab 68; Ata, 23 Dec 2026). Everyone else who opens the page sees it read-only.
   return { canEdit: ROSTER_EDITORS.has(email.trim().toLowerCase()), headOffice, admin };
 }
 
 export function rosterLock(month: string, today: string, powers: RosterPowers): { locked: boolean; why: string } {
-  // The roster editor (Asher) changes any month whenever needed (bug doc tab 68), so no month locks for them.
+  // A roster editor (Asher, Ata) changes any month whenever needed (bug doc tab 68), so no month locks for them.
   if (powers.canEdit) return { locked: false, why: "" };
   const current = today.slice(0, 7);
   if (month > current) return { locked: false, why: "" };

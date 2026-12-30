@@ -176,7 +176,7 @@ export default async function RetailRosterPage({ searchParams }: { searchParams:
       <RosterNotice flag={query.saved ? "saved" : query.e} />
       {data.month && !data.error && !powers.canEdit ? (
         <Card className="mt-6">
-          <CardContent className="text-muted-foreground">Only Asher can edit the roster. Ask him to move or add someone.</CardContent>
+          <CardContent className="text-muted-foreground">Only Asher and Ata can edit the roster. Ask Asher to move or add someone.</CardContent>
         </Card>
       ) : null}
       {data.month && !data.error && powers.canEdit && lock.locked ? (

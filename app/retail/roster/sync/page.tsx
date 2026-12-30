@@ -30,7 +30,7 @@ function stampLabel(stamp: string) {
 
 export default async function RosterSyncPage({ searchParams }: { searchParams: Promise<{ done?: string; e?: string }> }) {
   const email = await requireModule("retail");
-  // Syncing rewrites whole months for every shop, so it is for the roster editor (Asher) only, like the placements form.
+  // Syncing rewrites whole months for every shop, so it is for the roster editors (Asher, Ata) only, like the placements form.
   if (await scopedCodes(email)) redirect("/retail/roster");
   if (!rosterPowers(personOf(email)?.role, canOpen(email, "ceo"), email).canEdit) redirect("/retail/roster");
   const query = await searchParams;
