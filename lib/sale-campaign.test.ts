@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createElement, type ReactElement } from "react";
+import { createElement, Suspense, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RetailSale } from "@/lib/types";
@@ -89,9 +89,10 @@ async function board(): Promise<RetailSale> {
 async function screens() {
   const data = await board();
   const page = (await OutletTodayPage({ searchParams: Promise.resolve({}) })) as ReactElement<{ children: ReactElement[] }>;
-  // The last child is the red-tables section, an async component: called by hand, because static markup cannot wait.
+  // The last child is the red-tables section, an async component inside Suspense: called by hand, because static markup cannot wait.
   const children = page.props.children as unknown as ReactElement[];
-  const last = children[children.length - 1] as ReactElement<Record<string, unknown>> | null;
+  const end = children[children.length - 1] as ReactElement<{ children?: ReactElement }> | null;
+  const last = (end?.type === Suspense ? end.props.children : end) as ReactElement<Record<string, unknown>> | null;
   const tables = last && typeof last.type === "function" ? await (last.type as (p: unknown) => Promise<ReactElement>)(last.props) : null;
   const shell = createElement("main", null, createElement("h1", null, (page.props as unknown as { title: string }).title), ...children.slice(0, -1));
   return {
