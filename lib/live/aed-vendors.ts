@@ -6,7 +6,8 @@
 // STORE: one app_config document, key AED_KEY ({ vendors, rows, rates }). Saves use the row's updated_at as a version
 // stamp, so two saves at once never overwrite each other. Deleted vendors and rows are kept, marked deleted.
 // RATE: rupees per AED. A top-up with rupees paid sets it (rupees after commission / AED credited); "Adjust rate" sets
-// it by hand from a date. A row is valued at the rate in force on its date.
+// it by hand from a date. A row is valued at the rate in force on its date. A statement has no rupees column, but its
+// top-ups say it in words, "(PKR 500,000 @ 76.5)": that is read when the rupees paid were not typed in (rupeesPaid).
 // PRIVACY: only the last 4 digits of a card are stored; a statement's card column is dropped in the browser.
 // Server-only.
 
@@ -220,6 +221,17 @@ export function platformOf(desc: string): string {
 
 const byDate = (a: AedRow, b: AedRow) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.kind !== b.kind ? (a.kind === "credit" ? -1 : 1) : a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
 
+/** The rupees paid for a top-up: what was typed in, or else what its description says, as "(PKR 500,000 @ 76.5)". The
+ *  words count only when rupees / rate comes to the dirhams credited (within 1%), so a mistyped line sets no rate. */
+export function rupeesPaid(r: Pick<AedRow, "kind" | "pkr" | "desc" | "aed">): number | null {
+  if (r.kind !== "credit") return null;
+  if (r.pkr) return r.pkr;
+  const m = r.desc.match(/PKR\s*([\d,]+(?:\.\d+)?)\s*@\s*(\d+(?:\.\d+)?)/i);
+  if (!m) return null;
+  const paid = num(m[1]);
+  return paid > 0 && Math.abs(paid / Number(m[2]) - r.aed) <= r.aed * 0.01 ? Math.round(paid) : null;
+}
+
 /** The rate timeline of one vendor: hand rates and top-ups with rupees paid, oldest first. */
 function rateTimeline(vendor: AedVendor, rows: AedRow[], rates: AedRate[]) {
   const points: { d: string; at: string; rate: number }[] = [];
@@ -238,7 +250,7 @@ function rateOn(points: { d: string; rate: number }[], d: string): number | null
 
 /** One vendor's ledger, with the lines in [from, to] (either may be ""). */
 export function vendorSummary(doc: AedDoc, vendor: AedVendor, from: string, to: string, today: string): AedVendorSummary {
-  const rows = liveRows(doc.rows).filter((r) => r.vendor === vendor.id).sort(byDate);
+  const rows = liveRows(doc.rows).filter((r) => r.vendor === vendor.id).map((r) => ({ ...r, pkr: rupeesPaid(r) })).sort(byDate);
   const points = rateTimeline(vendor, rows, doc.rates);
   let balance = vendor.opening_aed;
   const all: AedLine[] = rows.map((r) => {

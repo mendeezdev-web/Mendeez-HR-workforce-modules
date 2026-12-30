@@ -32,6 +32,13 @@ function day(s: string | undefined): string | null {
   return dt.getUTCDate() === +m[1] && dt.getUTCMonth() === +m[2] - 1 ? dt.toISOString().slice(0, 10) : null;
 }
 
+// The example's own lines, compared by what they say and not how they are written: Excel saves "1 Dec 2026" as "1-Dec-26"
+// and 5000.00 as 5000.
+const lineKey = (d: string | null, desc: string, debit: number, credit: number) => [d, desc, debit, credit].join("|");
+const EXAMPLE_LINES = new Set(
+  parseCsv(AED_STATEMENT_EXAMPLE_CSV).slice(1).map((r) => lineKey(day(r[0]), r[1], money(r[4]), money(r[5]))),
+);
+
 export function readStatement(text: string): Read {
   const all = parseCsv(text);
   let hi = -1;
@@ -51,16 +58,27 @@ export function readStatement(text: string): Read {
   const lines: Line[] = [];
   let refused = 0;
   let examples = 0;
-  for (const r of all.slice(hi + 1)) {
-    if (!r.some((c) => String(c).trim())) continue;
-    if (cDesc >= 0 && String(r[cDesc] ?? "").trim().startsWith(AED_EXAMPLE_MARK + " ")) { examples++; continue; }
+  const unfinished: string[] = [];
+  for (const [i, r] of all.entries()) {
+    if (i <= hi || !r.some((c) => String(c).trim())) continue;
     const d = day(r[cDate]);
     const debit = money(r[cDr]);
     const credit = money(r[cCr]);
+    const said = cDesc >= 0 ? String(r[cDesc] ?? "").trim() : "";
+    // an example line left as it came is skipped; one with real figures typed in must get its real description too
+    if (said.startsWith(AED_EXAMPLE_MARK + " ")) {
+      if (EXAMPLE_LINES.has(lineKey(d, said, debit, credit))) examples++;
+      else unfinished.push(`line ${i + 1} ("${said.slice(0, 40)}")`);
+      continue;
+    }
     if (!d || (!debit && !credit) || (debit && credit)) { refused++; continue; }
     // only the last 4 digits of the card number are kept, so the full number never leaves this computer
     const card4 = cCard >= 0 ? String(r[cCard] ?? "").replace(/\D/g, "").slice(-4) : "";
     lines.push({ d, desc: cDesc >= 0 ? String(r[cDesc] ?? "").trim().slice(0, 80) : "", ref: cRef >= 0 ? String(r[cRef] ?? "").trim().slice(0, 40) : "", card4, debit, credit });
+  }
+  if (unfinished.length) {
+    const more = unfinished.length > 5 ? ` and ${unfinished.length - 5} more` : "";
+    return { error: `The description still starts with "${AED_EXAMPLE_MARK}" on ${unfinished.slice(0, 5).join(", ")}${more}. Type the real description there, save the file and choose it again. Nothing was added.` };
   }
   if (!lines.length && examples && !refused) return { error: "This file has only the example lines. Replace them with the lines from the vendor's statement." };
   if (!lines.length) return { error: `No line could be read${refused ? ` (${refused} refused: no date, or no amount)` : ""}.` };
