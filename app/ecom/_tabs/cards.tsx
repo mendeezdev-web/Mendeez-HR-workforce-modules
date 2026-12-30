@@ -1,6 +1,6 @@
 import { Info } from "@/components/info";
 import { ISO_DATE_STRICT_RE } from "@/lib/constants";
-import type { Store } from "@/lib/types";
+import type { AedVendorSummary, Store } from "@/lib/types";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,6 +14,8 @@ import { activeCards, canEnterCard, canManageCards, canReviewCard, cardLabel } f
 import { cardBalances, cardStore, readStore, summarize } from "@/lib/live/card-ledger";
 import { PayCardPicker } from "@/components/pay-cards";
 import { usdRates } from "@/lib/api/fx";
+import { liveVendors, readAed, toUsd, vendorSummary } from "@/lib/live/aed-vendors";
+import { pktToday } from "@/lib/services/dates";
 import { Notice } from "./tabs";
 
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -37,6 +39,45 @@ export function canSeeCardBalances(email: string) {
   return canOpen(email, "finance") || canOpen(email, "ecom");
 }
 
+/** The AED vendors' cards with their balance now, the same figures as the AED card vendors tab. null = could not be read. */
+async function vendorCards(): Promise<AedVendorSummary[] | null> {
+  try {
+    const { doc } = await readAed();
+    return liveVendors(doc).map((v) => vendorSummary(doc, v, "", "", pktToday()));
+  } catch {
+    return null;
+  }
+}
+
+/** One tile per vendor card; it opens the vendor. The vendors have their own dirham ledger, so they are not part of "All cards". */
+function VendorCards({ vendors, cur }: { vendors: AedVendorSummary[] | null; cur: Cur }) {
+  if (vendors && !vendors.length) return null;
+  const shown = (v: AedVendorSummary) =>
+    cur === "usd" ? usd(toUsd(v.balance)) : cur === "pkr" && v.rate ? pkr(v.balance * v.rate.rate) : aedFmt(v.balance);
+  return (
+    <section className="mt-4">
+      <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Vendor cards (AED)</h2>
+      {vendors ? (
+        <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {vendors.map((v) => (
+            <Link key={v.vendor.id} href={`/ecom?tab=aed&vendor=${v.vendor.id}`} className="group block rounded-xl">
+              <Card size="sm" className="h-full transition group-hover:ring-foreground/30">
+                <CardContent>
+                  <span className="block font-medium">{v.vendor.name} {v.vendor.card4 ? <span className="font-normal text-muted-foreground">••{v.vendor.card4}</span> : null}</span>
+                  <span className={`mt-1 block text-lg font-semibold tabular-nums ${v.balance < 0 ? "text-red-700" : ""}`}>{v.last || v.balance ? shown(v) : "—"}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {v.last || v.balance ? `${cur === "aed" ? "" : `${aedFmt(v.balance)}${cur === "pkr" ? (v.rate ? ` at Rs ${v.rate.rate.toFixed(2)}` : ", no rupee rate yet") : ""} · `}balance now${v.last ? `, last entry ${v.last}` : ""}` : "Nothing entered yet"}
+                  </span>
+                </CardContent>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      ) : <p className="mt-2 text-sm text-muted-foreground">The vendor cards could not be read just now. Reload the page in a minute.</p>}
+    </section>
+  );
+}
+
 // Card Balances: the dollar card that pays ad platforms and subscriptions. Reads the same ledger as /finance/card
 // (lib/live/card-ledger.ts) and shows the same summary, without its upload or answer forms. The e-commerce team enters
 // top-ups and spends here (CardEntriesPanel); finance reviews them, and uploads the sheet and answers unknown merchants
@@ -53,7 +94,7 @@ export async function CardsTab({ email, from, to, cur: curQ, card: cardQ, error,
   const f = from && ISO_DATE_STRICT_RE.test(from) ? from : "";
   const t = to && ISO_DATE_STRICT_RE.test(to) ? to : "";
   const cur: Cur = CURRENCIES.find((c) => c.key === curQ)?.key ?? "pkr";
-  const [whole, fx]: [Store, Awaited<ReturnType<typeof usdRates>>] = await Promise.all([readStore(), usdRates()]);
+  const [whole, fx, vendors]: [Store, Awaited<ReturnType<typeof usdRates>>, AedVendorSummary[] | null] = await Promise.all([readStore(), usdRates(), vendorCards()]);
   // one payment card chosen: the tiles, months and entries below are that card's only
   const picked = activeCards(whole.cards).find((c) => c.id === cardQ) ?? null;
   const store: Store = picked ? cardStore(whole, picked) : whole;
@@ -113,6 +154,7 @@ export async function CardsTab({ email, from, to, cur: curQ, card: cardQ, error,
         canManage={canManageCards(email)}
         back={curHref(cur)}
       />
+      <VendorCards vendors={vendors} cur={cur} />
 
       {!store.rows.length ? (
         <Notice>{picked ? `Nothing is entered on ${cardLabel(picked)} yet. Add its top-ups and spends below.` : "No card rows yet. Add the top-ups and spends below."}</Notice>
