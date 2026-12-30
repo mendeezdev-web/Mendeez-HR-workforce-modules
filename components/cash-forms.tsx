@@ -126,6 +126,7 @@ export function CashNotice({ flag }: { flag: string | undefined }) {
     nobill: ["red", "That bill is not in this shop's till figures since the 1st of last month. Check the number, or try after the next refresh."],
     override: ["red", "A different reward amount needs both the amount and the reason (at least 8 letters). Nothing was saved."],
     overridewho: ["red", "Only finance can record a reward amount different from the slab. Leave those two fields empty."],
+    giftcard: ["red", "Gift card bills do not earn a reward. Nothing was saved."],
     nonumber: ["red", "A bill in that purchase has no valid customer number in GTech, so it earns no staff till reward (rule from 1 December 2026). Nothing was saved."],
     noreward: ["red", "That purchase is below the lowest reward slab, so it earns no till reward."],
     paid: ["red", "The reward on that purchase is already recorded in full."],

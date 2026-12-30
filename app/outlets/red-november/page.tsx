@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import type { RetailSale, SaleShop } from "@/lib/types";
+import { BlockLoading } from "@/components/block-loading";
 import { NavMenu } from "@/components/nav-menu";
 import { FallbackNote } from "@/components/fallback-note";
 import { ReadMore } from "@/components/read-more";
@@ -57,7 +59,6 @@ export default async function OutletRedNovemberPage({ searchParams }: { searchPa
 
   return (
     <Shell title="Red November" email={email}>
-      <FallbackNote text={fallbackFor("red-november-tables")} />
       {shops.length > 1 ? (
         <div className="flex flex-wrap items-center gap-3">
           <NavMenu
@@ -80,7 +81,12 @@ export default async function OutletRedNovemberPage({ searchParams }: { searchPa
           <SaleByShop shops={data.shops} highlight={mine.code} />
         </>
       ) : null}
-      {chosen ? <TablesSection shop={chosen.code} /> : <p className="mt-8 text-sm text-muted-foreground">Pick a shop in the Shop menu to see its red tables.</p>}
+      {/* the tables load on their own, so the sales figures above never wait for them */}
+      {chosen ? (
+        <Suspense key={chosen.code} fallback={<BlockLoading label="Red tables" />}>
+          <TablesSection shop={chosen.code} />
+        </Suspense>
+      ) : <p className="mt-8 text-sm text-muted-foreground">Pick a shop in the Shop menu to see its red tables.</p>}
     </Shell>
   );
 }
@@ -89,7 +95,13 @@ export default async function OutletRedNovemberPage({ searchParams }: { searchPa
 // hidden until the stock count is ported (the legacy lock rule), and the warehouse incoming plan is not read live yet.
 async function TablesSection({ shop }: { shop: string }) {
   const tables = await getShopTables(shop);
-  if (!tables) return <p className="mt-8 text-sm text-muted-foreground">The Red November tables are not available right now. The note at the top says why.</p>;
+  if (!tables) {
+    return (
+      <div className="mt-8">
+        <FallbackNote text={fallbackFor("red-november-tables") || "The Red November tables are not available right now."} />
+      </div>
+    );
+  }
   return (
     <section className="mt-8">
       <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Your red tables</h2>

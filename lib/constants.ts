@@ -4032,7 +4032,8 @@ export const PWALK_DIGEST_LIVE_TTL_S = 120;
 
 export const RED_NOVEMBER_TABLES_FALLBACK_KEY = "red-november-tables";
 
-export const LIVE_MS = 5 * 60_000;
+/** How long the red tables are kept before they are read again. The schedule refreshes them with the stock feeds. */
+export const LIVE_MS = 15 * 60_000;
 
 export const RED_NOVEMBER_TABLES_RETRY_MS = 60_000;
 
@@ -4911,6 +4912,7 @@ export const PETTY_MESSAGES: Record<string, [tone: "red" | "emerald", text: stri
   slip: ["red", "The photo could not be stored, so nothing was saved. Try again, or save without the photo."],
   bill: ["red", "A staff till reward needs the bill number."],
   nobill: ["red", "That bill is not in this shop's till figures for this month. Check the number, or try after the next refresh. A bill from an earlier month is recorded by finance."],
+  giftcard: ["red", "Gift card bills do not earn a reward. Nothing was saved."],
   nonumber: ["red", "A bill in that purchase has no valid customer number in GTech, so it earns no staff till reward (rule from 1 December 2026). Nothing was saved."],
   noreward: ["red", "That purchase is below the lowest reward slab, so it earns no till reward."],
   paid: ["red", "The reward on that purchase is already recorded in full."],

@@ -34,21 +34,23 @@ function isDay(value: string) {
 
 type RewardPurchase = Awaited<ReturnType<typeof getBillsRecent>>["purchases"][number];
 type RewardLookup =
-  | { flag: "2" | "nobill"; purchase: null; owed: null }
+  | { flag: "2" | "nobill" | "giftcard"; purchase: null; owed: null }
   | { flag: "" | "nonumber" | "noreward" | "paid"; purchase: RewardPurchase; owed: { paid: number; due: number } };
 
 /** What one bill's purchase earns at this shop and what is still due on it. `flag` says why nothing can be paid ("" = it can). */
 export async function findReward(code: string, bill: string): Promise<RewardLookup> {
   let purchase: RewardPurchase | undefined;
   let book: CashDoc[] = [];
+  let gift = false;
   try {
     const bills = await getBillsRecent();
+    gift = bills.gift_bills.some((row) => row.loc === code && row.no.toUpperCase() === bill);
     purchase = bills.purchases.find((row) => row.loc === code && row.bills.some((b) => b.no.trim().toUpperCase() === bill));
     if (purchase) book = await listCashOfType(code, "expense");
   } catch {
     return { flag: "2", purchase: null, owed: null };
   }
-  if (!purchase) return { flag: "nobill", purchase: null, owed: null };
+  if (!purchase) return { flag: gift ? "giftcard" : "nobill", purchase: null, owed: null };
   const owed = rewardDue(
     { reward: purchase.reward, bills: purchase.bills.map((b) => b.no) },
     book.map((row) => {

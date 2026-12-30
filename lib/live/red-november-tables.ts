@@ -1,9 +1,10 @@
-import { BARCODE_RE, COLD_WAIT_MS, DESIGN_RE, LIVE_MS, NEVER_IN_SHOP, OFFER_RE, PHOTO_BATCH, PHOTO_HIT_MS, PHOTO_MISS_MS, PHOTO_ROUNDS, RED_NOVEMBER_TABLES_FALLBACK_KEY, RED_NOVEMBER_TABLES_RETRY_MS, SHOP_RE, photoCache } from "@/lib/constants";
+import { BARCODE_RE, COLD_WAIT_MS, DESIGN_RE, LIVE_MS, NEVER_IN_SHOP, OFFER_RE, PHOTO_BATCH, PHOTO_HIT_MS, PHOTO_MISS_MS, PHOTO_ROUNDS, RED_NOVEMBER_TABLES_FALLBACK_KEY, RED_NOVEMBER_TABLES_RETRY_MS, SERVE_STALE, SHOP_RE, photoCache } from "@/lib/constants";
 import type { LiveData, LiveDesign, OfferBook, RedNovemberTablesRow, SaleSetup, ShopTables, TableGroup, TableItem } from "@/lib/types";
 import { dbConfigured, getPool } from "@/lib/api/gtech";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { readAppConfig } from "@/lib/live/app-config";
 import { clearFallback, markFallback } from "@/lib/live/fallback-state";
+import { cached } from "@/lib/services/cache";
 import { sqlText } from "@/lib/services/sql";
 import { userMessage } from "@/lib/services/errors";
 
@@ -17,8 +18,8 @@ import { userMessage } from "@/lib/services/errors";
 //   - photos: Shopify featured image per barcode, SHOPIFY_API_KEY. A design with no photo shows "no photo".
 //   - incoming: not read. The warehouse push plan has no live source in the new app yet, so "coming" is always 0.
 //
-// getShopTables is async. A stale or missing live copy starts a background rebuild; the render that asks gets the last
-// good live copy, or waits up to 45 seconds on a cold start. With no live copy it returns null and marks why.
+// getShopTables answers from the saved feed (getRedTables): an out-of-date copy is shown while a new one is built behind
+// the page. Only with no copy at all does it wait, up to 45 seconds; then it returns null and marks why.
 //
 // Shop quantities are NOT returned: the legacy stock-count lock hides them, and the new app has no stock count yet.
 // Offers that never go on a shop floor (online-only and held stock) are left out, as in the legacy app.
@@ -27,8 +28,7 @@ import { userMessage } from "@/lib/services/errors";
 // shown as a generic reason, so raw GTech or Shopify error text never reaches the page.
 class PlainError extends Error {}
 
-let live: { at: number; data: LiveData } | null = null;
-let building: Promise<void> | null = null;
+// the last failure this server saw with no copy to show: not tried again for RED_NOVEMBER_TABLES_RETRY_MS
 let failedAt = 0;
 let failure = "";
 
@@ -165,34 +165,13 @@ async function buildLive(): Promise<LiveData> {
   return { built: pktNow().slice(0, 16).replace("T", " "), launch, offerNames, designs: out, shopQty };
 }
 
-function startRebuild() {
-  if (building || Date.now() - failedAt < RED_NOVEMBER_TABLES_RETRY_MS || !dbConfigured()) return;
-  building = buildLive()
-    .then((data) => {
-      live = { at: Date.now(), data };
-      failure = "";
-      clearFallback(RED_NOVEMBER_TABLES_FALLBACK_KEY);
-    })
-    .catch((e) => {
-      live = null;
-      failedAt = Date.now();
-      failure = e instanceof PlainError ? e.message : "the GTech pull did not finish";
-      console.error(`[red-november-tables] live build failed: ${errText(e)}`);
-    })
-    .finally(() => {
-      building = null;
-    });
-}
-
-function liveCopy(): LiveData | null {
-  if (!live || Date.now() - live.at >= LIVE_MS) startRebuild();
-  return live ? live.data : null;
-}
-
-function unavailableReason() {
-  if (!dbConfigured()) return "the GTech SQL login is not set";
-  if (failure) return failure;
-  return "the GTech pull has not finished";
+/**
+ * Every shop's red tables in one feed: about 30 s to build (GTech stock, then a Shopify photo per design). It keeps a
+ * saved copy that the schedule refreshes (lib/cron/feed-schedule.ts), so a server that has just started reads that copy
+ * instead of building it while someone waits.
+ */
+export function getRedTables(): Promise<LiveData> {
+  return cached("red-november-tables:v1", LIVE_MS / 1000, buildLive, SERVE_STALE);
 }
 
 function liveRows(data: LiveData, shopCode: string): RedNovemberTablesRow[] {
@@ -238,19 +217,27 @@ function toTables(rows: RedNovemberTablesRow[], names: Record<string, string>, g
 }
 
 export async function getShopTables(shopCode: string): Promise<ShopTables | null> {
-  if (!live && (building || Date.now() - failedAt >= RED_NOVEMBER_TABLES_RETRY_MS)) {
-    startRebuild();
-    if (building) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([building, new Promise<void>((resolve) => (timer = setTimeout(resolve, COLD_WAIT_MS)))]);
-      if (timer) clearTimeout(timer);
+  let reason = "";
+  if (!dbConfigured()) reason = "the GTech SQL login is not set";
+  else if (Date.now() - failedAt < RED_NOVEMBER_TABLES_RETRY_MS) reason = failure;
+  else {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const data = await Promise.race([getRedTables(), new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), COLD_WAIT_MS)))]);
+      if (data) {
+        clearFallback(RED_NOVEMBER_TABLES_FALLBACK_KEY);
+        return toTables(liveRows(data, shopCode), data.offerNames, data.built, data.launch);
+      }
+      reason = "the GTech pull has not finished"; // it keeps running, and the next visit gets its result
+    } catch (e) {
+      failedAt = Date.now();
+      failure = e instanceof PlainError ? e.message : "the GTech pull did not finish";
+      reason = failure;
+      console.error(`[red-november-tables] live build failed: ${errText(e)}`);
+    } finally {
+      clearTimeout(timer);
     }
   }
-  const current = liveCopy();
-  if (current) return toTables(liveRows(current, shopCode), current.offerNames, current.built, current.launch);
-  markFallback(
-    RED_NOVEMBER_TABLES_FALLBACK_KEY,
-    `Live Red November tables are not available (${unavailableReason()}). Nothing is shown until the live build works.`,
-  );
+  markFallback(RED_NOVEMBER_TABLES_FALLBACK_KEY, `Live Red November tables are not available (${reason}). Nothing is shown until the live build works.`);
   return null;
 }
