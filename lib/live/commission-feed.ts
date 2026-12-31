@@ -12,6 +12,7 @@ import { listRosterMonths } from "@/lib/records/roster";
 import { sqlText } from "@/lib/services/sql";
 import { monthUsable, payMonth, pakistanNow } from "@/lib/cron/promote-month";
 import { splitTarget } from "@/lib/month-targets";
+import { latestSavedBefore } from "@/lib/roster-placement";
 
 /**
  * Commission v2 - the port of finance-dashboard/tools/refresh_commission_v2.ps1, which wrote
@@ -658,7 +659,8 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
   // The saved roster placements (app_roster_months). A failed read throws, so pay is never worked out without them.
   const overrides: Record<string, unknown> = { months: await listRosterMonths() };
   const overrideMonths = (overrides.months || {}) as Record<string, RawRecord>;
-  const override = overrideMonths[activeKey] || null;
+  // A month with no saved roster uses the latest earlier saved month, as the roster and target pages do.
+  const override = overrideMonths[activeKey]?.shops ? overrideMonths[activeKey] : overrideMonths[latestSavedBefore(overrideMonths, activeKey)] || null;
   const overrideShops = override && override.shops && typeof override.shops === "object" ? (override.shops as Record<string, RawRecord>) : null;
   if (overrideShops) {
     // Clear every overridden shop's default people first, then place the roster's people. Doing both per shop

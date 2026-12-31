@@ -8,10 +8,11 @@ import type { CommissionTerritory } from "@/lib/types";
 const shopCode = (tail: string) => november.targets.months["2026-11"].retail.stores.find((s) => s.code.endsWith(tail))!.code;
 type Closed = [string, string, number, number | null, number, number];
 const asked: string[] = [];
+let rosterMonth = "2026-11";
 
 vi.mock("@/lib/live/targets-config", () => ({ readTargetsConfig: async () => structuredClone(november.targets) }));
 vi.mock("@/lib/live/app-config", () => ({ readAppConfig: async (key: string) => structuredClone(key === "bounty_plan" ? november.bounty_plan : november.rm_pay) }));
-vi.mock("@/lib/records/roster", () => ({ listRosterMonths: async () => ({ "2026-11": structuredClone(november.roster) }) }));
+vi.mock("@/lib/records/roster", () => ({ listRosterMonths: async () => ({ [rosterMonth]: structuredClone(november.roster) }) }));
 vi.mock("@/lib/live/retail-people-feed", () => ({ getRetailPeople: async () => ({ people: [] }) }));
 vi.mock("@/lib/api/gtech", () => ({
   getPool: async () => null,
@@ -68,5 +69,14 @@ describe("closed November 2026, worked out again", () => {
   it("asks GTech only for what the pay needs", () => {
     expect(asked).toHaveLength(1);
     expect(asked[0].split(";").filter((q) => /SELECT/i.test(q))).toHaveLength(4);
+  });
+
+  it("uses the last saved roster when the month has none of its own, and never a later one", async () => {
+    rosterMonth = "2026-10";
+    const carried = await replayCommissionMonth("2026-11");
+    expect(carried.feed.staff).toEqual(feed.staff);
+    expect(carried.feed.managers).toEqual(feed.managers);
+    rosterMonth = "2026-12";
+    expect((await replayCommissionMonth("2026-11")).feed.managers).toEqual([]);
   });
 });
