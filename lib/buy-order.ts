@@ -6,7 +6,7 @@
 // A draft is what planning enters in GTech by hand; the next open-orders feed shows it as a real order. Nothing here
 // writes to GTech.
 
-import type { PoDraft, PoDraftLine, PoDraftsDoc, PoDraftStatus } from "@/lib/types";
+import type { PoDraft, PoDraftLine, PoDraftsDoc, PoDraftStatus, PoLineInput } from "@/lib/types";
 
 export const DRAFT_STATUSES = ["draft", "sent", "received", "cancelled"] as const;
 
@@ -60,8 +60,8 @@ export function draftsDoc(raw: unknown): PoDraftsDoc {
   return { ...r, drafts, next_id: Math.max(Number(r.next_id) || 1, top + 1) };
 }
 
-type Who = { by: string; byName: string; at: string };
-type Result = { ok: true; doc: PoDraftsDoc; id: string } | { ok: false; error: string };
+export type Who = { by: string; byName: string; at: string };
+export type Result = { ok: true; doc: PoDraftsDoc; id: string } | { ok: false; error: string };
 
 const costOf = (lines: PoDraftLine[]) => Math.round(lines.reduce((a, l) => a + l.pcs * l.cost_each, 0));
 const pcsOf = (lines: PoDraftLine[]) => lines.reduce((a, l) => a + l.pcs, 0);
@@ -72,7 +72,7 @@ const pcsOf = (lines: PoDraftLine[]) => lines.reduce((a, l) => a + l.pcs, 0);
  */
 export function addDraftLine(
   doc: PoDraftsDoc,
-  input: { supplier: string; cat: string; pcs: number; sizes: { size: string; pieces: number }[]; cost_each: number; moq_note: string | null; need: number; lead: number; cover: number | null; note: string },
+  input: PoLineInput,
   who: Who,
 ): Result {
   const supplier = input.supplier.trim().slice(0, 80);
@@ -101,6 +101,8 @@ export function addDraftLine(
     next.drafts.push(draft);
   }
   draft.lines = [...draft.lines.filter((l) => l.cat !== cat), line];
+  // Ata approved the order without this line
+  delete draft.ok;
   if (input.note.trim()) draft.note = input.note.trim().slice(0, 300);
   draft.pcs = pcsOf(draft.lines);
   draft.cost = costOf(draft.lines);

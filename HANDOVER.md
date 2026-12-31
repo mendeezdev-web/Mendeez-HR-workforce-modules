@@ -63,7 +63,7 @@ Tables below are in Supabase. "Setting" is a document in the table `app_config`.
 | `outlets:cash` | Shop cash book, petty box, reward checks, slips. `outlets:petty` means the same. `outlets` closes this too | `app_shop_cash_entries`, `app_cash_slips` | `shop_cash_records` | Slips: stock counts, special discounts, admin expense receipts |
 | `warehouse` | Answers to demands, transport trips, bills and rates | `app_demands`, `app_transport_trips`, `app_transport_bills`; setting | `transport_entries`, `transport_bills`, `transport_rates` | Demands: `outlets` |
 | `production` | Complaints, purchase order decisions | `app_complaints`, `app_po_decisions` | `po_decisions` | |
-| `planning` | Price plan, bounty plan, buy list, push plan, open order answers | Settings | `bounty_plan`, `po_drafts`, `po_confirmations`, `buy_policy` | |
+| `planning` | Price plan, bounty plan, buy list and what is asked of Ata, push plan, open order answers | Settings; buying: `po_drafts` (orders and requests), `buy_policy` (the open-to-buy), `buy_send_limit` (Ata's private amount: only Ata sees it, and it is not on `/config`) | `bounty_plan`, `po_drafts`, `po_confirmations`, `buy_policy` | Ata's decisions, from the CEO page |
 | `audit` | Nothing. Counts are saved under `outlets` | | `audit_desk_log` | |
 | `approvals` | Approvals and purchase order sign-off | `app_approvals` | | |
 | `ceo` | Ata's decision on targets, questions, brief, finance adjustments, discount reviews | Settings `targets`, `ceo_decisions`; `app_ceo_notes`, `app_finance_inputs` | `ceo_decisions` | Targets: `retail`, `outlets`. Inputs: `finance` |

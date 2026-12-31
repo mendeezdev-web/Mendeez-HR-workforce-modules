@@ -22,6 +22,7 @@ import { ExpenseReceipt } from "@/components/expense-receipt";
 import { LedgerWarning } from "@/components/ledger-warning";
 import { ProfitAdjustment } from "@/components/profit-adjustment";
 import { glConfigured } from "@/lib/api/gl";
+import { BuyAsks } from "./_buy-asks";
 import { TargetBanner } from "./_target-banner";
 import { CeoTabs } from "./_tabs";
 import { FeedStrip } from "@/components/feed-strip";
@@ -48,7 +49,7 @@ function pktTime(iso: string) {
   return new Date(Date.parse(iso) + 5 * 3600_000).toISOString().slice(0, 16).replace("T", " ") + " PKT";
 }
 
-export default async function CeoPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; note?: string; brief?: string; ok?: string; adj?: string }> }) {
+export default async function CeoPage({ searchParams }: { searchParams: Promise<{ e?: string; page?: string; note?: string; brief?: string; ok?: string; adj?: string; buy?: string }> }) {
   const email = await requireModule("ceo");
   const q = await searchParams;
   let error = "";
@@ -154,6 +155,9 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
           </Card>
         </section>
       ) : null}
+      <Suspense fallback={null}>
+        <BuyAsks email={email} flag={q.buy} />
+      </Suspense>
       {specials ? (
         <Card className="mt-4 py-0">
           <CardContent className="px-4 py-3">

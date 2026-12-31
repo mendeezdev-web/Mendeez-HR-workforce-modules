@@ -6724,11 +6724,23 @@ export const PO_DRAFTS_KEY = "po_drafts";
 
 export const BUY_POLICY_KEY = "buy_policy";
 
-/** Who sets the open-to-buy ceiling: the owner and the tech admin, as the live dashboard's admins. */
+/** Orders above this amount need Ata before they are sent. Only Ata sees it, so it is not in CONFIG_KEYS (the /config editor). */
+export const BUY_SEND_LIMIT_KEY = "buy_send_limit";
+
+/** The message after a save on the Buy tab or a decision on the CEO page; any other `ok` names what was saved. */
+export const BUY_OKS: Record<string, string> = {
+  "open-to-buy": "The open-to-buy is saved.",
+  "send-limit": "Your amount is saved.",
+  removed: "The line is out of the draft.",
+  asked: "Sent to Ata. Nothing is ordered until Ata approves it.",
+  withdrawn: "The request to Ata is withdrawn.",
+  approved: "Approved. Planning can now mark the order as sent.",
+  declined: "Declined. Planning sees your reason.",
+};
 
 export const BUY_ERRORS: Record<string, string> = {
   who: "Only planning can draft orders. Nothing was saved.",
-  policy: "Only the owner or the tech admin can set the open-to-buy. Nothing was saved.",
+  policy: "Only Ata can set this. Nothing was saved.",
   cat: "That category is not on the buy list any more. Nothing was saved.",
   supplier: "Choose the supplier for this order.",
   pcs: "Enter how many pieces to order, a whole number above zero.",
@@ -6736,8 +6748,18 @@ export const BUY_ERRORS: Record<string, string> = {
   locked: "That draft has been sent, so its lines cannot be changed. Nothing was saved.",
   move: "A draft cannot go to that status from where it is now. Nothing was saved.",
   status: "Choose sent, received, cancelled or back to draft.",
-  amount: "The open-to-buy must be a whole number of rupees, or blank for not set.",
-  changed: "Someone saved the drafts at the same moment. Nothing was saved: try again.",
+  amount: "The amount must be a whole number of rupees, or blank for not set.",
+  over: "This would pass the open-to-buy, so nothing was saved. To ask Ata, add it again and write the reason (at least 5 letters).",
+  nocost: "The cost of this category is not known, so it cannot be checked against the open-to-buy. Nothing was saved. To ask Ata, add it again and write the reason (at least 5 letters).",
+  "needs-ata": "This order needs Ata before it can be sent. Write the reason next to it and press Ask Ata.",
+  reason: "Write the reason for Ata (at least 5 letters). Nothing was sent.",
+  noneed: "This order does not need Ata. Press Mark sent.",
+  own: "You cannot approve your own order. Nothing was saved. Somebody in planning has to ask for it, or you change the open-to-buy first.",
+  ata: "Only Ata decides this. Nothing was saved.",
+  why: "Say why it is declined (at least 3 letters).",
+  asked: "That request is no longer waiting, or its order has changed status. Look again.",
+  moved: "The orders changed since you opened the page, so nothing was approved. Look at the new figures and decide again.",
+  changed: "Someone saved the orders at the same moment. Nothing was saved: try again.",
   save: "The save failed. Nothing was changed. Try again.",
 };
 

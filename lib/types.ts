@@ -9745,9 +9745,56 @@ export type PoDraft = {
   by_name?: string;
   status_at?: string;
   status_by?: string;
+  /** Ata said yes to this order as it stands. Adding a line takes it away. */
+  ok?: { by: string; at: string };
 };
 
-export type PoDraftsDoc = { drafts: PoDraft[]; next_id: number; [key: string]: unknown };
+export type PoDraftsDoc = { drafts: PoDraft[]; next_id: number; asks?: BuyAsk[]; [key: string]: unknown };
+
+// ---- the open-to-buy as a limit (lib/buy-limit, lib/live/buy-limits) ----
+
+/** One category for a supplier's draft, as addDraftLine takes it. */
+export type PoLineInput = { supplier: string; cat: string; pcs: number; sizes: { size: string; pieces: number }[]; cost_each: number; moq_note: string | null; need: number; lead: number; cover: number | null; note: string };
+
+/** What Ata is asked: to let a line in that passes the open-to-buy ("line"), or to let a draft be sent ("send"). */
+export type BuyAsk = {
+  id: string;
+  kind: "line" | "send";
+  /** kind "line": what is added once Ata approves */
+  line?: PoLineInput;
+  /** kind "send": the draft */
+  draft?: string;
+  reason: string;
+  by: string;
+  by_name: string;
+  at: string;
+  status: "waiting" | "approved" | "declined" | "withdrawn";
+  decided_by?: string;
+  decided_at?: string;
+  /** Ata's words */
+  note?: string;
+};
+
+/** Both null when not set. sendLimit is private to Ata: it never leaves the server for anybody else. */
+export type BuyLimits = { ceiling: number | null; sendLimit: number | null };
+
+/** What an ask does if approved now: the order's cost and the total drafted and sent. `print` tells whether that changed. */
+export type BuyAskEffect = { draft: string; supplier: string; lines: PoDraftLine[]; cost: number; total: number; print: string };
+
+/** The orders part of the Buy tab, for one person. */
+export type BuyDesk = {
+  drafts: PoDraft[];
+  asks: BuyAsk[];
+  /** this month's ceiling; null = not set, so there is no limit */
+  ceiling: number | null;
+  month: string;
+  /** the last ceiling, when it was set for an earlier month */
+  earlier: { month: string; amount: number } | null;
+  /** drafts that need Ata before they are sent */
+  needsAta: string[];
+  /** Ata only; left out for everybody else */
+  sendLimit?: number | null;
+};
 
 // ---- admin expenses (lib/services/admin-expenses) ----
 

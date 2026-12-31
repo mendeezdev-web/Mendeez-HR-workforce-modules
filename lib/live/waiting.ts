@@ -8,6 +8,8 @@ import { getEscalations } from "@/lib/live/escalations";
 import { logSummary } from "@/lib/live/special-discount";
 import { readTargetsConfig } from "@/lib/live/targets-config";
 import { soon } from "@/lib/live/today";
+import { buyAsksForAta } from "@/lib/live/buy-limits";
+import { isCeoApprover } from "@/lib/powers";
 import { approvesExpenses, waitingEntries } from "@/lib/services/admin-expenses";
 import { monthStart, pktToday } from "@/lib/services/dates";
 import { approvesPettySheets, listPettySheets } from "@/lib/services/petty-sheets";
@@ -22,6 +24,8 @@ export type WaitingInput = {
   proposed?: string[];
   expenses?: Pick<AdminExpense, "amount">[] | null;
   petty?: Pick<PettySheet, "total">[] | null;
+  /** buying orders that wait for Ata */
+  buying?: number | null;
   specials?: { waiting: number; amount: number } | null;
   escalations?: { items: { key: string; title: string; detail: string; href: string }[]; unread: string[] } | null;
 };
@@ -49,6 +53,9 @@ export function waitingLines(input: WaitingInput): Waiting {
   read(input.petty, "petty cash sheets", (rows) => {
     if (rows.length) lines.push({ key: "petty", title: `${rows.length} petty cash sheet${rows.length === 1 ? "" : "s"} to approve`, detail: `Rs ${pkr.format(rows.reduce((sum, row) => sum + row.total, 0))}`, href: "/admin-desk/petty-cash" });
   });
+  read(input.buying, "buying orders", (n) => {
+    if (n) lines.push({ key: "buying", title: `${n} buying order${n === 1 ? "" : "s"} to approve`, detail: "Planning wrote a reason for each", href: "/ceo#buying" });
+  });
   read(input.specials, "special discounts", (sum) => {
     if (sum.waiting) lines.push({ key: "specials", title: `${sum.waiting} special discount${sum.waiting === 1 ? "" : "s"} to review`, detail: `Rs ${pkr.format(sum.amount)} given this month`, href: "/outlets/special-discount" });
   });
@@ -66,12 +73,13 @@ export async function getWaiting(email: string): Promise<Waiting | null> {
   const petty = approvesPettySheets(email);
   if (!ceo && !expenses && !petty) return null;
   const today = pktToday();
-  const [targets, waiting, sheets, specials, escalations] = await Promise.all([
+  const [targets, waiting, sheets, buying, specials, escalations] = await Promise.all([
     ceo ? soon(readTargetsConfig()) : undefined,
     expenses ? soon(waitingEntries()) : undefined,
     petty ? soon(listPettySheets()).then((list) => list?.filter((sheet) => sheet.status === "waiting") ?? null) : undefined,
+    ceo && isCeoApprover(email) ? soon(buyAsksForAta().then((b) => b.list.length)) : undefined,
     ceo ? soon(logSummary(today.slice(0, 7))) : undefined,
     ceo ? soon(getEscalations()) : undefined,
   ]);
-  return waitingLines({ today, ceo, targets: targets && ((targets.months || {}) as Months), proposed: Object.keys(targets?.proposed || {}), expenses: waiting, petty: sheets, specials, escalations });
+  return waitingLines({ today, ceo, targets: targets && ((targets.months || {}) as Months), proposed: Object.keys(targets?.proposed || {}), expenses: waiting, petty: sheets, buying, specials, escalations });
 }
