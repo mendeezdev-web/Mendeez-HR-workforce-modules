@@ -10303,3 +10303,67 @@ export type CheckLine = { key: "cash" | "dsr" | "walk" | "count" | "demand" | "t
 
 export type WaitingLine = { key: string; title: string; detail: string; href: string };
 export type Waiting = { lines: WaitingLine[]; more: number; unread: string[]; ceo: boolean };
+
+// ---- company target and its split over the shops (lib/projection/board.ts) ----
+
+export type BoardPlan = { months: Record<string, { total: number; by: string; at: string }>; updated?: string };
+
+/** One line of the split: a shop, or Online. Null means the figure could not be read. */
+export type SplitLine = {
+  code: string;
+  /** the suggestion for the month */
+  past: number | null;
+  /** the average of the best full months of the last twelve */
+  best: number | null;
+  /** fast and medium pieces in the shop now, and the pieces a month at the suggestion needs */
+  units: number | null;
+  need: number | null;
+};
+export type BoardSplit = { shares: Record<string, number>; leftOut: string[]; noStock: string[]; shortOfStock: string[] };
+
+export type SuggestionMonth = {
+  rec: number;
+  low: number;
+  high: number;
+  A: number | null;
+  B: number | null;
+  smly: number | null;
+  trend_raw?: number | null;
+  rate90_per_day?: number | null;
+  eid?: { extra: number } | null;
+  stock?: { asp: number | null; units_fast_medium: number } | null;
+};
+/** The parts of the projection the targets page reads. */
+export type SuggestionDoc = {
+  last_complete_month: string;
+  stores: { code: string; name: string; history: Record<string, number>; months: Record<string, SuggestionMonth | undefined> }[];
+  ecom: { history: Record<string, number>; trend_raw: number | null; rate_per_day: number; months: Record<string, SuggestionMonth | undefined> } | null;
+};
+
+export type TargetReviewRow = {
+  code: string;
+  name: string;
+  share: number | null;
+  /** how far the share is from the suggestion, in % */
+  gap: number | null;
+  rec: number | null;
+  low: number | null;
+  high: number | null;
+  /** the target of the last approved month before this one */
+  last: number | null;
+  /** the approved target of the month itself */
+  approved: number | null;
+  proposed: number | null;
+  sold: number | null;
+  soldPct: number | null;
+  cover: number | null;
+  flags: string[];
+  why: string;
+};
+export type TargetReview = {
+  rows: TargetReviewRow[];
+  split: BoardSplit | null;
+  lastMonth: string;
+  /** the day the suggestion was frozen, or empty when it is worked out live */
+  frozenOn: string;
+};

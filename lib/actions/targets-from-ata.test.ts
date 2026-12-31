@@ -19,6 +19,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/access", () => ({
   requireModule: async () => s.me,
+  requireFinanceWrite: async () => s.me,
   canOpen: (email: string, id: string) => id !== "ceo" || email !== "retail-head@example.com",
   person: (email: string) => ({ role: email === "retail-head@example.com" ? "retail" : "techmaster" }),
   shopLock: () => "",
@@ -49,6 +50,7 @@ vi.mock("@/lib/api/gtech", () => ({
 
 const { saveMonthTargets } = await import("./month-targets");
 const { saveOutletTarget } = await import("./outlets");
+const { saveBoardPlan } = await import("./board-plan");
 const { approvePlan, approveSetMonth, decideProposal } = await import("./ceo-targets");
 const { getCommissionV2 } = await import("@/lib/live/commission-feed");
 const { planPromotion } = await import("@/lib/cron/promote-month");
@@ -124,6 +126,17 @@ describe("a target saved by the retail head", () => {
     expect((await pay()).staff[0]).toMatchObject({ target: 900_000, head_office: 9000 });
     expect(targets().months!["2026-12"]).toMatchObject({ approved: true, approved_by: ATA });
     expect(targets().proposed).toEqual({});
+  });
+});
+
+describe("the company total Shoaib enters", () => {
+  it("changes no target, no pay and nothing the job on the 1st does", async () => {
+    s.me = "finance1@mendeez.com";
+    const [doc, paid, promoted] = [structuredClone(targets()), await pay(), promotion()];
+    expect(await run(saveBoardPlan, { seen: "", "total.2026-12": "90000000", "total.2027-01": "80000000" })).toContain("ok=1");
+    expect(targets()).toEqual(doc);
+    expect(await pay()).toEqual(paid);
+    expect(promotion()).toEqual(promoted);
   });
 });
 

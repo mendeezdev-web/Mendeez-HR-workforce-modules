@@ -7043,3 +7043,29 @@ export const DEMAND_BEFORE = "18:00";
 export const WAITING_MAX = 5;
 /** From this day of the month, next month's targets are expected to be approved (as the CEO page's banner). */
 export const TARGETS_DUE_DAY = 15;
+
+// ---- company target and its split over the shops (lib/projection/board.ts) ----
+
+/** The company total a month, typed by the finance head. Kept apart from "targets": no pay, commission or job reads it. */
+export const BOARD_PLAN_KEY = "board_plan";
+export const BOARD_PLAN_PAGE = "/finance/company-target";
+/** This month and the eleven after it can be typed. A finished month cannot. */
+export const BOARD_MONTHS = 12;
+/** A smaller total is a slip (typed in thousands or millions), so it is refused. */
+export const BOARD_MIN = 1_000_000;
+/** The code of the Online line beside the shop codes. */
+export const ONLINE_LINE = "ecom";
+/**
+ * How the company total is split: this much by the suggestion, this much by the average of the best full months. A shop
+ * short of stock gets less, but never under `stock_floor` of what it would have had.
+ */
+export const BOARD_SPLIT = { past: 0.7, potential: 0.3, best_months: 3, stock_floor: 0.5 };
+/** The company share is flagged when it is further than this from the suggestion. */
+export const BOARD_GAP_PCT = 10;
+
+export const BOARD_PLAN_ERRORS: Record<string, string> = {
+  who: "Only Shoaib enters the company target. Nothing was saved.",
+  same: "These are the totals already saved. Nothing was changed.",
+  changed: "Someone saved the totals after you opened this page. Nothing was saved. Check the numbers and try again.",
+  save: "The save failed. Nothing was changed. Try again.",
+};
