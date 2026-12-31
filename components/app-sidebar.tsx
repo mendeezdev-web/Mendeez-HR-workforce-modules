@@ -2,7 +2,7 @@
 
 import { NAV_CHILDREN, NAV_GROUPS, SPINNER } from "@/lib/constants";
 import type { AppSidebarItem } from "@/lib/types";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight, Circle, LogOut, MessageSquarePlus } from "lucide-react";
@@ -26,6 +26,7 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   SidebarRail,
+  useSidebar,
 } from "@/components/ui/sidebar";
 
 // Shows the menu icon, or a spinner while the link you clicked is loading.
@@ -65,10 +66,16 @@ function initials(name: string) {
 
 export function AppSidebar({ email, name = "", items }: { email: string; name?: string; items: AppSidebarItem[] }) {
   const pathname = usePathname();
+  const { setOpenMobile } = useSidebar();
+  // on a phone the menu covers the page, so it closes when a link is tapped
+  const close = () => setOpenMobile(false);
   const byId = new Map(items.map((item) => [item.id, item]));
+  const pagesOf = (item: AppSidebarItem) => (NAV_CHILDREN[item.id] ?? []).filter((child) => !item.hide?.includes(child.href));
+  // the screen that lists this very page comes first: the uploader's address is under E-com Ops, its link is not
   const here =
-    items.find((item) => NAV_CHILDREN[item.id]?.length && isCurrent(pathname, item.href))?.id ??
-    items.find((item) => NAV_CHILDREN[item.id]?.some((child) => isCurrent(pathname, child.href)))?.id ??
+    items.find((item) => pagesOf(item).some((child) => child.href === pathname))?.id ??
+    items.find((item) => pagesOf(item).length && isCurrent(pathname, item.href))?.id ??
+    items.find((item) => pagesOf(item).some((child) => isCurrent(pathname, child.href)))?.id ??
     "";
   const [picked, setPicked] = useState("");
   const feedbackHere = isCurrent(pathname, "/feedback");
@@ -79,7 +86,7 @@ export function AppSidebar({ email, name = "", items }: { email: string; name?: 
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="border-b border-sidebar-border px-4 py-4">
-        <Link href="/" className="flex h-8 items-center">
+        <Link href="/" onClick={close} className="flex h-8 items-center">
           <img
             src="/brand/logo.png"
             alt="Mendeez"
@@ -106,7 +113,7 @@ export function AppSidebar({ email, name = "", items }: { email: string; name?: 
                 <SidebarMenu>
                   {links.map((item) => {
                     const Icon = NAV_ICONS[item.id] ?? Circle;
-                    const children = (NAV_CHILDREN[item.id] ?? []).filter((child) => !item.hide?.includes(child.href));
+                    const children = pagesOf(item);
                     const active = isCurrent(pathname, item.href);
                     const open = children.length > 0 && openId === item.id;
                     return (
@@ -114,7 +121,10 @@ export function AppSidebar({ email, name = "", items }: { email: string; name?: 
                         <SidebarMenuButton
                           tooltip={item.title}
                           isActive={active}
-                          onClick={children.length ? () => setPicked(item.id) : undefined}
+                          onClick={() => {
+                            if (children.length) setPicked(item.id);
+                            close();
+                          }}
                           className={cn(
                             // the stock hover turns the row near-white and the label near-white with it;
                             // keep a quiet grey wash and leave the text colour alone
@@ -145,26 +155,31 @@ export function AppSidebar({ email, name = "", items }: { email: string; name?: 
                         ) : null}
                         {open ? (
                           <SidebarMenuSub>
-                            {children.map((child) => {
+                            {children.map((child, index) => {
                               const current = pathname === child.href.split("?")[0];
                               return (
-                                <SidebarMenuSubItem key={child.href}>
-                                  <SidebarMenuSubButton
-                                    isActive={current}
-                                    className={cn(
-                                      "hover:text-sidebar-foreground!",
-                                      // the child you are on keeps a tinted row so it stays obvious,
-                                      // and it still darkens on hover instead of sitting flat
-                                      current
-                                        ? "bg-foreground/10! hover:bg-foreground/15!"
-                                        : "hover:bg-foreground/5!",
-                                    )}
-                                    render={<Link href={carryQuery(item.href, child.href)} />}
-                                  >
-                                    <span>{child.title}</span>
-                                    <PendingDot />
-                                  </SidebarMenuSubButton>
-                                </SidebarMenuSubItem>
+                                <Fragment key={child.href}>
+                                  {child.section && child.section !== children[index - 1]?.section ? (
+                                    <li className="px-2 pt-2 text-xs text-muted-foreground">{child.section}</li>
+                                  ) : null}
+                                  <SidebarMenuSubItem>
+                                    <SidebarMenuSubButton
+                                      isActive={current}
+                                      className={cn(
+                                        "hover:text-sidebar-foreground!",
+                                        // the child you are on keeps a tinted row so it stays obvious,
+                                        // and it still darkens on hover instead of sitting flat
+                                        current
+                                          ? "bg-foreground/10! hover:bg-foreground/15!"
+                                          : "hover:bg-foreground/5!",
+                                      )}
+                                      render={<Link href={carryQuery(item.href, child.href)} onClick={close} />}
+                                    >
+                                      <span>{child.title}</span>
+                                      <PendingDot />
+                                    </SidebarMenuSubButton>
+                                  </SidebarMenuSubItem>
+                                </Fragment>
                               );
                             })}
                           </SidebarMenuSub>
@@ -182,22 +197,23 @@ export function AppSidebar({ email, name = "", items }: { email: string; name?: 
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              tooltip="Send feedback"
+              tooltip="Feedback"
               isActive={feedbackHere}
               className={cn(
                 "hover:bg-foreground/5 hover:text-sidebar-foreground!",
                 feedbackHere && "hover:bg-sidebar-primary! hover:text-sidebar-primary-foreground!",
               )}
-              render={<Link href={feedbackHere ? "/feedback" : `/feedback?from=${encodeURIComponent(pathname)}`} />}
+              render={<Link href={feedbackHere ? "/feedback" : `/feedback?from=${encodeURIComponent(pathname)}`} onClick={close} />}
             >
               <NavIcon Icon={MessageSquarePlus} />
-              <span>Send feedback</span>
+              <span>Feedback</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
         <div className="flex items-center gap-1 rounded-lg bg-foreground/[0.03] p-1 ring-1 ring-sidebar-border group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:ring-0">
           <Link
             href="/profile"
+            onClick={close}
             title="My profile"
             aria-current={profileHere ? "page" : undefined}
             className={cn(

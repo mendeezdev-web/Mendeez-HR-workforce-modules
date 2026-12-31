@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Info } from "@/components/info";
 import { OUTLET_VIEWS, OUTLET_VIEW_LABEL, REPORTS_SLOT, REPORT_CMPS, REPORT_PERIODS } from "@/lib/constants";
 import type { OutletReportView, ReportCmp, ReportPeriod } from "@/lib/types";
@@ -102,6 +103,7 @@ export default async function OutletReportsPage({
         lines={3}
         className="mt-4 text-sm text-muted-foreground"
       />
+      <p className="mt-2 text-sm"><Link href={`/outlets/bonus?shop=${shop.code}`} className="underline">Old bonus stock list</Link></p>
       {data.error ? <Card className="mt-4"><CardContent><ReadMore text={data.error} lines={2} /></CardContent></Card> : null}
 
       {data.score ? (

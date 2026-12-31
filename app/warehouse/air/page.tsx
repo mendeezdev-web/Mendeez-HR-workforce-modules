@@ -39,7 +39,7 @@ export default async function WarehouseAirPage({
   const query = { flag: data.flag === "all" ? undefined : data.flag, from: data.from || undefined, to: data.to || undefined, q: data.q || undefined };
 
   return (
-    <Shell title="STIs in the air" email={email}>
+    <Shell title="Transfers on the way" email={email}>
       <ReadMore
         className="mt-4 text-sm text-muted-foreground"
         lines={2}
@@ -51,7 +51,7 @@ export default async function WarehouseAirPage({
         </Card>
       ) : null}
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">In the air</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.count)}</p></CardContent></Card>
+        <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">On the way</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.count)}</p></CardContent></Card>
         <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Stuck</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.stuck)}</p></CardContent></Card>
         <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Pieces</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.pieces)}</p></CardContent></Card>
         <Card><CardContent><p className="text-xs uppercase tracking-wide text-muted-foreground">Oldest</p><p className="mt-1 text-2xl font-semibold tabular-nums">{num.format(data.oldest)}<span className="ml-1 text-base font-normal text-muted-foreground">days</span></p></CardContent></Card>

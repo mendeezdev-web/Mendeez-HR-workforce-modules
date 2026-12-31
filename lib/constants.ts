@@ -1037,59 +1037,67 @@ export const wait = { sent: "", until: 0 };
 
 // ---- components/nav-icons ----
 
+// Order: how often each page is opened (user_events, 14 to 30 December 2026), inside the groups of the audit's menu.
+// The phone page (/app) is not here: it lists the same screens as this menu. The address still opens.
 export const NAV_GROUPS = [
-  { label: "Retail", ids: ["today", "retail", "outlets"] },
-  { label: "Stock", ids: ["warehouse", "production", "planning", "audit"] },
-  { label: "Money", ids: ["finance", "cheques", "approvals"] },
-  { label: "Online", ids: ["ecom", "ecom-ops", "website", "performance", "marketing", "creative"] },
-  { label: "People", ids: ["customers", "hr", "admin-desk", "tasks", "policy"] },
-  { label: "Office", ids: ["ceo", "access", "users", "notices", "aisha", "app"] },
+  { label: "Home", ids: ["today", "ceo"] },
+  { label: "Shops", ids: ["outlets", "retail", "customers"] },
+  { label: "Online", ids: ["ecom-ops", "ecom", "website", "creative", "marketing", "performance"] },
+  { label: "Stock and supply", ids: ["planning", "warehouse", "production", "audit"] },
+  { label: "Money", ids: ["finance", "cheques"] },
+  { label: "People and work", ids: ["hr", "admin-desk", "approvals", "tasks"] },
+  { label: "Admin", ids: ["users", "access", "notices", "policy", "aisha"] },
 ] as const;
 
 // Sub-pages that live under a module. The sidebar shows these inside a dropdown
 // under the module row, so the module page no longer has to be the only way in.
-// A module with no entry here stays a plain link.
-export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
-  retail: [
-    { title: "Daily ops", href: "/retail/ops" },
-    { title: "Stock audit", href: "/retail/audit" },
-    { title: "Retail stock", href: "/retail/stock" },
-    { title: "Stock moves", href: "/retail/moves" },
-    { title: "Store visits", href: "/retail/visits" },
-    { title: "Shop requests", href: "/retail/requests" },
-    { title: "Retail customers", href: "/retail/customers" },
-    { title: "Discount", href: "/retail/discount" },
-    { title: "People", href: "/retail/staff" },
-    { title: "Roster", href: "/retail/roster" },
-    { title: "Month targets", href: "/retail/targets" },
-    { title: "My month", href: "/retail/month" },
-    { title: "Today", href: "/retail/sale" },
-    { title: "Sale tables", href: "/retail/sale/tables" },
-    { title: "Reports", href: "/retail/reports" },
+// A module with no entry here stays a plain link. `section` is the small heading above a run of pages (at most seven).
+// A page with a stricter guard than its module is hidden per person in navFor (lib/access.ts); lib/menu.test.ts checks it.
+export const NAV_CHILDREN: Record<string, { title: string; href: string; section?: string }[]> = {
+  ceo: [
+    { title: "Sales targets", href: "/ceo/targets" },
+    { title: "Creative review", href: "/ceo/creative" },
   ],
+  // Bonus stock is not here: the bounty ended on 31 October. The page still opens, from Shop reports.
   outlets: [
-    { title: "Today", href: "/outlets/today" },
-    { title: "Daily walk", href: "/outlets/walk" },
-    { title: "Stock count", href: "/outlets/audit" },
-    { title: "Stock reports", href: "/outlets/stock" },
-    { title: "Inventory", href: "/outlets/inventory" },
-    { title: "Find stock", href: "/outlets/find" },
-    { title: "Bonus stock", href: "/outlets/bonus" },
-    { title: "Transfers", href: "/outlets/transfers" },
-    { title: "Demand", href: "/outlets/demand" },
-    { title: "Requests", href: "/outlets/requests" },
-    { title: "Cash", href: "/outlets/cash" },
-    { title: "Petty cash", href: "/outlets/petty" },
-    { title: "Complaints", href: "/outlets/complaints" },
-    { title: "Special discount", href: "/outlets/special-discount" },
-    { title: "Team", href: "/outlets/team" },
-    { title: "Leaderboard", href: "/outlets/leaderboard" },
-    { title: "Commission", href: "/outlets/commission" },
-    { title: "Shop reports", href: "/outlets/reports" },
+    { title: "Today", href: "/outlets/today", section: "Every day" },
+    { title: "Stock count", href: "/outlets/audit", section: "Every day" },
+    { title: "Daily walk", href: "/outlets/walk", section: "Every day" },
+    { title: "Cash", href: "/outlets/cash", section: "Every day" },
+    { title: "Petty cash", href: "/outlets/petty", section: "Every day" },
+    { title: "Team", href: "/outlets/team", section: "Team and sales" },
+    { title: "Commission", href: "/outlets/commission", section: "Team and sales" },
+    { title: "Leaderboard", href: "/outlets/leaderboard", section: "Team and sales" },
+    { title: "Shop reports", href: "/outlets/reports", section: "Team and sales" },
+    { title: "Transfers", href: "/outlets/transfers", section: "Stock" },
+    { title: "Stock reports", href: "/outlets/stock", section: "Stock" },
+    { title: "Inventory", href: "/outlets/inventory", section: "Stock" },
+    { title: "Demand", href: "/outlets/demand", section: "Stock" },
+    { title: "Find stock", href: "/outlets/find", section: "Stock" },
+    { title: "Complaints", href: "/outlets/complaints", section: "Requests" },
+    { title: "Requests", href: "/outlets/requests", section: "Requests" },
+    { title: "Special discount", href: "/outlets/special-discount", section: "Requests" },
+  ],
+  retail: [
+    { title: "Sale board", href: "/retail/sale", section: "Sales" },
+    { title: "My month", href: "/retail/month", section: "Sales" },
+    { title: "Reports", href: "/retail/reports", section: "Sales" },
+    { title: "Retail customers", href: "/retail/customers", section: "Sales" },
+    { title: "Sale tables", href: "/retail/sale/tables", section: "Sales" },
+    { title: "Discount", href: "/retail/discount", section: "Sales" },
+    { title: "Store visits", href: "/retail/visits", section: "Shops and stock" },
+    { title: "Daily ops", href: "/retail/ops", section: "Shops and stock" },
+    { title: "Stock audit", href: "/retail/audit", section: "Shops and stock" },
+    { title: "Shop requests", href: "/retail/requests", section: "Shops and stock" },
+    { title: "Retail stock", href: "/retail/stock", section: "Shops and stock" },
+    { title: "Stock moves", href: "/retail/moves", section: "Shops and stock" },
+    { title: "People", href: "/retail/staff", section: "Team and targets" },
+    { title: "Month targets", href: "/retail/targets", section: "Team and targets" },
+    { title: "Roster", href: "/retail/roster", section: "Team and targets" },
   ],
   warehouse: [
     { title: "Demand inbox", href: "/warehouse/inbox" },
-    { title: "STIs in the air", href: "/warehouse/air" },
+    { title: "Transfers on the way", href: "/warehouse/air" },
     { title: "Merges", href: "/warehouse/merges" },
     { title: "Transport", href: "/warehouse/transport" },
     { title: "Policies", href: "/warehouse/policies" },
@@ -1097,20 +1105,21 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
   ],
   production: [{ title: "Reports", href: "/production/reports" }],
   planning: [
+    // the same page as Creative > Product uploader; navFor shows it here only to people without the Creative screen
     { title: "Products to approve", href: "/ecom-ops/uploader" },
     { title: "Reports", href: "/planning/reports" },
   ],
   finance: [
-    { title: "Bank", href: "/finance/bank" },
+    { title: "Bank statements", href: "/finance/bank" },
+    { title: "Shop ledger", href: "/finance/shop-ledger" },
+    { title: "Vendor aging", href: "/finance/vendor-aging" },
     { title: "Reconciliation", href: "/finance/recon" },
     { title: "Courier", href: "/finance/courier" },
-    { title: "Vendor aging", href: "/finance/vendor-aging" },
-    { title: "Reports", href: "/finance/reports" },
     { title: "Card balances", href: "/finance/card" },
+    { title: "Reports", href: "/finance/reports" },
   ],
   ecom: [{ title: "E-com report", href: "/ecom-report" }],
-  // Super admins only: the Users screen is techmaster-only, and so is reading everyone's feedback.
-  users: [{ title: "Feedback", href: "/feedback" }],
+  access: [{ title: "Settings", href: "/config" }],
   "ecom-ops": [
     // hidden from the menu on Ata Sb's instruction (bug doc tab 91); the pages still exist. Uncomment to show them again.
     // { title: "Catalog sorter", href: "/ecom-ops/catalog" },
@@ -1123,13 +1132,13 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
     { title: "Shopify changes", href: "/website/changes" },
   ],
   creative: [
-    { title: "Plan", href: "/creative/plan" },
-    { title: "Looks", href: "/creative/looks" },
-    { title: "The Edit photos", href: "/creative/edit" },
-    { title: "Product uploader", href: "/ecom-ops/uploader" },
     { title: "Studio", href: "/creative/studio" },
     { title: "Models", href: "/creative/models" },
+    { title: "Looks", href: "/creative/looks" },
     { title: "Competitors", href: "/creative/competitors" },
+    { title: "Plan", href: "/creative/plan" },
+    { title: "Product uploader", href: "/ecom-ops/uploader" },
+    { title: "The Edit photos", href: "/creative/edit" },
   ],
 };
 
@@ -1399,7 +1408,7 @@ export const MODULES = [
   { id: "creative", title: "Creative", href: "/creative" },
   { id: "customers", title: "Customers", href: "/customers" },
   { id: "hr", title: "HR", href: "/hr" },
-  { id: "admin-desk", title: "Admin", href: "/admin-desk" },
+  { id: "admin-desk", title: "Admin and IT", href: "/admin-desk" },
   { id: "tasks", title: "Tasks", href: "/tasks" },
   { id: "policy", title: "Policies", href: "/policy" },
   { id: "ecom", title: "E-commerce", href: "/ecom" },
