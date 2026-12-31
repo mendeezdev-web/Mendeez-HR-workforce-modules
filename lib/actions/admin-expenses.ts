@@ -1,13 +1,14 @@
 "use server";
 
 // Admin expense sheet actions (bug doc tabs 79 and 83). Anyone who may use the sheet adds entries (drafts), then sends them all together; only Ata Sb (APPROVERS)
-// approves or rejects them; the person who entered a waiting entry may remove it; finance marks an approved one as posted to GTech. Every action re-checks who is signed in.
+// approves or rejects them; the person who entered a waiting entry may remove it, and add the receipt photo it lacks; finance marks an approved one as posted to GTech. Every action re-checks who is signed in.
 import { ADMIN_EXPENSE_BACK_DAYS, ADMIN_EXPENSE_MAX_AMOUNT, ADMIN_EXPENSES_PAGE } from "@/lib/constants";
 import { redirect } from "next/navigation";
 import { decidesFinance, person, requireFinanceWrite } from "@/lib/access";
 import { requireUser } from "@/lib/session";
 import { addDays, isDay, pktToday } from "@/lib/services/dates";
-import { addExpense, approveAllWaiting, approvesExpenses, decideExpense, isHead, isMonth, postExpense, removeExpense, sendDrafts, usesExpenses } from "@/lib/services/admin-expenses";
+import { checkSlip } from "@/lib/records/cash-slips";
+import { addExpense, addReceipt, approveAllWaiting, approvesExpenses, decideExpense, isHead, isMonth, postExpense, removeExpense, sendDrafts, usesExpenses } from "@/lib/services/admin-expenses";
 
 function text(value: FormDataEntryValue | null, max: number) {
   return String(value ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -21,13 +22,21 @@ function back(month: string, flag: string, page = ADMIN_EXPENSES_PAGE): never {
   redirect(`${page}?${m}${flag}`);
 }
 
-const known = new Set(["gone", "forbidden", "busy", "amount"]);
+const known = new Set(["gone", "forbidden", "busy", "amount", "receipt-has", "receipt-store"]);
 const failFlag = (e: unknown) => {
   const code = e instanceof Error ? e.message : "";
   if (known.has(code)) return `e=${code}`;
   console.warn("[admin-expenses] save failed:", code || "unknown error");
   return "e=save";
 };
+
+/** The receipt photo in the form: null when none was chosen, "bad" when it is not a small JPEG (the form makes it one). */
+async function photoIn(formData: FormData): Promise<Buffer | null | "bad"> {
+  const file = formData.get("receipt");
+  if (!file || typeof file !== "object" || !file.size) return null;
+  const bytes = Buffer.from(await file.arrayBuffer());
+  return checkSlip(file.type.toLowerCase(), bytes) ? "bad" : bytes;
+}
 
 export async function addExpenseAction(formData: FormData) {
   const email = await requireUser({ module: "admin-desk" });
@@ -43,14 +52,33 @@ export async function addExpenseAction(formData: FormData) {
   if (title.length < 3) back(month, "e=title");
   if (!(amount > 0) || amount > ADMIN_EXPENSE_MAX_AMOUNT) back(month, "e=amount");
   if (!isHead(head)) back(month, "e=head");
+  // optional, as in the old app; a photo that cannot be used is refused, so nobody believes it was kept
+  const photo = await photoIn(formData);
+  if (photo === "bad") return back(month, `e=receipt-bad&date=${date}`);
   let flag = "ok=added";
   try {
-    await addExpense({ date, title, amount, head, by: email, by_name: person(email)?.name || email, at: new Date().toISOString() });
+    await addExpense({ date, title, amount, head, by: email, by_name: person(email)?.name || email, at: new Date().toISOString() }, photo);
   } catch (e) {
     flag = failFlag(e);
   }
   // the form comes back on the day just used, so several entries for one day need no re-picking
   back(month, `${flag}&date=${date}`);
+}
+
+/** Adds the receipt photo to one of this person's own entries that has none and is not decided yet. */
+export async function addReceiptAction(formData: FormData) {
+  const email = await requireUser({ module: "admin-desk" });
+  const month = text(formData.get("month"), 7);
+  if (!usesExpenses(email) || !isMonth(month)) back("", "e=forbidden");
+  const photo = await photoIn(formData);
+  if (!photo || photo === "bad") return back(month, photo ? "e=receipt-bad" : "e=receipt-none");
+  let flag = "ok=receipt";
+  try {
+    await addReceipt(month, text(formData.get("id"), 20), photo, email);
+  } catch (e) {
+    flag = failFlag(e);
+  }
+  back(month, flag);
 }
 
 /** Sends all of this person's drafts to Ata Sb in one go. */

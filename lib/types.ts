@@ -9769,6 +9769,8 @@ export type AdminExpense = {
   status: "draft" | "waiting" | "approved" | "rejected";
   /** ISO time the person pressed Send for approval */
   sent_at?: string;
+  /** an app_cash_slips id: the receipt photo, read only through /api/admin-expenses/receipt */
+  receipt?: string;
   decided_by?: string;
   decided_at?: string;
   note?: string;

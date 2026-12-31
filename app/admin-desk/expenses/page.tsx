@@ -2,7 +2,10 @@ import { ADMIN_EXPENSE_HEADS, ADMIN_EXPENSE_MESSAGES, ADMIN_EXPENSES_PAGE } from
 import type { AdminExpense } from "@/lib/types";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Disclosure } from "@/components/disclosure";
+import { ExpenseReceipt } from "@/components/expense-receipt";
 import { Shell } from "@/components/shell";
+import { SlipField } from "@/components/slip-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -13,10 +16,10 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { decidesFinance, homeFor, person } from "@/lib/access";
-import { addExpenseAction, approveAllExpensesAction, decideExpenseAction, postExpenseAction, removeExpenseAction, sendDraftsAction } from "@/lib/actions/admin-expenses";
+import { addExpenseAction, addReceiptAction, approveAllExpensesAction, decideExpenseAction, postExpenseAction, removeExpenseAction, sendDraftsAction } from "@/lib/actions/admin-expenses";
 import { requireUser } from "@/lib/session";
 import { monthStart, pktToday } from "@/lib/services/dates";
-import { approvesExpenses, draftsOf, expensesOf, isMonth, seesAllExpenses, seesExpense, usesExpenses, waitingEntries } from "@/lib/services/admin-expenses";
+import { approvesExpenses, draftsOf, expensesOf, isMonth, seesAllExpenses, seesExpense, takesReceipt, usesExpenses, waitingEntries } from "@/lib/services/admin-expenses";
 import { userMessage } from "@/lib/services/errors";
 import { cn } from "@/lib/utils";
 
@@ -33,6 +36,20 @@ const STATUS: Record<AdminExpense["status"], { label: string; variant: "secondar
   approved: { label: "Approved", variant: "secondary" },
   rejected: { label: "Rejected", variant: "destructive" },
 };
+
+/** For an own entry saved without a photo, until it is decided. */
+function AddReceipt({ entry }: { entry: AdminExpense }) {
+  return (
+    <Disclosure summary="Add a receipt photo" triggerClassName="py-1 text-xs font-normal">
+      <form action={addReceiptAction} className="flex flex-wrap items-end gap-2">
+        <input type="hidden" name="month" value={entry.date.slice(0, 7)} />
+        <input type="hidden" name="id" value={entry.id} />
+        <SlipField name="receipt" label="Receipt photo" />
+        <Button type="submit" size="sm" variant="outline">Add</Button>
+      </form>
+    </Disclosure>
+  );
+}
 
 // Admin > Expenses (bug doc tab 78): the expense sheet in the columns of the paper format. Entries go to Ata Sb for
 // approval; a rejected entry stays on the sheet, struck through, and is left out of the totals.
@@ -73,7 +90,7 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
     <Shell
       title="Admin expenses"
       email={email}
-      info={<>The admin expense sheet. Save your entries (any days, as many as you need), then tick them and press Send for approval at the bottom: they go to Ata Sb together, who approves or rejects each one. Totals count the approved and waiting entries; rejected ones stay on the sheet but are left out. {all ? "You see everybody's entries." : "You see your own entries; Ata Sb and finance see them too."}</>}
+      info={<>The admin expense sheet. Save your entries (any days, as many as you need), each with a photo of its receipt if you have one, then tick them and press Send for approval at the bottom: they go to Ata Sb together, who approves or rejects each one. Totals count the approved and waiting entries; rejected ones stay on the sheet but are left out. {all ? "You see everybody's entries." : "You see your own entries; Ata Sb and finance see them too."}</>}
     >
       <p className="text-sm">
         <Link href="/admin-desk" className="text-muted-foreground underline">Back to Admin and IT</Link>
@@ -105,7 +122,7 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
           <CardTitle className="text-base">Add an expense</CardTitle>
         </CardHeader>
         <CardContent>
-          <form action={addExpenseAction} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[10rem_1fr_9rem_14rem_auto] lg:items-end">
+          <form action={addExpenseAction} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[10rem_1fr_9rem_14rem] lg:items-end">
             <div className="grid gap-1.5">
               <Label htmlFor="x-date">Date</Label>
               <Input id="x-date" name="date" type="date" required defaultValue={formDate} max={today} />
@@ -124,6 +141,9 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
                 <NativeSelectOption value="" disabled>Pick one</NativeSelectOption>
                 {ADMIN_EXPENSE_HEADS.map((h) => <NativeSelectOption key={h.key} value={h.key}>{h.label}</NativeSelectOption>)}
               </NativeSelect>
+            </div>
+            <div className="lg:col-span-2">
+              <SlipField name="receipt" label="Photo of the receipt (optional)" />
             </div>
             <Button type="submit" className="w-fit">Save</Button>
           </form>
@@ -174,6 +194,8 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
                   <TableCell className="whitespace-normal">
                     <span className={off ? "line-through" : undefined}>{r.title}</span>
                     <span className="block text-xs text-muted-foreground">by {r.by_name}</span>
+                    <ExpenseReceipt entry={r} />
+                    {takesReceipt(r, email) ? <AddReceipt entry={r} /> : null}
                   </TableCell>
                   <TableCell className={cn("text-right tabular-nums", off && "line-through")}>{pkr.format(r.amount)}</TableCell>
                   {ADMIN_EXPENSE_HEADS.map((h) => (
@@ -256,7 +278,11 @@ export default async function AdminExpensesPage({ searchParams }: { searchParams
                           <Checkbox name="ids" value={r.id} form="send-drafts" defaultChecked aria-label={`Send ${r.title}`} />
                         </TableCell>
                         <TableCell className="whitespace-nowrap">{dayText(r.date)} {r.date.slice(0, 4)}</TableCell>
-                        <TableCell className="whitespace-normal">{r.title}</TableCell>
+                        <TableCell className="whitespace-normal">
+                          <span className="block">{r.title}</span>
+                          <ExpenseReceipt entry={r} />
+                          {takesReceipt(r, email) ? <AddReceipt entry={r} /> : null}
+                        </TableCell>
                         <TableCell>{ADMIN_EXPENSE_HEADS.find((h) => h.key === r.head)?.label}</TableCell>
                         <TableCell className="text-right tabular-nums">{pkr.format(r.amount)}</TableCell>
                         <TableCell>

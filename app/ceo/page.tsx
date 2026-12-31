@@ -18,6 +18,7 @@ import { Table, TableBody, TableRow, TableCell } from "@/components/ui/table";
 import { ReadMore } from "@/components/read-more";
 import { Shell } from "@/components/shell";
 import { ceoConfigured, ceoGoal, ceoNotes, ceoSnapshot } from "@/lib/live/ceo";
+import { ExpenseReceipt } from "@/components/expense-receipt";
 import { LedgerWarning } from "@/components/ledger-warning";
 import { ProfitAdjustment } from "@/components/profit-adjustment";
 import { glConfigured } from "@/lib/api/gl";
@@ -126,6 +127,7 @@ export default async function CeoPage({ searchParams }: { searchParams: Promise<
                   <span>
                     {e.title}
                     <span className="block text-xs text-muted-foreground">{e.date} · {ADMIN_EXPENSE_HEADS.find((h) => h.key === e.head)?.label} · by {e.by_name}</span>
+                    <ExpenseReceipt entry={e} />
                   </span>
                   <span className="font-medium tabular-nums">{money(e.amount)}</span>
                 </div>

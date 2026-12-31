@@ -12,6 +12,8 @@ import { randomBytes } from "node:crypto";
 import { canOpen, decidesFinance, shopLock } from "@/lib/access";
 import { dbSelect } from "@/lib/api/db";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
+import { saveCashSlip } from "@/lib/records/cash-slips";
+import { tellAtaSent, tellFinanceApproved } from "@/lib/services/expense-messages";
 import { addDays, monthStart, pktToday } from "@/lib/services/dates";
 
 /** Ata Sb: approves the sheet. */
@@ -76,11 +78,39 @@ async function change(month: string, by: string, edit: (doc: AdminExpenseMonth) 
   throw new Error("busy");
 }
 
-/** Adds an entry as a draft: only its author sees it, and Ata Sb gets nothing until sendDrafts. */
-export async function addExpense(entry: Omit<AdminExpense, "id" | "status">): Promise<void> {
+/** Stores a checked receipt photo with the cash slips. Its id does not open it: only the entry it belongs to does. */
+async function saveReceipt(id: string, bytes: Buffer, by: string): Promise<string> {
+  try {
+    return (await saveCashSlip({ shopCode: "expense", entryId: id, bytes, contentType: "image/jpeg", by })).id;
+  } catch (e) {
+    console.warn("[admin-expenses] receipt not stored:", e instanceof Error ? e.message : "unknown error");
+    throw new Error("receipt-store");
+  }
+}
+
+/** Adds an entry as a draft: only its author sees it, and Ata Sb gets nothing until sendDrafts. Throws "receipt-store" when the photo cannot be kept. */
+export async function addExpense(entry: Omit<AdminExpense, "id" | "status" | "receipt">, photo: Buffer | null = null): Promise<void> {
   const id = randomBytes(6).toString("hex");
+  const receipt = photo ? { receipt: await saveReceipt(id, photo, entry.by) } : {};
   await change(entry.date.slice(0, 7), entry.by, (doc) => {
-    doc[id] = { ...entry, id, status: "draft" };
+    doc[id] = { ...entry, ...receipt, id, status: "draft" };
+  });
+}
+
+/** The author may still add a receipt photo to an entry nobody decided yet. A photo is never replaced. */
+export const takesReceipt = (e: AdminExpense, email: string) => mine(e, email) && !e.receipt && (e.status === "draft" || e.status === "waiting");
+
+/** Adds the receipt photo to an entry saved without one. Throws "gone", "receipt-has" or "receipt-store". */
+export async function addReceipt(month: string, id: string, photo: Buffer, by: string): Promise<void> {
+  const check = (e: AdminExpense | undefined) => {
+    if (!e || !mine(e, by)) throw new Error("gone");
+    if (!takesReceipt(e, by)) throw new Error("receipt-has");
+    return e;
+  };
+  check((await expensesOf(month)).find((e) => e.id === id));
+  const receipt = await saveReceipt(id, photo, by);
+  await change(month, by, (doc) => {
+    doc[id] = { ...check(doc[id]), receipt };
   });
 }
 
@@ -92,52 +122,64 @@ export async function draftsOf(email: string): Promise<AdminExpense[]> {
 }
 
 /**
- * Sends `email`'s drafts for approval, whatever the dates: all of them, or only the ids in `only` (the ticked ones). Returns how
- * many. Throws "amount", and sends nothing, when one is over the limit for a line (a draft saved before the limit came down).
+ * Sends `email`'s drafts for approval, whatever the dates: all of them, or only the ids in `only` (the ticked ones), and tells
+ * Ata. Returns how many. Throws "amount", and sends nothing, when one is over the limit for a line (a draft saved before the limit came down).
  */
 export async function sendDrafts(email: string, only?: Set<string>): Promise<number> {
   const me = email.toLowerCase();
   const picked = (id: string) => !only || only.has(id);
-  let sent = 0;
+  const sent: AdminExpense[] = [];
   if ((await draftsOf(email)).some((e) => picked(e.id) && e.amount > ADMIN_EXPENSE_MAX_AMOUNT)) throw new Error("amount");
-  for (const month of openMonths()) {
-    const has = (await expensesOf(month)).some((e) => e.status === "draft" && e.by.toLowerCase() === me && picked(e.id));
-    if (!has) continue;
-    await change(month, email, (doc) => {
-      const at = new Date().toISOString();
-      for (const [id, e] of Object.entries(doc)) {
-        if (e.status === "draft" && e.by.toLowerCase() === me && picked(id)) {
-          doc[id] = { ...e, status: "waiting", sent_at: at };
-          sent++;
+  try {
+    for (const month of openMonths()) {
+      const has = (await expensesOf(month)).some((e) => e.status === "draft" && e.by.toLowerCase() === me && picked(e.id));
+      if (!has) continue;
+      let now: AdminExpense[] = [];
+      await change(month, email, (doc) => {
+        now = [];
+        const at = new Date().toISOString();
+        for (const [id, e] of Object.entries(doc)) {
+          if (e.status === "draft" && e.by.toLowerCase() === me && picked(id)) {
+            doc[id] = { ...e, status: "waiting", sent_at: at };
+            now.push(doc[id]);
+          }
         }
-      }
-    });
+      });
+      sent.push(...now);
+    }
+  } finally {
+    // also when a later month failed: what did go is waiting for Ata
+    if (sent.length) await tellAtaSent(sent, email);
   }
-  return sent;
+  return sent.length;
 }
 
-/** Approve or reject one waiting entry. Throws "gone" when it is not there or not waiting any more. */
+/** Approve or reject one waiting entry; finance is told of an approval. Throws "gone" when it is not there or not waiting any more. */
 export async function decideExpense(month: string, id: string, status: "approved" | "rejected", by: string, note: string): Promise<void> {
+  let decided = null as AdminExpense | null;
   await change(month, by, (doc) => {
     const e = doc[id];
     if (!e || e.status !== "waiting") throw new Error("gone");
     doc[id] = { ...e, status, decided_by: by, decided_at: new Date().toISOString(), ...(note ? { note } : {}) };
+    decided = doc[id];
   });
+  if (status === "approved" && decided) await tellFinanceApproved([decided], by);
 }
 
-/** Approve every waiting entry of a month. Returns how many. */
+/** Approve every waiting entry of a month, and tell finance once. Returns how many. */
 export async function approveAllWaiting(month: string, by: string): Promise<number> {
-  let n = 0;
+  let done: AdminExpense[] = [];
   await change(month, by, (doc) => {
-    n = 0;
+    done = [];
     const at = new Date().toISOString();
     for (const [id, e] of Object.entries(doc)) {
       if (e.status !== "waiting") continue;
       doc[id] = { ...e, status: "approved", decided_by: by, decided_at: at };
-      n++;
+      done.push(doc[id]);
     }
   });
-  return n;
+  if (done.length) await tellFinanceApproved(done, by);
+  return done.length;
 }
 
 /** Finance: this approved entry is in GTech under this voucher. A correction keeps the number it replaces. Throws "gone" when it is not approved. */
