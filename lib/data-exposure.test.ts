@@ -39,6 +39,7 @@ const A = "00100010001";
 const B = "00100010002";
 const ATA = "ata@mendeez.com";
 const OWNER = "owner@example.com";
+const VIEWER = "mendeezdev@gmail.com";
 const office = (role: string) => `${role}@example.com`;
 const shop = (role: string) => `shop-${role}@example.com`;
 
@@ -50,6 +51,7 @@ beforeEach(() => {
       { email: shop(role), full_name: role, role, shop_code: A, active: true },
     ]),
     { email: ATA, full_name: "Ata", role: "manager", shop_code: null, active: true },
+    { email: VIEWER, full_name: "Developer", role: "techmaster", shop_code: null, active: true },
     { email: "gone@example.com", full_name: "Left", role: "finance", shop_code: null, active: false },
   ];
   const seller = (store_code: string, name: string) => ({ store_code, name, store: store_code, net: 1, target: 1, head_office: 100, bounty: 1, till_cash: 1, base: 1 });
@@ -122,6 +124,32 @@ describe("commission pay", () => {
     expect(ok.sort()).toEqual(["ecom_finance", "finance"]);
     expect((await get(shop("outlet"))).status).toBe(403);
     expect(await (await get(OWNER)).text()).toContain("Seller-B");
+  });
+});
+
+describe("the login that checks the pages (pay_viewer)", () => {
+  it("reads everyone's pay and the customers on the screen", async () => {
+    const got = await pay(VIEWER);
+    for (const has of ["Seller-A", "Seller-B", "Manager-B", "RM-South", "RM-Central"]) expect(got).toContain(has);
+    expect(JSON.stringify(boardFor(h.board as never, deskLevel(VIEWER)))).toContain("0300-card");
+  });
+
+  it("gets no pay file, no customers in a download, and records nothing", async () => {
+    h.me = VIEWER;
+    const payFile = await import("@/app/outlets/commission/export/route");
+    expect((await payFile.GET(new Request("http://x/outlets/commission/export?type=staff&shop=all"))).status).toBe(403);
+    const desk = await import("@/app/ecom-ops/export/route");
+    for (const q of ["card=confirm", "courier=PostEx"]) expect(await (await desk.GET(new Request(`http://x/ecom-ops/export?${q}`))).text()).not.toMatch(/0300|Name-|phone/);
+    expect(deskLevel(VIEWER)).not.toBe("team");
+  });
+
+  it("loses it when switched off, and the other tech login never had it", async () => {
+    h.rows.push({ email: "techmaster@mendeez.com", full_name: "Salar", role: "techmaster", shop_code: null, active: true });
+    expect(await pay("techmaster@mendeez.com")).toBe("");
+    expect(deskLevel("techmaster@mendeez.com")).toBe("view");
+    h.rows.find((r) => r.email === VIEWER)!.active = false;
+    expect(await pay(VIEWER)).toBe("");
+    expect(deskLevel(VIEWER)).toBe("view");
   });
 });
 

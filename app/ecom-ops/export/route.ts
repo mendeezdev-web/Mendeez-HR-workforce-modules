@@ -5,7 +5,7 @@ import { COURIER_UPLOAD_HEAD } from "@/lib/finance/courier-recon";
 import { pktToday } from "@/lib/services/dates";
 import { boardCsvRow, cardRows, courierRows, getBoard, getOlderCourierParcels, olderRows } from "@/lib/live/ecom-board";
 import { isDelayed } from "@/lib/courier-delay";
-import { boardFor, deskLevel, dropContactColumns, seesCustomers, seesParcelCustomers } from "@/lib/desk-level";
+import { boardFor, fileLevel, dropContactColumns, seesCustomers, seesParcelCustomers } from "@/lib/desk-level";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 // name and phone for the people who may see them (lib/desk-level.ts). A courier with no dispatch in the board's 60 days (blueEX) is listed from GTech and the courier's
 // uploaded file for &from=..&to=.., the same as its page.
 export async function GET(request: Request) {
-  const level = deskLevel(await requireModule("ecom-ops"));
+  const level = fileLevel(await requireModule("ecom-ops"));
   const url = new URL(request.url);
   const format = url.searchParams.get("format");
   const board = boardFor(await getBoard(), level);

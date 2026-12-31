@@ -103,6 +103,7 @@ beforeEach(() => {
   // people with a power of their own, on the role they hold
   add("ata@mendeez.com", "techmaster");
   add("finance1@mendeez.com", "finance");
+  add("mendeezdev@gmail.com", "techmaster");
   add("inactive@example.com", "techmaster", { active: false });
   vi.stubEnv("LOGIN_EMAIL", "owner@example.com");
 });

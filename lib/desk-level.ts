@@ -1,20 +1,23 @@
 // The E-com Ops desk by role. Customer names and phones are cut out of what the server returns, not hidden on the screen.
 //   team     calls customers: sees names and phones, records outcomes and issues
 //   finance  chases couriers: sees names and phones on courier parcels only, records nothing on the desk
-//   ceo      Ata: sees names and phones, records nothing
+//   ceo      Ata, and the login that checks the pages (pay_viewer): sees names and phones, records nothing
 //   view     everyone else who opens the desk: orders and figures, no customer
 import { DESK_FINANCE_ROLES, DESK_TEAM_ROLES } from "@/lib/constants";
 import type { Board, BoardRow, DeskLevel, OpsOrder } from "@/lib/types";
 import { person } from "@/lib/access";
-import { isCeoApprover } from "@/lib/powers";
+import { holdsPower, isCeoApprover } from "@/lib/powers";
 
 export function deskLevel(email: string): DeskLevel {
   if (isCeoApprover(email)) return "ceo";
   const me = person(email);
   if (!me || !me.active || me.shop) return "view";
-  if (me.role === "owner") return "ceo";
+  if (me.role === "owner" || holdsPower(email, "pay_viewer")) return "ceo";
   return DESK_TEAM_ROLES.has(me.role) ? "team" : DESK_FINANCE_ROLES.has(me.role) ? "finance" : "view";
 }
+
+/** What a download holds: the login that only checks the pages reads names and phones on the screen, not in a file. */
+export const fileLevel = (email: string): DeskLevel => (holdsPower(email, "pay_viewer") ? "view" : deskLevel(email));
 
 /** Names and phones on order lists. */
 export const seesCustomers = (level: DeskLevel) => level === "team" || level === "ceo";

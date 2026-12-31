@@ -13,7 +13,7 @@ import { salesViewScope, shopScope } from "@/lib/access-scope";
 import { isSignInAllowed, refreshAccess, usersSnapshot } from "@/lib/access-store";
 import { getConfig } from "@/lib/config";
 import { canSetMonthTargets } from "@/lib/month-targets";
-import { isCeoApprover } from "@/lib/powers";
+import { holdsPower, isCeoApprover } from "@/lib/powers";
 
 function owner(): Person | null {
   const email = getConfig().ownerEmail;
@@ -104,12 +104,18 @@ export async function requireWebsiteJobs() {
   return email;
 }
 
+/** payScope(email).all without the read of the territories: everyone's pay. A login locked to a shop never has it. */
+function seesAllPay(email: string) {
+  const me = person(email);
+  return !!me?.active && !me.shop && (PAY_ALL_ROLES.has(me.role) || isCeoApprover(email) || holdsPower(email, "pay_viewer"));
+}
+
 /** Who the commission page lets in: payScope (lib/pay-scope.ts, which reads this file) without its list of shops. */
 function seesCommission(email: string) {
   const me = person(email);
   if (!me?.active) return false;
   if (me.shop) return me.role === "outlet";
-  return PAY_ALL_ROLES.has(me.role) || isCeoApprover(email) || me.role === "area_manager" || (me.role === "regional_manager" && !!me.territory);
+  return seesAllPay(email) || me.role === "area_manager" || (me.role === "regional_manager" && !!me.territory);
 }
 
 /** The menu pages with a stricter rule than their screen that this person may not open. lib/menu.test.ts runs the real guards. */
@@ -121,8 +127,8 @@ export function closedPages(email: string): string[] {
     ...(uploader ? [] : [UPLOADER_PAGE]),
     ...(canOpenWebsiteJobs(email) ? [] : WEBSITE_JOB_PAGES),
     ...(seesCommission(email) ? [] : ["/outlets/commission"]),
-    // payScope(email).all: the finance screens are open to more people than pay is
-    ...(!shopLock(email) && (PAY_ALL_ROLES.has(role) || isCeoApprover(email)) ? [] : ["/finance/rm-pay"]),
+    // the finance screens are open to more people than pay is
+    ...(seesAllPay(email) ? [] : ["/finance/rm-pay"]),
     ...(canSetMonthTargets(canOpen(email, "ceo"), role, shopLock(email) ? [] : undefined) ? [] : [MONTH_TARGETS_PAGE]),
   ];
 }

@@ -4,7 +4,7 @@ import { PAY_ALL_ROLES, PAY_FILE_ROLES, SHOPS } from "@/lib/constants";
 import type { CommissionFeed, PayScope } from "@/lib/types";
 import { person } from "@/lib/access";
 import { scopeFor } from "@/lib/access-shops";
-import { isCeoApprover } from "@/lib/powers";
+import { holdsPower, isCeoApprover } from "@/lib/powers";
 
 const everyShop = () => SHOPS.map((s) => s.code as string);
 
@@ -17,6 +17,8 @@ export async function payScope(email: string): Promise<PayScope | null> {
   if (PAY_ALL_ROLES.has(me.role) || isCeoApprover(email)) {
     return { all: true, shops: everyShop(), regions: "all", file: PAY_FILE_ROLES.has(me.role) || isCeoApprover(email) };
   }
+  // reads everyone's pay on the page, never the file
+  if (holdsPower(email, "pay_viewer")) return { all: true, shops: everyShop(), regions: "all", file: false };
   if (me.role === "regional_manager" || me.role === "area_manager") {
     const scope = await scopeFor(email);
     const shops = scope.all ? everyShop() : scope.shops;

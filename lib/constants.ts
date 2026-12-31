@@ -93,6 +93,8 @@ export const POWERS = {
   cheque_editor: { label: "Enters and clears cheques (Waqar, Salar)", emails: ["waqar.ansari@mendeez.com", "techmaster@mendeez.com", "mendeezdev@gmail.com"] },
   product_approver: { label: "Approves products for the website (Sufyan)", emails: ["planning@mendeez.com"] },
   phone_approver: { label: "Approves check-in phones, with HR (Asher, systems coordinator)", emails: ["systems@mendeez.com"] },
+  // Looks only: no approval, no saving, and no pay or customer details in a download. Ata agreed (verbally, told by Salar 2026-12-31).
+  pay_viewer: { label: "Sees everyone's commission, RM pay and customer details, to check the pages (Salar, developer login)", emails: ["mendeezdev@gmail.com"] },
 } as const;
 
 // ---- shared (used by several modules below) ----
