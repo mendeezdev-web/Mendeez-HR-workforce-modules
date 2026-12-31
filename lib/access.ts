@@ -113,7 +113,7 @@ function seesCommission(email: string) {
 }
 
 /** The menu pages with a stricter rule than their screen that this person may not open. lib/menu.test.ts runs the real guards. */
-function closedPages(email: string): string[] {
+export function closedPages(email: string): string[] {
   const role = person(email)?.role || "";
   // the same rule as canUseUploader (lib/uploader-access.ts), which reads this file
   const uploader = canOpen(email, "ecom-ops") || UPLOADER_ROLES.has(role);
@@ -121,6 +121,8 @@ function closedPages(email: string): string[] {
     ...(uploader ? [] : [UPLOADER_PAGE]),
     ...(canOpenWebsiteJobs(email) ? [] : WEBSITE_JOB_PAGES),
     ...(seesCommission(email) ? [] : ["/outlets/commission"]),
+    // payScope(email).all: the finance screens are open to more people than pay is
+    ...(!shopLock(email) && (PAY_ALL_ROLES.has(role) || isCeoApprover(email)) ? [] : ["/finance/rm-pay"]),
     ...(canSetMonthTargets(canOpen(email, "ceo"), role, shopLock(email) ? [] : undefined) ? [] : [MONTH_TARGETS_PAGE]),
   ];
 }

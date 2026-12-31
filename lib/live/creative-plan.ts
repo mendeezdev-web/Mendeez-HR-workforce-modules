@@ -23,6 +23,8 @@ function runBuild(): Promise<void> {
       })
       .catch((e: unknown) => {
         failure = { at: Date.now(), reason: reasonOf(e) };
+        // the page only says the feed could not be built; the reason is in the server log
+        console.warn("[creative-plan] live build failed:", failure.reason);
       })
       .finally(() => {
         building = null;

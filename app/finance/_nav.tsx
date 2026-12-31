@@ -2,9 +2,11 @@ import Link from "next/link";
 import { cn } from "cn";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { closedPages } from "@/lib/access";
+import { requireUser } from "@/lib/session";
 
 // The finance screens, Today first, in groups (Overview, Sales, Profit, Cash and bank, Controls, Reference). One card of
-// links on every finance screen; the screen you are on is a filled pill.
+// links on every finance screen; the screen you are on is a filled pill. Pages that would turn this person away are left out.
 export const FINANCE_GROUPS = [
   { title: "Overview", screens: [{ id: "today", href: "/finance", label: "Today" }] },
   {
@@ -63,7 +65,8 @@ export const FINANCE_GROUPS = [
 
 type ScreenId = (typeof FINANCE_GROUPS)[number]["screens"][number]["id"];
 
-export function FinanceNav({ active }: { active: ScreenId }) {
+export async function FinanceNav({ active }: { active: ScreenId }) {
+  const closed = closedPages(await requireUser());
   return (
     <nav aria-label="Finance screens" className="mt-3">
       <Card size="sm">
@@ -72,7 +75,7 @@ export function FinanceNav({ active }: { active: ScreenId }) {
             <div key={g.title} className="grid content-start gap-1.5">
               <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{g.title}</p>
               <div className="flex flex-wrap gap-1">
-                {g.screens.map((s) => {
+                {g.screens.filter((s) => !closed.includes(s.href)).map((s) => {
                   const on = s.id === active;
                   return (
                     <Link

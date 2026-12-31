@@ -25,12 +25,14 @@ vi.mock("@/lib/live/targets-config", async () => {
   return { readTerritories: async () => ({ south: { label: "South", shops: all.slice(0, 4) }, central: { label: "Central", shops: all.slice(4) } }) };
 });
 
-const { canOpen, navFor, person, requireCash, requireModule, requireWebsiteJobs } = await import("@/lib/access");
+const { canOpen, closedPages, navFor, person, requireCash, requireModule, requireWebsiteJobs } = await import("@/lib/access");
 const { retailShop, scopedCodes, scopedShopsOrLeave } = await import("@/lib/access-shops");
 const { requireUploader } = await import("@/lib/uploader-access");
 const { payScope } = await import("@/lib/pay-scope");
 const { canSetMonthTargets } = await import("@/lib/month-targets");
+const { usesExpenses } = await import("@/lib/services/admin-expenses");
 const { MODULES, NAV_CHILDREN, NAV_GROUPS, ROLE_IDS, SHOPS } = await import("@/lib/constants");
+const { FINANCE_GROUPS } = await import("@/app/finance/_nav");
 
 const ROOT = path.resolve(__dirname, "..");
 const read = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1") : "");
@@ -60,6 +62,8 @@ const GUARDS: Record<string, (email: string) => Promise<unknown>> = {
 // that is not one plain module name, must have a line here.
 const OWN_RULE: Record<string, (email: string) => Promise<unknown>> = {
   "/outlets/commission": async (email) => refuse(await payScope(email)),
+  "/finance/rm-pay": async (email) => refuse((await payScope(email))?.all),
+  "/admin-desk/expenses": async (email) => refuse(usesExpenses(email)),
   "/outlets/special-discount": () => requireModule(canOpen(signedIn, "ceo") ? "ceo" : "outlets"),
   "/retail/stock": async (email) => refuse((await scopedCodes(email))?.length !== 0),
   // no redirect: the page opens and only says that head office sets the targets
@@ -110,6 +114,16 @@ describe("the menu", () => {
     const bounced: string[] = [];
     for (const email of everyone()) for (const link of menuOf(email)) if (!(await opens(email, link.href))) bounced.push(`${email} ${link.href}`);
     expect(bounced).toEqual([]);
+  });
+
+  it("shows nobody a finance link that would turn them away, and hides none they can open", async () => {
+    const wrong: string[] = [];
+    for (const email of everyone()) {
+      if (!(await opens(email, "/finance"))) continue;
+      const closed = closedPages(email);
+      for (const { href } of FINANCE_GROUPS.flatMap((g) => [...g.screens])) if ((await opens(email, href)) === closed.includes(href)) wrong.push(`${email} ${href}`);
+    }
+    expect(wrong).toEqual([]);
   });
 
   it("shows nobody the same address twice", () => {
