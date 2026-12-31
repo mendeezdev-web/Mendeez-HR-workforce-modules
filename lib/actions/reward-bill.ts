@@ -28,7 +28,7 @@ export async function checkRewardBill(store: string, billNo: string): Promise<Re
       customer: purchase.cust,
       phone: purchase.phone,
       sellers: purchase.sellers.map((s) => ({ name: s.name, pct: s.pct, rs: s.rs })),
-      bills: purchase.bills.map((b) => ({ no: b.no, time: b.t, net: b.net, cash: b.cash, card: b.card })),
+      bills: purchase.bills.map((b) => ({ no: b.no, time: b.t, customer: b.cust, phone: b.phone, net: b.net, cash: b.cash, card: b.card })),
       net: purchase.net,
       reward: purchase.reward,
       paid: owed.paid,

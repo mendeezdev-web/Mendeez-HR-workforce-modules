@@ -102,7 +102,7 @@ export function RewardBillFields({ store }: { store: string }) {
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p>
                   <b className="font-medium">{found.bills.length > 1 ? `Purchase of ${found.bills.length} bills` : "Bill found"}</b>
-                  {` · ${dayText(found.day)} · ${found.customer || "no customer name"}${found.phone ? ` · ${found.phone}` : ""} · sold by ${found.sellers.map((s) => (found.sellers.length > 1 ? `${s.name} ${s.pct}%${s.rs ? ` (${rs(s.rs)})` : ""}` : s.name)).join(" + ")}`}
+                  {` · ${dayText(found.day)} · sold by ${found.sellers.map((s) => (found.sellers.length > 1 ? `${s.name} ${s.pct}%${s.rs ? ` (${rs(s.rs)})` : ""}` : s.name)).join(" + ")}`}
                 </p>
                 {payable ? <span className="font-medium text-emerald-700">{payable.paid > 0 ? `Top-up ${rs(payable.due)} (of ${rs(payable.reward)})` : `Reward ${rs(payable.due)}`}</span> : <span className="font-medium text-red-700">No reward</span>}
               </div>
@@ -111,6 +111,7 @@ export function RewardBillFields({ store }: { store: string }) {
                   <TableRow>
                     <TableHead>Bill</TableHead>
                     <TableHead>Time</TableHead>
+                    <TableHead>Customer</TableHead>
                     <TableHead className="text-right">Net</TableHead>
                     <TableHead>Paid by</TableHead>
                   </TableRow>
@@ -120,13 +121,16 @@ export function RewardBillFields({ store }: { store: string }) {
                     <TableRow key={b.no}>
                       <TableCell>{b.no}</TableCell>
                       <TableCell>{b.time}</TableCell>
+                      <TableCell>
+                        {b.customer || "no name"} · {b.phone || <span className="text-red-700">no valid number</span>}
+                      </TableCell>
                       <TableCell className="text-right tabular-nums">{rs(b.net)}</TableCell>
                       <TableCell>{[b.card > 0 ? `card ${rs(b.card)}` : "", b.cash > 0 ? `cash ${rs(b.cash)}` : ""].filter(Boolean).join(" + ") || "—"}</TableCell>
                     </TableRow>
                   ))}
                   {found.bills.length > 1 ? (
                     <TableRow className="font-medium">
-                      <TableCell colSpan={2}>Purchase</TableCell>
+                      <TableCell colSpan={3}>Purchase</TableCell>
                       <TableCell className="text-right tabular-nums">{rs(found.net)}</TableCell>
                       <TableCell />
                     </TableRow>

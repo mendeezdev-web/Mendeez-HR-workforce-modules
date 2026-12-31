@@ -286,6 +286,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
           ) : null}
 
           <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Each salesperson</h2>
+          <p className="mt-1 text-sm text-muted-foreground">A GTech slip for one shop can show different sales. {stored ? "Here" : "Here today is not counted yet,"} gift card (GiftKarte) bills are left out, and sales a person made at another shop are included.</p>
           <LinkTabs
             label="Sort by"
             className="mt-2"

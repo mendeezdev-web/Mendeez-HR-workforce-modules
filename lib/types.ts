@@ -10202,7 +10202,7 @@ export type RewardCheck = {
     customer: string;
     phone: string;
     sellers: { name: string; pct: number; rs: number }[];
-    bills: { no: string; time: string; net: number; cash: number; card: number }[];
+    bills: { no: string; time: string; customer: string; phone: string; net: number; cash: number; card: number }[];
     net: number;
     reward: number;
     paid: number;

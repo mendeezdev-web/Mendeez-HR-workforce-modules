@@ -1,5 +1,5 @@
 import { rewardNeedsNumber } from "@/lib/shop-cash-rules";
-import { FRESH_MS_5_MIN, NAME_PLACEHOLDERS, RM_PAY_KEY, SERVE_STALE } from "@/lib/constants";
+import { FRESH_MS_5_MIN, NAME_PLACEHOLDERS, REWARD_NUMBER_FROM, RM_PAY_KEY, SERVE_STALE } from "@/lib/constants";
 import type { BountyLedgerRow, CommissionBountyRules, CommissionFeed, CommissionFeedBill, CommissionFeedModel, CommissionFeedPack, CommissionManager, CommissionStaff, Meta, Purchase, RawRecord, RmPayDoc, Seller, TillLedgerRow, V2 } from "@/lib/types";
 import { getPool, gtechBatch } from "@/lib/api/gtech";
 import { cached } from "@/lib/services/cache";
@@ -271,6 +271,9 @@ function buildPurchases(model: CommissionFeedModel, rows: RawRecord[], meta: Map
         // time-only merges (no shared number, no shared real name) need the SAME salesperson
         const sameName = bill.nm !== "" && current.names.has(bill.nm);
         if (!samePhone && !sameName && bill.code !== current.code) continue;
+        // ...and, from REWARD_NUMBER_FROM, a bill without a customer number is not taken for the customer of a bill that
+        // has one (user, 31 Dec 2026): it would cost that customer's purchase its reward. Earlier days keep the old rule.
+        if (!samePhone && !sameName && bill.d >= REWARD_NUMBER_FROM && (bill.phone !== "") !== (current.phones.size > 0)) continue;
         hit = current;
         hit.match = samePhone ? "time+phone" : sameName ? "time+name" : "time";
         break;
@@ -1044,7 +1047,8 @@ export async function getBillsRecent(): Promise<{
   purchases: {
     loc: string; shop: string; d: string; cust: string; phone: string; match: string; code: string; name: string; shared: boolean;
     sellers: { code: string; name: string; net: number; pct: number; rs: number }[];
-    bills: { no: string; t: string; net: number; cash: number; card: number; redeem: number; items: number; free: number; sellers: { code: string; name: string; net: number }[] }[];
+    /** cust and phone are the bill's own; phone is "" when GTech has no valid customer number on it */
+    bills: { no: string; t: string; cust: string; phone: string; net: number; cash: number; card: number; redeem: number; items: number; free: number; sellers: { code: string; name: string; net: number }[] }[];
     net: number; cash: number; card: number; span_min: number; reward: number; number_missing: boolean; paid_base: number; redeem: number; flags: string[]; max_gap_min: number;
   }[];
   /** gift card (GiftKarte) bills: never in `purchases`, because they earn no reward. Listed so the shop is told why. */
@@ -1131,6 +1135,8 @@ FROM tblPosMst WHERE BillDate >= ${sqlText(fmtR)} AND BillDate < ${sqlText(tomor
         bills: [...purchase.bills].sort((a, b) => a.et.getTime() - b.et.getTime()).map((bill) => ({
           no: bill.no,
           t: `${String(bill.et.getUTCHours()).padStart(2, "0")}:${String(bill.et.getUTCMinutes()).padStart(2, "0")}`,
+          cust: bill.custRaw,
+          phone: bill.phone,
           net: Math.round(bill.net),
           cash: Math.round(bill.cash),
           card: Math.round(bill.card),
