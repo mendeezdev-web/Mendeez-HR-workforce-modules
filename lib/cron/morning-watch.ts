@@ -205,7 +205,7 @@ export async function runMorningWatch({ dryRun = false, now = new Date(), push =
   if (dryRun) return { report_day: signals.report_day as string | null, degraded, brief, pushed: false, saved: false, dryRun, signals };
 
   const title = `Mendeez - morning brief (${signals.report_day_label ?? "no day"})${degraded ? " - numbers only" : ""}`;
-  const pushed = push ? await notify(title, brief, { tags: "sunrise" }) : false;
+  const pushed = push ? await notify(title, brief, { tags: "sunrise", url: "/ceo" }) : false;
   // The phone push stays while the WhatsApp outbox only previews. One brief a morning, also when the job runs twice.
   if (push) await queueWhatsApp({ type: "morning_brief", key: String(signals.as_of_pkt), body: `${title}\n\n${brief}`, by });
 

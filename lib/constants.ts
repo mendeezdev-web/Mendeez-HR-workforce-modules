@@ -7034,6 +7034,14 @@ export const CHEQUE_VENDOR_MAX = 120;
 /** A cheque may be post-dated, but not further ahead than this. */
 export const CHEQUE_AHEAD_DAYS = 366;
 
+// ---- alerts (the bell and the phone pop-ups) ----
+
+export const ALERTS_TABLE = "app_alerts";
+export const ALERT_DEVICES_TABLE = "app_alert_devices";
+export const ALERTS_SHOWN = 30;
+/** The push services of Chrome, Safari, Firefox and Edge. We send to no other address a browser hands us. */
+export const PUSH_HOSTS = /^(fcm\.googleapis\.com|(.+\.)?push\.apple\.com|(.+\.)?push\.services\.mozilla\.com|(.+\.)?notify\.windows\.com)$/;
+
 // ---- notices (Notice board, login page) ----
 
 export const NOTICES_TABLE = "notices";

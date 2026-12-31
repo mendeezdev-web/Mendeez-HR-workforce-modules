@@ -30,7 +30,7 @@ export async function tellAtaSent(list: AdminExpense[], by: string): Promise<voi
   await Promise.all([
     send("ceo_approver", `sent:${list[0].id}:${list[0].sent_at}`, body, by),
     // the push service is outside the company: no name and no amount
-    notify("Admin expenses", `${count(list.length)} ${one ? "waits" : "wait"} for your approval: Admin > Expenses.`).catch(() => false),
+    notify("Admin expenses", `${count(list.length)} ${one ? "waits" : "wait"} for your approval: Admin > Expenses.`, { url: "/admin-desk/expenses" }).catch(() => false),
   ]);
 }
 

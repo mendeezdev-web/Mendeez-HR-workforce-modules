@@ -114,8 +114,8 @@ const WEEKLY = "weekly check";
 
 /** Sends a push, twice if the first try fails: an alert that is lost is the one nobody can notice. */
 async function pushTwice(title: string, body: string, opts: NotifyOptions): Promise<boolean> {
-  const once = () => notify(title, body, opts).catch(() => false);
-  return (await once()) || (await once());
+  const once = (again: boolean) => notify(title, body, { ...opts, again }).catch(() => false);
+  return (await once(false)) || (await once(true));
 }
 
 /**

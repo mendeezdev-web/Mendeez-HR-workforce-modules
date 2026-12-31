@@ -108,7 +108,7 @@ export async function submitChanges(drafts: Draft[], who: { email: string; by: s
 
 /** A push to Ata's phone, without names or amounts: the push service is outside the company. */
 export async function tellAta(n: number) {
-  await notify("HR approval", `${n} HR change${n === 1 ? "" : "s"} wait${n === 1 ? "s" : ""} for you or finance: HR > Pay approvals.`).catch(() => false);
+  await notify("HR approval", `${n} HR change${n === 1 ? "" : "s"} wait${n === 1 ? "s" : ""} for you or finance: HR > Pay approvals.`, { url: "/hr?tab=changes" }).catch(() => false);
 }
 
 /**

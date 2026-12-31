@@ -4,6 +4,7 @@ import { Arimo } from "next/font/google";
 import { cookies, headers } from "next/headers";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { AlertBell } from "@/components/alert-bell";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SubmitWatcher } from "@/components/form-busy";
 import { RouteProgress } from "@/components/loading/route-progress";
@@ -13,6 +14,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { navFor, person } from "@/lib/access";
 import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
+import { hasBell } from "@/lib/services/alerts";
 import { readSession } from "@/lib/services/auth";
 import { frontDoorOpen } from "@/lib/services/cf-access";
 import { getConfig } from "@/lib/config";
@@ -54,7 +56,7 @@ export default async function RootLayout({
             {email ? (
               <>
                 <AppSidebar email={email} name={person(email)?.name || ""} items={navFor(email)} />
-                <SidebarInset>
+                <SidebarInset data-bell={hasBell(email) || undefined} className="group/inset">
                   {/* shop logins can look but not save until their module is cut over from the live dashboard */}
                   {isReadOnlyLogin(email) ? (
                     <Alert variant="warning" role="status" className="rounded-none border-0 border-b px-4 py-2 dark:bg-amber-950 dark:text-amber-100">
@@ -63,6 +65,14 @@ export default async function RootLayout({
                   ) : null}
                   {/* a module the live dashboard still owns opens here but does not save (NEW_APP_READONLY_MODULES) */}
                   <FrozenBanner tokens={getConfig().readonlyModules} />
+                  {/* over the page's own header, so it stays put while pages change; the header leaves room for it */}
+                  {hasBell(email) ? (
+                    <div className="relative">
+                      <div className="absolute top-2.5 right-3 z-20">
+                        <AlertBell email={email} />
+                      </div>
+                    </div>
+                  ) : null}
                   {children}
                 </SidebarInset>
               </>

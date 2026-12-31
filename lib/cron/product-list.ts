@@ -33,5 +33,5 @@ export async function runProductList({ dryRun = false, now = new Date() }: { dry
   if (!waiting) throw new Error("The waiting batches could not be read (migration 0026)");
   const text = productListText(changes, waiting);
   if (!text) return { text: "", pushed: false };
-  return { text: `${text.title}\n${text.body}`, pushed: dryRun ? false : await notify(text.title, text.body, { tags: "shirt" }) };
+  return { text: `${text.title}\n${text.body}`, pushed: dryRun ? false : await notify(text.title, text.body, { tags: "shirt", url: "/ecom-ops" }) };
 }

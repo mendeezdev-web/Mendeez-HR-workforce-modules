@@ -12,7 +12,7 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 export function PageLoading({ title, kind = "dashboard" }: { title?: string; kind?: SkeletonKind }) {
   return (
     <>
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4 group-data-bell/inset:pr-14">
         <SidebarTrigger />
         <Separator orientation="vertical" className="h-4" />
         {title ? (

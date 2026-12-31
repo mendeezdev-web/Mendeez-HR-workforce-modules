@@ -632,7 +632,21 @@ export type MorningWatchResult = {
 
 // ---- lib/cron/notify ----
 
-export type NotifyOptions = { priority?: "default" | "high"; tags?: string };
+export type NotifyOptions = {
+  priority?: "default" | "high";
+  tags?: string;
+  /** the page the alert opens, e.g. "/hr?tab=changes" */
+  url?: string;
+  /** a second try of the same alert: it goes to the phones again, not into the bell again */
+  again?: boolean;
+};
+
+// ---- lib/services/alerts (the bell and the phone pop-ups) ----
+
+export type AlertRow = { id: number; title: string; body: string; url: string; at: string; read_at: string | null };
+export type AlertDevice = { endpoint: string; email: string; p256dh: string; auth: string; sid: string };
+/** What GET /api/alerts answers. `key` is "" while pop-ups are not set up; `devices` are the ones of this sign-in. */
+export type AlertsView = { ready: boolean; unread: number; alerts: AlertRow[]; key: string; devices: string[] };
 
 // ---- lib/cron/promote-month ----
 

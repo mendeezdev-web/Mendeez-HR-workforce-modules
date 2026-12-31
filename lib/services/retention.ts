@@ -1,7 +1,7 @@
 // How long the activity logs are kept. Every sign-in (login_sessions) and every page visit (user_events) is recorded
 // with an IP address and browser; rows older than ACTIVITY_RETENTION_DAYS (default 90) are deleted. 0 turns it off.
 import { dbDelete } from "@/lib/api/db";
-import { LOGIN_LOG_TABLE, USER_EVENTS_TABLE } from "@/lib/constants";
+import { ALERTS_TABLE, LOGIN_LOG_TABLE, USER_EVENTS_TABLE } from "@/lib/constants";
 
 export const retentionDays = (raw = process.env.ACTIVITY_RETENTION_DAYS): number => {
   if (raw === undefined || raw.trim() === "") return 90;
@@ -20,6 +20,7 @@ export async function purgeOldActivity(now = Date.now()): Promise<{ days: number
   try {
     await dbDelete(USER_EVENTS_TABLE, `at=lt.${cutoff}`);
     await dbDelete(LOGIN_LOG_TABLE, `signed_in_at=lt.${cutoff}`);
+    await dbDelete(ALERTS_TABLE, `at=lt.${cutoff}`).catch(() => {}); // no table before migration 0033
     return { days, ok: true };
   } catch {
     return { days, ok: false };

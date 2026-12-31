@@ -1,4 +1,5 @@
 import type { CronReply, NotifyOptions, PromoteResult, Targets } from "@/lib/types";
+import { CEO_TARGETS_PAGE } from "@/lib/constants";
 import { notify } from "@/lib/cron/notify";
 import { monthProblems, monthUsable, pakistanNow, planPromotion } from "@/lib/cron/promote-month";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
@@ -9,7 +10,7 @@ const ALERT: NotifyOptions = { priority: "high", tags: "warning" };
 
 /** A push that never throws: a phone that cannot be reached must not make a finished promotion look failed. */
 async function push(title: string, body: string, opts: NotifyOptions): Promise<boolean> {
-  const sent = await notify(title, body, opts).catch(() => false);
+  const sent = await notify(title, body, { ...opts, url: CEO_TARGETS_PAGE }).catch(() => false);
   if (!sent) console.error(`[promote-month] push not sent: ${title}`);
   return sent;
 }

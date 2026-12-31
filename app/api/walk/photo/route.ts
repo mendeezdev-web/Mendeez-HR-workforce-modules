@@ -1,6 +1,6 @@
 import { DUP_BITS, FINGERPRINT, READ_ONLY_MODULE_NOTE, READ_ONLY_NOTE, READ_ONLY_ROLE_NOTE, SYSTEM_PROMPT } from "@/lib/constants";
 import type { Attempt } from "@/lib/types";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { canOpen, person, shopLock } from "@/lib/access";
 import { scopeFor } from "@/lib/access-shops";
 import { inScope } from "@/lib/access-scope";
@@ -157,7 +157,8 @@ export async function POST(request: Request) {
 
     const critical = verdict?.issues.filter((i) => i.severity === "critical") ?? [];
     if (critical.length) {
-      void notify(`Photo walk ${shop} ${station}`, critical.map((i) => i.text).join("; "), { priority: "high", tags: "warning" }).catch(() => false);
+      // after the answer, so the shop does not wait; the server stays up until it is sent
+      after(() => notify(`Photo walk ${shop} ${station}`, critical.map((i) => i.text).join("; "), { priority: "high", tags: "warning", url: `/outlets/walk?shop=${shop}&date=${walk.date}` }).catch(() => false));
     }
 
     return NextResponse.json({

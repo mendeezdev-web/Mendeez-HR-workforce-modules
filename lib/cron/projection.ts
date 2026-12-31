@@ -38,6 +38,6 @@ export async function sendFifteenthPush(): Promise<{ pushed: boolean; reason?: s
   if (!doc) return { pushed: false, reason: "no projection stored yet" };
   const msg = fifteenthPush(doc);
   if (!msg) return { pushed: false, reason: "no proposal in the stored projection" };
-  const pushed = await notify(msg.title, msg.body, { priority: "high", tags: "dart" });
+  const pushed = await notify(msg.title, msg.body, { priority: "high", tags: "dart", url: "/ceo/targets" });
   return { pushed, month: doc.proposal?.label };
 }

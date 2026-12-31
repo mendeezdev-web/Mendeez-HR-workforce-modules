@@ -26,6 +26,7 @@ export async function runPwalkDigest(date: string = pktToday(), now: Date = new 
   const pushed = await notify(`Photo walks ${date} · 17:00`, digest.line, {
     priority: urgent ? "high" : "default",
     tags: urgent ? "rotating_light" : "camera",
+    url: "/outlets/digest",
   });
   return { digest, pushed };
 }

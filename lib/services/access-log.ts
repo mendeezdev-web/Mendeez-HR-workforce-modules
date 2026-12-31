@@ -12,7 +12,7 @@ const say = (r: Row | null) => (r ? `${r.role}${r.shop ? `, shop ${r.shop}` : ""
 
 /** Each call is one event, so its key carries the moment. */
 async function tell(title: string, email: string, body: string, by: string): Promise<void> {
-  await notify(title, body, { tags: "key" }).catch(() => false);
+  await notify(title, body, { tags: "key", url: "/access" }).catch(() => false);
   await queueWhatsApp({ type: "access_change", key: `${email}:${new Date().toISOString()}`, body: `${title}\n${body}`, by });
 }
 

@@ -26,7 +26,7 @@ export function Shell({
   const feeds = pageFeedState();
   return (
     <>
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4 group-data-bell/inset:pr-14">
         <SidebarTrigger />
         <Separator orientation="vertical" className="h-4" />
         <h1 className="min-w-0 truncate font-heading text-base font-semibold tracking-tight">{title}</h1>
