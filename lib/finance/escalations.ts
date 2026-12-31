@@ -29,7 +29,7 @@ export function escalationItems(i: EscalationInput): { items: EscalationItem[]; 
   if (!i.shops) unread.push("shop cash");
   else for (const s of i.shops) if (s.unbanked > i.threshold) items.push({ key: `unbanked:${s.code}:${s.oldest}`, kind: "unbanked", title: `${s.name}: cash not deposited`, amount: s.unbanked, detail: `${rs(s.unbanked)} from ${s.days} sales ${s.days === 1 ? "day" : "days"} with no deposit recorded, oldest ${s.oldest}`, href: `/outlets/cash?shop=${s.code}` });
   if (!i.gift) unread.push("GiftKarte");
-  else for (const g of i.gift) if (g.age >= 0 && g.open > i.threshold) items.push({ key: `gift:${g.month}`, kind: "giftkarte", title: `GiftKarte ${g.month}: not matched to a payment`, amount: g.open, detail: `${rs(g.open)} redeemed, ${g.age} days after the month closed`, href: "/finance/giftkarte" });
+  else for (const g of i.gift) if (g.age >= 0 && g.open > i.threshold) items.push({ key: `gift:${g.month}`, kind: "giftkarte", title: `GiftKarte ${g.month}: not matched to a payment`, amount: g.open, detail: `${rs(g.open)} redeemed, ${g.age} days after the month closed`, href: "/finance/working-capital#giftkarte" });
   if (!i.air) unread.push("transfers in the air");
   else for (const a of i.air) if (a.flag === "stuck" && a.cost > i.threshold) items.push({ key: `air:${a.issue}`, kind: "transfer", title: `Transfer ${a.issue} stuck: ${a.from} to ${a.to}`, amount: a.cost, detail: `${rs(a.cost)} at cost, in the air ${a.age} days`, href: "/warehouse/air" });
   const cutoff = new Date(Date.parse(i.today + "T00:00:00Z") - (i.escalatedDays ?? 14) * 864e5).toISOString().slice(0, 10);

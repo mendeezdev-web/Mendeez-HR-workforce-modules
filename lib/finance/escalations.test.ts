@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { escalationItems, type EscalationInput } from "@/lib/finance/escalations";
 
@@ -22,5 +23,16 @@ describe("escalationItems", () => {
     const r = escalationItems({ ...base, escalated: [e("2026-12-01T10:00:00Z"), e("2026-12-10T10:00:00Z"), e("2026-11-20T10:00:00Z", "voids")] });
     expect(r.items).toHaveLength(1);
     expect(r.items[0].detail).toMatch(/2026-12-10/);
+  });
+  it("links every kind of item to a page that exists", () => {
+    const { items } = escalationItems({
+      ...base,
+      shops: [{ code: "1", name: "Ocean", unbanked: 80000, days: 2, oldest: "2026-12-12" }],
+      gift: [{ month: "2026-10", open: 120000, age: 47 }],
+      air: [{ issue: "AIR-1", from: "WH", to: "Ocean", cost: 70000, age: 20, flag: "stuck" }],
+      escalated: [{ at: "2026-12-10T10:00:00Z", by: "Shoaib", card: "card", title: "Cash not banked", value: "5 shops" }],
+    });
+    expect(items).toHaveLength(4);
+    for (const { href } of items) expect(existsSync(`app${href.split(/[?#]/)[0]}/page.tsx`), href).toBe(true);
   });
 });
