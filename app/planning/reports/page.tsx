@@ -2,10 +2,13 @@ import { Info } from "@/components/info";
 import { DESK } from "@/lib/constants";
 import type { Tile } from "@/lib/types";
 import Link from "next/link";
+import { Suspense } from "react";
+import { BlockLoading } from "@/components/block-loading";
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { getPlanningExtra } from "@/lib/live/planning-extra";
 import { getPlanningReports } from "@/lib/live/planning-reports";
 import { canOpen, requireModule } from "@/lib/access";
 
@@ -33,7 +36,7 @@ export default async function PlanningReportsPage() {
       <ReadMore
         className="text-sm text-muted-foreground"
         lines={2}
-        text={`The money side of the planning desk, saved ${pack?.refreshed || "earlier"}. Every other planning page counts pieces; this one puts rupees on the same picture for head office: what is dead, what is stuck in a markdown, what clearance can recover, and what the transfers are worth. The figures come from the planning snapshot, not from the ledger, and nothing here writes to GTech.`}
+        text={`The money side of the planning desk, saved ${pack?.refreshed || "earlier"}. Every other planning page counts pieces; this one puts rupees on the same picture for head office: what is dead, and what the transfers are worth. The figures come from the planning snapshot, not from the ledger, and nothing here writes to GTech.`}
       />
       {data.error ? (
         <Card className="mt-4"><CardContent>{data.error}</CardContent></Card>
@@ -171,6 +174,86 @@ export default async function PlanningReportsPage() {
           </ul>
         </>
       ) : null}
+      <Suspense fallback={<BlockLoading label="stock corrections and what sells together" kind="table" />}>
+        <Extra />
+      </Suspense>
     </Shell>
+  );
+}
+
+/** The two parts of the old Stock Intelligence tab that no other page has. No cost: values are at selling price without GST. */
+async function Extra() {
+  const data = await getPlanningExtra().catch(() => null);
+  if (!data) return <Card className="mt-8"><CardContent>Stock corrections and what sells together could not be read from GTech. Try again in a minute.</CardContent></Card>;
+  return (
+    <>
+      <h2 className="text-base font-semibold mt-8">Stock corrections, last 12 months</h2>
+      <ReadMore
+        className="mt-1 text-sm text-muted-foreground"
+        lines={2}
+        text="What GTech's stock was corrected by after counts, at each place. Short is pieces taken off the books, over is pieces added. When the two are nearly equal, pieces were usually counted under the wrong barcode, not lost. Values are at selling price without GST."
+      />
+      <Card className="mt-3 py-0"><CardContent className="px-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Place</TableHead>
+              <TableHead className="text-right">Short, pieces</TableHead>
+              <TableHead className="text-right">Short, value</TableHead>
+              <TableHead className="text-right">Over, pieces</TableHead>
+              <TableHead className="text-right">Over, value</TableHead>
+              <TableHead className="text-right">Net pieces</TableHead>
+              <TableHead className="text-right">Last correction</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.corrections.map((row) => (
+              <TableRow key={row.code}>
+                <TableCell>{row.name}</TableCell>
+                <TableCell className="text-right tabular-nums">{pkr.format(row.short)}</TableCell>
+                <TableCell className="text-right tabular-nums">{money(row.shortValue)}</TableCell>
+                <TableCell className="text-right tabular-nums">{pkr.format(row.over)}</TableCell>
+                <TableCell className="text-right tabular-nums">{money(row.overValue)}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.net > 0 ? "+" : ""}{pkr.format(row.net)}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.last || "—"}</TableCell>
+              </TableRow>
+            ))}
+            {!data.corrections.length ? <TableRow><TableCell colSpan={7} className="text-muted-foreground">No corrections in this period.</TableCell></TableRow> : null}
+          </TableBody>
+        </Table>
+      </CardContent></Card>
+
+      <h2 className="text-base font-semibold mt-8">What sells together, last 90 days</h2>
+      <ReadMore
+        className="mt-1 text-sm text-muted-foreground"
+        lines={2}
+        text="Two categories on the same shop bill, the most common first. The share reads: of the bills with the first category, how many also had the second. Shops only, packaging left out."
+      />
+      <Card className="mt-3 py-0"><CardContent className="px-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>First</TableHead>
+              <TableHead>Second</TableHead>
+              <TableHead className="text-right">Bills with both</TableHead>
+              <TableHead className="text-right">Share of first</TableHead>
+              <TableHead className="text-right">Share of second</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.pairs.map((row) => (
+              <TableRow key={`${row.a}-${row.b}`}>
+                <TableCell>{row.a}</TableCell>
+                <TableCell>{row.b}</TableCell>
+                <TableCell className="text-right tabular-nums">{pkr.format(row.together)}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.shareA}%</TableCell>
+                <TableCell className="text-right tabular-nums">{row.shareB}%</TableCell>
+              </TableRow>
+            ))}
+            {!data.pairs.length ? <TableRow><TableCell colSpan={5} className="text-muted-foreground">No two categories share enough bills yet.</TableCell></TableRow> : null}
+          </TableBody>
+        </Table>
+      </CardContent></Card>
+    </>
   );
 }

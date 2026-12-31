@@ -38,50 +38,59 @@ async function load(): Promise<PlanningReportsPack | null> {
       if (label) locations.set(loc, label);
     }
 
-    const tiles: Tile[] = [
+    // `needs`: the total a tile is made from. A total the feed does not hold leaves its tile out: it is not zero.
+    const all: (Tile & { needs: string })[] = [
       {
+        needs: "on_hand_units",
         label: "Pieces on hand",
         value: num(totals.on_hand_units),
         kind: "pcs",
         note: `${int.format(num(totals.on_hand_floor))} on shop floors, ${int.format(num(totals.on_hand_warehouse))} in the warehouse, ${int.format(num(totals.on_hand_factory))} at the factory`,
       },
       {
+        needs: "dead_stock_value_pkr",
         label: "Dead stock value",
         value: num(totals.dead_stock_value_pkr),
         kind: "rs",
         note: `${int.format(num(totals.dead_stock_units))} pieces in ${int.format(num(totals.dead_stock_designs))} designs`,
       },
       {
+        needs: "markdown_stuck_cost_pkr",
         label: "Money stuck in markdowns",
         value: num(totals.markdown_stuck_cost_pkr),
         kind: "rs",
         note: `${int.format(num(totals.markdown_candidates))} candidates, ${int.format(num(totals.markdown_units))} pieces`,
       },
       {
+        needs: "clearance_recover_50_pkr",
         label: "Clearance can recover",
         value: num(totals.clearance_recover_50_pkr),
         kind: "rs",
         note: `${int.format(num(totals.clearance_designs))} designs, ${int.format(num(totals.clearance_units))} pieces at half price`,
       },
       {
+        needs: "transfer_value_unlocked_pkr",
         label: "Transfers unlock",
         value: num(totals.transfer_value_unlocked_pkr),
         kind: "rs",
         note: `${int.format(num(totals.transfer_recs))} moves, Rs ${int.format(num(totals.trapped_sales_pkr_30d))} of sales trapped at the wrong shop`,
       },
       {
+        needs: "pcs_on_order",
         label: "Production on order",
         value: num(totals.pcs_on_order),
         kind: "pcs",
         note: `${int.format(num(totals.suggested_production_pcs))} pieces suggested for ${int.format(num(totals.designs_to_produce))} designs`,
       },
       {
+        needs: "gross_profit_12mo_pkr",
         label: GROSS_PROFIT,
         value: num(totals.gross_profit_12mo_pkr),
         kind: "rs",
         note: `Blended margin ${Number(totals.blended_margin_pct) || 0}% on ${int.format(num(totals.revenue_12mo_pkr))} sold`,
       },
     ];
+    const tiles: Tile[] = all.filter(({ needs }) => totals[needs] != null).map(({ label, value, kind, note }) => ({ label, value, kind, note }));
 
     const refill = new Map<string, RawRecord>();
     for (const row of rows(data.shop_refill)) {

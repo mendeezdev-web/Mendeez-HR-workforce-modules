@@ -10367,3 +10367,42 @@ export type TargetReview = {
   /** the day the suggestion was frozen, or empty when it is worked out live */
   frozenOn: string;
 };
+
+// ---- Planning: the stock report on two pages, month to month, what sells together ----
+
+export type StockReportParams = { view?: string; win?: string; scope?: string; cat?: string; status?: string; q?: string; n?: string; by?: string; page?: string };
+/** `base`: the page the report is on, for its links. */
+export type StockReportQuery = RetailStockQuery & { base: string };
+
+/** One category in one month. Net sales carry GST, returns are taken off. */
+export type MonthSalesRow = { ym: string; cat: string; shopNet: number; shopUnits: number; onlineNet: number; onlineUnits: number };
+/** `shopMonths` and `onlineOrders` say which months GTech holds at all: a month it does not hold is unknown, not zero. */
+export type MonthSalesFeed = { generated: string; today: string; rows: MonthSalesRow[]; shopMonths: string[]; onlineOrders: Record<string, number> };
+/** app_config ecom_monthly_history: what Shopify booked by month. `partial` is set on a month that was pulled before it ended. */
+export type OnlineHistory = { months?: { month: string; orders?: number; booked?: number; partial?: string }[] };
+
+export type MonthChannel = "shops" | "online" | "all";
+export type MonthMeasure = "net" | "units";
+/** `month`: 1 to 12, or 0 for the year to date. */
+export type MonthQuery = { year: number; channel: MonthChannel; measure: MonthMeasure; cat: string; month: number; growth: number };
+/** null is "not known", never zero. */
+export type MonthPair = { before: number | null; now: number | null; growth: number | null };
+export type MonthCompareLine = MonthPair & { month: number; state: "done" | "running" | "ahead"; plan: number | null; planOnLastYear: boolean };
+export type MonthToMonth = {
+  query: MonthQuery;
+  years: number[];
+  /** the last finished month of the year, 0 when none is */
+  done: number;
+  lines: MonthCompareLine[];
+  toDate: MonthPair;
+  planYear: number | null;
+  categories: (MonthPair & { cat: string })[];
+  period: "done" | "running" | "ahead";
+  /** months of the two years whose online sales are Shopify's total, or not known */
+  shopifyMonths: string[];
+  unknownMonths: string[];
+};
+
+export type SoldTogether = { a: string; b: string; together: number; billsA: number; billsB: number; shareA: number; shareB: number };
+export type StockCorrection = { code: string; name: string; short: number; shortValue: number; over: number; overValue: number; net: number; last: string };
+export type PlanningExtra = { generated: string; pairs: SoldTogether[]; corrections: StockCorrection[] };

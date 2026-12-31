@@ -1107,6 +1107,8 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string; section
   planning: [
     // the same page as Creative > Product uploader; navFor shows it here only to people without the Creative screen
     { title: "Products to approve", href: "/ecom-ops/uploader" },
+    { title: "Stock explorer", href: "/planning/stock" },
+    { title: "Month to month", href: "/planning/months" },
     { title: "Reports", href: "/planning/reports" },
   ],
   finance: [
@@ -7078,3 +7080,17 @@ export const BOARD_PLAN_ERRORS: Record<string, string> = {
   changed: "Someone saved the totals after you opened this page. Nothing was saved. Check the numbers and try again.",
   save: "The save failed. Nothing was changed. Try again.",
 };
+
+// ---- Planning: month to month (lib/month-to-month.ts) and what sells together (lib/planning-extra.ts) ----
+
+export const MONTH_CHANNELS = [["shops", "Shops"], ["online", "Online"], ["all", "Shops and online"]] as const;
+export const MONTH_MEASURES = [["net", "Net sales with GST"], ["units", "Pieces"]] as const;
+/** The growth planned for next year until another is typed: the old Planning page's own starting figure. */
+export const MONTH_GROWTH_DEFAULT = 15;
+/** GTech's online orders are used for a month only when it holds at least this share of the orders Shopify booked. */
+export const ONLINE_MONTH_MIN_SHARE = 0.5;
+/** The name of sales whose barcode has no category in GTech's item list. */
+export const NO_CATEGORY = "No category in GTech";
+/** Two categories must share at least this many bills in 90 days to be listed. */
+export const PAIR_MIN_BILLS = 15;
+export const PAIRS_SHOWN = 25;

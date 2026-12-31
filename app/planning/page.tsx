@@ -102,6 +102,10 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
         <Link href="/planning/bounty" className="underline">Old-stock bounty list</Link>
         <span className="mx-2 text-muted-foreground">·</span>
         <Link href="/planning/push" className="underline">Push to shops</Link>
+        <span className="mx-2 text-muted-foreground">·</span>
+        <Link href="/planning/stock" className="underline">Stock explorer</Link>
+        <span className="mx-2 text-muted-foreground">·</span>
+        <Link href="/planning/months" className="underline">Month to month</Link>
       </p>
       {/* keyed on the view: the header and the view menu show at once, and a new view shows its own loading block */}
       <Suspense key={view} fallback={<BlockLoading label={PLANNING_VIEWS.find((v) => v[0] === view)?.[1] || "this view"} kind={view === "sizes" || view === "sourcing" ? "table" : "dashboard"} />}>
