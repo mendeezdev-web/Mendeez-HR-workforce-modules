@@ -81,6 +81,14 @@ describe("applyPlan", () => {
     expect(row.staff.map((s: any) => s.t100)).toEqual([1_860_000, 1_240_000]);
   });
 
+  it("gives the last person the odd rupee, so the carried split adds up to the shop target", () => {
+    const three = doc();
+    three.months!["2026-11"] = { status: "active", approved: true, retail: { total: 90, stores: [{ code: "A", target: 90, staff: ["x", "y", "z"].map((code) => ({ code, name: code, t100: 30 })) }] } } as any;
+    const next = applyPlan(three, { ...plan(), stores: { A: { recommended: null, decided: 3_200_000 } } }, { caller: "ceo", now: "x", nowMonth: "2026-12", approver: true });
+    const row = ((next.months as any)["2027-01"].retail.stores as any[]).find((s) => s.code === "A");
+    expect(row.staff.map((s: any) => s.t100)).toEqual([1_066_667, 1_066_667, 1_066_666]);
+  });
+
   it("refuses a shop code that is not in the store list, and writes nothing", () => {
     const bad = { ...plan(), stores: { ...plan().stores, Q: { recommended: null, decided: 1 } } };
     expect(() => applyPlan(doc(), bad, { caller: "ceo", now: "x", nowMonth: "2026-12", approver: true })).toThrow(/not a store code/);

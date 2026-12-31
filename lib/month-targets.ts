@@ -23,7 +23,17 @@ export function monthTargetsWindow(current: string): string[] {
   });
 }
 
-/** One seller's share when a shop target is split equally, the same rounding the roster placement uses. */
+/** One seller's share when a shop target is split equally, to show on a page. The last seller's can differ: see splitTarget. */
 export function equalShare(target: number, sellers: number): number {
   return sellers > 0 && target > 0 ? Math.round(target / sellers) : 0;
+}
+
+/** Ata's brief of 30 December 2026. Earlier months keep the split they were paid on, where the shares could be a rupee or two off. */
+const EXACT_SPLIT_FROM = "2027-01";
+
+/** A shop's target for `month` split equally in whole rupees. The last seller carries the difference, so the shares add up to the target. */
+export function splitTarget(target: number, sellers: number, month: string): number[] {
+  const each = equalShare(target, sellers);
+  const exact = each > 0 && month >= EXACT_SPLIT_FROM;
+  return Array.from({ length: Math.max(0, sellers) }, (_, i) => (exact && i === sellers - 1 ? target - each * (sellers - 1) : each));
 }

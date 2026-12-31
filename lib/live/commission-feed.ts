@@ -11,6 +11,7 @@ import { readTargetsConfig } from "@/lib/live/targets-config";
 import { listRosterMonths } from "@/lib/records/roster";
 import { sqlText } from "@/lib/services/sql";
 import { monthUsable, payMonth, pakistanNow } from "@/lib/cron/promote-month";
+import { splitTarget } from "@/lib/month-targets";
 
 /**
  * Commission v2 - the port of finance-dashboard/tools/refresh_commission_v2.ps1, which wrote
@@ -666,8 +667,8 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
     for (const [shopCode, row] of Object.entries(overrideShops)) {
       const sellers = (Array.isArray(row.staff) ? row.staff : []).map((item) => text(item)).filter(Boolean);
       const target = shopTarget.get(shopCode) || 0;
-      const per = sellers.length > 0 && target > 0 ? Math.round(target / sellers.length) : 0;
-      for (const code of sellers) roster.set(code, { name: resolveName(code), store: shopName.get(shopCode) || "", store_code: shopCode, t100: per });
+      const shares = splitTarget(target, sellers.length, activeKey);
+      for (const [i, code] of sellers.entries()) roster.set(code, { name: resolveName(code), store: shopName.get(shopCode) || "", store_code: shopCode, t100: shares[i] });
       const manager = text(row.manager);
       if (manager) {
         managerByShop.set(shopCode, manager);
@@ -699,8 +700,8 @@ GROUP BY s.BillNo, LTRIM(RTRIM(s.SalesPerson)), LTRIM(RTRIM(m.DesignNo));
         mgrSource.set(shopCode, "gtech_title");
         roster.delete(managerCode);
         const rest = sellers.filter((code) => code !== managerCode);
-        const per = rest.length > 0 && target > 0 ? Math.round(target / rest.length) : 0;
-        for (const code of rest) roster.set(code, { name: resolveName(code), store: shopNm, store_code: shopCode, t100: per });
+        const shares = splitTarget(target, rest.length, activeKey);
+        for (const [i, code] of rest.entries()) roster.set(code, { name: resolveName(code), store: shopNm, store_code: shopCode, t100: shares[i] });
         rosterWarnings.push({
           shop: shopNm, shop_code: shopCode, kind: "manager_from_gtech_title", who: resolveName(managerCode), code: managerCode,
           note: `No manager starred on the roster; ${resolveName(managerCode)} is a manager by GTech title, so the target is split over the other ${rest.length} - confirm with the star`,

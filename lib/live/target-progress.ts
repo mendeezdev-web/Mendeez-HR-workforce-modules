@@ -79,7 +79,7 @@ export async function build(): Promise<TargetProgress> {
   if (!paid) throw new Error("No approved month in the targets setting");
   const activeKey = paid.month;
   const mo = paid.row as (typeof months)[string];
-  const stores = placeRoster(mo.retail?.stores || [], await rosterFor(activeKey));
+  const stores = placeRoster(mo.retail?.stores || [], await rosterFor(activeKey), activeKey);
   const storeCodes = stores.map((s) => s.code).filter(Boolean);
 
   const bands = [...(tgt.commission?.bands || [])].sort((a, b) => num(b.min_achievement_pct) - num(a.min_achievement_pct));

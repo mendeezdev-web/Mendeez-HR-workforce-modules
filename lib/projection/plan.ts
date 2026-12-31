@@ -161,6 +161,8 @@ export function applyPlan(
       if (prev && prev.staff && prev.staff.length) {
         const prevTotal = prev.staff.reduce((a: number, s) => a + (Number(s.t100) || 0), 0) || Number(prev.target) || 0;
         row.staff = prev.staff.map((s) => ({ code: s.code, name: s.name, t100: prevTotal > 0 ? Math.round((v.decided * (Number(s.t100) || 0)) / prevTotal) : 0 }));
+        // whole rupees: the last person carries the difference, so the shares add up to the shop target
+        if (prevTotal > 0) row.staff[row.staff.length - 1].t100! += v.decided - row.staff.reduce((a: number, s) => a + (Number(s.t100) || 0), 0);
         row.staff_count = row.staff.length;
         row.split_by = `carried forward from ${rosterMonth}`;
         row.split_at = now;
