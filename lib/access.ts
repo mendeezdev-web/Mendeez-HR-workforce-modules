@@ -4,7 +4,7 @@
 //
 // The checks are synchronous and read the snapshot the store keeps. Pages reach them after requireUser(), which
 // refreshes the snapshot first.
-import { ADMINS, MODULES, READ_ONLY_ROLES, ROLE_HOME, SENSITIVE, SHOPS, SHOP_HOME, UPLOADER_PAGE, UPLOADER_ROLES } from "@/lib/constants";
+import { ADMINS, MODULES, READ_ONLY_ROLES, ROLE_HOME, SENSITIVE, SHOPS, SHOP_HOME, UPLOADER_PAGE, UPLOADER_ROLES, WEBSITE_JOB_PAGES } from "@/lib/constants";
 import type { AppSidebarItem, Person, Scope, Territories } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireUser, type WriteOpts } from "@/lib/session";
@@ -88,13 +88,28 @@ export function shopScopeOf(email: string, territories: Territories | null, view
   );
 }
 
+/**
+ * The Website tab's own pages (category order, sold-out links, the log of Shopify changes): Ata, the owner and the tech
+ * master. The other roles with the tab see the links to their own work only.
+ */
+export function canOpenWebsiteJobs(email: string) {
+  return canOpen(email, "website") && ["techmaster", "owner"].includes(person(email)?.role || "") && !shopLock(email);
+}
+
+/** The guard of those pages and their actions. */
+export async function requireWebsiteJobs() {
+  const email = await requireModule("website");
+  if (!canOpenWebsiteJobs(email)) redirect("/website");
+  return email;
+}
+
 /** The screens in the sidebar. `hide` names pages under a screen that are not for this person, so no link bounces. */
 export function navFor(email: string): AppSidebarItem[] {
   const shop = shopLock(email);
   // the same rule as canUseUploader (lib/uploader-access.ts), which reads this file
   const uploader = canOpen(email, "ecom-ops") || UPLOADER_ROLES.has(person(email)?.role || "");
   const links = MODULES.filter((m) => canOpen(email, m.id)).map((m) =>
-    m.id === "outlets" && shop ? { ...m, href: `/outlets?shop=${shop}` } : { ...m, hide: uploader ? [] : [UPLOADER_PAGE] },
+    m.id === "outlets" && shop ? { ...m, href: `/outlets?shop=${shop}` } : { ...m, hide: [...(uploader ? [] : [UPLOADER_PAGE]), ...(m.id === "website" && !canOpenWebsiteJobs(email) ? WEBSITE_JOB_PAGES : [])] },
   );
   return [...links, { id: "app", title: "Phone", href: "/app" }];
 }

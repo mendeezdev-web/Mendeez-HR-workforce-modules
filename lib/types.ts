@@ -1852,6 +1852,8 @@ export type ProductByHandle = {
 
 export type Triage = {
   refreshed_at: string;
+  /** Active, not on the website, and no stock anywhere in GTech. For the sold-out links of the Website tab. */
+  sold_out: { id: string; title: string; handle: string; cat: string; created: string }[];
   note: string;
   unpublished_active: number;
   with_central_stock: number;
@@ -1880,7 +1882,18 @@ export type CatalogTriageProductNode = {
   variants: CatalogTriageConn<VariantNode>;
 };
 
+/** One category page in the store's menus. `showing` = products on the website in it with no stock. */
+export type WebsiteCategory = { handle: string; title: string; manual: boolean; count: number; updatedAt: string; showing: number };
+
+export type WebsiteProduct = { handle: string; title: string; stock: number; live: boolean };
+
+/** A sold-out product without a link: the page it could go to, and where that idea comes from. */
+export type SoldOutRow = { handle: string; title: string; cat: string; created: string; target: string; from: "ata" | "rule" | "" };
+
+export type SoldOutLinks = { at: string; rows: SoldOutRow[]; fresh: number; linked: number; links: number; targets: string[] };
+
 export type CatalogTriageRow = {
+  id: string;
   title: string;
   handle: string;
   cat: string;

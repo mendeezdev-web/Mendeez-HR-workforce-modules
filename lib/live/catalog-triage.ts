@@ -123,6 +123,7 @@ async function buildLive(): Promise<Triage> {
         }
       }
       rows.push({
+        id: p.id,
         title: p.title,
         handle: p.handle,
         cat: p.productType || "",
@@ -182,6 +183,7 @@ async function buildLive(): Promise<Triage> {
   return {
     refreshed_at: pkt(Date.now()),
     note,
+    sold_out: rows.filter((r) => r.total <= 0).map(({ id, title, handle, cat, created }) => ({ id, title, handle, cat, created })),
     unpublished_active: countRes?.productsCount?.count ?? rows.length,
     with_central_stock: withCentral.length,
     photo_ready_central: photoReady.length,

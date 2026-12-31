@@ -24,7 +24,7 @@ vi.mock("@/lib/access-store", () => ({
   isSignInAllowed: () => true,
 }));
 
-const { canOpen, canWriteFinance, homeFor, navFor, requireCash, requireModule, requireWrite } = await import("@/lib/access");
+const { canOpen, canOpenWebsiteJobs, canWriteFinance, homeFor, navFor, requireCash, requireModule, requireWrite } = await import("@/lib/access");
 const { canUseUploader } = await import("@/lib/uploader-access");
 const { mayWriteShopify } = await import("@/lib/live/shopify-write");
 const { modulesOf } = await import("@/lib/access-roles");
@@ -156,6 +156,17 @@ describe("every role against every power", () => {
     }
   });
 
+  it("the Website tab: its own pages are for the tech master (Ata's two logins have that role), the others see links only", () => {
+    expect(who((e) => canOpen(e, "website")).sort()).toEqual(["creative", "ecom_creative", "ecom_ops", "head_read", "manager", "techmaster"]);
+    expect(who(canOpenWebsiteJobs)).toEqual(["techmaster"]);
+    expect(canOpenWebsiteJobs("owner@example.com")).toBe(true);
+    expect(canOpenWebsiteJobs(shop("techmaster"))).toBe(false);
+    for (const r of ROLE_IDS) {
+      const tab = navFor(office(r)).find((l) => l.id === "website");
+      if (tab) expect(tab.hide?.includes("/website/order"), r).toBe(r !== "techmaster");
+    }
+  });
+
   it("pay and leave changes: Ata and the finance head by name, no role, not the tech master and not HR", () => {
     expect(who(isPayApprover)).toEqual([]);
     expect(["ata@mendeez.com", "xsatta@gmail.com", "finance1@mendeez.com"].filter(isPayApprover)).toHaveLength(3);
@@ -203,7 +214,8 @@ const rel = (f: string) => path.relative(ROOT, f).split(path.sep).join("/");
 const read = (f: string) => (fs.existsSync(f) ? stripComments(fs.readFileSync(f, "utf8")) : "");
 // requireCash is requireUser on the cash switch plus canOpenCash. requireWrite is requireModule plus the read-only-role refusal; requireUser may take { own: true }.
 // requireUploader is requireUser plus the uploader rule (lib/uploader-access.ts).
-const GUARD = /require(?:Module|Write|User|FinanceWrite|Cash|Uploader)\(/;
+// requireWebsiteJobs is requireModule plus canOpenWebsiteJobs.
+const GUARD = /require(?:Module|Write|User|FinanceWrite|Cash|Uploader|WebsiteJobs)\(/;
 const appFiles = walk(path.join(ROOT, "app"));
 
 // Pages anyone may open: the sign-in page.

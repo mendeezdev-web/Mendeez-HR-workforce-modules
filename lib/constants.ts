@@ -1041,7 +1041,7 @@ export const NAV_GROUPS = [
   { label: "Retail", ids: ["today", "retail", "outlets"] },
   { label: "Stock", ids: ["warehouse", "production", "planning", "audit"] },
   { label: "Money", ids: ["finance", "cheques", "approvals"] },
-  { label: "Online", ids: ["ecom", "ecom-ops", "performance", "marketing", "creative"] },
+  { label: "Online", ids: ["ecom", "ecom-ops", "website", "performance", "marketing", "creative"] },
   { label: "People", ids: ["customers", "hr", "admin-desk", "tasks", "policy"] },
   { label: "Office", ids: ["ceo", "access", "users", "notices", "aisha", "app"] },
 ] as const;
@@ -1116,6 +1116,11 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string }[]> = {
     // { title: "Catalog sorter", href: "/ecom-ops/catalog" },
     // { title: "Product uploader", href: "/ecom-ops/uploader" },
     { title: "Order intake", href: "/ecom-ops/intake" },
+  ],
+  website: [
+    { title: "Category order", href: "/website/order" },
+    { title: "Sold-out links", href: "/website/sold-out" },
+    { title: "Shopify changes", href: "/website/changes" },
   ],
   creative: [
     { title: "Plan", href: "/creative/plan" },
@@ -1249,15 +1254,15 @@ export const ROLES = {
   },
   ecom_ops: {
     label: "E-com support",
-    modules: ["ecom-ops", "ecom", "approvals", "admin-desk", "tasks"],
+    modules: ["ecom-ops", "ecom", "website", "approvals", "admin-desk", "tasks"],
   },
   ecom_creative: {
     label: "E-com and creative",
-    modules: ["ecom", "creative"],
+    modules: ["ecom", "creative", "website"],
   },
   creative: {
     label: "Creative and marketing",
-    modules: ["creative", "admin-desk", "tasks"],
+    modules: ["creative", "website", "admin-desk", "tasks"],
   },
   hr: {
     label: "HR",
@@ -1289,7 +1294,7 @@ export const ROLES = {
   },
   manager: {
     label: "Senior manager",
-    modules: ["today", "retail", "outlets", "warehouse", "planning", "finance", "cheques", "marketing", "performance", "creative", "ecom", "ecom-ops", "hr", "admin-desk", "tasks"],
+    modules: ["today", "retail", "outlets", "warehouse", "planning", "finance", "cheques", "marketing", "performance", "creative", "ecom", "ecom-ops", "website", "hr", "admin-desk", "tasks"],
   },
   // Head-office read across departments (old system: "like Asher"). Every screen except the approvals, the CEO room,
   // Aisha and access: these people look at everything but do not decide or administer.
@@ -1297,7 +1302,7 @@ export const ROLES = {
     label: "Head office (read across departments)",
     modules: [
       "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "marketing", "performance",
-      "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "finance", "cheques",
+      "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "website", "finance", "cheques",
     ],
   },
   // Shop and office staff: My profile only (their pay, leave and check-in). Added on Users > Staff logins.
@@ -1314,7 +1319,7 @@ export const ROLES = {
     label: "Tech master (complete access)",
     modules: [
       "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "approvals", "ceo",
-      "marketing", "performance", "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "finance", "cheques", "access",
+      "marketing", "performance", "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "website", "finance", "cheques", "access",
       "users", "notices", "aisha",
     ],
   },
@@ -1399,6 +1404,7 @@ export const MODULES = [
   { id: "policy", title: "Policies", href: "/policy" },
   { id: "ecom", title: "E-commerce", href: "/ecom" },
   { id: "ecom-ops", title: "E-com Ops", href: "/ecom-ops" },
+  { id: "website", title: "Website", href: "/website" },
   { id: "finance", title: "Finance", href: "/finance" },
   { id: "cheques", title: "Cheques", href: "/cheques" },
   { id: "access", title: "Access", href: "/access" },
@@ -4777,6 +4783,19 @@ export const EDIT_PHOTO_MIN_BYTES = 40 * 1024;
 export const EDIT_PHOTO_MAX_SIDE = 3000;
 /** Shopify prepares an uploaded picture in some seconds. After these waits it counts as failed. */
 export const SHOPIFY_FILE_WAITS_MS = [1_000, 2_000, 3_000, 4_000, 5_000, 5_000, 10_000];
+
+// ---- lib/live/website: the Website tab ----
+
+/** The pages of the Website tab that only Ata and the tech master open (canOpenWebsiteJobs). */
+export const WEBSITE_JOB_PAGES = ["/website/order", "/website/sold-out", "/website/changes"];
+/** The store's menus in use now, on a computer and on a phone. The others in Shopify are named "(Old)". */
+export const WEBSITE_MENUS = ["new-header-menu", "second-main-menu"];
+/** The category page Ata chose for a sold-out product, in app_config: { product handle: collection handle }. */
+export const WEBSITE_PICKS_KEY = "website_sold_out_picks";
+/** A product this new with no stock may be waiting for its first delivery, so it is not called sold out. */
+export const WEBSITE_NEW_DAYS = 60;
+/** The store is read again after 15 minutes: the lists change once a day. */
+export const WEBSITE_TTL_S = 15 * 60;
 
 // Central holdings: Factory, E-commerce, TWH inventory (the same three locations as the warehouse inbox)
 export const CENTRAL_CODES = ["00100020001", "00100010019", "00100010005"] as const;
