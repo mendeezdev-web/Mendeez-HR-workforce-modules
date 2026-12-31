@@ -2,8 +2,8 @@
 // a red banner, compact tiles with coloured percentage pills, South / Central chips with their own tiles, the day-by-day
 // bar chart, the By shop table with a zone-split bar, the red-table best and slowest sellers, and the build line.
 // SaleShopCard is the sale's part of a shop's Today page. Server components only: the chips are link tabs.
-import type { CSSProperties } from "react";
 import type { RetailSale, SaleShop } from "@/lib/types";
+import { DayChart } from "@/components/charts";
 import { LinkTabs } from "@/components/link-tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -225,49 +225,10 @@ export function SaleTerritories({ data, current, href }: { data: RetailSale; cur
   );
 }
 
-/** The old board's bar chart: a bar a day (green at or above target, amber within 15%, red below), a tick at the target. */
-export function SaleChart({ series }: { series: { day: string; net: number; target: number | null }[] }) {
-  if (!series.length) return null;
-  const W = 680;
-  const H = 150;
-  const P = 26;
-  const n = series.length;
-  const bw = Math.max(4, Math.floor((W - P) / n) - 3);
-  const max = Math.max(1, ...series.map((s) => Math.max(s.net || 0, s.target || 0)));
-  const y = (v: number) => H - 18 - (v / max) * (H - 30);
-  const every = Math.ceil(n / 10);
-  return (
-    <>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Daily sales against target" className="text-muted-foreground">
-        <text x="0" y="12" fill="currentColor" fontSize="10">{k(max)}</text>
-        {series.map((s, i) => {
-          const x = P + i * ((W - P) / n);
-          const color = s.target ? (s.net >= s.target ? "#00d4aa" : s.net >= 0.85 * s.target ? "#ffb547" : "#ff5c5c") : "#7f9cf5";
-          const top = y(Math.max(0, s.net || 0));
-          return (
-            <g key={s.day}>
-              <rect x={x.toFixed(1)} y={top.toFixed(1)} width={bw} height={Math.max(0, H - 18 - top).toFixed(1)} rx="2" fill={color} opacity=".85" className="chart-grow-y" style={{ "--i": i } as CSSProperties}>
-                <title>{`${dayLabel(s.day)}: ${rs(s.net)}${s.target ? ` of ${rs(s.target)}` : ""}`}</title>
-              </rect>
-              {s.target ? <line x1={x.toFixed(1)} x2={(x + bw).toFixed(1)} y1={y(s.target).toFixed(1)} y2={y(s.target).toFixed(1)} stroke="currentColor" className="chart-fade text-foreground" strokeWidth="2" /> : null}
-              {i % every === 0 ? (
-                <text x={(x + bw / 2).toFixed(1)} y={H - 4} textAnchor="middle" fill="currentColor" fontSize="10">
-                  {Number(s.day.slice(8, 10))}
-                </text>
-              ) : null}
-            </g>
-          );
-        })}
-      </svg>
-      <div className="text-[11px] text-muted-foreground">Bars = sales a day (green at or above target, amber within 15%, red below) · tick = that day&apos;s target</div>
-    </>
-  );
-}
-
 export function SaleDayPanel({ data }: { data: RetailSale }) {
   return (
     <Panel title="All shops, day by day" sub="Sales after returns, incl. GST.">
-      <SaleChart series={[...data.days].reverse()} />
+      <DayChart days={[...data.days].reverse()} graded />
     </Panel>
   );
 }

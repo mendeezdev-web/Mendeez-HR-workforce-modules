@@ -3,9 +3,10 @@
 import type { CheckLine, TodayBoard, TodayDay, TodayHour, TodayShopLine, Waiting } from "@/lib/types";
 import Link from "next/link";
 import { cn } from "cn";
+import { DayChart, HourChart } from "@/components/charts";
 import { Disclosure } from "@/components/disclosure";
 import { Info } from "@/components/info";
-import { dayLabel, k, Pill } from "@/components/sale-board";
+import { dayLabel, Pill } from "@/components/sale-board";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -191,31 +192,6 @@ export function Checklist({ lines }: { lines: CheckLine[] }) {
   );
 }
 
-/** One column of a bar chart: the bar, a paler one beside it to compare with, and a line at the target. */
-function Column({ value, beside, target, max, label, title }: { value: number | null; beside?: number; target: number | null; max: number; label: string; title: string }) {
-  const height = (v: number) => `${Math.min(100, (100 * Math.max(0, v)) / max)}%`;
-  return (
-    <div className="flex h-full max-w-24 min-w-0 flex-1 flex-col" title={title}>
-      <div className="relative flex min-h-0 flex-1 items-end justify-center gap-px border-b border-foreground/20">
-        {beside == null ? null : <i className="block w-2/5 rounded-t-sm bg-foreground/20" style={{ height: height(beside) }} />}
-        <i className={cn("block rounded-t-sm bg-primary", beside == null ? "w-4/5" : "w-2/5")} style={{ height: height(value || 0) }} />
-        {target == null ? null : <i className="absolute inset-x-0 h-0.5 bg-amber-500" style={{ bottom: height(target) }} />}
-      </div>
-      <span className="mt-1 h-4 overflow-visible text-center text-[10px] whitespace-nowrap text-muted-foreground">{label}</span>
-    </div>
-  );
-}
-
-function Key({ items }: { items: [tone: string, label: string][] }) {
-  return (
-    <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-      {items.map(([tone, label]) => (
-        <span key={label} className="inline-flex items-center gap-1.5"><i className={cn("inline-block w-3", tone)} />{label}</span>
-      ))}
-    </p>
-  );
-}
-
 /** Three or four narrow columns, so the figures behind a chart fit a phone. */
 function Figures({ heads, rows }: { heads: string[]; rows: string[][] }) {
   return (
@@ -240,7 +216,6 @@ export function HourBars({ hours, now }: { hours: NonNullable<TodayBoard["hours"
   const rows: TodayHour[] = hours.rows;
   const last = `Last ${weekday(hours.lastWeekDay)}`;
   const hasTarget = rows.some((row) => row.target != null);
-  const max = Math.max(1, ...rows.flatMap((row) => [row.shops + row.online, row.lastWeek, row.target || 0]));
   const sold = (row: TodayHour) => row.shops + row.online;
   return (
     <section>
@@ -250,22 +225,11 @@ export function HourBars({ hours, now }: { hours: NonNullable<TodayBoard["hours"
       </p>
       <Card className="mt-2 py-0">
         <CardContent className="px-3 py-3">
-          <p className="text-[10px] text-muted-foreground">Rs {k(max)}</p>
-          <div className="flex h-44 gap-0.5" role="img" aria-label="Sales by the hour against last week and the target pace">
-            {rows.map((row, i) => (
-              <Column
-                key={row.hour}
-                value={row.hour <= now ? sold(row) : null}
-                beside={row.lastWeek}
-                target={row.target}
-                max={max}
-                // every third hour, from 11 am: 15 labels do not fit a phone
-                label={i % 3 === 1 ? row.label : ""}
-                title={`${row.label}: ${row.hour <= now ? money(sold(row)) : "not yet"}. ${last} ${money(row.lastWeek)}${row.target == null ? "" : `. Target pace ${money(row.target)}`}`}
-              />
-            ))}
-          </div>
-          <Key items={[["h-2.5 rounded-sm bg-primary", "Today"], ["h-2.5 rounded-sm bg-foreground/20", last], ...(hasTarget ? [["h-0.5 bg-amber-500", "Target pace"] as [string, string]] : [])]} />
+          <HourChart
+            rows={rows.map((row) => ({ label: row.label, today: row.hour <= now ? sold(row) : null, last: row.lastWeek, target: row.target }))}
+            lastLabel={last}
+            live={rows.find((row) => row.hour === now)?.label ?? ""}
+          />
           <Figures
             heads={["Hour", "Today", last.replace(/(\w{3})\w*$/, "$1"), ...(hasTarget ? ["Target"] : [])]}
             rows={rows.map((row) => [row.label, row.hour <= now ? pkr.format(sold(row)) : "", pkr.format(row.lastWeek), ...(hasTarget ? [pkr.format(row.target || 0)] : [])])}
@@ -305,19 +269,12 @@ export function WaitingList({ waiting }: { waiting: Waiting }) {
 
 export function DayBars({ days, monthLabel, name }: { days: TodayDay[]; monthLabel: string; name: string }) {
   const hasTarget = days.some((row) => row.target != null);
-  const max = Math.max(1, ...days.flatMap((row) => [row.net, row.target || 0]));
   return (
     <section>
       <Heading>{name}, day by day</Heading>
       <Card className="mt-2 py-0">
         <CardContent className="px-3 py-3">
-          <p className="text-[10px] text-muted-foreground">Rs {k(max)}</p>
-          <div className="flex h-40 gap-0.5" role="img" aria-label={`Sales by day in ${monthLabel} against the day's target`}>
-            {days.map((row, i) => (
-              <Column key={row.day} value={row.net} target={row.target} max={max} label={i % 5 === 0 ? String(Number(row.day.slice(8))) : ""} title={`${dayLabel(row.day)}: ${money(row.net)}${row.target == null ? "" : ` of ${money(row.target)}`}, ${pkr.format(row.bills)} bills`} />
-            ))}
-          </div>
-          <Key items={[["h-2.5 rounded-sm bg-primary", "Sales"], ...(hasTarget ? [["h-0.5 bg-amber-500", "Day's target"] as [string, string]] : [])]} />
+          <DayChart days={days} label={`Sales by day in ${monthLabel} against the day's target`} />
           <Figures
             heads={["Day", "Sales", ...(hasTarget ? ["Target"] : []), "Bills"]}
             rows={[...days].reverse().map((row) => [dayLabel(row.day), pkr.format(row.net), ...(hasTarget ? [row.target == null ? "" : pkr.format(row.target)] : []), pkr.format(row.bills)])}

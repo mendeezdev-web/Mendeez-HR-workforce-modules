@@ -11,7 +11,7 @@ import type { ScoreRow } from "@/lib/marketing/cockpit-rules";
 import type { Tone } from "@/lib/types";
 import { Banner, DataTable, Kpi, Panel, int, money, pct, rsC, toneText, x } from "./common";
 import { ChannelStates, FigureGuide } from "./overview";
-import { PoasTrendChart } from "./poas-trend-chart";
+import { PoasTrendChart } from "@/components/charts";
 
 // A card whose live source is not connected. The reason is recorded by the loader that found it missing.
 function NotLive({ name, reason }: { name: string; reason: string | null }) {

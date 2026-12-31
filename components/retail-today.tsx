@@ -6,7 +6,7 @@ import { Info } from "@/components/info";
 import type { AreaLink, RetailSale, SaleShop, VisitShop } from "@/lib/types";
 import Link from "next/link";
 import { ReadMore } from "@/components/read-more";
-import { DayChart } from "@/components/retail-day-chart";
+import { DayChart } from "@/components/charts";
 import { LinkTabs } from "@/components/link-tabs";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
@@ -117,7 +117,11 @@ export function RetailTodayBoard({ sale, error, areas = [] }: { sale: RetailSale
         <div>
           <h3 className="text-sm font-medium">{sale.scoped && areas.some((item) => item.current && item.label !== "All shops") ? `${areas.find((item) => item.current)?.label}, day by day` : "All shops, day by day"}</h3>
           <ReadMore text={`Sales after returns, incl. GST, each day of the ${span}. The line on a bar is that day's target. The table is the last seven days: green is on target, amber within 15%, red below.`} lines={2} className="mt-1 text-sm text-muted-foreground" />
-          <DayChart days={sale.days} />
+          <Card size="sm" className="mt-2 overflow-visible">
+            <CardContent>
+              <DayChart days={sale.days} />
+            </CardContent>
+          </Card>
           <Card className="mt-2 py-0">
             <CardContent className="px-0">
               <Table>

@@ -381,8 +381,8 @@ form:has([data-pressed]) button:not([data-pressed]) > [data-busy] {
     content: counter(loading-seconds) "s";
   }
 
-  /* Charts draw themselves when they appear. --i (0, 1, 2…) staggers the bars of one chart; a long chart is capped so
-     the last bar is not kept waiting. A changed figure (another territory, a refresh) slides to its new size. */
+  /* Progress bars draw themselves when they appear; --i (0, 1, 2…) staggers a list of them, capped so the last is not
+     kept waiting. The graphs move by recharts (components/charts.tsx). */
   .chart-grow-x {
     transform-box: fill-box;
     transform-origin: left center;
@@ -390,20 +390,15 @@ form:has([data-pressed]) button:not([data-pressed]) > [data-busy] {
     animation-delay: min(calc(var(--i, 0) * 0.03s), 0.6s);
     transition: width 0.5s ease, x 0.5s ease;
   }
-  .chart-grow-y {
-    transform-box: fill-box;
-    transform-origin: center bottom;
-    animation: chart-grow-y 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-    animation-delay: min(calc(var(--i, 0) * 0.025s), 0.8s);
-    transition: height 0.5s ease, y 0.5s ease;
-  }
-  /* lines (solid or dashed) and split bars are uncovered from left to right */
+  /* split bars are uncovered from left to right */
   .chart-wipe {
     animation: chart-wipe 1.1s ease-out backwards;
   }
-  /* points, target marks: after the bars and lines are in */
-  .chart-fade {
-    animation: chart-fade 0.5s ease-out 0.7s backwards;
+  /* the newest figure on a graph (components/charts.tsx) keeps beating */
+  .chart-pulse {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: chart-pulse 1.8s ease-out infinite;
   }
 }
 
@@ -461,11 +456,6 @@ form:has([data-pressed]) button:not([data-pressed]) > [data-busy] {
     scale: 0 1;
   }
 }
-@keyframes chart-grow-y {
-  from {
-    scale: 1 0;
-  }
-}
 @keyframes chart-wipe {
   from {
     clip-path: inset(-20px 100% -20px -20px);
@@ -474,8 +464,13 @@ form:has([data-pressed]) button:not([data-pressed]) > [data-busy] {
     clip-path: inset(-20px -20px -20px -20px);
   }
 }
-@keyframes chart-fade {
+@keyframes chart-pulse {
   from {
+    scale: 1;
+    opacity: 0.6;
+  }
+  to {
+    scale: 3.2;
     opacity: 0;
   }
 }
@@ -487,9 +482,8 @@ form:has([data-pressed]) button:not([data-pressed]) > [data-busy] {
   .skeleton::after,
   .skeleton-bar,
   .chart-grow-x,
-  .chart-grow-y,
   .chart-wipe,
-  .chart-fade {
+  .chart-pulse {
     animation: none !important;
     transition: none !important;
   }
