@@ -215,6 +215,11 @@ export default async function CeoTargetsPage({ searchParams }: { searchParams: P
                     <TableCell className="text-right tabular-nums">{num.format(rows.reduce((a, r) => a + (r.code === "ecom" ? 0 : r.now), 0))}</TableCell>
                     <TableCell className="text-right tabular-nums font-medium">{num.format(rows.reduce((a, r) => a + (r.code === "ecom" ? 0 : r.next?.target ?? r.now), 0))}</TableCell>
                   </TableRow>
+                  <TableRow className="font-semibold">
+                    <TableCell>Mendeez total (shops + online)</TableCell>
+                    <TableCell className="text-right tabular-nums">{num.format(rows.reduce((a, r) => a + r.now, 0))}</TableCell>
+                    <TableCell className="text-right tabular-nums">{num.format(rows.reduce((a, r) => a + (r.next?.target ?? r.now), 0))}</TableCell>
+                  </TableRow>
                 </TableBody>
               </Table>
               {none.length ? <p className="mt-2 text-sm text-destructive">No target for: {none.join(", ")}. Approving makes the month live without them.</p> : null}
