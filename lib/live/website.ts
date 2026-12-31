@@ -1,6 +1,6 @@
-import { WEBSITE_MENUS, WEBSITE_NEW_DAYS, WEBSITE_PICKS_KEY, WEBSITE_TTL_S } from "@/lib/constants";
+import { CATEGORY_ORDER_DAYS, WEBSITE_MENUS, WEBSITE_NEW_DAYS, WEBSITE_PICKS_KEY, WEBSITE_TTL_S } from "@/lib/constants";
 import type { SoldOutLinks, SoldOutRow, WebsiteCategory, WebsiteProduct } from "@/lib/types";
-import { shopifyGraph } from "@/lib/api/shopify";
+import { shopifyGraph, shopifyQl } from "@/lib/api/shopify";
 import { readAppConfigRow, writeAppConfigIf } from "@/lib/live/app-config";
 import { getCatalogTriage } from "@/lib/live/catalog-triage";
 import { recordConfigChange } from "@/lib/live/config-history";
@@ -8,13 +8,13 @@ import { isCeoApprover } from "@/lib/powers";
 import { cached } from "@/lib/services/cache";
 import { collectionOf, learn, productOf, suggestTarget } from "@/lib/website";
 
-// The Website tab's two show-only pages. READ ONLY for Shopify: the jobs that change the category order and make the
-// links still run on Ata's laptop. When they move here, their changes go through lib/live/shopify-write.ts.
+// What the Website tab reads. READ ONLY for Shopify: the category order is changed by lib/live/category-order.ts through the
+// write engine, and the links for sold-out products are still made by a job on Ata's laptop.
 
 type Page<T> = { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: T[] };
 
 /** Reads every page of one list. Stops with an error at `max` pages, so a cut list is never shown as a whole one. */
-async function all<T>(read: (after: string | null) => Promise<Page<T> | null | undefined>, max = 40): Promise<T[]> {
+export async function all<T>(read: (after: string | null) => Promise<Page<T> | null | undefined>, max = 40): Promise<T[]> {
   const out: T[] = [];
   let after: string | null = null;
   for (let i = 0; i < max; i++) {
@@ -41,8 +41,8 @@ export const menuCategories = () =>
     const ids = [...new Set(WEBSITE_MENUS.flatMap((h) => flat(d.menus.nodes.find((m) => m.handle === h)?.items ?? [])).flatMap((i) => (i.type === "COLLECTION" && i.resourceId ? [i.resourceId] : [])))];
     if (!ids.length) throw new Error("No category was found in the store's menus.");
     const [cols, empty] = await Promise.all([
-      shopifyGraph<{ nodes: ({ handle: string; title: string; sortOrder: string; updatedAt: string; productsCount: { count: number } } | null)[] }>(
-        "query($i:[ID!]!){nodes(ids:$i){... on Collection{handle title sortOrder updatedAt productsCount{count}}}}",
+      shopifyGraph<{ nodes: ({ id: string; handle: string; title: string; sortOrder: string; updatedAt: string; productsCount: { count: number } } | null)[] }>(
+        "query($i:[ID!]!){nodes(ids:$i){... on Collection{id handle title sortOrder updatedAt productsCount{count}}}}",
         { i: ids },
       ),
       all(async (after) =>
@@ -54,23 +54,49 @@ export const menuCategories = () =>
     ]);
     const showing = new Map<string, number>();
     for (const p of empty) for (const c of p.collections.nodes) showing.set(c.handle, (showing.get(c.handle) ?? 0) + 1);
-    return cols.nodes.flatMap((c) => (c?.handle ? [{ handle: c.handle, title: c.title, manual: c.sortOrder === "MANUAL", count: c.productsCount.count, updatedAt: c.updatedAt, showing: showing.get(c.handle) ?? 0 }] : []));
+    return cols.nodes.flatMap((c) => (c?.handle ? [{ id: c.id, handle: c.handle, title: c.title, manual: c.sortOrder === "MANUAL", count: c.productsCount.count, updatedAt: c.updatedAt, showing: showing.get(c.handle) ?? 0 }] : []));
   });
 
-/** One category's products in the order the store keeps them. Null when there is no such category. */
-export const categoryProducts = (handle: string) =>
-  cached(`website:category:${handle}`, WEBSITE_TTL_S, async (): Promise<WebsiteProduct[] | null> => {
-    let found = false;
-    const nodes = await all(async (after) => {
-      const d = await shopifyGraph<{ collectionByHandle: { products: Page<{ handle: string; title: string; totalInventory: number | null; status: string; publishedAt: string | null }> } | null }>(
-        "query($h:String!,$a:String){collectionByHandle(handle:$h){products(first:250,after:$a){pageInfo{hasNextPage endCursor}nodes{handle title totalInventory status publishedAt}}}}",
+/** Units ordered online in the last finished days, by product number. An answer without one sale is not believed. */
+export const soldOnline = () =>
+  cached("website:sold-online", WEBSITE_TTL_S, async (): Promise<Record<string, number>> => {
+    const rows = await shopifyQl(`FROM sales SHOW quantity_ordered GROUP BY product_id SINCE -${CATEGORY_ORDER_DAYS}d UNTIL -1d ORDER BY quantity_ordered DESC LIMIT 1000`);
+    if (!rows?.length) throw new Error("Shopify did not say what sold online.");
+    return Object.fromEntries(rows.map((r) => [r.product_id, Number(r.quantity_ordered) || 0]));
+  });
+
+type ProductNode = { id: string; handle: string; title: string; totalInventory: number | null; status: string; publishedAt: string | null; createdAt: string; tags: string[]; variants: { nodes: { inventoryQuantity: number | null }[] } };
+
+/** One category's products in the order the store keeps them, read now. Null when there is no such category. */
+export async function readCategory(handle: string): Promise<WebsiteProduct[] | null> {
+  let found = false;
+  const [sold, nodes] = await Promise.all([
+    soldOnline(),
+    all(async (after) => {
+      const d = await shopifyGraph<{ collectionByHandle: { products: Page<ProductNode> } | null }>(
+        "query($h:String!,$a:String){collectionByHandle(handle:$h){products(first:100,after:$a){pageInfo{hasNextPage endCursor}nodes{id handle title totalInventory status publishedAt createdAt tags variants(first:50){nodes{inventoryQuantity}}}}}}",
         { h: handle, a: after },
       );
       found ||= d.collectionByHandle !== null;
       return d.collectionByHandle?.products;
-    });
-    return found ? nodes.map((p) => ({ handle: p.handle, title: p.title, stock: p.totalInventory ?? 0, live: p.status === "ACTIVE" && p.publishedAt !== null })) : null;
-  });
+    }),
+  ]);
+  if (!found) return null;
+  return nodes.map((p) => ({
+    id: p.id,
+    handle: p.handle,
+    title: p.title,
+    stock: p.totalInventory ?? 0,
+    live: p.status === "ACTIVE" && p.publishedAt !== null,
+    created: p.createdAt,
+    sizes: [p.variants.nodes.filter((v) => (v.inventoryQuantity ?? 0) > 0).length, p.variants.nodes.length],
+    sold: sold[p.id.split("/").pop()!] ?? 0,
+    outlet: p.tags.some((t) => t.toLowerCase() === "factory outlet"),
+  }));
+}
+
+/** The same for a page, up to 15 minutes old. */
+export const categoryProducts = (handle: string) => cached(`website:category:${handle}`, WEBSITE_TTL_S, () => readCategory(handle));
 
 /** The sold-out products without a link, and what the links already in the store say about where each could go. */
 const soldOutBase = () =>

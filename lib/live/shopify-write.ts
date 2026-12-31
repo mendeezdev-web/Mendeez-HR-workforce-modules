@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { EDIT_PAGE_HANDLE, SHOPIFY_CHANGES_TABLE, SHOPIFY_FILE_WAITS_MS, SHOPIFY_KINDS, SHOPIFY_ORDER_WRITE, SHOPIFY_READ_BACK_WAITS_MS, SHOPIFY_SETUP_NOTE, SHOPIFY_STUCK_MS, TTL_S_1_MIN } from "@/lib/constants";
+import { CATEGORY_ORDER_BY, EDIT_PAGE_HANDLE, SHOPIFY_CHANGES_TABLE, SHOPIFY_FILE_WAITS_MS, SHOPIFY_JOB_WAITS_MS, SHOPIFY_KINDS, SHOPIFY_MOVES, SHOPIFY_ORDER_WRITE, SHOPIFY_READ_BACK_WAITS_MS, SHOPIFY_SETUP_NOTE, SHOPIFY_STUCK_MS, TTL_S_1_MIN } from "@/lib/constants";
 import type { DraftInput, ShopifyChange, ShopifyChangeLine, ShopifyKind, ShopifyResult, ShopifySnap } from "@/lib/types";
 import { canOpen, person } from "@/lib/access";
 import { allChecked, canUseUploader } from "@/lib/uploader-access";
@@ -10,6 +10,7 @@ import { cached, invalidatePrefix } from "@/lib/services/cache";
 import { userMessage } from "@/lib/services/errors";
 import { holdsPower, isCeoApprover } from "@/lib/powers";
 import { isReadOnlyRole } from "@/lib/session";
+import { movesTo } from "@/lib/website";
 
 // THE ONE PLACE THAT CHANGES SHOPIFY. No other file may send a mutation (lib/shopify-write-guard.test.ts).
 // Every change goes the same way:
@@ -44,6 +45,8 @@ type Spec = {
 export function mayWriteShopify(email: string, kind: ShopifyKind): boolean {
   if (isReadOnlyRole(email)) return false;
   if (kind === "publish") return holdsPower(email, "product_approver") && canOpen(email, "ecom-ops");
+  // the daily job, which runs only while Ata's switch is on; and Ata, who may put a category back
+  if (kind === "category_order") return email === CATEGORY_ORDER_BY || isCeoApprover(email);
   if (kind === "page_photos") return canOpen(email, "creative");
   if (kind === "photo_upload") return canOpen(email, "creative") || canUseUploader(email);
   return canUseUploader(email);
@@ -547,6 +550,54 @@ export function changeDraftPhotos(email: string, input: { id: string; title: str
   });
 }
 
+/** A category and the numbers of its products, in the order the store keeps them. */
+async function readCategoryOrder(target: string): Promise<ShopifySnap> {
+  type Read = { collection: { title: string; sortOrder: string; products: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: { id: string }[] } } | null };
+  const order: string[] = [];
+  let after: string | null = null;
+  for (;;) {
+    const c: Read["collection"] = (await shopifyGraph<Read>("query($id:ID!,$a:String){collection(id:$id){title sortOrder products(first:250,after:$a){pageInfo{hasNextPage endCursor}nodes{id}}}}", { id: target, a: after })).collection;
+    if (!c) return NOT_THERE;
+    order.push(...c.products.nodes.map((p) => p.id.split("/").pop()!));
+    if (!c.products.pageInfo.hasNextPage) return { exists: true, title: c.title, sort_order: c.sortOrder, order };
+    after = c.products.pageInfo.endCursor;
+  }
+}
+
+async function sendCategoryOrder(id: string, from: string[], to: string[]) {
+  const moves = movesTo(from, to).map((m) => ({ ...m, id: `gid://shopify/Product/${m.id}` }));
+  for (let i = 0; i < moves.length; i += SHOPIFY_MOVES) {
+    const d = await send<Answer & { job: { id: string; done: boolean } | null }>("collectionReorderProducts", "mutation($id:ID!,$m:[MoveInput!]!){collectionReorderProducts(id:$id,moves:$m){job{id done} userErrors{field message}}}", { id, m: moves.slice(i, i + SHOPIFY_MOVES) });
+    // the next moves count on these being done
+    let done = d.job?.done ?? true;
+    for (const ms of SHOPIFY_JOB_WAITS_MS) {
+      if (done) break;
+      await wait(ms);
+      done = (await shopifyGraph<{ job: { done: boolean } | null }>("query($id:ID!){job(id:$id){done}}", { id: d.job!.id })).job?.done ?? true;
+    }
+    if (!done) throw new Error("Shopify is still moving the products");
+  }
+}
+
+/** Puts the products of one category in `order` (product numbers). The category must hold exactly these products. */
+export function reorderCategory(email: string, input: { id: string; title: string; order: string[] }): Promise<ShopifyResult> {
+  return run(email, {
+    kind: "category_order",
+    key: `category_order:${input.id}:${createHash("sha256").update(input.order.join()).digest("hex").slice(0, 24)}`,
+    target: input.id,
+    title: input.title,
+    plan: { products: input.order.length },
+    read: readCategoryOrder,
+    want: (b) => {
+      if (!b.exists) return { refuse: "The category is no longer in Shopify." };
+      if (b.sort_order !== "MANUAL") return { refuse: "Shopify orders this category by itself, so it was left alone." };
+      if (!same([...(b.order as string[])].sort(), [...input.order].sort())) return { refuse: "Products came into the category or left it while it was read. The next run takes it again." };
+      return { exists: true, sort_order: "MANUAL", order: input.order };
+    },
+    write: (b) => sendCategoryOrder(input.id, b.order as string[], input.order),
+  });
+}
+
 // ---- undo --------------------------------------------------------------------------------------------------------------------
 
 /** What people work on in a draft. Shopify moves the last-change time by itself too, so that is not looked at. */
@@ -586,6 +637,19 @@ export async function undoChange(email: string, id: number): Promise<ShopifyResu
       read: () => readEditPage(),
       want: (now) => (now.exists && [live, before].some((s) => pageHash(String(now.body)) === pageHash(String(s.body))) ? pageWant(now, old) : { refuse: CHANGED_SINCE }),
       write: async (now) => void (await sendPageBody(now.id, old)),
+    });
+  } else if (row.kind === "category_order") {
+    const old = before.order as string[];
+    result = await run(email, {
+      kind: "category_order",
+      key: `undo:${id}`,
+      target,
+      title: row.title,
+      undoOf: id,
+      plan: { products: old.length },
+      read: readCategoryOrder,
+      want: (now) => (now.sort_order === "MANUAL" && [live, before].some((s) => same(now.order, s.order)) ? { exists: true, sort_order: "MANUAL", order: old } : { refuse: CHANGED_SINCE }),
+      write: (now) => sendCategoryOrder(target, now.order as string[], old),
     });
   } else if (row.kind === "draft_photos") {
     const back = { exists: true, status: "DRAFT", alt_texts: before.alt_texts };
@@ -628,8 +692,8 @@ export async function undoChange(email: string, id: number): Promise<ShopifyResu
 }
 
 /** The newest changes for the screens, without the copies of what was changed (a page is large). Null when the log cannot be read (for one, before migration 0025). */
-export async function listChanges(filter: { batch?: number; kinds?: ShopifyKind[]; limit?: number } = {}): Promise<ShopifyChangeLine[] | null> {
-  const where = `${filter.batch ? `&batch_id=${eq(filter.batch)}` : ""}${filter.kinds ? `&kind=in.(${filter.kinds.join(",")})` : ""}`;
+export async function listChanges(filter: { batch?: number; kinds?: ShopifyKind[]; without?: ShopifyKind; limit?: number } = {}): Promise<ShopifyChangeLine[] | null> {
+  const where = `${filter.batch ? `&batch_id=${eq(filter.batch)}` : ""}${filter.kinds ? `&kind=in.(${filter.kinds.join(",")})` : ""}${filter.without ? `&kind=neq.${filter.without}` : ""}`;
   try {
     return await dbSelect<ShopifyChangeLine>(SHOPIFY_CHANGES_TABLE, `select=id,key,kind,target,title,batch_id,undo_of,status,plan,error,by,by_role,created_at,finished_at${where}&order=id.desc&limit=${filter.limit ?? 20}`);
   } catch {

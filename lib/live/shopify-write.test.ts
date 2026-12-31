@@ -8,11 +8,11 @@ vi.mock("@/lib/api/db", async () => (await import("@/lib/testing/fake-db")).fake
 vi.mock("@/lib/access", () => ({ person: () => ({ role: "ecom_ops" }), canOpen: (email: string) => email !== "shop@example.com" }));
 vi.mock("@/lib/session", () => ({ isReadOnlyRole: (email: string) => email === "looks@example.com" }));
 vi.mock("@/lib/services/cache", () => ({ cached: (_k: string, _t: number, fn: () => unknown) => fn(), invalidatePrefix: () => {} }));
-vi.mock("@/lib/constants", async (real) => ({ ...(await real<object>()), SHOPIFY_READ_BACK_WAITS_MS: [0, 0] }));
+vi.mock("@/lib/constants", async (real) => ({ ...(await real<object>()), SHOPIFY_READ_BACK_WAITS_MS: [0, 0], SHOPIFY_JOB_WAITS_MS: [0, 0] }));
 
 import { addProduct, resetStore, store } from "@/lib/testing/fake-shopify";
 import { broken, resetDb, table } from "@/lib/testing/fake-db";
-import { changeDraftPhotos, createDraft, deleteDraft, publishProduct, scopeProblem, undoChange } from "@/lib/live/shopify-write";
+import { changeDraftPhotos, createDraft, deleteDraft, publishProduct, reorderCategory, scopeProblem, undoChange } from "@/lib/live/shopify-write";
 
 const LOG = "app_shopify_changes";
 const ATA = "ata@mendeez.com";
@@ -252,5 +252,48 @@ describe("undo", () => {
   it("is refused for a login that may not make the change", async () => {
     await publish(addProduct("1"));
     expect(await undoChange(DESK, log()[0].id)).toMatchObject({ ok: false, error: expect.stringContaining("Your login") });
+  });
+});
+
+describe("the order of a category", () => {
+  const ID = "gid://shopify/Collection/5";
+  const JOB = "job: category order";
+  const gid = (n: string) => `gid://shopify/Product/${n}`;
+  const shown = () => store.collections.get(ID)!.order.map((id) => id.split("/").pop()).join("");
+  const sort = (order: string, email = JOB) => reorderCategory(email, { id: ID, title: "Pants", order: order.split("") });
+  beforeEach(() => void store.collections.set(ID, { title: "Pants", sortOrder: "MANUAL", order: ["1", "2", "3", "4"].map(gid) }));
+
+  it("moves the products, reads the order back and logs both", async () => {
+    expect(await sort("3142")).toMatchObject({ ok: true, changed: true });
+    expect(shown()).toBe("3142");
+    expect(log()[0]).toMatchObject({ kind: "category_order", status: "done", by: JOB, before: { order: ["1", "2", "3", "4"] }, live: { order: ["3", "1", "4", "2"] } });
+  });
+  it("goes back to an order it had before, on a later day", async () => {
+    for (const o of ["3142", "1234", "3142"]) expect(await sort(o)).toMatchObject({ ok: true, changed: true });
+    expect(shown()).toBe("3142");
+  });
+  it("leaves a category alone that Shopify orders, that is gone, or whose products are not the ones that were read", async () => {
+    expect(await sort("312")).toMatchObject({ ok: false, error: expect.stringContaining("came into the category") });
+    store.collections.get(ID)!.sortOrder = "CREATED_DESC";
+    expect(await sort("3142")).toMatchObject({ ok: false, error: expect.stringContaining("by itself") });
+    store.collections.clear();
+    expect(await sort("3142")).toMatchObject({ ok: false, error: expect.stringContaining("no longer") });
+    expect(store.sent).toEqual([]);
+  });
+  it("says it failed when Shopify accepts the moves and does not do them", async () => {
+    store.fail.set("collectionReorderProducts", "ignore");
+    expect(await sort("3142")).toMatchObject({ ok: false });
+    expect(log()[0].status).toBe("failed");
+  });
+  it("only the job and Ata may, and Ata can put it back unless somebody changed it since", async () => {
+    expect(await sort("3142", DESK)).toMatchObject({ ok: false, error: expect.stringContaining("Your login") });
+    await sort("3142");
+    const id = log()[0].id;
+    expect(await undoChange(DESK, id)).toMatchObject({ ok: false });
+    expect(await undoChange(ATA, id)).toMatchObject({ ok: true });
+    expect(shown()).toBe("1234");
+    await sort("4321");
+    store.collections.get(ID)!.order.reverse().push(gid("9"));
+    expect(await undoChange(ATA, log().at(-1)!.id)).toMatchObject({ ok: false, error: expect.stringContaining("after this change") });
   });
 });

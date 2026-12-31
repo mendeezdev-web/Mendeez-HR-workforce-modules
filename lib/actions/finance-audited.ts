@@ -3,9 +3,12 @@
 import { AUDITED_KEY } from "@/lib/constants";
 import { redirect } from "next/navigation";
 import { requireFinanceWrite, requireModule } from "@/lib/access";
-import { planAudited } from "@/lib/finance-audited";
+import { auditedMonths, planAudited } from "@/lib/finance-audited";
+import { closedMonthsSheet, oldClosedMonths, type ClosedMonth } from "@/lib/finance/old-closed-months";
 import { readAppConfigRow } from "@/lib/live/app-config";
 import { saveAudited } from "@/lib/live/finance-audited";
+import { oldJson } from "@/lib/live/old-dashboard";
+import { userMessage } from "@/lib/services/errors";
 
 const TOO_BIG = 2_000_000;
 
@@ -23,6 +26,24 @@ export async function checkAuditedUpload(text: string, kind: string) {
   const res = planAudited(row?.value ?? null, text, kind);
   if (!res.ok) return { ok: false as const, error: res.error };
   return { ok: true as const, plan: res.plan, seen: row?.updated_at ?? "" };
+}
+
+/**
+ * Reads the closed months the stored accounts do not have yet from the old dashboard, as a sheet for the same check. Writes
+ * nothing: they are saved like any file, once somebody says Shoaib has signed them.
+ */
+export async function readOldClosedMonths(): Promise<{ ok: true; text: string; months: ClosedMonth[] } | { ok: false; error: string }> {
+  await requireFinanceWrite();
+  try {
+    const [row, old] = await Promise.all([readAppConfigRow<unknown>(AUDITED_KEY), oldJson<unknown>("data/pnl_book.json")]);
+    if (!old) return { ok: false, error: "The old dashboard has no file with Shoaib's closed months." };
+    const have = new Set(auditedMonths(row?.value ?? null).filter((m) => m.net != null).map((m) => m.month));
+    const months = oldClosedMonths(old).filter((m) => !have.has(m.month));
+    if (!months.length) return { ok: false, error: "The old dashboard has no closed month that is missing here." };
+    return { ok: true, text: closedMonthsSheet(months), months };
+  } catch (e) {
+    return { ok: false, error: userMessage(e, "The old dashboard could not be read. Try again in a minute.") };
+  }
 }
 
 /**

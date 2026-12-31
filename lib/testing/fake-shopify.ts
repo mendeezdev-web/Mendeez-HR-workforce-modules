@@ -24,6 +24,8 @@ export const store = {
   products: new Map<string, FakeProduct>(),
   files: new Map<string, FakeFile>(),
   pages: [] as FakePage[],
+  /** the categories: their products in order */
+  collections: new Map<string, { title: string; sortOrder: string; order: string[] }>(),
   /** what the next uploaded picture turns out to be */
   nextFile: { status: "READY", width: 1000, height: 1500 },
   /** set by the fake file address: the name of the last file sent */
@@ -46,6 +48,7 @@ export function resetStore() {
   store.products.clear();
   store.files.clear();
   store.pages = [];
+  store.collections.clear();
   store.nextFile = { status: "READY", width: 1000, height: 1500 };
   store.sentFile = "";
   store.scopes = [...ALL_SCOPES];
@@ -124,6 +127,14 @@ const changes: Record<string, (v: Vars) => Record<string, unknown> | void> = {
       return { id };
     }),
   }),
+  collectionReorderProducts: (v) => {
+    const list = store.collections.get(v.id as string)!.order;
+    for (const m of v.m as { id: string; newPosition: string }[]) {
+      list.splice(list.indexOf(m.id), 1);
+      list.splice(Number(m.newPosition), 0, m.id);
+    }
+    return { job: { id: "gid://shopify/Job/1", done: false } };
+  },
   pageUpdate: (v) => void (store.pages.find((p) => p.id === v.id)!.body = (v.p as { body: string }).body),
   productVariantsBulkCreate: (v) => setSizes(v),
   productVariantsBulkUpdate: (v) => setSizes(v),
@@ -149,6 +160,11 @@ export const fakeShopify = {
   shopifyGraph: async (query: string, vars: Vars = {}) => {
     if (/accessScopes/.test(query)) return { currentAppInstallation: { accessScopes: store.scopes.map((handle) => ({ handle })) } };
     if (/publications\(/.test(query)) return { publications: { nodes: [{ id: "gid://shopify/Publication/1", name: "Online Store" }] } };
+    if (/collection\(id:/.test(query)) {
+      const c = store.collections.get(vars.id as string);
+      return structuredClone({ collection: c ? { title: c.title, sortOrder: c.sortOrder, products: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: c.order.map((id) => ({ id })) } } : null });
+    }
+    if (/job\(id:/.test(query)) return { job: { done: true } };
     if (/node\(id:/.test(query)) return structuredClone({ node: store.files.get(vars.id as string) ?? null });
     if (/pages\(/.test(query)) return structuredClone({ pages: { nodes: store.pages } });
     if (/product\(id:/.test(query)) {

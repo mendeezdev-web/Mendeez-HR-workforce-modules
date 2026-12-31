@@ -33,7 +33,10 @@ vi.mock("@/lib/api/db", async (real) => ({
   },
 }));
 
-const { checkAuditedUpload, saveAuditedUpload } = await import("@/lib/actions/finance-audited");
+const old = { file: null as unknown };
+vi.mock("@/lib/live/old-dashboard", () => ({ oldJson: async () => old.file }));
+
+const { checkAuditedUpload, readOldClosedMonths, saveAuditedUpload } = await import("@/lib/actions/finance-audited");
 const save = (body: unknown, extra: Record<string, string> = {}) => {
   const f = new FormData();
   for (const [k, v] of Object.entries({ data: JSON.stringify(body), kind: "json", seen: "t1", file: "accounts.json", signed: "on", ...extra })) f.set(k, v);
@@ -87,5 +90,26 @@ describe("checkAuditedUpload", () => {
     expect(await checkAuditedUpload(JSON.stringify(doc(["2026-05"])), "json")).toMatchObject({ ok: true, seen: "t1", plan: { dropped: ["2026-04"] } });
     store.fault = "read";
     expect(await checkAuditedUpload(JSON.stringify(doc(["2026-05"])), "json")).toMatchObject({ ok: false });
+  });
+});
+
+describe("readOldClosedMonths", () => {
+  const closed = { net_sales: 9, gross_profit: 5, ebit: 3, net_profit: 2, _closed: true };
+  it("gives only the months that are missing here, and saves nothing", async () => {
+    old.file = { fy2627_months_shoaib: { "2026-05": closed, "2026-06": closed } };
+    const res = await readOldClosedMonths();
+    expect(res).toMatchObject({ ok: true, months: [{ month: "2026-06", net: 2 }] });
+    expect(await checkAuditedUpload((res as { text: string }).text, "sheet")).toMatchObject({ ok: true, plan: { added: ["2026-06"], changed: [], dropped: [] } });
+    expect(store.history).toEqual([]);
+  });
+  it("says so when there is no file, or nothing new in it", async () => {
+    old.file = null;
+    expect(await readOldClosedMonths()).toMatchObject({ ok: false, error: expect.stringContaining("no file") });
+    old.file = { fy2627_months_shoaib: { "2026-05": closed } };
+    expect(await readOldClosedMonths()).toMatchObject({ ok: false, error: expect.stringContaining("no closed month") });
+  });
+  it("is for finance only", async () => {
+    who.role = "outlet";
+    await expect(readOldClosedMonths()).rejects.toThrow("REDIRECT");
   });
 });

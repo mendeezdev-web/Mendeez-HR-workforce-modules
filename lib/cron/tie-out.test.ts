@@ -103,6 +103,11 @@ describe("the daily run", () => {
     expect(asked).toHaveLength(3);
     for (const a of asked) expect(a).toMatchObject({ method: "GET", auth: "Bearer read-only-key" });
   });
+  it("reads with the key of the import screens while there is no read-only key", async () => {
+    vi.stubEnv("OLD_DASHBOARD_READ_TOKEN", "");
+    expect((await runTieOut()).old).toMatchObject({ state: "stored", same: 6 });
+    for (const a of asked) expect(a).toMatchObject({ method: "GET", auth: "Bearer the-other-key" });
+  });
   it.each([[404, "is not there"], [401, "GitHub refused the token in OLD_DASHBOARD_READ_TOKEN"]])("GitHub answers %i: the day is stored as not compared", async (status, why) => {
     state.github = status;
     const r = await runTieOut();
@@ -122,11 +127,12 @@ describe("the route", () => {
     expect((await call("", "wrong")).status).toBe(401);
     expect(asked).toHaveLength(0);
   });
-  it("without the read key it says what is missing and still runs the 12 checks", async () => {
+  it("without any key it says what is missing and still runs the 12 checks", async () => {
     vi.stubEnv("OLD_DASHBOARD_READ_TOKEN", "");
+    vi.stubEnv("GITHUB_PAT", "");
     const res = await call();
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ ok: true, checks: { ok: 2 }, old: { state: "not_set_up", missing: ["OLD_DASHBOARD_READ_TOKEN"] } });
+    expect(await res.json()).toMatchObject({ ok: true, checks: { ok: 2 }, old: { state: "not_set_up", missing: ["GITHUB_PAT"] } });
     expect([asked.length, table.length]).toEqual([0, 0]);
   });
   it.each([['app_tieout_lines insert failed (404): {"code":"PGRST205"}', "no_table"], ["app_tieout_lines insert failed (500): x", "failed"]])("a comparison that was not stored is a failed run: %s", async (error, state_) => {

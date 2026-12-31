@@ -2,7 +2,8 @@
 
 import type { AuditedPlan } from "@/lib/types";
 import { useState } from "react";
-import { checkAuditedUpload, saveAuditedUpload } from "@/lib/actions/finance-audited";
+import { checkAuditedUpload, readOldClosedMonths, saveAuditedUpload } from "@/lib/actions/finance-audited";
+import type { ClosedMonth } from "@/lib/finance/old-closed-months";
 import { readSheet, SheetError, toCsv } from "@/lib/finance/sheet-file";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -10,33 +11,58 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { LoadingStatus } from "@/components/loading/loading-status";
 
-/** Pick the management accounts file, check it, then save. Nothing is stored until the second step. */
+const rs = (n: number | undefined) => (n === undefined ? "blank" : n.toLocaleString("en-PK"));
+
+/** Pick the management accounts file, or the closed months of the old dashboard, check it, then save. Nothing is stored until the second step. */
 export function AuditedImport() {
   const [ready, setReady] = useState<{ text: string; kind: string; seen: string } | null>(null);
   const [name, setName] = useState("");
   const [plan, setPlan] = useState<AuditedPlan | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [old, setOld] = useState<ClosedMonth[] | null>(null);
 
-  async function onPick(file: File | undefined) {
+  function clear() {
     setPlan(null);
     setError("");
     setReady(null);
+    setOld(null);
+  }
+
+  async function check(text: string, kind: string) {
+    const res = await checkAuditedUpload(text, kind);
+    if (!res.ok) return setError(res.error);
+    setReady({ text, kind, seen: res.seen });
+    setPlan(res.plan);
+  }
+
+  async function onOld() {
+    clear();
+    setName("Closed months from the old dashboard");
+    setBusy(true);
+    try {
+      const res = await readOldClosedMonths();
+      if (!res.ok) return setError(res.error);
+      setOld(res.months);
+      await check(res.text, "sheet");
+    } catch {
+      setError("The old dashboard could not be read. Try again in a minute.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onPick(file: File | undefined) {
+    clear();
     if (!file) return;
     setName(file.name);
     setBusy(true);
     try {
       const kind = /\.json$/i.test(file.name) ? "json" : "sheet";
-      const text = kind === "json" ? await file.text() : toCsv(await readSheet(new Uint8Array(await file.arrayBuffer()), file.name));
-      const res = await checkAuditedUpload(text, kind);
-      if (!res.ok) {
-        setError(res.error);
-        return;
-      }
-      setReady({ text, kind, seen: res.seen });
-      setPlan(res.plan);
+      await check(kind === "json" ? await file.text() : toCsv(await readSheet(new Uint8Array(await file.arrayBuffer()), file.name)), kind);
     } catch (e) {
       setError(e instanceof SheetError ? e.message : "The file could not be read or checked. Try again.");
     } finally {
@@ -57,6 +83,10 @@ export function AuditedImport() {
               className="w-auto text-sm"
             />
           </Label>
+          <div className="mt-4 border-t pt-4">
+            <p className="mb-2 text-muted-foreground">Or take the months Shoaib closed that only the old dashboard has. You see the figures before anything is saved.</p>
+            <Button type="button" variant="outline" onClick={onOld} disabled={busy}>Read them from the old dashboard</Button>
+          </div>
         </CardContent>
       </Card>
 
@@ -76,6 +106,24 @@ export function AuditedImport() {
               <li>New months: {plan.added.join(", ") || "none"}</li>
               <li>Months whose figures change: {plan.changed.join(", ") || "none"}</li>
             </ul>
+            {old ? (
+              <div className="mt-3">
+                <Table>
+                  <TableHeader>
+                    <TableRow><TableHead>Month</TableHead><TableHead className="text-right">Net sales</TableHead><TableHead className="text-right">Gross profit</TableHead><TableHead className="text-right">Operating profit</TableHead><TableHead className="text-right">Net profit</TableHead></TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {old.map((m) => (
+                      <TableRow key={m.month}>
+                        <TableCell>{m.month}</TableCell>
+                        {[m.net_sales, m.gross_profit, m.operating_profit, m.net].map((v, i) => <TableCell key={i} className="text-right tabular-nums">{rs(v)}</TableCell>)}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                <p className="mt-2 text-xs text-muted-foreground">A line the old file does not have is left blank, and so are sale including GST, returns and discounts.</p>
+              </div>
+            ) : null}
             {plan.dropped.length ? (
               <Alert variant="error" className="mt-3">
                 <AlertDescription className="text-inherit">This file leaves out what is stored now: {plan.dropped.join(", ")}.</AlertDescription>

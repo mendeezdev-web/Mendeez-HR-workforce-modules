@@ -21,8 +21,8 @@ const TONE: Record<ShopifyChange["status"], string> = {
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** What this app changed in Shopify, newest first, with an undo where there is one. Used on every page that writes. */
-export async function ShopifyChanges({ email, back, batch, kinds, undone }: { email: string; back: string; batch?: number; kinds?: ShopifyKind[]; undone?: string }) {
-  const changes = await listChanges({ batch, kinds });
+export async function ShopifyChanges({ email, back, batch, kinds, without, undone }: { email: string; back: string; batch?: number; kinds?: ShopifyKind[]; without?: ShopifyKind; undone?: string }) {
+  const changes = await listChanges({ batch, kinds, without });
   return (
     <section className="mt-8">
       <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Changes made in Shopify</h2>

@@ -1724,6 +1724,7 @@ export const JOB_WATCH: Record<string, { label: string; maxGapMin: number; badRu
   "morning-watch": { label: "morning brief", maxGapMin: 26 * 60 },
   "pwalk-digest": { label: "photo walk summary", maxGapMin: 26 * 60 },
   "product-list": { label: "product list", maxGapMin: 26 * 60 },
+  "category-order": { label: "category order", maxGapMin: 26 * 60 },
   "whatsapp-alerts": { label: "WhatsApp alerts", maxGapMin: 12 * 60 },
   "whatsapp-send": { label: "WhatsApp sending", maxGapMin: 60, badRuns: 3 },
 };
@@ -1895,6 +1896,7 @@ export const AUDITED_COLUMNS: Record<string, string> = {
   financialcost: "financial_cost", financecost: "financial_cost",
   tax: "tax", taxation: "tax",
   net: "net", netprofit: "net",
+  material: "material", contribution: "contribution", cogsoverhead: "cogs_overhead", admin: "admin", selling: "selling", marketing: "marketing",
 };
 
 // ---- lib/finance-pl ----
@@ -4767,6 +4769,7 @@ export const SHOPIFY_KINDS = {
   draft_photos: { label: "Change the photos of a draft", scopes: [["write_products"], ["write_files", "write_images", "write_themes"]], undo: true },
   photo_upload: { label: "Upload a photo to the store's files", scopes: [["write_files", "write_images", "write_themes"]], undo: false },
   page_photos: { label: "Change photos on The Edit page", scopes: [["write_content", "write_online_store_pages"]], undo: true },
+  category_order: { label: "Change the order of a category", scopes: [["write_products"]], undo: true },
 } as const satisfies Record<string, { label: string; scopes: readonly (readonly string[])[]; undo: boolean }>;
 
 /** Any permission to change orders. The app refuses to write anything while its Shopify key has one. */
@@ -4801,6 +4804,21 @@ export const SHOPIFY_FILE_WAITS_MS = [1_000, 2_000, 3_000, 4_000, 5_000, 5_000, 
 export const WEBSITE_JOB_PAGES = ["/website/order", "/website/sold-out", "/website/changes"];
 /** The store's menus in use now, on a computer and on a phone. The others in Shopify are named "(Old)". */
 export const WEBSITE_MENUS = ["new-header-menu", "second-main-menu"];
+/** The switch of the daily category order job, in app_config. Missing = off. */
+export const CATEGORY_ORDER_KEY = "website_category_order";
+/** The name the job signs its changes with in the log. */
+export const CATEGORY_ORDER_BY = "job: category order";
+/** Put in order as well, although it is not in a menu. */
+export const CATEGORY_ORDER_ALSO = ["new-arrivals"];
+/** Never put in order: these have an order or rules of their own. "clothing" holds everything and nobody orders it. */
+export const CATEGORY_ORDER_LEAVE = ["best-sellers", "best-sellers-auto", "sale", "factory-outlet", "buy-2-get-1", "clothing"];
+/** Online orders of this many finished days say what sells. */
+export const CATEGORY_ORDER_DAYS = 14;
+/** Fewer than this many sizes in stock, or fewer pieces of a product with one size, puts it below the others. */
+export const CATEGORY_ORDER_MIN = { sizes: 3, pieces: 5 };
+/** Shopify takes this many moves in one request and does them after it has answered; the job then waits for it. */
+export const SHOPIFY_MOVES = 250;
+export const SHOPIFY_JOB_WAITS_MS = [500, 1_000, 2_000, 3_000, 4_000, 5_000, 5_000, 10_000];
 /** The category page Ata chose for a sold-out product, in app_config: { product handle: collection handle }. */
 export const WEBSITE_PICKS_KEY = "website_sold_out_picks";
 /** A product this new with no stock may be waiting for its first delivery, so it is not called sold out. */
@@ -7058,7 +7076,7 @@ export const TIEOUT_PAGE_DAYS = 31;
 
 export const TIEOUT_REASON = { min: 8, max: 500 };
 
-/** The read-only GitHub key for the old dashboard's repository. It is never used to write. */
+/** The read-only GitHub key for the old dashboard's repository. Until it is set, the tie-out reads with GITHUB_PAT. */
 export const OLD_DASHBOARD_READ_KEY = "OLD_DASHBOARD_READ_TOKEN";
 
 export const OLD_NEW_ITEMS: Record<OldNewItem, string> = {

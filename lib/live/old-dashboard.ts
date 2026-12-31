@@ -1,7 +1,7 @@
 // Reads files of the old dashboard (finance-dashboard) straight from its GitHub repository, read-only, so finance can
 // bring its saved data across from a screen (bank statements and bank book, courier runs). Nothing here writes to GitHub.
 // Server-only. Uses GITHUB_PAT, GITHUB_REPO ("owner/name") and GITHUB_BRANCH, like lib/live/roster-sync.ts. A caller can name
-// another key: the daily tie-out uses its own, OLD_DASHBOARD_READ_TOKEN, which can only read.
+// another key: the daily tie-out uses OLD_DASHBOARD_READ_TOKEN, which can only read, when that is set.
 
 function settings(key: string) {
   const token = process.env[key]?.trim();

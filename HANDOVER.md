@@ -77,7 +77,7 @@ Tables below are in Supabase. "Setting" is a document in the table `app_config`.
 | `policy` | Policy text | `app_policy_edits` | | |
 | `ecom` | Ad spend, plan notes, AED vendors, card entries | Settings | `campaign_plan_notes` | Ad budgets: `finance` |
 | `ecom-ops` | Order follow-up, issues, courier files sent in, product uploader, catalogue | `app_ecom_outcomes`, `app_ecom_issues`, `app_upload_*`, `app_shopify_changes`, `app_courier_runs` | `ecom_ops_desk`, `product_batches`, `shopify_changes` | Uploader and catalogue also write to **Shopify**. Courier files: `finance` |
-| `website` | The category page Ata chose for a sold-out product. The tab changes nothing in Shopify yet | Setting `website_sold_out_picks` | | Category order and sold-out links still run on Ata's laptop |
+| `website` | The category page Ata chose for a sold-out product; the switch of the daily category order, which changes the order in Shopify while it is on | Settings `website_sold_out_picks`, `website_category_order` | | Sold-out links still run on Ata's laptop, and so does the category order until Ata switches it on here |
 | `finance` | Company target a month (setting `board_plan`, Shoaib only; it changes no target or pay), bank, courier checks, costs, card sheets, treasury, audited accounts, commission close, controls, questions, tie-out reasons | `app_bank_book`, `app_bank_lines`, `app_courier_runs`, `app_cost_overrides`, `app_card_*`, `app_treasury`, `app_commission_history`, `app_control_reviews`, `app_questions`, `app_giftkarte_settlements`, `app_finance_inputs`, `app_tieout_reasons`; settings | `bank`, `courier_recon`, `courier_payments`, `card_ledger`, `control_reviews`, `giftkarte_settlements` | Inputs: `ceo` |
 | `cheques` | Cheques and their photos | Settings | | |
 | `access` | Who may open what, online targets, every setting on `/config` | `app_users`; `app_config` | | Through `/config` it can change the settings of **any** module |
@@ -105,13 +105,14 @@ Supabase and Vercel count in UTC. Pakistan is 5 hours ahead, so 00:10 in Pakista
 | `projection-15th` | Sends it to the CEO on the 15th | 09:00 on the 15th | `0 4 15 * *` | At the switch-off: the old dashboard sends it too |
 | `feed-health` | Alert for a failed or old feed, and for a job that failed or did not run; "I am alive" every Monday morning | Every 30 minutes; again 09:00 from Vercel | `*/30 * * * *`; `0 4 * * *` | In `cron-jobs.sql` and in `vercel.json` |
 | `product-list` | Day's products, to read | 18:00 | `0 13 * * *` | At the switch-off |
+| `category-order` | Order of the products in each website category; does nothing until Ata switches it on | 07:40 | `40 2 * * *` | In `cron-category-order.sql`; run it when the laptop job stops |
 | `whatsapp-alerts` | Puts alerts in the outbox | Hourly, 09:00 to 22:00 | `0 4-17 * * *` | Not scheduled |
 | `whatsapp-send` | Sends the outbox | Every 5 minutes | `*/5 * * * *` | Not scheduled; no provider yet |
 | `ad-channels` | Receives TikTok and Snapchat figures; something must send them | | | Not scheduled |
 
 Query 1 is in `scripts/sql/promote-month-check.sql`. It lists what Supabase really runs. **Run it before you add any job**, or a job may run twice.
 
-The schedules are files in `scripts/sql/`: `cron-jobs.sql` (may run beside the old dashboard), `cron-promote-month.sql`, and `cron-jobs-after-switch-off.sql` (only when the old dashboard's jobs are off).
+The schedules are files in `scripts/sql/`: `cron-jobs.sql` (may run beside the old dashboard), `cron-promote-month.sql`, and `cron-jobs-after-switch-off.sql` (only when the old dashboard's jobs are off). `cron-category-order.sql` is for the website category order.
 
 **The alerts.** Every run is a row in `app_job_runs` (`0032_job_runs.sql`). `feed-health` reads it and sends one push a day for each problem: a run failed (feeds: three in a row), a job is late (limits in `JOB_WATCH`, `lib/constants.ts`), or no feed build has worked for 2 hours. A job is watched from the first time a schedule calls it. To stop a job on purpose, use the line at the end of `cron-jobs.sql`, or it is reported as missing. **No message on a Monday morning means the check itself has stopped.**
 

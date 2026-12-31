@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Shell } from "@/components/shell";
 import { canOpen, canOpenWebsiteJobs, requireModule } from "@/lib/access";
+import { categoryOrderSwitch } from "@/lib/live/category-order";
 import { editAuto } from "@/lib/live/edit-page";
 import { canUseUploader } from "@/lib/uploader-access";
 
@@ -42,7 +43,8 @@ export default async function WebsitePage() {
   const ops = canOpen(email, "ecom-ops");
   const creative = canOpen(email, "creative");
   const uploader = canUseUploader(email);
-  const edit = jobs ? await editAuto().then((a) => (a.on ? "Runs here" : "Runs on the laptop"), () => "State not read") : "";
+  const where = (read: Promise<{ on: boolean }>) => read.then((a) => (a.on ? "Runs here" : "Runs on the laptop"), () => "State not read");
+  const [edit, order] = jobs ? await Promise.all([where(editAuto()), where(categoryOrderSwitch())]) : ["", ""];
 
   return (
     <Shell title="Website" email={email} info={<>Everything about mendeez.com in one place. You see the parts your login may open.</>}>
@@ -53,7 +55,7 @@ export default async function WebsitePage() {
           rows={[
             { title: "Online sales", href: "/ecom", text: "Orders, sales and the health of the store.", may: jobs && ecom },
             { title: "The Edit photos", href: "/creative/edit", text: "The look photos on The Edit page.", may: jobs && creative, state: edit },
-            { title: "Category order", href: "/website/order", text: "Which products come first in each category.", may: jobs, state: "Runs on the laptop" },
+            { title: "Category order", href: "/website/order", text: "Which products come first in each category.", may: jobs, state: order },
             { title: "Sold-out links", href: "/website/sold-out", text: "Where people go from a product that is gone.", may: jobs, state: "Runs on the laptop" },
             { title: "Shopify changes", href: "/website/changes", text: "Every change this app made in the store, with undo.", may: jobs },
           ]}

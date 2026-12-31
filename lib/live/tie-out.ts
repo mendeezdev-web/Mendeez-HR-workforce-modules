@@ -39,14 +39,17 @@ export async function loadTieInputs(): Promise<TieInputs> {
 /** The 12 checks for a page. The strip and the detail on one page share one read. */
 export const loadTieReport: () => Promise<TieReport> = perRequest(async () => runChecks(await loadTieInputs(), pktToday()));
 
+/** The key that reads the old dashboard: its own read-only one, or until there is one the key the import screens use. */
+const oldReadKey = () => (process.env[OLD_DASHBOARD_READ_KEY]?.trim() ? OLD_DASHBOARD_READ_KEY : "GITHUB_PAT");
+
 /** What is still missing before the old dashboard's files can be read; empty when it is set up. */
 export function oldReadMissing(): string[] {
-  return [OLD_DASHBOARD_READ_KEY, "GITHUB_REPO"].filter((k) => !process.env[k]?.trim());
+  return [oldReadKey(), "GITHUB_REPO"].filter((k) => !process.env[k]?.trim());
 }
 
 async function oldSide<T>(file: string, shape: (j: T) => OldNewSide): Promise<{ side: OldNewSide; json: T | null }> {
   try {
-    const json = await oldJson<T>(`data/${file}`, OLD_DASHBOARD_READ_KEY);
+    const json = await oldJson<T>(`data/${file}`, oldReadKey());
     return json ? { side: shape(json), json } : { side: { why: `${file} is not there, or the key cannot open the repository.` }, json: null };
   } catch (e) {
     return { side: { why: e instanceof Error ? e.message : `${file} could not be read.` }, json: null };

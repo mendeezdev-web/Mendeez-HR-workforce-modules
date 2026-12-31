@@ -1883,9 +1883,13 @@ export type CatalogTriageProductNode = {
 };
 
 /** One category page in the store's menus. `showing` = products on the website in it with no stock. */
-export type WebsiteCategory = { handle: string; title: string; manual: boolean; count: number; updatedAt: string; showing: number };
+export type WebsiteCategory = { id: string; handle: string; title: string; manual: boolean; count: number; updatedAt: string; showing: number };
 
-export type WebsiteProduct = { handle: string; title: string; stock: number; live: boolean };
+/** `sizes` is [in stock, in all]; `sold` is the units ordered online in the last CATEGORY_ORDER_DAYS finished days; `outlet` is a factory outlet piece. */
+export type WebsiteProduct = { id: string; handle: string; title: string; stock: number; live: boolean; created: string; sizes: [number, number]; sold: number; outlet: boolean };
+
+/** The switch of the daily category order job. */
+export type CategoryOrderSwitch = { on: boolean; by?: string; at?: string };
 
 /** A sold-out product without a link: the page it could go to, and where that idea comes from. */
 export type SoldOutRow = { handle: string; title: string; cat: string; created: string; target: string; from: "ata" | "rule" | "" };
