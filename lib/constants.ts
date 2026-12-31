@@ -1079,7 +1079,7 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string; section
     { title: "Special discount", href: "/outlets/special-discount", section: "Requests" },
   ],
   retail: [
-    { title: "Sale board", href: "/retail/sale", section: "Sales" },
+    { title: "Today", href: "/retail/sale", section: "Sales" },
     { title: "My month", href: "/retail/month", section: "Sales" },
     { title: "Reports", href: "/retail/reports", section: "Sales" },
     { title: "Retail customers", href: "/retail/customers", section: "Sales" },
