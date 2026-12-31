@@ -4,7 +4,7 @@
 //
 // The checks are synchronous and read the snapshot the store keeps. Pages reach them after requireUser(), which
 // refreshes the snapshot first.
-import { ADMINS, MODULES, READ_ONLY_ROLES, ROLE_HOME, SENSITIVE, SHOPS, SHOP_HOME, UPLOADER_PAGE, UPLOADER_ROLES, WEBSITE_JOB_PAGES } from "@/lib/constants";
+import { ADMINS, MODULES, MONTH_TARGETS_PAGE, NAV_CHILDREN, PAY_ALL_ROLES, READ_ONLY_ROLES, ROLE_HOME, SENSITIVE, SHOPS, SHOP_HOME, UPLOADER_PAGE, UPLOADER_ROLES, WEBSITE_JOB_PAGES } from "@/lib/constants";
 import type { AppSidebarItem, Person, Scope, Territories } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { requireUser, type WriteOpts } from "@/lib/session";
@@ -12,6 +12,7 @@ import { isRole, modulesOf } from "@/lib/access-roles";
 import { salesViewScope, shopScope } from "@/lib/access-scope";
 import { isSignInAllowed, refreshAccess, usersSnapshot } from "@/lib/access-store";
 import { getConfig } from "@/lib/config";
+import { canSetMonthTargets } from "@/lib/month-targets";
 import { isCeoApprover } from "@/lib/powers";
 
 function owner(): Person | null {
@@ -103,14 +104,39 @@ export async function requireWebsiteJobs() {
   return email;
 }
 
+/** Who the commission page lets in: payScope (lib/pay-scope.ts, which reads this file) without its list of shops. */
+function seesCommission(email: string) {
+  const me = person(email);
+  if (!me?.active) return false;
+  if (me.shop) return me.role === "outlet";
+  return PAY_ALL_ROLES.has(me.role) || isCeoApprover(email) || me.role === "area_manager" || (me.role === "regional_manager" && !!me.territory);
+}
+
+/** The menu pages with a stricter rule than their screen that this person may not open. lib/menu.test.ts runs the real guards. */
+function closedPages(email: string): string[] {
+  const role = person(email)?.role || "";
+  // the same rule as canUseUploader (lib/uploader-access.ts), which reads this file
+  const uploader = canOpen(email, "ecom-ops") || UPLOADER_ROLES.has(role);
+  return [
+    ...(uploader ? [] : [UPLOADER_PAGE]),
+    ...(canOpenWebsiteJobs(email) ? [] : WEBSITE_JOB_PAGES),
+    ...(seesCommission(email) ? [] : ["/outlets/commission"]),
+    ...(canSetMonthTargets(canOpen(email, "ceo"), role, shopLock(email) ? [] : undefined) ? [] : [MONTH_TARGETS_PAGE]),
+  ];
+}
+
 /** The screens in the sidebar. `hide` names pages under a screen that are not for this person, so no link bounces. */
 export function navFor(email: string): AppSidebarItem[] {
   const shop = shopLock(email);
-  // the same rule as canUseUploader (lib/uploader-access.ts), which reads this file
-  const uploader = canOpen(email, "ecom-ops") || UPLOADER_ROLES.has(person(email)?.role || "");
-  const links = MODULES.filter((m) => canOpen(email, m.id)).map((m) =>
-    m.id === "outlets" && shop ? { ...m, href: `/outlets?shop=${shop}` } : { ...m, hide: [...(uploader ? [] : [UPLOADER_PAGE]), ...(m.id === "website" && !canOpenWebsiteJobs(email) ? WEBSITE_JOB_PAGES : [])] },
-  );
+  const closed = closedPages(email);
+  const links = MODULES.filter((m) => canOpen(email, m.id)).map((m) => ({
+    ...m,
+    href: m.id === "outlets" && shop ? `/outlets?shop=${shop}` : m.href,
+    hide: (NAV_CHILDREN[m.id] ?? [])
+      .map((child) => child.href)
+      // the uploader is listed under Planning and Creative: once is enough for a person with both
+      .filter((href) => closed.includes(href) || (m.id === "planning" && href === UPLOADER_PAGE && canOpen(email, "creative"))),
+  }));
   return [...links, { id: "app", title: "Phone", href: "/app" }];
 }
 

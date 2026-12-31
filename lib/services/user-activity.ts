@@ -239,6 +239,7 @@ export function pageLabel(path: string): string {
   let label = "";
   if (pathname === "/profile") label = "My profile";
   else if (pathname === "/app") label = "Phone";
+  else if (pathname === "/feedback") label = "Feedback";
   else {
     for (const [id, children] of Object.entries(NAV_CHILDREN)) {
       const child = children.find((c) => c.href.split("?")[0] === pathname);

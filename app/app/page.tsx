@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { logout } from "@/lib/actions/login";
+import { NAV_GROUPS } from "@/lib/constants";
 import { navFor, shopLock } from "@/lib/access";
 import { requireUser } from "@/lib/session";
 import { shopByCode } from "@/lib/shops";
@@ -10,7 +11,9 @@ export const dynamic = "force-dynamic";
 export default async function PhoneHome() {
   const email = await requireUser();
   const shop = shopByCode(shopLock(email));
-  const links = navFor(email).filter((item) => item.id !== "app");
+  const items = navFor(email);
+  // the same order as the sidebar
+  const links = NAV_GROUPS.flatMap((group) => group.ids.flatMap((id) => items.filter((item) => item.id === id)));
 
   return (
     <main className="min-h-screen bg-neutral-950 text-white">

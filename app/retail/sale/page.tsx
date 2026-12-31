@@ -55,7 +55,7 @@ export default async function RetailSalePage({
   const href = (next: string) => (next ? `/retail/sale?area=${next}` : own ? "/retail/sale?area=all" : "/retail/sale");
 
   return (
-    <Shell title="Today" email={email}>
+    <Shell title="Sale board" email={email}>
       {error ? (
         <Card className="mt-4">
           <CardContent>{error}</CardContent>
