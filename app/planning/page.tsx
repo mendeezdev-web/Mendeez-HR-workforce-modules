@@ -17,6 +17,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 import { Shell } from "@/components/shell";
 import { ReadMore } from "@/components/read-more";
 import { dbConfigured } from "@/lib/api/gtech";
+import { getBuyDesk } from "@/lib/live/buy-limits";
 import { buyHref, getBuyList } from "@/lib/live/planning-buy";
 import { getStockCommand } from "@/lib/live/planning-command";
 import { cuttingHref, getCuttingSheet } from "@/lib/live/planning-cutting";
@@ -37,10 +38,7 @@ import { canOpen, person, requireModule, shopLock } from "@/lib/access";
 import { BuyBuilder, BuyDrafts } from "./_buy-builder";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { markPricePlanApplied, savePricePlan, setAtaOffer } from "@/lib/actions/discount-plan";
-import { BUY_POLICY_KEY, OTHER_OFFERS, PO_DRAFTS_KEY, READ_ONLY_ROLES } from "@/lib/constants";
-import type { PoDraftsDoc } from "@/lib/types";
-import { readAppConfig } from "@/lib/live/app-config";
-import { draftsDoc } from "@/lib/buy-order";
+import { OTHER_OFFERS, READ_ONLY_ROLES } from "@/lib/constants";
 import { withoutPastSale } from "@/lib/sale-campaign";
 import { AskPanel } from "@/components/ask-panel";
 
@@ -882,17 +880,14 @@ async function Buy({ page, supPage, rank, cat, q, lead, cover, flag, email }: { 
   const picked = data.picked;
   const keep = { rank: data.rank || undefined, q: data.q || undefined, cat: picked?.category, lead, cover };
   const canDraft = !shopLock(email) && !READ_ONLY_ROLES.has(person(email)?.role || "");
-  const drafts = draftsDoc(await readAppConfig<PoDraftsDoc>(PO_DRAFTS_KEY));
-  const policy = await readAppConfig<{ open_to_buy_pkr?: number | null; open_to_buy_month?: string }>(BUY_POLICY_KEY);
-  const otb = policy?.open_to_buy_pkr == null ? null : Number(policy.open_to_buy_pkr);
-  const otbMonth = String(policy?.open_to_buy_month ?? "");
+  const desk = await getBuyDesk(email).catch(() => null);
   const need = picked ? (picked.cls === "winter" ? picked.seasonSales : Math.round(picked.perMonth * (picked.lead + picked.policy))) : 0;
   return (
     <>
       <ReadMore
         className="mt-4 text-sm text-muted-foreground"
         lines={2}
-        text={`What to order, saved ${data.generated || "earlier"}. To order is the sell rate times lead time plus the cover policy, minus what is in stock and already on order. A category is listed when it has at least 50 pieces or something already on order. A minimum quantity and a rupee ceiling are not applied here, and a draft is still saved on the current dashboard. Pieces only.`}
+        text={`What to order, saved ${data.generated || "earlier"}. To order is the sell rate times lead time plus the cover policy, minus what is in stock and already on order. A category is listed when it has at least 50 pieces or something already on order. The supplier's minimum and the open-to-buy are applied when you add a category to an order, not in this list. Pieces only.`}
       />
       <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Buy" value={num.format(data.buy)} />
@@ -969,8 +964,8 @@ async function Buy({ page, supPage, rank, cat, q, lead, cover, flag, email }: { 
           </CardContent>
         </Card>
       ) : <p className="mt-4 text-sm text-muted-foreground">Open a category to see the working.</p>}
-      {picked ? <BuyBuilder row={picked} keep={keep} canWrite={canDraft} /> : null}
-      <BuyDrafts drafts={drafts.drafts} otb={otb} otbMonth={otbMonth} keep={keep} canWrite={canDraft} canSetCeiling={canDraft && isCeoApprover(email)} flag={flag} />
+      {picked ? <BuyBuilder row={picked} keep={keep} canWrite={canDraft} limited={desk?.ceiling != null} /> : null}
+      <BuyDrafts desk={desk} email={email} keep={keep} canWrite={canDraft} flag={flag} />
       <h2 className="mt-8 text-sm font-medium">Who makes it</h2>
       <ReadMore className="mt-1 text-sm text-muted-foreground" lines={2} text="From recent receipts and the open orders. A star is the main source for that category. The buy lines are categories below lead-time cover whose main source is this supplier." />
       <TableBox>

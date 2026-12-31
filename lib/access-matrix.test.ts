@@ -251,7 +251,8 @@ describe("every entry point reaches a guard", () => {
         (/readSession\(/.test(src) && /canOpen\(/.test(src)) ||
         // sessionEmail is requireUser for routes (lib/session.ts); the studio helpers call it and check the module.
         // opensPettySheets is the admin desk without shop logins, plus the petty cash approvers (lib/services/petty-sheets.ts)
-        (/sessionEmail\(/.test(src) && /canOpen\(|canSeeCardBalances\(|opensPettySheets\(/.test(src)) ||
+        // usesExpenses is the same for the admin expense sheet (lib/services/admin-expenses.ts)
+        (/sessionEmail\(/.test(src) && /canOpen\(|canSeeCardBalances\(|opensPettySheets\(|usesExpenses\(/.test(src)) ||
         /studio(?:User|Viewer)\(|uploaderUser\(/.test(src) ||
         // connector() is sessionEmail plus canOpen("marketing") and the shop-login refusal (lib/live/ad-connect-http.ts)
         /connector\(\)/.test(src) ||

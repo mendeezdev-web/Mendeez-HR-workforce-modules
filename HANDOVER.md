@@ -60,10 +60,10 @@ Tables below are in Supabase. "Setting" is a document in the table `app_config`.
 | `today` | Nothing | | | |
 | `retail` | Month targets, sales staff per shop, rota | Setting `targets`; `app_roster_months` | `roster_overrides`, `target_allocations` | Targets: `outlets` and `ceo` |
 | `outlets` | Stock counts, photo walks and defects, demands, shop requests, shop targets, special discounts | `app_self_audit_docs`, `app_photo_walks`, `app_photo_walk_defects`, `app_photo_walk_pins`, `app_photo_files`, `app_demands`, `app_shop_requests`; settings | `self_audit`, `photo_walks`, `photo_walk_defects`, `shop_requests` | Demands: `warehouse`. Requests: `admin-desk`. Targets: `retail`, `ceo`. Discounts: `ceo` |
-| `outlets:cash` | Shop cash book, petty box, reward checks, slips. `outlets:petty` means the same. `outlets` closes this too | `app_shop_cash_entries`, `app_cash_slips` | `shop_cash_records` | Slips: stock counts and special discounts |
+| `outlets:cash` | Shop cash book, petty box, reward checks, slips. `outlets:petty` means the same. `outlets` closes this too | `app_shop_cash_entries`, `app_cash_slips` | `shop_cash_records` | Slips: stock counts, special discounts, admin expense receipts |
 | `warehouse` | Answers to demands, transport trips, bills and rates | `app_demands`, `app_transport_trips`, `app_transport_bills`; setting | `transport_entries`, `transport_bills`, `transport_rates` | Demands: `outlets` |
 | `production` | Complaints, purchase order decisions | `app_complaints`, `app_po_decisions` | `po_decisions` | |
-| `planning` | Price plan, bounty plan, buy list, push plan, open order answers | Settings | `bounty_plan`, `po_drafts`, `po_confirmations`, `buy_policy` | |
+| `planning` | Price plan, bounty plan, buy list and what is asked of Ata, push plan, open order answers | Settings; buying: `po_drafts` (orders and requests), `buy_policy` (the open-to-buy), `buy_send_limit` (Ata's private amount: only Ata sees it, and it is not on `/config`) | `bounty_plan`, `po_drafts`, `po_confirmations`, `buy_policy` | Ata's decisions, from the CEO page |
 | `audit` | Nothing. Counts are saved under `outlets` | | `audit_desk_log` | |
 | `approvals` | Approvals and purchase order sign-off | `app_approvals` | | |
 | `ceo` | Ata's decision on targets, questions, brief, finance adjustments, discount reviews | Settings `targets`, `ceo_decisions`; `app_ceo_notes`, `app_finance_inputs` | `ceo_decisions` | Targets: `retail`, `outlets`. Inputs: `finance` |
@@ -72,7 +72,7 @@ Tables below are in Supabase. "Setting" is a document in the table `app_config`.
 | `creative` | Jobs and calendar, looks, studio models, frames and clips, The Edit photos | `app_creative_*`, `app_studio_*`, `app_looks`, `app_edit_photos`; Supabase storage `creative-studio` | `creative_looks`, `photo_sets` | The Edit also writes to **Shopify** |
 | `customers` | Nothing | | | |
 | `hr` | Payroll, staff bank accounts, leave, pay items, attendance places, staff files | `app_hr_payroll`, `app_hr_bank`; settings | | Staff logins: `users` |
-| `admin-desk` | Admin expenses, petty cash sheets, shop requests | Settings; `app_shop_requests` | `admin_expenses`, `shop_requests` | Posting an expense: `finance` |
+| `admin-desk` | Admin expenses and their receipt photos, petty cash sheets, shop requests | Settings; `app_shop_requests`, `app_cash_slips` | `admin_expenses`, `shop_requests` | Posting an expense: `finance` |
 | `tasks` | Tasks | `app_tasks` | `followups` | Finance control cards |
 | `policy` | Policy text | `app_policy_edits` | | |
 | `ecom` | Ad spend, plan notes, AED vendors, card entries | Settings | `campaign_plan_notes` | Ad budgets: `finance` |

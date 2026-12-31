@@ -40,6 +40,13 @@ describe("waiting for you", () => {
     expect(keys(["2027-01", "2026-12", "2026-11"])).toEqual(["targets:2027-01", "proposed:2026-12"]);
   });
 
+  it("lists the buying orders that wait for Ata", () => {
+    const line = (buying: number | null) => waitingLines({ today: "2026-12-01", ceo: true, buying });
+    expect(line(0).lines).toEqual([]);
+    expect(line(2).lines).toMatchObject([{ title: "2 buying orders to approve", href: "/ceo#buying" }]);
+    expect(line(null).unread).toEqual(["buying orders"]);
+  });
+
   it("names a list that could not be read instead of leaving it out", () => {
     expect(waitingLines({ today: "2026-12-29", ceo: true, targets: null, expenses: null, petty: undefined, escalations: { items: [], unread: ["cheques"] } })).toMatchObject({ lines: [], unread: ["sales targets", "admin expenses", "cheques"] });
   });
