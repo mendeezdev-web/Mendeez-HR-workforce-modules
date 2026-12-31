@@ -124,24 +124,25 @@ Names only. Values are in Vercel, and in `.env.local` on a developer's computer;
 
 | Account | Used for | Settings in Vercel | Owner |
 |---|---|---|---|
-| Vercel | Runs the app | `CRON_SECRET`, `AUTH_SECRET`, `TOKEN_SEAL_KEY`, `FIELD_ENCRYPTION_KEY` (our own secrets) | To fill in |
-| GitHub, `mendeezdev-web` | This code | | To fill in |
-| GitHub, `mendeez1` | Reads the old dashboard's files | `GITHUB_PAT`, `GITHUB_REPO`, `GITHUB_BRANCH`, `OLD_DASHBOARD_READ_TOKEN` | To fill in |
-| Supabase | Records, sign-in codes, files, schedules | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_KEY` | To fill in |
-| Brevo | Sends the sign-in emails; set inside Supabase | | To fill in |
-| Cloudflare | Address `mendeez.com`; Access, if switched on | `CF_ACCESS_TEAM`, `CF_ACCESS_AUD`, `CF_ACCESS_REQUIRED` | To fill in |
-| GTech, SQL Server | Sales and stock | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_ENCRYPT`, `DB_TLS_LEGACY`, `DB_TRUST_SERVER_CERT`, `GTECH_POOL_MAX` | To fill in |
-| GTech, ledger | Accounts | `GTECH_API_BASE`, `GTECH_API_KEY` | To fill in |
-| Shopify | Online orders, products | `SHOPIFY_STORE_DOMAIN`, `SHOPIFY_API_KEY` | To fill in |
-| PostEx | Courier | `POSTEX_API_BASE`, `POSTEX_API_TOKEN` | To fill in |
-| XStak | Dex courier orders | `XSTAK_TOKEN_URL`, `XSTAK_CLIENT_ID`, `XSTAK_CLIENT_SECRET`, `XSTAK_COMPANY_CODE`, `XSTAK_ORDERS_BASE`, `XSTAK_LOCATION_ID` | To fill in |
-| Meta | Ads, Instagram | `META_ACCESS_TOKEN`, `META_AD_ACCOUNT_ID`, `META_AD_ACCOUNT_EXCLUDE`, `META_AD_LIBRARY_TOKEN`, `INSTAGRAM_BUSINESS_ID` | To fill in |
-| Google | Ads, search, page speed, Gemini | `GOOGLE_ADS_DAILY_CSV`, `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`, `GOOGLE_ADS_DEVELOPER_TOKEN`, `GOOGLE_ADS_LOGIN_CUSTOMER_ID`, `GOOGLE_ADS_API_VERSION`, `GSC_SITE_URL`, `GSC_SERVICE_ACCOUNT_JSON`, `PAGESPEED_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL` | To fill in |
-| TikTok, Snapchat | Ads | `TIKTOK_APP_ID`, `TIKTOK_APP_SECRET`, `SNAP_CLIENT_ID`, `SNAP_CLIENT_SECRET` | To fill in |
-| Supermetrics | Ad figures; its key is typed in the app | | To fill in |
-| Higgsfield, BytePlus | Studio video | `HIGGSFIELD_API_KEY`, `ARK_API_KEY`, `ARK_BASE_URL` | To fill in |
-| WhatsApp provider | Not chosen yet | `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | To fill in |
-| ntfy | Alerts on the CEO's phone; whoever knows the topic can read them | `NTFY_TOPIC` | To fill in |
+| Vercel | Runs the app | `CRON_SECRET`, `AUTH_SECRET`, `TOKEN_SEAL_KEY`, `FIELD_ENCRYPTION_KEY` (our own secrets) | Salar's Gmail account; Ata has full access |
+| GitHub, `mendeezdev-web` | This code | | Salar's Gmail account; Ata has full access |
+| GitHub, `mendeez1` | Reads the old dashboard's files | `GITHUB_PAT`, `GITHUB_REPO`, `GITHUB_BRANCH`, `OLD_DASHBOARD_READ_TOKEN` | Ata |
+| Supabase | Records, sign-in codes, files, schedules | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_KEY` | Salar's Gmail account; Ata has full access |
+| Brevo | Sends the sign-in emails; set inside Supabase | | Ata |
+| Cloudflare | Address `mendeez.com`; Access, if switched on | `CF_ACCESS_TEAM`, `CF_ACCESS_AUD`, `CF_ACCESS_REQUIRED` | Ata |
+| GTech, SQL Server | Sales and stock | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_ENCRYPT`, `DB_TLS_LEGACY`, `DB_TRUST_SERVER_CERT`, `GTECH_POOL_MAX` | Ata |
+| GTech, ledger | Accounts | `GTECH_API_BASE`, `GTECH_API_KEY` | Ata |
+| Shopify | Online orders, products | `SHOPIFY_STORE_DOMAIN`, `SHOPIFY_API_KEY` | Ata |
+| PostEx | Courier | `POSTEX_API_BASE`, `POSTEX_API_TOKEN` | Ata |
+| XStak | Dex courier orders | `XSTAK_TOKEN_URL`, `XSTAK_CLIENT_ID`, `XSTAK_CLIENT_SECRET`, `XSTAK_COMPANY_CODE`, `XSTAK_ORDERS_BASE`, `XSTAK_LOCATION_ID` | Ata |
+| Meta | Ads, Instagram | `META_ACCESS_TOKEN`, `META_AD_ACCOUNT_ID`, `META_AD_ACCOUNT_EXCLUDE`, `META_AD_LIBRARY_TOKEN`, `INSTAGRAM_BUSINESS_ID` | Ata |
+| Google | Ads, search, page speed, Gemini | `GOOGLE_ADS_DAILY_CSV`, `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`, `GOOGLE_ADS_DEVELOPER_TOKEN`, `GOOGLE_ADS_LOGIN_CUSTOMER_ID`, `GOOGLE_ADS_API_VERSION`, `GSC_SITE_URL`, `GSC_SERVICE_ACCOUNT_JSON`, `PAGESPEED_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL` | Ata |
+| TikTok, Snapchat | Ads | `TIKTOK_APP_ID`, `TIKTOK_APP_SECRET`, `SNAP_CLIENT_ID`, `SNAP_CLIENT_SECRET` | Ata |
+| Supermetrics | Ad figures; its key is typed in the app | | Ata |
+| Higgsfield, BytePlus | Studio video | `HIGGSFIELD_API_KEY`, `ARK_API_KEY`, `ARK_BASE_URL` | Ata |
+| WhatsApp provider | Not chosen yet | `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | None yet; the WhatsApp number is Ata's |
+| ntfy | Alerts on Ata's phone, until the app's own pop-ups replace it; whoever knows the topic can read them. To stop it, remove the setting | `NTFY_TOPIC` | Ata |
+| Web push (Google, Apple, Mozilla, Microsoft) | The app's own pop-ups; no account needed. A new key makes every phone turn them on again at its next visit | `ALERTS_PUSH_KEY` (our own secret) | None |
 
 **Settings that change how the app behaves:** `NEW_APP_READONLY_MODULES` (section 3), `SHOP_WRITES_OPEN`, `SHOP_PASSWORD_UNTIL`, `BLOCK_ADMIN_PASSWORD`, `PASSWORD_OK_EMAILS`, `ADMIN_REQUIRE_KEY`, `ADMIN_SIGNIN_IPS`, `LOGIN_EMAIL`, `HR_PAY_LIMIT`, `PWALK_SHOPS`, `ACTIVITY_RETENTION_DAYS`, `STUDIO_MONTHLY_LIMIT`, `STUDIO_VIDEO_MONTHLY_USD`, `CHECKER_MODEL`, `WALK_VISION_MODEL`, `FEED_STORE`, `FEED_FORMAT`, `TIMING_LOG`, `TIMING_SLOW_MS`. `.env.example` explains some of them.
 
@@ -151,7 +152,7 @@ The Cloudflare API token must never be in this app.
 
 ## 6. Get the database back
 
-**Check once, now** (Supabase, Database, Backups): which plan is it, and is yesterday's backup there? To fill in.
+**Check once, now** (Supabase, Database, Backups): which plan is it, and is yesterday's backup there? Daily backups are on (Salar, 31 December 2026). The plan and point-in-time restore: to fill in.
 
 - Free plan: Supabase keeps **no** automatic backup.
 - Pro plan: one backup a day, the last 7 days.
