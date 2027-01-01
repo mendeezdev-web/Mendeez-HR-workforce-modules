@@ -1,10 +1,11 @@
 // Creative Studio: the AI work. Makes a new picture for a storyboard frame (same shot, Mendeez model, Mendeez outfit)
 // and makes the pictures of a model for the Model Library. Server-only.
-import { STUDIO_ASPECTS, STUDIO_MODEL_REFS, STUDIO_OUTFIT_HOST, STUDIO_PATH, STUDIO_QUALITIES } from "@/lib/constants";
+import { STUDIO_ASPECTS, STUDIO_DRAW_TIMEOUT_MS, STUDIO_DRIFT_MAX, STUDIO_MODEL_REFS, STUDIO_OUTFIT_HOST, STUDIO_PATH, STUDIO_QUALITIES, STUDIO_RETRY_BEFORE_MS } from "@/lib/constants";
 import type { StudioFrameSettings, StudioProduct, StudioQuality, StudioTake } from "@/lib/types";
 import { geminiImage, type GeminiImage } from "@/lib/api/gemini";
 import { shopifyConfigured, shopifyGraph } from "@/lib/api/shopify";
 import { getFile, putFile } from "@/lib/api/storage";
+import { takePrompt, takeSteps } from "@/lib/services/studio-prompt";
 import {
   addModelImage,
   addTake,
@@ -40,6 +41,33 @@ export function nearestAspect(width: number, height: number): string {
     }
   }
   return best;
+}
+
+/**
+ * How far the top corners of a picture moved from the one it was made from: the average colour difference, 0 to 255.
+ * The corners, because there a studio shot is all background, whatever garment changed. On the designer's own frames
+ * a kept shot measured up to 3.6 and a shot the AI made up 5.3 or more. Null when it cannot be measured, or the two
+ * have different shapes.
+ */
+export async function cornerDrift(from: Buffer, made: Buffer): Promise<number | null> {
+  try {
+    const { default: sharp } = await import("sharp");
+    const [a, b] = await Promise.all([sharp(from).metadata(), sharp(made).metadata()]);
+    if (Math.abs((a.width / a.height) / (b.width / b.height) - 1) > 0.05) return null;
+    const [w, h, side, rows] = [90, 160, 14, 40];
+    const [x, y] = await Promise.all([from, made].map((p) => sharp(p).resize(w, h, { fit: "fill" }).toColourspace("srgb").removeAlpha().raw().toBuffer()));
+    let sum = 0;
+    let n = 0;
+    for (let i = 0; i < rows * w * 3; i++) {
+      const col = Math.floor(i / 3) % w;
+      if (col >= side && col < w - side) continue;
+      sum += Math.abs(x[i] - y[i]);
+      n++;
+    }
+    return sum / n;
+  } catch {
+    return null;
+  }
 }
 
 async function stored(path: string): Promise<GeminiImage> {
@@ -86,7 +114,8 @@ export function studioProblem(e: unknown): string {
 
 /**
  * A new picture for a frame. The settings are saved on the frame first, so the form keeps them even when the AI fails.
- * Pictures go to the AI in this order: the reference frame (when the frame has one), the model's pictures, the outfit.
+ * A frame with a reference is edited, one change at a time (see takeSteps), and a result that left the reference is
+ * made once more. So one new picture can take one to four AI pictures, and each of them counts to the monthly limit.
  */
 export async function generateTake(frameId: string, settings: StudioFrameSettings, quality: StudioQuality, by: string): Promise<StudioTake> {
   const frame = await getFrame(frameId);
@@ -101,60 +130,49 @@ export async function generateTake(frameId: string, settings: StudioFrameSetting
   }
   await underLimit();
 
-  // Each picture is labelled with its job. Without that the AI tends to copy the face of whoever wears the garment
-  // in the product photo instead of the chosen model.
-  const images: GeminiImage[] = blank
-    ? []
-    : [{ ...(await stored(frame.ref_path)), label: `Image 1: SHOT REFERENCE. Use it only for composition, pose, framing and camera.${model ? " The person in it must not appear in the result." : ""}` }];
-  const lines = [
-    blank
-      ? "Make a new photorealistic fashion photograph for a menswear brand's advert. Compose the shot yourself: choose the framing, camera angle and lighting a professional fashion photographer would use, with the outfit clearly visible."
-      : "Image 1 is a reference frame from a fashion video. Make a new photorealistic picture of the same shot: keep its composition, framing, camera angle, lens feel and lighting.",
-  ];
-  let identity = "";
-  if (model) {
-    const refs = model.images.slice(0, STUDIO_MODEL_REFS);
-    const first = images.length + 1;
-    for (const p of refs) images.push({ ...(await stored(p)), label: `Image ${images.length + 1}: IDENTITY. This is the person who must appear in the result.` });
-    const which = refs.length > 1 ? `images ${first} to ${images.length}` : `image ${first}`;
-    identity = `Identity check before you finish: the face, hair colour, hair style, beard, skin tone and age in the result must match the IDENTITY ${refs.length > 1 ? "images" : "image"} (${which})${model.description ? `, described as: ${model.description.slice(0, 300)}` : ""}. Do not use the face, hair or age of any person shown in the garment image${blank ? "" : " or in the shot reference"}.`;
-    lines.push(
-      blank
-        ? `The person in the picture is the one shown in ${which}: the same face, hair, skin tone, age and build. It must clearly be that same person.`
-        : `Replace the person in image 1 with the person shown in ${which}: the same face, hair, skin tone, age and build. It must clearly be that same person.`,
-    );
-  } else {
-    lines.push(blank ? "Show one adult male model who suits a Pakistani menswear brand." : "Keep the person from image 1 as they are.");
-  }
-  if (settings.outfit_url) {
-    images.push({ ...(await outfitImage(settings.outfit_url)), label: `Image ${images.length + 1}: GARMENT ONLY. Copy the garment. Ignore whoever is wearing it: their face, hair, beard, age and body must not appear in the result.` });
-    lines.push(
-      `Dress the person in the garment shown in image ${images.length}${settings.outfit_title ? ` (${settings.outfit_title})` : ""}. Copy that garment exactly: its colour, print, embroidery, cut, length, collar, buttons and fabric. Do not add logos, text or details it does not have. Take only the garment from that image, not its person or background.${blank ? " Complete the rest of the outfit with plain pieces that suit it." : ""}`,
-    );
-  } else {
-    lines.push(blank ? "Dress the person in plain smart-casual menswear with no logos, unless the direction says otherwise." : "Keep the clothes from image 1.");
-  }
-  if (blank) {
-    lines.push(settings.background ? `The place: ${settings.background}. Light the person to fit it.` : "Choose a place that suits the outfit, such as a clean modern studio or an upscale city street.");
-    lines.push(settings.direction ? `Pose and other direction: ${settings.direction}.` : "Choose a natural, confident pose.");
-  } else {
-    lines.push(
-      settings.background
-        ? `Change the background to: ${settings.background}. Light the person to fit it.`
-        : "Keep the same kind of place and background as image 1.",
-    );
-    lines.push(settings.direction ? `Pose and other direction: ${settings.direction}.` : "Keep the pose of image 1, with a small natural difference.");
-  }
-  if (identity) lines.push(identity);
-  lines.push("The result must look like a real photograph: natural skin, correct hands, real fabric folds. No text, caption, watermark or logo anywhere. Give one picture.");
-
-  const picture = await geminiImage({
-    model: modelFor(quality),
-    prompt: lines.join("\n"),
-    images,
-    aspect: nearestAspect(frame.width, frame.height),
+  const refs = model ? model.images.slice(0, STUDIO_MODEL_REFS) : [];
+  const steps = takeSteps({
+    blank,
+    model: model ? { pictures: refs.length, description: model.description } : null,
+    outfit: settings.outfit_url ? settings.outfit_title : null,
+    background: settings.background.trim(),
+    direction: settings.direction.trim(),
   });
-  await recordGeneration(by, "take", quality);
+  const [reference, garment, ...people] = await Promise.all([
+    blank ? null : stored(frame.ref_path),
+    settings.outfit_url ? outfitImage(settings.outfit_url) : null,
+    ...refs.map((p) => stored(p)),
+  ]);
+  const aspect = nearestAspect(frame.width, frame.height);
+  const startedAt = Date.now();
+
+  let base: GeminiImage | null = reference;
+  let picture: { data: Buffer; mediaType: string } | null = null;
+  for (const step of steps) {
+    const { prompt, labels } = takePrompt(step);
+    const sent = [...(step.model ? people : []), step.outfit !== null ? garment : null, base].filter((p): p is GeminiImage => !!p);
+    const images = sent.map((p, i) => ({ ...p, label: labels[i] }));
+    const draw = async () => {
+      const made = await geminiImage({ model: modelFor(quality), prompt, images, aspect, thinkHard: true, timeoutMs: STUDIO_DRAW_TIMEOUT_MS });
+      await recordGeneration(by, "take", quality);
+      return made;
+    };
+    let made = await draw();
+    // Nothing in this step moves the background or the framing, so the corners of the picture must still match. When
+    // they do not, the AI made a shot of its own: try once more and keep the closer one.
+    if (base && !step.background && !step.direction) {
+      const from = Buffer.from(base.data, "base64");
+      const drift = await cornerDrift(from, made.data);
+      if (drift !== null && drift > STUDIO_DRIFT_MAX && Date.now() - startedAt < STUDIO_RETRY_BEFORE_MS) {
+        const again = await draw().catch(() => null);
+        const next = again ? await cornerDrift(from, again.data) : null;
+        if (again && next !== null && next < drift) made = again;
+      }
+    }
+    picture = made;
+    base = { mediaType: made.mediaType, data: made.data.toString("base64") };
+  }
+  if (!picture) throw new Error("no-image");
   const path = `frames/${frame.project_id}/${frame.id}/take-${studioId()}.${ext(picture.mediaType)}`;
   await putFile(path, picture.data, picture.mediaType);
   return addTake({ frameId, path, modelName: model?.name ?? "", outfitTitle: settings.outfit_title, quality, by });

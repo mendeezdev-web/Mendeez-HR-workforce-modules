@@ -476,7 +476,7 @@ export function FrameStudio({ projectId, title, frames, models, usage, video, ad
           </div>
         </div>
         <p className="mt-1 text-muted-foreground">
-          AI pictures this month: {usage.used} of {usage.limit}.{allNote ? ` ${allNote}` : ""}
+          AI pictures this month: {usage.used} of {usage.limit}. A new model and a new outfit together use two, and up to four when a try has to be repeated.{allNote ? ` ${allNote}` : ""}
         </p>
         {models.length === 0 ? <p className="mt-1 text-muted-foreground">There are no models yet. Add them under Creative, Models, then pick one here.</p> : null}
 
@@ -666,11 +666,11 @@ export function FrameStudio({ projectId, title, frames, models, usage, video, ad
                         </div>
 
                         <Field id={`${f.id}-background`} label="Background">
-                          <Input id={`${f.id}-background`} value={s.background} maxLength={300} placeholder={f.ref_path ? "Empty keeps a similar place" : "Empty lets the AI choose the place"} onChange={(e) => change(f, { background: e.target.value })} onBlur={() => void persist(f.id, current(f))} />
+                          <Input id={`${f.id}-background`} value={s.background} maxLength={300} placeholder={f.ref_path ? "Empty keeps the same background" : "Empty lets the AI choose the place"} onChange={(e) => change(f, { background: e.target.value })} onBlur={() => void persist(f.id, current(f))} />
                           <Chips label="Background ideas" options={STUDIO_BACKGROUND_IDEAS.map((idea) => ({ key: idea, label: idea }))} onPick={(idea) => change(f, { background: idea }, true)} />
                         </Field>
                         <Field id={`${f.id}-direction`} label="Pose and direction">
-                          <Textarea id={`${f.id}-direction`} value={s.direction} maxLength={600} placeholder={f.ref_path ? "Empty keeps the pose" : "Describe the shot: full body, walking, looking at the camera"} onChange={(e) => change(f, { direction: e.target.value })} onBlur={() => void persist(f.id, current(f))} />
+                          <Textarea id={`${f.id}-direction`} value={s.direction} maxLength={600} placeholder={f.ref_path ? "Empty keeps the exact pose" : "Describe the shot: full body, walking, looking at the camera"} onChange={(e) => change(f, { direction: e.target.value })} onBlur={() => void persist(f.id, current(f))} />
                           <Chips
                             label="Pose ideas"
                             options={STUDIO_POSE_IDEAS.map((idea) => ({ key: idea, label: idea }))}

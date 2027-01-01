@@ -6499,6 +6499,12 @@ export const STUDIO_MAX_SIDE = 1600;
 export const STUDIO_MODEL_IMAGES_MAX = 6;
 /** How many of a model's pictures are sent to the AI with each frame. */
 export const STUDIO_MODEL_REFS = 2;
+/** A new picture whose top corners moved more than this from its reference (0 to 255) is made once more. */
+export const STUDIO_DRIFT_MAX = 4;
+/** The longest one AI picture may take. Four of them at most must fit in the 300 seconds of the generate route. */
+export const STUDIO_DRAW_TIMEOUT_MS = 90_000;
+/** No second try is started after this long. */
+export const STUDIO_RETRY_BEFORE_MS = 100_000;
 export const STUDIO_FRAMES_MAX = 40;
 /** AI pictures per calendar month (Pakistan time), all people together. STUDIO_MONTHLY_LIMIT overrides it. */
 export const STUDIO_MONTHLY_LIMIT = 600;

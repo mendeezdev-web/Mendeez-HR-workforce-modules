@@ -93,6 +93,8 @@ export async function geminiImage(input: {
   images?: GeminiImage[];
   /** e.g. "9:16". Left out, the model picks the shape. */
   aspect?: string;
+  /** Think longer before drawing. The fast image model thinks very little unless asked. */
+  thinkHard?: boolean;
   timeoutMs?: number;
 }): Promise<{ data: Buffer; mediaType: string }> {
   const key = process.env.GEMINI_API_KEY?.trim();
@@ -109,6 +111,7 @@ export async function geminiImage(input: {
       generationConfig: {
         responseModalities: ["IMAGE"],
         ...(input.aspect ? { imageConfig: { aspectRatio: input.aspect } } : {}),
+        ...(input.thinkHard ? { thinkingConfig: { thinkingLevel: "HIGH" } } : {}),
       },
     }),
     cache: "no-store",
