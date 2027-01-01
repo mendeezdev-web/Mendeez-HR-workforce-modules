@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MAX_SLIP_BYTES } from "@/lib/constants";
 import type { AdminExpense, AdminExpenseMonth, WaMessage } from "@/lib/types";
 
 const who = { email: "" };
@@ -156,7 +157,7 @@ describe("the receipt photo", () => {
   it.each([
     ["not a JPEG by its type", photo(JPEG, "image/png")],
     ["not a JPEG inside", photo([0x25, 0x50, 0x44, 0x46])],
-    ["too large", photo(Uint8Array.from({ length: 900 * 1024 + 1 }, (_, i) => JPEG[i] ?? 0))],
+    ["too large", photo(Uint8Array.from({ length: MAX_SLIP_BYTES + 1 }, (_, i) => JPEG[i] ?? 0))],
   ])("refuses a file that is %s, and saves nothing", async (_why, receipt) => {
     expect(await send(addExpenseAction, { ...line, receipt })).toContain("e=receipt-bad");
     expect(all()).toEqual([]);

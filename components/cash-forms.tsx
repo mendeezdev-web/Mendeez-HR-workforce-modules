@@ -67,7 +67,7 @@ export function CashNotice({ flag }: { flag: string | undefined }) {
     pettyshort: ["red", "The petty box does not hold enough of this month's cash for that expense, on its day or since. Take cash from sales into the box first (a petty cash top-up), then record the expense. Nothing was saved."],
     countearly: ["red", "This shop's first count is the baseline for every balance. A count cannot be dated before it. Ask finance."],
     voidshort: ["red", "Without that entry the petty box would be below zero. Record the correct entry first, then void this one, or ask finance."],
-    photo: ["red", "The photo must be a JPEG picture under 900 KB. Take it again, or save without it if it is optional."],
+    photo: ["red", "That photo could not be saved. Choose it again, wait until \"Preparing the photo\" is gone, then save. Nothing was saved."],
     slip: ["red", "The photo could not be stored, so nothing was saved. Try again in a minute."],
     bill: ["red", "A staff till reward needs the bill number."],
     nobill: ["red", "That bill is not in this shop's till figures since the 1st of last month. Check the number, or try after the next refresh."],

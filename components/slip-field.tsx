@@ -1,7 +1,7 @@
 "use client";
 
 import { CASH_FORMS_MAX_BYTES, CASH_FORMS_MAX_SIDE } from "@/lib/constants";
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,30 +31,43 @@ export async function shrink(file: File, maxBytes = CASH_FORMS_MAX_BYTES): Promi
 
 /**
  * Photo of a slip or a bill. The picture is shrunk on the phone and put back into the same file field, so it is sent
- * with the form. When it cannot be read the field is cleared and the shop is told, rather than saving a broken picture.
+ * with the form. The form cannot be saved until that is done: a phone's own photo is several MB, more than a save may
+ * carry. When it cannot be read the field is cleared and the shop is told, rather than saving a broken picture.
  */
 export function SlipField({ label, required = false, name = "slip", maxBytes }: { label: string; required?: boolean; name?: string; maxBytes?: number }) {
   const [state, setState] = useState<"" | "busy" | "ready" | "failed">("");
-  async function pick(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    if (!file) return setState("");
+  const field = useRef<HTMLInputElement>(null);
+  const picks = useRef(0); // a photo that was changed while it was being prepared is dropped
+  async function pick() {
+    const input = field.current;
+    const mine = ++picks.current;
+    const file = input?.files?.[0];
+    input?.setCustomValidity(file ? "The photo is still being prepared. Wait a moment, then save." : "");
+    if (!input || !file) return setState("");
     setState("busy");
     try {
       const small = await shrink(file, maxBytes);
+      if (mine !== picks.current) return;
       const list = new DataTransfer();
       list.items.add(small);
       input.files = list.files;
       setState("ready");
     } catch {
+      if (mine !== picks.current) return;
       input.value = "";
       setState("failed");
     }
+    input.setCustomValidity("");
   }
+  // a photo chosen before the page had finished loading fired no change event here
+  useEffect(() => {
+    if (field.current?.files?.length) void pick();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the field appears
+  }, []);
   return (
     <Label className="flex-col items-stretch gap-1 leading-normal font-normal">
       {label}
-      <Input name={name} type="file" accept="image/*" required={required} onChange={pick} />
+      <Input ref={field} name={name} type="file" accept="image/*" required={required} onChange={pick} />
       {state === "busy" ? (
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <LoaderCircle className="size-3.5 animate-spin" aria-hidden />

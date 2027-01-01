@@ -1002,7 +1002,7 @@ export const MAX_SHOWN = 300;
 
 // ---- components/cash-forms ----
 
-export const CASH_FORMS_MAX_SIDE = 1600;   // px. The phone shrinks the picture so it fits in the save form (the server takes up to 900 KB).
+export const CASH_FORMS_MAX_SIDE = 1600;   // px. The phone shrinks the picture so it fits in the save form (see MAX_SLIP_BYTES).
 
 export const CASH_FORMS_MAX_BYTES = 880 * 1024;
 
@@ -5220,7 +5220,7 @@ export const PETTY_MESSAGES: Record<string, [tone: "red" | "emerald", text: stri
   dup: ["red", "That expense is already in the book (saved a moment ago). It was not saved again."],
   pettyshort: ["red", "The petty box does not hold enough of this month's cash for that expense, on its day or since. Take cash from sales into the box first (a petty cash top-up on the Cash page). Nothing was saved."],
   dupask: ["red", "An expense of the same amount was saved for that day a moment ago. Nothing was saved. If this is a second, separate expense, tick \"Save anyway\" and save again."],
-  photo: ["red", "The photo must be a JPEG picture under 900 KB. Take it again, or save without it."],
+  photo: ["red", "That photo could not be saved. Choose it again, wait until \"Preparing the photo\" is gone, then save. Nothing was saved."],
   slip: ["red", "The photo could not be stored, so nothing was saved. Try again, or save without the photo."],
   bill: ["red", "A staff till reward needs the bill number."],
   nobill: ["red", "That bill is not in this shop's till figures for this month. Check the number, or try after the next refresh. A bill from an earlier month is recorded by finance."],
@@ -5891,8 +5891,11 @@ export const APPROVAL_TYPES = [
 
 export const SLIP_TABLE = "app_cash_slips";
 
-/** A slip is sent inside the save form, so it must stay under the 1 MB form limit. The phone shrinks it first. */
-export const MAX_SLIP_BYTES = 900 * 1024;
+/**
+ * A slip is sent inside the save form, which may carry 4 MB (next.config.ts; Vercel refuses a request above 4.5 MB). The
+ * phone shrinks it to CASH_FORMS_MAX_BYTES first, whatever its size, so this is only reached when that did not happen.
+ */
+export const MAX_SLIP_BYTES = Math.floor(3.9 * 1024 * 1024);
 
 // ---- lib/records/control-reviews ----
 
@@ -6844,7 +6847,7 @@ export const ADMIN_EXPENSE_MESSAGES: Record<string, [ok: boolean, text: string]>
   "finance-only": [false, "Only finance marks an expense as posted to GTech."],
   receipt: [true, "The receipt photo is added."],
   "receipt-none": [false, "Choose a photo first."],
-  "receipt-bad": [false, "The receipt must be a JPEG picture under 900 KB. Nothing was saved. Take the photo again, or save without it."],
+  "receipt-bad": [false, "That receipt photo could not be saved. Choose it again, wait until \"Preparing the photo\" is gone, then save. Nothing was saved."],
   "receipt-store": [false, "The photo could not be stored, so nothing was saved. Try again in a minute, or save without it."],
   "receipt-has": [false, "This entry has a receipt photo already, or it was decided."],
   forbidden: [false, "You cannot do that here."],
