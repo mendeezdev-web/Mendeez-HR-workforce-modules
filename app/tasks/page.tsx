@@ -1,15 +1,15 @@
 import Link from "next/link";
-import { PAGE_SIZE, TASK_SORTS, TEAMS } from "@/lib/constants";
+import { PAGE_SIZE, TASK_PRIORITIES, TASK_PRIORITY_LABEL, TASK_SORTS, TEAMS } from "@/lib/constants";
 import { Pager, pageHref, readPage, slicePage } from "@/components/pager";
 import { Disclosure } from "@/components/disclosure";
 import { Shell } from "@/components/shell";
 import { TaskFields } from "@/components/task-form";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PriorityPill, TaskStatusPill } from "@/components/workforce/ui";
 import { createTask, moveTask } from "@/lib/actions/tasks";
 import { directory, person, requireModule } from "@/lib/access";
 import { editsTask, seesTask } from "@/lib/task-access";
@@ -41,17 +41,17 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const who = q.who === undefined ? me : q.who === "all" ? "" : q.who;
   const status = q.status === undefined ? DEFAULT_TASK_VIEW.status : q.status === "all" ? "" : q.status;
   const sort = q.sort || DEFAULT_TASK_VIEW.sort;
-  const rows = orderTasks(filterTasks(all, { search: q.q, assignee: who, team: q.team, status, priority: q.priority }), sort);
+  const rows = orderTasks(filterTasks(all, { search: q.q, assignee: who, team: q.team, status, priority: q.priority, today }), sort);
   const page = slicePage(rows, readPage(q.page));
   const kpi = taskKpis(all, me, now);
   const keep = { q: q.q, who: q.who, team: q.team, status: q.status, priority: q.priority, sort: q.sort };
 
   const tiles: [string, number, boolean][] = [
     ["Overdue", kpi.overdue, kpi.overdue > 0],
-    ["To do", kpi.todo, false],
+    ["Pending", kpi.todo, false],
     ["In progress", kpi.doing, false],
     ["Blocked", kpi.blocked, false],
-    ["Done (last 30 days)", kpi.done, false],
+    ["Completed (last 30 days)", kpi.done, false],
     ["My open tasks", kpi.mine, false],
   ];
 
@@ -97,17 +97,19 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           ))}
         </NativeSelect>
         <NativeSelect name="status" defaultValue={q.status || "open"} className="w-full" aria-label="Status">
-          <NativeSelectOption value="open">Open (not done)</NativeSelectOption>
-          <NativeSelectOption value="todo">To do</NativeSelectOption>
+          <NativeSelectOption value="open">Open (not finished)</NativeSelectOption>
+          <NativeSelectOption value="todo">Pending</NativeSelectOption>
           <NativeSelectOption value="doing">In progress</NativeSelectOption>
           <NativeSelectOption value="blocked">Blocked</NativeSelectOption>
-          <NativeSelectOption value="done">Done</NativeSelectOption>
+          <NativeSelectOption value="overdue">Overdue</NativeSelectOption>
+          <NativeSelectOption value="done">Completed</NativeSelectOption>
+          <NativeSelectOption value="cancelled">Cancelled</NativeSelectOption>
           <NativeSelectOption value="all">All</NativeSelectOption>
         </NativeSelect>
         <NativeSelect name="priority" defaultValue={q.priority || ""} className="w-full" aria-label="Priority">
           <NativeSelectOption value="">Any priority</NativeSelectOption>
-          {["high", "medium", "low"].map((p) => (
-            <NativeSelectOption key={p} value={p}>{p}</NativeSelectOption>
+          {[...TASK_PRIORITIES].reverse().map((p) => (
+            <NativeSelectOption key={p} value={p}>{TASK_PRIORITY_LABEL[p]}</NativeSelectOption>
           ))}
         </NativeSelect>
         <NativeSelect name="sort" defaultValue={sort} className="w-full" aria-label="Sort">
@@ -141,9 +143,10 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
               ) : (
                 page.rows.map((t) => {
                   const done = t.status === "done";
-                  const overdue = !done && isOverdue(t.due, today);
+                  const closed = done || t.status === "cancelled";
+                  const overdue = !closed && isOverdue(t.due, today);
                   return (
-                    <TableRow key={t.id} className={done ? "opacity-60" : ""}>
+                    <TableRow key={t.id} className={closed ? "opacity-60" : ""}>
                       <TableCell>
                         {editsTask(email, t) ? (
                         <form action={moveTask}>
@@ -160,12 +163,12 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                         <Link href={`/tasks/${encodeURIComponent(t.id)}`} className="font-medium underline-offset-4 hover:underline">{t.title}</Link>
                         {t.description ? <p className="mt-0.5 text-xs text-muted-foreground">{t.description.slice(0, 90)}{t.description.length > 90 ? "…" : ""}</p> : null}
                       </TableCell>
-                      <TableCell>{nameOf(t.owner)}</TableCell>
+                      <TableCell>{nameOf(t.owner)}{t.assignees.length ? <span className="text-muted-foreground" title={t.assignees.map(nameOf).join(", ")}> +{t.assignees.length}</span> : null}</TableCell>
                       <TableCell className="text-muted-foreground">{nameOf(t.createdBy || t.assignedBy)}</TableCell>
                       <TableCell className="text-muted-foreground">{t.team}</TableCell>
-                      <TableCell><Badge variant={t.priority === "high" ? "destructive" : "secondary"}>{t.priority}</Badge></TableCell>
-                      <TableCell><Badge variant="outline">{t.status}</Badge></TableCell>
-                      <TableCell>{overdue ? <Badge variant="destructive">OVERDUE · {dueText(t.due)}</Badge> : dueText(t.due)}</TableCell>
+                      <TableCell><PriorityPill priority={t.priority} /></TableCell>
+                      <TableCell><TaskStatusPill status={t.status} overdue={overdue} /></TableCell>
+                      <TableCell className={overdue ? "text-red-700 dark:text-red-400" : ""}>{dueText(t.due)}</TableCell>
                     </TableRow>
                   );
                 })

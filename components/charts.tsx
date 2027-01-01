@@ -288,3 +288,77 @@ export function PoasTrendChart({ series, floor, breakeven }: { series: PoasPoint
     </div>
   );
 }
+
+// ---- workforce: attendance by day, and work finished by month ----
+
+export type AttendancePoint = { day: string; onTime: number; late: number; notSeen: number; leave: number };
+
+/** One stacked bar a day: who was on time, late, not seen, and on leave. */
+export function AttendanceChart({ days, height = 220 }: { days: AttendancePoint[]; height?: number }) {
+  if (!days.length) return null;
+  const LEAVE = "var(--color-sky-600)";
+  const parts: { key: keyof Omit<AttendancePoint, "day">; color: string; label: string }[] = [
+    { key: "onTime", color: HIT, label: "On time" },
+    { key: "late", color: NEAR, label: "Late" },
+    { key: "notSeen", color: MISS, label: "Not seen" },
+    { key: "leave", color: LEAVE, label: "On leave" },
+  ];
+  const tip = (p: TipProps<AttendancePoint>) => {
+    const row = rowOf(p);
+    if (!row) return null;
+    return <TipBox title={dayText(row.day)} rows={parts.map((part) => ({ color: part.color, value: pkr.format(row[part.key]), label: part.label }))} />;
+  };
+  return (
+    <>
+      <Frame label="People on time, late, not seen and on leave, by day" height={height}>
+        <BarChart data={days} margin={MARGIN} barCategoryGap="18%">
+          <CartesianGrid vertical={false} stroke="var(--foreground)" strokeOpacity={0.1} />
+          <XAxis dataKey="day" tickFormatter={(day: string) => String(Number(day.slice(8, 10)))} interval={Math.max(0, Math.ceil(days.length / 8) - 1)} {...AXIS} />
+          <YAxis allowDecimals={false} width={32} {...AXIS} />
+          <Tooltip content={tip} cursor={BAND} />
+          {parts.map((part, i) => (
+            // a hair of the card's colour between the parts, so two colours never touch
+            <Bar key={part.key} dataKey={part.key} stackId="day" fill={part.color} stroke="var(--card)" strokeWidth={1} maxBarSize={24} radius={i === parts.length - 1 ? [4, 4, 0, 0] : 0} animationDuration={800} animationEasing="ease-out" />
+          ))}
+        </BarChart>
+      </Frame>
+      <Key items={parts.map((part) => ({ color: part.color, label: part.label }))} />
+    </>
+  );
+}
+
+export type WorkPoint = { month: string; assigned: number; completed: number };
+
+const monthShort = (ym: string) => new Date(ym + "-15T12:00:00Z").toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" });
+const monthLong = (ym: string) => new Date(ym + "-15T12:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/** Two bars a month: the tasks that fell due in it, and how many of them are finished. */
+export function WorkChart({ months, height = 200 }: { months: WorkPoint[]; height?: number }) {
+  if (!months.some((m) => m.assigned)) return null;
+  const tip = (p: TipProps<WorkPoint>) => {
+    const row = rowOf(p);
+    if (!row) return null;
+    return (
+      <TipBox
+        title={monthLong(row.month)}
+        rows={[{ color: PALE, value: pkr.format(row.assigned), label: "Tasks" }, { color: INK, value: pkr.format(row.completed), label: "Finished" }]}
+        note={row.assigned ? `${Math.round((100 * row.completed) / row.assigned)}% finished` : null}
+      />
+    );
+  };
+  return (
+    <>
+      <Frame label="Tasks and finished tasks, by month" height={height}>
+        <BarChart data={months} margin={MARGIN} barGap={2} barCategoryGap="24%">
+          <CartesianGrid vertical={false} stroke="var(--foreground)" strokeOpacity={0.1} />
+          <XAxis dataKey="month" tickFormatter={monthShort} interval={0} {...AXIS} />
+          <YAxis allowDecimals={false} width={32} {...AXIS} />
+          <Tooltip content={tip} cursor={BAND} />
+          <Bar dataKey="assigned" fill={PALE} radius={[4, 4, 0, 0]} maxBarSize={28} animationDuration={700} animationEasing="ease-out" />
+          <Bar dataKey="completed" fill={INK} radius={[4, 4, 0, 0]} maxBarSize={28} animationBegin={250} animationDuration={900} animationEasing="ease-out" />
+        </BarChart>
+      </Frame>
+      <Key items={[{ color: PALE, label: "Tasks due in the month" }, { color: INK, label: "Finished" }]} />
+    </>
+  );
+}

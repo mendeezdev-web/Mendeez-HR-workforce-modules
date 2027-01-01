@@ -14,7 +14,8 @@ describe("cleanNewTask", () => {
     expect(cleanNewTask({ ...ok, title: " " })).toBeNull();
     expect(cleanNewTask({ ...ok, owner: "" })).toBeNull();
     expect(cleanNewTask({ ...ok, team: "nope" })).toBeNull();
-    expect(cleanNewTask({ ...ok, priority: "urgent" })).toBeNull();
+    expect(cleanNewTask({ ...ok, priority: "critical" })).toBeNull();
+    expect(cleanNewTask({ ...ok, priority: "urgent" })?.priority).toBe("urgent");
     expect(cleanNewTask({ ...ok, status: "later" })).toBeNull();
   });
   it("keeps a due date only as YYYY-MM-DD and cuts the title at 200", () => {

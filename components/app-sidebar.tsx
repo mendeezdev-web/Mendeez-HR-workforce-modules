@@ -5,7 +5,7 @@ import type { AppSidebarItem } from "@/lib/types";
 import { Fragment, useState } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight, Circle, LogOut, MessageSquarePlus } from "lucide-react";
+import { ChevronRight, Circle, LayoutDashboard, LogOut, MessageSquarePlus } from "lucide-react";
 import { logout } from "@/lib/actions/login";
 import { NAV_ICONS } from "@/components/nav-icons";
 import { Button } from "@/components/ui/button";
@@ -80,6 +80,7 @@ export function AppSidebar({ email, name = "", items }: { email: string; name?: 
   const [picked, setPicked] = useState("");
   const feedbackHere = isCurrent(pathname, "/feedback");
   const profileHere = isCurrent(pathname, "/profile");
+  const myHere = isCurrent(pathname, "/my");
   const shown = displayName(name, email);
   const openId = picked === "none" ? "" : picked || here;
 
@@ -195,6 +196,21 @@ export function AppSidebar({ email, name = "", items }: { email: string; name?: 
       </SidebarContent>
       <SidebarFooter className="gap-2 border-t border-sidebar-border">
         <SidebarMenu>
+          {/* every signed-in person's own page: their shift, tasks, meetings, alerts and pay (app/my) */}
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip="My workspace"
+              isActive={myHere}
+              className={cn(
+                "hover:bg-foreground/5 hover:text-sidebar-foreground!",
+                myHere && "hover:bg-sidebar-primary! hover:text-sidebar-primary-foreground!",
+              )}
+              render={<Link href="/my" onClick={close} />}
+            >
+              <NavIcon Icon={LayoutDashboard} />
+              <span>My workspace</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
               tooltip="Feedback"

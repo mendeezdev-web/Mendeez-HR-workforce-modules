@@ -1047,7 +1047,7 @@ export const NAV_GROUPS = [
   { label: "Online", ids: ["ecom-ops", "ecom", "website", "creative", "marketing", "performance"] },
   { label: "Stock and supply", ids: ["planning", "warehouse", "production", "audit"] },
   { label: "Money", ids: ["finance", "cheques"] },
-  { label: "People and work", ids: ["hr", "admin-desk", "approvals", "tasks"] },
+  { label: "People and work", ids: ["workforce", "hr", "admin-desk", "approvals", "tasks"] },
   { label: "Admin", ids: ["users", "access", "notices", "policy", "aisha"] },
 ] as const;
 
@@ -1121,6 +1121,19 @@ export const NAV_CHILDREN: Record<string, { title: string; href: string; section
     { title: "Courier", href: "/finance/courier" },
     { title: "Card balances", href: "/finance/card" },
     { title: "Reports", href: "/finance/reports" },
+  ],
+  // HR & Workforce. Meetings and Notifications are every signed-in person's own pages (they show a person only what is
+  // theirs); the rest is for the people who manage the workforce. Team tasks is the manager's view of the Tasks screen.
+  workforce: [
+    { title: "Employees", href: "/workforce/employees", section: "Workforce" },
+    { title: "Attendance & Location", href: "/workforce/attendance", section: "Workforce" },
+    { title: "Team tasks", href: "/workforce/tasks", section: "Work" },
+    { title: "Meetings", href: "/meetings", section: "Work" },
+    { title: "Payroll", href: "/workforce/payroll", section: "Pay and performance" },
+    { title: "Performance", href: "/workforce/performance", section: "Pay and performance" },
+    { title: "Alerts & Notifications", href: "/notifications", section: "More" },
+    { title: "Reports", href: "/workforce/reports", section: "More" },
+    { title: "Settings", href: "/workforce/settings", section: "More" },
   ],
   ecom: [{ title: "E-com report", href: "/ecom-report" }],
   access: [{ title: "Settings", href: "/config" }],
@@ -1279,7 +1292,7 @@ export const ROLES = {
   },
   hr: {
     label: "HR",
-    modules: ["approvals", "hr", "admin-desk", "tasks", "notices"],
+    modules: ["approvals", "hr", "workforce", "admin-desk", "tasks", "notices"],
   },
   finance: {
     label: "Finance",
@@ -1307,7 +1320,7 @@ export const ROLES = {
   },
   manager: {
     label: "Senior manager",
-    modules: ["today", "retail", "outlets", "warehouse", "planning", "finance", "cheques", "marketing", "performance", "creative", "ecom", "ecom-ops", "website", "hr", "admin-desk", "tasks"],
+    modules: ["today", "retail", "outlets", "warehouse", "planning", "finance", "cheques", "marketing", "performance", "creative", "ecom", "ecom-ops", "website", "hr", "workforce", "admin-desk", "tasks"],
   },
   // Head-office read across departments (old system: "like Asher"). Every screen except the approvals, the CEO room,
   // Aisha and access: these people look at everything but do not decide or administer.
@@ -1315,13 +1328,14 @@ export const ROLES = {
     label: "Head office (read across departments)",
     modules: [
       "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "marketing", "performance",
-      "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "website", "finance", "cheques",
+      "creative", "customers", "hr", "workforce", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "website", "finance", "cheques",
     ],
   },
-  // Shop and office staff: My profile only (their pay, leave and check-in). Added on Users > Staff logins.
+  // Shop and office staff: My workspace and My profile (their shift, tasks, meetings, pay, leave and check-in). Added on
+  // Users > Staff logins. On Tasks they see only the tasks they gave or were given (lib/task-access.ts).
   staff: {
-    label: "Staff (own profile, pay, leave, check-in)",
-    modules: [],
+    label: "Staff (own workspace, tasks, pay, leave, check-in)",
+    modules: ["tasks"],
   },
   aisha: {
     label: "CEO room (Aisha)",
@@ -1332,7 +1346,7 @@ export const ROLES = {
     label: "Tech master (complete access)",
     modules: [
       "today", "retail", "outlets", "warehouse", "production", "planning", "audit", "approvals", "ceo",
-      "marketing", "performance", "creative", "customers", "hr", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "website", "finance", "cheques", "access",
+      "marketing", "performance", "creative", "customers", "hr", "workforce", "admin-desk", "tasks", "policy", "ecom", "ecom-ops", "website", "finance", "cheques", "access",
       "users", "notices", "aisha",
     ],
   },
@@ -1412,6 +1426,8 @@ export const MODULES = [
   { id: "creative", title: "Creative", href: "/creative" },
   { id: "customers", title: "Customers", href: "/customers" },
   { id: "hr", title: "HR", href: "/hr" },
+  // the workforce as a whole: people, shifts, attendance, team tasks, meetings, pay status, performance
+  { id: "workforce", title: "HR & Workforce", href: "/workforce" },
   { id: "admin-desk", title: "Admin and IT", href: "/admin-desk" },
   { id: "tasks", title: "Tasks", href: "/tasks" },
   { id: "policy", title: "Policies", href: "/policy" },
@@ -1428,7 +1444,7 @@ export const MODULES = [
 ] as const;
 
 /** Screens a shop-locked login may never open, whatever its role says. */
-export const SENSITIVE = new Set(["today", "retail", "finance", "ceo", "hr", "audit", "marketing", "customers", "aisha", "cheques", "notices", "performance"]);
+export const SENSITIVE = new Set(["today", "retail", "finance", "ceo", "hr", "workforce", "audit", "marketing", "customers", "aisha", "cheques", "notices", "performance"]);
 
 // ---- lib/actions/admin-desk ----
 
@@ -1729,6 +1745,7 @@ export const JOB_WATCH: Record<string, { label: string; maxGapMin: number; badRu
   "category-order": { label: "category order", maxGapMin: 26 * 60 },
   "whatsapp-alerts": { label: "WhatsApp alerts", maxGapMin: 12 * 60 },
   "whatsapp-send": { label: "WhatsApp sending", maxGapMin: 60, badRuns: 3 },
+  "workforce-reminders": { label: "shift, task and meeting reminders", maxGapMin: 90, badRuns: 3 },
 };
 
 /** No feed build that worked for this long is a problem, whatever the single tiers say. */
@@ -5990,7 +6007,20 @@ export const TASK_SORTS = [
   { id: "updated", label: "Sort: recently updated" },
 ] as const;
 
-export const TASK_STATUSES = ["todo", "doing", "blocked", "done"] as const;
+// "cancelled" needs supabase/migrations/0034_workforce.sql; until it is run the database refuses that status.
+export const TASK_STATUSES = ["todo", "doing", "blocked", "done", "cancelled"] as const;
+
+/** Lowest first. "urgent" needs 0034_workforce.sql too. */
+export const TASK_PRIORITIES = ["low", "medium", "high", "urgent"] as const;
+
+/** What the screens call each status and priority. */
+export const TASK_STATUS_LABEL: Record<(typeof TASK_STATUSES)[number], string> = { todo: "Pending", doing: "In progress", blocked: "Blocked", done: "Completed", cancelled: "Cancelled" };
+export const TASK_PRIORITY_LABEL: Record<(typeof TASK_PRIORITIES)[number], string> = { low: "Low", medium: "Medium", high: "High", urgent: "Urgent" };
+
+/** The comments, links and changes of a task (0034_workforce.sql). */
+export const TASK_EVENTS_TABLE = "app_task_events";
+/** The other people on one task, besides the person it is assigned to. */
+export const TASK_EXTRA_MAX = 12;
 
 // ---- lib/records/transport-bills ----
 
@@ -7159,3 +7189,128 @@ export const NO_CATEGORY = "No category in GTech";
 /** Two categories must share at least this many bills in 90 days to be listed. */
 export const PAIR_MIN_BILLS = 15;
 export const PAIRS_SHOWN = 25;
+
+// ---- HR & Workforce (lib/workforce, lib/live/workforce.ts) ----
+
+/** app_config: shifts, who is on which shift, the location switch, what managers score. */
+export const WF_SETTINGS_KEY = "wf_settings";
+/** app_config: { [employee id]: WfProfile }. What the payroll file does not hold: manager, type of employment, status. */
+export const WF_PROFILES_KEY = "wf_profiles";
+/** app_config: { [email]: WfConsent }. Who agreed to location during their shift, and when. */
+export const WF_CONSENTS_KEY = "wf_consents";
+/** app_config, a document a month: managers' evaluations. */
+export const wfReviewsKey = (month: string) => `wf_reviews_${month}`;
+/** app_config, a document a payroll cycle: who was paid, and when. */
+export const wfPayrunKey = (period: string) => `wf_payrun_${period}`;
+/** app_config, a document a manager: the tasks the agents planned from what the manager wrote, until they are given out or discarded. */
+export const wfPlanKey = (email: string) => `wf_task_plan_${email.trim().toLowerCase()}`;
+
+export const WF_PINGS_TABLE = "app_wf_pings";
+export const WF_DAYS_TABLE = "app_wf_days";
+export const WF_MEETINGS_TABLE = "app_wf_meetings";
+export const WF_SENT_TABLE = "app_wf_sent";
+
+/** The words of the location notice. Raise the number when the words change: everyone is then asked again. */
+export const WF_CONSENT_VERSION = 1;
+
+export const DEFAULT_WF_SETTINGS: import("@/lib/types").WfSettings = {
+  tracking_on: false,
+  ping_every_mins: 5,
+  early_mins: 60,
+  keep_days: 30,
+  shifts: [
+    { id: "day", name: "Office day", start: "10:00", end: "19:00", days: [1, 2, 3, 4, 5, 6], grace_mins: 15, active: true },
+    { id: "shop", name: "Shop day", start: "11:00", end: "23:00", days: [0, 1, 2, 3, 4, 5, 6], grace_mins: 15, active: true },
+  ],
+  default_shift: "",
+  assign: {},
+  criteria: [
+    { id: "quality", name: "Quality of work", weight: 3 },
+    { id: "deadlines", name: "Meets deadlines", weight: 3 },
+    { id: "teamwork", name: "Works well with others", weight: 2 },
+    { id: "initiative", name: "Initiative", weight: 2 },
+  ],
+};
+
+export const WF_EMPLOYMENT_TYPES = ["Full time", "Part time", "Contract", "Intern", "Probation"] as const;
+export const WF_EMPLOYMENT_STATUSES = ["Active", "On probation", "On notice", "Suspended"] as const;
+
+/** The kinds of alert in the bell and on Notifications. Older rows have none and count as "system". */
+export const ALERT_KINDS = ["task", "meeting", "payroll", "shift", "announcement", "activity", "system"] as const;
+export const ALERT_KIND_LABEL: Record<(typeof ALERT_KINDS)[number], string> = {
+  task: "Tasks",
+  meeting: "Meetings",
+  payroll: "Payroll",
+  shift: "Shifts",
+  announcement: "Announcements",
+  activity: "Activity",
+  system: "System",
+};
+
+export const WF_PAY_STATUSES = ["pending", "processing", "paid"] as const;
+export const WF_PAY_STATUS_LABEL: Record<(typeof WF_PAY_STATUSES)[number], string> = { pending: "Pending", processing: "Processing", paid: "Paid" };
+
+export const MEETING_STATUS_LABEL: Record<import("@/lib/types").WfMeetingStatus, string> = { upcoming: "Upcoming", ongoing: "Ongoing", completed: "Completed", cancelled: "Cancelled" };
+/** A recording that plays on the page: a direct link to a sound or video file. Anything else opens where it is kept. */
+export const PLAYABLE_RECORDING = /\.(mp4|webm|ogv|ogg|m4a|mp3|wav)(\?|#|$)/i;
+export const MEETING_PEOPLE_MAX = 200;
+
+/** Who sees where a person was: HR, the owner and the tech master, and Ata. Everyone else with Workforce sees only whether a person was seen. */
+export const WF_LOCATION_ROLES: ReadonlySet<string> = new Set(["hr", "owner", "techmaster"]);
+
+/** The longest transcript a meeting keeps and Gemini is given: about four hours of talk. */
+export const MEETING_TRANSCRIPT_MAX = 300_000;
+const MEETING_AGENT_COMMON = `You work on the transcript of an internal meeting at Mendeez (a Pakistani menswear retailer with shops, an online store and a head office). The transcript may be in English, Urdu, or a mix, and may have speaker names and time stamps. Write in clear, plain English. Use only what was said in the transcript: never add a decision, a task, a name, a number or a date that is not in it.`;
+
+/**
+ * The agents that read a meeting transcript (lib/services/meeting-agents.ts). Each does one job and answers with JSON
+ * only; the orchestrator there runs them, checks their answers and puts them together.
+ */
+export const MEETING_AGENT_PROMPTS = {
+  summary: `${MEETING_AGENT_COMMON}
+Your one job: write the meeting up for the people who were in it.
+"summary": four to eight short sentences on what the meeting was about and what came of it.
+"decisions": the things that were decided, one short sentence each. Empty when nothing was decided.
+Answer with JSON only: {"summary": "...", "decisions": ["..."]}`,
+  actions: `${MEETING_AGENT_COMMON}
+Your one job: find everything somebody has to do after the meeting. Do not decide who it is for beyond what was said; another step does that.
+For each thing: "n" numbers them from 1. "text" says what has to be done, starting with a verb, in at most 25 words. "who" is the name of the person who took it or was given it, as it was said in the transcript, or "" when nobody was named. "due" is the date it is due as YYYY-MM-DD, worked out from the date of the meeting when the transcript says something like "by Friday", or "" when no date was said. "priority" is "urgent", "high", "medium" or "low", from how it was talked about; "medium" when nothing says. "quote" is the words from the transcript that show this was asked for, at most 30 words, copied as they are.
+List each thing once. Leave out things that were only talked about and not given to anyone to do.
+Answer with JSON only: {"actions": [{"n": 1, "text": "...", "who": "...", "due": "...", "priority": "...", "quote": "..."}]}`,
+  assign: `You give out the tasks that came out of a meeting at Mendeez (a Pakistani menswear retailer). You get the list of tasks, each with the name that was said in the meeting (if any), and the list of people with their email, job, department, whether they were in the meeting, and how many open tasks they already have.
+For each task pick the one person it is for. When a name was said, find that person on the list: names may be short, misspelt, or written the way they sound. When no name was said, pick the person whose job and department fit the task, and prefer someone who was in the meeting; between two who fit equally, prefer the one with fewer open tasks. When nobody fits, use "".
+"owner" must be an email copied exactly from the list, or "". "sure" is "high" when a name was said and it matches one person on the list, "medium" when you picked by job or the name could be two people, "low" when it is a guess. "why" says in at most 15 words why this person.
+Answer with JSON only: {"tasks": [{"n": 1, "owner": "...", "sure": "high", "why": "..."}]}`,
+  check: `${MEETING_AGENT_COMMON}
+Your one job: check a list of tasks that another reader took from this transcript. Read the transcript yourself and judge each task against it.
+For each task: "n" is its number. "keep" is true when the transcript really shows that somebody was asked or agreed to do this, and false when it was not said, was only an idea, or was dropped later in the meeting. "same_as" is the number of an earlier task on the list that is the same piece of work, or 0. "why" says in at most 15 words what in the transcript your answer rests on.
+Answer with JSON only: {"checks": [{"n": 1, "keep": true, "same_as": 0, "why": "..."}]}`,
+} as const;
+
+/** The longest piece of writing a manager can hand the task agents. */
+export const TASK_BRIEF_MAX = 6000;
+
+const TASK_AGENT_COMMON = `You work on what a manager at Mendeez (a Pakistani menswear retailer with shops, an online store and a head office) wrote about work that needs doing. It may be in English, Urdu, or a mix. Write in clear, plain English. Use only what the manager wrote: never add a piece of work, a name, a number or a date that is not in it.`;
+
+/**
+ * The agents that turn what a manager wrote into tasks for people (lib/services/task-agents.ts). Each does one job and
+ * answers with JSON only, in the same forms as the meeting agents, so the same orchestrator code checks and joins them.
+ */
+export const TASK_AGENT_PROMPTS = {
+  plan: `${TASK_AGENT_COMMON}
+Your one job: split it into separate tasks, each one piece of work that one person can do. Do not decide who does it beyond a name the manager wrote; another step does that.
+For each task: "n" numbers them from 1. "text" says what has to be done, starting with a verb, in at most 25 words. "who" is the name of the person the manager named for it, as it was written, or "" when nobody was named. "due" is the date it is due as YYYY-MM-DD, worked out from today's date when the manager wrote something like "by Friday", or "" when no date was written. "priority" is "urgent", "high", "medium" or "low", from how the manager wrote about it; "medium" when nothing says. "quote" is the manager's words this task comes from, at most 30 words, copied as they are.
+Keep a piece of work whole: do not split one job into its small steps. List each task once, and at most 20 tasks.
+Answer with JSON only: {"actions": [{"n": 1, "text": "...", "who": "...", "due": "...", "priority": "...", "quote": "..."}]}`,
+  assign: `You give out tasks at Mendeez (a Pakistani menswear retailer). You get the list of tasks, each with the name the manager wrote for it (if any), and the list of people with their email, job, department, and how many open tasks they already have.
+For each task pick the one person it is for. When a name was written, find that person on the list: names may be short, misspelt, or written the way they sound. When no name was written, pick the person whose job and department fit the task; between two who fit equally, prefer the one with fewer open tasks, and do not give one person many of these tasks when another person fits as well. When nobody fits, use "".
+"owner" must be an email copied exactly from the list, or "". "sure" is "high" when a name was written and it matches one person on the list, "medium" when you picked by job or the name could be two people, "low" when it is a guess. "why" says in at most 15 words why this person.
+Answer with JSON only: {"tasks": [{"n": 1, "owner": "...", "sure": "high", "why": "..."}]}`,
+  check: `${TASK_AGENT_COMMON}
+Your one job: check a list of tasks that another reader made from the manager's words. Read the manager's words yourself and judge each task against them.
+For each task: "n" is its number. "keep" is true when the manager's words really ask for this piece of work, and false when they do not, or when it is only a small step of another task on the list. "same_as" is the number of an earlier task on the list that is the same piece of work, or 0. "why" says in at most 15 words what in the manager's words your answer rests on.
+Answer with JSON only: {"checks": [{"n": 1, "keep": true, "same_as": 0, "why": "..."}]}`,
+} as const;
+
+/** The agents by name, as the screens show them. */
+export const WF_AGENT_LABEL = { summary: "Summary agent", actions: "Action agent", plan: "Planning agent", assign: "Assigning agent", check: "Checking agent" } as const;

@@ -4,7 +4,7 @@
 // Server-only.
 import { createECDH } from "node:crypto";
 import webpush, { WebPushError } from "web-push";
-import { ADMINS, ALERT_DEVICES_TABLE, ALERTS_SHOWN, ALERTS_TABLE, LOGIN_LOG_TABLE, POWERS, PUSH_HOSTS } from "@/lib/constants";
+import { ALERT_DEVICES_TABLE, ALERTS_SHOWN, ALERTS_TABLE, LOGIN_LOG_TABLE, POWERS, PUSH_HOSTS } from "@/lib/constants";
 import type { AlertDevice, AlertRow, AlertsView, NotifyOptions } from "@/lib/types";
 import { person } from "@/lib/access";
 import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
@@ -18,8 +18,14 @@ const inList = (values: string[]) => `in.(${values.map((v) => encodeURIComponent
 /** An alert may take this long before the save or the job that sent it goes on. */
 const GIVE_UP_MS = 15_000;
 
-/** Who has the bell. Every alert goes to Ata today; the tech masters have it so they can test it. */
-export const hasBell = (email: string) => isCeoApprover(email) || ADMINS.has(person(email)?.role || "");
+/**
+ * Who has the bell: every active login. The company's own alerts (feeds, jobs, approvals) still go to Ata alone; a
+ * person's bell holds what was sent to them: a task they were given, a meeting they are in, their pay, an announcement.
+ */
+export const hasBell = (email: string) => isCeoApprover(email) || !!person(email)?.active;
+
+/** True when app_alerts has no `kind` column yet (supabase/migrations/0034_workforce.sql not run). */
+const noKind = (e: unknown) => /PGRST204|42703|'kind' column|column .*kind.* does not exist/.test(why(e));
 
 /** The key pair from ALERTS_PUSH_KEY (the private half, base64url), or null when it is missing or not a key. */
 export function pushKeys(raw = process.env.ALERTS_PUSH_KEY): { publicKey: string; privateKey: string } | null {
@@ -86,9 +92,16 @@ async function send(title: string, body: string, opts: NotifyOptions, to: readon
   const people = to.map((e) => e.toLowerCase()).filter(isSignInAllowed);
   if (!people.length) return 0;
   const url = pageOf(opts.url);
-  const bell = opts.again ? null : dbInsert(ALERTS_TABLE, people.map((email) => ({ email, title: title.slice(0, 200), body: body.slice(0, 4000), url }))).catch((e) => {
-    if (!missing(e)) console.warn("[alerts] not written to the bell:", why(e));
-  });
+  const rows = people.map((email) => ({ email, title: title.slice(0, 200), body: body.slice(0, 4000), url }));
+  const kind = opts.kind && opts.kind !== "system" ? opts.kind : "";
+  const bell = opts.again
+    ? null
+    : (kind ? dbInsert(ALERTS_TABLE, rows.map((r) => ({ ...r, kind }))) : dbInsert(ALERTS_TABLE, rows))
+        // before 0034 is run the alert is kept without its kind
+        .catch((e) => (kind && noKind(e) ? dbInsert(ALERTS_TABLE, rows) : Promise.reject(e)))
+        .catch((e) => {
+          if (!missing(e)) console.warn("[alerts] not written to the bell:", why(e));
+        });
   const keys = pushKeys();
   // a push message holds about 4,000 bytes; the bell has the whole text
   const message = JSON.stringify({ title: title.slice(0, 120), body: body.slice(0, 700), url });
@@ -129,6 +142,30 @@ export async function alertsOf(email: string, sid: string): Promise<AlertsView> 
     return { ready: true, alerts, unread: unread.length, key, devices: devices.map((d) => d.endpoint) };
   } catch (e) {
     if (missing(e)) return { ready: false, alerts: [], unread: 0, key: "", devices: [] };
+    throw e;
+  }
+}
+
+/** One page of a person's own alerts for Notifications, newest first, with one more row than `size` when there is a next page. */
+export async function alertsPage(email: string, opts: { kind?: string; unread?: boolean; offset: number; size: number }): Promise<{ ready: boolean; kinds: boolean; rows: AlertRow[]; unread: number }> {
+  const me = eq(email.toLowerCase());
+  const filter = `email=${me}${opts.unread ? `&${UNREAD}` : ""}&order=id.desc&limit=${opts.size + 1}&offset=${opts.offset}`;
+  const unread = () => dbSelect<{ id: number }>(ALERTS_TABLE, `select=id&email=${me}&${UNREAD}&limit=500`);
+  try {
+    try {
+      const [rows, open] = await Promise.all([
+        dbSelect<AlertRow>(ALERTS_TABLE, `select=id,title,body,url,at,read_at,kind&${filter}${opts.kind ? `&kind=${eq(opts.kind)}` : ""}`),
+        unread(),
+      ]);
+      return { ready: true, kinds: true, rows, unread: open.length };
+    } catch (e) {
+      if (!noKind(e)) throw e;
+    }
+    // before 0034 is run there are no kinds: everything is listed, whatever kind was asked for
+    const [rows, open] = await Promise.all([dbSelect<AlertRow>(ALERTS_TABLE, `select=id,title,body,url,at,read_at&${filter}`), unread()]);
+    return { ready: true, kinds: false, rows, unread: open.length };
+  } catch (e) {
+    if (missing(e)) return { ready: false, kinds: false, rows: [], unread: 0 };
     throw e;
   }
 }

@@ -37,7 +37,7 @@ const MODULE_IDS = MODULES.map((m) => m.id as string);
 
 // Kept here on purpose, not imported: the screens that hold cost, margin, pay, rent and limits. A shop-locked login
 // must never open one, whatever its role. If the app's own list loses an entry, this test still fails.
-const SHOP_BLOCKED = ["today", "retail", "finance", "ceo", "hr", "audit", "marketing", "customers", "aisha", "cheques", "notices", "performance"];
+const SHOP_BLOCKED = ["today", "retail", "finance", "ceo", "hr", "audit", "marketing", "customers", "aisha", "cheques", "notices", "performance", "workforce"];
 
 const office = (role: string) => `office-${role}@example.com`;
 const shop = (role: string) => `shop-${role}@example.com`;

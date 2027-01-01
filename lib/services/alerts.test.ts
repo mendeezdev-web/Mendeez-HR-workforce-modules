@@ -29,7 +29,7 @@ vi.mock("web-push", () => {
     },
   };
 });
-vi.mock("@/lib/access", () => ({ person: (e: string) => ({ "tech@example.com": { role: "techmaster" }, "shop@example.com": { role: "outlet" } })[e] ?? null }));
+vi.mock("@/lib/access", () => ({ person: (e: string) => ({ "tech@example.com": { role: "techmaster", active: true }, "shop@example.com": { role: "outlet", active: true } })[e] ?? null }));
 vi.mock("@/lib/access-store", () => ({ refreshAccess: async () => {}, isSignInAllowed: (e: string) => e !== h.off }));
 vi.mock("@/lib/api/db", () => ({
   eq: (v: string | number) => `eq.${encodeURIComponent(String(v))}`,
@@ -92,8 +92,8 @@ it("opens only pages of this app", () => {
   expect(["/hr?tab=changes", "/", undefined, "", "//evil.example", "/\\evil.example", "https://evil.example"].map(pageOf)).toEqual(["/hr?tab=changes", "/", "/", "/", "/", "/", "/"]);
 });
 
-it("the bell is for Ata's two logins and the tech masters", () => {
-  expect(["ata@mendeez.com", "xsatta@gmail.com", "tech@example.com", "shop@example.com", "nobody@example.com"].map(hasBell)).toEqual([true, true, true, false, false]);
+it("the bell is for every active login", () => {
+  expect(["ata@mendeez.com", "xsatta@gmail.com", "tech@example.com", "shop@example.com", "nobody@example.com"].map(hasBell)).toEqual([true, true, true, true, false]);
 });
 
 describe("sendAlert", () => {

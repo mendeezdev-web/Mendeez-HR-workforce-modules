@@ -31,6 +31,7 @@ type Validation = { name: string; body: Record<string, any> };
 export const DIFFERENCES: Record<string, string> = {
   "validate.department": "live also accepts the department 'all' (api/tasks/save.js:16); the new app's department list has ceo, treasury and consultant but not 'all' (lib/constants.ts TEAMS)",
   "validate.title-length": "live keeps the full title (api/tasks/save.js:95); the new app cuts it at 200 characters (lib/tasks-rules.ts cleanNewTask)",
+  "validate.priority": "live's priorities are low, medium and high (api/tasks/save.js); the new app adds 'urgent' for the workforce brief (lib/constants.ts TASK_PRIORITIES)",
   "validate.due": "live stores whatever due_date text it is given (api/tasks/save.js:100); the new app keeps only YYYY-MM-DD and blanks the rest",
 };
 
@@ -67,7 +68,7 @@ export function compare(live: Answer, liveTasks: LiveTask[], validations: Valida
   // because live's own order among them is just the order of its file, which is not a rule anyone chose
   const sameRun = (a: string[], b: string[], key: (t: Task) => number) => same(a, b) && a.map((id) => key(byId.get(id)!)).join() === b.map((id) => key(byId.get(id)!)).join();
   const dueKey = (t: Task) => (t.due ? Date.parse(t.due) : Infinity);
-  const prioKey = (t: Task) => ({ high: 0, medium: 1, low: 2 })[t.priority] ?? 1;
+  const prioKey = (t: Task) => ({ urgent: -1, high: 0, medium: 1, low: 2 })[t.priority] ?? 1;
   const overdueIds = all.filter((t) => t.status !== "done" && isOverdue(t.due, today)).map((t) => t.id);
   if (!same(live.kpis.overdueIds, overdueIds)) out.push("kpi.overdue: the overdue tasks themselves differ");
   // the lists and their order, through the screen's own filter and sort

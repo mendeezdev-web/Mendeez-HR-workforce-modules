@@ -639,11 +639,14 @@ export type NotifyOptions = {
   url?: string;
   /** a second try of the same alert: it goes to the phones again, not into the bell again */
   again?: boolean;
+  /** what the alert is about, for the filters on Notifications; "system" when left out */
+  kind?: AlertKind;
 };
 
 // ---- lib/services/alerts (the bell and the phone pop-ups) ----
 
-export type AlertRow = { id: number; title: string; body: string; url: string; at: string; read_at: string | null };
+export type AlertRow = { id: number; title: string; body: string; url: string; at: string; read_at: string | null; kind?: AlertKind | null };
+export type AlertKind = (typeof import("@/lib/constants").ALERT_KINDS)[number];
 export type AlertDevice = { endpoint: string; email: string; p256dh: string; auth: string; sid: string };
 /** What GET /api/alerts answers. `key` is "" while pop-ups are not set up; `devices` are the ones of this sign-in. */
 export type AlertsView = { ready: boolean; unread: number; alerts: AlertRow[]; key: string; devices: string[] };
@@ -8910,9 +8913,11 @@ export type Task = {
   /** The assignee's email (lower case), as live's assigned_to. Older rows may hold a plain name. */
   owner: string;
   due: string;
-  priority: "low" | "medium" | "high";
+  priority: "low" | "medium" | "high" | "urgent";
   status: (typeof TASK_STATUSES)[number];
   at: string;
+  /** The other people on the task, lower-case emails. Empty on a task for one person. */
+  assignees: string[];
   description: string;
   /** Who gave the task (live's assigned_by). */
   assignedBy: string;
@@ -8950,7 +8955,12 @@ export type TaskRow = {
   updated_at?: string | null;
   updated_by?: string;
   completed_at?: string | null;
+  /** only once 0034_workforce.sql is run */
+  assignees?: string[] | null;
 };
+
+/** A comment, a link to a supporting document, or a change, on one task (app_task_events). */
+export type TaskEvent = { id: number; task_id: string; at: string; by: string; kind: "comment" | "link" | "change"; body: string; meta: Record<string, string> };
 
 // ---- lib/records/transport-bills ----
 
@@ -10473,3 +10483,163 @@ export type MonthToMonth = {
 export type SoldTogether = { a: string; b: string; together: number; billsA: number; billsB: number; shareA: number; shareB: number };
 export type StockCorrection = { code: string; name: string; short: number; shortValue: number; over: number; overValue: number; net: number; last: string };
 export type PlanningExtra = { generated: string; pairs: SoldTogether[]; corrections: StockCorrection[] };
+
+// ---- HR & Workforce ----
+
+/** start and end are HH:MM in Pakistan; an end at or before the start is the next day. days: 0 = Sunday ... 6 = Saturday. */
+export type WfShift = { id: string; name: string; start: string; end: string; days: number[]; grace_mins: number; active: boolean };
+
+/** What a manager scores, 1 to 5. The weights make the overall score. */
+export type WfCriterion = { id: string; name: string; weight: number };
+
+export type WfSettings = {
+  /** the location switch for the whole company; off means nobody's phone is asked */
+  tracking_on: boolean;
+  ping_every_mins: number;
+  /** a sign-in counts from this many minutes before the shift starts */
+  early_mins: number;
+  /** location rows are deleted after this many days */
+  keep_days: number;
+  shifts: WfShift[];
+  /** the shift of a person without one of their own; "" = none */
+  default_shift: string;
+  /** employee id to shift id */
+  assign: Record<string, string>;
+  criteria: WfCriterion[];
+  updated_at?: string;
+  updated_by?: string;
+};
+
+export type WfProfile = {
+  email?: string;
+  phone?: string;
+  /** employee id of the person they report to */
+  manager_id?: string;
+  type?: string;
+  status?: string;
+  updated_at?: string;
+  updated_by?: string;
+};
+
+export type WfConsent = { agreed: boolean; version: number; at: string };
+
+/** One person of the workforce: their row on the payroll file, with what the app knows on top. */
+export type WfPerson = {
+  id: string;
+  name: string;
+  designation: string;
+  department: string;
+  branch: string;
+  joined: string | null;
+  /** the login linked to this employee id on Users > Staff logins; "" when none is */
+  email: string;
+  shift: WfShift | null;
+  profile: WfProfile;
+};
+
+export type WfPing = { id: number; at: string; day: string; email: string; employee_id: string; lat: number; lng: number; acc: number | null; place: string; dist_m: number | null; inside: boolean };
+
+export type WfDay = {
+  employee_id: string;
+  day: string;
+  email: string;
+  shift_id: string;
+  shift_start: string;
+  shift_end: string;
+  first_in_at: string | null;
+  last_in_at: string | null;
+  last_at: string | null;
+  last_inside: boolean | null;
+  pings: number;
+  outside: number;
+};
+
+/** "not_seen": the shift is over and the phone was never seen at the place. Never "absent": HR decides that. */
+export type WfDayState = "on_time" | "late" | "waiting" | "not_seen" | "upcoming" | "leave" | "off" | "holiday" | "no_shift";
+
+export type WfShiftPhase = "off" | "before" | "early" | "on" | "after";
+
+export type WfMeetingStatus = "upcoming" | "ongoing" | "completed" | "cancelled";
+
+export type WfActionItem = {
+  id: string;
+  text: string;
+  owner: string;
+  due: string;
+  done: boolean;
+  task_id?: string;
+  /** suggested by the agents from the transcript */
+  ai?: boolean;
+  /** what the task of this item gets as its priority; "medium" when left out */
+  priority?: Task["priority"];
+  /** how sure the assigning agent was of the owner, and its reason */
+  sure?: "high" | "medium" | "low";
+  why?: string;
+  /** the words of the transcript this rests on */
+  quote?: string;
+  /** the checking agent read the transcript and found this was really asked for */
+  checked?: boolean;
+};
+
+/** One agent's part in reading a transcript: whether it answered, how long it took, and what it did in a few words. */
+export type WfAgentStep = { agent: "summary" | "actions" | "plan" | "assign" | "check"; ok: boolean; ms: number; note: string };
+
+/** One task the agents planned from what a manager wrote, waiting for the manager to check it and give it out. */
+export type WfPlanItem = { id: string; text: string; owner: string; due: string; priority: Task["priority"]; sure: "high" | "medium" | "low"; why: string; quote: string; checked: boolean };
+/** A manager's plan from the task agents: what they wrote, and the tasks not given out yet. */
+export type WfTaskPlan = { brief: string; team: string; at: string; by: string; items: WfPlanItem[]; steps: WfAgentStep[] };
+
+/** What Gemini wrote from a meeting's transcript. The transcript itself is in its own column, not in the document. */
+export type WfMeetingAi = { summary: string; decisions: string[]; at: string; by: string; chars: number; steps?: WfAgentStep[] };
+
+/**
+ * A recording kept where the meeting platform saved it; the app holds the link and who may open it. consent_by is who
+ * said that everyone in the meeting was told it was being recorded.
+ */
+export type WfRecording = {
+  id: string;
+  title: string;
+  url: string;
+  recorded_on: string;
+  duration_mins: number;
+  /** "people" = everyone invited; "managers" = only the people who run Workforce; else the listed emails too */
+  share: "people" | "managers";
+  shared_with: string[];
+  consent_by: string;
+  added_by: string;
+  at: string;
+};
+
+export type WfMeetingDoc = {
+  title: string;
+  description: string;
+  agenda: string;
+  host: string;
+  people: string[];
+  /** departments invited as a whole */
+  teams: string[];
+  link: string;
+  place: string;
+  notes: string;
+  summary: string;
+  actions: WfActionItem[];
+  recordings: WfRecording[];
+  /** the participants are told in the invite that this meeting will be recorded */
+  recorded: boolean;
+  created_by: string;
+  created_at: string;
+  updated_by?: string;
+  ai?: WfMeetingAi;
+};
+
+export type WfMeetingRow = { id: string; starts_at: string; ends_at: string; cancelled: boolean; doc: WfMeetingDoc; updated_at: string; transcript?: string | null };
+export type WfMeeting = WfMeetingDoc & { id: string; starts_at: string; ends_at: string; cancelled: boolean; updated_at: string };
+
+export type WfReview = { id: string; employee_id: string; scores: Record<string, number>; comment: string; shared: boolean; by: string; at: string };
+export type WfReviewDoc = { reviews: WfReview[] };
+
+export type WfPayStatus = (typeof import("@/lib/constants").WF_PAY_STATUSES)[number];
+export type WfPayrunRow = { status: WfPayStatus; paid_on: string; by: string; at: string };
+export type WfPayrunDoc = { rows: Record<string, WfPayrunRow>; started_by?: string; started_at?: string };
+
+export type WfTaskStats = { assigned: number; completed: number; pending: number; overdue: number; cancelled: number; rate: number | null; on_time: number | null };

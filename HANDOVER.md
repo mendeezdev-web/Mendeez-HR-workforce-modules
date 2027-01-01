@@ -72,6 +72,7 @@ Tables below are in Supabase. "Setting" is a document in the table `app_config`.
 | `creative` | Jobs and calendar, looks, studio models, frames and clips, The Edit photos | `app_creative_*`, `app_studio_*`, `app_looks`, `app_edit_photos`; Supabase storage `creative-studio` | `creative_looks`, `photo_sets` | The Edit also writes to **Shopify** |
 | `customers` | Nothing | | | |
 | `hr` | Payroll, staff bank accounts, leave, pay items, attendance places, staff files | `app_hr_payroll`, `app_hr_bank`; settings | | Staff logins: `users` |
+| `workforce` | Shifts and who is on which, the location switch, each person's agreement to location and their readings during a shift, meetings (notes, action items, recording links, transcripts read by Gemini agents), the task agents' plans (one `wf_task_plan_<email>` document a manager), pay status by month, evaluations, announcements, profile extras | `app_wf_pings`, `app_wf_days`, `app_wf_meetings`, `app_wf_sent`, `app_task_events` (`0034_workforce.sql`); settings `wf_settings`, `wf_profiles`, `wf_consents`, `wf_payrun_<month>`, `wf_reviews_<month>` | | Tasks: `tasks`. Alerts: `app_alerts`. The payroll file and leave stay in `hr`; nothing here changes pay |
 | `admin-desk` | Admin expenses and their receipt photos, petty cash sheets, shop requests | Settings; `app_shop_requests`, `app_cash_slips` | `admin_expenses`, `shop_requests` | Posting an expense: `finance` |
 | `tasks` | Tasks | `app_tasks` | `followups` | Finance control cards |
 | `policy` | Policy text | `app_policy_edits` | | |
@@ -106,13 +107,14 @@ Supabase and Vercel count in UTC. Pakistan is 5 hours ahead, so 00:10 in Pakista
 | `feed-health` | Alert for a failed or old feed, and for a job that failed or did not run; "I am alive" every Monday morning | Every 30 minutes; again 09:00 from Vercel | `*/30 * * * *`; `0 4 * * *` | In `cron-jobs.sql` and in `vercel.json` |
 | `product-list` | Day's products, to read | 18:00 | `0 13 * * *` | At the switch-off |
 | `category-order` | Order of the products in each website category; does nothing until Ata switches it on | 07:40 | `40 2 * * *` | In `cron-category-order.sql`; run it when the laptop job stops |
+| `workforce-reminders` | Shift, task and meeting reminders to the bell; once a day deletes old location rows | Every 15 minutes | `*/15 * * * *` | In `cron-workforce.sql`; run it after `0034_workforce.sql` and the push |
 | `whatsapp-alerts` | Puts alerts in the outbox | Hourly, 09:00 to 22:00 | `0 4-17 * * *` | Not scheduled |
 | `whatsapp-send` | Sends the outbox | Every 5 minutes | `*/5 * * * *` | Not scheduled; no provider yet |
 | `ad-channels` | Receives TikTok and Snapchat figures; something must send them | | | Not scheduled |
 
 Query 1 is in `scripts/sql/promote-month-check.sql`. It lists what Supabase really runs. **Run it before you add any job**, or a job may run twice.
 
-The schedules are files in `scripts/sql/`: `cron-jobs.sql` (may run beside the old dashboard), `cron-promote-month.sql`, and `cron-jobs-after-switch-off.sql` (only when the old dashboard's jobs are off). `cron-category-order.sql` is for the website category order.
+The schedules are files in `scripts/sql/`: `cron-jobs.sql` (may run beside the old dashboard), `cron-promote-month.sql`, and `cron-jobs-after-switch-off.sql` (only when the old dashboard's jobs are off). `cron-category-order.sql` is for the website category order. `cron-workforce.sql` is for the Workforce reminders.
 
 **The alerts.** Every run is a row in `app_job_runs` (`0032_job_runs.sql`). `feed-health` reads it and sends one push a day for each problem: a run failed (feeds: three in a row), a job is late (limits in `JOB_WATCH`, `lib/constants.ts`), or no feed build has worked for 2 hours. A job is watched from the first time a schedule calls it. To stop a job on purpose, use the line at the end of `cron-jobs.sql`, or it is reported as missing. **No message on a Monday morning means the check itself has stopped.**
 

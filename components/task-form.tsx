@@ -1,9 +1,10 @@
-import { TASK_STATUSES, TEAMS } from "@/lib/constants";
+import { TASK_PRIORITIES, TASK_PRIORITY_LABEL, TASK_STATUSES, TASK_STATUS_LABEL, TEAMS } from "@/lib/constants";
 import type { Task } from "@/lib/types";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { PeoplePicker } from "@/components/workforce/people-picker";
 import { cn } from "cn";
 
 type Person = { email: string; name: string };
@@ -35,6 +36,11 @@ export function TaskFields({ people, task, me }: { people: Person[]; task?: Task
           ))}
         </NativeSelect>
       </Field>
+      {/* a div, not a label: the picker has its own buttons, and a label would send every click to the first of them */}
+      <div className="grid content-start gap-1">
+        <span className="text-sm text-muted-foreground">Also on this task (optional)</span>
+        <PeoplePicker name="assignees" ariaLabel="Other people on this task" placeholder="Only the person above" max={12} defaultValue={task?.assignees || []} options={people.map((p) => ({ value: p.email, label: p.name || p.email }))} />
+      </div>
       <Field text="Department">
         <NativeSelect name="team" defaultValue={task?.team || "general"} className="w-full">
           {TEAMS.map((t) => (
@@ -44,8 +50,8 @@ export function TaskFields({ people, task, me }: { people: Person[]; task?: Task
       </Field>
       <Field text="Priority">
         <NativeSelect name="priority" defaultValue={task?.priority || "medium"} className="w-full">
-          {["low", "medium", "high"].map((p) => (
-            <NativeSelectOption key={p} value={p}>{p}</NativeSelectOption>
+          {TASK_PRIORITIES.map((p) => (
+            <NativeSelectOption key={p} value={p}>{TASK_PRIORITY_LABEL[p]}</NativeSelectOption>
           ))}
         </NativeSelect>
       </Field>
@@ -55,7 +61,7 @@ export function TaskFields({ people, task, me }: { people: Person[]; task?: Task
       <Field text="Status">
         <NativeSelect name="status" defaultValue={task?.status || "todo"} className="w-full">
           {TASK_STATUSES.map((s) => (
-            <NativeSelectOption key={s} value={s}>{s}</NativeSelectOption>
+            <NativeSelectOption key={s} value={s}>{TASK_STATUS_LABEL[s]}</NativeSelectOption>
           ))}
         </NativeSelect>
       </Field>

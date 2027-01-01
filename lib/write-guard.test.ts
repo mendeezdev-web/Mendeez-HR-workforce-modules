@@ -47,6 +47,8 @@ const OPEN: Record<string, string> = {
   "tasks.ts createTask": "mine",
   "tasks.ts saveTask": "mine",
   "tasks.ts moveTask": "mine",
+  "tasks.ts commentTask": "mine",
+  "tasks.ts linkTask": "mine",
 };
 /** Before sign-in, so there is no login to refuse. */
 const SIGN_IN = "login.ts";

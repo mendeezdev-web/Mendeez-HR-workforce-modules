@@ -9,6 +9,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { SubmitWatcher } from "@/components/form-busy";
 import { RouteProgress } from "@/components/loading/route-progress";
 import { PageTrack } from "@/components/page-track";
+import { ShiftTracker } from "@/components/workforce/shift-tracker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -18,6 +19,7 @@ import { hasBell } from "@/lib/services/alerts";
 import { readSession } from "@/lib/services/auth";
 import { frontDoorOpen } from "@/lib/services/cf-access";
 import { getConfig } from "@/lib/config";
+import { getWfSettings } from "@/lib/live/workforce";
 import { isReadOnlyLogin } from "@/lib/session";
 import { FrozenBanner } from "@/components/frozen-banner";
 import "./globals.css";
@@ -48,6 +50,12 @@ export default async function RootLayout({
     await refreshAccess();
     if (isSignInAllowed(session)) email = session;
   }
+  // the company's location switch (Workforce > Settings). Off, which it is until HR turns it on, nothing is mounted at all
+  const tracking = email
+    ? await getWfSettings()
+        .then((s) => s.tracking_on)
+        .catch(() => false)
+    : false;
   return (
     <html lang="en" className={arimo.variable}>
       <body className="min-h-svh bg-background font-sans text-foreground antialiased">
@@ -88,6 +96,8 @@ export default async function RootLayout({
         <SubmitWatcher />
         {/* the pages a signed-in person opens, for their journey on Users and My profile */}
         {email ? <PageTrack /> : null}
+        {/* location during the person's own shift, for those who agreed to it (components/workforce/shift-tracker.tsx) */}
+        {tracking ? <ShiftTracker /> : null}
         <SpeedInsights />
         {/* visits and page views, counted by Vercel Analytics (no cookies, no personal data) */}
         <Analytics />
