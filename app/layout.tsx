@@ -1,5 +1,5 @@
 import { READ_ONLY_NOTE, SESSION_COOKIE } from "@/lib/constants";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Arimo } from "next/font/google";
 import { cookies, headers } from "next/headers";
 import { Analytics } from "@vercel/analytics/next";
@@ -8,12 +8,13 @@ import { AlertBell } from "@/components/alert-bell";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SubmitWatcher } from "@/components/form-busy";
 import { RouteProgress } from "@/components/loading/route-progress";
+import { MobileTabs } from "@/components/mobile-tabs";
 import { PageTrack } from "@/components/page-track";
 import { ShiftTracker } from "@/components/workforce/shift-tracker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { navFor, person } from "@/lib/access";
+import { canOpen, navFor, person } from "@/lib/access";
 import { isSignInAllowed, refreshAccess } from "@/lib/access-store";
 import { hasBell } from "@/lib/services/alerts";
 import { readSession } from "@/lib/services/auth";
@@ -33,6 +34,19 @@ const arimo = Arimo({
 export const metadata: Metadata = {
   title: "Mendeez",
   description: "Live retail",
+  // an iPhone opens the Home Screen icon as an app of its own, without Safari's bars
+  appleWebApp: { capable: true, title: "Mendeez", statusBarStyle: "default" },
+};
+
+// viewportFit "cover" lets the bottom bar sit above an iPhone's home line (it pads itself by the safe area)
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+  ],
 };
 
 // The sidebar lives here, not in each page, so it stays mounted while pages change.
@@ -64,7 +78,7 @@ export default async function RootLayout({
             {email ? (
               <>
                 <AppSidebar email={email} name={person(email)?.name || ""} items={navFor(email)} />
-                <SidebarInset data-bell={hasBell(email) || undefined} className="group/inset">
+                <SidebarInset data-bell={hasBell(email) || undefined} className="group/inset pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0 print:pb-0">
                   {/* shop logins can look but not save until their module is cut over from the live dashboard */}
                   {isReadOnlyLogin(email) ? (
                     <Alert variant="warning" role="status" className="rounded-none border-0 border-b px-4 py-2 dark:bg-amber-950 dark:text-amber-100">
@@ -83,6 +97,8 @@ export default async function RootLayout({
                   ) : null}
                   {children}
                 </SidebarInset>
+                {/* on a phone: the pages everyone uses, one press away, as an app has them */}
+                <MobileTabs tasks={canOpen(email, "tasks")} />
               </>
             ) : (
               children

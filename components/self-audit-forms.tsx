@@ -68,7 +68,7 @@ function CountCard({ row, children }: { row: { design: string; desc?: string | n
 /** The save button stays at the bottom of the screen, so a long list never has to be scrolled to its end to save. */
 function SubmitBar({ label, cards }: { label: string; cards: number }) {
   return (
-    <div className="sticky bottom-0 z-10 col-span-full -mx-1 flex items-center gap-3 border-t bg-background/95 px-1 py-3 backdrop-blur">
+    <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 col-span-full md:bottom-0 -mx-1 flex items-center gap-3 border-t bg-background/95 px-1 py-3 backdrop-blur">
       <Button type="submit">{label}</Button>
       <span className="text-xs text-muted-foreground">{cards} cards</span>
     </div>

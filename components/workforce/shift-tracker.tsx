@@ -71,7 +71,7 @@ export function ShiftTracker() {
     <Link
       href="/my#location"
       title="Your location is being read during your shift. Open My workspace to see what is kept, or to stop it."
-      className="fixed right-3 bottom-3 z-30 flex items-center gap-1.5 rounded-full bg-background/95 px-2.5 py-1 text-xs font-medium text-foreground shadow-sm ring-1 ring-foreground/15 backdrop-blur print:hidden"
+      className="fixed right-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 md:bottom-3 flex items-center gap-1.5 rounded-full bg-background/95 px-2.5 py-1 text-xs font-medium text-foreground shadow-sm ring-1 ring-foreground/15 backdrop-blur print:hidden"
     >
       <MapPin className="size-3.5 text-emerald-600" aria-hidden />
       Shift location on

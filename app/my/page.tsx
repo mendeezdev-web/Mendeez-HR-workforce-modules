@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { InstallApp } from "@/components/install-app";
 import { DeviceAlerts } from "@/components/workforce/device-alerts";
 import { Avatar, DayStatePill, Heading, MeetingPill, Notice, PayPill, Pill, PriorityPill, Stat, StatGrid, TaskStatusPill, count, dayText, monthText, pct, rateTone, rs, timeText, whenText } from "@/components/workforce/ui";
 import { agreeLocationAction, withdrawLocationAction } from "@/lib/actions/workforce";
@@ -175,6 +176,7 @@ export default async function MyWorkspacePage({ searchParams }: { searchParams: 
             <p className="mt-2 text-sm text-muted-foreground">No alerts yet.</p>
           )}
           <div className="mt-3"><DeviceAlerts email={email} /></div>
+          <InstallApp className="mt-3" />
         </section>
 
         <section id="performance" className="scroll-mt-16">
