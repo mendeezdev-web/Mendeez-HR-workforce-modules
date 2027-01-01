@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.mendeez.dashboard",
+      "sha256_cert_fingerprints": ["4A:32:02:67:82:34:15:E1:78:A7:3A:22:6F:01:FB:D6:5A:60:34:0E:CD:E8:0E:70:9A:93:77:EF:1C:2B:20:5C"]
+    }
+  }
+]

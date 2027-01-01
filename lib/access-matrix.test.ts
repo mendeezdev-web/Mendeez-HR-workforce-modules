@@ -223,7 +223,9 @@ const PUBLIC_PAGES = new Set(["app/login/page.tsx", "app/login/key/page.tsx"]);
 // auth/ended only clears the cookie of a session that was ended elsewhere. track is the page-view beacon: it reads the
 // session itself, records nothing for a login that was turned off or ended, and returns no data.
 const FEEDBACK_ROUTES = new Set(["app/api/feedback/shot/route.ts", "app/api/feedback/transcribe/route.ts"]);
-const PUBLIC_ROUTES = new Set(["app/auth/ended/route.ts", "app/api/track/route.ts"]);
+// workforce/ping is called by the Android app with no session: it checks the phone's own key, that the login it belongs
+// to is still active, and then the same rule as the open page (lib/live/workforce.ts pingFor). It returns no data.
+const PUBLIC_ROUTES = new Set(["app/auth/ended/route.ts", "app/api/track/route.ts", "app/api/workforce/ping/route.ts"]);
 
 describe("every entry point reaches a guard", () => {
   it("every page calls requireModule or requireUser itself or in a layout below the root", () => {

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and earlier: the shift location key stays on this phone and is never copied into a phone backup. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="shift_location.xml" />
+</full-backup-content>

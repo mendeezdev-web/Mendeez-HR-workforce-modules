@@ -7198,6 +7198,10 @@ export const WF_SETTINGS_KEY = "wf_settings";
 export const WF_PROFILES_KEY = "wf_profiles";
 /** app_config: { [email]: WfConsent }. Who agreed to location during their shift, and when. */
 export const WF_CONSENTS_KEY = "wf_consents";
+/** app_config: { [SHA-256 of a phone's key]: WfDevice }. The phones whose Android app sends shift location with the app closed. */
+export const WF_DEVICES_KEY = "wf_devices";
+/** The Android app (android/app/build.gradle and its manifest hold the same names): its package, and the link only it opens. */
+export const WF_APP = { package: "com.mendeez.dashboard", scheme: "mendeez", host: "shift-location" } as const;
 /** app_config, a document a month: managers' evaluations. */
 export const wfReviewsKey = (month: string) => `wf_reviews_${month}`;
 /** app_config, a document a payroll cycle: who was paid, and when. */

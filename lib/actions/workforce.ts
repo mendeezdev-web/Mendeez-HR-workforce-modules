@@ -5,13 +5,13 @@
 //   the people who manage (they and the senior manager): evaluations and announcements
 //   every signed-in person, for themselves only: agreeing to location, the readings of their own phone, reading their alerts
 import { redirect } from "next/navigation";
-import { ATTENDANCE_MAX_ACC_M, TASK_BRIEF_MAX, TASK_PRIORITIES, TEAMS, WF_EMPLOYMENT_STATUSES, WF_EMPLOYMENT_TYPES, WF_PAY_STATUSES, wfPayrunKey, wfPlanKey, wfReviewsKey } from "@/lib/constants";
+import { TASK_BRIEF_MAX, TASK_PRIORITIES, TEAMS, WF_EMPLOYMENT_STATUSES, WF_EMPLOYMENT_TYPES, WF_PAY_STATUSES, wfPayrunKey, wfPlanKey, wfReviewsKey } from "@/lib/constants";
 import type { Task, WfPayrunDoc, WfPayStatus, WfPlanItem, WfReviewDoc, WfTaskPlan } from "@/lib/types";
 import { directory, person, requireWrite } from "@/lib/access";
 import { pktToday, newId } from "@/lib/hr/leave";
 import { changeDoc } from "@/lib/live/hr-docs";
 import { cycleEmployees } from "@/lib/live/hr-people";
-import { against, agentPeople, agreed, changeWfProfile, changeWfSettings, dropPingsOf, getRoster, getTaskPlan, getWfConsents, ownPlace, recordPing, rosterPersonOf, saveConsent } from "@/lib/live/workforce";
+import { type PingAnswer, addDevice, agentPeople, agreed, changeWfProfile, changeWfSettings, dropDevices, dropPingsOf, getRoster, getTaskPlan, getWfConsents, pingFor, saveConsent } from "@/lib/live/workforce";
 import { addTask } from "@/lib/records/tasks";
 import { requireUser } from "@/lib/session";
 import { markRead, sendAlert } from "@/lib/services/alerts";
@@ -19,7 +19,8 @@ import { runTaskAgents } from "@/lib/services/task-agents";
 import { runsWorkforce, writesWorkforce } from "@/lib/workforce/access";
 import { isClear } from "@/lib/workforce/meeting-agents";
 import { cleanCriteria, cleanScores } from "@/lib/workforce/performance";
-import { cleanShift, shiftMoment } from "@/lib/workforce/shifts";
+import { connectLink } from "@/lib/workforce/phone-links";
+import { cleanShift } from "@/lib/workforce/shifts";
 
 const field = (formData: FormData, name: string) => String(formData.get(name) || "").trim();
 const why = (e: unknown) => (e instanceof Error ? e.message : "save");
@@ -209,23 +210,13 @@ export async function withdrawLocationAction(formData: FormData) {
   const erase = formData.get("erase") === "on";
   try {
     await saveConsent(email, false);
+    await dropDevices(email);
     if (erase) await dropPingsOf(email);
   } catch (e) {
     redirect(`/my?e=${code(e)}`);
   }
   redirect(`/my?ok=${erase ? "erased" : "withdrawn"}`);
 }
-
-export type PingAnswer = {
-  /** whether this phone should be reading its location now; false stops the reader until the next look */
-  track: boolean;
-  /** how long until the next reading, or the next look when track is false; 0 = do not look again until the app is opened afresh */
-  waitMs: number;
-  /** whether the reading was at the person's own place; null when none was kept */
-  inside: boolean | null;
-};
-
-const LOOK_AGAIN_MS = 30 * 60_000;
 
 /**
  * One reading from the person's own phone, or with no reading a question: should I be reading now? A reading is kept
@@ -234,34 +225,36 @@ const LOOK_AGAIN_MS = 30 * 60_000;
  */
 export async function pingAction(reading?: { lat?: unknown; lng?: unknown; acc?: unknown } | null): Promise<PingAnswer> {
   const email = await requireUser({ own: true });
-  const stop: PingAnswer = { track: false, waitMs: 0, inside: null };
+  return pingFor(email, reading, false);
+}
+
+/**
+ * Turns on shift location with the Android app closed, for the phone this is pressed on. It is a second agreement on top
+ * of the first, and it gives back the link that hands the app its key. Nothing is read until the app has the key and
+ * Android's own "allow all the time" permission.
+ */
+export async function connectPhoneAction(agree: boolean): Promise<{ url: string } | { e: string }> {
+  const email = await requireUser({ own: true });
+  if (agree !== true) return { e: "consent" };
   try {
-    const { me, settings } = await rosterPersonOf(email);
-    if (!settings.tracking_on || !me?.shift) return stop;
-    if (!agreed((await getWfConsents())[email.toLowerCase()])) return stop;
-    const moment = shiftMoment(me.shift, Date.now(), settings.early_mins);
-    if (moment.phase !== "on" && moment.phase !== "early") {
-      // before today's shift: look again when its run-up begins. After it, or on a day off, there is nothing more to read today
-      if (moment.phase !== "before") return stop;
-      return { ...stop, waitMs: Math.max(60_000, Math.min(LOOK_AGAIN_MS, moment.startMs - settings.early_mins * 60_000 - Date.now())) };
-    }
-    const everyMs = settings.ping_every_mins * 60_000;
-    const go: PingAnswer = { track: true, waitMs: everyMs, inside: null };
-    const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-    const lat = num(reading?.lat);
-    const lng = num(reading?.lng);
-    const acc = num(reading?.acc);
-    if (lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) return go;
-    // too rough to say where the phone is: try again in a minute instead of keeping a wrong place
-    if (acc !== null && acc > ATTENDANCE_MAX_ACC_M) return { ...go, waitMs: 60_000 };
-    const place = await ownPlace(email);
-    if (!place) return stop;
-    const where = against(place, lat, lng, acc);
-    await recordPing({ email, employee_id: me.id, day: moment.day, shift: me.shift, lat, lng, acc, place: place.id, dist: where.dist, inside: where.inside }, everyMs * 0.6);
-    return { ...go, inside: where.inside };
-  } catch {
-    return stop;
+    if (!agreed((await getWfConsents())[email.toLowerCase()])) return { e: "phone-first" };
+    await saveConsent(email, true, true);
+    return { url: connectLink(await addDevice(email), person(email)?.name || email) };
+  } catch (e) {
+    return { e: code(e) };
   }
+}
+
+/** Turns it off again: the phone's key stops working and the second agreement is taken back. The first agreement stays. */
+export async function disconnectPhoneAction() {
+  const email = await requireUser({ own: true });
+  try {
+    await dropDevices(email);
+    await saveConsent(email, true, false);
+  } catch (e) {
+    redirect(`/my?e=${code(e)}`);
+  }
+  redirect("/my?ok=phone-off#location");
 }
 
 // ---- pay status ----

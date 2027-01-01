@@ -1,0 +1,86 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The Android app is the dashboard itself, opened full screen by Chrome (a Trusted Web Activity): the same pages, the
+// same sign-in, the same alerts. Change the site here and nowhere else.
+def site = [
+    host           : 'dash.mendeez.com',
+    start          : '/',
+    applicationId  : 'com.mendeez.dashboard',
+    name           : 'Mendeez',
+    white          : '#FFFFFF',
+]
+
+// The signing key is kept outside the repository. keystore.properties (not committed) says where:
+//   storeFile=E:/android-keys/mendeez-release.jks   storePassword=...   keyAlias=mendeez   keyPassword=...
+def keys = new Properties()
+def keysFile = rootProject.file('keystore.properties')
+if (keysFile.exists()) keysFile.withInputStream { keys.load(it) }
+
+android {
+    namespace site.applicationId
+    compileSdk 36
+
+    defaultConfig {
+        applicationId site.applicationId
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName "1.0.0"
+
+        resValue "string", "appName", site.name
+        resValue "string", "hostName", site.host
+        resValue "string", "launchUrl", "https://" + site.host + site.start
+        resValue "string", "webManifestUrl", "https://" + site.host + "/manifest.webmanifest"
+        resValue "string", "providerAuthority", site.applicationId + ".fileprovider"
+        // tells Android which website this app stands for; the website answers with .well-known/assetlinks.json
+        resValue "string", "assetStatements",
+                '[{ \\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], \\"target\\": { \\"namespace\\": \\"web\\", \\"site\\": \\"https://' + site.host + '\\" } }]'
+        resValue "color", "colorPrimary", site.white
+        resValue "color", "navigationColor", site.white
+        resValue "color", "backgroundColor", site.white
+        // the only server the shift location part talks to (see ShiftLocationWorker); never taken from a link
+        buildConfigField "String", "SITE_HOST", "\"" + site.host + "\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            if (keys.getProperty('storeFile')) {
+                storeFile file(keys.getProperty('storeFile'))
+                storePassword keys.getProperty('storePassword')
+                keyAlias keys.getProperty('keyAlias')
+                keyPassword keys.getProperty('keyPassword')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keys.getProperty('storeFile')) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2'
+    // lets the website ask for the phone's location through the app's own permission
+    implementation 'com.google.androidbrowserhelper:locationdelegation:1.1.2'
+    // shift location while the app is closed: a 15-minute background run, and one location reading when on shift
+    implementation 'androidx.work:work-runtime:2.11.2'
+    implementation 'com.google.android.gms:play-services-location:21.4.0'
+}

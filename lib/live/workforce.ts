@@ -10,6 +10,7 @@ import {
   ATTENDANCE_MAX_ACC_M,
   DEFAULT_WF_SETTINGS,
   WF_CONSENTS_KEY,
+  WF_DEVICES_KEY,
   WF_CONSENT_VERSION,
   WF_DAYS_TABLE,
   WF_PINGS_TABLE,
@@ -19,7 +20,8 @@ import {
   wfPlanKey,
   wfReviewsKey,
 } from "@/lib/constants";
-import type { AttendancePlace, WfConsent, WfDay, WfPayrunDoc, WfPerson, WfPing, WfProfile, WfReviewDoc, WfSettings, WfShift, WfTaskPlan } from "@/lib/types";
+import type { AttendancePlace, WfConsent, WfDay, WfDevice, WfPayrunDoc, WfPerson, WfPing, WfProfile, WfReviewDoc, WfSettings, WfShift, WfTaskPlan } from "@/lib/types";
+import { randomBytes } from "node:crypto";
 import { directory, shopLock } from "@/lib/access";
 import { DbError, dbDelete, dbInsert, dbInsertIgnore, dbSelect, dbUpdate, eq } from "@/lib/api/db";
 import { readAppConfig } from "@/lib/live/app-config";
@@ -35,7 +37,8 @@ import { isOpenTask } from "@/lib/tasks-rules";
 import { type BoardLine, boardFor, isHoliday, onLeaveOn } from "@/lib/workforce/board";
 import type { AgentPerson } from "@/lib/workforce/meeting-agents";
 import { taskPeople } from "@/lib/workforce/performance";
-import { shiftOf } from "@/lib/workforce/shifts";
+import { tokenHash } from "@/lib/workforce/phone";
+import { shiftMoment, shiftOf } from "@/lib/workforce/shifts";
 
 /** True when a table of 0034_workforce.sql is not there yet. */
 export function wfMissing(e: unknown): boolean {
@@ -98,9 +101,42 @@ export function agreed(c: WfConsent | null | undefined): boolean {
   return !!c && c.agreed && c.version === WF_CONSENT_VERSION;
 }
 
-export async function saveConsent(email: string, yes: boolean): Promise<void> {
+/** `closed` is the second agreement: readings by the Android app while it is closed. It never stands without the first. */
+export async function saveConsent(email: string, yes: boolean, closed = false): Promise<void> {
   const me = email.toLowerCase();
-  await changeDoc<Record<string, WfConsent>>(WF_CONSENTS_KEY, {}, (doc) => ({ ...doc, [me]: { agreed: yes, version: WF_CONSENT_VERSION, at: new Date().toISOString() } }), email);
+  await changeDoc<Record<string, WfConsent>>(WF_CONSENTS_KEY, {}, (doc) => ({ ...doc, [me]: { agreed: yes, version: WF_CONSENT_VERSION, at: new Date().toISOString(), ...(yes && closed ? { closed: true } : {}) } }), email);
+}
+
+// ---- the phones of the Android app ----
+
+/** Makes the key of this person's phone and keeps its hash. A person has one such phone: an earlier key stops working. */
+export async function addDevice(email: string): Promise<string> {
+  const me = email.toLowerCase();
+  const token = randomBytes(32).toString("base64url");
+  await changeDoc<Record<string, WfDevice>>(WF_DEVICES_KEY, {}, (doc) => ({ ...Object.fromEntries(Object.entries(doc).filter(([, d]) => d.email !== me)), [tokenHash(token)]: { email: me, at: new Date().toISOString() } }), email);
+  return token;
+}
+
+/** Forgets this person's phone: its key stops working, and the app on it stops at its next look. */
+export async function dropDevices(email: string): Promise<void> {
+  const me = email.toLowerCase();
+  await changeDoc<Record<string, WfDevice>>(WF_DEVICES_KEY, {}, (doc) => Object.fromEntries(Object.entries(doc).filter(([, d]) => d.email !== me)), email);
+}
+
+/** Whose phone a key is, or "" for a key that is not known (any more). */
+export async function deviceEmail(token: string): Promise<string> {
+  if (!token) return "";
+  return ((await readAppConfig<Record<string, WfDevice>>(WF_DEVICES_KEY)) || {})[tokenHash(token)]?.email || "";
+}
+
+/** When this person turned their phone on, or "" when they have not. Read now, not from the cache, so the page shows a change at once. */
+export async function deviceOf(email: string): Promise<string> {
+  const me = email.toLowerCase();
+  try {
+    return Object.values((await readAppConfig<Record<string, WfDevice>>(WF_DEVICES_KEY, { fresh: true })) || {}).find((d) => d.email === me)?.at || "";
+  } catch {
+    return "";
+  }
 }
 
 // ---- the roster ----
@@ -266,6 +302,57 @@ export async function getReviews(month: string): Promise<WfReviewDoc> {
 export async function getPayrun(period: string): Promise<WfPayrunDoc> {
   const d = await readAppConfig<WfPayrunDoc>(wfPayrunKey(period));
   return { ...d, rows: d?.rows || {} };
+}
+
+// ---- one reading ----
+
+export type PingAnswer = {
+  /** whether this phone should be reading its location now; false stops the reader until the next look */
+  track: boolean;
+  /** how long until the next reading, or the next look when track is false; 0 = do not look again until the app is opened afresh */
+  waitMs: number;
+  /** whether the reading was at the person's own place; null when none was kept */
+  inside: boolean | null;
+};
+
+const LOOK_AGAIN_MS = 30 * 60_000;
+
+/**
+ * One reading from a person's own phone, or with no reading a question: should I be reading now? A reading is kept only
+ * when the company's switch is on, the person agreed, they have a shift, and the shift (or its run-up) is running at
+ * this moment. Outside that the answer is "stop", and nothing is stored. `closed` is a reading sent by the Android app
+ * while it is closed, which also needs the person's second agreement. The open page and the closed app use this one rule.
+ */
+export async function pingFor(email: string, reading: { lat?: unknown; lng?: unknown; acc?: unknown } | null | undefined, closed: boolean): Promise<PingAnswer> {
+  const stop: PingAnswer = { track: false, waitMs: 0, inside: null };
+  try {
+    const { me, settings } = await rosterPersonOf(email);
+    if (!settings.tracking_on || !me?.shift) return stop;
+    const consent = (await getWfConsents())[email.toLowerCase()];
+    if (!agreed(consent) || (closed && !consent?.closed)) return stop;
+    const moment = shiftMoment(me.shift, Date.now(), settings.early_mins);
+    if (moment.phase !== "on" && moment.phase !== "early") {
+      // before today's shift: look again when its run-up begins. After it, or on a day off, there is nothing more to read today
+      if (moment.phase !== "before") return stop;
+      return { ...stop, waitMs: Math.max(60_000, Math.min(LOOK_AGAIN_MS, moment.startMs - settings.early_mins * 60_000 - Date.now())) };
+    }
+    const everyMs = settings.ping_every_mins * 60_000;
+    const go: PingAnswer = { track: true, waitMs: everyMs, inside: null };
+    const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+    const lat = num(reading?.lat);
+    const lng = num(reading?.lng);
+    const acc = num(reading?.acc);
+    if (lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) return go;
+    // too rough to say where the phone is: try again in a minute instead of keeping a wrong place
+    if (acc !== null && acc > ATTENDANCE_MAX_ACC_M) return { ...go, waitMs: 60_000 };
+    const place = await ownPlace(email);
+    if (!place) return stop;
+    const where = against(place, lat, lng, acc);
+    await recordPing({ email, employee_id: me.id, day: moment.day, shift: me.shift, lat, lng, acc, place: place.id, dist: where.dist, inside: where.inside }, everyMs * 0.6);
+    return { ...go, inside: where.inside };
+  } catch {
+    return stop;
+  }
 }
 
 // ---- the agents ----

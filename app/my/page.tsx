@@ -7,12 +7,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { InstallApp } from "@/components/install-app";
 import { DeviceAlerts } from "@/components/workforce/device-alerts";
+import { PhoneLocation } from "@/components/workforce/phone-location";
 import { Avatar, DayStatePill, Heading, MeetingPill, Notice, PayPill, Pill, PriorityPill, Stat, StatGrid, TaskStatusPill, count, dayText, monthText, pct, rateTone, rs, timeText, whenText } from "@/components/workforce/ui";
 import { agreeLocationAction, withdrawLocationAction } from "@/lib/actions/workforce";
 import { canOpen, person } from "@/lib/access";
 import { addDays, pktToday } from "@/lib/hr/leave";
 import { myPay } from "@/lib/live/my-pay";
-import { agreed, getPayrun, getReviews, getWfConsents, ownPlace, rangeBoard, rosterPersonOf } from "@/lib/live/workforce";
+import { agreed, deviceOf, getPayrun, getReviews, getWfConsents, ownPlace, rangeBoard, rosterPersonOf } from "@/lib/live/workforce";
 import { listMeetings } from "@/lib/records/meetings";
 import { listTasks } from "@/lib/records/tasks";
 import { alertsPage } from "@/lib/services/alerts";
@@ -38,7 +39,7 @@ export default async function MyWorkspacePage({ searchParams }: { searchParams: 
   const month = today.slice(0, 7);
   const who = person(email);
   const { me, settings } = await rosterPersonOf(email);
-  const [tasks, meetings, alerts, consents, place, range, pay, reviewDocs] = await Promise.all([
+  const [tasks, meetings, alerts, consents, place, range, pay, reviewDocs, phoneSince] = await Promise.all([
     listTasks().catch(() => null),
     listMeetings(new Date(now - 6 * 3_600_000).toISOString(), new Date(now + 14 * 86_400_000).toISOString()),
     alertsPage(email, { offset: 0, size: 5 }).catch(() => null),
@@ -47,6 +48,7 @@ export default async function MyWorkspacePage({ searchParams }: { searchParams: 
     me ? rangeBoard(today, today, [me.id], now) : Promise.resolve(null),
     me ? myPay(me.id) : Promise.resolve(null),
     me ? Promise.all(monthsBack(month, 3).map((m) => getReviews(m))) : Promise.resolve([]),
+    deviceOf(email),
   ]);
   const name = me?.name || who?.name || email.split("@")[0];
   const hour = Number(new Date(now + 5 * 3_600_000).toISOString().slice(11, 13));
@@ -240,7 +242,7 @@ export default async function MyWorkspacePage({ searchParams }: { searchParams: 
               </div>
               <p>{locationText}</p>
               <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-                <li>It is read only during your own shift (from {settings.early_mins} minutes before it), and only while this app is open on your phone. Never at home, never on a day off.</li>
+                <li>It is read only during your own shift (from {settings.early_mins} minutes before it), and only while this app is open on your phone, unless you turn on the closed app yourself in the Android app. Never at home, never on a day off.</li>
                 <li>What is kept: the time, the point, and how far it was from your own shop or office. It signs you in by itself, so you do not punch in.</li>
                 <li>Who sees it: you. HR, the owner and the tech master see the points. Other managers see only whether you were seen at your place, and when.</li>
                 <li>It is deleted after {settings.keep_days} days. It is not used to score your performance or to cut your pay.</li>
@@ -255,6 +257,9 @@ export default async function MyWorkspacePage({ searchParams }: { searchParams: 
                   <Button type="submit" className="w-fit">Agree</Button>
                 </form>
               ) : (
+                <PhoneLocation since={phoneSince} every={settings.ping_every_mins} />
+              )}
+              {!hasAgreed ? null : (
                 <Disclosure summary="Take my agreement back" triggerClassName="py-1 text-sm text-muted-foreground" contentClassName="pb-0">
                   <form action={withdrawLocationAction} className="grid gap-3">
                     <Label className="flex items-start gap-2 leading-normal font-normal">

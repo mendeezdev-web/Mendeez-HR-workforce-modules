@@ -10521,7 +10521,9 @@ export type WfProfile = {
   updated_by?: string;
 };
 
-export type WfConsent = { agreed: boolean; version: number; at: string };
+export type WfConsent = { agreed: boolean; version: number; at: string; /** also agreed to readings by the Android app while it is closed */ closed?: boolean };
+/** A phone whose Android app sends shift location with the app closed: whose it is, and when it was turned on. */
+export type WfDevice = { email: string; at: string };
 
 /** One person of the workforce: their row on the payroll file, with what the app knows on top. */
 export type WfPerson = {

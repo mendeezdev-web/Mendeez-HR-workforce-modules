@@ -19,6 +19,7 @@ const ERRORS: Record<string, string> = {
   criteria: "Not saved: keep at least one thing to score, with a name.",
   // consent and location
   consent: "Tick the box to agree, or leave the page: nothing is recorded without your agreement.",
+  "phone-first": "Agree to location during your shifts first, above. Then turn it on for the closed app.",
   // meetings
   "meeting-title": "Not saved: give the meeting a title.",
   "meeting-time": "Not saved: give the day, the start time and a length between 5 minutes and 24 hours.",
@@ -66,6 +67,7 @@ const OKS: Record<string, string> = {
   agreed: "Thank you. Your location is used during your shift only, and you can take this back here at any time.",
   withdrawn: "Your agreement is taken back. Your location is no longer read.",
   erased: "Your agreement is taken back and the location history kept for you was deleted.",
+  "phone-off": "Turned off. The app on your phone stops reading your location when it is closed.",
   "meeting-made": "Meeting scheduled. Everyone invited has an alert.",
   "meeting-saved": "Meeting saved.",
   "meeting-cancelled": "Meeting cancelled. Everyone invited has an alert.",

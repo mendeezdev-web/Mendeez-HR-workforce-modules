@@ -1,0 +1,10 @@
+# build output and Gradle's own folders
+.gradle/
+build/
+app/build/
+local.properties
+
+# the signing key and its passwords are never committed: they live outside the repository
+keystore.properties
+*.jks
+*.keystore
